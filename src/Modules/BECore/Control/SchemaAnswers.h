@@ -53,6 +53,8 @@ namespace BECore {
         BE_CLASS(TypeSchemaField)
 
         BE_REFLECT_FIELD TypeSchemaAttributes attributes;
+        /// The editor's field help (`describe_type` only, and only when a lookup is set); absent for a field with none
+        BE_REFLECT_FIELD Optional<TextView> help;
         BE_REFLECT_FIELD TextView name;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> type;
     };

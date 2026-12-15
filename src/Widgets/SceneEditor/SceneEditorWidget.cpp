@@ -38,6 +38,7 @@
 #include <Widgets/SceneEditor/ComponentCard.h>
 #include <Widgets/SceneEditor/ComponentInspectors.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
+#include <Widgets/SceneEditor/FieldHelpControl.h>
 #include <Widgets/SceneEditor/FieldHelpEvents.h>
 #include <Widgets/SceneEditor/HierarchyPanel.h>
 #include <Widgets/SceneEditor/PrefabOverridesInspector.h>
@@ -134,6 +135,7 @@ namespace BECore {
     SceneEditorWidget::~SceneEditorWidget() {
         if (_controlRegistered) {
             UnregisterEditorSelectionControl(*_control);
+            UnregisterFieldHelpControl(*_control);
         }
         if (SceneManager* const sceneManager = CoreManager::FindSceneManager()) {
             sceneManager->ClearEditorFlags();
@@ -171,6 +173,7 @@ namespace BECore {
             _control = &CoreManager::GetControlService();
         }
         RegisterEditorSelectionControl(*_control);
+        RegisterFieldHelpControl(*_control, _fieldHelp);
         _controlRegistered = true;
         _componentsSlot = PanelSlots::GetInstance().Register(kComponentsSlot, [this] {
             // Not under the node's id the bar is drawn with: which cards are open stays from node to node

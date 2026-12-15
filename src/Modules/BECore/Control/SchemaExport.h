@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/FieldHelpLookup.h>
 #include <BECore/Control/SchemaAnswers.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/TypeDesc.h>
@@ -36,8 +37,9 @@ namespace BECore {
     [[nodiscard]] TypeSchemaEntry MakeTypeSchemaEntry(const TypeInfo& info, const TypeRegistry& registry);
 
     /// `describe_type`: the entry of @p info plus `bases` (nearest first), `derived` (direct, by name), `allFields` and `allEvents` (the chain's, each with its `owner`;
-    /// the events are the members a client reaches by `root` and `path`, in the order of `TypeRegistry::AllEvents`, `[]` for a type with none). `schema` entries do not list them
-    [[nodiscard]] TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry);
+    /// the events are the members a client reaches by `root` and `path`, in the order of `TypeRegistry::AllEvents`, `[]` for a type with none). `schema` entries do not list them.
+    /// With a @p help lookup every field of `fields` and `allFields` that it has a text for carries `help` (a view of the lookup's text: it must outlive the answer)
+    [[nodiscard]] TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry, const FieldHelpLookup& help = {});
 
     /// `list_types`: one row per type, `fields` and `methods` the number of own fields and methods
     [[nodiscard]] ListTypesAnswer MakeListTypesAnswer(const TypeRegistry& registry, const ListTypesFilter& filter);

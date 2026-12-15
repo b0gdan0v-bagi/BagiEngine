@@ -239,9 +239,21 @@ namespace BECore {
         return entry;
     }
 
-    TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry) {
+    TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry, const FieldHelpLookup& help) {
         TypeSchemaDescribed described;
         FillEntry(described, info, registry);
+        // Asked with the described class for the fields of its parents too: the lookup walks up from it, so a class's own entry wins as in the editor
+        const auto addHelp = [&](TypeSchemaField& field) {
+            if (!help) {
+                return;
+            }
+            if (const StringView text = help(info.Name(), field.name.View()); !text.empty()) {
+                field.help = TextView(text);
+            }
+        };
+        for (TypeSchemaField& field : described.fields) {
+            addHelp(field);
+        }
         const Vector<const TypeInfo*> bases = registry.Bases(info);
         described.bases.reserve(bases.size());
         for (const TypeInfo* base : bases) {
@@ -265,6 +277,7 @@ namespace BECore {
         for (const FieldRef& ref : allFields) {
             TypeSchemaOwnedField& entry = described.allFields.emplace_back();
             static_cast<TypeSchemaField&>(entry) = MakeField(*ref.field);
+            addHelp(entry);
             entry.owner = ToText(ref.owner->Name());
         }
         return described;

@@ -306,7 +306,7 @@ namespace BECore {
         RemoteSceneView _remoteView;
         bool _showsRemote = false;                  // the local selection was dropped for the remote mode that is on
         ConfigManager* _configManager = nullptr;    // null: the program's
-        ControlService* _control = nullptr;         // null: the program's; where `editor_selection` is registered
+        ControlService* _control = nullptr;         // null: the program's; where `editor_selection` and the field help are registered
         IntrusivePtr<UIElement> _inexactUIElement;  // the element whose last edit the layout limits kept from being exact (the inspector warns)
         bool _focusRequested = false;               // a reveal was asked for: the window comes to the front on the next Update (never inside the event), so a background dock tab shows the hierarchy
 
