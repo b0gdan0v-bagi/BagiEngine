@@ -260,7 +260,7 @@ namespace BECore::Demo::Tests {
         ExpectNothingLogged();
     }
 
-    // The sun is the one shadow caster; the two lamps colour the terrain and the poured objects without a body of their own
+    // Exactly one point and one spot lamp, both on and with a colour that is not white
     TEST_F(DemoPhysics3DTest, ThePointLampAndTheSpotLampAreColouredAndDrawWithoutAProblem) {
         Vector<IntrusivePtr<PointLightComponent>> points;
         Vector<IntrusivePtr<SpotLightComponent>> spots;
