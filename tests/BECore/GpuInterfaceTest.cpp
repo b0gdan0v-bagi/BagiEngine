@@ -1,6 +1,7 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
 #include <BECore/ShaderTestSupport.h>
@@ -1104,7 +1105,9 @@ namespace BECore::Tests {
                                          Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedShadowedLitPipelineDesc(),
-                                         Renderer3D::MakeSkinnedShadowDepthPipelineDesc()};
+                                         Renderer3D::MakeSkinnedShadowDepthPipelineDesc(),
+                                         PostChain::MakeTonemapPipelineDesc(Tonemap::Aces),
+                                         PostChain::MakeTonemapPipelineDesc(Tonemap::Agx)};
         for (const PipelineDesc& desc : descs) {
             const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
             ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();

@@ -41,6 +41,12 @@ namespace BECore {
         Vec4 shadowParams;         ///< x: one texel of the map in UV; y: the depth bias in map depth units, which the shader grows with the slope; z, w: not read
     };
 
+    /// ConstantsSlot::Frame of the tonemap pipelines (the shaders `TonemapAces`, `TonemapAgx`): one row, as a Frame block is a multiple of 16 bytes
+    struct TonemapConstants {
+        float exposure = 1.0f;  ///< a factor of the linear colour of the HDR target
+        Array<float, 3> padding{};
+    };
+
     /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
     /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced`) read besides;
     /// the others leave `params` y and z alone, and its x the skinned shaders (`Lit3DSkinned`, `Lit3DSkinnedShadowed`,

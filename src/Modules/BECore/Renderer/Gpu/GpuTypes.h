@@ -35,6 +35,9 @@ namespace BECore {
         static constexpr auto lit3DSkinned = "Lit3DSkinned"_intern;
         static constexpr auto lit3DSkinnedShadowed = "Lit3DSkinnedShadowed"_intern;
         static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
+        // The tonemap pass of the post chain (PostChain): config/shaders/Tonemap.slang compiled with TONEMAP_ACES or TONEMAP_AGX
+        static constexpr auto tonemapAces = "TonemapAces"_intern;
+        static constexpr auto tonemapAgx = "TonemapAgx"_intern;
     };
 
     /// The type of one vertex attribute

@@ -1,0 +1,155 @@
+#include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/PostChain.h>
+#include <BECore/Renderer/Render3D/Renderer3DConstants.h>
+#include <Common/RecordingGpuDevice.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <gtest/gtest.h>
+#include <limits>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr uint32_t kWidth = 64;
+        constexpr uint32_t kHeight = 48;
+
+        struct Fixture {
+            Fixture() {
+                device = New<RecordingGpuDevice>();
+                renderer.SetGpuDevice(device);
+            }
+
+            /// What Renderer3D does between Prepare() and Resolve(): a pass into the target
+            void DrawIntoTarget() {
+                PassDesc pass;
+                pass.target = &chain.ColorTarget();
+                device->BeginPass(pass);
+                device->EndPass();
+            }
+
+            RecordingRenderer renderer;
+            IntrusivePtr<RecordingGpuDevice> device;
+            PostChain chain;
+        };
+
+        PostSettings Settings(Tonemap tonemap, float exposure = 1.0f) {
+            return PostSettings{tonemap, exposure};
+        }
+
+    }  // namespace
+
+    TEST(PostChainTest, TheTargetIsAFloatTargetOfTheOutputsSizeKeptWhileTheSizeStays) {
+        Fixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces)));
+        IRenderTarget* const first = &fixture.chain.ColorTarget();
+        EXPECT_EQ(first->GetColorFormat(), ColorFormat::Rgba16Float);
+        EXPECT_EQ(first->GetWidth(), kWidth);
+        EXPECT_EQ(first->GetHeight(), kHeight);
+
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces, 2.0f)));
+        EXPECT_EQ(&fixture.chain.ColorTarget(), first);
+    }
+
+    TEST(PostChainTest, AResizeMakesTheTargetAgainAndKeepsThePipeline) {
+        Fixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Agx)));
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth * 2, kHeight, Settings(Tonemap::Agx)));
+
+        EXPECT_EQ(fixture.chain.ColorTarget().GetWidth(), kWidth * 2);
+        EXPECT_EQ(fixture.chain.ColorTarget().GetHeight(), kHeight);
+        EXPECT_EQ(fixture.device->pipelinesCreated, 1u);
+    }
+
+    TEST(PostChainTest, ResolveIsOnePassWithOneDrawThatSamplesTheTargetOverTheWholeOutput) {
+        Fixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces, 0.5f)));
+        fixture.DrawIntoTarget();
+        const size_t before = fixture.device->commands.size();
+
+        PassDesc output;
+        output.colorLoadOp = PassLoadOp::Load;
+        output.depth = PassDepth{};
+        fixture.chain.Resolve(*fixture.device, output);
+
+        EXPECT_TRUE(fixture.device->errors.empty()) << fixture.device->errors.front().c_str();
+        ASSERT_EQ(fixture.device->commands.size() - before, 8u);
+        const GpuCommand& begin = fixture.device->commands[before];
+        ASSERT_EQ(begin.kind, GpuCommandKind::BeginPass);
+        EXPECT_EQ(begin.pass.target, nullptr);
+        EXPECT_EQ(begin.pass.colorLoadOp, PassLoadOp::Clear);
+        EXPECT_FALSE(begin.pass.depth.has_value());
+        EXPECT_EQ(fixture.device->CountCommands(GpuCommandKind::DrawIndexed), 1u);
+        EXPECT_EQ(fixture.device->commands.back().kind, GpuCommandKind::EndPass);
+
+        const Vector<RecordedDraw>& draws = fixture.device->draws;
+        ASSERT_EQ(draws.size(), 1u);
+        const RecordedDraw& draw = draws.back();
+        ASSERT_NE(draw.pipeline, nullptr);
+        EXPECT_EQ(draw.pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+        EXPECT_EQ(draw.pipeline->GetDesc().colorFormat, ColorFormat::Output);
+        EXPECT_EQ(draw.targetTextures[0], &fixture.chain.ColorTarget());
+        EXPECT_EQ(draw.indexCount, 3u);
+        EXPECT_EQ(draw.frameVertices.size(), 3 * sizeof(Vec2));
+        EXPECT_EQ(draw.ConstantsAs<TonemapConstants>(ConstantsSlot::Frame).exposure, 0.5f);
+        EXPECT_EQ(draw.viewport.w, static_cast<float>(kWidth));
+        EXPECT_EQ(draw.viewport.h, static_cast<float>(kHeight));
+    }
+
+    TEST(PostChainTest, EachOperatorHasItsOwnShaderAndSwitchingBackRemakesNothing) {
+        Fixture fixture;
+        const Tonemap order[] = {Tonemap::Aces, Tonemap::Agx, Tonemap::Aces};
+        ShaderId seen[3];
+        for (size_t i = 0; i < 3; ++i) {
+            ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(order[i])));
+            fixture.DrawIntoTarget();
+            fixture.chain.Resolve(*fixture.device, PassDesc{});
+            seen[i] = fixture.device->draws.back().pipeline->GetDesc().shader;
+        }
+        EXPECT_EQ(seen[0], ShaderIds::tonemapAces);
+        EXPECT_EQ(seen[1], ShaderIds::tonemapAgx);
+        EXPECT_EQ(seen[2], ShaderIds::tonemapAces);
+        EXPECT_EQ(fixture.device->pipelinesCreated, 2u);
+    }
+
+    TEST(PostChainTest, ADeviceWithoutTheFloatFormatGivesAnErrorAndRecordsNothing) {
+        Fixture fixture;
+        fixture.device->supportsRgba16Float = false;
+
+        const auto prepared = fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces));
+
+        ASSERT_FALSE(prepared.has_value());
+        EXPECT_NE(prepared.error().find("float"), String::npos);
+        EXPECT_TRUE(fixture.device->commands.empty());
+        EXPECT_EQ(fixture.device->pipelinesCreated, 0u);
+    }
+
+    TEST(PostChainTest, NoTonemapAnExposureThatIsNotPositiveAndNoSizeAreRefused) {
+        Fixture fixture;
+        EXPECT_FALSE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::None)));
+        EXPECT_FALSE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces, 0.0f)));
+        EXPECT_FALSE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces, std::numeric_limits<float>::quiet_NaN())));
+        EXPECT_FALSE(fixture.chain.Prepare(fixture.renderer, *fixture.device, 0, kHeight, Settings(Tonemap::Aces)));
+        EXPECT_EQ(fixture.device->pipelinesCreated, 0u);
+    }
+
+    TEST(PostChainTest, ADeviceThatRefusesThePipelineGivesAnErrorThatNamesTheShader) {
+        Fixture fixture;
+        fixture.device->refusePipeline = [](const PipelineDesc& desc) { return desc.shader == ShaderIds::tonemapAgx; };
+
+        const auto prepared = fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Agx));
+
+        ASSERT_FALSE(prepared.has_value());
+        EXPECT_NE(prepared.error().find("TonemapAgx"), String::npos);
+    }
+
+    TEST(PostChainTest, ResetLetsGoOfTheTargetAndThePipelines) {
+        Fixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces)));
+        fixture.chain.Reset();
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces)));
+
+        EXPECT_EQ(fixture.device->pipelinesCreated, 2u);
+    }
+
+}  // namespace BECore::Tests
