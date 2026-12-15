@@ -64,7 +64,8 @@ namespace BECore {
         void ReloadSignIn();
 
         /// Asks for the areas, the tags, then for the entries of the open statuses with the `ETag` of the last answer. A 304 changes nothing. Nothing
-        /// happens without a sign-in or while a request is in flight
+        /// happens without a sign-in or while a refresh or a submit is in flight; during a poll or a history read it is remembered and runs
+        /// when that reply is taken
         void Refresh();
 
         /// Asks the entries alone with the `ETag` of the last answer, for a panel that is open: the state never goes to Loading (the line does not
