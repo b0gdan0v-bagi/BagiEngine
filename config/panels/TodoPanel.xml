@@ -3,6 +3,7 @@
   <sources>
     <item name="todo" model="TodoPanelModel"/>
     <item name="entries" model="TodoEntriesModel"/>
+    <item name="workers" model="TodoWorkersModel"/>
   </sources>
   <elements>
     <element type="PanelTabs" id="tabs">
@@ -130,6 +131,30 @@
               </columns>
             </element>
             <element type="PanelButton" id="eDashboard" icon="globe" text="Open dashboard" command="todo.entries.openDashboard" enableWhen="entries.canOpenDashboard" tooltip="Open the roadmap page of the entry's area in the browser"/>
+          </elements>
+        </element>
+        <element type="PanelTab" id="workersTab" title="Workers" icon="activity" visible="workers.available" selectedBind="workers.shown">
+          <elements>
+            <element type="PanelRow" id="wStatusRow">
+              <elements>
+                <element type="PanelButton" id="wRefresh" icon="refresh-cw" command="todo.workers.refresh" tooltip="Read the workers again now (the tab also reads them when the todo tools change something, and every minute)"/>
+                <element type="PanelText" id="wStatus" bind="workers.statusText" style="Disabled"/>
+              </elements>
+            </element>
+            <element type="PanelText" id="wError" bind="workers.errorText" style="Warning" wrap="true" visible="workers.hasError"/>
+            <element type="PanelText" id="wStoreNote" bind="workers.storeNote" style="Disabled" wrap="true" visible="workers.hasStoreNote"/>
+            <element type="PanelText" id="wSummary" bind="workers.summaryText" visible="workers.hasRows"/>
+            <element type="PanelText" id="wEmpty" bind="workers.emptyText" style="Disabled" wrap="true" visible="!workers.hasRows"/>
+            <element type="PanelTable" id="wRows" source="workers.rows" header="true" scrollRows="12" visible="workers.hasRows">
+              <columns>
+                <item type="Text" id="name" title="Worker" field="name" tooltipField="tooltip"/>
+                <item type="Text" id="state" title="State" field="state" styleField="style"/>
+                <item type="Text" id="entry" title="Entry" field="entry" tooltipField="entryTip"/>
+                <item type="Text" id="progress" title="Progress" field="progress"/>
+                <item type="Text" id="queue" title="Queue" field="queue" tooltipField="queueTip"/>
+                <item type="Text" id="tokens" title="Tokens" field="tokens"/>
+              </columns>
+            </element>
           </elements>
         </element>
       </elements>

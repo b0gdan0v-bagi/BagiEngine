@@ -1,5 +1,6 @@
 #include <BECore/File/File.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/TodoFakeWorkersSource.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -29,56 +30,6 @@ namespace BECore::Tests {
             return gNow;
         }
 
-        /// A source that answers when the test says so; `Cancel` drops what it would have answered, as the real one does
-        class FakeSource : public ITodoWorkersSource {
-        public:
-            [[nodiscard]] bool IsAvailable() const override {
-                return available;
-            }
-
-            [[nodiscard]] std::expected<void, String> Start() override {
-                if (!available || running) {
-                    return std::unexpected(String("refused"));
-                }
-                ++starts;
-                running = true;
-                return {};
-            }
-
-            [[nodiscard]] Optional<std::expected<String, String>> TakeAnswer() override {
-                Optional<std::expected<String, String>> taken = std::move(answer);
-                answer.reset();
-                if (taken) {
-                    running = false;
-                }
-                return taken;
-            }
-
-            void Cancel() override {
-                running = false;
-                answer.reset();
-                ++cancels;
-            }
-
-            [[nodiscard]] bool IsRunning() const override {
-                return running;
-            }
-
-            void Finish(StringView text) {
-                answer = std::expected<String, String>(String(text));
-            }
-
-            void Fail(StringView sentence) {
-                answer = std::unexpected(String(sentence));
-            }
-
-            bool available = true;
-            bool running = false;
-            int starts = 0;
-            int cancels = 0;
-            Optional<std::expected<String, String>> answer;
-        };
-
         class TodoWorkersModelTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -87,7 +38,7 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 gNow = 100.0;
-                auto source = MakeUnique<FakeSource>();
+                auto source = MakeUnique<FakeTodoWorkersSource>();
                 _source = source.get();
                 _model = New<TodoWorkersModel>();
                 _model->SetClock(&FakeNow);
@@ -142,7 +93,7 @@ namespace BECore::Tests {
             }
 
             TestTempFolder _folder{"BagiTodoWorkersModelTest"};
-            FakeSource* _source = nullptr;
+            FakeTodoWorkersSource* _source = nullptr;
             IntrusivePtr<TodoWorkersModel> _model;
         };
 

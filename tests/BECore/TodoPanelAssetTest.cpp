@@ -4,6 +4,7 @@
 #include <BECore/SceneEditorHostProbe.h>
 #include <BECore/ScopedEditorVariable.h>
 #include <BECore/TodoFakeTransport.h>
+#include <BECore/TodoFakeWorkersSource.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelBinding.h>
 #include <BECore/Widgets/PanelAssets/PanelBindingReader.h>
@@ -19,6 +20,7 @@
 #include <Widgets/Todo/TodoEntriesModel.h>
 #include <Widgets/Todo/TodoLogin.h>
 #include <Widgets/Todo/TodoPanelModel.h>
+#include <Widgets/Todo/TodoWorkersModel.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -29,6 +31,10 @@ namespace BECore::Tests {
         constexpr StringView kAreas = R"([{"id": "engine", "title": "Engine"}])";
         constexpr StringView kSource = "todo";
         constexpr StringView kEntriesSource = "entries";
+        constexpr StringView kWorkersSource = "workers";
+        constexpr StringView kWorkers = R"({"store": "ok", "usage": {"total": {"total": 2500000}, "recent": {"total": 12000}, "recentMinutes": 10},
+            "workers": [{"name": "w1", "active": true, "head": {"branch": "todo/x", "commit": "abc123"}, "entry": {"id": "e-1", "title": "A title", "status": "open",
+             "progress": {"text": "3/5"}}, "queue": ["q-1"], "usage": {"total": {"total": 1500000}, "recent": {"total": 3200}}}]})";
         constexpr StringView kEntries = R"([
             {"id": "a-one", "title": "Fix the board", "area": "engine", "status": "open", "priority": "P1", "filedBy": "Person", "inbox": true, "version": 3,
              "tags": ["ui"], "body": "The board is wrong", "statusNote": "waiting", "context": {"node": "Root/Ball"},
@@ -77,6 +83,8 @@ namespace BECore::Tests {
                 AddIfSet(uses.conditions, element->visible);
                 if (const PanelText* text = element->Cast<PanelText>()) {
                     AddIfSet(uses.texts, text->bind);
+                } else if (const PanelTab* tab = element->Cast<PanelTab>()) {
+                    AddIfSet(uses.bools, tab->selectedBind);
                 } else if (const PanelInput* input = element->Cast<PanelInput>()) {
                     AddIfSet(uses.texts, input->bind);
                     AddIfSet(uses.conditions, input->enableWhen);
@@ -143,6 +151,8 @@ namespace BECore::Tests {
             void TearDown() override {
                 _handle.Reset();
                 _entriesHandle.Reset();
+                _workersHandle.Reset();
+                _workers.Reset();
                 _entries.Reset();
                 _model.Reset();
                 _hostHandle.Reset();
@@ -170,10 +180,24 @@ namespace BECore::Tests {
                 return model;
             }
 
+            IntrusivePtr<TodoWorkersModel> MakeWorkersModel() {
+                auto model = New<TodoWorkersModel>();
+                model->SetClock(&FakeNow);
+                model->SetChangedFile(Path(_folder.PathOf("changed.json")));
+                auto source = MakeUnique<FakeTodoWorkersSource>();
+                _workersSource = source.get();
+                model->SetSource(std::move(source));
+                model->Initialize();
+                return model;
+            }
+
             void UpdateBoth() {
                 for (int i = 0; i < kSettleFrames; ++i) {
                     _model->Update();
                     _entries->Update();
+                    if (_workers != nullptr) {
+                        _workers->Update();
+                    }
                 }
             }
 
@@ -200,6 +224,20 @@ namespace BECore::Tests {
                 _handle = _sources.Register(String(kSource), [model] { return model->GetObject(); });
                 TodoEntriesModel* entries = _entries.Get();
                 _entriesHandle = _sources.Register(String(kEntriesSource), [entries] { return entries->GetObject(); });
+                ASSERT_NO_FATAL_FAILURE(OpenWorkers());
+            }
+
+            /// The Workers tab shown and read once, so the table has a row
+            void OpenWorkers() {
+                _workers = MakeWorkersModel();
+                _workers->OnOpenChanged(true);
+                const_cast<TodoWorkersView&>(_workers->GetView()).shown = true;
+                UpdateBoth();
+                _workersSource->Finish(kWorkers);
+                UpdateBoth();
+                ASSERT_EQ(_workers->GetView().rows.size(), 1U);
+                TodoWorkersModel* workers = _workers.Get();
+                _workersHandle = _sources.Register(String(kWorkersSource), [workers] { return workers->GetObject(); });
             }
 
             TestTempFolder _folder{"BagiTodoPanelAssetTest"};
@@ -211,9 +249,12 @@ namespace BECore::Tests {
             PanelLoadResult _loaded;
             IntrusivePtr<TodoPanelModel> _model;
             IntrusivePtr<TodoEntriesModel> _entries;
+            IntrusivePtr<TodoWorkersModel> _workers;
+            FakeTodoWorkersSource* _workersSource = nullptr;
             PanelDataSources _sources;
             PanelSourceHandle _handle;
             PanelSourceHandle _entriesHandle;
+            PanelSourceHandle _workersHandle;
             PanelBindingReader _reader;
         };
 
@@ -300,10 +341,11 @@ namespace BECore::Tests {
         // A closed model answers true for what it owns and does nothing, so no command here signs in or sends
         const IntrusivePtr<TodoPanelModel> closed = MakeModel();
         const IntrusivePtr<TodoEntriesModel> closedEntries = MakeEntriesModel();
+        const IntrusivePtr<TodoWorkersModel> closedWorkers = MakeWorkersModel();
         for (const String& command : uses.commands) {
             EXPECT_NE(FindEditorCommand(command), nullptr) << command.c_str();
             if (command != _loaded.asset->command) {
-                EXPECT_TRUE(closed->RunCommand(command, {}) || closedEntries->RunCommand(command, {})) << command.c_str();
+                EXPECT_TRUE(closed->RunCommand(command, {}) || closedEntries->RunCommand(command, {}) || closedWorkers->RunCommand(command, {})) << command.c_str();
             }
         }
     }
@@ -322,16 +364,34 @@ namespace BECore::Tests {
         EXPECT_TRUE(form->RunCommand(refresh.ToStringView(), {}));
     }
 
-    TEST_F(TodoPanelAssetTest, TheEntriesTabIsTheSecondTabAndNamesItsSourceAfterTheForms) {
+    TEST_F(TodoPanelAssetTest, TheTabsFollowTheirSourcesAndTheFormsModelComesFirst) {
         ASSERT_TRUE(_loaded.asset);
-        ASSERT_EQ(_loaded.asset->sources.size(), 2U);
+        ASSERT_EQ(_loaded.asset->sources.size(), 3U);
         EXPECT_EQ(_loaded.asset->sources[0].name, kSource);
         EXPECT_EQ(_loaded.asset->sources[1].name, kEntriesSource) << "the form's model comes first: a waiting entry takes the frame's one request";
+        EXPECT_EQ(_loaded.asset->sources[2].name, kWorkersSource);
         ASSERT_EQ(_loaded.asset->elements.size(), 1U);
         const Vector<IntrusivePtr<PanelElement>>& tabs = _loaded.asset->elements[0]->elements;
-        ASSERT_EQ(tabs.size(), 2U);
+        ASSERT_EQ(tabs.size(), 3U);
         EXPECT_EQ(tabs[0]->id, "newEntry");
         EXPECT_EQ(tabs[1]->id, "entriesTab");
+        EXPECT_EQ(tabs[2]->id, "workersTab");
+    }
+
+    TEST_F(TodoPanelAssetTest, TheWorkersTabIsHiddenWithoutAScriptAndOnlyItWritesTheShownFlag) {
+        ASSERT_TRUE(_loaded.asset);
+        ASSERT_NO_FATAL_FAILURE(OpenWithAWaitingEntry());
+        const PanelTab* tab = _loaded.asset->elements[0]->elements[2]->Cast<PanelTab>();
+        ASSERT_NE(tab, nullptr);
+        EXPECT_EQ(tab->visible, "workers.available");
+        EXPECT_EQ(tab->selectedBind, "workers.shown");
+        EXPECT_TRUE(_workers->GetView().available);
+        _workersSource->available = false;
+        _workers->Update();
+        EXPECT_FALSE(_workers->GetView().available);
+        for (const auto& other : {_loaded.asset->elements[0]->elements[0], _loaded.asset->elements[0]->elements[1]}) {
+            EXPECT_TRUE(other->Cast<PanelTab>()->selectedBind.empty());
+        }
     }
 
 }  // namespace BECore::Tests
