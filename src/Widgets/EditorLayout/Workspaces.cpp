@@ -55,7 +55,7 @@ namespace BECore {
 
     Span<const WorkspacePanel> GetWorkspacePanels() {
         using namespace EditorPanelIds;
-        static const Array<WorkspacePanel, 18> panels = {{
+        static const Array<WorkspacePanel, 19> panels = {{
             {kViewport, "Viewport"},
             {kSceneEditor, "Scene Editor"},
             {kConfigEditor, "Config Editor###ConfigEditor"},
@@ -74,6 +74,7 @@ namespace BECore {
             {kParticleEditor, "Particle Editor###ParticleEditor"},
             {kAgentChat, "Chat###AgentChat"},
             {kShaders, "Shaders###Shaders"},
+            {kTerminal, "Terminal###Terminal"},
         }};
         return {panels.data(), panels.size()};
     }

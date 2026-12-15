@@ -129,6 +129,10 @@ namespace BECore {
         inline constexpr auto kConsolePause = "console.pause"_intern;
         inline constexpr auto kConsoleClear = "console.clear"_intern;
         inline constexpr auto kConsoleClearOutput = "console.clearOutput"_intern;
+        /// Shows and hides the Terminal panel (a shell in a pseudo-terminal): the `command` of config/panels/TerminalPanel.xml. `terminal.restart` is its
+        /// Restart button: TerminalPanelModel runs it only while its panel is open, and it takes no argument
+        inline constexpr auto kViewTerminal = "view.terminal"_intern;
+        inline constexpr auto kTerminalRestart = "terminal.restart"_intern;
         /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
         inline constexpr auto kViewGame = "view.game"_intern;
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml

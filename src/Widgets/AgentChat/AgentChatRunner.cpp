@@ -25,6 +25,7 @@ namespace BECore {
 
         /// The client of a setup is named `agent-<n>`, which the Console's text filter and the journal show
         constexpr StringView kSetupClientPrefix = "agent";
+        constexpr StringView kTerminalClientPrefix = "terminal";
 
         constexpr StringView kLabelPrefix = "agent: ";
         constexpr StringView kEmptyLabel = "agent turn";
@@ -359,6 +360,16 @@ namespace BECore {
         if (_server != nullptr && _server->IsRunning()) {
             const McpServer::IssuedClient client = _server->IssueClient(kSetupClientPrefix);
             return MakeMcpSetupText(_server->GetPort(), client.token);
+        }
+#endif
+        return std::nullopt;
+    }
+
+    Optional<AgentChatTerminalEnvironment> AgentChatRunner::IssueTerminalEnvironment() {
+#if BE_WITH_REMOTE_CONTROL
+        if (_server != nullptr && _server->IsRunning()) {
+            McpServer::IssuedClient client = _server->IssueClient(kTerminalClientPrefix);
+            return AgentChatTerminalEnvironment{Format("http://127.0.0.1:{}/mcp", _server->GetPort()), std::move(client.token)};
         }
 #endif
         return std::nullopt;
