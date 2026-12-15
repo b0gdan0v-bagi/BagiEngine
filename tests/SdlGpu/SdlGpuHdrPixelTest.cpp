@@ -19,6 +19,10 @@ namespace BECore::Tests {
         ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectTheOutputClearColorToFollowTheFrameAndTheBoundTarget(backend); });
     }
 
+    TEST(SdlGpuHdrPixelTest, AFloatTargetIsSampledByTheSpriteShader) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectAFloatTargetToBeSampledByTheSpriteShader(backend); });
+    }
+
     TEST(SdlGpuHdrPixelTest, AFloatTargetKeepsWhatAnEightBitOneClipsAndALaterPassSamplesIt) {
         ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectAFloatTargetToKeepWhatAnEightBitOneClips(backend); });
     }

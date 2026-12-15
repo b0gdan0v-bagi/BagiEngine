@@ -6,6 +6,8 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/GeometryVertex.h>
+#include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <Common/FrameCapture.h>
@@ -168,6 +170,44 @@ float4 fsMain(VertexOutput input) : SV_Target {
         backend.Present();
     }
 
+    /// A float target is sampled by the engine's own sprite shader, so a backend that has no shader tool (a page) shows the sampling too: the
+    /// output encodes the linear colour the target was cleared to and shows the bytes it came from
+    inline void ExpectAFloatTargetToBeSampledByTheSpriteShader(IRenderer& backend) {
+        IGpuDevice* gpu = backend.GetGpuDevice();
+        ASSERT_NE(gpu, nullptr);
+        ASSERT_TRUE(gpu->SupportsColorFormat(ColorFormat::Rgba16Float));
+        const IntrusivePtr<IRenderTarget> target = backend.CreateColorTarget(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        ASSERT_TRUE(target);
+        std::expected<IntrusivePtr<IGpuPipeline>, String> sprite = gpu->CreatePipeline(GpuPainter2D::MakePipelineDesc(BlendMode::Alpha));
+        ASSERT_TRUE(sprite.has_value()) << sprite.error().c_str();
+
+        const Color white{255, 255, 255, 255};
+        const float right = static_cast<float>(kWidth);
+        const float bottom = static_cast<float>(kHeight);
+        const Array<GeometryVertex, 4> corners{GeometryVertex{0.0f, 0.0f, white, 0.0f, 0.0f}, GeometryVertex{right, 0.0f, white, 1.0f, 0.0f}, GeometryVertex{right, bottom, white, 1.0f, 1.0f},
+                                               GeometryVertex{0.0f, bottom, white, 0.0f, 1.0f}};
+        const Array<uint32_t, 6> indices{0, 1, 2, 0, 2, 3};
+        const Draw2DConstants constants = GpuPainter2D::MakeConstants(kWidth, kHeight, true);
+        const Color stored{200, 100, 50, 255};
+
+        const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
+            PassDesc fill = PassOn(target.Get(), PassLoadOp::Clear);
+            fill.clearColor = stored;
+            gpu->BeginPass(fill);
+            gpu->EndPass();
+            gpu->BeginPass(PassOn(nullptr, PassLoadOp::Load));
+            gpu->SetPipeline(**sprite);
+            gpu->SetTargetTexture(0, *target);
+            gpu->SetConstants(ConstantsSlot::Frame, BytesOf(constants));
+            gpu->SetFrameGeometry(BytesOf(corners), indices);
+            gpu->DrawIndexed(static_cast<uint32_t>(indices.size()), 0, 0);
+            gpu->EndPass();
+        });
+        ExpectPixel(image, 1, 1, stored);
+        ExpectPixel(image, kWidth / 2, kHeight / 2, stored);
+        ExpectPixel(image, kWidth - 2, kHeight - 2, stored);
+    }
+
     /// Pass 1 writes a colour above 1 into the float target, pass 2 samples it into the output: nothing was clipped in between
     inline void ExpectAFloatTargetToKeepWhatAnEightBitOneClips(IRenderer& backend) {
         const HdrShaderLayer layer;
@@ -227,30 +267,27 @@ float4 fsMain(VertexOutput input) : SV_Target {
         ExpectPixel(image, kWidth / 2, kHeight / 2, Color{0, 0, 0, 255});
     }
 
-    /// What no pass wrote and the target the open pass draws into are not sampled; the draw that needs them is dropped
+    /// What no pass wrote and the target the open pass draws into are not sampled: the call is dropped and logged. It needs no shader, so a
+    /// backend that cannot compile one (a page) runs it too
     inline void ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(IRenderer& backend) {
-        const HdrShaderLayer layer;
-        ASSERT_TRUE(layer.Mounted());
         IGpuDevice* gpu = backend.GetGpuDevice();
         ASSERT_NE(gpu, nullptr);
         ASSERT_TRUE(gpu->SupportsColorFormat(ColorFormat::Rgba16Float));
         const IntrusivePtr<IRenderTarget> unwritten = backend.CreateColorTarget(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
         const IntrusivePtr<IRenderTarget> drawnInto = backend.CreateColorTarget(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
         ASSERT_TRUE(unwritten && drawnInto);
-        const Pipelines pipelines(*gpu, ColorFormat::Rgba16Float);
-        ASSERT_TRUE(pipelines.solid && pipelines.resolve);
 
         const LogRecorder log;
         const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
             gpu->BeginPass(PassOn(nullptr, PassLoadOp::Load));
-            DrawResolve(*gpu, *pipelines.resolve, *unwritten, kExposure);
+            gpu->SetTargetTexture(0, *unwritten);
             gpu->EndPass();
             gpu->BeginPass(PassOn(drawnInto.Get(), PassLoadOp::Clear));
             gpu->SetTargetTexture(0, *drawnInto);
             gpu->EndPass();
         });
         LogEvent::Flush();
-        EXPECT_NE(log.Find(LogLevel::Error, {"SetTargetTexture"}), nullptr);
+        EXPECT_NE(log.Find(LogLevel::Error, {"SetTargetTexture", "no earlier pass"}), nullptr);
         ExpectPixel(image, kWidth / 2, kHeight / 2, kBackground);
     }
 

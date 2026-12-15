@@ -12,6 +12,10 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectTheOutputClearColorToFollowTheFrameAndTheBoundTarget(backend); });
     }
 
+    TEST(VulkanGpuHdrPixelTest, AFloatTargetIsSampledByTheSpriteShader) {
+        ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectAFloatTargetToBeSampledByTheSpriteShader(backend); });
+    }
+
     TEST(VulkanGpuHdrPixelTest, AFloatTargetKeepsWhatAnEightBitOneClipsAndALaterPassSamplesIt) {
         ForEachOffscreenBackend(GpuHdr::kWidth, GpuHdr::kHeight, [](VulkanRendererBackend& backend) { GpuHdr::ExpectAFloatTargetToKeepWhatAnEightBitOneClips(backend); });
     }

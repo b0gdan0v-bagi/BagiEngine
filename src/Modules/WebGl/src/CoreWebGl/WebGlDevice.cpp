@@ -145,6 +145,7 @@ namespace BECore {
         // While the context is there: this may release the last reference to a resource
         _bound = {};
         _passDepth = {};
+        _passTarget = {};
         _instanceBlocks.clear();
         _storageBlocks.clear();
         _frameGeometry.Destroy();
@@ -155,7 +156,7 @@ namespace BECore {
         _constants = {};
         _vertexArray = 0;
         _depthFramebuffer = 0;
-        _depthUnits = 0;
+        _sampledUnits = 0;
         _enabledAttributes = 0;
         _backend = nullptr;
         _objects = nullptr;
@@ -184,6 +185,7 @@ namespace BECore {
         _pass = WebGlPassState::In2DPass;
         _passHasColor = true;
         _passDepth = {};
+        _passTarget = {};
         if (newPass) {
             StartTarget(target.framebuffer, target.width, target.height);
             _bound = {};
@@ -202,6 +204,10 @@ namespace BECore {
     std::expected<IntrusivePtr<IGpuPipeline>, String> WebGlDevice::CreatePipeline(const PipelineDesc& desc) {
         if (_backend == nullptr) {
             return std::unexpected(String("WebGL: the backend of the device is destroyed"));
+        }
+        if (desc.colorAttachment && !SupportsColorFormat(desc.colorFormat)) {
+            return std::unexpected(
+                Format("WebGL: pipeline '{}' has the color format {}, which this context does not draw into", desc.debugName.ToStringView(), EnumUtils<ColorFormat>::ToString(desc.colorFormat)));
         }
         std::expected<IntrusivePtr<WebGlPipeline>, String> pipeline = WebGlPipeline::Create(*_objects, desc);
         if (!pipeline) {
@@ -233,7 +239,7 @@ namespace BECore {
     }
 
     bool WebGlDevice::SupportsColorFormat(ColorFormat format) const {
-        return format == ColorFormat::Output;
+        return format == ColorFormat::Output || (_backend != nullptr && _backend->SupportsFloatTargets({}));
     }
 
     void WebGlDevice::BeginPass(const PassDesc& desc) {
@@ -305,6 +311,7 @@ namespace BECore {
         _pass = WebGlPassState::Recording;
         _passHasColor = desc.colorAttachment;
         _passDepth = IntrusivePtr<WebGlDepthTexture>(depth);
+        _passTarget = IntrusivePtr<WebGlRenderTarget>(target.renderTarget);
         StartTarget(target.framebuffer, target.width, target.height);
         _bound = {};
     }
@@ -335,9 +342,10 @@ namespace BECore {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
             _passDepth = {};
         }
-        // A depth texture left in a unit would make a later pass into it a feedback loop
-        for (uint32_t slot = 0; _depthUnits != 0; ++slot, _depthUnits >>= 1) {
-            if ((_depthUnits & 1u) != 0) {
+        _passTarget = {};
+        // A depth texture or a target left in a unit would make a later pass into it a feedback loop
+        for (uint32_t slot = 0; _sampledUnits != 0; ++slot, _sampledUnits >>= 1) {
+            if ((_sampledUnits & 1u) != 0) {
                 glActiveTexture(GL_TEXTURE0 + slot);
                 glBindTexture(GL_TEXTURE_2D, 0);
             }
@@ -356,7 +364,9 @@ namespace BECore {
             Report(WebGlFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (const GpuValidation fits = ValidatePipelineInPass(webGlPipeline->GetDesc(), _passHasColor, static_cast<bool>(_passDepth), ColorFormat::Output); !fits) {
+        if (const GpuValidation fits =
+                ValidatePipelineInPass(webGlPipeline->GetDesc(), _passHasColor, static_cast<bool>(_passDepth), _passTarget ? _passTarget->GetColorFormat() : ColorFormat::Output);
+            !fits) {
             Report(WebGlFault::Pipeline, fits.error());
             return;
         }
@@ -516,6 +526,7 @@ namespace BECore {
         }
         _bound.textures[slot] = IntrusivePtr<WebGlTexture>(webGlTexture);
         _bound.depthTextures[slot] = {};
+        _bound.targetTextures[slot] = {};
     }
 
     void WebGlDevice::SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) {
@@ -537,10 +548,25 @@ namespace BECore {
         }
         _bound.depthTextures[slot] = IntrusivePtr<WebGlDepthTexture>(depth);
         _bound.textures[slot] = {};
+        _bound.targetTextures[slot] = {};
     }
 
-    void WebGlDevice::SetTargetTexture(uint32_t, IRenderTarget&) {
-        Report(WebGlFault::Texture, "SetTargetTexture is not made yet on this backend, the call is dropped");
+    void WebGlDevice::SetTargetTexture(uint32_t slot, IRenderTarget& target) {
+        if (!RequirePass("SetTargetTexture")) {
+            return;
+        }
+        auto* webGlTarget = dynamic_cast<WebGlRenderTarget*>(&target);
+        if (webGlTarget == nullptr || !webGlTarget->IsOwnedBy(*_objects) || webGlTarget->GetGlTexture() == 0) {
+            Report(WebGlFault::Texture, "SetTargetTexture got no render target of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateTargetTexture(slot, _passTarget.Get() == webGlTarget, webGlTarget->IsWritten()); !valid) {
+            Report(WebGlFault::Texture, valid.error());
+            return;
+        }
+        _bound.targetTextures[slot] = IntrusivePtr<WebGlRenderTarget>(webGlTarget);
+        _bound.textures[slot] = {};
+        _bound.depthTextures[slot] = {};
     }
 
     void WebGlDevice::SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) {
@@ -604,7 +630,7 @@ namespace BECore {
             return false;
         }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
-            if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
+            if (!_bound.textures[slot] && !_bound.depthTextures[slot] && !_bound.targetTextures[slot]) {
                 Report(WebGlFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
                 return false;
             }
@@ -641,9 +667,12 @@ namespace BECore {
             glActiveTexture(GL_TEXTURE0 + slot);
             if (_bound.textures[slot]) {
                 glBindTexture(GL_TEXTURE_2D, _bound.textures[slot]->GetGlTexture());
-            } else {
+            } else if (_bound.depthTextures[slot]) {
                 glBindTexture(GL_TEXTURE_2D, _bound.depthTextures[slot]->GetGlTexture());
-                _depthUnits |= 1u << slot;
+                _sampledUnits |= 1u << slot;
+            } else {
+                glBindTexture(GL_TEXTURE_2D, _bound.targetTextures[slot]->GetGlTexture());
+                _sampledUnits |= 1u << slot;
             }
         }
         if (pipeline.GetDesc().storageStride != 0) {

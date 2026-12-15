@@ -48,7 +48,7 @@ Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice
 - A viewport is rounded to whole pixels.
 - **Frame geometry** (`WebGlFrameGeometry`): a vertex and an index buffer per frame, two pairs taken in turn.
 - A depth texture is attached to the output's framebuffer for the length of a pass, which holds it; a depth-only pass has a framebuffer of the device without a colour attachment (draw buffer `NONE`).
-- A sampled depth texture is unbound when its pass ends: left in a unit, it would make a later pass into it a feedback loop.
+- A sampled depth texture (or target) is unbound when its pass ends: left in a unit, it would make a later pass into it a feedback loop.
 - **Instances:** GL ES 3.0 has no base instance either, so the first one is part of the attribute pointers. The blocks of a frame share a buffer in `WebGlFrameGeometry`; one that is outgrown stays until the next frame, since a block handed out still names it.
 - **Frame storage** (`WebGlFrameStorage`): GL ES 3.0 has no storage buffers, so a block is an `RGBA32F` texture of its own, `kWebGlStorageRowTexels` to a row, sampled nearest (a float texture with a linear filter reads as zeros). It takes the unit behind the texture slots (`kWebGlStorageUnit`). A block of more rows than the longest texture side is refused.
 
@@ -60,6 +60,7 @@ Its contract is that of the other devices (`../SdlGpu/CLAUDE.md`, "`SdlGpuDevice
 - **Cooked blocks:** the file loader asks for the blocks of a cooked file in the format the context samples (`GetSampledBlockFormat()`), else for RGBA8. Each context, a remade one too, is asked anew: in a page a format is an extension that is off until turned on, and on OpenGL ES only ETC2 is certain. `CreateFileTexture()` refuses blocks of a format that is not on, which GL would answer with an error. A page has no encoder, so the tests draw the cooked pictures of `tests/WebGl/CookedSample/`.
 - **Files:** `WebGlTextureLoader` serves image files while this backend is the active renderer; a file it cannot make a texture of gives a failed one, which nothing draws or counts.
 - **Targets** keep the contract of `../SdlGpu/CLAUDE.md`, "Targets": `SetRenderTarget()` clears at once with the colour of the last `Clear()`, else opaque black, and binds nothing between frames.
+- **Colour formats:** `ColorFormat::Rgba16Float` is a `GL_RGBA16F` target and needs `EXT_color_buffer_float`, which a page has to turn on and OpenGL ES 3.0 may lack: `EnableWebGlFloatTargets()` asks at every context (a remade one too), and without it `SupportsColorFormat()` is false, `CreateColorTarget()` null and `CreatePipeline()` refuses the format. GL has no format in a pipeline, so the program is the same for both and the shaders write linear, which the sRGB target encodes and a float one keeps; `SetPipeline()` still compares the description's format with the pass target's. `SetTargetTexture()` binds a written target of another pass through a unit like a depth texture, and `EndPass()` unbinds it so that a later pass into it is no feedback loop. A float target is no `SetRenderTarget()` target (dropped, logged: the 2D pipelines are the back buffer's format) and has no ImGui id; `GetOutputClearColor()` keeps the colours as given beside the linear ones.
 
 ## Shaders
 
