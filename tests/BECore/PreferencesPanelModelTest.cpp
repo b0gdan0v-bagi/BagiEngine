@@ -165,6 +165,19 @@ namespace BECore::Tests {
         EXPECT_EQ(_host->preferencesNotified, 1);
     }
 
+    TEST_F(PreferencesPanelModelTest, TheAutostartMcpCheckIsSavedAtOnceAndReadBack) {
+        EXPECT_FALSE(View().autostartMcp);
+        View().autostartMcp = true;
+        _model->Update();
+        EXPECT_TRUE(StoredPreferences(_directory).autostartMcp);
+
+        _handle.Reset();
+        _model = New<PreferencesPanelModel>();
+        _handle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
+        _model->OnOpenChanged(true);
+        EXPECT_TRUE(View().autostartMcp);
+    }
+
     TEST_F(PreferencesPanelModelTest, ThePickedLayoutIsAppliedAndSavedAtOnce) {
         View().layout = EditorLayoutChoice::Phone;
         _model->Update();
