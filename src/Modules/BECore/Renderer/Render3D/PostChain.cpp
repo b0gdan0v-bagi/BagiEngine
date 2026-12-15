@@ -9,6 +9,8 @@ namespace BECore {
 
     namespace {
 
+        constexpr Color kIntermediateClear{0, 0, 0, 255};  // under the triangle of the tonemap pass into an LDR target: nothing of it survives
+
         size_t OperatorIndex(Tonemap tonemap) {
             return static_cast<size_t>(tonemap) - static_cast<size_t>(Tonemap::Aces);
         }
@@ -37,6 +39,26 @@ namespace BECore {
         if (!_bloomFailureReported) {
             _bloomFailureReported = true;
             LOG_WARNING("PostChain: the bloom is not drawn, the picture has none: {}", prepared.error());
+        }
+    }
+
+    void PostChain::PrepareLdr(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const LdrSettings& settings) {
+        _ldrActive = false;
+        if (!LdrChain::AnyStepOn(settings)) {
+            _ldr.Release();
+            _ldrFailureReported = false;
+            return;
+        }
+        const std::expected<void, String> prepared = _ldr.Prepare(renderer, device, width, height, settings);
+        if (prepared) {
+            _ldrActive = true;
+            _ldrFailureReported = false;
+            return;
+        }
+        _ldr.Release();
+        if (!_ldrFailureReported) {
+            _ldrFailureReported = true;
+            LOG_WARNING("PostChain: the LDR steps are not drawn, the picture has none: {}", prepared.error());
         }
     }
 
@@ -70,6 +92,7 @@ namespace BECore {
         _tonemap = settings.tonemap;
         _exposure = settings.exposure;
         PrepareBloom(renderer, device, width, height, settings.bloom);
+        PrepareLdr(renderer, device, width, height, settings.ldr);
         return {};
     }
 
@@ -78,21 +101,24 @@ namespace BECore {
             _bloom.Record(device, *_target);
         }
         PassDesc pass;
-        pass.target = outputPass.target;
+        pass.target = _ldrActive ? &_ldr.FirstTarget() : outputPass.target;
         pass.colorLoadOp = PassLoadOp::Clear;
-        pass.clearColor = outputPass.clearColor;
+        pass.clearColor = _ldrActive ? kIntermediateClear : outputPass.clearColor;
         pass.debugName = _pipelines[OperatorIndex(_tonemap)]->GetDesc().shader;
         device.BeginPass(pass);
         device.SetPipeline(*_pipelines[OperatorIndex(_tonemap)]);
         device.SetTargetTexture(0, *_target);
-        const TonemapConstants constants{_exposure, {}};
-        device.SetConstants(ConstantsSlot::Frame, {reinterpret_cast<const std::byte*>(&constants), sizeof(constants)});
+        SetFrameConstants(device, TonemapConstants{_exposure, {}});
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();
+        if (_ldrActive) {
+            _ldr.Record(device, outputPass);
+        }
     }
 
     void PostChain::FollowShaderReplacements(IGpuDevice& device, const ShaderLibrary& library, uint64_t seenRevision) {
         _bloom.FollowShaderReplacements(device, library, seenRevision);
+        _ldr.FollowShaderReplacements(device, library, seenRevision);
         for (IntrusivePtr<IGpuPipeline>& pipeline : _pipelines) {
             RemakeIfShaderReplaced(device, library, seenRevision, pipeline);
         }
@@ -104,6 +130,9 @@ namespace BECore {
         _bloom.Reset();
         _bloomActive = false;
         _bloomFailureReported = false;
+        _ldr.Reset();
+        _ldrActive = false;
+        _ldrFailureReported = false;
         _tonemap = Tonemap::None;
     }
 

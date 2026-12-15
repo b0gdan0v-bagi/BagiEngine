@@ -156,7 +156,8 @@ namespace BECore {
         BE_FUNCTION virtual IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) = 0;
         // A target of @p format that a 3D pass draws into and a later pass samples (IGpuDevice::SetTargetTexture()); CreateRenderTarget() is
         // ColorFormat::Output. Null for a renderer without a GPU device, for a format its device lacks (IGpuDevice::SupportsColorFormat()) and for
-        // a zero size; not shown in ImGui. Not BE_FUNCTION: an engine call, not a control API one.
+        // a zero size; not shown in ImGui. ColorFormat::Output is the 8-bit sRGB target that the 3D post chain draws between its LDR passes.
+        // Not BE_FUNCTION: an engine call, not a control API one.
         [[nodiscard]] virtual IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t /*width*/, uint32_t /*height*/, ColorFormat /*format*/) {
             return {};
         }

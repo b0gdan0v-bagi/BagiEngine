@@ -64,6 +64,13 @@ namespace BECore::Tests {
             return settings;
         }
 
+        PostSettings WithLdr(Tonemap tonemap, bool fxaa, float vignetteStrength) {
+            PostSettings settings = Settings(tonemap);
+            settings.ldr.fxaa = fxaa;
+            settings.ldr.vignette.strength = vignetteStrength;
+            return settings;
+        }
+
         const Vector<GpuCommandKind> kPlainShape{GpuCommandKind::BeginPass, GpuCommandKind::DrawIndexed, GpuCommandKind::EndPass};
 
     }  // namespace
@@ -271,6 +278,105 @@ namespace BECore::Tests {
         ASSERT_TRUE(f.Render().has_value());
         EXPECT_EQ(f.device->pipelinesCreated, pipelines);
         EXPECT_EQ(f.renderer.colorTargetsMade, 2 * targets - 1);  // the level targets are made again, the HDR target is kept
+    }
+
+    TEST(Renderer3DPostTest, ATonemapBloomGradeAndFxaaAreTheLitPassTheBloomPassesTheTonemapTheGradeAndFxaaOverTheOutput) {
+        PostFixture f;
+        f.scene.post = WithLdr(Tonemap::Aces, true, 0.5f);
+        f.scene.post.bloom.strength = 1.0f;
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 14u);
+        const IRenderTarget* const hdr = passes[0]->pass.target;
+        ASSERT_NE(hdr, nullptr);
+        EXPECT_EQ(hdr->GetColorFormat(), ColorFormat::Rgba16Float);
+        const IRenderTarget* const tonemapped = passes[11]->pass.target;
+        const IRenderTarget* const graded = passes[12]->pass.target;
+        ASSERT_NE(tonemapped, nullptr);
+        ASSERT_NE(graded, nullptr);
+        EXPECT_EQ(tonemapped->GetColorFormat(), ColorFormat::Output);
+        EXPECT_EQ(graded->GetColorFormat(), ColorFormat::Output);
+        EXPECT_NE(tonemapped, graded);
+        EXPECT_EQ(passes[13]->pass.target, nullptr);
+
+        ASSERT_EQ(f.device->draws.size(), 14u);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().shader, ShaderIds::lit3DInstanced);
+        EXPECT_EQ(f.device->draws[11].pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+        EXPECT_EQ(f.device->draws[11].targetTextures[0], hdr);
+        EXPECT_EQ(f.device->draws[12].pipeline->GetDesc().shader, ShaderIds::colorGradeVignette);
+        EXPECT_EQ(f.device->draws[12].targetTextures[0], tonemapped);
+        EXPECT_EQ(f.device->draws[13].pipeline->GetDesc().shader, ShaderIds::fxaa);
+        EXPECT_EQ(f.device->draws[13].targetTextures[0], graded);
+    }
+
+    TEST(Renderer3DPostTest, FxaaAloneKeepsTheLitTargetAndEndsOnTheOutputAndTheOutputsClearColorIsTheLastPassesNotTheTonemaps) {
+        PostFixture f;
+        f.scene.post = WithLdr(Tonemap::Agx, true, 0.0f);
+        ASSERT_TRUE(f.Render(PassLoadOp::Clear).has_value());
+
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 3u);
+        EXPECT_EQ(passes[0]->pass.target->GetColorFormat(), ColorFormat::Rgba16Float);
+        EXPECT_EQ(passes[1]->pass.target->GetColorFormat(), ColorFormat::Output);
+        EXPECT_EQ(passes[1]->pass.clearColor.b, 0);
+        EXPECT_EQ(passes[2]->pass.target, nullptr);
+        EXPECT_EQ(passes[2]->pass.clearColor.b, 30);
+    }
+
+    TEST(Renderer3DPostTest, ADeviceWithoutTheFloatFormatDrawsThePlainListWhateverTheLdrSteps) {
+        PostFixture f;
+        f.device->supportsRgba16Float = false;
+        f.scene.post = WithLdr(Tonemap::Aces, true, 0.5f);
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_EQ(f.Shape(), kPlainShape);
+        EXPECT_EQ(f.device->pipelinesCreated, 1u);
+        EXPECT_EQ(f.renderer.colorTargetsMade, 0u);
+    }
+
+    TEST(Renderer3DPostTest, LdrStepsWithNoTonemapAreTheStraightPassAndMakeNeitherPipelineNorTarget) {
+        PostFixture f;
+        f.scene.post = WithLdr(Tonemap::None, true, 0.5f);
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_EQ(f.Shape(), kPlainShape);
+        EXPECT_EQ(f.device->pipelinesCreated, 1u);
+        EXPECT_EQ(f.renderer.colorTargetsMade, 0u);
+    }
+
+    TEST(Renderer3DPostTest, AnOutputTargetTheRendererRefusesGivesTheTonemapAloneAndOneWarning) {
+        PostFixture f;
+        f.renderer.colorTargetLimit = 1;  // the float target only
+        f.scene.post = WithLdr(Tonemap::Aces, true, 0.0f);
+        LogRecorder log;
+
+        ASSERT_TRUE(f.Render().has_value());
+        ASSERT_TRUE(f.Render().has_value());
+
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 4u);
+        EXPECT_EQ(passes[1]->pass.target, nullptr);
+        EXPECT_EQ(passes[3]->pass.target, nullptr);
+        EXPECT_TRUE(f.device->errors.empty());
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"PostChain", "LDR"}), 1u);
+    }
+
+    TEST(Renderer3DPostTest, SwitchingTheLdrStepsOnAndOffRemakesNoPipelineTheRendererHas) {
+        PostFixture f;
+        f.scene.post = WithLdr(Tonemap::Aces, true, 0.5f);
+        ASSERT_TRUE(f.Render().has_value());
+        const uint32_t pipelines = f.device->pipelinesCreated;
+        EXPECT_EQ(pipelines, 4u);  // the lit pipeline of the float format, the tonemap, the vignette grade and FXAA
+        f.scene.post = Settings(Tonemap::Aces);
+        ASSERT_TRUE(f.Render().has_value());
+        f.scene.post = WithLdr(Tonemap::Aces, true, 0.5f);
+        ASSERT_TRUE(f.Render().has_value());
+
+        EXPECT_EQ(f.device->pipelinesCreated, pipelines);
+        EXPECT_TRUE(f.device->errors.empty());
     }
 
 }  // namespace BECore::Tests

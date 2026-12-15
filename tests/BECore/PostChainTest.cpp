@@ -3,6 +3,7 @@
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <Common/LogRecorder.h>
+#include <Common/RecordedRenderTarget.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -44,6 +45,27 @@ namespace BECore::Tests {
             settings.bloom.strength = strength;
             return settings;
         }
+
+        PostSettings WithLdr(Tonemap tonemap, bool fxaa, float vignetteStrength = 0.0f) {
+            PostSettings settings = Settings(tonemap);
+            settings.ldr.fxaa = fxaa;
+            settings.ldr.vignette.strength = vignetteStrength;
+            return settings;
+        }
+
+        constexpr uint8_t kOutputClearRed = 77;
+
+        /// What Renderer3D passes to Resolve(): the output the last pass writes
+        struct OutputFixture : Fixture {
+            OutputFixture() {
+                output = New<RecordedRenderTarget>(kWidth, kHeight, ColorFormat::Output);
+                outputPass.target = output.Get();
+                outputPass.clearColor = Color{kOutputClearRed, 2, 3, 255};
+            }
+
+            IntrusivePtr<RecordedRenderTarget> output;
+            PassDesc outputPass;
+        };
 
     }  // namespace
 
@@ -235,6 +257,155 @@ namespace BECore::Tests {
 
         EXPECT_EQ(fixture.renderer.colorTargetsMade, 2 * madeWithBloom - 1);  // the HDR target stays, the levels are made again
         EXPECT_EQ(fixture.device->pipelinesCreated, 4u);                      // the tonemap and the three of the bloom, once
+    }
+
+    TEST(PostChainTest, FxaaMakesTheTonemapWriteTheChainsFirstTargetAndFxaaWriteTheOutput) {
+        OutputFixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::Aces, true)));
+        fixture.DrawIntoTarget();
+        const size_t passesBefore = fixture.device->CountCommands(GpuCommandKind::BeginPass);
+
+        fixture.chain.Resolve(*fixture.device, fixture.outputPass);
+
+        EXPECT_TRUE(fixture.device->errors.empty()) << fixture.device->errors.front().c_str();
+        const auto passes = fixture.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size() - passesBefore, 2u);
+        const GpuCommand& tonemap = *passes[passesBefore];
+        const GpuCommand& fxaa = *passes[passesBefore + 1];
+        ASSERT_NE(tonemap.pass.target, nullptr);
+        EXPECT_NE(tonemap.pass.target, fixture.output.Get());
+        EXPECT_EQ(tonemap.pass.target->GetColorFormat(), ColorFormat::Output);
+        EXPECT_EQ(tonemap.pass.colorLoadOp, PassLoadOp::Clear);
+        EXPECT_EQ(tonemap.pass.clearColor.r, 0);
+        EXPECT_EQ(fxaa.pass.target, fixture.output.Get());
+        EXPECT_EQ(fxaa.pass.clearColor.r, kOutputClearRed);
+
+        const Vector<RecordedDraw>& draws = fixture.device->draws;
+        ASSERT_EQ(draws.size(), 2u);
+        EXPECT_EQ(draws[0].pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+        EXPECT_EQ(draws[0].targetTextures[0], &fixture.chain.ColorTarget());
+        EXPECT_EQ(draws[0].ConstantsAs<TonemapConstants>(ConstantsSlot::Frame).exposure, 1.0f);
+        EXPECT_EQ(draws[1].pipeline->GetDesc().shader, ShaderIds::fxaa);
+        EXPECT_EQ(draws[1].targetTextures[0], tonemap.pass.target);
+    }
+
+    TEST(PostChainTest, GradeAndFxaaAreThreePassesTheLastOfThemIntoTheOutput) {
+        OutputFixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::Agx, true, 0.5f)));
+        fixture.DrawIntoTarget();
+        const size_t passesBefore = fixture.device->CountCommands(GpuCommandKind::BeginPass);
+
+        fixture.chain.Resolve(*fixture.device, fixture.outputPass);
+
+        EXPECT_TRUE(fixture.device->errors.empty()) << fixture.device->errors.front().c_str();
+        const auto passes = fixture.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size() - passesBefore, 3u);
+        const Vector<RecordedDraw>& draws = fixture.device->draws;
+        ASSERT_EQ(draws.size(), 3u);
+        EXPECT_EQ(draws[0].pipeline->GetDesc().shader, ShaderIds::tonemapAgx);
+        EXPECT_EQ(draws[1].pipeline->GetDesc().shader, ShaderIds::colorGradeVignette);
+        EXPECT_EQ(draws[2].pipeline->GetDesc().shader, ShaderIds::fxaa);
+        EXPECT_EQ(draws[1].targetTextures[0], passes[passesBefore]->pass.target);
+        EXPECT_EQ(draws[2].targetTextures[0], passes[passesBefore + 1]->pass.target);
+        EXPECT_NE(passes[passesBefore]->pass.target, passes[passesBefore + 1]->pass.target);
+        EXPECT_EQ(passes[passesBefore + 2]->pass.target, fixture.output.Get());
+    }
+
+    TEST(PostChainTest, ABloomAndLdrStepsInOneResolveAreTheBloomPassesThenTheTonemapThenTheLdrPasses) {
+        OutputFixture fixture;
+        PostSettings settings = WithLdr(Tonemap::Aces, true);
+        settings.bloom.strength = 1.0f;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, settings));
+        fixture.DrawIntoTarget();
+        const size_t passesBefore = fixture.device->CountCommands(GpuCommandKind::BeginPass);
+
+        fixture.chain.Resolve(*fixture.device, fixture.outputPass);
+
+        EXPECT_TRUE(fixture.device->errors.empty()) << fixture.device->errors.front().c_str();
+        const auto passes = fixture.device->CommandsOf(GpuCommandKind::BeginPass);
+        const size_t levels = BloomChain::FitLevels(kWidth, kHeight, BloomSettings{}.levels);
+        ASSERT_EQ(passes.size() - passesBefore, 2 * levels + 2);
+        const Vector<RecordedDraw>& draws = fixture.device->draws;
+        ASSERT_EQ(draws.size(), 2 * levels + 2);
+        EXPECT_EQ(draws[2 * levels - 1].pipeline->GetDesc().shader, ShaderIds::bloomUpsample);
+        EXPECT_EQ(draws[2 * levels].pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+        EXPECT_EQ(draws[2 * levels + 1].pipeline->GetDesc().shader, ShaderIds::fxaa);
+        EXPECT_EQ(passes.back()->pass.target, fixture.output.Get());
+    }
+
+    TEST(PostChainTest, LdrStepsWithNoTonemapAreTheNoTonemapErrorAndMakeNothing) {
+        Fixture fixture;
+
+        const auto prepared = fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::None, true, 0.5f));
+
+        ASSERT_FALSE(prepared.has_value());
+        EXPECT_NE(prepared.error().find("tonemap"), String::npos);
+        EXPECT_EQ(fixture.device->pipelinesCreated, 0u);
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, 0u);
+    }
+
+    TEST(PostChainTest, LdrStepsOnADeviceWithoutTheFloatFormatAreTheErrorAndMakeNothing) {
+        Fixture fixture;
+        fixture.device->supportsRgba16Float = false;
+
+        EXPECT_FALSE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::Aces, true)));
+
+        EXPECT_EQ(fixture.device->pipelinesCreated, 0u);
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, 0u);
+    }
+
+    TEST(PostChainTest, TurningTheStepsOffLetsGoOfTheirTargetsAndTheTonemapWritesTheOutputAgain) {
+        OutputFixture fixture;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::Aces, true, 0.5f)));
+        const uint32_t madeWithLdr = fixture.renderer.colorTargetsMade;
+        ASSERT_EQ(madeWithLdr, 3u);  // the HDR target and the two of the LDR path
+
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, Settings(Tonemap::Aces)));
+        fixture.DrawIntoTarget();
+        const size_t before = fixture.device->commands.size();
+        fixture.chain.Resolve(*fixture.device, fixture.outputPass);
+
+        EXPECT_EQ(fixture.device->commands.size() - before, 8u);
+        EXPECT_EQ(fixture.device->CommandsOf(GpuCommandKind::BeginPass).back()->pass.target, fixture.output.Get());
+        EXPECT_EQ(fixture.device->CommandsOf(GpuCommandKind::BeginPass).back()->pass.clearColor.r, kOutputClearRed);
+
+        const uint32_t pipelines = fixture.device->pipelinesCreated;
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::Aces, true, 0.5f)));
+        EXPECT_EQ(fixture.renderer.colorTargetsMade, madeWithLdr + 2);  // the two LDR targets are made again, the HDR one is kept
+        EXPECT_EQ(fixture.device->pipelinesCreated, pipelines);
+    }
+
+    TEST(PostChainTest, AnLdrTargetTheRendererRefusesIsOneWarningAndTheTonemapWritesTheOutputAlone) {
+        OutputFixture fixture;
+        fixture.renderer.colorTargetLimit = 1;  // the HDR target only
+        LogRecorder log;
+
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::Aces, true)));
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::Aces, true)));
+        fixture.DrawIntoTarget();
+        const size_t before = fixture.device->commands.size();
+        fixture.chain.Resolve(*fixture.device, fixture.outputPass);
+
+        EXPECT_EQ(fixture.device->commands.size() - before, 8u);
+        EXPECT_EQ(fixture.device->CommandsOf(GpuCommandKind::BeginPass).back()->pass.target, fixture.output.Get());
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"PostChain", "LDR"}), 1u);
+    }
+
+    TEST(PostChainTest, AnLdrPipelineTheDeviceRefusesIsOneWarningAndTheTonemapWritesTheOutputAlone) {
+        OutputFixture fixture;
+        fixture.device->refusePipeline = [](const PipelineDesc& desc) { return desc.shader == ShaderIds::fxaa; };
+        LogRecorder log;
+
+        ASSERT_TRUE(fixture.chain.Prepare(fixture.renderer, *fixture.device, kWidth, kHeight, WithLdr(Tonemap::Aces, true)));
+        fixture.DrawIntoTarget();
+        const size_t before = fixture.device->commands.size();
+        fixture.chain.Resolve(*fixture.device, fixture.outputPass);
+
+        EXPECT_EQ(fixture.device->commands.size() - before, 8u);
+        EXPECT_EQ(fixture.device->CommandsOf(GpuCommandKind::BeginPass).back()->pass.target, fixture.output.Get());
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"PostChain", "LDR"}), 1u);
     }
 
 }  // namespace BECore::Tests
