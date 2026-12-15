@@ -5,7 +5,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | Folder | What |
 |--------|------|
 | `todo` | CLI loader of the todo store (the BagiTodo service); nothing of the store is in git |
-| `control` | control API client, smoke test, scenario player, MCP server |
+| `control` | control API client, smoke test, scenario player, MCP server, agent eval of the editor's MCP (`control/eval/`) |
 | `rooms` | BagiRoomServer smoke test, BagiRoomClientProbe, `load.py` (traced load run), `docker_check.py`, `Dockerfile` |
 | `perf` | benchmarks, trace summary (skills `perf`, `perf-investigate`) |
 | `arena` | the game-neutral runner of a bot arena; the game's adapter is named in its `.claude/rules/arena-project.md` |
