@@ -8,6 +8,8 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneNode.h>
@@ -18,6 +20,7 @@
 #include <BECore/UI/UIStrings.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -45,6 +48,35 @@ namespace BECore::Demo::Tests {
     using BECore::Tests::Require;
 
     namespace {
+
+        /// The test environment has no picture decoder, so a `texturePath` of the scene's boxes would be a logged error: this stands in for it with a white
+        /// texture, as the scene's pictures are not what the cases look at
+        class PictureStandIn : public IResourceLoader {
+        public:
+            static constexpr uint32_t kSide = 4;
+            static constexpr size_t kBytesPerPixel = 4;
+
+            [[nodiscard]] bool CanLoad(StringView extension) const override {
+                return extension == ".png";
+            }
+
+            Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override {
+                co_return LoadSync(path);
+            }
+
+            IntrusivePtr<IResource> LoadSync(PoolString) override {
+                return New<BECore::Tests::RecordedTexture>(Vector<uint8_t>(static_cast<size_t>(kSide) * kSide * kBytesPerPixel, 255), kSide, kSide);
+            }
+        };
+
+        /// The loader is registered once per process: the resource manager has no way to take one back
+        void UsePictureStandIn() {
+            static const bool registered = [] {
+                CoreManager::GetResourceManager().RegisterLoader(New<PictureStandIn>());
+                return true;
+            }();
+            static_cast<void>(registered);
+        }
 
         constexpr const char* kField = "PhysicsField3D";
         constexpr const char* kPanel = "Physics3DPanel";
@@ -173,6 +205,7 @@ namespace BECore::Demo::Tests {
             ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
             ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
 
+            UsePictureStandIn();
             ASSERT_NO_FATAL_FAILURE(LoadScene());
             ASSERT_EQ(GetScene().GetName(), DemoPhysics3DNames::scene);
             GiveDevice();
