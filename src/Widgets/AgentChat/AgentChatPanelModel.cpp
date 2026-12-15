@@ -13,6 +13,7 @@
 #include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
@@ -313,6 +314,18 @@ namespace BECore {
         }
     }
 
+    void AgentChatPanelModel::AutoConnectOnce() {
+        AgentChatSession& session = GetSession();
+        if (!session.TakeAutoConnect()) {
+            return;
+        }
+        const bool wanted = _services.autoConnect ? _services.autoConnect() : ReadEditorConfig().agentAutoConnect;
+        // A page starts no process; a connected sidecar (it polled first) is not asked twice
+        if (wanted && GetEditorHost() != EditorHostKind::Browser && !session.IsServiceConnected()) {
+            StartAgent();
+        }
+    }
+
     void AgentChatPanelModel::CopySetupLine() {
         if (!McpStatus().listening) {
             StartMcpServer();
@@ -391,6 +404,10 @@ namespace BECore {
     void AgentChatPanelModel::Update() {
         AgentChatSession& session = GetSession();
         session.Refresh();
+        // Not from Initialize (which calls Update): the application hears the server requests from its first frame
+        if (_seen) {
+            AutoConnectOnce();
+        }
         const ControlServerStatus control = ControlStatus();
         if (control.listening && _bridgeWaitsForControl) {
             _bridgeWaitsForControl = false;

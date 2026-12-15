@@ -78,7 +78,7 @@ namespace BECore::Tests {
                 settings.agent = AgentChatAgentKind::Sidecar;
             }
 
-            void SetUp() override {
+            AgentChatPanelServices MakeServices() {
                 AgentChatPanelServices services;
                 services.session = &session;
                 services.control = &service;
@@ -93,6 +93,7 @@ namespace BECore::Tests {
                 services.runner = &runner;
                 services.mcpStatus = [this] { return mcp; };
                 services.startMcp = [this] { ++mcpStarts; };
+                services.autoConnect = [this] { return autoConnect; };
                 services.loadSettings = [this]() -> std::expected<AgentChatSettings, String> {
                     if (!settingsError.empty()) {
                         return std::unexpected(settingsError);
@@ -103,7 +104,11 @@ namespace BECore::Tests {
                     copied.emplace_back(text.data(), text.size());
                     return true;
                 };
-                model.SetServices(std::move(services));
+                return services;
+            }
+
+            void SetUp() override {
+                model.SetServices(MakeServices());
                 model.Initialize();
             }
 
@@ -167,6 +172,7 @@ namespace BECore::Tests {
             int controlStarts = 0;
             ControlServerStatus mcp;
             int mcpStarts = 0;
+            bool autoConnect = false;
             AgentChatSettings settings;
             String settingsError;
             Vector<String> copied;
@@ -587,6 +593,104 @@ namespace BECore::Tests {
     TEST_F(AgentChatPanelModelTest, ABadSettingsFileIsShownAndNothingStarts) {
         settingsError = "agent.json: 'agent' is \"claude\" or \"sidecar\"";
         RunService(AgentChatPanelArgs::kStart);
+        EXPECT_TRUE(View().hasBridgeError);
+        EXPECT_EQ(View().bridgeError, settingsError);
+        EXPECT_EQ(mcpStarts, 0);
+        EXPECT_EQ(controlStarts, 0);
+        EXPECT_TRUE(launchedPorts.empty());
+    }
+
+    TEST_F(AgentChatPanelModelTest, AProductThatAutoConnectsStartsTheAgentAtTheFirstFrameAndConnectsOnceTheServerListens) {
+        autoConnect = true;
+        settings = AgentChatSettings{};
+        settings.command = {String("no-such-program-of-the-test")};
+        EXPECT_EQ(mcpStarts, 0) << "Initialize asks nothing: the application hears the request from its first frame";
+
+        model.Update();
+        EXPECT_EQ(mcpStarts, 1);
+        EXPECT_FALSE(runner.IsConnected());
+
+        mcp.listening = true;
+        model.Update();
+        EXPECT_TRUE(runner.IsConnected());
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::NotConfigured);
+        EXPECT_EQ(mcpStarts, 1);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AProductThatDoesNotAutoConnectStartsNothing) {
+        mcp.listening = true;
+        model.Update();
+        model.Update();
+        EXPECT_EQ(mcpStarts, 0);
+        EXPECT_EQ(controlStarts, 0);
+        EXPECT_FALSE(runner.IsConnected());
+        EXPECT_TRUE(View().canStart);
+    }
+
+    TEST_F(AgentChatPanelModelTest, TheChanceIsTakenAtTheFirstFrameWhateverTheProductSaid) {
+        model.Update();
+        autoConnect = true;
+        model.Update();
+        EXPECT_EQ(mcpStarts, 0);
+    }
+
+    TEST_F(AgentChatPanelModelTest, ANewModelOnTheSameSessionDoesNotConnectAgain) {
+        autoConnect = true;
+        settings = AgentChatSettings{};
+        settings.command = {String("no-such-program-of-the-test")};
+        mcp.listening = true;
+        model.Update();
+        ASSERT_TRUE(runner.IsConnected());
+
+        AgentChatPanelModel second;
+        second.SetServices(MakeServices());
+        second.Initialize();
+        runner.Disconnect();
+        mcp.listening = false;
+        second.Update();
+        second.Update();
+
+        EXPECT_EQ(mcpStarts, 0);
+        EXPECT_FALSE(runner.IsConnected());
+    }
+
+    TEST_F(AgentChatPanelModelTest, AfterDisconnectTheAgentStaysOffUntilTheButtonIsPressed) {
+        autoConnect = true;
+        settings = AgentChatSettings{};
+        settings.command = {String("no-such-program-of-the-test")};
+        mcp.listening = true;
+        model.Update();
+        ASSERT_TRUE(runner.IsConnected());
+        ASSERT_TRUE(RunService(AgentChatPanelArgs::kDisconnect));
+
+        model.Update();
+        model.Update();
+
+        EXPECT_FALSE(runner.IsConnected());
+        EXPECT_TRUE(View().canStart);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AutoConnectOfABrowserPageStartsNothing) {
+        const ScopedEditorHost browser(EditorHostKind::Browser);
+        autoConnect = true;
+        model.Update();
+        EXPECT_EQ(mcpStarts, 0);
+        EXPECT_EQ(controlStarts, 0);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AutoConnectLeavesAnAlreadyConnectedSidecarAlone) {
+        autoConnect = true;
+        Call("agentchat_poll", kReadyPoll);
+        model.Update();
+        EXPECT_EQ(mcpStarts, 0);
+        EXPECT_EQ(controlStarts, 0);
+        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::Ready);
+    }
+
+    TEST_F(AgentChatPanelModelTest, AutoConnectWithABadSettingsFileShowsItsErrorAndStartsNothing) {
+        autoConnect = true;
+        settingsError = "agent.json: 'agent' is \"claude\" or \"sidecar\"";
+        model.Update();
         EXPECT_TRUE(View().hasBridgeError);
         EXPECT_EQ(View().bridgeError, settingsError);
         EXPECT_EQ(mcpStarts, 0);

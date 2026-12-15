@@ -86,6 +86,8 @@ namespace BECore {
         MoveOnlyFunction<void()> startControl;
         /// Asks the application to turn the MCP server on (ApplicationEvents::StartMcpServerRequestEvent)
         MoveOnlyFunction<void()> startMcp;
+        /// Whether the product connects the agent at start: `EditorConfig.agentAutoConnect`
+        MoveOnlyFunction<bool()> autoConnect;
         /// `agent.json` of the editor's user folder
         MoveOnlyFunction<std::expected<AgentChatSettings, String>()> loadSettings;
         /// Puts @p text on the clipboard; false when there is none
@@ -141,6 +143,8 @@ namespace BECore {
         void RunService(StringView argument);
         /// Start: by `agent.json`, the runner once the MCP server listens or the sidecar once the control API does
         void StartAgent();
+        /// The product's connect at start, at the first `Update` after `Initialize` and only there
+        void AutoConnectOnce();
         void CopySetupLine();
         void StartBridge(uint16_t port);
         void StartMcpServer();
