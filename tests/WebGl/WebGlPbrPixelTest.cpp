@@ -29,4 +29,32 @@ namespace BECore::Tests {
         WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectTheFactorsToReachPlainSurfaceAndSkinnedInstances(backend); });
     }
 
+    TEST(WebGlPbrPixelTest, TheSunsHighlightPeaksWhereTheHalfVectorMeetsTheNormal) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectTheSunsHighlightToPeakWhereTheHalfVectorMeetsTheNormal(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, AMetalTintsItsHighlightAndItsAmbientAndHasNoDiffuse) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectAMetalToTintItsHighlightAndItsAmbientAndHaveNoDiffuse(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, TheHighlightFollowsTheCamera) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectTheHighlightToFollowTheCamera(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, ALocalLampGivesAHighlightThatItsConeMultiplies) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectALocalLampToGiveAHighlightThatItsConeMultiplies(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, AShadowTakesTheSunsHighlightAndKeepsTheAmbientSpecular) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectAShadowToTakeTheSunsHighlightAndKeepTheAmbientSpecular(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, NormalMappedAndSkinnedMeshesRespondWithTheirOwnNormal) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectNormalMappedAndSkinnedMeshesToRespondWithTheirOwnNormal(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, ABackFaceRespondsWithTheNormalTurnedRound) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectABackFaceToRespondWithTheNormalTurnedRound(backend); });
+    }
+
 }  // namespace BECore::Tests

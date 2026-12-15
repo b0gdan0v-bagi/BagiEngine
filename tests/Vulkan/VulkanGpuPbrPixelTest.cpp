@@ -28,4 +28,32 @@ namespace BECore::Tests {
         ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectTheFactorsToReachPlainSurfaceAndSkinnedInstances(backend); });
     }
 
+    TEST(VulkanGpuPbrPixelTest, TheSunsHighlightPeaksWhereTheHalfVectorMeetsTheNormal) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectTheSunsHighlightToPeakWhereTheHalfVectorMeetsTheNormal(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, AMetalTintsItsHighlightAndItsAmbientAndHasNoDiffuse) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectAMetalToTintItsHighlightAndItsAmbientAndHaveNoDiffuse(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, TheHighlightFollowsTheCamera) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectTheHighlightToFollowTheCamera(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, ALocalLampGivesAHighlightThatItsConeMultiplies) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectALocalLampToGiveAHighlightThatItsConeMultiplies(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, AShadowTakesTheSunsHighlightAndKeepsTheAmbientSpecular) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectAShadowToTakeTheSunsHighlightAndKeepTheAmbientSpecular(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, NormalMappedAndSkinnedMeshesRespondWithTheirOwnNormal) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectNormalMappedAndSkinnedMeshesToRespondWithTheirOwnNormal(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, ABackFaceRespondsWithTheNormalTurnedRound) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectABackFaceToRespondWithTheNormalTurnedRound(backend); });
+    }
+
 }  // namespace BECore::Tests
