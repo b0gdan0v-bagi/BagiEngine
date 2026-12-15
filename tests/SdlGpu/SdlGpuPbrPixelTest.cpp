@@ -55,4 +55,24 @@ namespace BECore::Tests {
         ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectABackFaceToRespondWithTheNormalTurnedRound(backend); });
     }
 
+    TEST(SdlGpuPbrPixelTest, AMetallicRoughnessMapTakesTheFactorsOfItsTexels) {
+        ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectAMetallicRoughnessMapToTakeTheFactorsOfItsTexels(backend); });
+    }
+
+    TEST(SdlGpuPbrPixelTest, TheOcclusionMapDimsTheAmbientLightAlone) {
+        ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectTheOcclusionMapToDimTheAmbientLightAlone(backend); });
+    }
+
+    TEST(SdlGpuPbrPixelTest, TheEmissiveMapMultipliesTheFactorPerChannel) {
+        ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectTheEmissiveMapToMultiplyTheFactorPerChannel(backend); });
+    }
+
+    TEST(SdlGpuPbrPixelTest, EveryMapWorksBesideTheShadowMapAndOnASkinnedInstance) {
+        ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectEveryMapToWorkBesideTheShadowMapAndOnASkinnedInstance(backend); });
+    }
+
+    TEST(SdlGpuPbrPixelTest, InstancesWithDifferentMapsShowTheirOwn) {
+        ForEachPbrBackend([](SdlGpuRendererBackend& backend) { GpuPbr::ExpectInstancesWithDifferentMapsToShowTheirOwn(backend); });
+    }
+
 }  // namespace BECore::Tests

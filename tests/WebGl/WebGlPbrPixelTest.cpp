@@ -57,4 +57,24 @@ namespace BECore::Tests {
         WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectABackFaceToRespondWithTheNormalTurnedRound(backend); });
     }
 
+    TEST(WebGlPbrPixelTest, AMetallicRoughnessMapTakesTheFactorsOfItsTexels) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectAMetallicRoughnessMapToTakeTheFactorsOfItsTexels(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, TheOcclusionMapDimsTheAmbientLightAlone) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectTheOcclusionMapToDimTheAmbientLightAlone(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, TheEmissiveMapMultipliesTheFactorPerChannel) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectTheEmissiveMapToMultiplyTheFactorPerChannel(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, EveryMapWorksBesideTheShadowMapAndOnASkinnedInstance) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectEveryMapToWorkBesideTheShadowMapAndOnASkinnedInstance(backend); });
+    }
+
+    TEST(WebGlPbrPixelTest, InstancesWithDifferentMapsShowTheirOwn) {
+        WithPbrBackend([](WebGlRendererBackend& backend) { GpuPbr::ExpectInstancesWithDifferentMapsToShowTheirOwn(backend); });
+    }
+
 }  // namespace BECore::Tests

@@ -56,4 +56,24 @@ namespace BECore::Tests {
         ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectABackFaceToRespondWithTheNormalTurnedRound(backend); });
     }
 
+    TEST(VulkanGpuPbrPixelTest, AMetallicRoughnessMapTakesTheFactorsOfItsTexels) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectAMetallicRoughnessMapToTakeTheFactorsOfItsTexels(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, TheOcclusionMapDimsTheAmbientLightAlone) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectTheOcclusionMapToDimTheAmbientLightAlone(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, TheEmissiveMapMultipliesTheFactorPerChannel) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectTheEmissiveMapToMultiplyTheFactorPerChannel(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, EveryMapWorksBesideTheShadowMapAndOnASkinnedInstance) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectEveryMapToWorkBesideTheShadowMapAndOnASkinnedInstance(backend); });
+    }
+
+    TEST(VulkanGpuPbrPixelTest, InstancesWithDifferentMapsShowTheirOwn) {
+        ForEachPbrBackend([](VulkanRendererBackend& backend) { GpuPbr::ExpectInstancesWithDifferentMapsToShowTheirOwn(backend); });
+    }
+
 }  // namespace BECore::Tests

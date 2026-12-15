@@ -68,13 +68,29 @@ namespace BECore::Tests::GpuPbr {
         return Distance(a, b) > kPixelTolerance;
     }
 
+    /// The texels the maps of a material give at a point; white is what a missing map reads, so a default leaves the factors alone
+    struct MapTexels {
+        Color metallicRoughness{255, 255, 255, 255};  ///< a data texel: roughness in green, metallic in blue
+        Color occlusion{255, 255, 255, 255};          ///< a data texel: red
+        Color emissive{255, 255, 255, 255};           ///< a colour texel, sRGB values
+    };
+
+    inline Vec3 DataTexel(const Color& texel) {
+        constexpr float kByte = 255.0f;
+        return {static_cast<float>(texel.r) / kByte, static_cast<float>(texel.g) / kByte, static_cast<float>(texel.b) / kByte};
+    }
+
     /// The linear light that leaves a point of a quad of @p material under the sun (of which the shadow lets @p sunShare through), the ambient
     /// light and the local lights of @p scene, seen by its camera. The quad is white under its tint, as a material without a texture is.
-    inline Vec3 Leaving(const Scene3D& scene, const Material& material, const Vec3& normal, const Vec3& point, float sunShare = 1.0f) {
-        const PbrSurface surface{.albedo = ColorToLinear(material.tint).XYZ(), .metallic = material.metallic, .roughness = material.roughness, .emissive = material.emissive};
+    inline Vec3 Leaving(const Scene3D& scene, const Material& material, const Vec3& normal, const Vec3& point, float sunShare = 1.0f, const MapTexels& texels = {}) {
+        const Vec2 metallicRoughness = PbrMetallicRoughness(material.metallic, material.roughness, DataTexel(texels.metallicRoughness));
+        PbrSurface surface{.albedo = ColorToLinear(material.tint).XYZ(), .metallic = metallicRoughness.x, .roughness = metallicRoughness.y, .emissive = material.emissive};
+        surface.emissive = PbrEmission(surface, ColorToLinear(texels.emissive).XYZ());
+        const float occlusion = PbrOcclusion(material.occlusionStrength, DataTexel(texels.occlusion).x);
         const Vec3 toViewer = (scene.camera.position - point).Normalized();
         const Vec3 toSun = -scene.light.direction.Normalized();
-        Vec3 total = surface.emissive + Product(Radiance(scene.ambient.color, scene.ambient.intensity), AmbientResponse(surface, normal, toViewer)) +
+        // The occlusion dims the ambient light alone
+        Vec3 total = surface.emissive + Product(Radiance(scene.ambient.color, scene.ambient.intensity) * occlusion, AmbientResponse(surface, normal, toViewer)) +
                      Product(Radiance(scene.light.color, scene.light.intensity) * sunShare, LightResponse(surface, normal, toViewer, toSun));
         for (const LocalLight& lamp : scene.localLights) {
             const Vec3 toLamp = lamp.position - point;
@@ -85,15 +101,16 @@ namespace BECore::Tests::GpuPbr {
     }
 
     /// The colour the picture must show where the quad of @p material, of the plane with the unit normal @p plane, is seen at @p point
-    inline Color Expected(const GpuLight::Stage& stage, const Material& material, const Vec3& point, const Vec3& normal = GpuLight::kUp, const Vec3& plane = GpuLight::kUp, float sunShare = 1.0f) {
-        return ToColor(Leaving(stage.scene, material, normal, SampleOn(stage.scene.camera, point, plane).point, sunShare));
+    inline Color Expected(const GpuLight::Stage& stage, const Material& material, const Vec3& point, const Vec3& normal = GpuLight::kUp, const Vec3& plane = GpuLight::kUp, float sunShare = 1.0f,
+                          const MapTexels& texels = {}) {
+        return ToColor(Leaving(stage.scene, material, normal, SampleOn(stage.scene.camera, point, plane).point, sunShare, texels));
     }
 
     inline void ExpectSurface(const GpuLight::Stage& stage, const PixelBuffer& image, const Material& material, const Vec3& point, const Vec3& normal = GpuLight::kUp,
-                              const Vec3& plane = GpuLight::kUp) {
+                              const Vec3& plane = GpuLight::kUp, const MapTexels& texels = {}, float sunShare = 1.0f) {
         const GpuLight::Sample sample = SampleOn(stage.scene.camera, point, plane);
         SCOPED_TRACE(::testing::Message() << "at (" << point.x << ", " << point.y << ")");
-        ExpectPixel(image, sample.x, sample.y, ToColor(Leaving(stage.scene, material, normal, sample.point)));
+        ExpectPixel(image, sample.x, sample.y, ToColor(Leaving(stage.scene, material, normal, sample.point, sunShare, texels)));
     }
 
     inline Material MakeMaterial(float metallic, float roughness, const Vec3& emissive = {}) {
@@ -494,6 +511,215 @@ namespace BECore::Tests::GpuPbr {
             ExpectSurface(stage, farSide, material, offPeak);
             EXPECT_TRUE(Differ(shown, Expected(stage, material, kMirror)));
         }
+    }
+
+    // ---- The maps ----
+
+    inline constexpr uint32_t kMapSide = 4;
+
+    /// A square texture whose left half is @p left and whose right half is @p right, each wide enough that a point well inside it reads that
+    /// colour alone (the quad of a case shows it at its size or larger, so no mip level mixes the halves)
+    inline IntrusivePtr<ITexture> MakeHalves(IRenderer& backend, const Color& left, const Color& right, bool data) {
+        Vector<uint8_t> pixels;
+        for (uint32_t row = 0; row < kMapSide; ++row) {
+            for (uint32_t column = 0; column < kMapSide; ++column) {
+                const Color& texel = column < kMapSide / 2 ? left : right;
+                pixels.insert(pixels.end(), {texel.r, texel.g, texel.b, texel.a});
+            }
+        }
+        IntrusivePtr<ITexture> texture = data ? backend.CreateDataTexture(pixels.data(), kMapSide, kMapSide) : backend.CreateTexture(pixels.data(), kMapSide, kMapSide);
+        EXPECT_TRUE(texture);
+        return texture;
+    }
+
+    inline IntrusivePtr<ITexture> MakeFlat(IRenderer& backend, const Color& texel, bool data) {
+        return MakeHalves(backend, texel, texel, data);
+    }
+
+    /// The metallic-roughness map gives each half of one quad the metallic and the roughness of its texel, times the factors; red is not read
+    inline void ExpectAMetallicRoughnessMapToTakeTheFactorsOfItsTexels(IRenderer& backend) {
+        GpuLight::Stage stage(backend);
+        LightWithTheSun(stage.scene);
+        const MapTexels roughDielectric{.metallicRoughness = Color{90, 255, 0, 255}};
+        const MapTexels smoothMetal{.metallicRoughness = Color{10, 80, 255, 255}};
+        const IntrusivePtr<ITexture> map = MakeHalves(backend, roughDielectric.metallicRoughness, smoothMetal.metallicRoughness, true);
+        ASSERT_TRUE(map);
+        Material full = MakeMaterial(1.0f, 1.0f);
+        full.metallicRoughnessMap = map;
+        Material halved = MakeMaterial(0.5f, 0.5f);
+        halved.metallicRoughnessMap = map;
+        const Vec3 fullCenter{-2.4f, 0.0f, 0.0f};
+        const Vec3 halvedCenter{2.4f, 0.0f, 0.0f};
+        constexpr float kHalfSide = 1.5f;
+        constexpr float kInside = 0.75f;
+        stage.AddQuad({fullCenter.x, fullCenter.y}, {kHalfSide, kHalfSide}, full);
+        stage.AddQuad({halvedCenter.x, halvedCenter.y}, {kHalfSide, kHalfSide}, halved);
+
+        const Vec3 onRough = fullCenter - Vec3{kInside, 0.0f, 0.0f};
+        const Vec3 onMetal = fullCenter + Vec3{kInside, 0.0f, 0.0f};
+        ASSERT_TRUE(Differ(Expected(stage, full, onRough, GpuLight::kUp, GpuLight::kUp, 1.0f, roughDielectric), Expected(stage, full, onMetal, GpuLight::kUp, GpuLight::kUp, 1.0f, smoothMetal)));
+        ASSERT_TRUE(Differ(Expected(stage, full, onMetal, GpuLight::kUp, GpuLight::kUp, 1.0f, smoothMetal),
+                           Expected(stage, halved, halvedCenter + Vec3{kInside, 0.0f, 0.0f}, GpuLight::kUp, GpuLight::kUp, 1.0f, smoothMetal)));
+        const PixelBuffer image = stage.Capture(backend);
+        ExpectSurface(stage, image, full, onRough, GpuLight::kUp, GpuLight::kUp, roughDielectric);
+        ExpectSurface(stage, image, full, onMetal, GpuLight::kUp, GpuLight::kUp, smoothMetal);
+        ExpectSurface(stage, image, halved, halvedCenter - Vec3{kInside, 0.0f, 0.0f}, GpuLight::kUp, GpuLight::kUp, roughDielectric);
+        ExpectSurface(stage, image, halved, halvedCenter + Vec3{kInside, 0.0f, 0.0f}, GpuLight::kUp, GpuLight::kUp, smoothMetal);
+        backend.WaitIdle();
+    }
+
+    /// The occlusion map dims the ambient light alone: the sun, and the emission, are as without it. Strength 0 ignores the map, and 0.5 takes
+    /// the middle way to the texel.
+    inline void ExpectTheOcclusionMapToDimTheAmbientLightAlone(IRenderer& backend) {
+        GpuLight::Stage stage(backend);
+        LightWithTheSun(stage.scene);
+        stage.scene.ambient.intensity = 0.3f;
+        const MapTexels dark{.occlusion = Color{0, 200, 50, 255}};
+        const MapTexels dim{.occlusion = Color{128, 30, 220, 255}};
+        const IntrusivePtr<ITexture> map = MakeHalves(backend, dark.occlusion, dim.occlusion, true);
+        ASSERT_TRUE(map);
+        Material full = MakeMaterial(0.0f, kRoughness, Vec3{0.05f, 0.1f, 0.0f});
+        full.occlusionMap = map;
+        Material none = full;
+        none.occlusionStrength = 0.0f;
+        Material half = full;
+        half.occlusionStrength = 0.5f;
+        constexpr float kHalfSide = 1.0f;
+        constexpr float kInside = 0.5f;
+        const Array<Vec3, 3> centers{Vec3{-3.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, Vec3{3.0f, 0.0f, 0.0f}};
+        stage.AddQuad({centers[0].x, 0.0f}, {kHalfSide, kHalfSide}, full);
+        stage.AddQuad({centers[1].x, 0.0f}, {kHalfSide, kHalfSide}, none);
+        stage.AddQuad({centers[2].x, 0.0f}, {kHalfSide, kHalfSide}, half);
+
+        const Vec3 aside{kInside, 0.0f, 0.0f};
+        const Material unmapped = MakeMaterial(0.0f, kRoughness, Vec3{0.05f, 0.1f, 0.0f});
+        ASSERT_TRUE(Differ(Expected(stage, full, centers[0] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, dark), Expected(stage, unmapped, centers[0] - aside)));
+        ASSERT_TRUE(Differ(Expected(stage, full, centers[0] + aside, GpuLight::kUp, GpuLight::kUp, 1.0f, dim), Expected(stage, full, centers[0] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, dark)));
+        ASSERT_TRUE(Differ(Expected(stage, half, centers[2] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, dark), Expected(stage, full, centers[0] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, dark)));
+        // Strength 0 is the surface without a map
+        ASSERT_FALSE(Differ(Expected(stage, none, centers[1] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, dark), Expected(stage, unmapped, centers[1] - aside)));
+        const PixelBuffer image = stage.Capture(backend);
+        ExpectSurface(stage, image, full, centers[0] - aside, GpuLight::kUp, GpuLight::kUp, dark);
+        ExpectSurface(stage, image, full, centers[0] + aside, GpuLight::kUp, GpuLight::kUp, dim);
+        ExpectSurface(stage, image, none, centers[1] - aside, GpuLight::kUp, GpuLight::kUp, dark);
+        ExpectSurface(stage, image, none, centers[1] + aside, GpuLight::kUp, GpuLight::kUp, dim);
+        ExpectSurface(stage, image, half, centers[2] - aside, GpuLight::kUp, GpuLight::kUp, dark);
+        ExpectSurface(stage, image, half, centers[2] + aside, GpuLight::kUp, GpuLight::kUp, dim);
+        backend.WaitIdle();
+    }
+
+    /// The emissive map times the factor, per channel: a coloured texel gives a coloured glow, a factor above 1 is not held back by the map,
+    /// and a black factor shows nothing whatever the map says
+    inline void ExpectTheEmissiveMapToMultiplyTheFactorPerChannel(IRenderer& backend) {
+        GpuLight::Stage stage(backend);
+        const MapTexels warm{.emissive = Color{255, 128, 64, 255}};
+        const MapTexels cool{.emissive = Color{40, 200, 255, 255}};
+        const IntrusivePtr<ITexture> map = MakeHalves(backend, warm.emissive, cool.emissive, false);
+        ASSERT_TRUE(map);
+        Material glowing = MakeMaterial(0.0f, kRoughness, Vec3{0.5f, 0.5f, 0.5f});
+        glowing.emissiveMap = map;
+        Material blazing = MakeMaterial(0.0f, kRoughness, Vec3{2.0f, 2.0f, 2.0f});
+        blazing.emissiveMap = map;
+        Material black = MakeMaterial(0.0f, kRoughness);
+        black.emissiveMap = map;
+        const Material unmapped = MakeMaterial(0.0f, kRoughness);
+        constexpr float kHalfSide = 1.0f;
+        constexpr float kInside = 0.5f;
+        const Array<Vec3, 3> centers{Vec3{-3.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, Vec3{3.0f, 0.0f, 0.0f}};
+        stage.AddQuad({centers[0].x, 0.0f}, {kHalfSide, kHalfSide}, glowing);
+        stage.AddQuad({centers[1].x, 0.0f}, {kHalfSide, kHalfSide}, blazing);
+        stage.AddQuad({centers[2].x, 0.0f}, {kHalfSide, kHalfSide}, black);
+
+        const Vec3 aside{kInside, 0.0f, 0.0f};
+        ASSERT_TRUE(
+            Differ(Expected(stage, glowing, centers[0] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, warm), Expected(stage, glowing, centers[0] + aside, GpuLight::kUp, GpuLight::kUp, 1.0f, cool)));
+        ASSERT_TRUE(Differ(Expected(stage, glowing, centers[0] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, warm), Expected(stage, unmapped, centers[0] - aside)));
+        // The factor above 1 survives the texel: the green channel of the blazing half is above the texel's and below the output's top
+        const Color passed = Expected(stage, blazing, centers[1] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, warm);
+        ASSERT_LT(passed.g, 255);
+        ASSERT_TRUE(Differ(passed, Expected(stage, glowing, centers[0] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, warm)));
+        ASSERT_FALSE(Differ(Expected(stage, black, centers[2] - aside, GpuLight::kUp, GpuLight::kUp, 1.0f, warm), Expected(stage, unmapped, centers[2] - aside)));
+        const PixelBuffer image = stage.Capture(backend);
+        ExpectSurface(stage, image, glowing, centers[0] - aside, GpuLight::kUp, GpuLight::kUp, warm);
+        ExpectSurface(stage, image, glowing, centers[0] + aside, GpuLight::kUp, GpuLight::kUp, cool);
+        ExpectSurface(stage, image, blazing, centers[1] - aside, GpuLight::kUp, GpuLight::kUp, warm);
+        ExpectSurface(stage, image, blazing, centers[1] + aside, GpuLight::kUp, GpuLight::kUp, cool);
+        ExpectSurface(stage, image, black, centers[2] - aside, GpuLight::kUp, GpuLight::kUp, warm);
+        backend.WaitIdle();
+    }
+
+    /// Every map on the shadowed shaders (six slots) and on a skinned instance, with a shadow falling on part of the plane: the maps and the
+    /// shadow map do not shift each other's slots. Each map is one value, so a map read from the wrong slot gives a wrong colour.
+    inline void ExpectEveryMapToWorkBesideTheShadowMapAndOnASkinnedInstance(IRenderer& backend) {
+        IGpuDevice* device = backend.GetGpuDevice();
+        ASSERT_NE(device, nullptr);
+        GpuLight::Stage stage(backend);
+        stage.scene.light.direction = Vec3{-1.0f, 0.0f, -1.0f};
+        stage.scene.light.intensity = kSun;
+        stage.scene.ambient.intensity = 0.3f;
+
+        const MapTexels texels{.metallicRoughness = Color{77, 153, 204, 255}, .occlusion = Color{100, 0, 0, 255}, .emissive = Color{200, 120, 40, 255}};
+        Material mapped = MakeMaterial(1.0f, 1.0f, Vec3{0.6f, 0.6f, 0.6f});
+        mapped.metallicRoughnessMap = MakeFlat(backend, texels.metallicRoughness, true);
+        mapped.occlusionMap = MakeFlat(backend, texels.occlusion, true);
+        mapped.emissiveMap = MakeFlat(backend, texels.emissive, false);
+        ASSERT_TRUE(mapped.metallicRoughnessMap);
+        ASSERT_TRUE(mapped.occlusionMap);
+        ASSERT_TRUE(mapped.emissiveMap);
+
+        // The floor and a caster above it: the caster's shadow lies at the floor's x = -2.4, away from the points the floor is judged at
+        const Vec3 floorCenter{-2.3f, 0.0f, 0.0f};
+        stage.AddQuad({floorCenter.x, floorCenter.y}, {2.2f, 3.0f}, mapped);
+        stage.scene.instances.push_back(MeshInstance{stage.quad.Get(), Material{}, Mat4::Translation(Vec3{-0.4f, 0.0f, 2.0f}) * Mat4::Scale(Vec3{0.6f, 0.6f, 1.0f})});
+        const Vec3 inShadow{-2.4f, 0.0f, 0.0f};
+        const Vec3 inLight{-3.9f, 0.0f, 0.0f};
+
+        GpuPass::SkinnedQuads quads;
+        quads.Add({0.0f, 0.0f}, {1.0f, 1.0f}, {0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f});
+        const IntrusivePtr<Mesh> skinned = Mesh::CreateSkinned(*device, {quads.vertices.data(), quads.vertices.size()}, {quads.indices.data(), quads.indices.size()}, "skinned"_intern);
+        ASSERT_TRUE(skinned);
+        const Vec3 atSkinned{2.5f, 0.0f, 0.0f};
+        const Array<Mat4, 1> pose{Mat4::Translation(atSkinned)};
+        stage.scene.instances.push_back(MeshInstance{skinned.Get(), mapped, Mat4::Identity(), {pose.data(), pose.size()}});
+
+        const Material factorsOnly = MakeMaterial(1.0f, 1.0f, Vec3{0.6f, 0.6f, 0.6f});
+        ASSERT_TRUE(Differ(Expected(stage, mapped, inLight, GpuLight::kUp, GpuLight::kUp, 1.0f, texels), Expected(stage, factorsOnly, inLight)));
+        ASSERT_TRUE(Differ(Expected(stage, mapped, inShadow, GpuLight::kUp, GpuLight::kUp, 0.0f, texels), Expected(stage, mapped, inLight, GpuLight::kUp, GpuLight::kUp, 1.0f, texels)));
+        for (const bool shadowed : {false, true}) {
+            SCOPED_TRACE(shadowed ? "shadowed" : "unshadowed");
+            stage.scene.light.shadow = shadowed ? Optional<DirectionalShadow>(DirectionalShadow{}) : std::nullopt;
+            const PixelBuffer image = stage.Capture(backend);
+            ExpectSurface(stage, image, mapped, inLight, GpuLight::kUp, GpuLight::kUp, texels);
+            ExpectSurface(stage, image, mapped, inShadow, GpuLight::kUp, GpuLight::kUp, texels, shadowed ? 0.0f : 1.0f);
+            ExpectSurface(stage, image, mapped, atSkinned, GpuLight::kUp, GpuLight::kUp, texels);
+        }
+        backend.WaitIdle();
+    }
+
+    /// Two instances of one mesh whose maps differ are two draws and each shows its own map, side by side in one frame
+    inline void ExpectInstancesWithDifferentMapsToShowTheirOwn(IRenderer& backend) {
+        GpuLight::Stage stage(backend);
+        LightWithTheSun(stage.scene);
+        const MapTexels rough{.metallicRoughness = Color{255, 255, 0, 255}};
+        const MapTexels metal{.metallicRoughness = Color{255, 90, 255, 255}};
+        Material first = MakeMaterial(1.0f, 1.0f);
+        first.metallicRoughnessMap = MakeFlat(backend, rough.metallicRoughness, true);
+        Material second = MakeMaterial(1.0f, 1.0f);
+        second.metallicRoughnessMap = MakeFlat(backend, metal.metallicRoughness, true);
+        ASSERT_TRUE(first.metallicRoughnessMap);
+        ASSERT_TRUE(second.metallicRoughnessMap);
+        const Vec3 atFirst{-1.8f, 0.0f, 0.0f};
+        const Vec3 atSecond{1.8f, 0.0f, 0.0f};
+        stage.AddQuad({atFirst.x, atFirst.y}, {1.0f, 1.0f}, first);
+        stage.AddQuad({atSecond.x, atSecond.y}, {1.0f, 1.0f}, second);
+
+        ASSERT_TRUE(Differ(Expected(stage, first, atFirst, GpuLight::kUp, GpuLight::kUp, 1.0f, rough), Expected(stage, second, atSecond, GpuLight::kUp, GpuLight::kUp, 1.0f, metal)));
+        backend.TakeRenderCounters();
+        const PixelBuffer image = stage.Capture(backend);
+        EXPECT_EQ(backend.TakeRenderCounters().drawCalls, 2u);
+        ExpectSurface(stage, image, first, atFirst, GpuLight::kUp, GpuLight::kUp, rough);
+        ExpectSurface(stage, image, second, atSecond, GpuLight::kUp, GpuLight::kUp, metal);
+        backend.WaitIdle();
     }
 
 }  // namespace BECore::Tests::GpuPbr
