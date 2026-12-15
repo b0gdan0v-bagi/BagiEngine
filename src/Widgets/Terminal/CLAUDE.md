@@ -8,8 +8,9 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 |------|------|
 | `TerminalScreen.{h,cpp}` | libvterm behind a pimpl: bytes in, cells, cursor, title, scrollback and revisions out, keys and paste in as the bytes a program expects |
 | `PtyProcess.{h,cpp}` | a program in a pseudo-terminal on a thread of its own: bytes in and out, window size, exit code; no libvterm, no ImGui |
+| `TerminalView.{h,cpp}` | the cells as runs per row, rebuilt for the rows that changed only; no ImGui |
 
-(The view, the session, the slot and the panel are added by the later steps of the entry; extend this table as they land.)
+(The session, the slot and the panel are added by the later steps of the entry; extend this table as they land.)
 
 ## TerminalScreen
 
@@ -21,6 +22,13 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 - **Output.** What the program must receive (keys, replies such as the cursor report `ESC[6n`) goes to the handler during the call that caused it; with no handler it is dropped.
 - **Keys.** `SendText(utf8, modifiers)` is typed text: Ctrl + `c` is 0x03, Alt + `x` is ESC `x`. `SendKey` is a `TerminalKey`; what the program gets for an arrow depends on its modes (application cursor keys, `ESC[?1h`), which libvterm tracks.
 - **Paste** is bracketed (`ESC[200~ ... ESC[201~`) only after the program asked (`ESC[?2004h`). The payload does not go through libvterm's key path (a line break would become what Enter sends): line breaks become CR, and every control character other than tab (DEL included) is dropped, so the text can neither end its own bracket (ESC) nor run as keys.
+
+## TerminalView
+
+- **Rebuild rule.** A visible row is rebuilt only when its source (a screen row, or which scrollback line after the offset moved), its revision (the row's, or the scrollback's for a scrolled-up row), the screen object or the screen size differ from the last `Update`. A steady `Update` rebuilds nothing and allocates nothing (the row vectors and text keep their capacity); a scroll by a line changes the source of every row, so it rebuilds them all.
+- **Runs.** Adjacent cells with the same colours and attributes are one `TerminalRun` (`col`, `cellCount`, a slice of the row's UTF-8 text); a wide character counts two cells and its right half adds nothing. A blank cell with the default background and no underline or strike makes no run, so a space between two words splits them; the text of a run starts at `col` times the cell width either way.
+- **Reverse is applied here.** The paints are `TerminalPaint`: an RGB value or a symbolic default (`DefaultForeground`, `DefaultBackground`), because the view does not know the palette and reversed default text is drawn in the background colour; the run's attributes never carry reverse.
+- **Scroll offset** is the caller's (the session's), clamped by `Update` to the scrollback and 0 on the alternate screen; `GetScrollOffset` is the value used. The cursor shows only at offset 0 and when the program shows it.
 
 ## PtyProcess
 
