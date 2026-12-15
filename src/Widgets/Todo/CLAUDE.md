@@ -10,12 +10,12 @@ The editor's way to the todo store: file an entry and read the entries without a
 | `TodoTransport.h/.cpp` | `ITodoTransport`, `TodoRequest`, `TodoReply`, `MakeDesktopTodoTransport()` |
 | `HttpTodoTransport.h/.cpp` | the desktop transport over `HttpClient`, only with `BE_WITH_REMOTE_CONTROL` |
 | `NullTodoTransport.h/.cpp` | the transport of a build with no sockets: every request answers Offline |
-| `TodoSession.h/.cpp` | `TodoSession`, the editor's one view of the store: state, areas, entries, one request in flight |
+| `TodoSession.h/.cpp` | `TodoSession`, the editor's one view of the store: state, areas, tags, entries, one request in flight |
 | `TodoOutbox.h/.cpp` | `TodoOutbox` (the entries not in the store yet, with their states), `ReadTodoOutbox` / `WriteTodoOutbox` (`todo-outbox.json`) |
 | `TodoForm.h/.cpp` | the new-entry form's rules, no window: `MakeTodoEntryId`, `SplitTodoTagText`, `ClassifyTodoTags`, `ChooseDefaultArea`, `CheckTodoNewEntry` |
 | `TodoContext.h/.cpp` | `BuildTodoContext` (the `context` of a new entry from what the editor knows), `FormatTodoLogTail` |
 | `TodoPanelModel.h/.cpp` | `TodoPanelModel`, the `IPanelModel` of the tab, and its reflected view `TodoPanelView` |
-| `TodoText.h` | `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom` |
+| `TodoText.h` | the text helpers of the folder: `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom`, `TrimTodoText`, `LowerTodoAscii`, `UpperTodoAscii`, `ContainsTodoString` |
 
 ## The store's answers
 
@@ -81,7 +81,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`, p
 - **Every entry goes through the outbox.** `todo.send` checks the form (`CheckTodoNewEntry`), makes the id (taken: the session's entries, the outbox, and the ids the person took back with `todo.edit`, which the store may hold), splits the tags against `GetTags()`, builds the context when attached, queues it with `inbox = true`, writes `todo-outbox.json`, and only then clears the form. A queue or a write that fails keeps the form and says why; a file that could not be read (`_outboxUsable` false) is never written over. `todo.edit` takes only a refused entry, and only into an empty form, so no typed text is lost.
 - **When it sends.** In `Update`, so only while the panel is open: the oldest `Waiting` entry, when the session is signed in and idle. After a try that found the store offline (the session's state, or the last submit) the next waits `kTodoRetrySeconds`; `todo.sendNow` and `todo.refresh` skip the wait, a refusal is never retried by itself. `Done` removes the entry, rewrites the file and refreshes the session (the new id is taken), `Offline` makes it `Waiting`, `Refused` keeps the text and the store's sentence. The clock is a function pointer a test replaces.
 - **What makes the preview move** (and nothing else rebuilds it, so a settled frame allocates nothing): `SceneNodeSelectedEvent` and `SceneSelectionChangedEvent` (each only sets a flag: their pointers are valid for the event; `ISceneEditorHost::ReadSelection()` copies, so it is read once per move and not while the context is not attached), `AssetSelectedEvent`, the active game and scene, the log history's version, the serial of `GetLastViewportCapture()`, the attach switch. The preview shows the text `BuildTodoContext` makes, one `key: value` line each.
-- **The default area** is chosen when the areas are known and until the person chooses one; a choice the store no longer lists is dropped.
+- **The default area** is chosen when the areas are known and until the person chooses one; a choice the store no longer lists is dropped. The model keeps the last areas it saw through a reload of the sign-in; with none ever read and a sign-in present, the one area it offers is the active game's name, else `engine`, so an offline tab can still queue an entry (a wrong guess is a refusal the person edits). It reloads the sign-in only while no request is in flight, so a submit the store already answered is not turned into a retry; the state line reads `Signed in as <name> at <address>` from `TodoSession::GetPersonName()` / `GetStoreAddress()` (never the token).
 - **Tests:** `TodoPanelModelTest` over `TodoFakeTransport` and `ProbeSceneEditorHost`.
 
 ## The panel asset

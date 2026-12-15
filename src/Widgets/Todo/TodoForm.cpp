@@ -7,7 +7,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kFallbackId = "entry";
-        constexpr StringView kEngineArea = "engine";
         constexpr char kIdSeparator = '-';
         constexpr int kFirstSuffix = 2;
         constexpr int kMaxTodoIdAttempts = 1000;
@@ -20,20 +19,12 @@ namespace BECore {
             return symbol >= '0' && symbol <= '9';
         }
 
-        char LowerAscii(char symbol) {
-            return symbol >= 'A' && symbol <= 'Z' ? static_cast<char>(symbol - 'A' + 'a') : symbol;
-        }
-
-        bool IsBlank(char symbol) {
-            return symbol == ' ' || symbol == '\t' || symbol == '\r' || symbol == '\n';
-        }
-
         /// The title as a slug of any length: no `-` at either end
         String Slug(StringView title) {
             String slug;
             bool pendingSeparator = false;
             for (const char raw : title) {
-                const char symbol = LowerAscii(raw);
+                const char symbol = LowerTodoAscii(raw);
                 if (IsAsciiLower(symbol) || IsAsciiDigit(symbol)) {
                     if (pendingSeparator && !slug.empty()) {
                         slug += kIdSeparator;
@@ -62,35 +53,16 @@ namespace BECore {
             return String(slug.substr(0, end));
         }
 
-        StringView Trimmed(StringView text) {
-            while (!text.empty() && IsBlank(text.front())) {
-                text.remove_prefix(1);
-            }
-            while (!text.empty() && IsBlank(text.back())) {
-                text.remove_suffix(1);
-            }
-            return text;
-        }
-
         bool EqualsIgnoringAsciiCase(StringView left, StringView right) {
             if (left.size() != right.size()) {
                 return false;
             }
             for (size_t i = 0; i < left.size(); ++i) {
-                if (LowerAscii(left[i]) != LowerAscii(right[i])) {
+                if (LowerTodoAscii(left[i]) != LowerTodoAscii(right[i])) {
                     return false;
                 }
             }
             return true;
-        }
-
-        bool Contains(const Vector<String>& list, StringView text) {
-            for (const String& item : list) {
-                if (item == text) {
-                    return true;
-                }
-            }
-            return false;
         }
 
     }  // namespace
@@ -114,16 +86,16 @@ namespace BECore {
         Vector<String> tags;
         while (tags.size() < kMaxTodoTags && !text.empty()) {
             const size_t comma = text.find(',');
-            const StringView item = Trimmed(text.substr(0, comma));
+            const StringView item = TrimTodoText(text.substr(0, comma));
             text = comma == StringView::npos ? StringView() : text.substr(comma + 1);
             if (item.empty()) {
                 continue;
             }
             String tag(CutTodoText(item, kMaxTodoLabelBytes));
             for (char& symbol : tag) {
-                symbol = LowerAscii(symbol);
+                symbol = LowerTodoAscii(symbol);
             }
-            if (!Contains(tags, tag)) {
+            if (!ContainsTodoString(tags, tag)) {
                 tags.push_back(std::move(tag));
             }
         }
@@ -141,7 +113,7 @@ namespace BECore {
                 }
             }
             if (known != nullptr) {
-                if (!Contains(split.tags, known->name)) {
+                if (!ContainsTodoString(split.tags, known->name)) {
                     split.tags.push_back(known->name);
                 }
             } else {
@@ -161,7 +133,7 @@ namespace BECore {
             if (!gameName.empty() && EqualsIgnoringAsciiCase(area.id, gameName)) {
                 return area.id;
             }
-            if (engine == nullptr && area.id == kEngineArea) {
+            if (engine == nullptr && area.id == kTodoEngineArea) {
                 engine = &area;
             }
             if (firstOpen == nullptr) {
@@ -178,7 +150,7 @@ namespace BECore {
     }
 
     String CheckTodoNewEntry(const TodoNewEntry& entry) {
-        const StringView title = Trimmed(entry.title);
+        const StringView title = TrimTodoText(entry.title);
         if (title.empty()) {
             return "The title is empty.";
         }

@@ -133,6 +133,8 @@ namespace BECore {
         [[nodiscard]] LogHistory* GetHistory() const;
         [[nodiscard]] double Now() const;
 
+        /// A sign-in is read again only while no request is in flight (see the definition)
+        void ReloadSignInUnlessBusy();
         void HandleSubmitResult();
         void SendNextWaiting();
         bool SendItem(StringView id);
@@ -182,6 +184,8 @@ namespace BECore {
         uint32_t _seenOutboxVersion = 0;
         TodoState _seenState = TodoState::NoSignIn;
         String _seenStatusText;
+        /// The areas of the last answer, kept while the session is reloaded; with none read yet, the one area the form may still name
+        Vector<TodoArea> _knownAreas;
         bool _dirty = true;
         bool _listsBuilt = false;
         String _seenTitle;

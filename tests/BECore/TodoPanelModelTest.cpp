@@ -537,4 +537,83 @@ namespace BECore::Tests {
         EXPECT_EQ(View().windowTitle, "Todo (2)");
     }
 
+    TEST_F(TodoPanelModelTest, AnEntryCanBeFiledWhileTheStoreIsOfflineFromTheFirstOpen) {
+        _store->SetOffline(true);
+        Open();
+        EXPECT_TRUE(View().canSend);
+        Fill("Filed offline");
+        Run(EditorCommandIds::kTodoSend);
+
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_EQ(_model->GetOutbox().Items()[0].state, TodoOutboxState::Waiting);
+        EXPECT_FALSE(_model->GetOutbox().Items()[0].entry.area.empty());
+
+        _store->SetOffline(false);
+        Wait(kTodoRetrySeconds + 2.0);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, ReopeningTheTabWhileAnEntryIsBeingSentDoesNotSendItTwice) {
+        Open();
+        _store->Hold(true);
+        Fill("Sent once");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+
+        _model->OnOpenChanged(false);
+        _store->Hold(false);
+        _store->Deliver();
+        _model->OnOpenChanged(true);
+        Settle();
+
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_EQ(Posts(), 1U);
+    }
+
+    TEST_F(TodoPanelModelTest, ANewModelTakesTheAnswerOfARequestAnotherModelSent) {
+        Open();
+        _store->Hold(true);
+        Fill("Sent by the first");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+
+        _model.Reset();
+        _store->Hold(false);
+        _store->Deliver();
+        _model = MakeModel();
+        _model->OnOpenChanged(true);
+        Settle();
+
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_EQ(Posts(), 1U);
+    }
+
+    TEST_F(TodoPanelModelTest, TheStateLineNamesThePersonAndTheStore) {
+        Open();
+        EXPECT_TRUE(Has(View().stateText, "Person")) << View().stateText;
+        EXPECT_TRUE(Has(View().stateText, "todo.example.org")) << View().stateText;
+        EXPECT_FALSE(Has(View().stateText, kTodoTestToken));
+    }
+
+    TEST_F(TodoPanelModelTest, EditKeepsAFormThatHoldsOnlyTags) {
+        Open();
+        _store->SetPostAnswer(422, String(kRefusal));
+        Fill("Refused");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        View().tagsText = "typed";
+        Run(EditorCommandIds::kTodoEdit, "refused");
+        EXPECT_EQ(View().tagsText, "typed");
+        EXPECT_EQ(_model->GetOutbox().Items().size(), 1U);
+    }
+
+    TEST_F(TodoPanelModelTest, TheTitleIsQueuedTrimmed) {
+        Open();
+        _store->SetOffline(true);
+        Fill("  Padded title \n");
+        Run(EditorCommandIds::kTodoSend);
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_EQ(_model->GetOutbox().Items()[0].entry.title, "Padded title");
+    }
+
 }  // namespace BECore::Tests

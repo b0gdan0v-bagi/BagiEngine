@@ -52,16 +52,6 @@ namespace BECore {
             return text;
         }
 
-        String UpperAscii(StringView text) {
-            String upper(text);
-            for (char& symbol : upper) {
-                if (symbol >= 'a' && symbol <= 'z') {
-                    symbol = static_cast<char>(symbol - 'a' + 'A');
-                }
-            }
-            return upper;
-        }
-
     }  // namespace
 
     String BuildTodoContext(const TodoContextInput& input, size_t maxBytes) {
@@ -83,7 +73,7 @@ namespace BECore {
                 continue;
             }
             const StringView category = history.GetCategoryName(record.category);
-            const String level = UpperAscii(EnumUtils<LogLevel>::ToString(record.level));
+            const String level = UpperTodoAscii(EnumUtils<LogLevel>::ToString(record.level));
             const String line = Format("{} {} {}: {}", StringView(record.time), level, category, record.message);
             lines.push_back(OneLine(line, kMaxTodoEventTextBytes));
         }

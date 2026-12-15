@@ -28,6 +28,9 @@ namespace BECore {
     /// @p typed (from SplitTodoTagText) against the tags the store has; a known tag is written as the store spells it (ASCII case ignored)
     [[nodiscard]] TodoTagSplit ClassifyTodoTags(const Vector<String>& typed, const Vector<TodoTag>& knownTags);
 
+    /// The area every checkout has
+    inline constexpr StringView kTodoEngineArea = "engine";
+
     /// The area a new entry goes to when the person has not chosen: the one named like the active game (ASCII case ignored), else `engine`, else the
     /// first that is not stopped, else the first; empty with no area. A stopped area is never a default when another is there
     [[nodiscard]] String ChooseDefaultArea(const Vector<TodoArea>& areas, StringView gameName);

@@ -83,6 +83,15 @@ namespace BECore {
             return _statusText;
         }
 
+        /// Who is signed in and where the store is, for the line the tab shows; empty without a sign-in. The token has no accessor
+        [[nodiscard]] StringView GetPersonName() const {
+            return _login ? StringView(_login->name) : StringView();
+        }
+
+        [[nodiscard]] StringView GetStoreAddress() const {
+            return _login ? StringView(_login->url) : StringView();
+        }
+
         [[nodiscard]] bool IsBusy() const {
             return _step != TodoStep::None;
         }

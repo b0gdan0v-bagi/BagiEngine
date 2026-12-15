@@ -18,6 +18,7 @@
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Todo/TodoContext.h>
 #include <Widgets/Todo/TodoForm.h>
+#include <Widgets/Todo/TodoText.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <chrono>
 
@@ -43,15 +44,6 @@ namespace BECore {
             }
             field = value;
             return true;
-        }
-
-        bool Contains(const Vector<String>& list, StringView text) {
-            for (const String& item : list) {
-                if (item == text) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         String Join(const Vector<String>& list) {
@@ -111,6 +103,11 @@ namespace BECore {
             return text;
         }
 
+        String SignedInText(const TodoSession& session) {
+            const StringView name = session.GetPersonName();
+            return name.empty() ? Format("Signed in at {}", session.GetStoreAddress()) : Format("Signed in as {} at {}", name, session.GetStoreAddress());
+        }
+
         void WriteRow(TodoPendingRow& row, const TodoOutboxItem& item, bool storeOffline) {
             row.id = item.entry.id;
             row.title = item.entry.title;
@@ -145,7 +142,7 @@ namespace BECore {
         }
         TodoSession& session = TodoSession::GetInstance();
         session.SetUserDirectory(_userDirectory);
-        session.ReloadSignIn();
+        ReloadSignInUnlessBusy();
 
         std::expected<TodoOutboxLoad, String> loaded = ReadTodoOutbox(_userDirectory);
         if (loaded) {
@@ -202,13 +199,22 @@ namespace BECore {
         _contextStale = true;
     }
 
+    // A reload drops the request in flight as Offline, though the store may have answered a submit already: the entry would go again and the
+    // store, which refuses a used id, would turn it into a refusal
+    void TodoPanelModel::ReloadSignInUnlessBusy() {
+        TodoSession& session = TodoSession::GetInstance();
+        if (!session.IsBusy()) {
+            session.ReloadSignIn();
+        }
+    }
+
     void TodoPanelModel::OnOpenChanged(bool open) {
         _open = open;
         if (!open) {
             return;
         }
         TodoSession& session = TodoSession::GetInstance();
-        session.ReloadSignIn();
+        ReloadSignInUnlessBusy();
         const Path start = EngineRepositoryStart();
         _branch = ReadGitBranch(start);
         _commit = ReadGitCommit(start);
@@ -271,7 +277,18 @@ namespace BECore {
         _dirty = false;
         _listsBuilt = true;
 
-        const Vector<TodoArea>& areas = session.GetAreas();
+        // The areas the store last named outlive a reload of the sign-in, so the form works offline; with none ever read the person may still
+        // file an entry for the active game or the engine, and the store has the last word
+        if (_seenState == TodoState::NoSignIn) {
+            _knownAreas.clear();
+        } else if (!session.GetAreas().empty()) {
+            _knownAreas = session.GetAreas();
+        } else if (_knownAreas.empty() && _seenState != TodoState::NoSignIn) {
+            TodoArea guess;
+            guess.id = CurrentGame().Empty() ? String(kTodoEngineArea) : String(CurrentGame().ToStringView());
+            _knownAreas.push_back(std::move(guess));
+        }
+        const Vector<TodoArea>& areas = _knownAreas;
         _view.areaItems.clear();
         _view.areaHints.clear();
         for (const bool stopped : {false, true}) {
@@ -284,7 +301,7 @@ namespace BECore {
         }
         _view.hasAreas = !_view.areaItems.empty();
         // The default is chosen once the areas are known and until the person chooses; a choice the store no longer has is dropped
-        if (_view.hasAreas && (!_areaChosen || !Contains(_view.areaItems, _view.area))) {
+        if (_view.hasAreas && (!_areaChosen || !ContainsTodoString(_view.areaItems, _view.area))) {
             _view.area = ChooseDefaultArea(areas, CurrentGame().ToStringView());
             _modelArea = _view.area;
             _areaChosen = false;
@@ -322,7 +339,7 @@ namespace BECore {
                     _view.stateText = "The store did not take the last entry; it will be tried again";
                     _view.stateStyle = PanelTextStyle::Warning;
                 } else {
-                    _view.stateText = "Connected to the store";
+                    _view.stateText = SignedInText(session);
                     _view.stateStyle = PanelTextStyle::Success;
                 }
                 break;
@@ -409,11 +426,11 @@ namespace BECore {
                 return true;
             }
         }
-        return _outbox.Find(id) != nullptr || Contains(_retiredIds, id);
+        return _outbox.Find(id) != nullptr || ContainsTodoString(_retiredIds, id);
     }
 
     bool TodoPanelModel::FormIsEmpty() const {
-        return _view.title.empty() && _view.body.empty();
+        return _view.title.empty() && _view.body.empty() && _view.tagsText.empty();
     }
 
     std::expected<void, String> TodoPanelModel::Persist() {
@@ -466,7 +483,8 @@ namespace BECore {
         if (!result) {
             return;
         }
-        const String sent = std::move(_sendingId);
+        // Another model of an earlier open of the tab may have sent it: the result names the entry
+        const String sent = _sendingId.empty() ? result->id : std::move(_sendingId);
         _sendingId.clear();
         _dirty = true;
         switch (result->kind) {
@@ -498,7 +516,7 @@ namespace BECore {
             return;
         }
         TodoNewEntry entry;
-        entry.title = _view.title;
+        entry.title = String(TrimTodoText(_view.title));
         entry.body = _view.body;
         entry.area = _view.area;
         if (String problem = CheckTodoNewEntry(entry); !problem.empty()) {

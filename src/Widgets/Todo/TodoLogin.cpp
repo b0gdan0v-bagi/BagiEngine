@@ -27,13 +27,9 @@ namespace BECore {
 
         constexpr StringView kAddressRule = "the address must be https://host[:port], or http://localhost for a store on this machine, with no path";
 
-        char Lower(char symbol) {
-            return symbol >= 'A' && symbol <= 'Z' ? static_cast<char>(symbol - 'A' + 'a') : symbol;
-        }
-
         bool StartsWithNoCase(StringView text, StringView lowerPrefix) {
             for (size_t i = 0; i < lowerPrefix.size(); ++i) {
-                if (Lower(text[i]) != lowerPrefix[i]) {
+                if (LowerTodoAscii(text[i]) != lowerPrefix[i]) {
                     return false;
                 }
             }
@@ -69,7 +65,7 @@ namespace BECore {
                     return false;
                 }
                 for (const char symbol : authority.substr(1, close - 1)) {
-                    const bool hex = (symbol >= '0' && symbol <= '9') || (Lower(symbol) >= 'a' && Lower(symbol) <= 'f');
+                    const bool hex = (symbol >= '0' && symbol <= '9') || (LowerTodoAscii(symbol) >= 'a' && LowerTodoAscii(symbol) <= 'f');
                     if (!hex && symbol != ':' && symbol != '.') {
                         return false;
                     }
@@ -83,7 +79,7 @@ namespace BECore {
                     port = rest.substr(1);
                 }
                 for (const char symbol : name) {
-                    host += Lower(symbol);
+                    host += LowerTodoAscii(symbol);
                 }
                 return name.size() > 2 && (port.empty() || IsPort(port));
             }
@@ -93,10 +89,10 @@ namespace BECore {
                 port = authority.substr(colon + 1);
             }
             for (const char symbol : name) {
-                if (!IsHostCharacter(Lower(symbol))) {
+                if (!IsHostCharacter(LowerTodoAscii(symbol))) {
                     return false;
                 }
-                host += Lower(symbol);
+                host += LowerTodoAscii(symbol);
             }
             return !name.empty() && (colon == StringView::npos || IsPort(port));
         }
