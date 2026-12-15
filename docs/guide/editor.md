@@ -264,7 +264,7 @@ What is different. The writer built the page (`web-editor`) and drove it in a he
 
 The Todo window (`View` menu, `Todo`; hidden until you open it) is the editor's way to the todo store of the project, without an agent and without a terminal. It has three tabs.
 
-- **New entry** is the form. Write a title and a text, pick an area and tags, and press **Send**. The **Context** box shows what goes with the entry: the node and the asset you have selected, the scene, the game, the commit of the engine's checkout, the path of the last viewport picture and the end of the log. Switch **Attach context** off to send none of it. The entry goes into the inbox of the area.
+- **New entry** is the form. Write a title and a text, pick an area and tags, and press **Send**. The **Context** box shows what goes with the entry: the node and the asset you have selected, the scene, the game, the commit of the engine's checkout, the path of the last viewport picture and the end of the log. Switch **Attach context** off to send none of it. The entry goes into the inbox of the area. An agent connected to the editor can read the same context (its tool `editor_context`), so an entry the agent files carries it too. Not observed with a live agent.
 - **Entries** lists the open entries of the store with a search and filters, among them **Mine** and **About here** (the entries filed with the node or the asset you have selected). Click a row to see its card and its history. The tab only reads: it changes nothing in the store.
 - **Workers** shows the todo loop's workers, only where the engine's checkout has the tools for it (`tools/todo/worker.py`); a downloaded editor does not show the tab.
 

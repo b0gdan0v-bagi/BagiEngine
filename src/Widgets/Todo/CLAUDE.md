@@ -13,6 +13,7 @@ The editor's way to the todo store: file an entry and read the entries without a
 | `TodoSession.h/.cpp` | `TodoSession`, the editor's one view of the store |
 | `TodoOutbox.h/.cpp` | `TodoOutbox`, `ReadTodoOutbox` / `WriteTodoOutbox` (`todo-outbox.json`) |
 | `TodoForm.h/.cpp`, `TodoContext.h/.cpp` | the form's rules; `BuildTodoContext`, `FormatTodoLogTail` |
+| `TodoContextSource.h/.cpp`, `TodoContextControl.h/.cpp` | `TodoContextSource`, the one gatherer of the context; the control method `editor_context` |
 | `TodoPanelModel.h/.cpp` | `TodoPanelModel` ("New entry") and its view `TodoPanelView` |
 | `TodoEntryFilter.h/.cpp`, `TodoEntriesModel.h/.cpp` | the Entries tab's rules and its model `TodoEntriesModel` / `TodoEntriesView` |
 | `TodoChangeSignal.h/.cpp`, `TodoSelectionWatch.h/.cpp` | `TodoSteadySeconds`, `TodoChangeSignal`; the selected node and asset |
@@ -42,6 +43,7 @@ The service is a remote program and may change: every reader tolerates what it d
 - **What never goes:** the token, the picture (only the **path** of the last capture) and what the preview does not show.
 - **Bounds:** every text and the whole stay within the `kMaxTodoContext*` and `kMaxTodoTextBytes` caps (the log loses its oldest line first); control characters are blanks.
 - **`FormatTodoLogTail`** takes the last records of a `LogHistory` that are not `Debug`; the preview shows it and the person may switch the context off.
+- **One source:** `TodoContextSource` gathers the input (the node and scene read at the call, the asset set by the model, the branch and commit read again each time, never cached across a checkout switch). The form's preview and the queued entry and `editor_context` all call it; the method is registered by `TodoPanelModel` for its lifetime, whatever the tab shows (`.claude/rules/control-editor-api.md`).
 
 ## The outbox
 
@@ -68,7 +70,6 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`, p
 - **The page** is a remote program's text and opening it starts a browser: `ClassifyTodoLoginPage` shows it only as printable ASCII within the cap, `https://` (or `http://` to this machine), no user name; the model opens it once, and only when scheme, host and port are the store's own. Another page is not opened (an untrusted one not shown either); the code is shown and the line says so. A failed open is a line, not a stop.
 - **Secrets:** the secret and the token live in `TodoSecret` only, the secret is dropped when the flow leaves Waiting and Polling, and no log line, sentence, getter or `Format` shows either; a store text that holds the secret is replaced.
 - **The end:** on `Allowed` the session writes `todo-login.json` first, then `ReloadSignIn()` and `Refresh()`; a failed write ends the flow with the writer's sentence. `StartSignIn` refuses before any request when a sign-in exists, a request is in flight or `todo-login.json` is unusable (the browser step is never spent on a token that cannot be saved). A panel that closes cancels a running flow (the address stays), as do a new model, `ReloadSignIn()` and `SetTransport()`.
-- **Tests:** `TodoSignInTest`; `TodoSessionTest` and `TodoPanelModelTest` over the fake store, which checks that only the poll carries the secret and no request the token.
 
 ## The session and the transports
 
@@ -82,7 +83,6 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`, p
 - **A new entry** is one `POST`: 200 or 201 is `Done`, a 4xx `Refused` (with the `detail`), the rest `Offline`.
 - **`HttpTodoTransport`** has one thread (started with the first request), one request at a time, and calls `WakeMainLoop()` after the reply is in place; its destructor cancels and joins. The token lives only inside the worker's call.
 - **`NullTodoTransport`** is for a build with no `RemoteControl`; the web editor (`editor-todo-web`) sets its own transport over `fetch`.
-- **Tests:** `TodoSessionTest` over `TodoFakeTransport` and `HttpTodoTransportTest` against a loopback server.
 
 ## The tab's model
 
@@ -96,7 +96,6 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`, p
 ## The panel asset
 
 `config/panels/TodoPanel.xml` (id `Todo`, `view.todo`, hidden at start, `titleBind` the model's `windowTitle`) is a `PanelTabs` over three sources: `todo` (`TodoPanelModel`), `entries` (`TodoEntriesModel`, second: the model that sends a waiting entry wins the frame's one request slot) and `workers` (last: it asks the store for nothing). "New entry": the state line (a `PanelText` per `stateStyle`), then while `showSignIn` the address field, Sign in and Cancel, the code, the page and the flow's line (a `PanelText` per `signInStyle`), the CLI-import button, the form, the "Context" preview and Send, then the pending table whose buttons take the row's `id`. "Entries" repeats the state line and the sign-in block (ids prefixed `e`, bound to `todo.*`), then the controls, the list and the card. "Workers" is `visible="workers.available"` and writes `workers.shown` through `selectedBind`. A condition reads a bool, not whether a text is empty, hence the `has*` fields. It is in `kNotInBrowser` (`view.todo`, `todo.`), `GetPhonePanelTable` (hidden) and `GetWorkspacePanels`, and the View menu names it.
-- **Tests:** `TodoPanelAssetTest` reads every binding, condition and row field of the shipped asset from live models.
 
 ## The Entries tab
 
@@ -107,7 +106,6 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`, p
 - **The history** (`RequestEvents`, newest first) is asked when a row is selected and when the entry's `version` moved; a `Failed` read is not asked again before. A reply for an earlier selection is not shown.
 - **The poll:** only while the panel is open and the session is `Ready` or `Offline` with nothing in flight: `Poll()` every `kTodoPollSeconds`, or at once when the signal file changed, never oftener than `kTodoMinPollGapSeconds`. The signal file is `TODO_CHANGED_FILE` or `~/.claude/todo/changed.json` (`ResolveTodoChangedPath`; `tools/todo/CLAUDE.md`, "Settings"); `TodoChangeSignal` looks at its modification time once per `kTodoSignalCheckSeconds`. It tells of changes made on this machine; the web dashboard's show with the poll only.
 - **Open dashboard** opens `<address>/app/roadmap?area=<area>` (`MakeTodoDashboardUrl`; empty for an address `CheckTodoAddress` refuses) with `OpenTodoUrl`; a failure is the `notice`.
-- **Tests:** `TodoEntryFilterTest`, `TodoChangeSignalTest`, `TodoEntriesModelTest`.
 
 ## The Workers tab
 
@@ -116,4 +114,3 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`, p
 - **The read** is a `ChildProcess` (`ITodoWorkersSource`; the main thread only polls), one at a time, with a timeout and a cap. The program is `python` on Windows and `python3` elsewhere (`$BAGI_PYTHON` wins), **never `EnginePython()`**: `pythonw` has no standard output. The working directory is the checkout root, or a game's own when the script lies in its `engine/` (`ResolveTodoWorkersRoot`): the CLI reads that checkout's `.env`, whose token is the checkout's, never the editor's sign-in; without one the answer says `store: off`. The child's output is never logged; a failure's sentence is shown only in the tab.
 - **The answer** is parsed by `ParseTodoWorkers` as "The store's answers" say (a row needs a `name`). The state word is the CLI's own order: limited, waiting, running, stopped, idle.
 - **When it asks** (`Update`, only while the panel is open, the source available and the tab shown): at once on the first show; when the signal file changed (not oftener than `kTodoWorkersMinGapSeconds`); `kTodoWorkersPollSeconds` after the last answer; on `todo.workers.refresh` (skips the gap, never a second child). A tab that is not drawn writes nothing, so the model clears `shown` itself when the panel closes; hiding the tab or closing the panel ends a running child. A failed read keeps the old rows and sets `errorText`.
-- **Tests:** `TodoWorkersJsonTest`, `TodoWorkersSourceTest` (a real child), `TodoWorkersModelTest`.
