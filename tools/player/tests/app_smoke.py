@@ -1,7 +1,9 @@
-"""Smoke test of a package of the editor: the macOS app (ctest BagiEditorAppSmoke) and the flat folder of the Windows package
-(BagiEditorFlatAppSmoke); tools/export/CLAUDE.md, "The macOS app" and "The Windows package".
+"""Smoke test of a package of the editor: the macOS app (ctest BagiEditorAppSmoke), the same app made with `--chat` as the pipeline
+`macos` makes it (BagiEditorChatAppSmoke) and the flat folder of the Windows package (BagiEditorFlatAppSmoke); tools/export/CLAUDE.md,
+"The macOS app" and "The Windows package".
 
     python tools/player/tests/app_smoke.py --exe build/macos-debug/bin/BagiPlayer          # makes the app from that build's manifest
+    python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat layout, agent connected
     python tools/player/tests/app_smoke.py --flat --exe build/macos-debug/bin/BagiPlayer   # makes the Windows layout from it
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine.app        # takes an app that exists
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine            # and a package made on Windows
@@ -10,7 +12,8 @@ The package runs as on a friend's machine: started where a double click starts i
 one), with an empty PATH, no VULKAN_SDK and no Python, its per-user folders in a temp folder. An older copy of the sample opens, is
 migrated and backed up, the program logs a newer release of a `file://` address, the MCP server answers with its token, "New game"
 without a project makes one from a template of the package, that and a save leave the package byte for byte (the app with its signature
-intact), and the app draws over Metal in a hidden window. A package that exists is never written to: its copy gets the release address.
+intact), and the app draws over Metal in a hidden window. The app made with `--chat` is not clicked at all: it must start in the Chat layout
+with its agent connected, which on a friend's PATH, where there is no `claude`, is `not_configured` with the program named. A package that exists is never written to: its copy gets the release address.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the app without macOS or a window session, no executable, a
 build without the editor).
 """
@@ -47,6 +50,8 @@ RELEASE_LINK = "https://example.invalid/releases/latest"
 RELEASE_LINE = f"Editor: Version {NEWER_VERSION} is available: {RELEASE_LINK}"
 METAL_LINE = "SdlGpuRendererBackend: Initialized on metal"
 EDITOR_RUN_MODE = "Editor"
+CHAT_LAYOUT_LINE = "Editor layout: Chat"
+CHAT_STARTUP_FRAMES = 10  # the first frame asks for the MCP server, a later one connects the runner
 POLLS = 200  # frames waited for the answer of the release address: curl reads a local file
 TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the shaders included
 MCP_TIMEOUT_SECONDS = 30.0
@@ -96,7 +101,7 @@ def flat_of(folder: Path) -> Package:
                    bundle=False)
 
 
-def make_package(exe: Path, work: Path, release_address: str, flat: bool) -> Package:
+def make_package(exe: Path, work: Path, release_address: str, flat: bool, chat: bool = False) -> Package:
     """The package of the build that made `exe`, from the manifest of that build."""
     manifest = exe.parent.parent / "export" / f"{exe.name.removesuffix('.exe')}.json"
     out = work / "package"
@@ -105,7 +110,7 @@ def make_package(exe: Path, work: Path, release_address: str, flat: bool) -> Pac
         package_windows.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, imports=lambda _binary: [],
                                 release_url=release_address)
         return flat_of(out / package_windows.APP_FOLDER)
-    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, release_url=release_address)
+    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=tool, release_url=release_address, chat=chat)
     return bundle_of(out / package_app.BUNDLE_NAME)
 
 
@@ -241,16 +246,35 @@ def check_window(package: Package, work: Path, picture: Path | None) -> None:
     check_untouched(package, before, "a run in a window")
 
 
+def check_chat_at_start(package: Package, work: Path) -> None:
+    before = package_files(package)
+    with running(package, work, ["--headless", "--manual-clock"]) as (client, process):
+        client.call("step", {"frames": CHAT_STARTUP_FRAMES})
+        log = process.log_path.read_text(errors="replace")
+        check(CHAT_LAYOUT_LINE in log, f"the app's log has no line {CHAT_LAYOUT_LINE!r}")
+        service = client.call("agentchat_state")["service"]
+        check(service["connected"], f"the agent is not connected at start: {service}")
+        # No `claude` on a friend's empty PATH is the usual case here; a machine where one is found at a fixed place has it ready
+        if service["state"] == "not_configured":
+            check("claude" in service.get("reason", ""), f"the agent is not configured and does not say which program is missing: {service}")
+        else:
+            check(service["state"] == "ready", f"the connected agent is {service['state']}, not ready or not_configured")
+    check_untouched(package, before, "a start in the Chat layout")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--exe", type=Path, help="a built BagiPlayer with the editor: the package is made from its build")
     source.add_argument("--app", type=Path, help="a package that exists: the app, or the BagiEngine folder of the Windows one")
     parser.add_argument("--flat", action="store_true", help="with --exe: make the layout of the Windows package, not the app")
+    parser.add_argument("--chat", action="store_true", help="with --exe: make the app as `export.py --app --chat` does and check its start")
     parser.add_argument("--picture", type=Path, help="the app only: where to keep the screenshot of the window")
     args = parser.parse_args(argv)
     if args.flat and args.app:
         parser.error("--flat goes with --exe: the layout of --app is seen in its folder")
+    if args.chat and (args.app or args.flat):
+        parser.error("--chat goes with --exe and makes the macOS app: the layout of --app is seen in its folder")
     given = (args.app or args.exe).expanduser().resolve()
     if not given.exists():
         print(f"SKIPPED: there is no {given}")
@@ -268,15 +292,16 @@ def main(argv: list[str] | None = None) -> int:
         answer = work / "latest.json"
         answer.write_text(json.dumps({"version": NEWER_VERSION, "url": RELEASE_LINK}), encoding="utf-8")
         try:
-            package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat)
+            package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat, args.chat)
             picture = args.picture.resolve() if args.picture else None
             friend_environment(work)
-            steps: list[tuple[str, Callable[[], None]]] = [
+            # The Chat layout has no File menu to click and starts the agent by itself: the app of --chat has its own step only
+            steps: list[tuple[str, Callable[[], None]]] = [("chat at start", lambda: check_chat_at_start(package, work))] if args.chat else [
                 ("older project and release", lambda: check_release_and_migration(package, work)),
                 ("MCP", lambda: check_mcp(package, work)),
                 ("without a project", lambda: check_without_project(package, work)),
             ]
-            if package.bundle:  # the line it looks for is Metal's
+            if package.bundle and not args.chat:  # the line it looks for is Metal's
                 steps.append(("window", lambda: check_window(package, work, picture)))
             for name, step in steps:
                 print(f"{name}: running", flush=True)

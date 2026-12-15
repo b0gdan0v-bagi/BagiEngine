@@ -9,6 +9,7 @@
 #include <Widgets/AgentChat/AgentChatAnswers.h>
 #include <cstdint>
 #include <expected>
+#include <utility>
 
 namespace BECore {
 
@@ -129,6 +130,12 @@ namespace BECore {
         /// Fails a running turn when the sidecar has been silent too long; every method of the session does this first, the panel's frame calls it too
         void Refresh();
 
+        /// True once per session, to the first caller: the editor's start-up connect of the agent is the product's one chance, so a new panel model (a
+        /// switch of the run mode) or a Disconnect is never answered by another
+        [[nodiscard]] bool TakeAutoConnect() {
+            return !std::exchange(_autoConnectTaken, true);
+        }
+
         [[nodiscard]] bool IsServiceConnected() const;
         [[nodiscard]] bool IsTurnInWork() const {
             return _turn.state == AgentChatTurnState::Queued || _turn.state == AgentChatTurnState::Running;
@@ -177,6 +184,7 @@ namespace BECore {
         bool _resetPending = false;
         bool _stopSidecar = false;
         bool _agentAttached = false;
+        bool _autoConnectTaken = false;
 
         AgentChatTurn _turn;
         uint32_t _lastTurnId = 0;  // never reused, also across Clear: a late report of an old turn stays stale

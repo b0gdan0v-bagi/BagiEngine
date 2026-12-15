@@ -204,6 +204,13 @@ def last_line(capsys) -> str:
     ["--app", "--release-url", "https://example.com/a b"],
     ["--game"],
     ["--app", "--game", "--release-url", "https://example.com/latest.json"],
+    ["--chat"],
+    ["--app", "--game", "--chat"],
+    ["--zip-name", "a.zip"],
+    ["--app", "--zip-name", "dist/a.zip"],
+    ["--app", "--zip-name", "a.tar"],
+    ["--app", "--zip-name", "..\\a.zip"],
+    ["--app", "--zip-name", ".zip"],
 ])
 def test_a_command_line_that_makes_no_app_is_refused(extra):
     with pytest.raises(SystemExit) as refused:
@@ -218,6 +225,85 @@ def test_an_app_is_made_on_macos_and_windows_only(tmp_path, capsys):
 
     assert code == 1
     assert last_line(capsys).startswith("== export failed: ")
+
+
+CHAT_CONFIG = "Resources/content/platform/config/EditorConfig.xml"
+
+
+def test_chat_has_the_editor_start_in_the_chat_layout_with_the_agent_connected(tmp_path):
+    plain = make(MacGame(tmp_path / "plain"), tmp_path / "plain-out")
+    tools = FakeTools()
+    out = make(MacGame(tmp_path / "chat"), tmp_path / "chat-out", tools=tools, chat=True)
+
+    config = (out / "BagiEngine.app/Contents" / CHAT_CONFIG).read_text(encoding="utf-8")
+    assert config == '<?xml version="1.0"?>\n<root layout="Chat" agentAutoConnect="true"/>\n'
+    assert files_of(out / "BagiEngine.app/Contents") == files_of(plain / "BagiEngine.app/Contents") | {CHAT_CONFIG}
+    # The cook reads the content without the platform layer, which holds the file
+    assert tools.had_platform_at_cook is False
+
+
+def test_without_chat_the_app_has_no_editor_config(tmp_path):
+    out = make(MacGame(tmp_path), tmp_path / "out")
+
+    assert not (out / "BagiEngine.app/Contents" / CHAT_CONFIG).exists()
+
+
+def test_chat_is_not_for_a_games_app(tmp_path):
+    with pytest.raises(PackageError, match="--chat"):
+        make(make_game(tmp_path), tmp_path / "out", game=True, chat=True)
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_zip_is_named_as_asked_and_the_default_stays(tmp_path):
+    named = make(MacGame(tmp_path / "a"), tmp_path / "named", archive_name="Fixed-macos-arm64.zip")
+    default = make(MacGame(tmp_path / "b"), tmp_path / "default")
+
+    assert (named / "Fixed-macos-arm64.zip").is_file()
+    assert not (named / f"BagiEngine-{VERSION}-macos-arm64.zip").exists()
+    assert (default / f"BagiEngine-{VERSION}-macos-arm64.zip").is_file()
+
+
+@pytest.mark.parametrize("name", ["a/b.zip", "..", "a.tar", ".zip", "a\\b.zip"])
+def test_a_zip_name_with_a_folder_is_refused_before_anything_is_written(tmp_path, name):
+    with pytest.raises(PackageError, match="zip name"):
+        make(MacGame(tmp_path), tmp_path / "out", archive_name=name)
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_command_passes_chat_and_the_zip_name_on(tmp_path):
+    game = MacGame(tmp_path, preset="preset-app")
+    tools = FakeTools()
+
+    def runner(command, cwd, env, cancel):
+        return 0 if command[0] == "cmake" else tools(command, cwd)
+
+    code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--preset", "preset",
+                        "--chat", "--zip-name", "Fixed.zip"], runner=runner, system="Darwin", otool=FakeOtool())
+
+    out = game.project / "dist" / f"{TARGET}-app"
+    assert code == 0
+    assert (out / "Fixed.zip").is_file()
+    assert (out / "BagiEngine.app/Contents" / CHAT_CONFIG).is_file()
+
+
+@pytest.mark.parametrize("option", [["--chat"], ["--zip-name", "a.zip"]])
+def test_chat_and_the_zip_name_are_the_macos_apps_only(tmp_path, capsys, option):
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", *option, "--dry-run"],
+                       system="Windows")
+
+    assert code == 1
+    assert last_line(capsys).startswith("== export failed: ")
+
+
+def test_a_dry_run_of_the_chat_app_is_the_dry_run_of_the_editor_app(tmp_path, capsys):
+    base = ["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--dry-run"]
+    export.main(base, system="Darwin")
+    plain = capsys.readouterr().out
+    export.main([*base, "--chat", "--zip-name", "Fixed.zip"], system="Darwin")
+
+    assert capsys.readouterr().out == plain
 
 
 @pytest.mark.parametrize("config, preset", [("release", "macos-release-editor"), ("debug", "macos-debug")])
@@ -398,14 +484,14 @@ def test_a_game_app_is_made_on_macos_only(tmp_path, capsys, system):
 def test_the_macos_job_hands_on_the_zip_that_its_export_makes():
     tomllib = pytest.importorskip("tomllib")  # Python 3.11
     pipelines = tomllib.loads((export.ENGINE_DIR / "pipelines.toml").read_text(encoding="utf-8"))["pipelines"]
-    job = pipelines["desktop"]["jobs"]["macos"]
+    job = pipelines["macos"]["jobs"]["app"]
     step = next(step for step in job["steps"] if "export.py" in step)
     words = shlex.split(step.replace("${params.config}", "release"))
 
     args = export.parse_arguments(words[words.index("build"):])
 
-    assert args.app and args.game
-    assert job["artifacts"]["package"] == f"{args.out.as_posix()}/{package_app.game_zip_name(args.target)}"
+    assert args.app and args.chat and not args.game
+    assert job["artifacts"]["package"] == f"{args.out.as_posix()}/{args.zip_name}"
 
 
 @pytest.mark.skipif(os.name == "nt", reason="an app is started on macOS")

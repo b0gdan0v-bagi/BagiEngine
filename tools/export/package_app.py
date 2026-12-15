@@ -52,6 +52,10 @@ GAME_MODE = "Game"
 # The editor reads it and asks its address for a newer release (src/Widgets/EditorLayout/CLAUDE.md)
 RELEASE_CONFIG_NAME = "ReleaseConfig.xml"
 RELEASE_SCHEMES = ("https://", "file://")
+# The product's switch of the editor's layout and of the agent (src/Widgets/EditorLayout/CLAUDE.md, "The choice"); the platform layer
+# replaces the engine's file of this name
+EDITOR_CONFIG_NAME = "EditorConfig.xml"
+EDITOR_CONFIG_TEXT = '<?xml version="1.0"?>\n<root layout="Chat" agentAutoConnect="true"/>\n'
 # What every Mac has; every other library of the program travels in the bundle
 SYSTEM_PREFIXES = ("/usr/lib/", "/System/Library/")
 # Paths the loader resolves from the file that asks
@@ -75,6 +79,12 @@ def check_release_url(url: str) -> None:
     """Refuses an address the editor would not ask."""
     if not url.startswith(RELEASE_SCHEMES) or not url.isascii() or not url.isprintable() or " " in url:
         raise PackageError(f"the release address must be {' or '.join(RELEASE_SCHEMES)} without spaces: {url!r}")
+
+
+def check_zip_name(name: str) -> None:
+    """Refuses a zip name that is not a bare file name."""
+    if not name.endswith(".zip") or name.startswith(".") or "/" in name or "\\" in name:
+        raise PackageError(f"the zip name must be a file name ending .zip, without a folder: {name!r}")
 
 
 def is_bundle_executable(name: str) -> bool:
@@ -248,32 +258,40 @@ def release_config_text(url: str) -> str:
     return f'<?xml version="1.0"?>\n<root url="{html.escape(url)}"/>\n'
 
 
-def write_platform(content: Path, overlay: Path, release_url: str | None) -> None:
-    """Makes the platform layer of the packaged `content`: the files of `overlay` and, with an address, the release config."""
+def write_platform(content: Path, overlay: Path, release_url: str | None, chat: bool = False) -> None:
+    """Makes the platform layer of the packaged `content`: the files of `overlay`, with an address the release config and with `chat`
+    the editor config that opens the Chat layout and connects the agent."""
     config = content / PLATFORM_FOLDER / "config"
     shutil.copytree(overlay, config, copy_function=shutil.copyfile)
     if release_url is not None:
         (config / RELEASE_CONFIG_NAME).write_text(release_config_text(release_url), encoding="utf-8")
+    if chat:
+        (config / EDITOR_CONFIG_NAME).write_text(EDITOR_CONFIG_TEXT, encoding="utf-8")
 
 
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner, otool: Otool = otool_output,
-            game: bool = False, release: bool = False, release_url: str | None = None,
+            game: bool = False, release: bool = False, release_url: str | None = None, chat: bool = False, archive_name: str | None = None,
             checkpoint: Callable[[], None] = lambda: None) -> Path:
     """Makes the app bundle and its zip from the manifest's target and returns `out_dir`, resolved.
 
     Without `game` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `game` it
-    is the app of the game, named after its executable, and `release` ships cooked config. `runner` runs the tools and the cook,
+    is the app of the game, named after its executable, and `release` ships cooked config. `chat` (the editor's app only) has the editor
+    start in the Chat layout with the agent connected; `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
     `otool` reads the binaries, `checkpoint` raises to give the export up. Whatever fails or raises, a package that was in
     `out_dir` stays as it was."""
     if release_url is not None:
         check_release_url(release_url)
+    if archive_name is not None:
+        check_zip_name(archive_name)
+    if chat and game:
+        raise PackageError("--chat is the editor's: a game's app opens its own game")
     manifest = package_desktop.read_manifest(manifest_file)
     version = engine_version(manifest.engine_root)
     # Read before anything is written, so a game without a usable file is refused at once
     game_config = game_application_config(manifest) if game else b""
     name = manifest.executable.name if game else APP_NAME
     bundle = f"{name}.app"
-    archive = game_zip_name(name) if game else zip_name(version)
+    archive = archive_name or (game_zip_name(name) if game else zip_name(version))
     out = out_dir.resolve()
     # The manifest lies in <build folder>/export/
     package_desktop.check_output(out, (manifest.engine_root, manifest.game_root), project_dir, manifest_file.resolve().parent.parent)
@@ -299,7 +317,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
             overlay.mkdir(parents=True)
             (overlay / APPLICATION_CONFIG_NAME).write_bytes(game_config)
         else:
-            write_platform(content, PLATFORM_CONFIG, release_url)
+            write_platform(content, PLATFORM_CONFIG, release_url, chat)
         _sign(app, runner)
         if runner(["codesign", "--verify", "--deep", "--strict", str(app)], partial) != 0:
             raise PackageError(f"the signature of {bundle} does not verify")

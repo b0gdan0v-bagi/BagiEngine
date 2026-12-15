@@ -15,7 +15,6 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
-#include <Generated/EditorConfig.gen.hpp>
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -38,7 +37,6 @@ namespace BECore {
     namespace {
 
         constexpr StringView kMainMenuAsset = "MainMenuPanel";
-        constexpr auto kEditorConfigName = "EditorConfig"_intern;
 
         // The ids of the two modals; the visible title of the notice depends on what is kept, and "###" makes the id independent of it
         constexpr const char* kReloadNoticeId = "###reloadNotice";
@@ -61,17 +59,6 @@ namespace BECore {
             }
             const std::expected<String, String> current = CurrentDirectory();
             return current ? Path(*current) : Path();
-        }
-
-        EditorConfig ReadEditorConfig() {
-            EditorConfig config;
-            const PoolString name = kEditorConfigName;
-            if (const auto deserializer = CoreManager::GetConfigManager().CreateDeserializer(name)) {
-                config.Deserialize(*deserializer);
-                deserializer->FinishLoad();
-                LogDeserializeErrors(name.ToStringView(), *deserializer);
-            }
-            return config;
         }
 
         /// The registry of the active game's editor tools; null when there is no game manager
