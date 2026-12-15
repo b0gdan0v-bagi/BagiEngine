@@ -63,6 +63,10 @@ namespace BECore {
         }
     };
 
+    /// A token (or the secret of a sign-in code) goes into a header or a body: visible ASCII only, non-empty, within kMaxTodoTokenBytes, so no
+    /// blank, control character or line break can end it early
+    [[nodiscard]] bool IsTodoHeaderToken(StringView token);
+
     /**
      * @brief The address of the store: `https://host[:port]`, or `http://` to this machine only (`localhost`, `127.0.0.1`), with no path, query,
      * fragment or user name (the rule of `service_address` of `tools/todo/bagitodo_cli.py`, so a sign-in the CLI accepts is accepted here).

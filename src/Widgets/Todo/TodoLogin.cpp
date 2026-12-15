@@ -101,21 +101,8 @@ namespace BECore {
             return host == "localhost" || host == "127.0.0.1";
         }
 
-        /// A token goes into a header: visible ASCII only, so no blank, control character or line break can end it early
-        bool IsHeaderToken(StringView token) {
-            if (token.empty() || token.size() > kMaxTodoTokenBytes) {
-                return false;
-            }
-            for (const char symbol : token) {
-                if (symbol <= ' ' || symbol >= 0x7F) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         std::expected<void, String> CheckToken(StringView token, StringView fileName) {
-            if (!IsHeaderToken(token)) {
+            if (!IsTodoHeaderToken(token)) {
                 return std::unexpected(Format("{}: the token is empty, too long or has a character a request cannot carry", fileName));
             }
             return {};
@@ -175,6 +162,18 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool IsTodoHeaderToken(StringView token) {
+        if (token.empty() || token.size() > kMaxTodoTokenBytes) {
+            return false;
+        }
+        for (const char symbol : token) {
+            if (symbol <= ' ' || symbol >= 0x7F) {
+                return false;
+            }
+        }
+        return true;
+    }
 
     std::expected<String, String> CheckTodoAddress(StringView url) {
         constexpr StringView kBlanks = " \t\r\n";
