@@ -87,9 +87,10 @@ title = "The signed app"
 runs-on = ["macos"]
 timeout-minutes = 90
 keep = ["build/", ".venv/"]
+# Not `python -m venv .venv`: the worktree is shared with demo.web, whose web_target.py links the main checkout's .venv here,
+# and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
 steps = [
-    "${python} -m venv .venv",
-    "${python} -m pip --python .venv --quiet --disable-pip-version-check install -r requirements.txt",
+    "bash CI/setup_venv.sh --no-login",
     "${python} tools/export/export.py build --project . --target BagiDemo --config release --app --game --out dist/BagiDemo-macos",
 ]
 artifacts = { package = "dist/BagiDemo-macos/BagiDemo-macos-arm64.zip" }
