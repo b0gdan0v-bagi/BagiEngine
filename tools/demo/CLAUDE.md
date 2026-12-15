@@ -14,7 +14,7 @@ build/macos-debug/bin/BagiDemo --physics  # the physics scene
 build/macos-debug/bin/BagiDemo --physics3d  # the 3D physics scene (a GPU window; headless draws no 3D)
 ```
 
-The downloadable macOS app (pipeline `macos`, page `demo-macos`) is the editor with the demo's content, opening in the Chat layout with the agent connected: `python3 tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip` (`tools/export/CLAUDE.md`, "The macOS app"). The demo's game app (`--app --game`, "A game's app") is published nowhere.
+The downloadable macOS app, the editor: `python3 tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip` (`tools/export/CLAUDE.md`).
 
 The editor page in a browser: `python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-editor`, then `python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1`. Its site pages are targets of `web/targets.json` (`tools/web/DEPLOY.md`, "Channels").
 
