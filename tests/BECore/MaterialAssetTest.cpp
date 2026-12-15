@@ -3,6 +3,7 @@
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <algorithm>
 #include <cstring>
 #include <gtest/gtest.h>
 
@@ -125,12 +126,20 @@ namespace BECore::Tests {
         EXPECT_EQ(FloatAt(unset, lit.parameters[2].offset), 0.0f);
 
         const PackedMaterial packed = PackMaterial(Read(R"(<Material>
-  <parameters><item name="tint" x="1"/><item name="normalScale" x="0.5"/><item name="alphaCutoff" x="0.25"/></parameters>
-  <textures><item name="baseColor" texturePath="a.png"/><item name="normalMap" texturePath="n.png"/></textures>
+  <parameters><item name="tint" x="1"/><item name="normalScale" x="0.5"/><item name="alphaCutoff" x="0.25"/><item name="occlusionStrength" x="0.5"/></parameters>
+  <textures><item name="baseColor" texturePath="a.png"/><item name="normalMap" texturePath="n.png"/><item name="metallicRoughnessMap" texturePath="m.png"/>
+    <item name="occlusionMap" texturePath="o.png"/><item name="emissiveMap" texturePath="e.png"/></textures>
 </Material>)"),
                                                    lit);
         EXPECT_TRUE(packed.findings.empty());
         EXPECT_EQ(packed.textures[1].texturePath, "n.png"_intern);
+        EXPECT_EQ(packed.textures[2].texturePath, "m.png"_intern);
+        EXPECT_EQ(packed.textures[3].texturePath, "o.png"_intern);
+        EXPECT_EQ(packed.textures[4].texturePath, "e.png"_intern);
+        const auto strength = std::ranges::find(lit.parameters, "occlusionStrength", [](const ShaderParameter& parameter) { return StringView(parameter.name); });
+        ASSERT_NE(strength, lit.parameters.end());
+        EXPECT_EQ(FloatAt(packed, strength->offset), 0.5f);
+        EXPECT_EQ(FloatAt(unset, strength->offset), 1.0f);
     }
 
 }  // namespace BECore::Tests

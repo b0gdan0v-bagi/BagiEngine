@@ -236,14 +236,63 @@ namespace BECore::Tests {
         ASSERT_EQ(Order(), (Vector<int>{0, 1}));
         ASSERT_EQ(_batches.LitDraws().size(), 1u);
         // A plain material is a matte surface that emits nothing
-        EXPECT_EQ(_batches.Instances()[0].pbr, Vec4(0.0f, 1.0f, 0.0f, 0.0f));
+        EXPECT_EQ(_batches.Instances()[0].pbr, Vec4(0.0f, 1.0f, 1.0f, 0.0f));
         EXPECT_EQ(_batches.Instances()[0].emissive, Vec4{});
-        EXPECT_EQ(_batches.Instances()[1].pbr, Vec4(0.75f, 0.25f, 0.0f, 0.0f));
+        EXPECT_EQ(_batches.Instances()[1].pbr, Vec4(0.75f, 0.25f, 1.0f, 0.0f));
         EXPECT_EQ(_batches.Instances()[1].emissive, Vec4(2.0f, 0.5f, 0.0f, 0.0f));
 
         _list[0].material.roughness = 0.5f;
         EXPECT_FALSE(Build());
         EXPECT_EQ(_batches.Instances()[0].pbr.y, 0.5f);
+    }
+
+    TEST_F(InstanceBatchesTest, AMapMakesASurfaceInstanceAndEachDifferentSetOfMapsIsADraw) {
+        Add(_cube, _wood);
+        Add(_cube, _wood);
+        Add(_cube, _wood);
+        Add(_cube, _wood);
+        Add(_cube, _wood);
+        _list[1].material.metallicRoughnessMap = _stone;
+        _list[2].material.occlusionMap = _stone;
+        _list[3].material.emissiveMap = _stone;
+        _list[4].material.metallicRoughnessMap = _stone;
+        Build();
+
+        // Plain first, then by map: equal maps are one draw, wherever the instances stood
+        ASSERT_EQ(_batches.LitDraws().size(), 4u);
+        EXPECT_FALSE(_batches.LitDraws()[0].surface);
+        size_t withRoughness = 0;
+        for (const InstanceBatch& draw : _batches.LitDraws().subspan(1)) {
+            EXPECT_TRUE(draw.surface);
+            if (draw.metallicRoughnessMap != nullptr) {
+                ++withRoughness;
+                EXPECT_EQ(draw.instanceCount, 2u);
+            }
+        }
+        EXPECT_EQ(withRoughness, 1u);
+        // The shadow pass binds none of them
+        ASSERT_EQ(_batches.ShadowDraws().size(), 1u);
+        EXPECT_EQ(_batches.ShadowDraws()[0].instanceCount, 5u);
+        EXPECT_EQ(_batches.ShadowDraws()[0].metallicRoughnessMap, nullptr);
+        EXPECT_EQ(_batches.ShadowDraws()[0].occlusionMap, nullptr);
+        EXPECT_EQ(_batches.ShadowDraws()[0].emissiveMap, nullptr);
+    }
+
+    TEST_F(InstanceBatchesTest, TheOcclusionStrengthGoesIntoTheInstanceAndRegroupsNothing) {
+        Add(_cube);
+        Add(_cube);
+        _list[0].material.occlusionMap = _stone;
+        _list[1].material.occlusionMap = _stone;
+        _list[1].material.occlusionStrength = 0.25f;
+        Build();
+        ASSERT_EQ(Order(), (Vector<int>{0, 1}));
+        ASSERT_EQ(_batches.LitDraws().size(), 1u);
+        EXPECT_EQ(_batches.Instances()[0].pbr.z, 1.0f);
+        EXPECT_EQ(_batches.Instances()[1].pbr.z, 0.25f);
+
+        _list[0].material.occlusionStrength = 0.5f;
+        EXPECT_FALSE(Build());
+        EXPECT_EQ(_batches.Instances()[0].pbr.z, 0.5f);
     }
 
     TEST_F(InstanceBatchesTest, TheLightsOfAnInstanceFollowItIntoBothPasses) {

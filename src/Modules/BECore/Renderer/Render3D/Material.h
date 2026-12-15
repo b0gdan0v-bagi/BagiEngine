@@ -11,7 +11,8 @@ namespace BECore {
     class MaterialResource;
 
     /// What a mesh instance looks like: the texture multiplied by the tint. No texture means a white one (Renderer3D supplies it), so the tint alone colors the mesh.
-    /// A normal map, an alpha cutoff or `doubleSided` makes it a surface material, drawn by the surface shaders.
+    /// A normal map, a metallic-roughness, occlusion or emissive map, an alpha cutoff or `doubleSided` makes it a surface material, drawn by the
+    /// surface shaders.
     struct Material {
         IntrusivePtr<ITexture> texture;
         Color tint{255, 255, 255, 255};       ///< sRGB bytes like every Color of the engine; the renderer converts to linear
@@ -24,7 +25,15 @@ namespace BECore {
         bool doubleSided = false;  ///< both sides are drawn, each lit from its own, and cast a shadow
         float metallic = 0.0f;     ///< 0 a dielectric, 1 a metal: a metal has no diffuse and reflects in its base colour
         float roughness = 1.0f;    ///< 0 a mirror, 1 fully rough: the width of the highlight
-        Vec3 emissive;             ///< linear light the surface gives off by itself; may exceed 1, so the bloom takes it
+        /// Data textures, mapped by uvRect like `texture` and sampled at the mesh's first UVs. Green times `roughness` and blue times `metallic`
+        /// give the surface's values; red is not read
+        IntrusivePtr<ITexture> metallicRoughnessMap;
+        /// Red is how much ambient light reaches the surface, 1 all of it; it dims the ambient term alone, never a light or the emission
+        IntrusivePtr<ITexture> occlusionMap;
+        float occlusionStrength = 1.0f;  ///< 0 ignores the occlusion map, 1 takes it whole; not read without one
+        /// A colour texture (sRGB decoded on sampling) times `emissive`, alpha not read; with a black `emissive` it shows nothing
+        IntrusivePtr<ITexture> emissiveMap;
+        Vec3 emissive;  ///< linear light the surface gives off by itself; may exceed 1, so the bloom takes it
         /// The material content the renderer takes the shader, state and parameter block from, null for the fields above alone. Set by
         /// MaterialResource::Apply(); not owned, alive during Renderer3D::Render()
         const MaterialResource* asset = nullptr;

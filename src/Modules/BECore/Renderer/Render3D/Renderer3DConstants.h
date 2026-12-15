@@ -101,8 +101,8 @@ namespace BECore {
         /// which a pixel is dropped, 0 for none; w: how many local lights `lights` names
         Vec4 params{};
         Vec4 lights{};  ///< ObjectLights::indices
-        /// x: metallic, y: roughness, both 0 to 1; z and w are not read
-        Vec4 pbr{0.0f, 1.0f, 0.0f, 0.0f};
+        /// x: metallic, y: roughness, both 0 to 1; z: the occlusion strength; w is not read
+        Vec4 pbr{0.0f, 1.0f, 1.0f, 0.0f};
         Vec4 emissive{};  ///< xyz: linear light added to the surface, may exceed 1; w is not read
     };
 

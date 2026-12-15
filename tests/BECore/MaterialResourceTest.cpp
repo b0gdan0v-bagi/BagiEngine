@@ -202,6 +202,71 @@ namespace BECore::Tests {
         EXPECT_EQ(UvOf(bare), kTopLeftQuarter);
     }
 
+    TEST_F(MaterialResourceTest, ApplyGivesTheSurfaceTheThreeMapsAndTheOcclusionStrength) {
+        const IntrusivePtr<MaterialResource> maps = Load("maps.material.xml", R"(<Material>
+  <parameters><item name="occlusionStrength" x="0.25"/></parameters>
+  <textures>
+    <item name="metallicRoughnessMap" spriteId="MaterialNormal"/>
+    <item name="occlusionMap" spriteId="MaterialNormal"/>
+    <item name="emissiveMap" spriteId="MaterialNormal"/>
+  </textures>
+</Material>)");
+        Material surface;
+        maps->Apply(surface);
+        EXPECT_TRUE(surface.metallicRoughnessMap);
+        EXPECT_TRUE(surface.occlusionMap);
+        EXPECT_TRUE(surface.emissiveMap);
+        EXPECT_FALSE(surface.normalMap);
+        EXPECT_EQ(surface.occlusionStrength, 0.25f);
+        EXPECT_EQ(UvOf(surface), kTopLeftQuarter) << "with no colour the part of the first map is the surface's";
+        EXPECT_EQ(surface.emissiveMap.Get(), maps->FindTexture("emissiveMap"_intern));
+
+        const IntrusivePtr<MaterialResource> silent = Load("silent.material.xml", "<Material/>");
+        Material plain;
+        plain.occlusionStrength = 0.5f;
+        silent->Apply(plain);
+        EXPECT_FALSE(plain.metallicRoughnessMap);
+        EXPECT_FALSE(plain.occlusionMap);
+        EXPECT_FALSE(plain.emissiveMap);
+        EXPECT_EQ(plain.occlusionStrength, Material{}.occlusionStrength) << "the material is the content, like the other factors";
+    }
+
+    TEST_F(MaterialResourceTest, AMapOfTheSurfaceWinsAndAMapInAnotherPartThanTheColourIsLeftOut) {
+        const IntrusivePtr<MaterialResource> maps = Load("maps.material.xml", R"(<Material><textures>
+  <item name="baseColor" spriteId="MaterialBase"/>
+  <item name="metallicRoughnessMap" spriteId="MaterialNormal"/>
+  <item name="occlusionMap" texturePath="evictprobe/MaterialNormal.evictprobe"/>
+  <item name="emissiveMap" spriteId="MaterialBase"/>
+</textures></Material>)");
+        // The colour and the sprite maps lie in the same part; the occlusion map is a whole file
+        Material surface;
+        maps->Apply(surface);
+        EXPECT_EQ(UvOf(surface), kTopLeftQuarter);
+        EXPECT_FALSE(surface.occlusionMap);
+        EXPECT_TRUE(surface.emissiveMap);
+        EXPECT_TRUE(surface.metallicRoughnessMap);
+
+        Material owning;
+        const IntrusivePtr<ITexture> own = New<RecordedTexture>(Vector<uint8_t>(4, 255), 1u, 1u);
+        owning.occlusionMap = own;
+        owning.emissiveMap = own;
+        maps->Apply(owning);
+        EXPECT_EQ(owning.occlusionMap, own) << "a map the surface has stays";
+        EXPECT_EQ(owning.emissiveMap, own);
+        EXPECT_TRUE(owning.metallicRoughnessMap);
+
+        // Without a colour, the first map sets the part and the ones lying elsewhere are left out
+        const IntrusivePtr<MaterialResource> bare = Load("bare.material.xml", R"(<Material><textures>
+  <item name="occlusionMap" texturePath="evictprobe/MaterialNormal.evictprobe"/>
+  <item name="emissiveMap" spriteId="MaterialNormal"/>
+</textures></Material>)");
+        Material fresh;
+        bare->Apply(fresh);
+        EXPECT_TRUE(fresh.occlusionMap);
+        EXPECT_FALSE(fresh.emissiveMap);
+        EXPECT_EQ(UvOf(fresh), (Vec4{0.0f, 0.0f, 1.0f, 1.0f}));
+    }
+
     TEST_F(MaterialResourceTest, AMissingShaderLeavesTheLitSurfaceWithTheTextures) {
         const IntrusivePtr<MaterialResource> material = Load("gone.material.xml", R"(<Material shader="NoLayerHasThisEither">
   <parameters><item name="tint" x="0" y="0" z="0"/></parameters>

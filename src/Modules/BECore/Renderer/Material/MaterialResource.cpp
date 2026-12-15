@@ -268,16 +268,26 @@ namespace BECore {
             material.texture = base->texture.GetPtr();
             material.uvRect = base->uvRect;
         }
-        // One `uvRect` serves both maps and the colour wins: a normal map in another part of its texture would be sampled at the wrong place
-        const SurfacePicture* const normal = FindPicture(SurfaceTextureNames::normalMap.View());
-        if (!material.normalMap && normal != nullptr && normal->texture) {
-            if (!material.texture) {
-                material.uvRect = normal->uvRect;
+        // One `uvRect` serves every map and the colour wins: a map in another part of its texture would be sampled at the wrong place. Without a
+        // colour or a map the surface already has, the first map given sets the rect.
+        bool rectIsSet = material.texture || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap;
+        const auto takeMap = [&](IntrusivePtr<ITexture>& map, PoolString name) {
+            const SurfacePicture* const picture = FindPicture(name.ToStringView());
+            if (map || picture == nullptr || !picture->texture) {
+                return;
             }
-            if (material.uvRect == normal->uvRect) {
-                material.normalMap = normal->texture.GetPtr();
+            if (!rectIsSet) {
+                material.uvRect = picture->uvRect;
+                rectIsSet = true;
             }
-        }
+            if (material.uvRect == picture->uvRect) {
+                map = picture->texture.GetPtr();
+            }
+        };
+        takeMap(material.normalMap, SurfaceTextureNames::normalMap);
+        takeMap(material.metallicRoughnessMap, SurfaceTextureNames::metallicRoughnessMap);
+        takeMap(material.occlusionMap, SurfaceTextureNames::occlusionMap);
+        takeMap(material.emissiveMap, SurfaceTextureNames::emissiveMap);
 
         // Another shader reads its values from its own block
         if (!_shader.Empty()) {
@@ -296,6 +306,7 @@ namespace BECore {
         material.roughness = ReadValue(kRoughnessFactorParameter)[0];
         const Array<float, 4> emissive = ReadValue(kEmissiveFactorParameter);
         material.emissive = {emissive[0], emissive[1], emissive[2]};
+        material.occlusionStrength = ReadValue(kOcclusionStrengthParameter)[0];
     }
 
 }  // namespace BECore

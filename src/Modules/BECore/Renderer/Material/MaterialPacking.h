@@ -17,11 +17,16 @@ namespace BECore {
     inline constexpr StringView kMetallicFactorParameter = "metallicFactor";
     inline constexpr StringView kRoughnessFactorParameter = "roughnessFactor";
     inline constexpr StringView kEmissiveFactorParameter = "emissiveFactor";
+    /// How far the occlusion map dims the ambient light, 0 to 1
+    inline constexpr StringView kOcclusionStrengthParameter = "occlusionStrength";
 
     /// The textures of the lit surface, under the names a material's own shader asks for them by too
     struct SurfaceTextureNames {
         static constexpr auto baseColor = "baseColor"_intern;
         static constexpr auto normalMap = "normalMap"_intern;
+        static constexpr auto metallicRoughnessMap = "metallicRoughnessMap"_intern;
+        static constexpr auto occlusionMap = "occlusionMap"_intern;
+        static constexpr auto emissiveMap = "emissiveMap"_intern;
     };
 
     /// A material as one shader takes it
@@ -50,8 +55,8 @@ namespace BECore {
     [[nodiscard]] PackedMaterial PackMaterial(const MaterialAsset& asset, const ShaderReflection& shader);
 
     /// The interface of the lit surface as a material sees it, for `PackMaterial` of an asset with no shader: `tint` (a colour, white),
-    /// `normalScale` (1), `alphaCutoff` (0), `metallicFactor` (0), `roughnessFactor` (1), `emissiveFactor` (black) and the textures `baseColor`
-    /// and `normalMap`. No shader has this block: its values are read back by the offsets of `parameters`
+    /// `normalScale` (1), `alphaCutoff` (0), `metallicFactor` (0), `roughnessFactor` (1), `emissiveFactor` (black), `occlusionStrength` (1) and the textures
+    /// `baseColor`, `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap`. No shader has this block: its values are read back by the offsets of `parameters`
     [[nodiscard]] const ShaderReflection& LitSurfaceReflection();
 
 }  // namespace BECore
