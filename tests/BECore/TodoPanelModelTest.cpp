@@ -54,6 +54,15 @@ namespace BECore::Tests {
             return gNow;
         }
 
+        /// What the model handed to the browser, and what the fake browser answers
+        Vector<String> gOpened;
+        String gOpenFailure;
+
+        String RecordOpener(StringView url) {
+            gOpened.push_back(String(url));
+            return gOpenFailure;
+        }
+
         PixelBuffer Image() {
             PixelBuffer image{2, 2, {}};
             image.rgba.resize(2 * 2 * 4);
@@ -68,12 +77,15 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 gNow = 100.0;
+                gOpened.clear();
+                gOpenFailure.clear();
                 TodoSession::DestroyInstance();
                 auto store = MakeUnique<TodoFakeTransport>();
                 _store = store.get();
                 _store->SetAreas(String(kAreas));
                 _store->SetTags(String(kTags));
                 TodoSession::GetInstance().SetTransport(std::move(store));
+                TodoSession::GetInstance().SetClock(&FakeNow);
                 _editorDirectory.Set(_folder.PathOf("editor").c_str());
                 SetViewportCapturePicturesDirectory(Path(_folder.PathOf("pictures")));
                 ResetLastViewportCapture();
@@ -109,6 +121,7 @@ namespace BECore::Tests {
                 model->SetUserDirectory(User());
                 model->SetHistory(&_history);
                 model->SetClock(&FakeNow);
+                model->SetUrlOpener(&RecordOpener);
                 model->Initialize();
                 return model;
             }
@@ -119,6 +132,30 @@ namespace BECore::Tests {
                 _model = MakeModel();
                 _model->OnOpenChanged(true);
                 Settle();
+            }
+
+            /// A panel that is open with no sign-in, as a downloaded editor starts
+            void OpenSignedOut() {
+                _model = MakeModel();
+                _model->OnOpenChanged(true);
+                Settle();
+            }
+
+            /// Types the store's address and presses Sign in; the frames take the start answer
+            void PressSignIn(StringView address = kAddress) {
+                View().loginAddress = String(address);
+                Settle();
+                ASSERT_TRUE(Run(EditorCommandIds::kTodoSignIn));
+                Settle();
+            }
+
+            /// No string the view shows holds the secret of the code or the token the store issues
+            void ExpectNoSecretInTheView() {
+                const TodoPanelView& view = _model->GetView();
+                for (const String* text : {&view.stateText, &view.notice, &view.signInText, &view.signInCode, &view.signInPage, &view.formError, &view.loginAddress, &view.windowTitle}) {
+                    EXPECT_FALSE(Has(*text, kTodoTestSecret)) << *text;
+                    EXPECT_FALSE(Has(*text, kTodoTestToken)) << *text;
+                }
             }
 
             void Settle() {
@@ -614,6 +651,180 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoSend);
         ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
         EXPECT_EQ(_model->GetOutbox().Items()[0].entry.title, "Padded title");
+    }
+
+    TEST_F(TodoPanelModelTest, SignInRunsOnlyWithAnAddressAndOnlyWhileThePanelIsOpen) {
+        _model = MakeModel();
+        View().loginAddress = String(kAddress);
+        EXPECT_TRUE(Run(EditorCommandIds::kTodoSignIn)) << "a closed panel owns the command and does nothing";
+        EXPECT_TRUE(_store->GetSeen().empty());
+
+        _model->OnOpenChanged(true);
+        View().loginAddress.clear();
+        Settle();
+        EXPECT_FALSE(View().canSignIn);
+        EXPECT_TRUE(View().showSignIn);
+        View().loginAddress = String(kAddress);
+        Settle();
+        EXPECT_TRUE(View().canSignIn);
+
+        View().loginAddress.clear();
+        Run(EditorCommandIds::kTodoSignIn);
+        Settle();
+        EXPECT_TRUE(View().hasNotice) << "a refusal is the notice";
+        EXPECT_TRUE(_store->GetSeen().empty());
+        EXPECT_FALSE(View().signInRunning);
+    }
+
+    TEST_F(TodoPanelModelTest, ARefusedAddressIsANoticeThatDoesNotQuoteIt) {
+        OpenSignedOut();
+
+        ASSERT_NO_FATAL_FAILURE(PressSignIn("https://todo.example.org/secret-path"));
+
+        EXPECT_TRUE(View().hasNotice);
+        EXPECT_FALSE(Has(View().notice, "secret-path")) << View().notice;
+        EXPECT_TRUE(_store->GetSeen().empty());
+        EXPECT_FALSE(View().signInRunning);
+    }
+
+    TEST_F(TodoPanelModelTest, TheCodeAndThePageAreShownAndThePageIsOpenedOnce) {
+        OpenSignedOut();
+
+        ASSERT_NO_FATAL_FAILURE(PressSignIn());
+
+        ASSERT_EQ(_store->GetSeen().size(), 1U);
+        EXPECT_EQ(_store->GetSeen()[0].path, kTodoLoginStartPath);
+        EXPECT_TRUE(View().signInRunning);
+        EXPECT_EQ(View().signInCode, kTodoTestCode);
+        EXPECT_EQ(View().signInPage, kTodoTestPage);
+        EXPECT_TRUE(View().hasSignInPage);
+        EXPECT_TRUE(View().hasSignInText);
+        EXPECT_EQ(View().signInStyle, PanelTextStyle::Normal);
+        EXPECT_EQ(View().stateText, "Signing in...");
+        EXPECT_FALSE(View().canSignIn);
+        EXPECT_EQ(View().loginAddress, kAddress) << "the field keeps what the person typed";
+        ASSERT_EQ(gOpened.size(), 1U) << "once, however many frames follow";
+        EXPECT_EQ(gOpened[0], kTodoTestPage);
+        ExpectNoSecretInTheView();
+    }
+
+    TEST_F(TodoPanelModelTest, APageOfAnotherOriginIsShownButNotOpenedAndAnUntrustedOneIsNotShownEither) {
+        _store->SetLoginStart(200, Format(R"({{"url": "https://other.example.org/login", "code": "{}", "secret": "{}", "expiresIn": 600, "interval": 5}})", kTodoTestCode, kTodoTestSecret));
+        OpenSignedOut();
+
+        ASSERT_NO_FATAL_FAILURE(PressSignIn());
+
+        EXPECT_TRUE(View().signInRunning);
+        EXPECT_EQ(View().signInCode, kTodoTestCode) << "the person can open the store's own page and type it";
+        EXPECT_EQ(View().signInPage, "https://other.example.org/login");
+        EXPECT_TRUE(Has(View().signInText, "not opened")) << View().signInText;
+        EXPECT_TRUE(gOpened.empty());
+
+        Run(EditorCommandIds::kTodoSignInCancel);
+        Settle();
+        _store->SetLoginStart(200, Format(R"({{"url": "http://other.example.org/login", "code": "{}", "secret": "{}", "expiresIn": 600, "interval": 5}})", kTodoTestCode, kTodoTestSecret));
+        Run(EditorCommandIds::kTodoSignIn);
+        Settle();
+
+        EXPECT_TRUE(View().signInRunning);
+        EXPECT_EQ(View().signInCode, kTodoTestCode);
+        EXPECT_FALSE(View().hasSignInPage);
+        EXPECT_TRUE(View().signInPage.empty());
+        EXPECT_TRUE(gOpened.empty());
+    }
+
+    TEST_F(TodoPanelModelTest, APageThatCannotBeOpenedIsNoStopAndTheLineSaysToOpenItByHand) {
+        gOpenFailure = "The page could not be opened: no browser";
+        OpenSignedOut();
+
+        ASSERT_NO_FATAL_FAILURE(PressSignIn());
+
+        EXPECT_TRUE(View().signInRunning);
+        EXPECT_EQ(View().signInCode, kTodoTestCode);
+        EXPECT_TRUE(Has(View().signInText, "no browser")) << View().signInText;
+        EXPECT_TRUE(Has(View().signInText, "by hand") || Has(View().signInText, "in a browser")) << View().signInText;
+        EXPECT_EQ(gOpened.size(), 1U);
+    }
+
+    TEST_F(TodoPanelModelTest, AllowingTheCodeSignsTheTabInAndLeavesNothingOfTheFlowInTheView) {
+        OpenSignedOut();
+        ASSERT_NO_FATAL_FAILURE(PressSignIn());
+        _store->PushLoginPoll(200, TodoFakeTransport::AllowedBody());
+
+        Wait(7);
+
+        EXPECT_EQ(TodoSession::GetInstance().GetState(), TodoState::Ready);
+        EXPECT_FALSE(View().showSignIn);
+        EXPECT_FALSE(View().signInRunning);
+        EXPECT_TRUE(View().signInCode.empty());
+        EXPECT_TRUE(View().signInPage.empty());
+        EXPECT_FALSE(View().hasSignInPage);
+        EXPECT_FALSE(View().hasSignInText);
+        EXPECT_EQ(View().stateText, Format("Signed in as {} at {}", kTodoTestPerson, kAddress));
+        EXPECT_EQ(View().stateStyle, PanelTextStyle::Success);
+        EXPECT_FALSE(View().hasNotice);
+        EXPECT_TRUE(IsPrivateFile((User() / kTodoLoginFile).View()));
+        ExpectNoSecretInTheView();
+        _store->ExpectTokenOnlyWhereItBelongs();
+    }
+
+    TEST_F(TodoPanelModelTest, AFailedSignInKeepsItsSentenceUntilTheNextPress) {
+        _store->SetLoginStart(403, R"({"detail": "sign-in is off here"})");
+        OpenSignedOut();
+
+        ASSERT_NO_FATAL_FAILURE(PressSignIn());
+
+        EXPECT_FALSE(View().signInRunning);
+        EXPECT_TRUE(Has(View().signInText, "sign-in is off here")) << View().signInText;
+        EXPECT_EQ(View().signInStyle, PanelTextStyle::Error);
+        EXPECT_TRUE(View().canSignIn);
+        Wait(10);
+        EXPECT_TRUE(Has(View().signInText, "sign-in is off here"));
+
+        _store->SetLoginStart(200, Format(R"({{"url": "{}", "code": "{}", "secret": "{}", "expiresIn": 600, "interval": 5}})", kTodoTestPage, kTodoTestCode, kTodoTestSecret));
+        Run(EditorCommandIds::kTodoSignIn);
+        Settle();
+        EXPECT_TRUE(View().signInRunning);
+        EXPECT_FALSE(Has(View().signInText, "sign-in is off here"));
+    }
+
+    TEST_F(TodoPanelModelTest, CancelAndAPanelCloseEndTheFlowAndClearTheView) {
+        OpenSignedOut();
+        ASSERT_NO_FATAL_FAILURE(PressSignIn());
+        ASSERT_TRUE(View().signInRunning);
+
+        Run(EditorCommandIds::kTodoSignInCancel);
+        Settle();
+        EXPECT_FALSE(View().signInRunning);
+        EXPECT_TRUE(View().signInCode.empty());
+        EXPECT_TRUE(View().signInPage.empty());
+        EXPECT_FALSE(View().hasSignInText);
+        EXPECT_TRUE(View().canSignIn);
+        const size_t asked = _store->GetSeen().size();
+        Wait(20);
+        EXPECT_EQ(_store->GetSeen().size(), asked) << "nothing polls after a cancel";
+
+        Run(EditorCommandIds::kTodoSignIn);
+        Settle();
+        ASSERT_TRUE(View().signInRunning);
+        _model->OnOpenChanged(false);
+        _model->Update();
+        EXPECT_EQ(TodoSession::GetInstance().GetSignIn().GetPhase(), TodoSignInPhase::Cancelled);
+        EXPECT_FALSE(View().signInRunning);
+        EXPECT_TRUE(View().signInCode.empty());
+        EXPECT_EQ(View().loginAddress, kAddress) << "the address stays in the field";
+    }
+
+    TEST_F(TodoPanelModelTest, ASettledFrameOfARunningSignInAllocatesNothing) {
+        OpenSignedOut();
+        ASSERT_NO_FATAL_FAILURE(PressSignIn());
+        Settle();
+
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                _model->Update();
+            }
+        });
     }
 
 }  // namespace BECore::Tests

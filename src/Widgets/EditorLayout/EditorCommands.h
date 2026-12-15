@@ -182,6 +182,10 @@ namespace BECore {
         inline constexpr auto kTodoImportLogin = "todo.importLogin"_intern;
         inline constexpr auto kTodoRefresh = "todo.refresh"_intern;
         inline constexpr auto kTodoClearForm = "todo.clearForm"_intern;
+        /// Sign in from the tab: signIn starts the device code flow for the store address typed into the field, signInCancel ends a flow that runs. Both are
+        /// TodoPanelModel's and take no argument
+        inline constexpr auto kTodoSignIn = "todo.signIn"_intern;
+        inline constexpr auto kTodoSignInCancel = "todo.signInCancel"_intern;
         /// The Todo panel's Entries tab. TodoEntriesModel owns them and runs them only while its panel is open. select takes the id of an entry of the list and does
         /// nothing for another; the others take none
         inline constexpr auto kTodoEntriesSelect = "todo.entries.select"_intern;

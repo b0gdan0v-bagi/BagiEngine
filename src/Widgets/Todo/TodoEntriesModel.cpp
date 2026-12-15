@@ -1,10 +1,9 @@
 #include "TodoEntriesModel.h"
 
 #include <Generated/TodoEntriesModel.gen.hpp>
-#include <SDL3/SDL_error.h>
-#include <SDL3/SDL_misc.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Todo/TodoEntryFilter.h>
+#include <Widgets/Todo/TodoOpenUrl.h>
 #include <Widgets/Todo/TodoText.h>
 
 namespace BECore {
@@ -19,11 +18,6 @@ namespace BECore {
         constexpr StringView kNodePrefix = "node ";
         constexpr StringView kAssetPrefix = "asset ";
         constexpr StringView kStatusDeferred = "deferred";
-
-        String OpenWithSystem(StringView url) {
-            const String text(url.data(), url.size());
-            return SDL_OpenURL(text.c_str()) ? String() : Format("The page could not be opened: {}", SDL_GetError());
-        }
 
         String Join(const Vector<String>& list) {
             String text;
@@ -383,7 +377,7 @@ namespace BECore {
     void TodoEntriesModel::OpenDashboard() {
         const TodoEntry* entry = FindEntry(_selectedId);
         const String url = MakeTodoDashboardUrl(TodoSession::GetInstance().GetStoreAddress(), entry != nullptr ? StringView(entry->area) : StringView());
-        _view.notice = url.empty() ? String(kBadAddress) : (_opener != nullptr ? _opener : &OpenWithSystem)(url);
+        _view.notice = url.empty() ? String(kBadAddress) : (_opener != nullptr ? _opener : &OpenTodoUrl)(url);
     }
 
     bool TodoEntriesModel::RunCommand(StringView id, StringView argument) {

@@ -88,6 +88,7 @@ namespace BECore::Tests {
                 } else if (const PanelInput* input = element->Cast<PanelInput>()) {
                     AddIfSet(uses.texts, input->bind);
                     AddIfSet(uses.conditions, input->enableWhen);
+                    AddIfSet(uses.commands, input->submitCommand);
                 } else if (const PanelCheckbox* checkbox = element->Cast<PanelCheckbox>()) {
                     AddIfSet(uses.bools, checkbox->bind);
                 } else if (const PanelCombo* combo = element->Cast<PanelCombo>()) {
@@ -362,6 +363,23 @@ namespace BECore::Tests {
         const PoolString refresh = EditorCommandIds::kTodoRefresh;
         EXPECT_FALSE(entries->RunCommand(refresh.ToStringView(), {}));
         EXPECT_TRUE(form->RunCommand(refresh.ToStringView(), {}));
+    }
+
+    TEST_F(TodoPanelAssetTest, BothTabsOfferSignInAndOnlyTheFormsModelAnswersIt) {
+        ASSERT_TRUE(_loaded.asset);
+        AssetUses uses;
+        Collect(_loaded.asset->elements, uses);
+        const IntrusivePtr<TodoPanelModel> form = MakeModel();
+        const IntrusivePtr<TodoEntriesModel> entries = MakeEntriesModel();
+        for (const PoolString command : {PoolString(EditorCommandIds::kTodoSignIn), PoolString(EditorCommandIds::kTodoSignInCancel)}) {
+            size_t timesUsed = 0;
+            for (const String& used : uses.commands) {
+                timesUsed += used == command.ToStringView() ? 1 : 0;
+            }
+            EXPECT_GE(timesUsed, 2U) << command.ToStringView().data() << ": a button in the New entry tab and one in Entries";
+            EXPECT_TRUE(form->RunCommand(command.ToStringView(), {}));
+            EXPECT_FALSE(entries->RunCommand(command.ToStringView(), {}));
+        }
     }
 
     TEST_F(TodoPanelAssetTest, TheTabsFollowTheirSourcesAndTheFormsModelComesFirst) {

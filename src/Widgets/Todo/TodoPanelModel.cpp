@@ -19,6 +19,7 @@
 #include <Widgets/Todo/TodoChangeSignal.h>
 #include <Widgets/Todo/TodoContext.h>
 #include <Widgets/Todo/TodoForm.h>
+#include <Widgets/Todo/TodoOpenUrl.h>
 #include <Widgets/Todo/TodoText.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 
@@ -32,6 +33,8 @@ namespace BECore {
         constexpr StringView kWindowTitle = "Todo";
         constexpr StringView kNewTagPrefix = "new tag: ";
         constexpr StringView kPreviewIndent = "  ";
+        constexpr StringView kSigningIn = "Signing in...";
+        constexpr StringView kOpenByHand = "Open the store's page in a browser and enter the code there.";
 
         /// Copies @p value into @p field when it differs; true when it did
         bool SetIf(String& field, const String& value) {
@@ -138,6 +141,8 @@ namespace BECore {
         }
         TodoSession& session = TodoSession::GetInstance();
         session.SetUserDirectory(_userDirectory);
+        // A flow of an earlier model of this tab has nobody to drive it
+        session.CancelSignIn();
         ReloadSignInUnlessBusy();
 
         std::expected<TodoOutboxLoad, String> loaded = ReadTodoOutbox(_userDirectory);
@@ -158,6 +163,10 @@ namespace BECore {
 
     void TodoPanelModel::SetClock(ClockFn clock) {
         _clock = clock;
+    }
+
+    void TodoPanelModel::SetUrlOpener(UrlOpener opener) {
+        _opener = opener;
     }
 
     void TodoPanelModel::SetUserDirectory(Path directory) {
@@ -207,6 +216,9 @@ namespace BECore {
     void TodoPanelModel::OnOpenChanged(bool open) {
         _open = open;
         if (!open) {
+            // Nothing polls while the tab is not shown; the address stays in the field
+            TodoSession::GetInstance().CancelSignIn();
+            _dirty = true;
             return;
         }
         TodoSession& session = TodoSession::GetInstance();
@@ -226,13 +238,17 @@ namespace BECore {
         TodoSession::GetInstance().Update();
         HandleSubmitResult();
         SendNextWaiting();
+        OpenSignInPage();
 
         const bool formMoved = TakeFormChanges();
         TodoSession& session = TodoSession::GetInstance();
+        const bool addressMoved = SetIf(_seenLoginAddress, _view.loginAddress);
         const bool listsMoved = _dirty || !_listsBuilt || session.GetVersion() != _seenSessionVersion || session.GetState() != _seenState || _outbox.GetVersion() != _seenOutboxVersion ||
-                                session.GetStatusText() != _seenStatusText;
+                                session.GetStatusText() != _seenStatusText || session.GetSignIn().GetVersion() != _seenSignInVersion;
         if (listsMoved) {
             RebuildLists();
+        } else if (addressMoved) {
+            RebuildSignIn();
         }
         if (listsMoved || formMoved) {
             RebuildTagHint();
@@ -319,7 +335,11 @@ namespace BECore {
         const String& status = _seenStatusText;
         switch (_seenState) {
             case TodoState::NoSignIn:
-                _view.stateText = status.empty() ? String("Not signed in") : status;
+                if (session.GetSignIn().IsRunning()) {
+                    _view.stateText = String(kSigningIn);
+                } else {
+                    _view.stateText = status.empty() ? String("Not signed in") : status;
+                }
                 _view.stateStyle = PanelTextStyle::Warning;
                 break;
             case TodoState::Idle:
@@ -348,6 +368,57 @@ namespace BECore {
                 _view.stateStyle = PanelTextStyle::Error;
                 break;
         }
+        RebuildSignIn();
+    }
+
+    void TodoPanelModel::RebuildSignIn() {
+        const TodoSession& session = TodoSession::GetInstance();
+        const TodoSignInFlow& flow = session.GetSignIn();
+        _seenSignInVersion = flow.GetVersion();
+        const bool running = flow.IsRunning();
+        if (!running) {
+            _pageNote.clear();
+        }
+        _view.signInRunning = running;
+        _view.signInCode = flow.GetCode();
+        _view.signInPage = flow.GetPage();
+        _view.hasSignInPage = !_view.signInPage.empty();
+        // Only a run and a failure speak: a finished flow's line is the state line's "Signed in as", a cancelled one needs no sentence
+        const bool speaks = running || flow.GetPhase() == TodoSignInPhase::Failed;
+        _view.signInText = speaks ? flow.GetText() : String();
+        if (running && !_pageNote.empty()) {
+            _view.signInText += ' ';
+            _view.signInText += _pageNote;
+        }
+        _view.hasSignInText = !_view.signInText.empty();
+        // The asset draws a line per style, so no text is the style no line is drawn for
+        _view.signInStyle = !_view.hasSignInText ? PanelTextStyle::Disabled : (running ? PanelTextStyle::Normal : PanelTextStyle::Error);
+        _view.canSignIn = !_view.loginAddress.empty() && !session.IsBusy() && session.GetState() == TodoState::NoSignIn;
+    }
+
+    // The flow decides that the page is the store's own; the model only hands it to the browser, once, and a failure is no stop: the code is on screen
+    void TodoPanelModel::OpenSignInPage() {
+        TodoSession& session = TodoSession::GetInstance();
+        if (!session.GetSignIn().ShouldOpenPage()) {
+            return;
+        }
+        const String page = session.GetSignIn().GetPage();
+        session.OnSignInPageOpened();
+        const String failure = (_opener != nullptr ? _opener : &OpenTodoUrl)(page);
+        if (!failure.empty()) {
+            _pageNote = Format("{} {}", failure, kOpenByHand);
+        }
+        _dirty = true;
+    }
+
+    void TodoPanelModel::SignIn() {
+        _pageNote.clear();
+        if (std::expected<void, String> started = TodoSession::GetInstance().StartSignIn(_view.loginAddress); !started) {
+            _notice = std::move(started.error());
+        } else {
+            _notice.clear();
+        }
+        _dirty = true;
     }
 
     void TodoPanelModel::RebuildTagHint() {
@@ -630,7 +701,8 @@ namespace BECore {
     bool TodoPanelModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         const bool known = is(EditorCommandIds::kTodoSend) || is(EditorCommandIds::kTodoSendNow) || is(EditorCommandIds::kTodoEdit) || is(EditorCommandIds::kTodoDiscard) ||
-                           is(EditorCommandIds::kTodoImportLogin) || is(EditorCommandIds::kTodoRefresh) || is(EditorCommandIds::kTodoClearForm);
+                           is(EditorCommandIds::kTodoImportLogin) || is(EditorCommandIds::kTodoRefresh) || is(EditorCommandIds::kTodoClearForm) || is(EditorCommandIds::kTodoSignIn) ||
+                           is(EditorCommandIds::kTodoSignInCancel);
         if (!known) {
             return false;
         }
@@ -647,6 +719,10 @@ namespace BECore {
             Discard(argument);
         } else if (is(EditorCommandIds::kTodoImportLogin)) {
             ImportLogin();
+        } else if (is(EditorCommandIds::kTodoSignIn)) {
+            SignIn();
+        } else if (is(EditorCommandIds::kTodoSignInCancel)) {
+            TodoSession::GetInstance().CancelSignIn();
         } else if (is(EditorCommandIds::kTodoRefresh)) {
             _hasTried = false;
             _submitOffline = false;

@@ -114,6 +114,8 @@ namespace BECore {
                 {kTodoImportLogin, "Todo: Sign In With The CLI's Login", std::nullopt, false},
                 {kTodoRefresh, "Todo: Refresh", std::nullopt, false},
                 {kTodoClearForm, "Todo: Clear Form", std::nullopt, false},
+                {kTodoSignIn, "Todo: Sign In", std::nullopt, false},
+                {kTodoSignInCancel, "Todo: Cancel Sign-In", std::nullopt, false},
                 {kTodoEntriesSelect, "Todo: Select Entry", std::nullopt, false},
                 {kTodoEntriesClearFilters, "Todo: Clear Entry Filters", std::nullopt, false},
                 {kTodoEntriesOpenDashboard, "Todo: Open Dashboard", std::nullopt, false},

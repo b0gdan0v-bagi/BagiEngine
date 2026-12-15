@@ -21,6 +21,27 @@
               </elements>
             </element>
             <element type="PanelText" id="notice" bind="todo.notice" style="Warning" wrap="true" visible="todo.hasNotice"/>
+            <element type="PanelInput" id="loginAddress" bind="todo.loginAddress" hint="Store address, e.g. https://..." submitCommand="todo.signIn" visible="todo.showSignIn" tooltip="The address of the todo store, as its owner gave it to you. The editor asks the store for a code and opens its page; allow the code there"/>
+            <element type="PanelRow" id="signInRow" visible="todo.showSignIn">
+              <elements>
+                <element type="PanelButton" id="signIn" icon="log-in" text="Sign in" command="todo.signIn" enableWhen="todo.canSignIn" tooltip="Sign in to the store with a code you allow on its page. The token stays in a file of the editor's folder that only you can read"/>
+                <element type="PanelButton" id="signInCancel" icon="x" text="Cancel" command="todo.signInCancel" visible="todo.signInRunning" tooltip="Stop waiting for the code to be allowed"/>
+              </elements>
+            </element>
+            <element type="PanelRow" id="signInCodeRow" visible="todo.signInRunning">
+              <elements>
+                <element type="PanelText" id="signInCodeLabel" text="Code:"/>
+                <element type="PanelText" id="signInCode" bind="todo.signInCode" mono="true"/>
+              </elements>
+            </element>
+            <element type="PanelRow" id="signInPageRow" visible="todo.hasSignInPage">
+              <elements>
+                <element type="PanelText" id="signInPageLabel" text="Page:"/>
+                <element type="PanelText" id="signInPage" bind="todo.signInPage" mono="true" wrap="true"/>
+              </elements>
+            </element>
+            <element type="PanelText" id="signInText" bind="todo.signInText" wrap="true" visible="todo.signInStyle == Normal"/>
+            <element type="PanelText" id="signInError" bind="todo.signInText" style="Error" wrap="true" visible="todo.signInStyle == Error"/>
             <element type="PanelSeparator" id="formLine" title="New entry"/>
             <element type="PanelInput" id="title" bind="todo.title" hint="Title" tooltip="One line: what this is about. The id of the entry is made from it"/>
             <element type="PanelInput" id="body" bind="todo.body" hint="Text" lines="6" tooltip="What is wrong or wanted, and what you already know"/>
@@ -66,6 +87,27 @@
               </elements>
             </element>
             <element type="PanelText" id="eNotice" bind="entries.notice" style="Warning" wrap="true" visible="entries.hasNotice"/>
+            <element type="PanelInput" id="eLoginAddress" bind="todo.loginAddress" hint="Store address, e.g. https://..." submitCommand="todo.signIn" visible="todo.showSignIn" tooltip="The address of the todo store, as its owner gave it to you. The editor asks the store for a code and opens its page; allow the code there"/>
+            <element type="PanelRow" id="eSignInRow" visible="todo.showSignIn">
+              <elements>
+                <element type="PanelButton" id="eSignIn" icon="log-in" text="Sign in" command="todo.signIn" enableWhen="todo.canSignIn" tooltip="Sign in to the store with a code you allow on its page. The token stays in a file of the editor's folder that only you can read"/>
+                <element type="PanelButton" id="eSignInCancel" icon="x" text="Cancel" command="todo.signInCancel" visible="todo.signInRunning" tooltip="Stop waiting for the code to be allowed"/>
+              </elements>
+            </element>
+            <element type="PanelRow" id="eSignInCodeRow" visible="todo.signInRunning">
+              <elements>
+                <element type="PanelText" id="eSignInCodeLabel" text="Code:"/>
+                <element type="PanelText" id="eSignInCode" bind="todo.signInCode" mono="true"/>
+              </elements>
+            </element>
+            <element type="PanelRow" id="eSignInPageRow" visible="todo.hasSignInPage">
+              <elements>
+                <element type="PanelText" id="eSignInPageLabel" text="Page:"/>
+                <element type="PanelText" id="eSignInPage" bind="todo.signInPage" mono="true" wrap="true"/>
+              </elements>
+            </element>
+            <element type="PanelText" id="eSignInText" bind="todo.signInText" wrap="true" visible="todo.signInStyle == Normal"/>
+            <element type="PanelText" id="eSignInError" bind="todo.signInText" style="Error" wrap="true" visible="todo.signInStyle == Error"/>
             <element type="PanelInput" id="eSearch" bind="entries.search" hint="Search" icon="search" tooltip="Finds the text in the id, title, summary, note, tags and body of an entry (letters of the Latin alphabet match in any case)"/>
             <element type="PanelRow" id="eFilterRow">
               <elements>
