@@ -125,7 +125,7 @@ else()
     set(BE_DETERMINISTIC_FLOAT_OPTION -ffp-contract=off)
 endif()
 
-# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs, box2d, Jolt, Luau)
+# Vendored libraries (pugixml, ImGui, fmt, stb, dr_libs, box2d, Jolt, Luau, basisu)
 message(STATUS "Configuring vendored libraries...")
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/pugixml)
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/imgui)
@@ -139,6 +139,7 @@ if(BE_CCACHE_PCH_LAUNCHER)
     set_target_properties(Jolt PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
 endif()
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Luau)
+add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/basisu)
 
 # The vendored imgui CMakeLists points at ${CMAKE_SOURCE_DIR}/external/SDL/include, which is only right when
 # the engine is the top-level project. Vendored code is not edited, so add the correct path here.
@@ -794,6 +795,12 @@ endif()
 
 # Application loop, widgets and the editor UI. Linked into every game executable.
 add_subdirectory(${BAGI_ENGINE_DIR}/src)
+
+# The cook of the textures and its program; it needs the Basis Universal encoder, which only a desktop builds
+if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE)
+    add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/TextureCook)
+    add_subdirectory(${BAGI_ENGINE_DIR}/tools/textures)
+endif()
 
 # The content migration as a program of a checkout; the web and a phone have no checkout to migrate
 if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE)

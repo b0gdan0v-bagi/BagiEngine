@@ -2,7 +2,6 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/IRenderer.h>
-#include <BECore/Resource/TextureLibrary.h>
 #include <CoreSDL/ImageFile.h>
 #include <CoreSDL/SDLRendererBackend.h>
 #include <Generated/SDLTextureLoader.gen.hpp>
@@ -33,7 +32,7 @@ namespace BECore {
     }
 
     std::expected<SDLMipTextures, String> SDLTextureLoader::UploadFile(SDLRendererBackend& backend, PoolString path) {
-        const std::expected<TextureImage, String> image = ReadTextureImage(path, CoreManager::GetTextureLibrary().MipsFor(path));
+        const std::expected<TextureImage, String> image = ReadTextureImage(path, MakeTextureLoadOptions(path));
         if (!image) {
             return std::unexpected(image.error());
         }
@@ -41,7 +40,8 @@ namespace BECore {
     }
 
     std::expected<SDLMipTextures, String> SDLTextureLoader::UploadImage(SDLRendererBackend& backend, PoolString path, const TextureImage& image) {
-        std::expected<SDLMipTextures, String> textures = SDLMipTextures::Upload(backend, image.image.pixels.data(), image.chain);
+        const RgbaLevels& rgba = std::get<RgbaLevels>(image);  // this backend asks for no blocks
+        std::expected<SDLMipTextures, String> textures = SDLMipTextures::Upload(backend, rgba.image.pixels.data(), rgba.chain);
         if (!textures) {
             return std::unexpected(Format("failed to create texture from '{}': {}", path.ToStringView(), textures.error()));
         }

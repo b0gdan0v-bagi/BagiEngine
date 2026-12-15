@@ -17,9 +17,10 @@ namespace BECore {
     inline constexpr size_t kMaxAtlasSprites = 1024;
 
     /// `PowerOfTwo`: both sides of the atlas are powers of two (the shape a GPU texture likes). `Tight`: the bounding box of the sprites.
+    /// `PackSizes` rounds either to whole GPU blocks.
     CORE_ENUM(AtlasSizeMode, uint8_t, PowerOfTwo, Tight)
 
-    /// `padding` is the gap between two sprites on both axes (0 to kMaxAtlasPadding), which `BuildAtlas` fills with their edge pixels
+    /// `padding` is the least gap between two sprites on both axes (0 to kMaxAtlasPadding), which `BuildAtlas` fills with their edge pixels
     /// when it is wide enough; it is not added at the atlas edges. It also sets how many mip levels the atlas gets
     /// (`TextureLibrary::MipsFor`).
     /// `maxSide` (1 to kMaxSpriteImageSide) bounds both sides of the result.
@@ -62,11 +63,14 @@ namespace BECore {
      *   previous one on its shelf, or starts a new shelf when it would pass the atlas width; the first sprite of a shelf is its tallest.
      * - Padding separates neighbours on both axes and is not added at the atlas edges, so sprites grown by the padding on their right and
      *   bottom never overlap and every sprite lies inside the atlas.
+     * - With a padding of a GPU block's side (`BlockImage::kBlockSide`) or more, every sprite starts at a multiple of that side, the gap
+     *   growing to reach it, so no block of a cooked atlas holds pixels of two sprites.
      * - The atlas width is tried among candidates: the powers of two from the smallest at or above the widest sprite up to `maxSide`,
      *   and for `Tight` also the smallest width at or above the square root of the padded area and the widest sprite (at most `maxSide`).
      *   The winner has the smallest resulting area, then the smaller resulting width, then the earlier candidate; a candidate whose
      *   result passes `maxSide` is dropped, none left is `DoesNotFit`.
-     * - `PowerOfTwo` rounds both sides of the placed sprites up to a power of two, `Tight` keeps their bounding box.
+     * - `PowerOfTwo` rounds both sides of the placed sprites up to a power of two, `Tight` keeps their bounding box. Either way a side is
+     *   then rounded up to whole blocks where `maxSide` leaves room, so the atlas can be cooked.
      */
     [[nodiscard]] std::expected<PackedLayout, AtlasPackError> PackSizes(const Vector<PackSize>& sizes, const PackSettings& settings);
 

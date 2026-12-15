@@ -82,6 +82,11 @@ target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOA
 
 be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene)
 
+# The cook of the textures exists on a desktop only
+if(TARGET TextureCookModule)
+    target_link_libraries(BagiEngineTests PRIVATE TextureCookModule)
+endif()
+
 # The engine's own content is at the version its steps end at. The dependency builds the program the entry runs with the tests
 if(TARGET BagiMigrate)
     add_dependencies(BagiEngineTests BagiMigrate)

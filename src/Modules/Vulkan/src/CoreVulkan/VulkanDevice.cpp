@@ -238,7 +238,13 @@ namespace BECore {
             queueInfos.push_back(queueInfo);
         }
 
+        VkPhysicalDeviceFeatures supported{};
+        vkGetPhysicalDeviceFeatures(_physicalDevice, &supported);
+        // The block formats of cooked textures, each where the device has it
         VkPhysicalDeviceFeatures features{};
+        features.textureCompressionASTC_LDR = supported.textureCompressionASTC_LDR;
+        features.textureCompressionBC = supported.textureCompressionBC;
+        features.textureCompressionETC2 = supported.textureCompressionETC2;
 
         VkDeviceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
@@ -254,7 +260,43 @@ namespace BECore {
 
         vkGetDeviceQueue(_device, gfx, 0, &_graphicsQueue);
         vkGetDeviceQueue(_device, present, 0, &_presentQueue);
+        _features = features;
         return true;
+    }
+
+    VkFormat VulkanDevice::ToBlockVkFormat(TextureBlockFormat format) {
+        switch (format) {
+            case TextureBlockFormat::Astc4x4:
+                return VK_FORMAT_ASTC_4x4_SRGB_BLOCK;
+            case TextureBlockFormat::Bc7:
+                return VK_FORMAT_BC7_SRGB_BLOCK;
+            case TextureBlockFormat::Etc2Rgba8:
+                return VK_FORMAT_ETC2_R8G8B8A8_SRGB_BLOCK;
+        }
+        FATALERROR("Unknown block format");
+        return VK_FORMAT_UNDEFINED;
+    }
+
+    bool VulkanDevice::SamplesBlockFormat(TextureBlockFormat format) const {
+        if (_device == VK_NULL_HANDLE) {
+            return false;
+        }
+        VkBool32 enabled = VK_FALSE;
+        switch (format) {
+            case TextureBlockFormat::Astc4x4:
+                enabled = _features.textureCompressionASTC_LDR;
+                break;
+            case TextureBlockFormat::Bc7:
+                enabled = _features.textureCompressionBC;
+                break;
+            case TextureBlockFormat::Etc2Rgba8:
+                enabled = _features.textureCompressionETC2;
+                break;
+        }
+        constexpr VkFormatFeatureFlags kNeeded = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+        VkFormatProperties properties{};
+        vkGetPhysicalDeviceFormatProperties(_physicalDevice, ToBlockVkFormat(format), &properties);
+        return enabled == VK_TRUE && (properties.optimalTilingFeatures & kNeeded) == kNeeded;
     }
 
     uint32_t VulkanDevice::GetTimestampValidBits() const {

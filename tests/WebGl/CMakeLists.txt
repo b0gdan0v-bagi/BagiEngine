@@ -64,3 +64,9 @@ set(_SAMPLE_MODEL "${BAGI_ENGINE_DIR}/tests/BECore/ModelData/sample_rig.glb")
 string(REPLACE "@" "@@" _SAMPLE_SOURCE "${_SAMPLE_MODEL}")
 target_link_options(BagiWebGlTests PRIVATE "SHELL:--preload-file \"${_SAMPLE_SOURCE}@${_SAMPLE_MODEL}\"")
 set_property(TARGET BagiWebGlTests APPEND PROPERTY LINK_DEPENDS "${_SAMPLE_MODEL}")
+
+# Pictures with their cooked files beside them, since a page has no encoder. After a change of the cooked format (kTextureCookVersion):
+# BagiTextureCook tests/WebGl/CookedSample
+target_link_options(BagiWebGlTests PRIVATE "SHELL:--preload-file \"${CMAKE_CURRENT_SOURCE_DIR}/CookedSample/assets@/cooked_sample\"")
+file(GLOB _COOKED_SAMPLE CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/CookedSample/assets/*")
+set_property(TARGET BagiWebGlTests APPEND PROPERTY LINK_DEPENDS ${_COOKED_SAMPLE})

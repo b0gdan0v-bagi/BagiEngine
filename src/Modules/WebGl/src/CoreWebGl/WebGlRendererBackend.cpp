@@ -7,7 +7,6 @@
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Resource/ResourceManager.h>
-#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <CoreSDL/ImageFile.h>
@@ -208,6 +207,9 @@ void main() {
         GLint maxTextureSide = 0;
         glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSide);
         _maxTextureSide = static_cast<uint32_t>(std::max(maxTextureSide, 0));
+        for (const TextureBlockFormat format : EnumUtils<TextureBlockFormat>::Values()) {
+            _blockFormats[static_cast<size_t>(format)] = EnableWebGlBlockFormat(format);
+        }
         return true;
     }
 
@@ -494,16 +496,26 @@ void main() {
                 files.push_back(texture);
             }
         });
+        const Optional<TextureBlockFormat> blockFormat = GetSampledBlockFormat();
         for (WebGlTexture* texture : files) {
             const PoolString path = texture->GetPath();
-            const std::expected<TextureImage, String> image = ReadTextureImage(path, CoreManager::GetTextureLibrary().MipsFor(path));
+            const std::expected<TextureImage, String> image = ReadTextureImage(path, MakeTextureLoadOptions(path, blockFormat));
             if (!image) {
                 LOG_ERROR("WebGlRendererBackend: after the GL context was lost, {}", image.error());
+                ++counts.failed;  // it draws nothing from now on (CanDrawTexture)
+                continue;
             }
-            if (image && texture->Remake(*this, _maxTextureSide, image->image.pixels.data(), image->chain)) {
+            bool made = false;
+            if (const BlockImage* blocks = std::get_if<BlockImage>(&*image)) {
+                made = texture->Remake(*this, _maxTextureSide, *blocks);
+            } else {
+                const RgbaLevels& rgba = std::get<RgbaLevels>(*image);
+                made = texture->Remake(*this, _maxTextureSide, rgba.image.pixels.data(), rgba.chain);
+            }
+            if (made) {
                 ++counts.textures;
             } else {
-                ++counts.failed;  // it draws nothing from now on (CanDrawTexture)
+                ++counts.failed;
             }
         }
         for (WebGlRenderTarget* target : _objects.GetTargets()) {
@@ -579,6 +591,18 @@ void main() {
             return {};
         }
         return WebGlTexture::Create(*this, _objects, _maxTextureSide, path, rgba, chain, TexelContent::Color);
+    }
+
+    IntrusivePtr<ITexture> WebGlRendererBackend::CreateFileTexture(PoolString path, const BlockImage& blocks) {
+        // GL would raise an error for a format whose extension is not on
+        if (!SamplesBlockFormat(blocks.format)) {
+            return {};
+        }
+        return WebGlTexture::Create(*this, _objects, _maxTextureSide, path, blocks);
+    }
+
+    Optional<TextureBlockFormat> WebGlRendererBackend::GetSampledBlockFormat() const {
+        return PickBlockFormat([this](TextureBlockFormat format) { return SamplesBlockFormat(format); });
     }
 
     IntrusivePtr<ITexture> WebGlRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {

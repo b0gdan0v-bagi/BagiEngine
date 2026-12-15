@@ -35,7 +35,7 @@ src/Application/  the application loop (RuntimeModule)
 src/Widgets/      editor panels and frame widgets, no game UI (.claude/rules/widgets-module.md)
 src/Modules/      engine modules (Physics/: Box2D's and Jolt's hooks and task bridges); RoomStore, RoomServer only with ENGINE_WITH_REMOTE_CONTROL,
                   RmlUiHost only with ENGINE_UI_RMLUI; LuauHost: scripts over BECore/Scripting
-                  vendored, never edited, left out of searches: EABase, box2d, JoltPhysics, Luau, fmt, imgui, pugixml, RmlUi, stb, dr_libs, tracy
+                  vendored, never edited, left out of searches: EABase, box2d, JoltPhysics, Luau, fmt, imgui, pugixml, RmlUi, stb, dr_libs, tracy, basisu
 config/, assets/  engine content; a game's file of the same name wins (FileSystem/CLAUDE.md)
 tools/            Python and helper tools (tools/CLAUDE.md)
 ```

@@ -109,6 +109,15 @@ namespace BECore {
         return mips;
     }
 
+    bool TextureLibrary::CompressFor(PoolString texturePath) const {
+        for (const SpriteEntry& entry : _entries) {
+            if (entry.texturePath == texturePath && entry.compress.has_value() && !*entry.compress) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     void TextureLibrary::AddOrUpdate(SpriteEntry entry) {
         ++_revision;
         ReserveIndex(_entries.size() + 1);

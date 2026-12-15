@@ -1,5 +1,6 @@
 #include "SpriteAtlasPacker.h"
 
+#include <BECore/Renderer/BlockImage.h>
 #include <EASTL/sort.h>
 #include <bit>
 #include <cmath>
@@ -12,6 +13,23 @@ namespace BECore {
             uint32_t width = 0;
             uint32_t height = 0;
         };
+
+        /// @p length up to whole GPU blocks
+        uint32_t ToBlocks(uint32_t length) {
+            return BlockImage::BlocksAlong(length) * BlockImage::kBlockSide;
+        }
+
+        /// From the start of a sprite or a shelf of @p length to the start of the next one. A padding of a block or more keeps every start
+        /// on a block boundary
+        uint32_t Step(uint32_t length, uint32_t padding) {
+            return padding >= BlockImage::kBlockSide ? ToBlocks(length + padding) : length + padding;
+        }
+
+        /// A side of the atlas in whole blocks, where @p maxSide leaves room for it
+        uint32_t InWholeBlocks(uint32_t side, uint32_t maxSide) {
+            const uint32_t whole = ToBlocks(side);
+            return whole <= maxSide ? whole : side;
+        }
 
         bool SettingsAreValid(const PackSettings& settings) {
             return settings.padding >= 0 && settings.padding <= kMaxAtlasPadding && settings.maxSide >= 1 && settings.maxSide <= kMaxSpriteImageSide;
@@ -44,7 +62,7 @@ namespace BECore {
             for (const uint32_t index : order) {
                 const PackSize& size = sizes[index];
                 if (shelfHeight != 0 && x + size.width > atlasWidth) {
-                    shelfTop += shelfHeight + padding;
+                    shelfTop += Step(shelfHeight, padding);
                     shelfHeight = 0;
                     x = 0;
                 }
@@ -54,7 +72,7 @@ namespace BECore {
                 placements[index] = PackedRect{x, shelfTop};
                 used.width = std::max(used.width, x + size.width);
                 used.height = std::max(used.height, shelfTop + size.height);
-                x += size.width + padding;
+                x += Step(size.width, padding);
             }
             return used;
         }
@@ -126,7 +144,7 @@ namespace BECore {
 
         uint64_t paddedArea = 0;
         for (const PackSize& size : sizes) {
-            paddedArea += static_cast<uint64_t>(size.width + padding) * (size.height + padding);
+            paddedArea += static_cast<uint64_t>(Step(size.width, padding)) * Step(size.height, padding);
         }
 
         const Vector<uint32_t> order = PackingOrder(sizes);
@@ -141,6 +159,8 @@ namespace BECore {
                 result.width = std::bit_ceil(result.width);
                 result.height = std::bit_ceil(result.height);
             }
+            result.width = InWholeBlocks(result.width, settings.maxSide);
+            result.height = InWholeBlocks(result.height, settings.maxSide);
             if (result.width > settings.maxSide || result.height > settings.maxSide) {
                 continue;
             }

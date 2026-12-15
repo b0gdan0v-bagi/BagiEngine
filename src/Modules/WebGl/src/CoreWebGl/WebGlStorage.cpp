@@ -1,8 +1,75 @@
 #include "WebGlStorage.h"
 
+// clang-format off: gl2ext.h has no types of its own, so gl3.h stands before it
 #include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
+// clang-format on
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5_webgl.h>
+#endif
 
 namespace BECore {
+
+    namespace {
+
+        // The extension that brings the blocks of @p format; null for what the API has without one
+        const char* BlockExtension(TextureBlockFormat format) {
+            switch (format) {
+#ifdef __EMSCRIPTEN__
+                case TextureBlockFormat::Astc4x4:
+                    return "WEBGL_compressed_texture_astc";
+                case TextureBlockFormat::Bc7:
+                    return "EXT_texture_compression_bptc";
+                case TextureBlockFormat::Etc2Rgba8:
+                    return "WEBGL_compressed_texture_etc";
+#else
+                case TextureBlockFormat::Astc4x4:
+                    return "GL_KHR_texture_compression_astc_ldr";
+                case TextureBlockFormat::Bc7:
+                    return "GL_EXT_texture_compression_bptc";
+                case TextureBlockFormat::Etc2Rgba8:
+                    break;  // core in OpenGL ES 3.0; a page's WebGL 2 alone leaves it to an extension
+#endif
+            }
+            return nullptr;
+        }
+
+#ifndef __EMSCRIPTEN__
+        bool HasGlExtension(StringView name) {
+            GLint count = 0;
+            glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+            for (GLint index = 0; index < count; ++index) {
+                const auto* extension = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, static_cast<GLuint>(index)));
+                if (extension && name == StringView{extension}) {
+                    return true;
+                }
+            }
+            return false;
+        }
+#endif
+
+    }  // namespace
+
+    uint32_t WebGlBlockFormat(TextureBlockFormat format) {
+        switch (format) {
+            case TextureBlockFormat::Astc4x4:
+                return GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR;
+            case TextureBlockFormat::Bc7:
+                return GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT;
+            case TextureBlockFormat::Etc2Rgba8:
+                break;
+        }
+        return GL_COMPRESSED_SRGB8_ALPHA8_ETC2_EAC;
+    }
+
+    bool EnableWebGlBlockFormat(TextureBlockFormat format) {
+        const char* extension = BlockExtension(format);
+#ifdef __EMSCRIPTEN__
+        return extension && emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), extension);
+#else
+        return !extension || HasGlExtension(extension);
+#endif
+    }
 
     uint32_t CreateWebGlTexture(uint32_t internalFormat, uint32_t width, uint32_t height, uint32_t levels) {
         GLuint texture = 0;

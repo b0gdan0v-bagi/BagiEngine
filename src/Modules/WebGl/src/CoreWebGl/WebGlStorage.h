@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <cstdint>
 
@@ -9,6 +10,13 @@ namespace BECore {
     /// A 2D texture with immutable storage of @p levels levels in the GL format @p internalFormat, sampled trilinearly and clamped to the
     /// edge. It is left bound to texture unit 0, for the upload; 0 when the context makes none. The sizes are ones the context takes
     [[nodiscard]] uint32_t CreateWebGlTexture(uint32_t internalFormat, uint32_t width, uint32_t height, uint32_t levels);
+
+    /// The GL internal format of blocks of @p format, sRGB as every block texture is colour
+    [[nodiscard]] uint32_t WebGlBlockFormat(TextureBlockFormat format);
+
+    /// Whether the context of now samples blocks of @p format. In a page it turns the extension of the format on, without which the context
+    /// takes no texture of it
+    [[nodiscard]] bool EnableWebGlBlockFormat(TextureBlockFormat format);
 
     /// A framebuffer whose colour is level 0 of @p texture, left bound; 0 when GL takes none
     [[nodiscard]] uint32_t CreateWebGlFramebuffer(uint32_t texture);

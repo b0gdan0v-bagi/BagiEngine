@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Math/Vec4.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
@@ -79,6 +80,13 @@ namespace BECore {
         [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
         /// As CreateTexture(), for the pixels of the file @p path, which the texture reports, with the levels @p chain built from them
         [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain);
+        /// The same from the blocks of a cooked file, of a format the device samples
+        [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const BlockImage& blocks);
+
+        /// Whether the device samples cooked textures as blocks of @p format
+        [[nodiscard]] bool SamplesBlockFormat(TextureBlockFormat format) const;
+        /// The block format the file loader asks cooked textures in; none: RGBA8
+        [[nodiscard]] Optional<TextureBlockFormat> GetSampledBlockFormat() const;
         /// A target for passes; one still held at Destroy() loses its SDL texture and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
         /// Binds @p target in an open frame, cleared. Dropped (logged): inside a pass of the device, and a target that is not of this backend

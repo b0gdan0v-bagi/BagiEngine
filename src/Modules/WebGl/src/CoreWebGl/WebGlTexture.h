@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/TexelContent.h>
 #include <BECore/Renderer/TextureMips.h>
@@ -12,12 +13,12 @@ namespace BECore {
     class IRenderer;
     class MipChain;
 
-    /// A texture from pixels, in memory or of a file, with the mip levels of MipChain. It may be held past the backend, which takes its GL
-    /// texture
+    /// A texture from pixels, in memory or of a file, with the mip levels of MipChain, or from the blocks of a cooked file. It may be held past
+    /// the backend, which takes its GL texture
     class WebGlTexture final : public ITexture {
     public:
-        WebGlTexture(PoolString path, uint32_t width, uint32_t height, uint32_t mipLevels, WebGlObjects& objects, const WebGlHandles& handles)
-            : _path(path), _width(width), _height(height), _mipLevels(mipLevels) {
+        WebGlTexture(PoolString path, uint32_t width, uint32_t height, uint32_t mipLevels, uint64_t memoryUsage, WebGlObjects& objects, const WebGlHandles& handles)
+            : _path(path), _width(width), _height(height), _mipLevels(mipLevels), _memoryUsage(memoryUsage) {
             _handles.emplace(objects, handles);
         }
         /// The texture of the file @p path that could not be loaded: Failed, without a size and a GL texture, so nothing draws it
@@ -33,9 +34,14 @@ namespace BECore {
         [[nodiscard]] static IntrusivePtr<WebGlTexture> Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const uint8_t* rgba, const MipChain& chain,
                                                                TexelContent content);
 
+        /// The same from @p blocks, of a format the context samples (WebGlRendererBackend::SamplesBlockFormat)
+        [[nodiscard]] static IntrusivePtr<WebGlTexture> Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const BlockImage& blocks);
+
         /// Pixels again for a texture a lost context emptied (WebGlObjects::Lose()), uploaded as Create() does: the holders keep the object.
         /// False (logged) when the pixels cannot be taken or the context makes no texture
         bool Remake(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, const MipChain& chain);
+        /// The same from blocks: a cooked file may be there, or gone, since the texture was made
+        bool Remake(IRenderer& renderer, uint32_t maxSide, const BlockImage& blocks);
 
         ResourceState GetState() const override {
             return _handles ? ResourceState::Loaded : ResourceState::Failed;
@@ -43,7 +49,9 @@ namespace BECore {
         PoolString GetPath() const override {
             return _path;
         }
-        uint64_t GetMemoryUsage() const override;
+        uint64_t GetMemoryUsage() const override {
+            return _handles ? _memoryUsage : 0;
+        }
         PoolString GetTypeName() const override;
         float GetWidth() const override {
             return static_cast<float>(_width);
@@ -69,16 +77,25 @@ namespace BECore {
     private:
         struct Uploaded {
             WebGlHandles handles;
+            uint32_t width = 0;
+            uint32_t height = 0;
             uint32_t mipLevels = 0;
+            uint64_t memoryUsage = 0;
         };
 
         // The GL texture of @p rgba with the levels of @p chain; empty (logged) when a side is zero or too long, or the context makes none
         [[nodiscard]] static Optional<Uploaded> Upload(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, const MipChain& chain, TexelContent content);
+        // The same of @p blocks
+        [[nodiscard]] static Optional<Uploaded> Upload(IRenderer& renderer, uint32_t maxSide, const BlockImage& blocks);
+        [[nodiscard]] static IntrusivePtr<WebGlTexture> Wrap(PoolString path, WebGlObjects& objects, const Optional<Uploaded>& uploaded);
+        // Takes what Remake() made; false when it made nothing
+        bool Take(const Optional<Uploaded>& uploaded);
 
         PoolString _path;
         uint32_t _width = 0;
         uint32_t _height = 0;
         uint32_t _mipLevels = 1;
+        uint64_t _memoryUsage = 0;  // the bytes of every level
         // Empty for a texture that failed
         Optional<WebGlOwnedHandles> _handles;
     };

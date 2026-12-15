@@ -143,13 +143,15 @@ namespace BECore::Tests {
         EXPECT_FALSE(entry.atlas.has_value());
     }
 
-    TEST(ArtGenAcceptedEntryTest, TheOptOutOfMipmapsStaysWithTheSprite) {
+    TEST(ArtGenAcceptedEntryTest, TheOptOutsOfMipmapsAndCompressionStayWithTheSprite) {
         TextureLibrary library;
         SpriteEntry pixels = LibraryEntry("queen", "assets/old.png", Rect(10, 10, 5, 5));
         pixels.mipmaps = false;
+        pixels.compress = false;
         library.AddOrUpdate(pixels);
         const SpriteEntry entry = AcceptedSpriteEntry(library, "queen"_intern, "assets/artgen/queen.png"_intern, 64, 48);
         EXPECT_EQ(entry.mipmaps, Optional<bool>(false));
+        EXPECT_EQ(entry.compress, Optional<bool>(false));
     }
 
     TEST(ArtGenAcceptedEntryTest, AnUnpackedMemberKeepsItsGroupAndSettings) {

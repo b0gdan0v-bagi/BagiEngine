@@ -1,3 +1,4 @@
+#include <BECore/Renderer/BlockImage.h>
 #include <Widgets/TextureEditor/SpriteAtlasPacker.h>
 #include <bit>
 #include <gtest/gtest.h>
@@ -5,6 +6,8 @@
 namespace BECore::Tests {
 
     namespace {
+
+        constexpr uint32_t kBlock = BlockImage::kBlockSide;
 
         PackSettings Settings(int padding, AtlasSizeMode mode, uint32_t maxSide = kDefaultAtlasMaxSide) {
             PackSettings settings;
@@ -79,7 +82,7 @@ namespace BECore::Tests {
         ExpectAt(rounded, 0, 0, 0);
 
         const PackedLayout tight = MustPack(sizes, Settings(1, AtlasSizeMode::Tight));
-        EXPECT_EQ(tight.width, 10U);
+        EXPECT_EQ(tight.width, 12U);
         EXPECT_EQ(tight.height, 20U);
         ExpectAt(tight, 0, 0, 0);
     }
@@ -94,7 +97,7 @@ namespace BECore::Tests {
 
         const PackedLayout padded = MustPack(sizes, Settings(2, AtlasSizeMode::Tight));
         EXPECT_EQ(padded.width, 8U);
-        EXPECT_EQ(padded.height, 18U);
+        EXPECT_EQ(padded.height, 20U);
         ExpectAt(padded, 0, 0, 0);
         ExpectAt(padded, 1, 0, 10);
 
@@ -107,7 +110,7 @@ namespace BECore::Tests {
         // Packing order is A (10 high), C (8), B (6); A and C share the first shelf in an 8 wide atlas, B opens the second
         const Vector<PackSize> sizes = {{4, 10}, {6, 6}, {2, 8}};
         const PackedLayout tight = MustPack(sizes, Settings(0, AtlasSizeMode::Tight));
-        EXPECT_EQ(tight.width, 6U);
+        EXPECT_EQ(tight.width, 8U);
         EXPECT_EQ(tight.height, 16U);
         ExpectAt(tight, 0, 0, 0);
         ExpectAt(tight, 1, 0, 10);
@@ -124,13 +127,13 @@ namespace BECore::Tests {
     TEST(SpriteAtlasPacker, EqualSizesKeepInputOrder) {
         const Vector<PackSize> sizes = {{5, 5}, {5, 5}, {5, 5}, {5, 5}};
         const PackedLayout layout = MustPack(sizes, Settings(0, AtlasSizeMode::Tight));
-        // A 10 x 10 square and a 5 x 20 column have the same area; the narrower one wins
-        EXPECT_EQ(layout.width, 5U);
-        EXPECT_EQ(layout.height, 20U);
+        // The 10 x 10 square: in whole blocks it is smaller than the column
+        EXPECT_EQ(layout.width, 12U);
+        EXPECT_EQ(layout.height, 12U);
         ExpectAt(layout, 0, 0, 0);
-        ExpectAt(layout, 1, 0, 5);
-        ExpectAt(layout, 2, 0, 10);
-        ExpectAt(layout, 3, 0, 15);
+        ExpectAt(layout, 1, 5, 0);
+        ExpectAt(layout, 2, 0, 5);
+        ExpectAt(layout, 3, 5, 5);
     }
 
     TEST(SpriteAtlasPacker, PaddingIsNotAddedAtTheAtlasEdges) {
@@ -140,12 +143,24 @@ namespace BECore::Tests {
         EXPECT_EQ(layout.height, 4U);
     }
 
+    TEST(SpriteAtlasPacker, FromABlockOfPaddingOnASpriteStartsOnABlockBoundary) {
+        const Vector<PackSize> sizes = {{5, 6}, {5, 6}};
+        ExpectAt(MustPack(sizes, Settings(3, AtlasSizeMode::Tight)), 1, 0, 9);
+        ExpectAt(MustPack(sizes, Settings(4, AtlasSizeMode::Tight)), 1, 0, 12);
+    }
+
+    TEST(SpriteAtlasPacker, ASideIsRoundedToWholeBlocksOnlyUpToTheMaximumSide) {
+        const PackedLayout layout = MustPack({{9, 5}}, Settings(0, AtlasSizeMode::Tight, 10));
+        EXPECT_EQ(layout.width, 9U);
+        EXPECT_EQ(layout.height, 8U);
+    }
+
     TEST(SpriteAtlasPacker, EveryRandomSetKeepsTheInvariants) {
         constexpr uint32_t kSets = 400;
         Lcg random(12345);
         for (uint32_t set = 0; set < kSets; ++set) {
             const Vector<PackSize> sizes = RandomSizes(random);
-            const int padding = static_cast<int>(random.Between(0, 4));
+            const int padding = static_cast<int>(random.Between(0, 8));
             const AtlasSizeMode mode = random.Between(0, 1) == 0 ? AtlasSizeMode::PowerOfTwo : AtlasSizeMode::Tight;
             const PackedLayout layout = MustPack(sizes, Settings(padding, mode));
             ASSERT_EQ(layout.placements.size(), sizes.size()) << "set " << set;
@@ -158,6 +173,10 @@ namespace BECore::Tests {
                 extentY = std::max(extentY, a.y + sizes[i].height);
                 ASSERT_LE(a.x + sizes[i].width, layout.width) << "set " << set << " sprite " << i;
                 ASSERT_LE(a.y + sizes[i].height, layout.height) << "set " << set << " sprite " << i;
+                if (padding >= static_cast<int>(kBlock)) {
+                    ASSERT_EQ(a.x % kBlock, 0U) << "set " << set << " sprite " << i;
+                    ASSERT_EQ(a.y % kBlock, 0U) << "set " << set << " sprite " << i;
+                }
                 for (size_t j = i + 1; j < sizes.size(); ++j) {
                     const PackedRect& b = layout.placements[j];
                     const auto grown = static_cast<uint32_t>(padding);
@@ -165,14 +184,18 @@ namespace BECore::Tests {
                     ASSERT_TRUE(apart) << "set " << set << " sprites " << i << " and " << j << " overlap";
                 }
             }
+            EXPECT_EQ(layout.width % kBlock, 0U) << "set " << set;
+            EXPECT_EQ(layout.height % kBlock, 0U) << "set " << set;
             if (mode == AtlasSizeMode::PowerOfTwo) {
                 EXPECT_TRUE(std::has_single_bit(layout.width)) << "set " << set;
                 EXPECT_TRUE(std::has_single_bit(layout.height)) << "set " << set;
                 EXPECT_GE(layout.width, extentX);
                 EXPECT_GE(layout.height, extentY);
             } else {
-                EXPECT_EQ(layout.width, extentX) << "set " << set;
-                EXPECT_EQ(layout.height, extentY) << "set " << set;
+                EXPECT_LT(layout.width, extentX + kBlock) << "set " << set;
+                EXPECT_LT(layout.height, extentY + kBlock) << "set " << set;
+                EXPECT_GE(layout.width, extentX) << "set " << set;
+                EXPECT_GE(layout.height, extentY) << "set " << set;
             }
         }
     }

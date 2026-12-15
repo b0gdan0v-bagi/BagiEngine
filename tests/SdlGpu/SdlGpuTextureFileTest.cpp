@@ -3,6 +3,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <Common/CookedPicture.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
@@ -116,6 +117,47 @@ namespace BECore::Tests {
                 ASSERT_TRUE(handle.IsReady());
                 EXPECT_EQ(handle.Get()->GetMipLevelCount(), kLevels);
                 ExpectPixel(DrawAndRead(backend, *handle.Get()), kSide / 2, kSide / 2, kRed);
+            }
+            resources.Evict(path.c_str());
+        });
+    }
+
+    TEST_F(SdlGpuTextureFileTest, TheBlocksOfACookedPictureDrawAsThePictureInEveryFormatOfTheDevice) {
+        ForEachSdlGpuBackend(kBlockFrameSide, kBlockFrameSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            const auto samples = [&backend](TextureBlockFormat format) { return backend.SamplesBlockFormat(format); };
+            const auto upload = [&backend](PoolString path, const TextureImage& image) {
+                if (const BlockImage* blocks = std::get_if<BlockImage>(&image)) {
+                    return backend.CreateFileTexture(path, *blocks);
+                }
+                const RgbaLevels& rgba = std::get<RgbaLevels>(image);
+                return backend.CreateFileTexture(path, rgba.image.pixels.data(), rgba.chain);
+            };
+            const auto draw = [&backend](ITexture& texture, float side) {
+                Optional<CaptureResult> answer;
+                backend.BeginFrame(kBackground);
+                backend.DrawTexture(texture, nullptr, 0.0f, 0.0f, side, side);
+                backend.RequestCapture([&answer](CaptureResult result) { answer = std::move(result); });
+                backend.Present();
+                return answer && *answer ? std::move(**answer) : PixelBuffer{};
+            };
+            ExpectBlockFormatsDraw({backend, samples, upload, draw});
+        });
+    }
+
+    TEST_F(SdlGpuTextureFileTest, ACookedFileIsLoadedAsBlocksOfThePreferredFormat) {
+        ForEachSdlGpuBackend(kSide, kSide, [](SdlGpuRendererBackend& backend, SdlGpuDriver) {
+            const ActiveRenderer active(backend);
+            const TestTempFolder folder("sdl_gpu_cooked_texture");
+            const String path = WriteCookedPicture(folder, "cooked.png", MakeCookPicture(kBlockFrameSide, kBlockFrameSide));
+            ASSERT_TRUE(backend.GetSampledBlockFormat().has_value());
+            ResourceManager& resources = CoreManager::GetResourceManager();
+            {
+                const ResourceHandle<ITexture> texture = resources.Load<ITexture>(path.c_str());
+                ASSERT_TRUE(texture);
+                ASSERT_EQ(texture->GetState(), ResourceState::Loaded);
+                const uint32_t levels = texture->GetMipLevelCount();
+                EXPECT_EQ(texture->GetMemoryUsage(), BlockImage::ChainBytes(kBlockFrameSide, kBlockFrameSide, levels));
+                static_cast<void>(DrawAndRead(backend, *texture));
             }
             resources.Evict(path.c_str());
         });

@@ -250,6 +250,10 @@ namespace BECore {
         }
     }
 
+    MipChain::MipChain(uint32_t width, uint32_t height, uint32_t levelCount, Vector<uint8_t> levels) : _width(width), _height(height), _levelCount(levelCount), _pixels(std::move(levels)) {
+        ASSERT(_levelCount > 0 && _pixels.size() == static_cast<size_t>(ChainBytes(width, height, _levelCount) - ChainBytes(width, height, 1)));
+    }
+
     Span<const uint8_t> MipChain::GetLevel(uint32_t level) const {
         ASSERT(level > 0 && level < _levelCount);
         const uint64_t begin = ChainBytes(_width, _height, level) - ChainBytes(_width, _height, 1);

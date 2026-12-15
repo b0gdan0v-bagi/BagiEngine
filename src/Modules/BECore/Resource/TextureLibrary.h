@@ -58,6 +58,8 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<SpriteAtlasLink> atlas;
         /// False opts the whole file of `texturePath` out of mip chains (TextureLibrary::MipsFor); absent or true asks for nothing
         BE_REFLECT_FIELD Optional<bool> mipmaps;
+        /// False keeps the whole file of `texturePath` in RGBA8 (TextureLibrary::CompressFor); absent or true asks for nothing
+        BE_REFLECT_FIELD Optional<bool> compress;
     };
 
     /**
@@ -114,6 +116,10 @@ namespace BECore {
          * compared as written.
          */
         [[nodiscard]] TextureMips MipsFor(PoolString texturePath) const;
+
+        /// Whether the texture file at @p texturePath may be cooked into GPU blocks: false when a sprite cut from it says
+        /// `compress="false"`. The path is compared as written
+        [[nodiscard]] bool CompressFor(PoolString texturePath) const;
 
         void AddOrUpdate(SpriteEntry entry);
 

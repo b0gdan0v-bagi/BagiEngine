@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/BlockImage.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/TexelContent.h>
 #include <BECore/Renderer/TextureMips.h>
@@ -15,12 +16,12 @@ namespace BECore {
     class IRenderer;
     class MipChain;
 
-    /// A texture from pixels, in memory or of a file, with the mip levels of MipChain. It may be held past the backend, which takes its SDL
-    /// texture
+    /// A texture from pixels, in memory or of a file, with the mip levels of MipChain, or from the blocks of a cooked file. It may be held past
+    /// the backend, which takes its SDL texture
     class SdlGpuTexture final : public ITexture {
     public:
-        SdlGpuTexture(PoolString path, uint32_t width, uint32_t height, uint32_t mipLevels, SdlGpuObjects& objects, const SdlGpuHandles& handles)
-            : _path(path), _width(width), _height(height), _mipLevels(mipLevels) {
+        SdlGpuTexture(PoolString path, uint32_t width, uint32_t height, uint32_t mipLevels, uint64_t memoryUsage, SdlGpuObjects& objects, const SdlGpuHandles& handles)
+            : _path(path), _width(width), _height(height), _mipLevels(mipLevels), _memoryUsage(memoryUsage) {
             _handles.emplace(objects, handles);
         }
         /// The texture of the file @p path that could not be loaded: Failed, without a size and an SDL texture, so nothing draws it
@@ -36,13 +37,18 @@ namespace BECore {
         [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const uint8_t* rgba, const MipChain& chain,
                                                                 TexelContent content);
 
+        /// The same from @p blocks, of a format the device samples (SdlGpuRendererBackend::SamplesBlockFormat)
+        [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const BlockImage& blocks);
+
         ResourceState GetState() const override {
             return _handles ? ResourceState::Loaded : ResourceState::Failed;
         }
         PoolString GetPath() const override {
             return _path;
         }
-        uint64_t GetMemoryUsage() const override;
+        uint64_t GetMemoryUsage() const override {
+            return _memoryUsage;
+        }
         PoolString GetTypeName() const override;
         float GetWidth() const override {
             return static_cast<float>(_width);
@@ -69,6 +75,7 @@ namespace BECore {
         uint32_t _width = 0;
         uint32_t _height = 0;
         uint32_t _mipLevels = 1;
+        uint64_t _memoryUsage = 0;  // the bytes of every level
         // Empty for a texture that failed
         Optional<SdlGpuOwnedHandles> _handles;
     };

@@ -37,6 +37,7 @@ namespace BECore {
         entry.srcRect = Rect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
         if (existing != nullptr) {
             entry.mipmaps = existing->mipmaps;
+            entry.compress = existing->compress;
         }
         SpriteAtlasLink link;
         link.name = PoolString::Intern(group);

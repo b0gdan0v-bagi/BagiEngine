@@ -1,3 +1,4 @@
+#include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Renderer/RendererManager.h>
@@ -9,11 +10,15 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
+#include <CoreSDL/CookedTexture.h>
+#include <CoreSDL/ImageLoadJob.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLRendererBackend.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <CoreSDL/SDLTextureLoader.h>
 #include <SDL3/SDL.h>
+#include <TextureCook/TextureEncoder.h>
+#include <cstdlib>
 
 namespace BECore::Tests {
 
@@ -26,20 +31,42 @@ namespace BECore::Tests {
         constexpr float kDrawnSide = 32.0f;
         const Color kBackground{10, 20, 30, 255};
         const Color kRed{255, 0, 0, 255};
+        /// Of the cooked files, a colour the picture does not have: it tells which of the two was read
+        const Color kGreen{0, 255, 0, 255};
+        /// A channel of one flat colour after the block compression and back
+        constexpr int32_t kCookedBound = 8;
 
-        String WritePng(const TestTempFolder& folder, const char* name) {
+        PixelBuffer FlatPicture(const Color& color) {
             PixelBuffer image;
             image.width = kTextureWidth;
             image.height = kTextureHeight;
             for (uint32_t pixel = 0; pixel < kTextureWidth * kTextureHeight; ++pixel) {
-                image.rgba.insert(image.rgba.end(), {kRed.r, kRed.g, kRed.b, kRed.a});
+                image.rgba.insert(image.rgba.end(), {color.r, color.g, color.b, color.a});
             }
+            return image;
+        }
+
+        String WritePng(const TestTempFolder& folder, const char* name) {
+            const PixelBuffer image = FlatPicture(kRed);
             const std::expected<PngImage, String> png = EncodePng(image, 0);
             if (!png) {
                 ADD_FAILURE() << png.error().c_str();
                 return {};
             }
             return folder.Write(name, String(reinterpret_cast<const char*>(png->bytes.data()), png->bytes.size()));
+        }
+
+        /// A green cooked file beside the picture at @p picture, with the source key of that picture under @p mips
+        void WriteCooked(const String& picture, TextureMips mips = TextureMips::Full()) {
+            const Vector<uint8_t> source = ReadFileBytes(Path(picture));
+            ASSERT_FALSE(source.empty());
+            PixelBuffer pixels = FlatPicture(kGreen);
+            const RgbaImage image{pixels.width, pixels.height, std::move(pixels.rgba)};
+            const MipChain chain(image.pixels.data(), image.width, image.height, mips);
+            const auto file = EncodeCookedTexture(image, chain, CookedSourceKey({source.data(), source.size()}, mips));
+            ASSERT_TRUE(file.has_value()) << file.error().c_str();
+            const auto written = WriteFileAtomically(CookedTexturePath(picture), {file->data(), file->size()}, WriteDurability::Flushed);
+            ASSERT_TRUE(written.has_value()) << written.error().c_str();
         }
 
     }  // namespace
@@ -90,6 +117,21 @@ namespace BECore::Tests {
             });
         }
 
+        /// Draws @p texture and expects @p color in the middle of it
+        void ExpectDrawn(ITexture& texture, const Color& color) {
+            Optional<CaptureResult> captured;
+            _renderer->BeginFrame(kBackground);
+            _renderer->DrawTexture(texture, nullptr, 0.0f, 0.0f, kDrawnSide, kDrawnSide);
+            _renderer->RequestCapture([&captured](CaptureResult result) { captured = std::move(result); });
+            _renderer->Present();
+            ASSERT_TRUE(captured && *captured) << "the frame was not captured";
+            const PixelBuffer& frame = **captured;
+            const size_t middle = (static_cast<size_t>(kDrawnSide / 2) * frame.width + static_cast<size_t>(kDrawnSide / 2)) * kBytesPerPixel;
+            EXPECT_LE(std::abs(At(frame.rgba, middle) - color.r), kCookedBound);
+            EXPECT_LE(std::abs(At(frame.rgba, middle + 1) - color.g), kCookedBound);
+            EXPECT_LE(std::abs(At(frame.rgba, middle + 2) - color.b), kCookedBound);
+        }
+
         IntrusivePtr<SDLMainWindow> _window;
         IntrusivePtr<SDLRendererBackend> _renderer;
         ResourceManager _manager;
@@ -115,18 +157,79 @@ namespace BECore::Tests {
         EXPECT_FLOAT_EQ(texture.GetHeight(), static_cast<float>(kTextureHeight));
         EXPECT_EQ(texture.GetMipLevelCount(), kLevels);
         EXPECT_EQ(_renderer->TakeRenderCounters().textureUploadBytes, MipChain::ChainBytes(kTextureWidth, kTextureHeight, kLevels));
+        ExpectDrawn(texture, kRed);
+    }
 
-        Optional<CaptureResult> captured;
-        _renderer->BeginFrame(kBackground);
-        _renderer->DrawTexture(texture, nullptr, 0.0f, 0.0f, kDrawnSide, kDrawnSide);
-        _renderer->RequestCapture([&captured](CaptureResult result) { captured = std::move(result); });
-        _renderer->Present();
-        ASSERT_TRUE(captured && *captured) << "the frame was not captured";
-        const PixelBuffer& frame = **captured;
-        const size_t middle = (static_cast<size_t>(kDrawnSide / 2) * frame.width + static_cast<size_t>(kDrawnSide / 2)) * kBytesPerPixel;
-        EXPECT_EQ(At(frame.rgba, middle), kRed.r);
-        EXPECT_EQ(At(frame.rgba, middle + 1), kRed.g);
-        EXPECT_EQ(At(frame.rgba, middle + 2), kRed.b);
+    TEST_F(ImageTextureLoadTest, ACookedFileOfThePictureIsReadInItsPlace) {
+        const TestTempFolder folder("image_texture_cooked");
+        const String path = WritePng(folder, "picture.png");
+        ASSERT_NO_FATAL_FAILURE(WriteCooked(path));
+        _renderer->TakeRenderCounters();
+
+        const AsyncHandle<ITexture> handle = _manager.Request<ITexture>(path.c_str());
+        ASSERT_TRUE(WaitUntil([this] { return _manager.GetDecodedCount() == 1; }));
+        RemoveFileIfPresent(CookedTexturePath(path));  // decoded already: the upload reads nothing
+        EXPECT_TRUE(Drain());
+
+        ASSERT_TRUE(handle.IsReady());
+        EXPECT_EQ(handle.Get()->GetMipLevelCount(), kLevels);
+        EXPECT_EQ(_renderer->TakeRenderCounters().textureUploadBytes, MipChain::ChainBytes(kTextureWidth, kTextureHeight, kLevels));
+        ExpectDrawn(*handle.Get(), kGreen);
+    }
+
+    TEST_F(ImageTextureLoadTest, ABlockingLoadReadsTheCookedFileWithTheLevelsOfItsSprites) {
+        const TestTempFolder folder("image_texture_cooked_sync");
+        const String path = WritePng(folder, "flat.png");
+        SpriteEntry optOut;
+        optOut.name = "ImageTextureLoadCookedOneLevel"_intern;
+        optOut.texturePath = PoolString::Intern(path);
+        optOut.mipmaps = false;
+        CoreManager::GetTextureLibrary().AddOrUpdate(optOut);
+        WriteCooked(path, TextureMips::None());
+
+        const ResourceHandle<ITexture> texture = _manager.Load<ITexture>(path.c_str());
+        CoreManager::GetTextureLibrary().Remove(optOut.name);
+
+        ASSERT_TRUE(texture);
+        EXPECT_EQ(texture->GetMipLevelCount(), 1u);
+        ExpectDrawn(*texture, kGreen);
+    }
+
+    TEST_F(ImageTextureLoadTest, AStaleABrokenAndARefusedCookedFileLeaveThePicture) {
+        const TestTempFolder folder("image_texture_not_cooked");
+        // Cooked with other mips than the load asks for, as after a change of the sprites of the picture
+        const String stale = WritePng(folder, "stale.png");
+        ASSERT_NO_FATAL_FAILURE(WriteCooked(stale, TextureMips::None()));
+        const String broken = WritePng(folder, "broken.png");
+        folder.Write("broken.png.ktx2", "not a cooked texture");
+        const String refused = WritePng(folder, "refused.png");
+        ASSERT_NO_FATAL_FAILURE(WriteCooked(refused));
+        SpriteEntry optOut;
+        optOut.name = "ImageTextureLoadNotCompressed"_intern;
+        optOut.texturePath = PoolString::Intern(refused);
+        optOut.compress = false;
+        CoreManager::GetTextureLibrary().AddOrUpdate(optOut);
+
+        for (const String& path : {stale, broken, refused}) {
+            SCOPED_TRACE(path.c_str());
+            const ResourceHandle<ITexture> texture = _manager.Load<ITexture>(path.c_str());
+            ASSERT_TRUE(texture);
+            EXPECT_EQ(texture->GetMipLevelCount(), kLevels);
+            ExpectDrawn(*texture, kRed);
+        }
+        CoreManager::GetTextureLibrary().Remove(optOut.name);
+    }
+
+    TEST_F(ImageTextureLoadTest, ACookedFileWithoutItsPictureLoadsNothing) {
+        const TestTempFolder folder("image_texture_orphan");
+        const String path = WritePng(folder, "gone.png");
+        ASSERT_NO_FATAL_FAILURE(WriteCooked(path));
+        RemoveFileIfPresent(path);
+
+        const AsyncHandle<ITexture> handle = _manager.Request<ITexture>(path.c_str());
+        ASSERT_TRUE(Drain());
+
+        EXPECT_TRUE(handle.IsFailed());
     }
 
     TEST_F(ImageTextureLoadTest, ABackgroundLoadHasTheLevelsItsSpritesAskFor) {
