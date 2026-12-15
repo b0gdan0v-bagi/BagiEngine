@@ -16,6 +16,7 @@
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/Todo/TodoEntriesModel.h>
 #include <Widgets/Todo/TodoLogin.h>
 #include <Widgets/Todo/TodoPanelModel.h>
 #include <gtest/gtest.h>
@@ -27,6 +28,14 @@ namespace BECore::Tests {
         constexpr StringView kAddress = "https://todo.example.org";
         constexpr StringView kAreas = R"([{"id": "engine", "title": "Engine"}])";
         constexpr StringView kSource = "todo";
+        constexpr StringView kEntriesSource = "entries";
+        constexpr StringView kEntries = R"([
+            {"id": "a-one", "title": "Fix the board", "area": "engine", "status": "open", "priority": "P1", "filedBy": "Person", "inbox": true, "version": 3,
+             "tags": ["ui"], "body": "The board is wrong", "statusNote": "waiting", "context": {"node": "Root/Ball"},
+             "blockedBy": [{"id": "b-two", "status": "open", "title": "Second"}], "blocks": [{"id": "c-three", "status": "open", "title": "Third"}]},
+            {"id": "b-two", "title": "Second", "area": "engine", "status": "open", "version": 1}
+        ])";
+        constexpr StringView kEvents = R"([{"at": "2026-12-15T10:00:00+00:00", "actor": "ann", "kind": "update", "text": "changed"}])";
         constexpr int kSettleFrames = 6;
 
         Path TodoPanelFile() {
@@ -48,9 +57,13 @@ namespace BECore::Tests {
             Vector<String> bools;
             Vector<String> lists;
             Vector<String> commands;
-            /// The row fields of the table that binds `todo.pending`, each with the kind it is read as
-            Vector<String> rowTexts;
-            Vector<String> rowBools;
+            /// The row fields of one table, each with the kind it is read as
+            struct Table {
+                String source;
+                Vector<String> rowTexts;
+                Vector<String> rowBools;
+            };
+            Vector<Table> tables;
         };
 
         void AddIfSet(Vector<String>& to, const String& text) {
@@ -78,12 +91,15 @@ namespace BECore::Tests {
                     AddIfSet(uses.commands, button->command);
                 } else if (const PanelTable* table = element->Cast<PanelTable>()) {
                     AddIfSet(uses.lists, table->source);
+                    AssetUses::Table& use = uses.tables.emplace_back();
+                    use.source = table->source;
                     for (const PanelColumn& column : table->columns) {
-                        AddIfSet(uses.rowTexts, column.field);
-                        AddIfSet(uses.rowTexts, column.argument);
-                        AddIfSet(uses.rowTexts, column.styleField);
-                        AddIfSet(uses.rowTexts, column.tooltipField);
-                        AddIfSet(uses.rowBools, column.enableField);
+                        AddIfSet(use.rowTexts, column.field);
+                        AddIfSet(use.rowTexts, column.argument);
+                        AddIfSet(use.rowTexts, column.styleField);
+                        AddIfSet(use.rowTexts, column.tooltipField);
+                        AddIfSet(use.rowBools, column.enableField);
+                        AddIfSet(use.rowBools, column.selectedField);
                         AddIfSet(uses.commands, column.command);
                     }
                 }
@@ -103,6 +119,8 @@ namespace BECore::Tests {
                 auto store = MakeUnique<TodoFakeTransport>();
                 store->SetAreas(String(kAreas));
                 store->SetTags("[]");
+                store->SetEntries(String(kEntries));
+                store->SetEvents(String(kEvents));
                 _store = store.get();
                 TodoSession::GetInstance().SetTransport(std::move(store));
                 _editorDirectory.Set(_folder.PathOf("editor").c_str());
@@ -124,6 +142,8 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _handle.Reset();
+                _entriesHandle.Reset();
+                _entries.Reset();
                 _model.Reset();
                 _hostHandle.Reset();
                 TodoSession::DestroyInstance();
@@ -142,23 +162,44 @@ namespace BECore::Tests {
                 return model;
             }
 
-            void OpenWithAWaitingEntry() {
-                _model = MakeModel();
-                _model->OnOpenChanged(true);
+            IntrusivePtr<TodoEntriesModel> MakeEntriesModel() {
+                auto model = New<TodoEntriesModel>();
+                model->SetClock(&FakeNow);
+                model->SetChangedFile(Path(_folder.PathOf("changed.json")));
+                model->Initialize();
+                return model;
+            }
+
+            void UpdateBoth() {
                 for (int i = 0; i < kSettleFrames; ++i) {
                     _model->Update();
+                    _entries->Update();
                 }
+            }
+
+            void OpenWithAWaitingEntry() {
+                _model = MakeModel();
+                _entries = MakeEntriesModel();
+                _model->OnOpenChanged(true);
+                _entries->OnOpenChanged(true);
+                UpdateBoth();
+                // The card and its history are what the Entries tab binds to; the store goes offline only after they are read
+                const PoolString select = EditorCommandIds::kTodoEntriesSelect;
+                ASSERT_TRUE(_entries->RunCommand(select.ToStringView(), "a-one"));
+                UpdateBoth();
+                ASSERT_TRUE(_entries->GetView().hasCard);
+                ASSERT_EQ(_entries->GetView().history.size(), 1U);
                 _store->SetOffline(true);
                 TodoPanelView& view = const_cast<TodoPanelView&>(_model->GetView());
                 view.title = "A waiting entry";
                 const PoolString send = EditorCommandIds::kTodoSend;
                 ASSERT_TRUE(_model->RunCommand(send.ToStringView(), {}));
-                for (int i = 0; i < kSettleFrames; ++i) {
-                    _model->Update();
-                }
+                UpdateBoth();
                 ASSERT_EQ(_model->GetView().pending.size(), 1U);
                 TodoPanelModel* model = _model.Get();
                 _handle = _sources.Register(String(kSource), [model] { return model->GetObject(); });
+                TodoEntriesModel* entries = _entries.Get();
+                _entriesHandle = _sources.Register(String(kEntriesSource), [entries] { return entries->GetObject(); });
             }
 
             TestTempFolder _folder{"BagiTodoPanelAssetTest"};
@@ -169,8 +210,10 @@ namespace BECore::Tests {
             SceneEditorHostHandle _hostHandle;
             PanelLoadResult _loaded;
             IntrusivePtr<TodoPanelModel> _model;
+            IntrusivePtr<TodoEntriesModel> _entries;
             PanelDataSources _sources;
             PanelSourceHandle _handle;
+            PanelSourceHandle _entriesHandle;
             PanelBindingReader _reader;
         };
 
@@ -196,7 +239,7 @@ namespace BECore::Tests {
         Collect(_loaded.asset->elements, uses);
         ASSERT_FALSE(uses.conditions.empty());
         ASSERT_FALSE(uses.texts.empty());
-        ASSERT_FALSE(uses.rowTexts.empty());
+        ASSERT_FALSE(uses.tables.empty());
 
         String scratch;
         StringView text;
@@ -232,14 +275,17 @@ namespace BECore::Tests {
             const auto list = ParseBinding(source);
             ASSERT_TRUE(list.has_value()) << source.c_str();
             EXPECT_EQ(_reader.ListCount(_sources, *list, count), PanelReadStatus::Ok) << source.c_str();
-            if (source == "todo.pending") {
-                ASSERT_EQ(count, 1U);
-                for (const String& field : uses.rowTexts) {
-                    EXPECT_EQ(_reader.ReadRowText(_sources, *list, 0, field, scratch, text), PanelReadStatus::Ok) << field.c_str();
-                }
-                for (const String& field : uses.rowBools) {
-                    EXPECT_EQ(_reader.ReadRowBool(_sources, *list, 0, field, flag), PanelReadStatus::Ok) << field.c_str();
-                }
+        }
+        for (const AssetUses::Table& table : uses.tables) {
+            const auto list = ParseBinding(table.source);
+            ASSERT_TRUE(list.has_value()) << table.source.c_str();
+            ASSERT_EQ(_reader.ListCount(_sources, *list, count), PanelReadStatus::Ok) << table.source.c_str();
+            ASSERT_GE(count, 1U) << table.source.c_str() << " has no row, so its fields are not read";
+            for (const String& field : table.rowTexts) {
+                EXPECT_EQ(_reader.ReadRowText(_sources, *list, 0, field, scratch, text), PanelReadStatus::Ok) << table.source.c_str() << " " << field.c_str();
+            }
+            for (const String& field : table.rowBools) {
+                EXPECT_EQ(_reader.ReadRowBool(_sources, *list, 0, field, flag), PanelReadStatus::Ok) << table.source.c_str() << " " << field.c_str();
             }
         }
     }
@@ -253,12 +299,39 @@ namespace BECore::Tests {
 
         // A closed model answers true for what it owns and does nothing, so no command here signs in or sends
         const IntrusivePtr<TodoPanelModel> closed = MakeModel();
+        const IntrusivePtr<TodoEntriesModel> closedEntries = MakeEntriesModel();
         for (const String& command : uses.commands) {
             EXPECT_NE(FindEditorCommand(command), nullptr) << command.c_str();
             if (command != _loaded.asset->command) {
-                EXPECT_TRUE(closed->RunCommand(command, {})) << command.c_str();
+                EXPECT_TRUE(closed->RunCommand(command, {}) || closedEntries->RunCommand(command, {})) << command.c_str();
             }
         }
+    }
+
+    TEST_F(TodoPanelAssetTest, TheEntriesCommandsAreOnlyTheEntriesModelsAndTheTabsRefreshIsTheFormsOwn) {
+        ASSERT_TRUE(_loaded.asset);
+        const IntrusivePtr<TodoPanelModel> form = MakeModel();
+        const IntrusivePtr<TodoEntriesModel> entries = MakeEntriesModel();
+        for (const StringView command : {StringView("todo.entries.select"), StringView("todo.entries.clearFilters"), StringView("todo.entries.openDashboard")}) {
+            EXPECT_NE(FindEditorCommand(command), nullptr) << command.data();
+            EXPECT_FALSE(form->RunCommand(command, {})) << command.data();
+            EXPECT_TRUE(entries->RunCommand(command, {})) << command.data();
+        }
+        const PoolString refresh = EditorCommandIds::kTodoRefresh;
+        EXPECT_FALSE(entries->RunCommand(refresh.ToStringView(), {}));
+        EXPECT_TRUE(form->RunCommand(refresh.ToStringView(), {}));
+    }
+
+    TEST_F(TodoPanelAssetTest, TheEntriesTabIsTheSecondTabAndNamesItsSourceAfterTheForms) {
+        ASSERT_TRUE(_loaded.asset);
+        ASSERT_EQ(_loaded.asset->sources.size(), 2U);
+        EXPECT_EQ(_loaded.asset->sources[0].name, kSource);
+        EXPECT_EQ(_loaded.asset->sources[1].name, kEntriesSource) << "the form's model comes first: a waiting entry takes the frame's one request";
+        ASSERT_EQ(_loaded.asset->elements.size(), 1U);
+        const Vector<IntrusivePtr<PanelElement>>& tabs = _loaded.asset->elements[0]->elements;
+        ASSERT_EQ(tabs.size(), 2U);
+        EXPECT_EQ(tabs[0]->id, "newEntry");
+        EXPECT_EQ(tabs[1]->id, "entriesTab");
     }
 
 }  // namespace BECore::Tests

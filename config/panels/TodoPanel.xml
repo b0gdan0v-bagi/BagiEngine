@@ -2,6 +2,7 @@
 <PanelAsset id="Todo" title="Todo" titleBind="todo.windowTitle" command="view.todo" open="false" width="620" height="640">
   <sources>
     <item name="todo" model="TodoPanelModel"/>
+    <item name="entries" model="TodoEntriesModel"/>
   </sources>
   <elements>
     <element type="PanelTabs" id="tabs">
@@ -49,6 +50,86 @@
                 <item type="Button" id="discard" icon="trash-2" tooltip="Throw this entry away" command="todo.discard" argument="id" enableField="canDiscard"/>
               </columns>
             </element>
+          </elements>
+        </element>
+        <element type="PanelTab" id="entriesTab" title="Entries" icon="list">
+          <elements>
+            <element type="PanelRow" id="eStateRow">
+              <elements>
+                <element type="PanelText" id="eStateDisabled" bind="todo.stateText" style="Disabled" visible="todo.stateStyle == Disabled"/>
+                <element type="PanelText" id="eStateSuccess" bind="todo.stateText" style="Success" visible="todo.stateStyle == Success"/>
+                <element type="PanelText" id="eStateWarning" bind="todo.stateText" style="Warning" visible="todo.stateStyle == Warning"/>
+                <element type="PanelText" id="eStateError" bind="todo.stateText" style="Error" visible="todo.stateStyle == Error"/>
+                <element type="PanelButton" id="eImportLogin" icon="download" text="Sign in with the CLI's login" command="todo.importLogin" visible="todo.showSignIn" tooltip="Take the sign-in that todo.py login saved in your home folder (never a checkout's .env)"/>
+                <element type="PanelButton" id="eRefresh" icon="refresh-cw" command="todo.refresh" visible="!todo.showSignIn" tooltip="Ask the store again for its entries, areas and tags"/>
+              </elements>
+            </element>
+            <element type="PanelText" id="eNotice" bind="entries.notice" style="Warning" wrap="true" visible="entries.hasNotice"/>
+            <element type="PanelInput" id="eSearch" bind="entries.search" hint="Search" icon="search" tooltip="Finds the text in the id, title, summary, note, tags and body of an entry (letters of the Latin alphabet match in any case)"/>
+            <element type="PanelRow" id="eFilterRow">
+              <elements>
+                <element type="PanelCheckbox" id="eMine" bind="entries.mine" text="Mine" tooltip="Only the entries you filed"/>
+                <element type="PanelCheckbox" id="eAbout" bind="entries.aboutHere" text="About here" enableWhen="entries.hasAbout" tooltip="Only the entries whose context names the selected node or the selected asset"/>
+                <element type="PanelButton" id="eClear" icon="eraser" text="Clear" command="todo.entries.clearFilters" tooltip="Empty the search and the filters"/>
+              </elements>
+            </element>
+            <element type="PanelText" id="eAboutText" bind="entries.aboutText" style="Disabled" visible="entries.hasAbout"/>
+            <element type="PanelRow" id="eComboRow">
+              <elements>
+                <element type="PanelCombo" id="eStatus" bind="entries.status" items="entries.statusItems" width="9" tooltip="Only the entries in this status"/>
+                <element type="PanelCombo" id="eArea" bind="entries.areaFilter" items="entries.areaItems" width="9" tooltip="Only the entries of this area"/>
+                <element type="PanelCombo" id="eTag" bind="entries.tag" items="entries.tagItems" width="9" tooltip="Only the entries with this tag"/>
+              </elements>
+            </element>
+            <element type="PanelText" id="eCount" bind="entries.countText" style="Disabled"/>
+            <element type="PanelText" id="eEmpty" bind="entries.emptyText" style="Disabled" wrap="true" visible="!entries.hasRows"/>
+            <element type="PanelTable" id="eRows" source="entries.rows" header="false" scrollRows="10" visible="entries.hasRows">
+              <columns>
+                <item type="Text" id="id" field="id" styleField="style" tooltipField="title"/>
+                <item type="Selectable" id="title" field="title" selectedField="selected" tooltipField="title" command="todo.entries.select" argument="id"/>
+                <item type="Text" id="area" field="area" styleField="style"/>
+                <item type="Text" id="status" field="status" styleField="style"/>
+              </columns>
+            </element>
+            <element type="PanelSeparator" id="eCardLine" title="Entry" visible="entries.hasCard"/>
+            <element type="PanelText" id="eGone" bind="entries.goneText" style="Warning" wrap="true" visible="entries.hasGone"/>
+            <element type="PanelText" id="eCardTitle" bind="entries.cardTitle" wrap="true" visible="entries.hasCard"/>
+            <element type="PanelText" id="eCardFacts" bind="entries.cardFacts" style="Disabled" wrap="true" visible="entries.hasCard"/>
+            <element type="PanelText" id="eCardTags" bind="entries.cardTags" style="Disabled" wrap="true" visible="entries.hasCard"/>
+            <element type="PanelText" id="eCardNote" bind="entries.cardNote" style="Warning" wrap="true" visible="entries.hasNote"/>
+            <element type="PanelText" id="eCardBody" bind="entries.cardBody" wrap="true" maxLines="12" visible="entries.hasCard"/>
+            <element type="PanelSection" id="eContextSection" title="Context" icon="info" defaultOpen="false" visible="entries.hasContext">
+              <elements>
+                <element type="PanelText" id="eCardContext" bind="entries.cardContext" mono="true" wrap="true" maxLines="8"/>
+              </elements>
+            </element>
+            <element type="PanelSeparator" id="eBlockedByLine" title="Blocked by" visible="entries.hasBlockedBy"/>
+            <element type="PanelTable" id="eBlockedBy" source="entries.blockedBy" header="false" visible="entries.hasBlockedBy">
+              <columns>
+                <item type="Button" id="open" field="id" tooltip="Show this entry" command="todo.entries.select" argument="id" enableField="canOpen"/>
+                <item type="Text" id="status" field="status"/>
+                <item type="Text" id="title" field="title" tooltipField="title"/>
+              </columns>
+            </element>
+            <element type="PanelSeparator" id="eBlocksLine" title="Blocks" visible="entries.hasBlocks"/>
+            <element type="PanelTable" id="eBlocks" source="entries.blocks" header="false" visible="entries.hasBlocks">
+              <columns>
+                <item type="Button" id="open" field="id" tooltip="Show this entry" command="todo.entries.select" argument="id" enableField="canOpen"/>
+                <item type="Text" id="status" field="status"/>
+                <item type="Text" id="title" field="title" tooltipField="title"/>
+              </columns>
+            </element>
+            <element type="PanelSeparator" id="eHistoryLine" title="History" visible="entries.hasCard"/>
+            <element type="PanelText" id="eHistoryText" bind="entries.historyText" style="Disabled" wrap="true" visible="entries.hasHistoryText"/>
+            <element type="PanelTable" id="eHistory" source="entries.history" header="true" scrollRows="8" visible="entries.hasCard">
+              <columns>
+                <item type="Text" id="time" title="Time" field="time"/>
+                <item type="Text" id="actor" title="Who" field="actor"/>
+                <item type="Text" id="kind" title="What" field="kind"/>
+                <item type="Text" id="text" title="Text" field="text" tooltipField="text"/>
+              </columns>
+            </element>
+            <element type="PanelButton" id="eDashboard" icon="globe" text="Open dashboard" command="todo.entries.openDashboard" enableWhen="entries.canOpenDashboard" tooltip="Open the roadmap page of the entry's area in the browser"/>
           </elements>
         </element>
       </elements>
