@@ -18,6 +18,8 @@ namespace BECore {
     inline constexpr size_t kMaxTodoTextBytes = 64 * 1024;
     /// An id, a title, a status, a tag, a name: what one line of a list shows
     inline constexpr size_t kMaxTodoLabelBytes = 512;
+    /// A node path or an asset path a `context` names: longer than a label, since a node's path runs through its ancestors
+    inline constexpr size_t kMaxTodoContextPathBytes = 1024;
     /// The text of one history line, and of a refusal the panel shows
     inline constexpr size_t kMaxTodoEventTextBytes = 240;
     inline constexpr size_t kMaxTodoRefusalBytes = 300;
@@ -40,11 +42,16 @@ namespace BECore {
         String statusDate;
         String priority;
         String branch;
+        /// Who filed it, as the store says (a person's name, or `<area>@<host>` for an agent)
+        String filedBy;
         String summary;
         String body;
         String updatedAt;
         /// The entry's `context` object as compact JSON text with sorted keys; empty when it has none
         String context;
+        /// The `node` and the `asset` strings of `context`, kept apart so a filter needs no JSON; empty when absent
+        String aboutNode;
+        String aboutAsset;
         Vector<String> tags;
         Vector<TodoLink> blockedBy;
         Vector<TodoLink> blocks;

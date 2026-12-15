@@ -31,7 +31,10 @@ namespace BECore {
     inline constexpr StringView kTodoOpenStatuses = "open,in%20progress,review,deferred";
 
     /// What a request in flight is for
-    CORE_ENUM(TodoStep, uint8_t, None, Areas, Tags, Entries, Submit)
+    CORE_ENUM(TodoStep, uint8_t, None, Areas, Tags, Entries, Submit, Events)
+
+    /// The history of one entry: not asked, on its way, read, or not readable (a history that does not load is no sign the store is offline)
+    CORE_ENUM(TodoEventsState, uint8_t, None, Loading, Ready, Failed)
 
     /**
      * @brief The editor's one view of the todo store: who is signed in, the areas and entries last read, the one request in flight.
@@ -63,6 +66,15 @@ namespace BECore {
         /// Asks for the areas, the tags, then for the entries of the open statuses with the `ETag` of the last answer. A 304 changes nothing. Nothing
         /// happens without a sign-in or while a request is in flight
         void Refresh();
+
+        /// Asks the entries alone with the `ETag` of the last answer, for a panel that is open: the state never goes to Loading (the line does not
+        /// flicker), a 304 changes nothing and moves no version. Before the first load it is a Refresh(). Nothing happens without a sign-in or while a
+        /// request is in flight. A Refresh() that comes while the poll is on its way runs when its reply is taken
+        void Poll();
+
+        /// Asks for the history of one entry (`GET /api/v1/entries/<id>/events`). False when it was not asked (no sign-in, an empty id, a request in
+        /// flight): the caller asks again. It never changes GetState() or the rows
+        [[nodiscard]] bool RequestEvents(StringView id);
 
         /// Sends one new entry. The error says why it was not sent (no sign-in, a request in flight); the outcome of a sent one is
         /// TakeSubmitResult()
@@ -109,6 +121,30 @@ namespace BECore {
             return _tags;
         }
 
+        [[nodiscard]] TodoEventsState GetEventsState() const {
+            return _eventsState;
+        }
+
+        /// The entry the events are of (or are asked for); empty while none
+        [[nodiscard]] const String& GetEventsId() const {
+            return _eventsId;
+        }
+
+        /// The history as the store gives it, oldest first; empty unless GetEventsState() is Ready
+        [[nodiscard]] const Vector<TodoEvent>& GetEvents() const {
+            return _events;
+        }
+
+        /// For Failed: the store's `detail` or the failure, never a body
+        [[nodiscard]] const String& GetEventsText() const {
+            return _eventsText;
+        }
+
+        /// The `version` the entry had in the list when the history was asked (0 when it was not in it), to tell a history gone stale
+        [[nodiscard]] int64_t GetEventsVersion() const {
+            return _eventsVersion;
+        }
+
         /// Moves each time the rows, the areas or the tags change
         [[nodiscard]] uint32_t GetVersion() const {
             return _version;
@@ -123,6 +159,8 @@ namespace BECore {
         void OnTags(const TodoReply& reply);
         void OnEntries(TodoReply reply);
         void OnSubmit(const TodoReply& reply);
+        void OnEvents(const TodoReply& reply);
+        void ForgetEvents();
         /// Ends a refresh that got no usable answer: the state and the sentence
         void FailRefresh(const TodoReply& reply);
         void SetState(TodoState state, String text);
@@ -143,6 +181,15 @@ namespace BECore {
         /// The id of the entry sent, until its outcome is known
         String _submittedId;
         Optional<TodoSubmitResult> _submitResult;
+        /// The Entries step in flight is a poll, not a refresh
+        bool _polling = false;
+        /// A Refresh() came while a poll or a history read was in flight
+        bool _refreshAfter = false;
+        TodoEventsState _eventsState = TodoEventsState::None;
+        String _eventsId;
+        String _eventsText;
+        Vector<TodoEvent> _events;
+        int64_t _eventsVersion = 0;
     };
 
 }  // namespace BECore

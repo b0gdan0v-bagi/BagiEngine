@@ -371,6 +371,221 @@ namespace BECore::Tests {
         EXPECT_EQ(_store->GetSeen().size(), asked);
     }
 
+    TEST_F(TodoSessionTest, APollAsksTheEntriesWithTheETagAndNeverShowsLoading) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        const uint32_t version = Session().GetVersion();
+        const size_t asked = _store->GetSeen().size();
+
+        Session().Poll();
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+        EXPECT_TRUE(Session().IsBusy());
+        Session().Update();
+
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+        EXPECT_EQ(Session().GetVersion(), version);
+        ASSERT_EQ(_store->GetSeen().size(), asked + 1);
+        EXPECT_TRUE(StringView(_store->GetSeen().back().path).starts_with("/api/v1/entries?status=open,in%20progress"));
+        EXPECT_EQ(_store->GetSeen().back().etag, _store->CurrentEtag());
+        _store->ExpectTokenOnlyWhereItBelongs();
+    }
+
+    TEST_F(TodoSessionTest, APollThatFindsNewRowsReplacesThemAndMovesTheVersion) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        const uint32_t version = Session().GetVersion();
+        _store->SetEntries(String(kOneEntry));
+
+        Session().Poll();
+        Session().Update();
+
+        EXPECT_EQ(Session().GetEntries().size(), 1U);
+        EXPECT_NE(Session().GetVersion(), version);
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+    }
+
+    TEST_F(TodoSessionTest, APollBeforeTheFirstLoadIsARefresh) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+
+        Session().Poll();
+        EXPECT_EQ(Session().GetState(), TodoState::Loading);
+        Session().Update();
+
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+        EXPECT_EQ(Session().GetEntries().size(), 2U);
+        EXPECT_EQ(_store->GetSeen().size(), 3U);
+    }
+
+    TEST_F(TodoSessionTest, APollThatFailsEndsLikeARefreshAndKeepsTheRows) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        _store->SetOffline(true);
+
+        Session().Poll();
+        Session().Update();
+
+        EXPECT_EQ(Session().GetState(), TodoState::Offline);
+        EXPECT_EQ(Session().GetEntries().size(), 2U);
+
+        _store->SetOffline(false);
+        Session().Poll();
+        Session().Update();
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+    }
+
+    TEST_F(TodoSessionTest, ARefreshDuringAPollRunsWhenTheReplyIsTaken) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        const size_t asked = _store->GetSeen().size();
+        _store->Hold(true);
+        Session().Poll();
+
+        Session().Refresh();
+        EXPECT_EQ(_store->GetSeen().size(), asked + 1) << "the refresh waits";
+        _store->Hold(false);
+        _store->Deliver();
+        Session().Update();
+
+        EXPECT_EQ(_store->GetSeen().size(), asked + 4) << "the poll, then the areas, the tags and the entries";
+        EXPECT_FALSE(Session().IsBusy());
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+    }
+
+    TEST_F(TodoSessionTest, ASignInThatChangesForgetsTheRefreshWaitingForAPoll) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        _store->AnswerAfterCancel();
+        _store->Hold(true);
+        Session().Poll();
+        Session().Refresh();
+        const size_t asked = _store->GetSeen().size();
+
+        Session().ReloadSignIn();
+        _store->Hold(false);
+        _store->Deliver();
+        Session().Update();
+
+        EXPECT_EQ(_store->GetSeen().size(), asked);
+        EXPECT_EQ(Session().GetState(), TodoState::Idle);
+        Session().Poll();
+        Session().Update();
+        EXPECT_EQ(_store->GetSeen().size(), asked + 3) << "no etag after the reload: the poll is a refresh";
+    }
+
+    TEST_F(TodoSessionTest, TheHistoryOfAnEntryIsReadWithoutTouchingTheStateOrTheRows) {
+        _store->SetEntries(R"([{"id": "a-one", "title": "First", "version": 4}])");
+        _store->SetEvents(R"([{"at": "2026-12-15T10:00:00+00:00", "actor": "x", "kind": "update", "data": {"a": 1}}, {"at": "2026-12-15T11:00:00+00:00", "actor": "y", "kind": "plan"}])");
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        const uint32_t version = Session().GetVersion();
+
+        ASSERT_TRUE(Session().RequestEvents("a-one"));
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::Loading);
+        EXPECT_EQ(Session().GetEventsId(), "a-one");
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+        Session().Update();
+
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::Ready);
+        ASSERT_EQ(Session().GetEvents().size(), 2U);
+        EXPECT_EQ(Session().GetEvents()[0].actor, "x");
+        EXPECT_EQ(Session().GetEvents()[1].kind, "plan");
+        EXPECT_EQ(Session().GetEventsVersion(), 4);
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+        EXPECT_EQ(Session().GetVersion(), version);
+        EXPECT_EQ(_store->GetSeen().back().path, "/api/v1/entries/a-one/events");
+        _store->ExpectTokenOnlyWhereItBelongs();
+    }
+
+    TEST_F(TodoSessionTest, AHistoryTheStoreRefusesFailsWithItsWordsAndLeavesTheStateAlone) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        _store->SetEvents(R"({"detail": "no such entry"})", 404);
+
+        ASSERT_TRUE(Session().RequestEvents("a-one"));
+        Session().Update();
+
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::Failed);
+        EXPECT_TRUE(Session().GetEventsText().find("no such entry") != String::npos) << Session().GetEventsText();
+        EXPECT_TRUE(Session().GetEvents().empty());
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+        EXPECT_EQ(Session().GetEntries().size(), 2U);
+    }
+
+    TEST_F(TodoSessionTest, AHistoryThatDoesNotArriveOrIsNotUnderstoodFails) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        _store->SetOffline(true);
+        ASSERT_TRUE(Session().RequestEvents("a-one"));
+        Session().Update();
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::Failed);
+        EXPECT_FALSE(Session().GetEventsText().empty());
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+
+        _store->SetOffline(false);
+        _store->SetEvents("<html>a proxy's page</html>");
+        ASSERT_TRUE(Session().RequestEvents("a-one"));
+        Session().Update();
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::Failed);
+        EXPECT_TRUE(Session().GetEventsText().find("proxy") == String::npos) << "the body is never shown";
+    }
+
+    TEST_F(TodoSessionTest, AHistoryIsAskedOnlyWhenNothingIsInFlight) {
+        EXPECT_FALSE(Session().RequestEvents("a-one")) << "no sign-in";
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        EXPECT_FALSE(Session().RequestEvents(""));
+        _store->Hold(true);
+        Session().Refresh();
+
+        EXPECT_FALSE(Session().RequestEvents("a-one"));
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::None);
+        EXPECT_EQ(_store->GetSeen().size(), 1U);
+    }
+
+    TEST_F(TodoSessionTest, AnIdIsEncodedAsOnePathSegment) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+
+        ASSERT_TRUE(Session().RequestEvents("a/b c?d#e"));
+        Session().Update();
+        EXPECT_EQ(_store->GetSeen().back().path, "/api/v1/entries/a%2Fb%20c%3Fd%23e/events");
+
+        ASSERT_TRUE(Session().RequestEvents("x-1.2_3~\xC3\xA9"));
+        Session().Update();
+        EXPECT_EQ(_store->GetSeen().back().path, "/api/v1/entries/x-1.2_3~%C3%A9/events");
+    }
+
+    TEST_F(TodoSessionTest, TheLateReplyOfAHistoryDroppedBySignInIsIgnored) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        _store->AnswerAfterCancel();
+        _store->Hold(true);
+        ASSERT_TRUE(Session().RequestEvents("a-one"));
+
+        Session().ReloadSignIn();
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::None);
+        EXPECT_TRUE(Session().GetEventsId().empty());
+        _store->Hold(false);
+        _store->Deliver();
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::None);
+        EXPECT_TRUE(Session().GetEvents().empty());
+    }
+
+    TEST_F(TodoSessionTest, ARefreshDuringAHistoryReadRunsAfterIt) {
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+        const size_t asked = _store->GetSeen().size();
+        _store->Hold(true);
+        ASSERT_TRUE(Session().RequestEvents("a-one"));
+        Session().Refresh();
+        _store->Hold(false);
+        _store->Deliver();
+        Session().Update();
+
+        EXPECT_EQ(Session().GetEventsState(), TodoEventsState::Ready);
+        EXPECT_EQ(_store->GetSeen().size(), asked + 4);
+    }
+
     TEST_F(TodoSessionTest, TheNullTransportAnswersOffline) {
         ASSERT_NO_FATAL_FAILURE(SignIn());
         Session().SetTransport(MakeUnique<NullTodoTransport>());

@@ -83,6 +83,16 @@ namespace BECore {
             return text;
         }
 
+        /// The `node` and `asset` strings of the `context` object, however big the whole context is
+        void ReadContextAbout(JsonView row, TodoEntry& entry) {
+            const Optional<JsonView> found = FindParam(row, "context");
+            if (!found || !found->IsObject()) {
+                return;
+            }
+            ReadString(*found, "node", entry.aboutNode, kMaxTodoContextPathBytes);
+            ReadString(*found, "asset", entry.aboutAsset, kMaxTodoContextPathBytes);
+        }
+
         /// A row needs a non-empty string `id` and a string `title`; anything else drops it
         Optional<TodoEntry> ReadEntry(JsonView row) {
             if (!row.IsObject()) {
@@ -101,6 +111,7 @@ namespace BECore {
             ReadString(row, "statusDate", entry.statusDate);
             ReadString(row, "priority", entry.priority);
             ReadString(row, "branch", entry.branch);
+            ReadString(row, "filedBy", entry.filedBy);
             ReadString(row, "updatedAt", entry.updatedAt);
             ReadString(row, "summary", entry.summary, kMaxTodoTextBytes);
             ReadString(row, "body", entry.body, kMaxTodoTextBytes);
@@ -113,6 +124,7 @@ namespace BECore {
             ReadLinks(row, "blockedBy", entry.blockedBy);
             ReadLinks(row, "blocks", entry.blocks);
             entry.context = ReadContext(row);
+            ReadContextAbout(row, entry);
             return entry;
         }
 

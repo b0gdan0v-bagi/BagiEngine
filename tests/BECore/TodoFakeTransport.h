@@ -73,6 +73,12 @@ namespace BECore::Tests {
             _tagsStatus = status;
         }
 
+        /// The history answer of any entry (`/api/v1/entries/<id>/events`); a status of 0 is 200
+        void SetEvents(String body, int status = 0) {
+            _events = std::move(body);
+            _eventsStatus = status;
+        }
+
         /// What a `POST` is answered with
         void SetPostAnswer(int status, String body) {
             _postStatus = status;
@@ -161,6 +167,11 @@ namespace BECore::Tests {
                 reply.body = _tags;
                 return reply;
             }
+            if (StringView(request.path).starts_with("/api/v1/entries/") && StringView(request.path).ends_with("/events")) {
+                reply.status = _eventsStatus != 0 ? _eventsStatus : 200;
+                reply.body = _events;
+                return reply;
+            }
             reply.etag = CurrentEtag();
             if (request.etag == reply.etag) {
                 reply.status = 304;
@@ -177,11 +188,13 @@ namespace BECore::Tests {
         String _entries = "[]";
         String _areas = "[]";
         String _tags = "[]";
+        String _events = "[]";
         String _postBody = "{}";
         String _getBody;
         int _postStatus = 201;
         int _getStatus = 0;
         int _tagsStatus = 0;
+        int _eventsStatus = 0;
         int _revision = 1;
         int _cancels = 0;
         bool _offline = false;

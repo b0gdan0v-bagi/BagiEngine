@@ -183,6 +183,38 @@ namespace BECore::Tests {
         EXPECT_TRUE(entry->context.empty());
     }
 
+    TEST(TodoStoreJsonTest, EntryKeepsWhoFiledItAndWhatItsContextIsAbout) {
+        const auto entry = ParseTodoEntry(R"({"id": "a", "title": "T", "filedBy": "Some Person", "context": {"node": "/Main/Board", "asset": "assets/x.png", "scene": "Main"}})");
+        ASSERT_TRUE(entry.has_value());
+        EXPECT_EQ(entry->filedBy, "Some Person");
+        EXPECT_EQ(entry->aboutNode, "/Main/Board");
+        EXPECT_EQ(entry->aboutAsset, "assets/x.png");
+    }
+
+    TEST(TodoStoreJsonTest, WhoFiledItAndTheContextPathsAreEmptyWhenAbsentOrOfAnotherType) {
+        for (const StringView row : {R"({"id": "a", "title": "T"})", R"({"id": "a", "title": "T", "filedBy": 5, "context": {"node": 5, "asset": null}})",
+                                     R"({"id": "a", "title": "T", "filedBy": null, "context": "/Main/Board"})", R"({"id": "a", "title": "T", "context": [{"node": "x"}]})"}) {
+            const auto entry = ParseTodoEntry(row);
+            ASSERT_TRUE(entry.has_value()) << String(row);
+            EXPECT_TRUE(entry->filedBy.empty()) << String(row);
+            EXPECT_TRUE(entry->aboutNode.empty()) << String(row);
+            EXPECT_TRUE(entry->aboutAsset.empty()) << String(row);
+        }
+    }
+
+    TEST(TodoStoreJsonTest, ContextPathsAreCutAndSurviveAContextTooBigToKeep) {
+        const auto cut = ParseTodoEntry(Format(R"({{"id": "a", "title": "T", "filedBy": "{}", "context": {{"node": "{}", "asset": "{}"}}}})", String(2000, 'f'), String(5000, 'n'), String(5000, 'a')));
+        ASSERT_TRUE(cut.has_value());
+        EXPECT_EQ(cut->filedBy.size(), kMaxTodoLabelBytes);
+        EXPECT_EQ(cut->aboutNode.size(), kMaxTodoContextPathBytes);
+        EXPECT_EQ(cut->aboutAsset.size(), kMaxTodoContextPathBytes);
+
+        const auto big = ParseTodoEntry(Format(R"({{"id": "a", "title": "T", "context": {{"node": "/Main", "log": "{}"}}}})", String(kMaxTodoTextBytes, 'x')));
+        ASSERT_TRUE(big.has_value());
+        EXPECT_TRUE(big->context.empty());
+        EXPECT_EQ(big->aboutNode, "/Main");
+    }
+
     TEST(TodoStoreJsonTest, AreasReadFullAndMinimalRows) {
         const auto areas = ParseTodoAreas(R"([{"id": "engine", "title": "Engine", "stopped": false, "held": true, "stages": [], "vikunja_project": null},
             {"id": "owner"}, {"title": "no id"}])");

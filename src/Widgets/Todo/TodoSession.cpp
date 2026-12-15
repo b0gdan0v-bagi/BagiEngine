@@ -25,6 +25,31 @@ namespace BECore {
             return detail.empty() ? Format("the store answered {}", reply.status) : Format("{} (the store answered {})", detail, reply.status);
         }
 
+        /// One path segment: the unreserved characters of RFC 3986 stay, every other byte is `%XX`, so an id cannot add a segment or a query
+        String EncodePathSegment(StringView text) {
+            constexpr StringView kHexDigits = "0123456789ABCDEF";
+            constexpr unsigned kNibbleBits = 4;
+            constexpr unsigned kNibbleMask = 0xF;
+            String out;
+            out.reserve(text.size());
+            for (const char c : text) {
+                const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~';
+                if (plain) {
+                    out.push_back(c);
+                    continue;
+                }
+                const unsigned byte = static_cast<unsigned char>(c);
+                out.push_back('%');
+                out.push_back(kHexDigits[byte >> kNibbleBits]);
+                out.push_back(kHexDigits[byte & kNibbleMask]);
+            }
+            return out;
+        }
+
+        String MakeEntriesPath() {
+            return Format("{}?status={}&body=true", kEntriesPath, kTodoOpenStatuses);
+        }
+
         bool SameAreas(const Vector<TodoArea>& left, const Vector<TodoArea>& right) {
             return std::equal(left.begin(), left.end(), right.begin(), right.end(),
                               [](const TodoArea& a, const TodoArea& b) { return a.id == b.id && a.title == b.title && a.stopped == b.stopped && a.held == b.held; });
@@ -38,6 +63,7 @@ namespace BECore {
 
     void TodoSession::SetTransport(UniquePtr<ITodoTransport> transport) {
         Drop("the connection to the store was replaced");
+        ForgetEvents();
         _transport = std::move(transport);
         _etag.clear();
         if (_login) {
@@ -51,6 +77,7 @@ namespace BECore {
 
     void TodoSession::ReloadSignIn() {
         Drop("the sign-in changed");
+        ForgetEvents();
         ClearRows();
         _login.reset();
         auto read = ReadTodoLogin(_userDirectory);
@@ -67,11 +94,47 @@ namespace BECore {
     }
 
     void TodoSession::Refresh() {
-        if (!_login || _step != TodoStep::None) {
+        if (!_login) {
+            return;
+        }
+        if (_step != TodoStep::None) {
+            // A refresh the outbox asks for (to learn a new id) must not be lost to a poll or a history read
+            _refreshAfter = _refreshAfter || _polling || _step == TodoStep::Events;
             return;
         }
         SetState(TodoState::Loading, {});
         Begin(TodoStep::Areas, TodoMethod::Get, kAreasPath, {}, {});
+    }
+
+    void TodoSession::Poll() {
+        if (!_login || _step != TodoStep::None) {
+            return;
+        }
+        if (_etag.empty()) {
+            Refresh();
+            return;
+        }
+        Begin(TodoStep::Entries, TodoMethod::Get, MakeEntriesPath(), {}, _etag);
+        _polling = true;
+    }
+
+    bool TodoSession::RequestEvents(StringView id) {
+        if (!_login || id.empty() || _step != TodoStep::None) {
+            return false;
+        }
+        _eventsId = String(id);
+        _eventsText.clear();
+        _events.clear();
+        _eventsState = TodoEventsState::Loading;
+        _eventsVersion = 0;
+        for (const TodoEntry& entry : _entries) {
+            if (entry.id == id) {
+                _eventsVersion = entry.version;
+                break;
+            }
+        }
+        Begin(TodoStep::Events, TodoMethod::Get, Format("{}/{}/events", kEntriesPath, EncodePathSegment(id)), {}, {});
+        return true;
     }
 
     std::expected<void, String> TodoSession::SubmitNewEntry(const TodoNewEntry& entry) {
@@ -118,6 +181,8 @@ namespace BECore {
     }
 
     void TodoSession::Drop(StringView reason) {
+        _polling = false;
+        _refreshAfter = false;
         if (_step == TodoStep::None) {
             return;
         }
@@ -127,7 +192,18 @@ namespace BECore {
         if (_step == TodoStep::Submit) {
             _submitResult = TodoSubmitResult{std::move(_submittedId), TodoSubmitKind::Offline, String(reason)};
         }
+        if (_step == TodoStep::Events) {
+            ForgetEvents();
+        }
         _step = TodoStep::None;
+    }
+
+    void TodoSession::ForgetEvents() {
+        _eventsState = TodoEventsState::None;
+        _eventsId.clear();
+        _eventsText.clear();
+        _events.clear();
+        _eventsVersion = 0;
     }
 
     void TodoSession::ClearRows() {
@@ -142,6 +218,7 @@ namespace BECore {
 
     void TodoSession::OnReply(TodoReply reply) {
         const TodoStep step = std::exchange(_step, TodoStep::None);
+        _polling = false;
         switch (step) {
             case TodoStep::Areas:
                 OnAreas(reply);
@@ -155,8 +232,14 @@ namespace BECore {
             case TodoStep::Submit:
                 OnSubmit(reply);
                 break;
+            case TodoStep::Events:
+                OnEvents(reply);
+                break;
             case TodoStep::None:
                 break;
+        }
+        if (std::exchange(_refreshAfter, false)) {
+            Refresh();
         }
     }
 
@@ -191,7 +274,7 @@ namespace BECore {
             _tags = std::move(tags->rows);
             ++_version;
         }
-        Begin(TodoStep::Entries, TodoMethod::Get, Format("{}?status={}&body=true", kEntriesPath, kTodoOpenStatuses), {}, _etag);
+        Begin(TodoStep::Entries, TodoMethod::Get, MakeEntriesPath(), {}, _etag);
     }
 
     void TodoSession::OnEntries(TodoReply reply) {
@@ -233,6 +316,25 @@ namespace BECore {
             result.text = Format("the store answered {}", reply.status);
         }
         _submitResult = std::move(result);
+    }
+
+    void TodoSession::OnEvents(const TodoReply& reply) {
+        _eventsState = TodoEventsState::Failed;
+        if (reply.failure != TodoFailure::None) {
+            _eventsText = reply.text;
+        } else if (reply.status == kStatusOk) {
+            auto events = ParseTodoEvents(reply.body);
+            if (events) {
+                _events = std::move(events->rows);
+                _eventsState = TodoEventsState::Ready;
+            } else {
+                _eventsText = Format("the answer of the store is not understood: {}", events.error());
+            }
+        } else if (IsRefusal(reply.status)) {
+            _eventsText = DescribeAnswer(reply);
+        } else {
+            _eventsText = Format("the store answered {}", reply.status);
+        }
     }
 
     void TodoSession::FailRefresh(const TodoReply& reply) {
