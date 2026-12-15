@@ -118,6 +118,21 @@ namespace BECore::Tests {
         EXPECT_EQ(none.newTags.size(), 1U);
     }
 
+    TEST(TodoFormTest, TheDefaultAreaIsTheGamesThenEngineThenTheFirstOpenOne) {
+        const auto area = [](StringView id, bool stopped = false) {
+            TodoArea result;
+            result.id = String(id);
+            result.stopped = stopped;
+            return result;
+        };
+        EXPECT_EQ(ChooseDefaultArea({area("owner"), area("Chess"), area("engine")}, "chess"), "Chess");
+        EXPECT_EQ(ChooseDefaultArea({area("owner"), area("chess", true), area("engine")}, "chess"), "engine") << "a stopped area is no default";
+        EXPECT_EQ(ChooseDefaultArea({area("owner"), area("engine")}, ""), "engine");
+        EXPECT_EQ(ChooseDefaultArea({area("old", true), area("owner")}, "game"), "owner");
+        EXPECT_EQ(ChooseDefaultArea({area("old", true)}, "game"), "old");
+        EXPECT_TRUE(ChooseDefaultArea({}, "game").empty());
+    }
+
     TEST(TodoFormTest, AGoodEntryHasNoComplaint) {
         EXPECT_TRUE(CheckTodoNewEntry(ValidEntry()).empty());
     }

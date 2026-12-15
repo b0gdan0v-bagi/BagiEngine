@@ -1,0 +1,644 @@
+#include "TodoPanelModel.h"
+
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Logger/LogHistory.h>
+#include <BECore/Logger/LogHistorySink.h>
+#include <BECore/Logger/LoggerManager.h>
+#include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneManager.h>
+#include <Games/GameManager.h>
+#include <Generated/TodoPanelModel.gen.hpp>
+#include <Widgets/AssetBrowser/AssetEvents.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/EditorLayout/GitBranch.h>
+#include <Widgets/SceneEditor/ISceneEditorHost.h>
+#include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Todo/TodoContext.h>
+#include <Widgets/Todo/TodoForm.h>
+#include <Widgets/Viewport/ViewportCapture.h>
+#include <chrono>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kListSeparator = ", ";
+        constexpr StringView kStoppedHint = "stopped";
+        constexpr StringView kNoContext = "Context is not attached";
+        constexpr StringView kWindowTitle = "Todo";
+        constexpr StringView kNewTagPrefix = "new tag: ";
+        constexpr StringView kPreviewIndent = "  ";
+
+        double SteadySeconds() {
+            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
+
+        /// Copies @p value into @p field when it differs; true when it did
+        bool SetIf(String& field, const String& value) {
+            if (field == value) {
+                return false;
+            }
+            field = value;
+            return true;
+        }
+
+        bool Contains(const Vector<String>& list, StringView text) {
+            for (const String& item : list) {
+                if (item == text) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        String Join(const Vector<String>& list) {
+            String text;
+            for (size_t i = 0; i < list.size(); ++i) {
+                if (i > 0) {
+                    text.append(kListSeparator.data(), kListSeparator.size());
+                }
+                text += list[i];
+            }
+            return text;
+        }
+
+        PoolString CurrentGame() {
+            const IGame* game = GameManager::GetInstance().GetSelected();
+            return game != nullptr ? game->GetName() : PoolString();
+        }
+
+        PoolString CurrentScene() {
+            const SceneManager* scenes = CoreManager::FindSceneManager();
+            const Scene* scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+            return scene != nullptr ? scene->GetName() : PoolString();
+        }
+
+        /// The context object as one `key: value` line each; the log's lines are indented under `log:`
+        String FormatPreview(StringView json) {
+            JsonTape tape;
+            if (!tape.Parse(json).has_value()) {
+                return String(json);
+            }
+            const JsonView root(tape, 0);
+            String text;
+            String value;
+            for (const JsonMember member : root.Members()) {
+                const Optional<StringView> key = member.key.Text();
+                if (!key) {
+                    continue;
+                }
+                if (!text.empty()) {
+                    text += '\n';
+                }
+                text.append(key->data(), key->size());
+                text += ':';
+                if (member.value.IsArray()) {
+                    for (const JsonView item : member.value.Items()) {
+                        if (item.ReadText(value)) {
+                            text += '\n';
+                            text.append(kPreviewIndent.data(), kPreviewIndent.size());
+                            text += value;
+                        }
+                    }
+                } else if (member.value.ReadText(value)) {
+                    text += ' ';
+                    text += value;
+                }
+            }
+            return text;
+        }
+
+        void WriteRow(TodoPendingRow& row, const TodoOutboxItem& item, bool storeOffline) {
+            row.id = item.entry.id;
+            row.title = item.entry.title;
+            row.status = String(EnumUtils<TodoOutboxState>::ToString(item.state));
+            row.canEdit = item.state == TodoOutboxState::Refused;
+            row.canSendNow = item.state != TodoOutboxState::Sending;
+            row.canDiscard = item.state != TodoOutboxState::Sending;
+            switch (item.state) {
+                case TodoOutboxState::Waiting:
+                    row.text = storeOffline ? "Waiting: the store did not answer" : "Waiting to be sent";
+                    row.style = storeOffline ? PanelTextStyle::Warning : PanelTextStyle::Disabled;
+                    break;
+                case TodoOutboxState::Sending:
+                    row.text = "Sending";
+                    row.style = PanelTextStyle::Normal;
+                    break;
+                case TodoOutboxState::Refused:
+                    row.text = item.refusal;
+                    row.style = PanelTextStyle::Error;
+                    break;
+            }
+        }
+
+    }  // namespace
+
+    void TodoPanelModel::Initialize() {
+        Subscribe<SceneNodeSelectedEvent, &TodoPanelModel::OnNodeSelected>(this);
+        Subscribe<SceneSelectionChangedEvent, &TodoPanelModel::OnSelectionChanged>(this);
+        Subscribe<AssetSelectedEvent, &TodoPanelModel::OnAssetSelected>(this);
+        if (!_userDirectorySet) {
+            _userDirectory = EditorUserDirectory();
+        }
+        TodoSession& session = TodoSession::GetInstance();
+        session.SetUserDirectory(_userDirectory);
+        session.ReloadSignIn();
+
+        std::expected<TodoOutboxLoad, String> loaded = ReadTodoOutbox(_userDirectory);
+        if (loaded) {
+            _outbox = std::move(loaded->outbox);
+            _notice = std::move(loaded->notice);
+            _outboxUsable = true;
+        } else {
+            _notice = std::move(loaded.error());
+            _outboxUsable = false;
+        }
+        _dirty = true;
+    }
+
+    TypedRef TodoPanelModel::GetObject() {
+        return TypedRef::Of(_view);
+    }
+
+    void TodoPanelModel::SetClock(ClockFn clock) {
+        _clock = clock;
+    }
+
+    void TodoPanelModel::SetUserDirectory(Path directory) {
+        _userDirectory = std::move(directory);
+        _userDirectorySet = true;
+    }
+
+    void TodoPanelModel::SetHistory(LogHistory* history) {
+        _history = history;
+    }
+
+    LogHistory* TodoPanelModel::GetHistory() const {
+        if (_history != nullptr) {
+            return _history;
+        }
+        LogHistorySink* sink = CoreManager::GetLoggerManager().GetSink<LogHistorySink>();
+        return sink != nullptr ? sink->GetHistory() : nullptr;
+    }
+
+    double TodoPanelModel::Now() const {
+        return _clock != nullptr ? _clock() : SteadySeconds();
+    }
+
+    // The pointers of these events are valid for the frame of the event only: the handlers keep none and the next Update asks ReadSelection
+    void TodoPanelModel::OnNodeSelected(const SceneNodeSelectedEvent& /*event*/) {
+        _selectionMoved = true;
+    }
+
+    void TodoPanelModel::OnSelectionChanged(const SceneSelectionChangedEvent& /*event*/) {
+        _selectionMoved = true;
+    }
+
+    void TodoPanelModel::OnAssetSelected(const AssetSelectedEvent& event) {
+        _asset = String(event.path.ToStringView());
+        _contextStale = true;
+    }
+
+    void TodoPanelModel::OnOpenChanged(bool open) {
+        _open = open;
+        if (!open) {
+            return;
+        }
+        TodoSession& session = TodoSession::GetInstance();
+        session.ReloadSignIn();
+        const Path start = EngineRepositoryStart();
+        _branch = ReadGitBranch(start);
+        _commit = ReadGitCommit(start);
+        _selectionMoved = true;
+        _contextStale = true;
+        _submitOffline = false;
+        _hasTried = false;
+        _dirty = true;
+        session.Refresh();
+    }
+
+    void TodoPanelModel::Update() {
+        TodoSession::GetInstance().Update();
+        HandleSubmitResult();
+        SendNextWaiting();
+
+        const bool formMoved = TakeFormChanges();
+        TodoSession& session = TodoSession::GetInstance();
+        const bool listsMoved = _dirty || !_listsBuilt || session.GetVersion() != _seenSessionVersion || session.GetState() != _seenState || _outbox.GetVersion() != _seenOutboxVersion ||
+                                session.GetStatusText() != _seenStatusText;
+        if (listsMoved) {
+            RebuildLists();
+        }
+        if (listsMoved || formMoved) {
+            RebuildTagHint();
+        }
+        if (ContextKeyMoved()) {
+            RebuildPreview();
+        }
+    }
+
+    bool TodoPanelModel::TakeFormChanges() {
+        bool changed = SetIf(_seenTitle, _view.title);
+        changed = SetIf(_seenBody, _view.body) || changed;
+        changed = SetIf(_seenTags, _view.tagsText) || changed;
+        if (_view.attachContext != _seenAttach) {
+            _seenAttach = _view.attachContext;
+            changed = true;
+        }
+        if (_view.area != _modelArea) {
+            _modelArea = _view.area;
+            _areaChosen = true;
+            changed = true;
+        }
+        if (changed && !_view.formError.empty()) {
+            _view.formError.clear();
+        }
+        return changed;
+    }
+
+    void TodoPanelModel::RebuildLists() {
+        const TodoSession& session = TodoSession::GetInstance();
+        _seenSessionVersion = session.GetVersion();
+        _seenOutboxVersion = _outbox.GetVersion();
+        _seenState = session.GetState();
+        _seenStatusText = session.GetStatusText();
+        _dirty = false;
+        _listsBuilt = true;
+
+        const Vector<TodoArea>& areas = session.GetAreas();
+        _view.areaItems.clear();
+        _view.areaHints.clear();
+        for (const bool stopped : {false, true}) {
+            for (const TodoArea& area : areas) {
+                if (area.stopped == stopped) {
+                    _view.areaItems.push_back(area.id);
+                    _view.areaHints.push_back(stopped ? String(kStoppedHint) : String());
+                }
+            }
+        }
+        _view.hasAreas = !_view.areaItems.empty();
+        // The default is chosen once the areas are known and until the person chooses; a choice the store no longer has is dropped
+        if (_view.hasAreas && (!_areaChosen || !Contains(_view.areaItems, _view.area))) {
+            _view.area = ChooseDefaultArea(areas, CurrentGame().ToStringView());
+            _modelArea = _view.area;
+            _areaChosen = false;
+        }
+
+        const bool storeOffline = _seenState == TodoState::Offline || _submitOffline;
+        _view.pending.resize(_outbox.Items().size());
+        for (size_t i = 0; i < _view.pending.size(); ++i) {
+            WriteRow(_view.pending[i], _outbox.Items()[i], storeOffline);
+        }
+        _view.showPending = !_view.pending.empty();
+        _view.windowTitle = _view.pending.empty() ? String(kWindowTitle) : Format("{} ({})", kWindowTitle, _view.pending.size());
+
+        _view.showSignIn = _seenState == TodoState::NoSignIn;
+        _view.canSend = _view.hasAreas && _outboxUsable;
+        _view.notice = _notice;
+        _view.hasNotice = !_notice.empty();
+
+        const String& status = _seenStatusText;
+        switch (_seenState) {
+            case TodoState::NoSignIn:
+                _view.stateText = status.empty() ? String("Not signed in") : status;
+                _view.stateStyle = PanelTextStyle::Warning;
+                break;
+            case TodoState::Idle:
+                _view.stateText = "Not loaded yet";
+                _view.stateStyle = PanelTextStyle::Disabled;
+                break;
+            case TodoState::Loading:
+                _view.stateText = "Loading from the store";
+                _view.stateStyle = PanelTextStyle::Disabled;
+                break;
+            case TodoState::Ready:
+                if (_submitOffline) {
+                    _view.stateText = "The store did not take the last entry; it will be tried again";
+                    _view.stateStyle = PanelTextStyle::Warning;
+                } else {
+                    _view.stateText = "Connected to the store";
+                    _view.stateStyle = PanelTextStyle::Success;
+                }
+                break;
+            case TodoState::Offline:
+                _view.stateText = Format("The store does not answer: {}", status);
+                _view.stateStyle = PanelTextStyle::Warning;
+                break;
+            case TodoState::Refused:
+                _view.stateText = Format("The store said no: {}", status);
+                _view.stateStyle = PanelTextStyle::Error;
+                break;
+        }
+    }
+
+    void TodoPanelModel::RebuildTagHint() {
+        const TodoTagSplit split = ClassifyTodoTags(SplitTodoTagText(_view.tagsText), TodoSession::GetInstance().GetTags());
+        _view.tagHint = split.newTags.empty() ? String() : Format("{}{}", kNewTagPrefix, Join(split.newTags));
+    }
+
+    bool TodoPanelModel::ContextKeyMoved() const {
+        if (!_previewBuilt || _view.attachContext != _previewAttach) {
+            return true;
+        }
+        if (!_view.attachContext) {
+            return false;
+        }
+        if (_selectionMoved || _contextStale || GetLastViewportCapture().serial != _seenCaptureSerial || CurrentGame() != _seenGame || CurrentScene() != _seenScene) {
+            return true;
+        }
+        const LogHistory* history = GetHistory();
+        return history != _seenHistory || (history != nullptr && history->GetVersion() != _seenHistoryVersion);
+    }
+
+    String TodoPanelModel::MakeContext() {
+        if (_selectionMoved) {
+            _selectionMoved = false;
+            _contextStale = true;
+            _nodePath.clear();
+            _selectedScene.clear();
+            if (ISceneEditorHost* host = SceneEditorHostRegistry::GetInstance().Get()) {
+                const SceneSelectionRead selection = host->ReadSelection();
+                _selectedScene = selection.scene;
+                if (!selection.nodes.empty()) {
+                    _nodePath = selection.nodes.back().path;
+                }
+            }
+        }
+        const ViewportCaptureRecord& capture = GetLastViewportCapture();
+        const LogHistory* history = GetHistory();
+        _seenCaptureSerial = capture.serial;
+        _seenGame = CurrentGame();
+        _seenScene = CurrentScene();
+        _seenHistory = history;
+        _seenHistoryVersion = history != nullptr ? history->GetVersion() : 0;
+
+        TodoContextInput input;
+        input.node = _nodePath;
+        input.asset = _asset;
+        input.scene = _selectedScene.empty() ? String(_seenScene.ToStringView()) : _selectedScene;
+        input.game = String(_seenGame.ToStringView());
+        input.branch = _branch;
+        input.commit = _commit;
+        input.screenshot = String(capture.path.View());
+        if (history != nullptr) {
+            input.log = FormatTodoLogTail(*history, kMaxTodoContextLogLines);
+        }
+        return BuildTodoContext(input);
+    }
+
+    void TodoPanelModel::RebuildPreview() {
+        _previewBuilt = true;
+        _previewAttach = _view.attachContext;
+        if (!_view.attachContext) {
+            _view.contextPreview = String(kNoContext);
+            return;
+        }
+        _view.contextPreview = FormatPreview(MakeContext());
+        _contextStale = false;
+    }
+
+    bool TodoPanelModel::IsTaken(StringView id) const {
+        for (const TodoEntry& entry : TodoSession::GetInstance().GetEntries()) {
+            if (entry.id == id) {
+                return true;
+            }
+        }
+        return _outbox.Find(id) != nullptr || Contains(_retiredIds, id);
+    }
+
+    bool TodoPanelModel::FormIsEmpty() const {
+        return _view.title.empty() && _view.body.empty();
+    }
+
+    std::expected<void, String> TodoPanelModel::Persist() {
+        return WriteTodoOutbox(_userDirectory, _outbox);
+    }
+
+    void TodoPanelModel::PersistOrNotice() {
+        _dirty = true;
+        if (std::expected<void, String> written = Persist(); !written) {
+            _notice = std::move(written.error());
+        } else {
+            _notice.clear();
+        }
+    }
+
+    bool TodoPanelModel::SendItem(StringView id) {
+        const TodoOutboxItem* item = _outbox.Find(id);
+        if (item == nullptr || item->state != TodoOutboxState::Waiting) {
+            return false;
+        }
+        if (!TodoSession::GetInstance().SubmitNewEntry(item->entry)) {
+            return false;
+        }
+        _sendingId = String(id);
+        _outbox.MarkSending(id);
+        _hasTried = true;
+        _lastTry = Now();
+        _dirty = true;
+        return true;
+    }
+
+    void TodoPanelModel::SendNextWaiting() {
+        const TodoSession& session = TodoSession::GetInstance();
+        if (!_open || session.IsBusy() || session.GetState() == TodoState::NoSignIn) {
+            return;
+        }
+        const TodoOutboxItem* next = _outbox.NextToSend();
+        if (next == nullptr) {
+            return;
+        }
+        const bool storeOffline = session.GetState() == TodoState::Offline || _submitOffline;
+        if (storeOffline && _hasTried && Now() - _lastTry < kTodoRetrySeconds) {
+            return;
+        }
+        SendItem(String(next->entry.id));
+    }
+
+    void TodoPanelModel::HandleSubmitResult() {
+        Optional<TodoSubmitResult> result = TodoSession::GetInstance().TakeSubmitResult();
+        if (!result) {
+            return;
+        }
+        const String sent = std::move(_sendingId);
+        _sendingId.clear();
+        _dirty = true;
+        switch (result->kind) {
+            case TodoSubmitKind::Done:
+                _submitOffline = false;
+                if (_outbox.OnDone(sent)) {
+                    PersistOrNotice();
+                }
+                // The store has the entry now; its id is taken for the next one
+                TodoSession::GetInstance().Refresh();
+                break;
+            case TodoSubmitKind::Offline:
+                _submitOffline = true;
+                _lastTry = Now();
+                _outbox.OnOffline(sent);
+                break;
+            case TodoSubmitKind::Refused:
+                _submitOffline = false;
+                if (_outbox.OnRefused(sent, result->text)) {
+                    PersistOrNotice();
+                }
+                break;
+        }
+    }
+
+    void TodoPanelModel::Send() {
+        if (!_outboxUsable) {
+            _view.formError = "The file of waiting entries cannot be used; see the notice above.";
+            return;
+        }
+        TodoNewEntry entry;
+        entry.title = _view.title;
+        entry.body = _view.body;
+        entry.area = _view.area;
+        if (String problem = CheckTodoNewEntry(entry); !problem.empty()) {
+            _view.formError = std::move(problem);
+            return;
+        }
+        const TodoSession& session = TodoSession::GetInstance();
+        entry.id = MakeTodoEntryId(entry.title, [this](StringView id) { return IsTaken(id); });
+        TodoTagSplit tags = ClassifyTodoTags(SplitTodoTagText(_view.tagsText), session.GetTags());
+        entry.tags = std::move(tags.tags);
+        entry.newTags = std::move(tags.newTags);
+        entry.inbox = true;
+        if (_view.attachContext) {
+            entry.context = MakeContext();
+        }
+        const String id = entry.id;
+        if (std::expected<void, String> added = _outbox.Add(std::move(entry)); !added) {
+            _view.formError = std::move(added.error());
+            return;
+        }
+        if (std::expected<void, String> written = Persist(); !written) {
+            // What is not on disk is not queued: the form keeps the text
+            _outbox.Discard(id);
+            _view.formError = std::move(written.error());
+            return;
+        }
+        _notice.clear();
+        _view.title.clear();
+        _view.body.clear();
+        _view.tagsText.clear();
+        _view.formError.clear();
+        _dirty = true;
+    }
+
+    void TodoPanelModel::SendNow(StringView id) {
+        const TodoOutboxItem* item = _outbox.Find(id);
+        if (item == nullptr) {
+            return;
+        }
+        if (item->state == TodoOutboxState::Refused) {
+            if (!_outbox.Retry(id)) {
+                return;
+            }
+            PersistOrNotice();
+        } else if (item->state != TodoOutboxState::Waiting) {
+            return;
+        }
+        _dirty = true;
+        const TodoSession& session = TodoSession::GetInstance();
+        if (session.GetState() != TodoState::NoSignIn && !session.IsBusy()) {
+            SendItem(id);
+        } else {
+            // The next frame sends it; the delay after an offline try is for the loop, not for the person
+            _hasTried = false;
+        }
+    }
+
+    void TodoPanelModel::Edit(StringView id) {
+        if (!FormIsEmpty()) {
+            _view.formError = "Clear the form or send it before editing a waiting entry.";
+            return;
+        }
+        Optional<TodoNewEntry> entry = _outbox.TakeForEdit(id);
+        if (!entry) {
+            return;
+        }
+        PersistOrNotice();
+        _retiredIds.push_back(entry->id);
+        _view.title = std::move(entry->title);
+        _view.body = std::move(entry->body);
+        Vector<String> tags = std::move(entry->tags);
+        for (String& tag : entry->newTags) {
+            tags.push_back(std::move(tag));
+        }
+        _view.tagsText = Join(tags);
+        _view.area = std::move(entry->area);
+        _modelArea = _view.area;
+        _areaChosen = true;
+        _view.attachContext = !entry->context.empty();
+        _view.formError.clear();
+    }
+
+    void TodoPanelModel::Discard(StringView id) {
+        if (_outbox.Discard(id)) {
+            PersistOrNotice();
+        }
+    }
+
+    void TodoPanelModel::ImportLogin() {
+        std::expected<TodoLogin, String> login = ImportTodoCliLogin(Path());
+        if (!login) {
+            _notice = std::move(login.error());
+            _dirty = true;
+            return;
+        }
+        if (std::expected<void, String> written = WriteTodoLogin(_userDirectory, *login); !written) {
+            _notice = std::move(written.error());
+            _dirty = true;
+            return;
+        }
+        _notice.clear();
+        _dirty = true;
+        TodoSession& session = TodoSession::GetInstance();
+        session.ReloadSignIn();
+        session.Refresh();
+    }
+
+    void TodoPanelModel::ClearForm() {
+        _view.title.clear();
+        _view.body.clear();
+        _view.tagsText.clear();
+        _view.formError.clear();
+    }
+
+    bool TodoPanelModel::RunCommand(StringView id, StringView argument) {
+        const auto is = [id](PoolString command) { return id == command.ToStringView(); };
+        const bool known = is(EditorCommandIds::kTodoSend) || is(EditorCommandIds::kTodoSendNow) || is(EditorCommandIds::kTodoEdit) || is(EditorCommandIds::kTodoDiscard) ||
+                           is(EditorCommandIds::kTodoImportLogin) || is(EditorCommandIds::kTodoRefresh) || is(EditorCommandIds::kTodoClearForm);
+        if (!known) {
+            return false;
+        }
+        if (!_open) {
+            return true;
+        }
+        if (is(EditorCommandIds::kTodoSend)) {
+            Send();
+        } else if (is(EditorCommandIds::kTodoSendNow)) {
+            SendNow(argument);
+        } else if (is(EditorCommandIds::kTodoEdit)) {
+            Edit(argument);
+        } else if (is(EditorCommandIds::kTodoDiscard)) {
+            Discard(argument);
+        } else if (is(EditorCommandIds::kTodoImportLogin)) {
+            ImportLogin();
+        } else if (is(EditorCommandIds::kTodoRefresh)) {
+            _hasTried = false;
+            _submitOffline = false;
+            _dirty = true;
+            TodoSession::GetInstance().Refresh();
+        } else {
+            ClearForm();
+        }
+        return true;
+    }
+
+}  // namespace BECore

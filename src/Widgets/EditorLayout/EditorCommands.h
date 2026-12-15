@@ -167,6 +167,17 @@ namespace BECore {
         inline constexpr auto kFileChangesRescan = "fileChanges.rescan"_intern;
         inline constexpr auto kFileChangesApplyAll = "fileChanges.applyAll"_intern;
         inline constexpr auto kFileChangesApply = "fileChanges.apply"_intern;
+        /// Shows and hides the Todo panel (the `command` of config/panels/TodoPanel.xml); hidden at start, no default chord
+        inline constexpr auto kViewTodo = "view.todo"_intern;
+        /// The Todo panel's buttons. TodoPanelModel owns them and runs them only while its panel is open. sendNow, edit and discard take the id of a pending
+        /// entry as the argument and do nothing for one that is not there; the others take none
+        inline constexpr auto kTodoSend = "todo.send"_intern;
+        inline constexpr auto kTodoSendNow = "todo.sendNow"_intern;
+        inline constexpr auto kTodoEdit = "todo.edit"_intern;
+        inline constexpr auto kTodoDiscard = "todo.discard"_intern;
+        inline constexpr auto kTodoImportLogin = "todo.importLogin"_intern;
+        inline constexpr auto kTodoRefresh = "todo.refresh"_intern;
+        inline constexpr auto kTodoClearForm = "todo.clearForm"_intern;
         /// The Asset Browser's Rescan button: AssetBrowserPanelModel lists the content files again, only while its panel is open
         inline constexpr auto kAssetBrowserRescan = "assetBrowser.rescan"_intern;
         /// Delete and rename of the selected asset: the first two open the dialog that names its users, confirm does it, cancel closes (AssetBrowserPanelModel, only

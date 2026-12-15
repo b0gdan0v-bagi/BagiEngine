@@ -1,6 +1,6 @@
 # The Todo tab
 
-The editor's way to the todo store: file an entry and read the entries without an agent. Editor code only: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`.claude/rules/widgets-module.md`), so a build without the editor has neither it nor its tests. This folder holds what has no window (types, JSON, the sign-in, the session and its transports); the panel comes later and goes over the session. The HTTP client the transport uses is `RemoteControl/CLAUDE.md`, "The HTTP client".
+The editor's way to the todo store: file an entry and read the entries without an agent. Editor code only: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`.claude/rules/widgets-module.md`), so a build without the editor has neither it nor its tests. This folder holds what has no window (types, JSON, the sign-in, the session and its transports) and the tab's model, which goes over the session. The HTTP client the transport uses is `RemoteControl/CLAUDE.md`, "The HTTP client".
 
 | File | Purpose |
 |------|---------|
@@ -12,8 +12,9 @@ The editor's way to the todo store: file an entry and read the entries without a
 | `NullTodoTransport.h/.cpp` | the transport of a build with no sockets: every request answers Offline |
 | `TodoSession.h/.cpp` | `TodoSession`, the editor's one view of the store: state, areas, entries, one request in flight |
 | `TodoOutbox.h/.cpp` | `TodoOutbox` (the entries not in the store yet, with their states), `ReadTodoOutbox` / `WriteTodoOutbox` (`todo-outbox.json`) |
-| `TodoForm.h/.cpp` | the new-entry form's rules, no window: `MakeTodoEntryId`, `SplitTodoTagText`, `ClassifyTodoTags`, `CheckTodoNewEntry` |
+| `TodoForm.h/.cpp` | the new-entry form's rules, no window: `MakeTodoEntryId`, `SplitTodoTagText`, `ClassifyTodoTags`, `ChooseDefaultArea`, `CheckTodoNewEntry` |
 | `TodoContext.h/.cpp` | `BuildTodoContext` (the `context` of a new entry from what the editor knows), `FormatTodoLogTail` |
+| `TodoPanelModel.h/.cpp` | `TodoPanelModel`, the `IPanelModel` of the tab, and its reflected view `TodoPanelView` |
 | `TodoText.h` | `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom` |
 
 ## The store's answers
@@ -31,7 +32,7 @@ The service is a remote program of its own and may change: every reader tolerate
 
 ## The form's rules
 
-`TodoForm` is what the tab's "New entry" form decides, pure and tested alone. An id is a slug of the title (`MakeTodoEntryId`: ASCII letters and digits only, so a Cyrillic title gives `entry`; a taken id gets `-2`, `-3`, ...; `isTaken` is asked for the ids the session and the outbox hold). A typed tag list is split lower-cased (`SplitTodoTagText`) and `ClassifyTodoTags` sends the tags the store has to `tags` (in the store's spelling) and the rest to `newTags`, because the store refuses `tags` it does not know. `CheckTodoNewEntry` returns a sentence for the person and never quotes their text.
+`TodoForm` is what the tab's "New entry" form decides, pure and tested alone. An id is a slug of the title (`MakeTodoEntryId`: ASCII letters and digits only, so a Cyrillic title gives `entry`; a taken id gets `-2`, `-3`, ...; `isTaken` is asked for the ids the session and the outbox hold). A typed tag list is split lower-cased (`SplitTodoTagText`) and `ClassifyTodoTags` sends the tags the store has to `tags` (in the store's spelling) and the rest to `newTags`, because the store refuses `tags` it does not know. `CheckTodoNewEntry` returns a sentence for the person and never quotes their text. `ChooseDefaultArea` is the area named like the active game, else `engine`, else the first that is not stopped.
 
 ## The context
 
@@ -72,3 +73,13 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`, p
 - **`HttpTodoTransport`** has one thread (started with the first request), one request at a time, `HttpClient::Send` with its settings, and calls `WakeMainLoop()` after the reply is in place. Its destructor sets the cancel flag and joins, so quitting waits at most for a name lookup. The request, token included, lives only inside the worker's call. The transport adds `Accept`, `Content-Type` and `If-None-Match`; the address check (`http` to loopback only) is `HttpClient::Send`'s second guard behind `CheckTodoAddress`.
 - **`NullTodoTransport`** is for a build with no `RemoteControl`: the tab says "no sockets in this build". The web editor is `editor-todo-web`: it makes its own `ITodoTransport` over the page's `fetch` and sets it with `SetTransport`.
 - **Tests:** `TodoSessionTest` over `TodoFakeTransport` (a scripted store that checks the token is in the request's token and nowhere else) and `HttpTodoTransportTest` against a loopback server.
+
+## The tab's model
+
+`TodoPanelModel` (`BE_CLASS`, `IPanelModel`) is what `TodoPanel.xml` binds to through `TodoPanelView`: the form fields the controls write (`title`, `body`, `tagsText`, `area`, `attachContext`), and what the model writes (`areaItems` with the stopped areas last and marked in `areaHints`, `tagHint`, `contextPreview`, `formError`, `stateText`/`stateStyle`, `notice`, `windowTitle`, the bools of each block, `pending` rows). It reads the form again in each `Update` and never caches a bound field.
+
+- **Every entry goes through the outbox.** `todo.send` checks the form (`CheckTodoNewEntry`), makes the id (taken: the session's entries, the outbox, and the ids the person took back with `todo.edit`, which the store may hold), splits the tags against `GetTags()`, builds the context when attached, queues it with `inbox = true`, writes `todo-outbox.json`, and only then clears the form. A queue or a write that fails keeps the form and says why; a file that could not be read (`_outboxUsable` false) is never written over. `todo.edit` takes only a refused entry, and only into an empty form, so no typed text is lost.
+- **When it sends.** In `Update`, so only while the panel is open: the oldest `Waiting` entry, when the session is signed in and idle. After a try that found the store offline (the session's state, or the last submit) the next waits `kTodoRetrySeconds`; `todo.sendNow` and `todo.refresh` skip the wait, a refusal is never retried by itself. `Done` removes the entry, rewrites the file and refreshes the session (the new id is taken), `Offline` makes it `Waiting`, `Refused` keeps the text and the store's sentence. The clock is a function pointer a test replaces.
+- **What makes the preview move** (and nothing else rebuilds it, so a settled frame allocates nothing): `SceneNodeSelectedEvent` and `SceneSelectionChangedEvent` (each only sets a flag: their pointers are valid for the event; `ISceneEditorHost::ReadSelection()` copies, so it is read once per move and not while the context is not attached), `AssetSelectedEvent`, the active game and scene, the log history's version, the serial of `GetLastViewportCapture()`, the attach switch. The preview shows the text `BuildTodoContext` makes, one `key: value` line each.
+- **The default area** is chosen when the areas are known and until the person chooses one; a choice the store no longer lists is dropped.
+- **Tests:** `TodoPanelModelTest` over `TodoFakeTransport` and `ProbeSceneEditorHost`.

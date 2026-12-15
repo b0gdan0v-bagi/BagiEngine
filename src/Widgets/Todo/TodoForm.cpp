@@ -7,6 +7,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kFallbackId = "entry";
+        constexpr StringView kEngineArea = "engine";
         constexpr char kIdSeparator = '-';
         constexpr int kFirstSuffix = 2;
         constexpr int kMaxTodoIdAttempts = 1000;
@@ -148,6 +149,32 @@ namespace BECore {
             }
         }
         return split;
+    }
+
+    String ChooseDefaultArea(const Vector<TodoArea>& areas, StringView gameName) {
+        const TodoArea* firstOpen = nullptr;
+        const TodoArea* engine = nullptr;
+        for (const TodoArea& area : areas) {
+            if (area.stopped) {
+                continue;
+            }
+            if (!gameName.empty() && EqualsIgnoringAsciiCase(area.id, gameName)) {
+                return area.id;
+            }
+            if (engine == nullptr && area.id == kEngineArea) {
+                engine = &area;
+            }
+            if (firstOpen == nullptr) {
+                firstOpen = &area;
+            }
+        }
+        if (engine != nullptr) {
+            return engine->id;
+        }
+        if (firstOpen != nullptr) {
+            return firstOpen->id;
+        }
+        return areas.empty() ? String() : areas.front().id;
     }
 
     String CheckTodoNewEntry(const TodoNewEntry& entry) {

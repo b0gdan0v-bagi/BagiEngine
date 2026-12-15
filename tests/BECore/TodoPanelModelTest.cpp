@@ -1,0 +1,535 @@
+#include <BECore/File/File.h>
+#include <BECore/Logger/LogHistory.h>
+#include <BECore/RefCounted/New.h>
+#include <BECore/Renderer/IRenderer.h>
+#include <BECore/SceneEditorHostProbe.h>
+#include <BECore/ScopedEditorVariable.h>
+#include <BECore/TodoFakeTransport.h>
+#include <Common/AllocCheck.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <SDL3/SDL_stdinc.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Todo/TodoPanelModel.h>
+#include <Widgets/Todo/TodoStoreJson.h>
+#include <Widgets/Viewport/ViewportCapture.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr StringView kAddress = "https://todo.example.org";
+        constexpr StringView kAreas = R"([{"id": "owner", "title": "Owner", "stopped": true}, {"id": "engine", "title": "Engine"}, {"id": "chess", "title": "Chess"}])";
+        constexpr StringView kTags = R"([{"name": "ui", "entries": 3, "live": 2}])";
+        constexpr StringView kRefusal = R"({"detail": "The id is used"})";
+        constexpr int kSettleFrames = 6;
+        constexpr double kStep = 1.0;
+
+        double gNow = 0.0;
+
+        /// The file `todo.py login` saved, as the engine's reader finds it: SDL keeps its own copy of the environment, so `setenv` would not reach it
+        void SetCliLoginFile(const char* path) {
+            SDL_Environment* environment = SDL_GetEnvironment();
+            ASSERT_NE(environment, nullptr);
+            if (path != nullptr) {
+                ASSERT_TRUE(SDL_SetEnvironmentVariable(environment, "TODO_LOGIN_FILE", path, true));
+            } else {
+                ASSERT_TRUE(SDL_UnsetEnvironmentVariable(environment, "TODO_LOGIN_FILE"));
+            }
+        }
+
+        bool Has(StringView text, StringView part) {
+            return text.find(part) != StringView::npos;
+        }
+
+        double FakeNow() {
+            return gNow;
+        }
+
+        PixelBuffer Image() {
+            PixelBuffer image{2, 2, {}};
+            image.rgba.resize(2 * 2 * 4);
+            return image;
+        }
+
+        class TodoPanelModelTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                gNow = 100.0;
+                TodoSession::DestroyInstance();
+                auto store = MakeUnique<TodoFakeTransport>();
+                _store = store.get();
+                _store->SetAreas(String(kAreas));
+                _store->SetTags(String(kTags));
+                TodoSession::GetInstance().SetTransport(std::move(store));
+                _editorDirectory.Set(_folder.PathOf("editor").c_str());
+                SetViewportCapturePicturesDirectory(Path(_folder.PathOf("pictures")));
+                ResetLastViewportCapture();
+                _hostHandle = SceneEditorHostRegistry::GetInstance().Register(_host);
+            }
+
+            void TearDown() override {
+                _model.Reset();
+                _hostHandle.Reset();
+                ResetLastViewportCapture();
+                SetViewportCapturePicturesDirectory({});
+                TodoSession::DestroyInstance();
+            }
+
+            Path User() const {
+                return Path(_folder.PathOf("user"));
+            }
+
+            Path OutboxFile() const {
+                return User() / kTodoOutboxFile;
+            }
+
+            void WriteSignIn() {
+                TodoLogin login;
+                login.url = String(kAddress);
+                login.token = TodoSecret(String(kTodoTestToken));
+                login.name = "Person";
+                ASSERT_TRUE(WriteTodoLogin(User(), login).has_value());
+            }
+
+            IntrusivePtr<TodoPanelModel> MakeModel() {
+                auto model = New<TodoPanelModel>();
+                model->SetUserDirectory(User());
+                model->SetHistory(&_history);
+                model->SetClock(&FakeNow);
+                model->Initialize();
+                return model;
+            }
+
+            /// A signed-in panel that is open and has read the store
+            void Open() {
+                WriteSignIn();
+                _model = MakeModel();
+                _model->OnOpenChanged(true);
+                Settle();
+            }
+
+            void Settle() {
+                for (int i = 0; i < kSettleFrames; ++i) {
+                    _model->Update();
+                }
+            }
+
+            /// @p seconds pass in steps, each one a frame
+            void Wait(double seconds) {
+                for (double passed = 0.0; passed < seconds; passed += kStep) {
+                    gNow += kStep;
+                    _model->Update();
+                }
+            }
+
+            TodoPanelView& View() {
+                return const_cast<TodoPanelView&>(_model->GetView());
+            }
+
+            void Fill(StringView title, StringView tags = {}) {
+                View().title = String(title);
+                View().body = "What is wrong";
+                View().tagsText = String(tags);
+            }
+
+            bool Run(PoolString command, StringView argument = {}) {
+                return _model->RunCommand(command.ToStringView(), argument);
+            }
+
+            size_t Posts() const {
+                size_t count = 0;
+                for (const TodoFakeTransport::Seen& seen : _store->GetSeen()) {
+                    count += seen.method == TodoMethod::Post ? 1 : 0;
+                }
+                return count;
+            }
+
+            const TodoFakeTransport::Seen& LastPost() const {
+                for (size_t i = _store->GetSeen().size(); i > 0; --i) {
+                    if (_store->GetSeen()[i - 1].method == TodoMethod::Post) {
+                        return _store->GetSeen()[i - 1];
+                    }
+                }
+                ADD_FAILURE() << "no POST was made";
+                return _store->GetSeen().front();
+            }
+
+            String FileText() const {
+                return ReadFile(OutboxFile());
+            }
+
+            TestTempFolder _folder{"BagiTodoPanelModelTest"};
+            ScopedEditorVariable _editorDirectory;
+            TodoFakeTransport* _store = nullptr;
+            LogHistory _history{16};
+            ProbeSceneEditorHost _host;
+            SceneEditorHostHandle _hostHandle;
+            IntrusivePtr<TodoPanelModel> _model;
+        };
+
+    }  // namespace
+
+    TEST_F(TodoPanelModelTest, AnEntryGoesFromTheOutboxToTheStoreAndIsGone) {
+        Open();
+        _store->Hold(true);
+        Fill("Fix the thing", "ui, fresh");
+        Run(EditorCommandIds::kTodoSend);
+
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_TRUE(Has(FileText(), "fix-the-thing")) << "on disk before a request is made";
+        EXPECT_TRUE(View().title.empty()) << "the form is clear after a send";
+
+        Settle();
+        EXPECT_EQ(_model->GetOutbox().Items()[0].state, TodoOutboxState::Sending);
+        ASSERT_EQ(View().pending.size(), 1U);
+        EXPECT_EQ(View().pending[0].status, "Sending");
+        EXPECT_EQ(View().windowTitle, "Todo (1)");
+        const auto sent = ParseTodoNewEntry(LastPost().body);
+        ASSERT_TRUE(sent.has_value());
+        EXPECT_EQ(sent->id, "fix-the-thing");
+        EXPECT_EQ(sent->area, "engine");
+        EXPECT_TRUE(sent->inbox);
+        ASSERT_EQ(sent->tags.size(), 1U);
+        EXPECT_EQ(sent->tags[0], "ui");
+        ASSERT_EQ(sent->newTags.size(), 1U);
+        EXPECT_EQ(sent->newTags[0], "fresh");
+        EXPECT_FALSE(sent->context.empty());
+
+        _store->Hold(false);
+        _store->Deliver();
+        Settle();
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_TRUE(View().pending.empty());
+        EXPECT_EQ(View().windowTitle, "Todo");
+        EXPECT_FALSE(Has(FileText(), "fix-the-thing"));
+        EXPECT_EQ(Posts(), 1U);
+    }
+
+    TEST_F(TodoPanelModelTest, AnOfflineStoreKeepsTheEntryWaitingAndTheRetryWaitsForItsDelay) {
+        Open();
+        _store->SetOffline(true);
+        Fill("Later");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        EXPECT_EQ(Posts(), 1U);
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_EQ(_model->GetOutbox().Items()[0].state, TodoOutboxState::Waiting);
+
+        Wait(kTodoRetrySeconds - 5.0);
+        EXPECT_EQ(Posts(), 1U) << "no second try before the delay";
+
+        Wait(10.0);
+        EXPECT_EQ(Posts(), 2U);
+
+        _store->SetOffline(false);
+        Wait(kTodoRetrySeconds + 2.0);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, SendNowSkipsTheDelay) {
+        Open();
+        _store->SetOffline(true);
+        Fill("Now");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        ASSERT_EQ(Posts(), 1U);
+
+        _store->SetOffline(false);
+        Run(EditorCommandIds::kTodoSendNow, "now");
+        Settle();
+        EXPECT_EQ(Posts(), 2U);
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, ARefusedEntryKeepsItsTextIsNeverRetriedAndEditBringsItBack) {
+        Open();
+        _store->SetPostAnswer(422, String(kRefusal));
+        Fill("Same title");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+
+        ASSERT_EQ(View().pending.size(), 1U);
+        EXPECT_EQ(View().pending[0].status, "Refused");
+        EXPECT_EQ(View().pending[0].style, PanelTextStyle::Error);
+        EXPECT_TRUE(View().pending[0].canEdit);
+        EXPECT_FALSE(View().pending[0].text.empty());
+        EXPECT_TRUE(Has(FileText(), "Same title")) << "the text stays on disk";
+        Wait(kTodoRetrySeconds * 3);
+        EXPECT_EQ(Posts(), 1U);
+
+        ASSERT_TRUE(Run(EditorCommandIds::kTodoEdit, "same-title"));
+        EXPECT_EQ(View().title, "Same title");
+        EXPECT_EQ(View().body, "What is wrong");
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_FALSE(Has(FileText(), "Same title"));
+
+        _store->SetPostAnswer(201, "{}");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        EXPECT_TRUE(Has(LastPost().body, "same-title-2")) << "the id the store may hold is not used again";
+    }
+
+    TEST_F(TodoPanelModelTest, EditKeepsAFormThatHoldsTextAndDiscardRemovesAnEntry) {
+        Open();
+        _store->SetPostAnswer(422, String(kRefusal));
+        Fill("First");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        Fill("Second");
+        Run(EditorCommandIds::kTodoEdit, "first");
+        EXPECT_EQ(View().title, "Second");
+        EXPECT_FALSE(View().formError.empty());
+        EXPECT_EQ(_model->GetOutbox().Items().size(), 1U);
+
+        Run(EditorCommandIds::kTodoDiscard, "first");
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        Run(EditorCommandIds::kTodoClearForm);
+        EXPECT_TRUE(View().title.empty());
+    }
+
+    TEST_F(TodoPanelModelTest, TheFormIsCheckedBeforeAnythingIsQueued) {
+        Open();
+        Run(EditorCommandIds::kTodoSend);
+        EXPECT_FALSE(View().formError.empty());
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_EQ(Posts(), 0U);
+
+        View().title = "Typed";
+        _model->Update();
+        EXPECT_TRUE(View().formError.empty()) << "an edit takes the sentence away";
+    }
+
+    TEST_F(TodoPanelModelTest, TheDefaultAreaIsChosenOnceAndAChoiceStays) {
+        Open();
+        ASSERT_EQ(View().areaItems.size(), 3U);
+        EXPECT_EQ(View().areaItems[2], "owner") << "a stopped area is last";
+        EXPECT_EQ(View().areaHints[2], "stopped");
+        EXPECT_TRUE(View().areaHints[0].empty());
+        EXPECT_TRUE(View().hasAreas);
+        EXPECT_EQ(View().area, "engine");
+
+        View().area = "chess";
+        Settle();
+        Run(EditorCommandIds::kTodoRefresh);
+        _store->SetAreas(R"([{"id": "chess", "title": "Chess"}, {"id": "engine", "title": "Engine"}, {"id": "web", "title": "Web"}])");
+        Run(EditorCommandIds::kTodoRefresh);
+        Settle();
+        EXPECT_EQ(View().area, "chess") << "the person's choice stays over a refresh";
+
+        _store->SetAreas(R"([{"id": "engine", "title": "Engine"}])");
+        Run(EditorCommandIds::kTodoRefresh);
+        Settle();
+        EXPECT_EQ(View().area, "engine") << "an area the store no longer has is dropped";
+    }
+
+    TEST_F(TodoPanelModelTest, TheTagHintNamesTheTagsTheStoreHasNot) {
+        Open();
+        View().tagsText = "UI, fresh, Other";
+        _model->Update();
+        EXPECT_EQ(View().tagHint, "new tag: fresh, other");
+        View().tagsText = "ui";
+        _model->Update();
+        EXPECT_TRUE(View().tagHint.empty());
+    }
+
+    TEST_F(TodoPanelModelTest, ThePreviewMovesWithItsKeysAndOnlyWithThem) {
+        Open();
+        EXPECT_FALSE(Has(View().contextPreview, "node:"));
+        const size_t reads = _host.selectionReads;
+
+        SceneSelectedNode node;
+        node.path = "Root/Ball";
+        _host.selection.scene = "Main";
+        _host.selection.nodes.push_back(node);
+        Settle();
+        EXPECT_EQ(_host.selectionReads, reads) << "the selection is read when an event says it moved";
+        EXPECT_FALSE(Has(View().contextPreview, "node:"));
+
+        SceneNodeSelectedEvent::Emit(nullptr, nullptr);
+        Settle();
+        EXPECT_EQ(_host.selectionReads, reads + 1);
+        EXPECT_TRUE(Has(View().contextPreview, "node: Root/Ball"));
+        EXPECT_TRUE(Has(View().contextPreview, "scene: Main"));
+
+        AssetSelectedEvent::Emit("config/Thing.xml"_intern);
+        Settle();
+        EXPECT_TRUE(Has(View().contextPreview, "asset: config/Thing.xml"));
+        EXPECT_EQ(_host.selectionReads, reads + 1) << "an asset is no reason to read the selection";
+
+        EXPECT_FALSE(Has(View().contextPreview, "screenshot:"));
+        SaveViewportCapture(Image());
+        Settle();
+        EXPECT_TRUE(Has(View().contextPreview, "screenshot:"));
+
+        _history.Add(LogLevel::Warning, "Something odd happened", LogSite{}, "12:00:00.000");
+        Settle();
+        EXPECT_TRUE(Has(View().contextPreview, "Something odd happened"));
+
+        View().attachContext = false;
+        Settle();
+        EXPECT_EQ(View().contextPreview, "Context is not attached");
+        SceneNodeSelectedEvent::Emit(nullptr, nullptr);
+        Settle();
+        EXPECT_EQ(_host.selectionReads, reads + 1) << "a context that is not attached reads nothing";
+    }
+
+    TEST_F(TodoPanelModelTest, TheContextIsSentOnlyWhenAttached) {
+        Open();
+        _store->Hold(true);
+        Fill("With");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        EXPECT_FALSE(ParseTodoNewEntry(LastPost().body)->context.empty());
+
+        _store->Hold(false);
+        _store->Deliver();
+        Settle();
+        Fill("Without");
+        View().attachContext = false;
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        EXPECT_TRUE(ParseTodoNewEntry(LastPost().body)->context.empty());
+    }
+
+    TEST_F(TodoPanelModelTest, ASettledFrameAllocatesNothing) {
+        Open();
+        Fill("Waiting one");
+        _store->SetOffline(true);
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        View().tagsText = "ui, fresh";
+        Settle();
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                _model->Update();
+            }
+        });
+    }
+
+    TEST_F(TodoPanelModelTest, AClosedPanelRunsNoCommandAndSendsNothing) {
+        Open();
+        Fill("Typed while open");
+        _model->OnOpenChanged(false);
+        EXPECT_TRUE(Run(EditorCommandIds::kTodoSend)) << "the command is the model's, so it is answered";
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_FALSE(View().title.empty());
+
+        _model->OnOpenChanged(true);
+        Run(EditorCommandIds::kTodoSend);
+        _model->OnOpenChanged(false);
+        const size_t posts = Posts();
+        Wait(kTodoRetrySeconds * 2);
+        EXPECT_EQ(Posts(), posts) << "a closed tab sends nothing";
+        EXPECT_FALSE(Run("some.other"_intern));
+    }
+
+    TEST_F(TodoPanelModelTest, AnotherModelFindsTheQueuedEntriesInTheFile) {
+        Open();
+        _store->SetOffline(true);
+        Fill("Kept for later");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        _model.Reset();
+
+        _model = MakeModel();
+        ASSERT_EQ(_model->GetOutbox().Items().size(), 1U);
+        EXPECT_EQ(_model->GetOutbox().Items()[0].entry.title, "Kept for later");
+        EXPECT_EQ(_model->GetOutbox().Items()[0].state, TodoOutboxState::Waiting);
+    }
+
+    TEST_F(TodoPanelModelTest, AnOutboxFileThatCannotBeUsedIsNeverOverwritten) {
+#ifdef _WIN32
+        GTEST_SKIP() << "Windows has no file mode to ask";
+#else
+        WriteSignIn();
+        ASSERT_TRUE(WriteTodoOutbox(User(), TodoOutbox()).has_value());
+        ASSERT_EQ(::chmod(String(OutboxFile().View()).c_str(), 0644), 0);
+        const String before = FileText();
+        _model = MakeModel();
+        _model->OnOpenChanged(true);
+        Settle();
+        EXPECT_TRUE(View().hasNotice);
+        EXPECT_FALSE(View().canSend);
+        Fill("Cannot");
+        Run(EditorCommandIds::kTodoSend);
+        EXPECT_FALSE(View().formError.empty());
+        EXPECT_TRUE(_model->GetOutbox().Items().empty());
+        EXPECT_EQ(FileText(), before);
+#endif
+    }
+
+    TEST_F(TodoPanelModelTest, TheTokenIsNeverInTheViewOrTheOutboxFile) {
+        Open();
+        _store->SetOffline(true);
+        Fill("Secret kept");
+        Run(EditorCommandIds::kTodoSend);
+        Wait(kTodoRetrySeconds + 2.0);
+        _store->SetPostAnswer(422, String(kRefusal));
+        _store->SetOffline(false);
+        Wait(kTodoRetrySeconds + 2.0);
+        Run(EditorCommandIds::kTodoImportLogin);
+
+        const TodoPanelView& view = _model->GetView();
+        EXPECT_FALSE(Has(FileText(), kTodoTestToken));
+        for (const String* text : {&view.stateText, &view.notice, &view.formError, &view.contextPreview, &view.windowTitle, &view.tagHint}) {
+            EXPECT_FALSE(Has(*text, kTodoTestToken)) << *text;
+        }
+        for (const TodoPendingRow& row : view.pending) {
+            EXPECT_FALSE(Has(row.text, kTodoTestToken));
+        }
+        _store->ExpectTokenOnlyWhereItBelongs();
+    }
+
+    TEST_F(TodoPanelModelTest, ImportingTheCliSignInStoresItAndSignsIn) {
+        _model = MakeModel();
+        _model->OnOpenChanged(true);
+        Settle();
+        EXPECT_TRUE(View().showSignIn);
+
+        const String cli = _folder.Write("cli/login.json", Format(R"({{"url": "{}", "token": "{}", "name": "Person"}})", kAddress, kTodoTestToken));
+        ASSERT_NO_FATAL_FAILURE(SetCliLoginFile(cli.c_str()));
+        Run(EditorCommandIds::kTodoImportLogin);
+        ASSERT_NO_FATAL_FAILURE(SetCliLoginFile(nullptr));
+        Settle();
+        EXPECT_FALSE(View().showSignIn);
+        EXPECT_FALSE(View().hasNotice) << View().notice.c_str();
+        EXPECT_TRUE(ReadTodoLogin(User()).value().has_value());
+    }
+
+    TEST_F(TodoPanelModelTest, ImportingWithNoCliFileSaysSoAndKeepsTheSignInOff) {
+        _model = MakeModel();
+        _model->OnOpenChanged(true);
+        const String missing = _folder.PathOf("cli/nothing.json");
+        ASSERT_NO_FATAL_FAILURE(SetCliLoginFile(missing.c_str()));
+        Run(EditorCommandIds::kTodoImportLogin);
+        ASSERT_NO_FATAL_FAILURE(SetCliLoginFile(nullptr));
+        Settle();
+        EXPECT_TRUE(View().hasNotice);
+        EXPECT_TRUE(View().showSignIn);
+    }
+
+    TEST_F(TodoPanelModelTest, TheWindowTitleCountsTheWaitingEntries) {
+        Open();
+        _store->SetOffline(true);
+        Fill("One");
+        Run(EditorCommandIds::kTodoSend);
+        Fill("Two");
+        Run(EditorCommandIds::kTodoSend);
+        Settle();
+        EXPECT_EQ(View().windowTitle, "Todo (2)");
+    }
+
+}  // namespace BECore::Tests
