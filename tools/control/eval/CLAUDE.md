@@ -1,0 +1,52 @@
+# MCP eval
+
+Measures how well a **model agent** uses the editor's own MCP server (`src/Modules/RemoteControl/CLAUDE.md`, "The editor's MCP server"; the tools are `assets/mcp/editor.json`): the same task, a number per scenario, compared with the last baseline, so a change of a tool, a docstring or a guide topic shows as better or worse. Standard library and the control client only. **No model runs in any test and never in a ctest**: a run costs money, so it prints the price first and asks.
+
+| File | Purpose |
+|------|---------|
+| `mcp_eval.py` | The command line, the price question, the exit codes |
+| `eval_scenarios.py` | Scenario format, `load` / `load_all`, `run_setup`, `judge`, `run_solution` |
+| `eval_runner.py` | `run_scenario` (editor, `setup`, agent, checks, journal), `validate_scenario`, `EditorSession` |
+| `eval_agent.py` | `build_command`, `mcp_config`, `agent_environment`, `parse_stream` (the `claude -p` stream) |
+| `eval_journal.py` | `read_journal`: the editor's MCP journal as `JournalSummary` |
+| `eval_report.py` | `compare` against a record, the report text |
+| `eval_baseline.py` | The record, and the baseline plan in the store or a local file |
+| `scenarios/<group>.jsonl` | The set: `scenes-ui`, `assets`, `gameplay-play`, `navigation`, `project-config` |
+| `tests/` | `fake_editor.py` and `fake_agent.py` are the doubles; `test_scenarios_set.py` needs no executable |
+
+## A scenario
+
+One JSON object per line, UTF-8; an unknown member, a duplicate id, a `group` that is not the file stem or a vacuous check is an `EvalScenarioError` naming file and line.
+
+- `id` (`[a-z0-9-]+`, unique over all files), `group`, `title`, `prompt`: what a person types, never a tool name. `flags`: extra editor flags; `{tmp}` in any string is the scenario's scratch folder.
+- `setup`: control calls (`{method, params?}`) that must answer no error; the editor starts with the scene of `BagiStress`, a scenario that needs another builds it here.
+- `checks`: control reads judged by `scenario.evaluate` (`result`, `equal`, `pointers`, `error` of `tools/control/CLAUDE.md`, "Scenario files"), never by the agent's words. A question scenario is judged by a state change that proves the answer (rename a node to the answer).
+- `solution`: control calls that make the checks pass with no model; `budget.calls`: what a good run may call (twice the solution, at least 4).
+- A scenario that needs what the editor's MCP does not serve yet (`play`) stays in and fails at the baseline: the umbrella's gaps show by turning to passed.
+
+## Running
+
+```bash
+python3 tools/control/eval/mcp_eval.py --preset macos-debug --group assets   # prints "N scenarios x R runs, model M, at most $X ..." and asks y/N
+python3 tools/control/eval/mcp_eval.py --preset macos-debug --validate        # no model: checks fail after setup, pass after solution
+python3 tools/control/eval/mcp_eval.py --list
+```
+
+`--exe PATH` or `--preset P --game G` (default `BagiStress`) names an editor build; `--only ids`, `--model` (`haiku`, `sonnet` on request), `--repeat N` (medians), `--max-budget-usd` (cap per scenario), `--json FILE`, `--keep`, `--scratch DIR` (outside every git work tree: the folders hold the MCP token). `--agent-command` replaces `claude` (placeholders `{prompt}` `{mcp_config}` `{model}` `{url}`; cost not known, nothing asked). No terminal and no `--yes`, or a `no`, is exit 2. Each scenario gets its own headless editor (`--editor --mcp --mcp-port=0 --content-overlay`, own `BAGI_EDITOR_DIR`), stopped after; the agent sees that editor's MCP only, with no built-in tool, and not `BAGI_EDITOR_DIR`.
+
+Exit codes: 0 no regression; 3 a regression (a scenario that passed now fails, or fewer passes); 1 a run that could not be carried out (an editor that did not start; `--validate`: a scenario not proven); 2 bad input; 77 skipped (no executable, no `claude`).
+
+## What is measured, and from where
+
+- **The journal** (`<BAGI_EDITOR_DIR>/journal/mcp-*.jsonl`, written by the editor): `calls`, failed calls, calls per tool. The journal cuts long answers, so it cannot say what the model received.
+- **The agent's stream** (`claude -p --output-format stream-json`): `answerBytes` (what the model received), `turns`, `costUsd`, tokens, and `couldNot`: the lines `CANNOT: <what>` the runner asks the agent to end with when it could not do the task. A new event shape that `parse_stream` does not know reads as 0.
+- **`tools/list` over HTTP**, once per run: `toolsListBytes`, what every session pays before its first call.
+- **The checks**: `passed`. A call count above `budget` shows `OVER` and is never a verdict.
+
+## Baseline
+
+A plan of the todo store as `/perf` keeps its own (`tools/perf/CLAUDE.md`, "The baseline"): `mcp-eval-baseline-<area>-<model>.md`, a fenced JSON record per update, the last is the baseline. **Written only by `--update-baseline`, on the owner's word.** A count is better or worse only above `--threshold-percent` (25: a run is one noisy sample). `--baseline-file F` keeps it in a local file; a store that cannot be read gives a run with no baseline, and `--update-baseline` then writes nothing.
+
+## In a review
+
+A child of the umbrella `editor-mcp-agent-gaps` that changes the editor's tools runs `--only <its group>` (price first) and compares with the baseline; `--validate` proves the set against its build after a change of the control API, for free.

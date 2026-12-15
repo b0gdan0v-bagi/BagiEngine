@@ -741,6 +741,14 @@ def test_a_local_baseline_file_needs_no_area(tmp_path, monkeypatch, fake_store):
     assert code == 0 and marker.exists() and fake_store.read_text(encoding="utf-8") == ""
 
 
+def test_write_store_names_the_actor_and_the_kind_of_its_caller_and_keeps_perf_as_the_default(fake_store):
+    perf_baseline.write_store("a.md", "text")
+    perf_baseline.write_store("b.md", "text", actor="mcp-eval", kind="plan")
+    first, second = fake_store.read_text(encoding="utf-8").splitlines()
+    assert first == "--actor perf plan put a.md --file - --kind owner"
+    assert second == "--actor mcp-eval plan put b.md --file - --kind plan"
+
+
 @pytest.mark.parametrize("status", [403, 404])
 def test_a_refused_write_is_reported_as_a_missing_right(tmp_path, monkeypatch, capsys, fake_store, status):
     monkeypatch.setenv("FAKE_TODO_PUT_ERROR", f"error: PUT /plans/x: HTTP {status}: no plan")
