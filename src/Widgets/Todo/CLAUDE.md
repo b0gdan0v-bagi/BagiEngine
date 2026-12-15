@@ -43,7 +43,7 @@ The service is a remote program and may change: every reader tolerates what it d
 - **What never goes:** the token, the picture (only the **path** of the last capture) and what the preview does not show.
 - **Bounds:** every text and the whole stay within the `kMaxTodoContext*` and `kMaxTodoTextBytes` caps (the log loses its oldest line first); control characters are blanks.
 - **`FormatTodoLogTail`** takes the last records of a `LogHistory` that are not `Debug`; the preview shows it and the person may switch the context off.
-- **One source:** `TodoContextSource` gathers the input (the node and scene read at the call, the asset set by the model, the branch and commit read again each time, never cached across a checkout switch). The form's preview and the queued entry and `editor_context` all call it; the method is registered by `TodoPanelModel` for its lifetime, whatever the tab shows (`.claude/rules/control-editor-api.md`).
+- **One source:** `TodoContextSource` gathers the input (the node and scene read at the call, the asset set by the model, the branch and commit read again each time, never cached across a checkout switch). The preview, the queued entry and `editor_context` all call it; `TodoPanelModel` registers the method for its lifetime, whatever the tab shows (`.claude/rules/control-editor-api.md`). The MCP tool is `editor-mcp-command-bridge`'s, under `editor-mcp-discovery`'s budget.
 
 ## The outbox
 

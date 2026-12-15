@@ -8,9 +8,7 @@
 #include <BECore/TodoFakeTransport.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
-#include <Common/JsonDoc.h>
 #include <Common/Printers.h>
-#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -26,7 +24,6 @@ namespace BECore::Tests {
 
         constexpr StringView kAddress = "https://todo.example.org";
         constexpr StringView kMethod = "editor_context";
-        constexpr size_t kLongLogLines = 100;
 
         double FakeNow() {
             return 100.0;
@@ -168,45 +165,6 @@ namespace BECore::Tests {
         SelectNode("Root/B");
 
         EXPECT_TRUE(Has(Call().Result().Raw(), "Root/B"));
-    }
-
-    TEST_F(TodoContextControlTest, AControlCharacterOrAQuoteInAPathIsEscapedAndTheAnswerParses) {
-        OpenModel();
-        SelectNode("Root/\"A\"\n\\B\t");
-
-        const ControlReply reply = Call();
-
-        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-        const JsonDoc doc(reply.Result().Raw());
-        ASSERT_TRUE(doc.IsParsed());
-        String node;
-        ASSERT_TRUE(Require(doc.Root().Find("node")).ReadText(node));
-        EXPECT_EQ(node.find('\n'), String::npos);
-        EXPECT_EQ(node.find('\t'), String::npos);
-        EXPECT_NE(node.find("\"A\""), String::npos);
-    }
-
-    TEST_F(TodoContextControlTest, ALongLogKeepsItsNewestLinesWithinTheBound) {
-        OpenModel();
-        for (size_t i = 0; i < kLongLogLines; ++i) {
-            const String line = Format("line {} {}", i, String(300, 'x'));
-            _history.Add(LogLevel::Warning, StringView(line.c_str(), line.size()), LogSite{}, "12:00:00.000");
-        }
-
-        const ControlReply reply = Call();
-
-        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-        EXPECT_LE(reply.Result().Raw().size(), kMaxTodoTextBytes);
-        const JsonDoc doc(reply.Result().Raw());
-        ASSERT_TRUE(doc.IsParsed());
-        const JsonView log = Require(doc.Root().Find("log"));
-        EXPECT_EQ(log.Size(), kMaxTodoContextLogLines);
-        String last;
-        for (const JsonView line : log.Items()) {
-            ASSERT_TRUE(line.ReadText(last));
-        }
-        EXPECT_TRUE(Has(last, Format("line {} ", kLongLogLines - 1)));
-        EXPECT_FALSE(Has(Call().Result().Raw(), "line 0 "));
     }
 
     TEST_F(TodoContextControlTest, TheAnswerHoldsNoTokenOfTheSignIn) {

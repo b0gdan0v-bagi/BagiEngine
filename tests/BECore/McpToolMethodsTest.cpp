@@ -22,8 +22,6 @@
 #include <Common/EngineEnvironment.h>
 #include <LuauHost/ScriptControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
-#include <Widgets/Todo/TodoContextControl.h>
-#include <Widgets/Todo/TodoContextSource.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportControl.h>
 #include <gtest/gtest.h>
@@ -58,8 +56,6 @@ namespace BECore::Tests {
                                                  &documents, &panels, editor});
         RegisterEditorStateControl(service, panels);
         RegisterEditorSelectionControl(service);
-        TodoContextSource contextSource;
-        RegisterTodoContextControl(service, contextSource);
         RegisterViewportControl(service, viewport);
         RegisterScriptControl(service);
 
@@ -68,7 +64,6 @@ namespace BECore::Tests {
             const bool registered = std::any_of(methods.begin(), methods.end(), [&tool](const ControlMethodListing& method) { return method.name == tool.name; });
             EXPECT_EQ(registered, tool.run != McpToolRun::Guide) << tool.name.c_str();
         }
-        UnregisterTodoContextControl(service);
         UnregisterViewportControl(service);
         UnregisterEditorSelectionControl(service);
     }

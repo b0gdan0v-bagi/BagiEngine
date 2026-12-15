@@ -41,7 +41,6 @@ Registered by `SceneEditorWidget` (`src/Widgets/SceneEditor/EditorSelectionContr
 Registered by `TodoPanelModel` (`src/Widgets/Todo/TodoContextControl.{h,cpp}`) for as long as it lives, so in the Game run mode, and in an editor whose `WidgetsConfig.xml` has no Todo panel, it is `unknown_method`; the panel need not be open, and no sign-in is needed. A read of local state, described as quiet, no parameters.
 
 - **`editor_context {}`** to the object `BuildTodoContext` writes (`src/Widgets/Todo/CLAUDE.md`, "The context"): `{asset?, branch?, commit?, game?, log?: [..], node?, scene?, screenshot?}`, sorted keys, a key with no value left out, within the same caps. It is the file `todo.py add --context-file` takes, so an agent writes the answer to a file as it is. The form and the method read one `TodoContextSource`, so they cannot differ; the selection and the branch are read at the call. Nothing selected or no Scene Editor is no error: the keys are absent. No token or picture is in it, only the capture's path.
-- **MCP:** the editor's own server lists it as the tool of the same name (`assets/mcp/editor.json`, `APP_TOOLS` of `tools/agentchat/`); the remote gateway does not (the log and the path are this machine's).
 
 ## `viewport_screenshot`: the Viewport's picture
 

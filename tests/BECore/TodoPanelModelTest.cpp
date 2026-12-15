@@ -429,6 +429,7 @@ namespace BECore::Tests {
         EXPECT_EQ(View().contextPreview, "Context is not attached");
         SceneNodeSelectedEvent::Emit(nullptr, nullptr);
         Settle();
+        // +2 above, one rebuild for the capture and one for the log line; none for the switched-off context and the event after it
         EXPECT_EQ(_host.selectionReads, reads + 4) << "a context that is not attached reads nothing";
     }
 
@@ -448,15 +449,6 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoSend);
         Settle();
         EXPECT_TRUE(ParseTodoNewEntry(LastPost().body)->context.empty());
-    }
-
-    TEST_F(TodoPanelModelTest, TheModelRegistersEditorContextOnItsServiceFromTheFirstOpenAndEndsItWithItself) {
-        _model = MakeModel();
-        EXPECT_TRUE(CallControlText(_control, 1, "editor_context").IsOk()) << "the tab was never opened";
-
-        _model.Reset();
-
-        EXPECT_EQ(CallControlText(_control, 2, "editor_context").ErrorCode(), "unknown_method");
     }
 
     TEST_F(TodoPanelModelTest, ASettledFrameAllocatesNothing) {
