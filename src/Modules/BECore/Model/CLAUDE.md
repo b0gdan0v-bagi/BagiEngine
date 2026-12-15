@@ -25,7 +25,7 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 
 - Meshes keep the order and number of the file's, so an index of the file names the same mesh; one may end up with no primitive.
 - A primitive is a `MeshData` the 3D renderer takes, with its skin influences beside it (the layout of `Vertex3D` is a GPU format and does not grow for skins). Without normals it gets flat ones, so its vertices are no longer shared.
-- A material is its base colour and normal map and the metallic, roughness and emissive factors, which nothing draws with yet; their textures and occlusion are not read. Images stay encoded (PNG or JPEG, told by their bytes, not by `mimeType`): decoding is the renderer side's.
+- A material is its base colour and normal map and the metallic, roughness and emissive factors, which the lit shaders draw with; their textures and occlusion are not read. Images stay encoded (PNG or JPEG, told by their bytes, not by `mimeType`): decoding is the renderer side's.
 - `nodes` is the whole hierarchy of the file with **every parent before its children**, so one pass composes it. This is not the file's order: whatever names a node (a skin, a channel) is remapped on import. A file's `scenes` are not read.
 - A skin has at most `kMaxSkinJoints` joints, because its matrices go to a vertex shader in one block and phones and WebGL2 keep those small. A mesh and its skin meet on a node, where the influences are checked against the joints; a skin's joints stay in the file's order, since the influences index that list.
 - A clip animates the translation, rotation and scale of nodes, never one whose transform is a `matrix`. Clips, skins and meshes keep the file's order.

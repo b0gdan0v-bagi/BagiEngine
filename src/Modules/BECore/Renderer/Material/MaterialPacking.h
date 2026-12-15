@@ -12,8 +12,8 @@ namespace BECore {
     inline constexpr StringView kTintParameter = "tint";
     inline constexpr StringView kNormalScaleParameter = "normalScale";
     inline constexpr StringView kAlphaCutoffParameter = "alphaCutoff";
-    /// Carried by the lit surface and read by no shader of it yet: what an imported material says of its surface (metallic and roughness 0 to 1,
-    /// the emissive colour linear, as glTF has them)
+    /// What a material says of its surface, drawn by the instanced lit shaders (metallic and roughness 0 to 1, the emissive colour linear, as
+    /// glTF has them)
     inline constexpr StringView kMetallicFactorParameter = "metallicFactor";
     inline constexpr StringView kRoughnessFactorParameter = "roughnessFactor";
     inline constexpr StringView kEmissiveFactorParameter = "emissiveFactor";

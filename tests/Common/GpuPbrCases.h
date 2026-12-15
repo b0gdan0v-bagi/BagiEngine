@@ -12,10 +12,6 @@ namespace BECore::Tests::GpuPbr {
     inline constexpr uint32_t kWidth = GpuLight::kWidth;
     inline constexpr uint32_t kHeight = GpuLight::kHeight;
 
-    /// Whether the shaders of the build draw the specular terms of the model. The expectations take them from `PbrShading.h` only then, and
-    /// are the diffuse of the model alone before
-    inline constexpr bool kSpecularDrawn = false;
-
     inline const Color kTint{200, 150, 90, 255};
     inline constexpr float kSun = 0.7f;
     inline constexpr float kRoughness = 0.6f;
@@ -26,12 +22,12 @@ namespace BECore::Tests::GpuPbr {
 
     /// What one light of radiance 1 gives
     inline Vec3 LightResponse(const PbrSurface& surface, const Vec3& normal, const Vec3& toViewer, const Vec3& toLight) {
-        return kSpecularDrawn ? PbrLightResponse(surface, normal, toViewer, toLight) : PbrDiffuseColor(surface) * LambertTerm(normal, toLight);
+        return PbrLightResponse(surface, normal, toViewer, toLight);
     }
 
     /// What the ambient light of radiance 1 gives
     inline Vec3 AmbientResponse(const PbrSurface& surface, const Vec3& normal, const Vec3& toViewer) {
-        return kSpecularDrawn ? PbrAmbientResponse(surface, normal, toViewer) : PbrDiffuseColor(surface);
+        return PbrAmbientResponse(surface, normal, toViewer);
     }
 
     inline Vec3 Radiance(const Color& color, float intensity) {
@@ -108,7 +104,7 @@ namespace BECore::Tests::GpuPbr {
         EXPECT_TRUE(ColorsEqual(Expected(stage, plain, atPlain), Color{0, 0, 0, 255}));
     }
 
-    /// A metal has no diffuse: under the sun it keeps what the model gives it besides, and a half metal takes half of its diffuse
+    /// A metal has no diffuse: under the sun it keeps the specular and the ambient term of the model, and a half metal takes half of its diffuse
     inline void ExpectMetallicToTakeTheDiffuseDownToTheAmbientTerm(IRenderer& backend) {
         GpuLight::Stage stage(backend);
         LightWithTheSun(stage.scene);
@@ -123,9 +119,9 @@ namespace BECore::Tests::GpuPbr {
         stage.AddQuad({atMetal.x, atMetal.y}, {1.0f, 1.0f}, metal);
 
         const PixelBuffer image = stage.Capture(backend);
-        // The sun's diffuse is what the metal loses: it is the brightest quad under the sun and the darkest after
-        ASSERT_GT(Expected(stage, dielectric, atDielectric).r, Expected(stage, half, atHalf).r);
-        ASSERT_GT(Expected(stage, half, atHalf).r, Expected(stage, metal, atMetal).r);
+        // The three differ by more than the tolerance, so a metallic that the shader ignores shows
+        ASSERT_FALSE(ColorsEqual(Expected(stage, dielectric, atDielectric), Expected(stage, half, atHalf)));
+        ASSERT_FALSE(ColorsEqual(Expected(stage, half, atHalf), Expected(stage, metal, atMetal)));
         ExpectSurface(stage, image, dielectric, atDielectric);
         ExpectSurface(stage, image, half, atHalf);
         ExpectSurface(stage, image, metal, atMetal);

@@ -4,9 +4,6 @@
 // The engine's light units have no division by pi (a light of intensity 1 gives a surface facing it its albedo), so the specular is
 // multiplied by pi to stay beside the diffuse.
 
-// Whether the specular terms of the model are drawn: the diffuse, the emission and the metallic dimming are always
-static const bool kPbrSpecular = false;
-
 static const float kMinRoughness = 0.045;
 static const float kMinNormalDotView = 0.0001;
 static const float kDielectricF0 = 0.04;
@@ -48,7 +45,7 @@ float3 PbrSpecularF0(PbrSurface surface) {
 // pi * D * Vis * F * NL of one light of radiance 1: GGX, height-correlated Smith visibility, Schlick's Fresnel. 0 for a light behind the surface
 float3 PbrSpecularResponse(PbrSurface surface, float3 normal, float3 toViewer, float3 toLight) {
     const float normalDotLight = dot(normal, toLight);
-    if (!kPbrSpecular || normalDotLight <= 0.0) {
+    if (normalDotLight <= 0.0) {
         return float3(0.0, 0.0, 0.0);
     }
     const float normalDotView = max(dot(normal, toViewer), kMinNormalDotView);
@@ -90,10 +87,6 @@ float2 PbrEnvBrdf(float roughness, float normalDotView) {
 
 // What the ambient light of radiance 1 gives, per channel: diffuseColor + F0 * A + B. No shadow and no NL
 float3 PbrAmbientResponse(PbrSurface surface, float3 normal, float3 toViewer) {
-    float3 response = PbrDiffuseColor(surface);
-    if (kPbrSpecular) {
-        const float2 fit = PbrEnvBrdf(surface.roughness, dot(normal, toViewer));
-        response += PbrSpecularF0(surface) * fit.x + float3(fit.y, fit.y, fit.y);
-    }
-    return response;
+    const float2 fit = PbrEnvBrdf(surface.roughness, dot(normal, toViewer));
+    return PbrDiffuseColor(surface) + PbrSpecularF0(surface) * fit.x + float3(fit.y, fit.y, fit.y);
 }
