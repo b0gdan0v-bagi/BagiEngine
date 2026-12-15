@@ -52,11 +52,18 @@ namespace BECore {
         ModelAlphaMode alphaMode = ModelAlphaMode::Opaque;
         float alphaCutoff = 0.5f;  ///< of ModelAlphaMode::Mask
         bool doubleSided = false;
-        // Of glTF's metallic-roughness model, with its defaults; the factors alone, without their textures
-        float metallicFactor = 1.0f;   ///< 0 to 1
-        float roughnessFactor = 1.0f;  ///< 0 to 1
-        Vec3 emissiveFactor;           ///< linear, 0 to 1
+        // Of glTF's metallic-roughness model, with its defaults
+        float metallicFactor = 1.0f;                ///< 0 to 1
+        float roughnessFactor = 1.0f;               ///< 0 to 1
+        Optional<uint32_t> metallicRoughnessImage;  ///< into ModelData::images; a data image: roughness in green, metallic in blue
+        Optional<uint32_t> occlusionImage;          ///< into ModelData::images; a data image: occlusion in red
+        float occlusionStrength = 1.0f;             ///< 0 to 1
+        Vec3 emissiveFactor;                        ///< linear, from 0; the file's 0 to 1 times KHR_materials_emissive_strength, so it may pass 1
+        Optional<uint32_t> emissiveImage;           ///< into ModelData::images; the image is sRGB
     };
+
+    /// The most KHR_materials_emissive_strength the import takes: the strength is a plain number of the file, and a hostile one must not make an unbounded light
+    inline constexpr float kMaxEmissiveStrength = 1000.0f;
 
     CORE_ENUM(ModelImageFormat, uint8_t, Png, Jpeg)
 

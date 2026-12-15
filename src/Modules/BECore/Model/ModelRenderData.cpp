@@ -18,6 +18,7 @@ namespace BECore {
             static constexpr auto metallicFactor = "metallicFactor"_intern;
             static constexpr auto roughnessFactor = "roughnessFactor"_intern;
             static constexpr auto emissiveFactor = "emissiveFactor"_intern;
+            static constexpr auto occlusionStrength = "occlusionStrength"_intern;
         };
 
         constexpr uint8_t kOpaqueAlpha = 255;
@@ -27,14 +28,14 @@ namespace BECore {
 
         /// How the materials of a model read one of its images
         struct ImageUse {
-            bool color = false;
-            bool normals = false;
+            bool color = false;  ///< the base colour or the emission: sRGB, decoded to linear when sampled
+            bool data = false;   ///< a normal, metallic-roughness or occlusion map: linear, whichever of them names the image
             bool alpha = false;  ///< some material that shows its colour reads its alpha too
         };
 
         struct ImageTextures {
             IntrusivePtr<ITexture> color;
-            IntrusivePtr<ITexture> normals;
+            IntrusivePtr<ITexture> data;
         };
 
         /// Which forms of the primitives of one mesh the nodes of a model ask for
@@ -56,8 +57,14 @@ namespace BECore {
                     use.color = true;
                     use.alpha = use.alpha || AlphaModeOf(material) != ModelAlphaMode::Opaque;
                 }
-                if (material.normalImage) {
-                    uses[*material.normalImage].normals = true;
+                for (const Optional<uint32_t>& image : {material.normalImage, material.metallicRoughnessImage, material.occlusionImage}) {
+                    if (image) {
+                        uses[*image].data = true;
+                    }
+                }
+                if (material.emissiveImage) {
+                    // Its alpha is never read, so an image that only emission shows is made opaque like any other
+                    uses[*material.emissiveImage].color = true;
                 }
             }
             return uses;
@@ -88,8 +95,8 @@ namespace BECore {
                 texelsLeft -= texels;
 
                 ImageTextures& made = textures[i];
-                if (uses[i].normals) {
-                    made.normals = renderer.CreateDataTexture(pixels->rgba.data(), pixels->width, pixels->height);
+                if (uses[i].data) {
+                    made.data = renderer.CreateDataTexture(pixels->rgba.data(), pixels->width, pixels->height);
                 }
                 if (uses[i].color) {
                     if (!uses[i].alpha) {
@@ -100,7 +107,7 @@ namespace BECore {
                     }
                     made.color = renderer.CreateTexture(pixels->rgba.data(), pixels->width, pixels->height);
                 }
-                if ((uses[i].color && !made.color) || (uses[i].normals && !made.normals)) {
+                if ((uses[i].color && !made.color) || (uses[i].data && !made.data)) {
                     LOG_WARNING("ModelRenderData: image {} of a model is not shown: the renderer made no texture of it", i);
                 }
             }
@@ -145,13 +152,22 @@ namespace BECore {
             set(Names::metallicFactor, source.metallicFactor);
             set(Names::roughnessFactor, source.roughnessFactor);
             set(Names::emissiveFactor, emissive.x, emissive.y, emissive.z);
+            set(Names::occlusionStrength, source.occlusionStrength);
 
             IntrusivePtr<MaterialResource> material = MaterialResource::Create(Names::imported, std::move(asset));
             if (source.baseColorImage && textures[*source.baseColorImage].color) {
                 material->SetTexture(SurfaceTextureNames::baseColor, textures[*source.baseColorImage].color);
             }
-            if (source.normalImage && textures[*source.normalImage].normals) {
-                material->SetTexture(SurfaceTextureNames::normalMap, textures[*source.normalImage].normals);
+            const auto setData = [&](Optional<uint32_t> image, PoolString name) {
+                if (image && textures[*image].data) {
+                    material->SetTexture(name, textures[*image].data);
+                }
+            };
+            setData(source.normalImage, SurfaceTextureNames::normalMap);
+            setData(source.metallicRoughnessImage, SurfaceTextureNames::metallicRoughnessMap);
+            setData(source.occlusionImage, SurfaceTextureNames::occlusionMap);
+            if (source.emissiveImage && textures[*source.emissiveImage].color) {
+                material->SetTexture(SurfaceTextureNames::emissiveMap, textures[*source.emissiveImage].color);
             }
             return material;
         }

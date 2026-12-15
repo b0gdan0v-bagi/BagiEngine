@@ -209,6 +209,65 @@ namespace BECore::Tests {
         EXPECT_EQ(plainSurface.emissive, ModelMaterial{}.emissiveFactor);
     }
 
+    TEST_F(ModelRenderDataTest, TheMapsOfAMaterialAreTexturesOfTheirKindAndOneImageOfTwoUsesIsOneTexture) {
+        ModelData model;
+        ModelMaterial material;
+        material.metallicRoughnessImage = AddImage(model, kPlainImage);
+        material.occlusionImage = material.metallicRoughnessImage;
+        material.occlusionStrength = 0.5f;
+        material.emissiveImage = AddImage(model, kPlainImage);
+        material.emissiveFactor = Vec3{4.0f, 2.0f, 0.0f};
+        AddTriangle(model, material);
+
+        const IntrusivePtr<ModelRenderData> data = Make(model);
+        ASSERT_TRUE(data);
+
+        const Material& surface = At(At(data->Meshes(), 0), 0).material;
+        ASSERT_TRUE(surface.metallicRoughnessMap && surface.occlusionMap && surface.emissiveMap);
+        EXPECT_EQ(Recorded(surface.metallicRoughnessMap)->GetContent(), TexelContent::Data);
+        EXPECT_EQ(Recorded(surface.occlusionMap)->GetContent(), TexelContent::Data);
+        EXPECT_EQ(Recorded(surface.emissiveMap)->GetContent(), TexelContent::Color);
+        EXPECT_EQ(surface.metallicRoughnessMap.Get(), surface.occlusionMap.Get());
+        EXPECT_NE(surface.emissiveMap.Get(), surface.occlusionMap.Get());
+        EXPECT_EQ(surface.occlusionStrength, 0.5f);
+        EXPECT_EQ(surface.emissive, Vec3(4.0f, 2.0f, 0.0f)) << "a factor over 1 passes through";
+        EXPECT_FALSE(surface.normalMap);
+        EXPECT_EQ(Recorded(surface.emissiveMap)->GetPixels()[3], 255) << "the emission reads no alpha, so an image only it shows is opaque";
+    }
+
+    TEST_F(ModelRenderDataTest, AnImageThatTheEmissionAndANormalMapShareBecomesOneTextureOfEachKind) {
+        ModelData model;
+        ModelMaterial material;
+        material.emissiveImage = AddImage(model, kPlainImage);
+        material.normalImage = material.emissiveImage;
+        AddTriangle(model, material);
+
+        const IntrusivePtr<ModelRenderData> data = Make(model);
+        ASSERT_TRUE(data);
+
+        const Material& surface = At(At(data->Meshes(), 0), 0).material;
+        ASSERT_TRUE(surface.emissiveMap && surface.normalMap);
+        EXPECT_EQ(Recorded(surface.emissiveMap)->GetContent(), TexelContent::Color);
+        EXPECT_EQ(Recorded(surface.normalMap)->GetContent(), TexelContent::Data);
+    }
+
+    TEST_F(ModelRenderDataTest, AFailedImageLeavesOnlyItsMapOut) {
+        ModelData model;
+        ModelMaterial material;
+        material.metallicRoughnessImage = AddImage(model, kBrokenImage);
+        material.occlusionImage = AddImage(model, kPlainImage);
+        material.emissiveImage = AddImage(model, kPlainImage);
+        AddTriangle(model, material);
+
+        const IntrusivePtr<ModelRenderData> data = Make(model);
+        ASSERT_TRUE(data);
+
+        const Material& surface = At(At(data->Meshes(), 0), 0).material;
+        EXPECT_FALSE(surface.metallicRoughnessMap);
+        EXPECT_TRUE(surface.occlusionMap);
+        EXPECT_TRUE(surface.emissiveMap);
+    }
+
     TEST_F(ModelRenderDataTest, EveryColourByteSurvivesTheWayThroughTheResource) {
         constexpr uint32_t kByteValues = 256;
         ModelData model;

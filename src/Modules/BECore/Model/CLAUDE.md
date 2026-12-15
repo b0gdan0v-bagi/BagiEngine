@@ -25,7 +25,7 @@ Only what the `.glb` itself holds is read. Refused: a buffer with a `uri` or a s
 
 - Meshes keep the order and number of the file's, so an index of the file names the same mesh; one may end up with no primitive.
 - A primitive is a `MeshData` the 3D renderer takes, with its skin influences beside it (the layout of `Vertex3D` is a GPU format and does not grow for skins). Without normals it gets flat ones, so its vertices are no longer shared.
-- A material is its base colour and normal map and the metallic, roughness and emissive factors, which the lit shaders draw with; their textures and occlusion are not read. Images stay encoded (PNG or JPEG, told by their bytes, not by `mimeType`): decoding is the renderer side's.
+- A material is its base colour, normal, metallic-roughness, occlusion and emissive maps and its metallic, roughness, emissive and occlusion-strength factors, which the lit shaders draw with. Only `texCoord` 0 is read, so every map of a material shares the mesh's one set of UVs. `KHR_materials_emissive_strength` multiplies the factor, which is kept in 0 to 1 first, so `emissiveFactor` may pass 1; the strength is cut to `kMaxEmissiveStrength`. Images stay encoded (PNG or JPEG, told by their bytes, not by `mimeType`): decoding is the renderer side's.
 - `nodes` is the whole hierarchy of the file with **every parent before its children**, so one pass composes it. This is not the file's order: whatever names a node (a skin, a channel) is remapped on import. A file's `scenes` are not read.
 - A skin has at most `kMaxSkinJoints` joints, because its matrices go to a vertex shader in one block and phones and WebGL2 keep those small. A mesh and its skin meet on a node, where the influences are checked against the joints; a skin's joints stay in the file's order, since the influences index that list.
 - A clip animates the translation, rotation and scale of nodes, never one whose transform is a `matrix`. Clips, skins and meshes keep the file's order.
@@ -73,6 +73,7 @@ Given a camera, `AppendInstances()` draws of a node with levels the one its **sc
 - A primitive gets only the forms its nodes ask for: skinned for a node with a skin, rigid for a node without one (and for a primitive without influences). A skinned instance takes the model's matrix and its skin's palette, a rigid one the model's matrix times its node's.
 - `Opaque` ignores alpha: the tint's is 255, and so is that of an image only opaque materials show (one that a masked or blended material shows too keeps its own). `Mask` is a cutout, and one with a cutoff of 0 is `Opaque`. `Blend` has a tint alpha below 255, so it is drawn in list order, unsorted.
 - A cutout casts a solid shadow, and textures clamp to the edge, like every engine texture.
+- One image named by a normal, metallic-roughness or occlusion map (the glTF ORM image) is one linear texture; the base colour and the emissive map are sRGB, and an image both a data and a colour map name becomes one texture of each kind.
 - Images: at most `kMaxModelImageSide` a side and `kMaxModelTexels` together. One that fails or does not fit is a logged warning and its material goes without it; after one that does not fit nothing more is decoded.
 - A node whose matrix mirrors (a negative determinant) shows its rigid mesh inside out: neither the import nor the renderer turns the winding round.
 
