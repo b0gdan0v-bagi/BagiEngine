@@ -1,6 +1,6 @@
 # The editor
 
-[Run the demo](run-the-demo.md) opened the editor, changed one field and saved. This page goes through the rest of it: what each panel is for, one small task that uses four of them, the keys worth knowing, what a change does to the files, and how the editor differs in a browser. It takes about fifteen minutes.
+[Run the demo](run-the-demo.md) opened the editor, changed one field and saved. This page goes through the rest of it: what each panel is for, one small task that uses four of them, the keys worth knowing, what a change does to the files, how the editor differs in a browser, and the Todo tab. It takes about fifteen minutes.
 
 Start, `--editor`, `Ctrl+Shift+E`, the hierarchy, the inspector, Save and `--content-overlay` are on that page and are not repeated here. Start the editor the way its section 6 does, with an overlay, so that nothing you do on this page touches the repository:
 
@@ -259,6 +259,26 @@ What is different. The writer built the page (`web-editor`) and drove it in a he
 - **Hidden:** Generate, Export, File changes, Shaders and the Profiler's Chrome trace, because each needs a program or a folder that a page does not have. Attach is hidden as well: a page opens no link to another program. The viewport has no camera button, because a file that a page writes is gone at the next reload. Preferences has no "Open files with".
 - **The keys.** `Ctrl` or `Cmd` with `S`, `P`, `,` and the other chords of the table above work, and the page stops the browser's own reaction to them (so `Cmd+S` does not open the browser's save dialog). On a Mac page `Cmd` is the editor's `Ctrl`: in the run, a press of `Control+S` did nothing, and the Save button worked. `Ctrl+C`, `V` and `X` are left to the browser, because it allows the clipboard only after a gesture of yours. `Ctrl+W`, `T`, `N` and `Q` belong to the browser and cannot be hotkeys.
 - **File > Quit** ends the game and leaves the page stopped until you reload it. A phone is not a target.
+
+## 7. The Todo tab
+
+The Todo window (`View` menu, `Todo`; hidden until you open it) is the editor's way to the todo store of the project, without an agent and without a terminal. It has three tabs.
+
+- **New entry** is the form. Write a title and a text, pick an area and tags, and press **Send**. The **Context** box shows what goes with the entry: the node and the asset you have selected, the scene, the game, the commit of the engine's checkout, the path of the last viewport picture and the end of the log. Switch **Attach context** off to send none of it. The entry goes into the inbox of the area.
+- **Entries** lists the open entries of the store with a search and filters, among them **Mine** and **About here** (the entries filed with the node or the asset you have selected). Click a row to see its card and its history. The tab only reads: it changes nothing in the store.
+- **Workers** shows the todo loop's workers, only where the engine's checkout has the tools for it (`tools/todo/worker.py`); a downloaded editor does not show the tab.
+
+**Waiting entries.** What you send is written to your editor's folder first and goes to the store from there. While the store does not answer, or answers no, the entry waits in the list under the form, and nothing is lost when you close the editor. A refused entry shows the store's words and can be taken back into the form.
+
+**Signing in.** The tab needs your own sign-in, and the editor does it itself, so you need no Python:
+
+1. The person who runs the store gives you its address, for example `https://todo.example.org`. Type it into the field of the tab and press **Sign in**.
+2. The tab shows a short code and the address of a page, and opens the page in your browser when it is the store's own. Check that the code on the page is the one in the tab, and allow it there.
+3. The tab notices the allowance within a few seconds and says `Signed in as <your name>`. **Cancel** stops the wait; so does closing the window. A code that is not allowed in time expires, and you press **Sign in** again.
+
+The token the store gives is kept in the file `todo-login.json` in the editor's folder, which only you can read; the tab never shows it. Delete the file to sign out. If you already used `todo.py login` on this machine, **Sign in with the CLI's login** takes that sign-in instead.
+
+The writer could not try this against a real store: the steps are written from the code and the notes of the folder (`src/Widgets/Todo/CLAUDE.md`), and are not observed. The Todo window is not in the editor in a browser yet.
 
 ## What you did
 

@@ -27,6 +27,8 @@ Each run asks the service for its version, downloads an unseen one into the cach
 
 A person the owner approved in BagiTodo (page Settings, People) needs no `.env`: `python3 tools/todo/todo.py login https://<todo address>` (in a game `engine/tools/todo/todo.py`), then `todo.py ping`. `login` (a Google sign-in) saves the sign-in for every checkout of the machine; `logout` revokes it. The loader runs `login` itself, before any download. `CI/setup_venv.*` offers `login` at the end of its run and never handles the token.
 
+The engine's editor does the same sign-in from its Todo tab (`src/Widgets/Todo/CLAUDE.md`, "The sign-in in the editor"), so a person with a downloaded editor needs no Python: the token goes into the editor's own `todo-login.json`, never into the CLI's `login.json` (which stays the command line's; the tab can import it).
+
 ## Without the store
 
 A clone with no settings, token or answering service stays usable. Configure, build and `ctest` never call the store; a tool that needs it falls back, or ends with one line that names its local alternative where it has one. The loader never starts `login` by itself.
@@ -87,4 +89,4 @@ python3 tools/todo/worker.py list          # branch, cleanliness, session of eac
 
 ## The Todo Workers panel (VS Code)
 
-The extension `bagiengine.todo-workers` comes from BagiTodo: the service builds the `.vsix` and hands it out like the CLI, so no private code enters this repository. `worker.py ext status` / `ext install` (then Developer: Reload Window); in a game through `engine/tools/todo/worker.py`. A change of the panel is an entry of the area `bagitodo`, never a file here. The panel reads this folder's scripts (`worker.py list --json`, `buildslots.py status --json`): renaming or removing one empties the rows it feeds. The editor's Todo panel (`src/Widgets/Todo/CLAUDE.md`, "The Workers tab") reads the same `worker.py list --json --store --usage`, so renaming a key or a flag empties its Workers tab too.
+The extension `bagiengine.todo-workers` comes from BagiTodo: the service builds the `.vsix` and hands it out like the CLI, so no private code enters this repository. `worker.py ext status` / `ext install` (then Developer: Reload Window); in a game through `engine/tools/todo/worker.py`. A change of the panel is an entry of the area `bagitodo`, never a file here. The panel reads this folder's scripts (`worker.py list --json`, `buildslots.py status --json`): renaming or removing one empties the rows it feeds. The editor's Todo panel (`src/Widgets/Todo/CLAUDE.md`, "The Workers tab") reads the same `worker.py list --json --store --usage`, so renaming a key or a flag empties its Workers tab too. Its sign-in asks the service's `login/start` and `login/poll` (the keys `url`, `code`, `secret`, `expiresIn`, `interval`, `token`, `name`): renaming one of them or an endpoint breaks that sign-in the same way.
