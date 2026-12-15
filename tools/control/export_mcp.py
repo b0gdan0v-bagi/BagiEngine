@@ -26,10 +26,10 @@ RUN_CALL = "call"
 RUN_GUIDE = "guide"  # answered from the file's guide topics, with no editor
 RUN_IMAGE = "image"  # the method's `png_base64` is answered as an image content
 RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the file's `scriptGuide` when the call named no type
-IMAGE_TOOLS = ("viewport_screenshot",)
+IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
-RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}}
+RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}}
 
 EXIT_FRESH = 0
 EXIT_STALE = 1
@@ -43,7 +43,7 @@ def build() -> dict[str, Any]:
     import bagi_native_mcp
     import bagi_native_prompt
     import bagi_scripts
-    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
     profile = bagi_native_mcp.APP
@@ -60,7 +60,7 @@ def build() -> dict[str, Any]:
                 "run": runs.get(tool.name, RUN_CALL),
                 "renames": RENAMES.get(tool.name, {}),
                 "writes": tool.name in SCENE_WRITE_TOOLS,
-                "endsGroup": tool.name in GROUP_ENDING_TOOLS,
+                "endsGroup": tool.name in GROUP_ENDING_TOOLS + NATIVE_GROUP_ENDING_TOOLS,
             }
         )
     return {

@@ -10,7 +10,7 @@ SERVER_NAME = "bagi"
 
 # The content editing tools of tools/control/bagi_mcp.py (tools/control/CLAUDE.md, "Content editing") and the readers a model needs before it writes.
 # The `script_*` ones are the only way the agent writes code: a `.luau` under assets/, which the editor's own path check holds it to.
-# No screenshot: it is the editor window; the Viewport's picture is `viewport_screenshot` of the context tools.
+# No screenshot here: it is the editor window and only the editor's own server serves it (EDITOR_RUN_TOOLS); the Viewport's picture is `viewport_screenshot`.
 CONTENT_TOOLS = (
     "scene_tree",
     "scene_get",
@@ -73,12 +73,23 @@ GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
 # The editor's selection and the Viewport's picture (control methods of the same names): the context every served profile has
 EDITOR_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 
+# The command table of the editor (control methods of the same names): the rows the menus, the toolbar and the palette run
+COMMAND_TOOLS = ("editor_commands", "editor_command")
+
+# Playing, looking at the game and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
+# `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
+EDITOR_RUN_TOOLS = ("play", "stop", "step", "status", "screenshot", "ui_tree", "log_mark", "log_since")
+
+# What ends an open edit group of the editor's own chat: a Play commits it, and a command may do the same or move the history. The sidecar's tool
+# server does not serve these, so it keeps GROUP_ENDING_TOOLS alone
+NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "editor_command")
+
 # How to use the tools, for a model that has no file of the repository. Served with no editor connected
 GUIDE_TOOLS = ("guide",)
 
-# What the editor's own MCP server gets, for a program on the editor's machine: the scripts too, but no `script_run` (it does not play the game), and
-# no art or file tool, which the Python sidecar has to serve
-APP_TOOLS = CONTENT_TOOLS + ("script_guide",) + EDITOR_CONTEXT_TOOLS + GUIDE_TOOLS
+# What the editor's own MCP server gets, for a program on the editor's machine: the scripts too, and the commands and the play of the editor itself (no
+# `script_run`: it plays for the sidecar), but no art or file tool, which the Python sidecar has to serve
+APP_TOOLS = CONTENT_TOOLS + ("script_guide",) + EDITOR_CONTEXT_TOOLS + COMMAND_TOOLS + EDITOR_RUN_TOOLS + GUIDE_TOOLS
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/PlayControl.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Mcp/McpTable.h>
@@ -14,13 +15,17 @@
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Time/Time.h>
+#include <BECore/UI/UIControl.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <Common/EngineEnvironment.h>
+#include <CoreSDL/SDLScreenshot.h>
 #include <LuauHost/ScriptControl.h>
+#include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportControl.h>
@@ -58,12 +63,17 @@ namespace BECore::Tests {
         RegisterEditorSelectionControl(service);
         RegisterViewportControl(service, viewport);
         RegisterScriptControl(service);
+        RegisterPlayControl(service, CoreManager::GetPlaySession(), CoreManager::GetTime(), [] { return RunMode::Editor; });
+        RegisterUIControl(service);
+        RegisterScreenshotControl(service);
+        RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {
             const bool registered = std::any_of(methods.begin(), methods.end(), [&tool](const ControlMethodListing& method) { return method.name == tool.name; });
             EXPECT_EQ(registered, tool.run != McpToolRun::Guide) << tool.name.c_str();
         }
+        UnregisterEditorCommandControl(service);
         UnregisterViewportControl(service);
         UnregisterEditorSelectionControl(service);
     }

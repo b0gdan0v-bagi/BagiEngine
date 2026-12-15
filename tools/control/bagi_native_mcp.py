@@ -41,7 +41,8 @@ Edits the content of your running BagiEngine editor (the scene, node files, scre
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
 {_APP_SCRIPTS}
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
-Not served: image generation, the game's files, edit groups, running the game.
+Commands and play: editor_commands, editor_command (the rows the menus run), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
+Not served: image generation, the game's files, edit groups.
 """
 
 # The editor's own chat over that server: a turn of the chat is one history step
@@ -50,7 +51,8 @@ Edits the content of the running BagiEngine editor (the scene, node files, scree
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
 {_APP_SCRIPTS}
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
-Not served: image generation, the game's files, running the game.
+Commands and play: editor_commands, editor_command (the rows the menus run), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
+Not served: image generation, the game's files.
 """
 
 
@@ -212,13 +214,113 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
 
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
         """
-        answer = call("viewport_screenshot", {"maxSize": max_size})
-        try:
-            return Image(data=base64.b64decode(answer["png_base64"], validate=True), format="png")
-        except (KeyError, TypeError, ValueError, binascii.Error) as error:
-            raise ToolError("the editor's picture of the Viewport could not be read") from error
+        return _picture(call("viewport_screenshot", {"maxSize": max_size}), "the Viewport")
 
     return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot}
+
+
+def _picture(answer: Any, of: str) -> Image:
+    """The PNG of a control method's `png_base64` as an image."""
+    try:
+        return Image(data=base64.b64decode(answer["png_base64"], validate=True), format="png")
+    except (KeyError, TypeError, ValueError, binascii.Error) as error:
+        raise ToolError(f"the editor's picture of {of} could not be read") from error
+
+
+def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The two tools over the editor's command table, control methods of the same names. The descriptions are short on purpose: the guide topic
+    `commands` has the rest."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def editor_commands(group: str | None = None, query: str | None = None, id: str | None = None) -> dict[str, Any]:
+        """The command rows of the editor (menus, toolbar, palette). No argument: the groups and their counts. group or query: the rows {id, label}, at most 50.
+
+        id: one row, with its argument, chord, enabled and the panel it belongs to. A row that is the person's alone is not listed.
+        """
+        params = {name: value for name, value in (("group", group), ("query", query), ("id", id)) if value is not None}
+        return call("editor_commands", params)
+
+    @reports_refusals
+    def editor_command(id: str, argument: str | int | float | None = None) -> dict[str, Any]:
+        """Runs a command row as a click does and answers after the frame it ran in: {command, ran, panel?}.
+
+        ran is true when the command was emitted, not when something changed: read the effect with the state tools. argument: a string, or a number for a number row. A button of a closed panel is refused with panel_closed.
+        """
+        params: dict[str, Any] = {"id": id}
+        if argument is not None:
+            params["argument"] = argument
+        return call("editor_command", params)
+
+    return {"editor_commands": editor_commands, "editor_command": editor_command}
+
+
+def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools that play the game of the editor and look at it, control methods of the names they carry. Not `bagi_mcp`'s: those name `launch_game`,
+    a headless game and a software renderer, which this server has not."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def play() -> dict[str, Any]:
+        """Starts the game from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
+
+        It acts at once: step to let the game move. Refused with not_editor in the Game run mode.
+        """
+        return call("play", {})
+
+    @reports_refusals
+    def stop() -> dict[str, Any]:
+        """Stops the game and brings the scenes back as they were at play, dropping what the game did to them. Answers {playState}.
+
+        Refused with not_editor in the Game run mode.
+        """
+        return call("stop", {})
+
+    @reports_refusals
+    def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
+        """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them.
+
+        The editor runs on its real clock: the call waits until that many frames are drawn and ignores dt. Keep frames to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+        """
+        params: dict[str, Any] = {"frames": frames}
+        if dt is not None:
+            params["dt"] = dt
+        return call("step", params)
+
+    @reports_refusals
+    def status() -> dict[str, Any]:
+        """The editor's clock (frame, time, manual clock), playState, runMode, window, engineVersion and `log`: the warnings and errors logged since its start."""
+        return call("status", {})
+
+    @reports_refusals
+    def screenshot(max_size: int | None = None) -> Image:
+        """A picture of the whole editor window as it is presented, panels included. The Viewport's own picture is viewport_screenshot.
+
+        max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024). Refused with capture_failed when the renderer cannot read the frame back.
+        """
+        return _picture(call("screenshot", {} if max_size is None else {"maxSize": max_size}), "the window")
+
+    @reports_refusals
+    def ui_tree() -> dict[str, Any]:
+        """The in-game UI of the active scene: {scene, canvases} with the elements, their rects and layout issues, as of the last drawn frame. The guide names the fields."""
+        return call("ui_tree", {})
+
+    @reports_refusals
+    def log_mark() -> dict[str, Any]:
+        """A mark of the editor's log now: {mark, warnings, errors}. Take it before a run and pass `mark` to log_since afterwards."""
+        return call("log_mark", {})
+
+    @reports_refusals
+    def log_since(mark: int, level: str = "warning") -> dict[str, Any]:
+        """The warnings and errors logged since a mark of log_mark (0 is the start): {lines, warnings, errors, dropped, next, truncated?}, the newest 200 lines.
+
+        level: "warning" (warnings and errors) or "error". errors 0 and dropped 0 is a clean run; `next` is the mark for the next check.
+        """
+        return call("log_since", {"mark": mark, "level": level})
+
+    return {tool.__name__: tool for tool in (play, stop, step, status, screenshot, ui_tree, log_mark, log_since)}
 
 
 def make_guide_tool(profile: str) -> Callable[..., str]:
@@ -241,7 +343,13 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra
     if not isinstance(bagi_mcp.session, SessionRouter):
         bagi_mcp.session = SessionRouter(bagi_mcp.session)
     server = MCPServer(SERVER_NAME, instructions=profile.instructions, subscriptions=False if profile.remote else None)
-    own_tools = {**make_script_tools(current_link), **make_context_tools(current_link), **(extra_tools or {})}
+    own_tools = {
+        **make_script_tools(current_link),
+        **make_context_tools(current_link),
+        **make_command_tools(current_link),
+        **make_run_tools(current_link),
+        **(extra_tools or {}),
+    }
     guide = make_guide_tool(profile.guide)
     for name in profile.tools:
         if name in GUIDE_TOOLS:
