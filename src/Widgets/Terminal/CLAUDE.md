@@ -7,8 +7,9 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 | File | Role |
 |------|------|
 | `TerminalScreen.{h,cpp}` | libvterm behind a pimpl: bytes in, cells, cursor, title, scrollback and revisions out, keys and paste in as the bytes a program expects |
+| `PtyProcess.{h,cpp}` | a program in a pseudo-terminal on a thread of its own: bytes in and out, window size, exit code; no libvterm, no ImGui |
 
-(The PTY, the view, the session, the slot and the panel are added by the later steps of the entry; extend this table as they land.)
+(The view, the session, the slot and the panel are added by the later steps of the entry; extend this table as they land.)
 
 ## TerminalScreen
 
@@ -20,3 +21,12 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 - **Output.** What the program must receive (keys, replies such as the cursor report `ESC[6n`) goes to the handler during the call that caused it; with no handler it is dropped.
 - **Keys.** `SendText(utf8, modifiers)` is typed text: Ctrl + `c` is 0x03, Alt + `x` is ESC `x`. `SendKey` is a `TerminalKey`; what the program gets for an arrow depends on its modes (application cursor keys, `ESC[?1h`), which libvterm tracks.
 - **Paste** is bracketed (`ESC[200~ ... ESC[201~`) only after the program asked (`ESC[?2004h`). The payload does not go through libvterm's key path (a line break would become what Enter sends): line breaks become CR, and every control character other than tab (DEL included) is dropped, so the text can neither end its own bracket (ESC) nor run as keys.
+
+## PtyProcess
+
+- **Why not `ChildProcess`** (`BECore/Utils`): that is two pipes and no standard input; a PTY gives the program a controlling terminal of its own (its own session) and a window size.
+- **Threading.** One thread (`Thread`, the lock `Pty process`, `Threading/CLAUDE.md`) `poll`s the master and a self-pipe; the main thread never waits for it. Output is read into a buffer bounded by `kPtyMaxBufferedOutputBytes`: when full the thread stops reading, the program blocks on its full terminal, and the next `Drain` that frees room wakes the thread. `Write` queues into a bounded buffer and refuses when it is full; the thread writes it on `POLLOUT`. `Drain` copies at most `maxBytes` out under the lock and calls the consumer without it. `onActivity` runs on the thread of the object.
+- **Exit.** The thread reaps with `waitpid(WNOHANG)` on a short tick (a hang-up of the master is not reliable: a grandchild may keep the terminal open after the program ended), reads what is left, and only then sets the code. `GetExitCode` answers only once `Drain` has handed over the last byte, so a consumer that drains and then asks never loses the end of the output.
+- **After the fork.** The child of a threaded process may call only async-signal-safe functions, so everything is made before the fork (argument and environment arrays, the absolute program path, the list of descriptors without close-on-exec) and the child only calls `chdir`, `sigaction`, `close`, `execve` and `_exit(127)`. Signals are blocked in the parent thread across the fork, and the child resets the handlers and ignored signals it copied (`SIGPIPE` is ignored by SDL) before it unblocks them, so an early hang-up kills the child by its default action. `TERM` and `COLORTERM` are the caller's `environment`, not set here.
+- **Shutdown order.** The destructor sets the end request and wakes the thread: `SIGHUP` (then `SIGCONT`) to the program, its group and the terminal's foreground group (a shell puts jobs in groups of their own), `SIGKILL` after `killGraceMs`; the thread reaps and ends, `join`, then the descriptors close. It never waits longer than the grace. A job of the shell in a group that is not the foreground one is left to the shell's own hang-up handling and the kernel's hang-up at the close of the master.
+- **Platforms.** The real body is under `SDL_PLATFORM_APPLE || SDL_PLATFORM_LINUX` (`forkpty`: `<util.h>`, `<pty.h>` with `-lutil`); elsewhere `Start` is the error "no terminal on this platform". The Linux branch is unbuilt here.
