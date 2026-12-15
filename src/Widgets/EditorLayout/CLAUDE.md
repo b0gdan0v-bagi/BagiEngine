@@ -30,7 +30,6 @@ A web build with `BE_WITH_EDITOR` (preset `web-editor`) runs the same editor. `E
 - **Mac.** ImGui is compiled without `__APPLE__`, so on a Mac page `ConfigMacOSXBehaviors` is set and Cmd works as the editor's `Ctrl`. A browser there tells no release of a key let go while Cmd is held, so the release of Cmd releases every other key in ImGui (the next press of the same chord would be lost). Ctrl+Shift+E and Ctrl+Shift+P are read from SDL and stay the physical Ctrl, as on a desktop Mac.
 - **Clipboard.** ImGui's callbacks go to `CoreManager::GetClipboard()` through `BrowserClipboardBridge`. A browser read answers later, so the paste asks first and the bridge presses the chord again when the text is there; a refusal changes nothing in the field.
 - **Limits.** Ctrl+W, T, N and Q (with or without Shift) belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`); so do some Cmd chords of a Mac, which no page can take. `Auto` gives Desktop in a browser (`Phone` is the default of Android and iOS builds only), so a phone browser chooses Phone itself (View > Layout, the bar, Preferences); what a finger does is "Touch input" of "The Phone layout".
-- **Left as on a desktop.** File > Quit ends the game and leaves the page stopped until a reload. The Profiler's notes name desktop presets.
 
 ## The Phone layout
 
@@ -49,7 +48,7 @@ One panel at a time under a bar of commands, for a phone-sized screen. The other
   | toast | at most the work width |
 - **Touch sizes.** `EditorLayoutWidget` sets `ImGuiSizeProfile::Touch` with the layout (`Pointer` in Desktop and when it dies); `ImGuiWidget` applies it before `NewFrame` (`widgets-module.md`, "Theme"). Only sizes: what a finger does is "Touch input".
 - **The desktop layout is kept aside.** On the switch to Phone `WorkspaceSwitcher` stores the ImGui layout and the open flags of the workspace once, then stores nothing and sets no ini file while Phone is in force, so `workspaces.json` and `imgui.ini` keep what Desktop wrote; the switch back applies it as a pending layout. Panels opened or closed in Phone are not carried back to Desktop. Saving a layout in Phone (`SaveCurrentLayoutAs`) saves that stored desktop layout, or answers an error when none is stored, never ImGui's merged tree of the pages.
-- **The bar.** `PhoneBarPanel.xml` (a `Bar` over `PhoneBarModel`, with `MainToolbarModel` and `MainMenuModel` as sources of the same asset) replaces the menu bar and the toolbar: a panel list (every panel that is not Hidden, open or closed), the current title, Play / Stop, Pause and a `more` dropdown (Undo, Redo, the palette and the layout choice as three buttons) that fit 360 units at the `Touch` sizes with no sideways scroll (a bar that does not fit is dragged sideways by a finger and draws no scrollbar); a pick in either dropdown closes it (`closePopup` of the cell). `phone.open` (argument: a panel id) opens a closed panel and makes it the page; a Hidden or unknown id does nothing. A game with its own `WidgetsConfig.xml` adds the asset line before `EditorLayoutWidget`.
+- **The bar.** `PhoneBarPanel.xml` (a `Bar` over `PhoneBarModel`, with `MainToolbarModel` and `MainMenuModel` as sources of the same asset) replaces the menu bar and the toolbar: a panel list (every panel that is not Hidden, open or closed), the current title, Play / Stop, Pause and a `more` dropdown (Undo, Redo, the palette and the layout choice as three buttons) that fit 360 units at the `Touch` sizes with no sideways scroll; a pick in either dropdown closes it (`closePopup` of the cell). `phone.open` (argument: a panel id) opens a closed panel and makes it the page; a Hidden or unknown id does nothing. A game with its own `WidgetsConfig.xml` adds the asset line before `EditorLayoutWidget`.
 
 ### Touch input
 
@@ -65,11 +64,11 @@ What a finger needs beyond a mouse is behind `io.MouseSource == TouchScreen` (SD
 
 **The viewport** keeps its own press (`ViewportTouchCamera`, pure, stepped by `ViewportWidget`; Edit target only, Play and the Alt flip pass fingers to the game): one finger pans, two fingers pinch about their midpoint, and a **tap clicks at the release** (a mouse clicks at the press: a press that turns into a pan must not select). There is no rubber band by touch, and a press that began on a gizmo handle keeps its drag. `ImGuiTouchInput::KeepPress()` called after the image's item stops the adapter from releasing the item or scrolling a window under it; the second finger's place comes from `ViewportFingers` (SDL's finger events).
 
-A drag on a row scrolls, so **drag and drop does not start by touch**; the context menu is the way. A tree row is chosen on the release by a finger (`IsTreeRowChosen`, `ImGuiTheme.h`), on the press by a mouse: a press chooses nothing until it is known not to be a scroll. There is no momentum after the lift.
+A drag on a row scrolls, so **drag and drop does not start by touch**; the context menu is the way. A tree row is chosen on the release by a finger (`IsTreeRowChosen`, `ImGuiTheme.h`), on the press by a mouse: a press chooses nothing until it is known not to be a scroll.
 
 ### Soft keyboard
 
-Every layout (`ImGuiSoftKeyboard`, owned by `ImGuiWidget`). ImGui's IME hook (`Platform_SetImeDataFn`, the SDL backend's one runs second) gives a request of the field's line; `DecideTextInput` starts, moves or stops `IMainWindow` text input once per change and never stops it while a game's field holds the text focus. `IMainWindow::GetKeyboardInset()` (window units, 0 by default) shrinks the main viewport's work area through `Platform_GetWindowWorkAreaInsets`, so Phone pages, popups, palette and toasts follow with no change of theirs; a step then scrolls the field's window until the field is inside (when it starts typing and when the inset changes, not every frame). In a browser the page's hidden `<input>` types into ImGui through `ImGuiWebTextSink` (`SDLWebTextInput`, `SDL/CLAUDE.md`), and the inset is read from `visualViewport`. A native host answers 0: SDL's text input area keeps the field visible there. An open popup is not refitted when the keyboard opens.
+Every layout (`ImGuiSoftKeyboard`, owned by `ImGuiWidget`). ImGui's IME hook (`Platform_SetImeDataFn`, the SDL backend's one runs second) gives a request of the field's line; `DecideTextInput` starts, moves or stops `IMainWindow` text input once per change and never stops it while a game's field holds the text focus. `IMainWindow::GetKeyboardInset()` (window units, 0 by default) shrinks the main viewport's work area through `Platform_GetWindowWorkAreaInsets`, so Phone pages, popups, palette and toasts follow with no change of theirs; a step then scrolls the field's window until the field is inside (when it starts typing and when the inset changes, not every frame). In a browser the page's hidden `<input>` types into ImGui through `ImGuiWebTextSink` (`SDLWebTextInput`, `SDL/CLAUDE.md`), and the inset is read from `visualViewport`.
 
 ## The Chat layout
 
@@ -82,6 +81,14 @@ The game's picture and the Agent Chat under a thin bar. It is paged like Phone (
 - **The bar** is `ChatBarPanel.xml` (`ChatBarModel`, `MainToolbarModel`): Play / Stop, Pause, Point (`viewport.inputMode`) and Open editor (`view.openEditor`: stores Phone in a tall window, Desktop otherwise).
 - **The Viewport** shows the picture: no toolbar rows, grid, gizmo, rubber band or mode badge. It ignores the toolbar's preview choices (shape, safe area, overlays, forced view) but keeps its input mode; the selection outline, clicks and the camera stay.
 - **The selection** is the Scene Editor's, which has no window here: it syncs and announces it undrawn, so a pick is outlined.
+
+## What an agent may run
+
+`EditorCommandAccess.h` (no ImGui) is the agent's view of the command table: `FindAgentRefusal(id)` says why a row is denied, `FindCommandArgument(id)` what its argument is, `GetCommandGroup(id)` its group (the id before the first dot).
+
+- **A denylist, matched by id or, for an entry ending in a dot, by prefix.** A new row is allowed unless its id falls under an entry; an allowlist would hide every new row from the agent.
+- **The commit that adds a row decides.** A row that ends the editor, issues or revokes a token, stops the server, starts a program or needs a native dialog goes into the list in the same commit.
+- **An argument entry** is only for a row that reads its argument (the doc comment of its id in `EditorCommands.h`); a row that takes its text from a panel's field (`stringTable.addKey`) has none.
 
 ## The check for a newer release
 

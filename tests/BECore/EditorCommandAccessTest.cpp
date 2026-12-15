@@ -1,0 +1,94 @@
+#include <Widgets/EditorLayout/EditorCommandAccess.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        bool TableHasRow(StringView id) {
+            for (const EditorCommand& row : GetEditorCommands()) {
+                if (row.id.ToStringView() == id) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool TableHasRowLike(StringView entry) {
+            for (const EditorCommand& row : GetEditorCommands()) {
+                const StringView id = row.id.ToStringView();
+                if (entry.ends_with('.') ? id.starts_with(entry) : id == entry) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+    }  // namespace
+
+    TEST(EditorCommandAccessTest, EveryDenialNamesARowOfTheTable) {
+        for (const AgentDenial& denial : GetAgentDenials()) {
+            EXPECT_TRUE(TableHasRowLike(denial.entry)) << String(denial.entry).c_str();
+            EXPECT_FALSE(denial.reason.empty()) << String(denial.entry).c_str();
+        }
+    }
+
+    TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
+        for (const StringView id : {"file.quit", "mode.toggle", "editLayer.discard", "editLayer.export", "project.open", "project.new.create", "agentChat.send", "agentChat.service",
+                                    "agentChat.copySetup", "view.agentChat", "preferences.rebind", "preferences.resetAll", "view.terminal", "terminal.restart", "shaders.open", "help.openRelease"}) {
+            ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
+            const Optional<StringView> reason = FindAgentRefusal(id);
+            ASSERT_TRUE(reason.has_value()) << String(id).c_str();
+            EXPECT_FALSE(reason->empty()) << String(id).c_str();
+        }
+    }
+
+    TEST(EditorCommandAccessTest, ARowAddedUnderADeniedPrefixIsRefusedWithNoChange) {
+        EXPECT_TRUE(FindAgentRefusal("agentChat.future").has_value());
+        EXPECT_TRUE(FindAgentRefusal("project.future").has_value());
+        EXPECT_TRUE(FindAgentRefusal("editLayer.future").has_value());
+        EXPECT_TRUE(FindAgentRefusal("terminal.future").has_value());
+    }
+
+    TEST(EditorCommandAccessTest, AnIdThatOnlyStartsLikeAnExactEntryIsNotRefused) {
+        EXPECT_FALSE(FindAgentRefusal("file.quitNow").has_value());
+        EXPECT_FALSE(FindAgentRefusal("view.agentChatExtra").has_value());
+        EXPECT_FALSE(FindAgentRefusal("projects.list").has_value());
+    }
+
+    TEST(EditorCommandAccessTest, ARowIsAllowedUnlessListed) {
+        for (const StringView id : {"game.play", "export.start", "spriteLibrary.add", "stringTable.addKey", "viewport.frameSelected", "preferences.commit", "view.poolStrings", "test.extra"}) {
+            EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
+        }
+    }
+
+    TEST(EditorCommandAccessTest, EveryArgumentIsOfARowThatAnAgentMayRun) {
+        for (const EditorArgumentRow& row : GetCommandArguments()) {
+            EXPECT_TRUE(TableHasRow(row.id)) << String(row.id).c_str();
+            EXPECT_FALSE(FindAgentRefusal(row.id).has_value()) << String(row.id).c_str();
+            EXPECT_FALSE(row.argument.meaning.empty()) << String(row.id).c_str();
+            EXPECT_EQ(row.argument.kind == EditorArgumentKind::Literal, !row.argument.values.empty()) << String(row.id).c_str();
+            EXPECT_EQ(FindCommandArgument(row.id), &row.argument) << String(row.id).c_str();
+        }
+    }
+
+    TEST(EditorCommandAccessTest, ARowThatTakesNoneHasNoArgument) {
+        EXPECT_EQ(FindCommandArgument("game.play"), nullptr);
+        EXPECT_EQ(FindCommandArgument("stringTable.addKey"), nullptr);
+        const EditorCommandArgument* trace = FindCommandArgument("profiler.trace");
+        ASSERT_NE(trace, nullptr);
+        EXPECT_EQ(trace->kind, EditorArgumentKind::Literal);
+        EXPECT_EQ(trace->values.size(), 5u);
+    }
+
+    TEST(EditorCommandAccessTest, EveryRowHasAGroup) {
+        for (const EditorCommand& row : GetEditorCommands()) {
+            EXPECT_FALSE(GetCommandGroup(row.id.ToStringView()).empty()) << String(row.id.ToStringView()).c_str();
+        }
+        EXPECT_EQ(GetCommandGroup("view.poolStrings"), "view");
+        EXPECT_EQ(GetCommandGroup("project.new.create"), "project");
+        EXPECT_EQ(GetCommandGroup("single"), "single");
+    }
+
+}  // namespace BECore::Tests

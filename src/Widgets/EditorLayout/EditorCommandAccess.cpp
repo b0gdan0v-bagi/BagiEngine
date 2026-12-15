@@ -1,0 +1,110 @@
+#include "EditorCommandAccess.h"
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kShortcutsReason = "Shortcuts are the person's to rebind.";
+        constexpr StringView kTerminalReason = "The terminal is a shell of the person's machine.";
+
+        constexpr AgentDenial kDenials[] = {
+            {"file.quit", "An agent does not end the editor it works in."},
+            {"mode.toggle", "An agent does not leave the editor for the Game mode: the MCP server does not run there."},
+            {"editLayer.", "Exporting or discarding the edits of a browser page is the person's decision."},
+            {"project.", "A native dialog is refused in a headless editor and Open Project replaces the running program; the launcher's project_new makes a project."},
+            {"agentChat.", "The chat's rows start and stop the MCP server and issue tokens of clients; an agent never stops its own server nor issues a token."},
+            {"view.agentChat", "The chat's panel is the person's: its rows start and stop the MCP server and issue tokens."},
+            {"preferences.rebind", kShortcutsReason},
+            {"preferences.clear", kShortcutsReason},
+            {"preferences.reset", kShortcutsReason},
+            {"preferences.resetAll", kShortcutsReason},
+            {"preferences.swap", kShortcutsReason},
+            {"preferences.cancelRebind", kShortcutsReason},
+            {"view.terminal", kTerminalReason},
+            {"terminal.", kTerminalReason},
+            {"shaders.open", "It starts the person's own editor program."},
+            {"help.openRelease", "It opens the person's browser."},
+        };
+
+        constexpr StringView kProfilerTraceValues[] = {"record", "restart", "stop", "write", "writeFrames"};
+        constexpr StringView kArtGenServiceValues[] = {"start", "disconnect"};
+        constexpr StringView kArtGenSetupValues[] = {"plan", "install", "start", "stop", "cancel", "dismiss"};
+        constexpr StringView kArtGenPresetValues[] = {"new", "duplicate", "save", "saveAs", "revert", "resetSize", "acceptDefaults", "takeSlot", "removeReference"};
+        constexpr StringView kArtGenReferenceValues[] = {"useFile", "clear", "useSprite", "useShape"};
+        constexpr StringView kArtGenRunValues[] = {"generate", "cancel"};
+        constexpr StringView kArtGenAcceptValues[] = {"image", "sound", "model"};
+
+        constexpr EditorCommandArgument Text(StringView meaning) {
+            return {EditorArgumentKind::Text, true, meaning, {}};
+        }
+
+        constexpr EditorCommandArgument Number(StringView meaning) {
+            return {EditorArgumentKind::Number, true, meaning, {}};
+        }
+
+        constexpr EditorCommandArgument Literal(StringView meaning, Span<const StringView> values) {
+            return {EditorArgumentKind::Literal, true, meaning, values};
+        }
+
+        const EditorArgumentRow kArguments[] = {
+            {"game.timeScale", Number("game seconds per real second")},
+            {"profiler.trace", Literal("what the Chrome trace does", kProfilerTraceValues)},
+            {"artgen.service", Literal("what the button of the service line does", kArtGenServiceValues)},
+            {"artgen.setup", Literal("what the button of the setup section does", kArtGenSetupValues)},
+            {"artgen.preset", Literal("what the button of the preset form does", kArtGenPresetValues)},
+            {"artgen.reference", Literal("what the button of a reference slot does", kArtGenReferenceValues)},
+            {"artgen.run", Literal("what the Generate button does", kArtGenRunValues)},
+            {"artgen.accept", Literal("which kind of variant is accepted", kArtGenAcceptValues)},
+            {"phone.open", Text("the id of a panel (`panel.id` of its row)")},
+            {"fileChanges.apply", Text("the virtual path of a pending row")},
+            {"activity.selectNode", Number("the runtime id of the node of a row")},
+            {"history.jump", Number("the position in the undo history to go to")},
+            {"particles.applyPreset", Text("the name of a preset of the emitter")},
+            {"fieldHelp.select", Text("the name of a field of the chosen class")},
+            {"stringTable.select", Text("a string key")},
+            {"themeEditor.setColor", Text("a token and a colour, as in `panel #223344`")},
+            {"sceneDialogs.addComponent", Text("the class name of the component")},
+            {"layouts.load", Text("the name of a saved layout")},
+            {"layouts.delete", Text("the name of a saved layout")},
+            {"gamePanel.perform", Number("the index of a row of the game's actions")},
+            {"gamePanel.call", Number("the index of a row of the game's methods")},
+            {"configEditor.select", Text("the name of a loaded config")},
+        };
+
+        bool Matches(StringView entry, StringView id) {
+            return entry.ends_with('.') ? id.starts_with(entry) : id == entry;
+        }
+
+    }  // namespace
+
+    StringView GetCommandGroup(StringView id) {
+        return id.substr(0, id.find('.'));
+    }
+
+    Optional<StringView> FindAgentRefusal(StringView id) {
+        for (const AgentDenial& denial : kDenials) {
+            if (Matches(denial.entry, id)) {
+                return denial.reason;
+            }
+        }
+        return std::nullopt;
+    }
+
+    const EditorCommandArgument* FindCommandArgument(StringView id) {
+        for (const EditorArgumentRow& row : kArguments) {
+            if (row.id == id) {
+                return &row.argument;
+            }
+        }
+        return nullptr;
+    }
+
+    Span<const AgentDenial> GetAgentDenials() {
+        return kDenials;
+    }
+
+    Span<const EditorArgumentRow> GetCommandArguments() {
+        return kArguments;
+    }
+
+}  // namespace BECore
