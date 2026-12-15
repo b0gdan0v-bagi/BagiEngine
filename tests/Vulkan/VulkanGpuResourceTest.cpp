@@ -4,6 +4,7 @@
 #include <CoreVulkan/Gpu/VulkanGpuDepthTexture.h>
 #include <CoreVulkan/Gpu/VulkanGpuPipeline.h>
 #include <CoreVulkan/Gpu/VulkanGpuResources.h>
+#include <CoreVulkan/Gpu/VulkanShaderTable.h>
 #include <CoreVulkan/VulkanOffscreenOutput.h>
 #include <CoreVulkan/VulkanTexturePipeline.h>
 #include <Vulkan/VulkanTestSupport.h>
@@ -134,6 +135,14 @@ namespace BECore::Tests {
             EXPECT_FALSE(resources.CreateDepthTexture(kDepthWidth, 0));
             EXPECT_FALSE(resources.CreateDepthTexture(kBeyondAnyDevice, kDepthHeight));
         });
+    }
+
+    TEST(VulkanGpuResourceTest, APipelineNeedsASetPerTextureSlotBesideTheFrameSet) {
+        EXPECT_TRUE(VulkanTextureSlotsFit(0, kVulkanGuaranteedBoundSets));
+        EXPECT_TRUE(VulkanTextureSlotsFit(kVulkanGuaranteedBoundSets - 1, kVulkanGuaranteedBoundSets));
+        EXPECT_FALSE(VulkanTextureSlotsFit(kVulkanGuaranteedBoundSets, kVulkanGuaranteedBoundSets));
+        EXPECT_TRUE(VulkanTextureSlotsFit(kVulkanMaxTextureSlots, kVulkanMaxTextureSlots + 1));
+        EXPECT_FALSE(VulkanTextureSlotsFit(kVulkanMaxTextureSlots, kVulkanMaxTextureSlots));
     }
 
     TEST(VulkanGpuResourceTest, PipelinesOfEveryBlendCullAndDepthStateAreMade) {

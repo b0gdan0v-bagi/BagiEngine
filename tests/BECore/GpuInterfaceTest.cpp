@@ -611,6 +611,42 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device.draws[1].textures[2], texture.Get());
     }
 
+    TEST(GpuInterfaceDrawTest, TheLastSlotTakesATextureADepthTextureAndATarget) {
+        Fixture f;
+        constexpr uint32_t kLast = kMaxTextureSlots - 1;
+        const IntrusivePtr<IGpuDepthTexture> shadow = f.device.CreateDepthTexture(kTargetSize, kTargetSize);
+        const IntrusivePtr<RecordedRenderTarget> hdr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const Vector<uint8_t> pixels(4, 255);
+        const IntrusivePtr<RecordedTexture> texture = New<RecordedTexture>(pixels, 1, 1);
+        const Vector<std::byte> frame = MakeBytes(kFrameBytes, 3);
+        const Vector<std::byte> draw = MakeBytes(kDrawBytes, 4);
+        PassDesc writeDepth;
+        writeDepth.colorAttachment = false;
+        writeDepth.depth = PassDepth{shadow.Get(), PassLoadOp::Clear, 1.0f};
+        f.device.BeginPass(writeDepth);
+        f.device.EndPass();
+        PassDesc writeTarget;
+        writeTarget.target = hdr.Get();
+        f.device.BeginPass(writeTarget);
+        f.device.EndPass();
+        f.BeginBound();
+        f.device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
+        f.device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
+
+        f.device.SetTexture(kLast, *texture);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetDepthTexture(kLast, *shadow);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetTargetTexture(kLast, *hdr);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 3u);
+        EXPECT_EQ(f.device.draws[0].textures[kLast], texture.Get());
+        EXPECT_EQ(f.device.draws[1].depthTextures[kLast], shadow.Get());
+        EXPECT_EQ(f.device.draws[2].targetTextures[kLast], hdr.Get());
+    }
+
     TEST(GpuInterfaceDrawTest, ATargetNothingWroteTheOpenPassTargetAndABadSlotCannotBeSampled) {
         Fixture f;
         const IntrusivePtr<RecordedRenderTarget> unwritten = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);

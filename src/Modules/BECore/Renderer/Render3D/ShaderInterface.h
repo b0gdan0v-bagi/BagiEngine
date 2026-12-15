@@ -7,7 +7,7 @@
 namespace BECore {
 
     /// The most texture slots a shader declares
-    constexpr uint32_t kMaxShaderTextureSlots = 3;
+    constexpr uint32_t kMaxShaderTextureSlots = 6;
     static_assert(kMaxShaderTextureSlots <= kMaxTextureSlots, "a shader declares no slot the interface of the device lacks");
 
     /// What a shader declares, whatever backend compiled it: what a PipelineDesc has to match, and what a backend needs to know of the code it
