@@ -21,10 +21,10 @@ namespace BECore {
         /// What a browser cannot do: a command id, or with a trailing dot every command whose id starts so.
         /// Generate needs the art service and ComfyUI as processes, Export the build tools as processes, a new game a second program on a new folder,
         /// File changes a watch of the project's files, the Chrome trace a file to open, Shaders a compiler and another program, a page opens no control
-        /// link to attach with, a saved picture of the viewport would be gone at the next reload, and the Todo tab has no browser transport until
-        /// editor-todo-web
-        constexpr StringView kNotInBrowser[] = {"view.generate", "artgen.", "view.export",      "export.",      "view.fileChanges", "project.",  "fileChanges.", "profiler.trace",
-                                                "view.attach",   "remote.", "viewport.capture", "view.shaders", "shaders.",         "view.todo", "todo."};
+        /// link to attach with, a saved picture of the viewport would be gone at the next reload, Terminal needs a PTY and a shell of the machine,
+        /// and the Todo tab has no browser transport until editor-todo-web
+        constexpr StringView kNotInBrowser[] = {"view.generate", "artgen.",          "view.export",  "export.",  "view.fileChanges", "project.",  "fileChanges.", "profiler.trace", "view.attach",
+                                                "remote.",       "viewport.capture", "view.shaders", "shaders.", "view.terminal",    "terminal.", "view.todo",    "todo."};
 
         /// What needs a template to copy, matched like kNotInBrowser
         constexpr StringView kNeedsTemplates[] = {"project."};

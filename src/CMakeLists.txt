@@ -61,3 +61,12 @@ endif()
 if(APPLE AND BE_EDITOR_ENABLED)
     target_link_libraries(RuntimeModule PUBLIC "-framework IOKit" "-framework CoreFoundation")
 endif()
+
+# The Terminal panel's screen model; no engine header includes vterm.h, so nothing above RuntimeModule needs it
+if(BE_EDITOR_ENABLED)
+    target_link_libraries(RuntimeModule PRIVATE libvterm)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # forkpty of the Terminal panel's PtyProcess (older glibc keeps it in libutil)
+        target_link_libraries(RuntimeModule PRIVATE util)
+    endif()
+endif()

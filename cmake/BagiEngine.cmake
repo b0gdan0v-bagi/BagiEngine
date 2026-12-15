@@ -390,6 +390,8 @@ endif()
 
 if(BE_EDITOR_ENABLED)
     add_compile_definitions(BE_WITH_EDITOR=1)
+    # The Terminal panel's screen model (Widgets/Terminal); a build without the editor carries no libvterm
+    add_subdirectory(${BAGI_ENGINE_DIR}/external/libvterm)
     message(STATUS "Editor: ENABLED (BE_WITH_EDITOR=${BE_WITH_EDITOR_VALUE})")
 else()
     add_compile_definitions(BE_WITH_EDITOR=0)
@@ -398,7 +400,7 @@ endif()
 
 # The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
 # and tests/CMakeLists.txt the tests that include their headers
-set(BE_EDITOR_WIDGET_FOLDERS "AgentChat|ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|TextureEditor|ThemeEditor|Todo|Viewport")
+set(BE_EDITOR_WIDGET_FOLDERS "AgentChat|ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Todo|Viewport")
 
 # =============================================================================
 # Python Virtual Environment Detection

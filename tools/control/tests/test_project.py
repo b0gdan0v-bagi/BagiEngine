@@ -3,13 +3,14 @@ project is BagiPlayerControlSmoke's."""
 
 import json
 import re
+import shutil
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 import pytest
 
 import bagi_guide
-from bagi_project import CONTENT_VERSION_HEADER, TEMPLATES_DIR, ProjectError, content_version, create_project, engine_version, template_ids
+from bagi_project import AGENT_FILES, CONTENT_VERSION_HEADER, PROJECT_AGENT_HEADER, TEMPLATES_DIR, ProjectError, content_version, create_project, engine_version, template_ids
 from bagi_session import GameSession, SessionError
 
 
@@ -24,7 +25,7 @@ def test_a_new_project_has_a_manifest_its_scenes_and_a_bindings_document(tmp_pat
     made = create_project(tmp_path / "game", 'Jump & "Run"', ["Menu", "Level"])
 
     folder = Path(made["folder"])
-    assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/GameBindings.xml"]
+    assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/GameBindings.xml", *AGENT_FILES]
     manifest = ElementTree.parse(folder / "project.xml").getroot()
     assert manifest.attrib == {"name": 'Jump & "Run"', "startScene": "Menu", "engineVersion": engine_version(), "contentVersion": str(content_version())}
     scenes = ElementTree.parse(folder / "config" / "SceneConfig.xml").getroot()
@@ -94,7 +95,24 @@ def test_a_template_is_copied_with_a_manifest_of_the_new_project(tmp_path):
     assert sorted(copied) == sorted(Path(file).relative_to(folder).as_posix() for file in made["files"])
     shipped = read_project(TEMPLATES_DIR / "lanterns")
     del copied["project.xml"], shipped["project.xml"]
-    assert copied == shipped
+    assert {path: text for path, text in copied.items() if path not in AGENT_FILES} == shipped
+    assert {path: copied[path] for path in AGENT_FILES} == {path: text.encode() for path, text in AGENT_FILES.items()}
+    assert made["files"][-1].endswith("project.xml"), "the manifest is written last"
+
+
+def test_a_file_a_template_has_itself_is_not_replaced(tmp_path, monkeypatch):
+    import bagi_project
+
+    template = tmp_path / "templates" / "own"
+    shutil.copytree(TEMPLATES_DIR / "empty", template)
+    (template / "opencode.json").write_text("{}\n")
+    monkeypatch.setattr(bagi_project, "TEMPLATES_DIR", tmp_path / "templates")
+    monkeypatch.setattr(bagi_project, "template_ids", lambda: ["own"])  # its default argument is bound at import
+
+    made = create_project(tmp_path / "game", "Mine", template="own")
+
+    assert (Path(made["folder"]) / "opencode.json").read_text() == "{}\n"
+    assert (Path(made["folder"]) / ".mcp.json").read_text() == AGENT_FILES[".mcp.json"]
 
 
 @pytest.mark.parametrize(
@@ -126,6 +144,32 @@ def test_a_write_that_fails_leaves_no_half_project(tmp_path, monkeypatch):
 
     assert not (tmp_path / "game").exists()
     assert list((tmp_path / "kept").iterdir()) == []
+
+
+def test_the_agent_files_parse_and_hold_no_secret(tmp_path):
+    made = create_project(tmp_path / "game", "Game")
+
+    for path, text in AGENT_FILES.items():
+        written = (Path(made["folder"]) / path).read_text(encoding="utf-8")
+        assert written == text
+        servers = next(value for key, value in json.loads(written).items() if key in ("mcpServers", "mcp"))
+        assert list(servers) == ["bagi-editor"]
+        assert "BAGI_MCP_TOKEN" in text
+        assert not re.search(r"[A-Za-z0-9_-]{16,}", text.replace("BAGI_MCP_TOKEN", "").replace("BAGI_MCP_URL", "")), path
+
+
+def test_the_agent_files_are_the_text_of_the_cpp_header():
+    header = PROJECT_AGENT_HEADER.read_text(encoding="utf-8")
+
+    assert re.findall(r'R"json\((.*?)\)json"', header, re.DOTALL) == list(AGENT_FILES.values())
+    assert re.findall(r'\{"([^"]+)", k\w+\}', header) == list(AGENT_FILES)
+
+
+def test_the_engines_own_mcp_file_is_the_claude_text():
+    root_file = (PROJECT_AGENT_HEADER.parents[4] / ".mcp.json").read_text(encoding="utf-8")
+
+    assert root_file == AGENT_FILES[".mcp.json"]
+    assert json.loads(root_file)["mcpServers"]["bagi-editor"]["type"] == "http"
 
 
 def test_the_guide_names_every_template():

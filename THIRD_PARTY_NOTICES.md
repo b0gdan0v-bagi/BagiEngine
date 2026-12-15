@@ -50,6 +50,7 @@ rows to the file. A row that ships without a licence file is a to-do for "Open p
 | `external/Vulkan-Headers` | Vulkan headers (Khronos) | 1.4.344 | Apache 2.0 or MIT | `external/Vulkan-Headers/LICENSE.md` | compiled in (headers only) |
 | `external/Vulkan-Loader` | Vulkan loader binaries (Khronos / LunarG SDK) | macOS `libvulkan.1.dylib`: 1.4.363 (LunarG Vulkan SDK 1.4.363.0); Windows `vulkan-1.dll`: from the Vulkan SDK of the build machine | Apache 2.0 | `external/Vulkan-Loader/LICENSE.txt` | ships next to the executable with the Vulkan renderer |
 | `external/Vulkan-Loader` | Parts of the Vulkan loader: cJSON 1.7.18 (Dave Gamble and cJSON contributors), the loader's JSON reader (Khronos, Valve, LunarG), dirent for Windows (Kevlin Henney) | those of the loader 1.4.363 | MIT; HPND (Kevlin Henney) for the Windows directory reader | `external/Vulkan-Loader/LICENSE-parts.txt` | ships inside the loader |
+| `external/libvterm` | libvterm (Paul Evans) | 0.3.3 | MIT | `external/libvterm/LICENSE` | ships with the editor (the Terminal panel; a build without the editor has none) |
 | `external/googletest` | GoogleTest | 1.17.0 | BSD 3-Clause | `external/googletest/LICENSE` | build only (tests) |
 
 ## Web builds

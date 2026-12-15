@@ -432,7 +432,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
                        "Windows (a BagiEngine folder), and a zip of it (default folder <project>/dist/<target>-app)")
     build.add_argument("--game", action="store_true", help="with --app, on macOS: make the app of the game, <target>.app, not the editor")
     build.add_argument("--release-url", metavar="URL", help="with --app: the https:// or file:// address the app asks for a newer release")
-    build.add_argument("--chat", action="store_true", help="with --app, the editor's: it starts in the Chat layout and connects the agent")
+    build.add_argument("--chat", action="store_true", help="with --app, the editor's: it starts in the Chat layout")
     build.add_argument("--zip-name", metavar="NAME", help="with --app: the file name of the zip (default BagiEngine-<version>-macos-arm64.zip)")
     build.add_argument("--exclude-scene", action="append", default=[], metavar="NAME",
                        help="a scene of SceneConfig.xml the package leaves out; once per scene")

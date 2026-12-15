@@ -37,7 +37,7 @@ if(ENGINE_BUILD_TESTS)
         set(APP_SMOKES BagiEditorFlatAppSmoke)
         if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
             add_test(NAME BagiEditorAppSmoke COMMAND ${APP_SMOKE})
-            # The app the pipeline `macos` makes: Chat layout, the agent connected at start (tools/export/CLAUDE.md, "--chat")
+            # The app the pipeline `macos` makes: Chat layout, the agent not connected (tools/export/CLAUDE.md, "--chat")
             add_test(NAME BagiEditorChatAppSmoke COMMAND ${APP_SMOKE} --chat)
             # A person without C++ makes a snake in the app, the maker a script in place of a model (e2e/CLAUDE.md)
             add_test(NAME BagiEditorNoCppSmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/e2e/nocpp.py

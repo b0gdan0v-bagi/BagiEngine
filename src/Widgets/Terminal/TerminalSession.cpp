@@ -1,0 +1,116 @@
+#include "TerminalSession.h"
+
+#include <BECore/Time/FrameWake.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kTermName = "TERM";
+        constexpr StringView kTermValue = "xterm-256color";
+        constexpr StringView kColorTermName = "COLORTERM";
+        constexpr StringView kColorTermValue = "truecolor";
+
+        bool Names(const Vector<Pair<String, String>>& environment, StringView name) {
+            return std::any_of(environment.begin(), environment.end(), [&](const Pair<String, String>& entry) { return StringView(entry.first) == name; });
+        }
+
+    }  // namespace
+
+    void TerminalSession::Start(TerminalSessionOptions options) {
+        _pty.reset();
+        _screen = MakeUnique<TerminalScreen>(options.rows, options.cols, options.scrollbackLines);
+        _view = TerminalView();
+        _scrollOffset = 0;
+        _screen->SetOutputHandler([this](StringView bytes) {
+            if (_pty != nullptr) {
+                _pty->Write(bytes);
+            }
+        });
+
+        PtyOptions pty;
+        pty.arguments = std::move(options.arguments);
+        pty.workingDirectory = std::move(options.workingDirectory);
+        pty.environment = std::move(options.environment);
+        if (!Names(pty.environment, kTermName)) {
+            pty.environment.emplace_back(String(kTermName), String(kTermValue));
+        }
+        if (!Names(pty.environment, kColorTermName)) {
+            pty.environment.emplace_back(String(kColorTermName), String(kColorTermValue));
+        }
+        pty.rows = options.rows;
+        pty.cols = options.cols;
+        pty.killGraceMs = options.killGraceMs;
+        pty.onActivity = std::move(options.onActivity);
+
+        auto started = PtyProcess::Start(std::move(pty));
+        if (!started) {
+            _state = {TerminalSessionPhase::Failed, 0, std::move(started.error())};
+        } else {
+            _pty = std::move(*started);
+            _state = {TerminalSessionPhase::Running, 0, {}};
+        }
+        _view.Update(*_screen, _scrollOffset);
+    }
+
+    void TerminalSession::Update() {
+        if (_screen == nullptr) {
+            return;
+        }
+        if (_pty != nullptr) {
+            _pty->Drain([this](StringView bytes) { _screen->Write(bytes); }, kTerminalFrameOutputBytes);
+            if (const Optional<int> code = _pty->GetExitCode()) {
+                _state = {TerminalSessionPhase::Exited, *code, {}};
+                _pty.reset();
+            } else if (_pty->GetBufferedOutputBytes() > 0) {
+                // A flood left more than this frame took; the thread has nothing new to say about it
+                WakeMainLoop();
+            }
+        }
+        _view.Update(*_screen, _scrollOffset);
+        _scrollOffset = _view.GetScrollOffset();
+    }
+
+    void TerminalSession::Resize(uint16_t rows, uint16_t cols) {
+        if (_screen == nullptr || rows == 0 || cols == 0 || (rows == _screen->GetRows() && cols == _screen->GetCols())) {
+            return;
+        }
+        _screen->Resize(rows, cols);
+        if (_pty != nullptr) {
+            _pty->Resize(rows, cols);
+        }
+    }
+
+    void TerminalSession::SendText(StringView utf8, uint8_t modifiers) {
+        if (_pty == nullptr) {
+            return;
+        }
+        _scrollOffset = 0;
+        _screen->SendText(utf8, modifiers);
+    }
+
+    void TerminalSession::SendKey(TerminalKey key, uint8_t modifiers) {
+        if (_pty == nullptr) {
+            return;
+        }
+        _scrollOffset = 0;
+        _screen->SendKey(key, modifiers);
+    }
+
+    void TerminalSession::Paste(StringView text) {
+        if (_pty == nullptr) {
+            return;
+        }
+        _scrollOffset = 0;
+        _screen->Paste(text);
+    }
+
+    void TerminalSession::Scroll(int32_t lines) {
+        if (_screen == nullptr) {
+            return;
+        }
+        const int64_t wanted = static_cast<int64_t>(_scrollOffset) + lines;
+        _scrollOffset = static_cast<uint32_t>(std::clamp<int64_t>(wanted, 0, _screen->GetScrollbackCount()));
+    }
+
+}  // namespace BECore

@@ -29,7 +29,8 @@ namespace BECore {
     /**
      * @brief Makes a project named @p name in @p target, which has to be new or empty: a copy of @p templateFolder with a manifest of its own
      *
-     * Entries whose name starts with a dot are not copied. The manifest holds @p name, the template's start scene and the running versions,
+     * Entries whose name starts with a dot are not copied. The files that connect a terminal agent to the editor's MCP server follow
+     * (ProjectAgentConfig.h), each unless the template has a file of that name. The manifest holds @p name, the template's start scene and the running versions,
      * and is written last, so a folder that a crash left half made is no project. A failure leaves nothing of the copy behind.
      *
      * @return the line to show the person

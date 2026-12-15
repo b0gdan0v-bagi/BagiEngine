@@ -245,6 +245,18 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
                 return steps;
             }
 
+            /// The token of the line `export BAGI_MCP_TOKEN=<token>` of a setup text
+            static String TokenOf(const String& setup) {
+                constexpr StringView kKey = "BAGI_MCP_TOKEN=";
+                const size_t at = setup.find(kKey.data(), 0, kKey.size());
+                if (at == String::npos) {
+                    return {};
+                }
+                const size_t begin = at + kKey.size();
+                const size_t end = setup.find('\n', begin);
+                return setup.substr(begin, end == String::npos ? String::npos : end - begin);
+            }
+
             String Arguments() const {
                 return ReadFile(Path(_folder.PathOf("arguments.txt")));
             }
@@ -385,7 +397,24 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
         EXPECT_EQ(Steps(), Vector<String>{String("agentchat: agent: add")});
     }
 
-    TEST_F(AgentChatRunnerTest, TheSetupLineGoesToTheClipboardAndToNothingElse) {
+    TEST_F(AgentChatRunnerTest, TheSetupHoldsATokenOfANewClientEachTimeAndItReachesTheServerAsThatClient) {
+        const Optional<String> first = _runner->IssueSetup();
+        const Optional<String> second = _runner->IssueSetup();
+        ASSERT_TRUE(first && second);
+        EXPECT_EQ(first->find(kServerToken.data(), 0, kServerToken.size()), String::npos) << "the lasting token is not handed out";
+
+        const String firstToken = TokenOf(*first);
+        const String secondToken = TokenOf(*second);
+        ASSERT_FALSE(firstToken.empty());
+        EXPECT_NE(firstToken, secondToken);
+        EXPECT_NE(first->find(Format("export BAGI_MCP_URL=http://127.0.0.1:{}/mcp", _port).c_str()), String::npos) << first->c_str();
+
+        AddNode(StringView(firstToken), "First");
+        AddNode(StringView(secondToken), "Second");
+        EXPECT_EQ(Steps(), (Vector<String>{String("agent-1: Add First"), String("agent-2: Add Second")}));
+    }
+
+    TEST_F(AgentChatRunnerTest, TheSetupGoesToTheClipboardAndToNothingElse) {
         AgentChatPanelModel model;
         Vector<String> copied;
         AgentChatPanelServices services;
@@ -403,18 +432,31 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
         const PoolString command = EditorCommandIds::kAgentChatCopySetup;
         ASSERT_TRUE(model.RunCommand(command.ToStringView(), {}));
 
-        const String line = Format("claude mcp add --transport http bagi-editor http://127.0.0.1:{}/mcp --header \"Authorization: Bearer {}\"", _port, kServerToken);
-        EXPECT_EQ(copied, Vector<String>{line});
+        ASSERT_EQ(copied.size(), 1u);
+        const String token = TokenOf(copied[0]);
+        ASSERT_FALSE(token.empty());
         ASSERT_EQ(toasts.texts.size(), 1u);
-        EXPECT_EQ(toasts.texts[0].find(kServerToken.data(), 0, kServerToken.size()), String::npos);
+        EXPECT_EQ(toasts.texts[0].find(token.c_str()), String::npos);
         for (const AgentChatMessage& message : _session.GetMessages()) {
-            EXPECT_EQ(message.text.find(kServerToken.data(), 0, kServerToken.size()), String::npos);
+            EXPECT_EQ(message.text.find(token.c_str()), String::npos);
         }
     }
 
-    TEST_F(AgentChatRunnerTest, ThereIsNoSetupLineWithoutAServer) {
+    TEST_F(AgentChatRunnerTest, ATerminalEnvironmentHoldsTheAddressAndATokenThatReachesTheServerAsATerminalClient) {
+        const Optional<AgentChatTerminalEnvironment> environment = _runner->IssueTerminalEnvironment();
+        ASSERT_TRUE(environment);
+        EXPECT_EQ(environment->url, Format("http://127.0.0.1:{}/mcp", _port));
+        ASSERT_FALSE(environment->token.empty());
+        EXPECT_NE(environment->token, StringView(kServerToken)) << "the lasting token is not handed out";
+
+        AddNode(StringView(environment->token), "First");
+        EXPECT_EQ(Steps(), Vector<String>{String("terminal-1: Add First")});
+    }
+
+    TEST_F(AgentChatRunnerTest, ThereIsNoSetupWithoutAServer) {
         _runner->SetServer(nullptr);
-        EXPECT_FALSE(_runner->MakeSetupLine());
+        EXPECT_FALSE(_runner->IssueSetup());
+        EXPECT_FALSE(_runner->IssueTerminalEnvironment());
         EXPECT_FALSE(_runner->IsConnected()) << "the turns had nowhere to go";
     }
 

@@ -31,24 +31,18 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(EditorConfigTest, AProductsFileSetsTheLayoutAndTheAutoConnect) {
-        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Chat" agentAutoConnect="true" />)");
+    TEST_F(EditorConfigTest, AProductsFileSetsTheLayout) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Chat" />)");
         const ScopedShippedConfig product(_directory);
 
-        const EditorConfig config = ReadEditorConfig();
-
-        EXPECT_EQ(config.layout, EditorLayoutChoice::Chat);
-        EXPECT_TRUE(config.agentAutoConnect);
+        EXPECT_EQ(ReadEditorConfig().layout, EditorLayoutChoice::Chat);
     }
 
-    TEST_F(EditorConfigTest, AFileWithoutTheAutoConnectLeavesItOff) {
-        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Phone" />)");
+    TEST_F(EditorConfigTest, AFileThatStillSaysAgentAutoConnectLoads) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Phone" agentAutoConnect="true" />)");
         const ScopedShippedConfig product(_directory);
 
-        const EditorConfig config = ReadEditorConfig();
-
-        EXPECT_EQ(config.layout, EditorLayoutChoice::Phone);
-        EXPECT_FALSE(config.agentAutoConnect);
+        EXPECT_EQ(ReadEditorConfig().layout, EditorLayoutChoice::Phone);
     }
 
     TEST_F(EditorConfigTest, AProductWithoutAFileGetsTheDefaults) {
@@ -57,16 +51,14 @@ namespace BECore::Tests {
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
-        EXPECT_FALSE(config.agentAutoConnect);
     }
 
-    TEST_F(EditorConfigTest, TheEnginesOwnFileDoesNotConnectTheAgent) {
+    TEST_F(EditorConfigTest, TheEnginesOwnFileLeavesTheLayoutToTheBuild) {
         const ScopedShippedConfig engine(Path(__FILE__).Parent().Parent().Parent() / "config");
 
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
-        EXPECT_FALSE(config.agentAutoConnect);
     }
 
 }  // namespace BECore::Tests

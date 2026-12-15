@@ -80,6 +80,9 @@
       asset="ConsolePanel" />
     <widget
       type="AssetPanelWidget"
+      asset="TerminalPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="FileChangesPanel" />
     <widget
       type="AssetPanelWidget"

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "bagi-editor": {
+      "type": "http",
+      "url": "${BAGI_MCP_URL:-http://127.0.0.1:8767/mcp}",
+      "headers": {
+        "Authorization": "Bearer ${BAGI_MCP_TOKEN}"
+      }
+    }
+  }
+}
