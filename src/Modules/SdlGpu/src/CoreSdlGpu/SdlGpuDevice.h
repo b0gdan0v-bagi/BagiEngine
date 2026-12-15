@@ -10,6 +10,7 @@
 #include <CoreSdlGpu/SdlGpuDriver.h>
 #include <CoreSdlGpu/SdlGpuFrameGeometry.h>
 #include <CoreSdlGpu/SdlGpuPipeline.h>
+#include <CoreSdlGpu/SdlGpuRenderTarget.h>
 #include <CoreSdlGpu/SdlGpuTexture.h>
 #include <cstdint>
 
@@ -23,7 +24,6 @@ struct SDL_GPUTexture;
 namespace BECore {
 
     class SdlGpuRendererBackend;
-    class SdlGpuRenderTarget;
 
     /// The colour attachment a pass opens
     struct SdlGpuColorTarget {
@@ -123,9 +123,10 @@ namespace BECore {
         struct Bound {
             IntrusivePtr<SdlGpuPipeline> pipeline;
             Array<bool, kConstantsSlotCount> constantsSet{};
-            // A slot holds one of the two
+            // A slot holds one of the three
             Array<IntrusivePtr<SdlGpuTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<SdlGpuDepthTexture>, kMaxTextureSlots> depthTextures;
+            Array<IntrusivePtr<SdlGpuRenderTarget>, kMaxTextureSlots> targetTextures;
             SDL_GPUBuffer* vertexBuffer = nullptr;
             uint32_t vertexOffset = 0;    // bytes
             uint32_t indexCapacity = 0;   // in indices, 0 without an index buffer
@@ -173,6 +174,10 @@ namespace BECore {
         uint32_t _targetWidth = 0;
         uint32_t _targetHeight = 0;
         bool _passHasColor = false;
+        // The format of the colour attachment of the open pass: Output for the back buffer and for the 2D path
+        ColorFormat _passColorFormat = ColorFormat::Output;
+        // The render target the open pass draws into, null for the back buffer. Compared with, never read through
+        const SdlGpuRenderTarget* _passTarget = nullptr;
         SdlGpuDepthTexture* _passDepth = nullptr;  // compared, never read
         bool _viewportEmpty = false;
         bool _scissorEmpty = false;

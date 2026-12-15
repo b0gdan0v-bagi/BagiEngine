@@ -1,0 +1,34 @@
+#include <Common/GpuHdrCases.h>
+#include <SdlGpu/SdlGpuTestSupport.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        void ForEachHdrBackend(FunctionRef<void(SdlGpuRendererBackend&)> body) {
+            ForEachSdlGpuBackend(GpuHdr::kWidth, GpuHdr::kHeight, [&body](SdlGpuRendererBackend& backend, SdlGpuDriver) { body(backend); });
+        }
+
+    }  // namespace
+
+    TEST(SdlGpuHdrPixelTest, TheDeviceDrawsIntoAFloatTargetAndNamesItsFormat) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectTheDeviceToDrawIntoAFloatTarget(backend); });
+    }
+
+    TEST(SdlGpuHdrPixelTest, TheOutputClearColorIsTheFramesAndTheBoundTargets) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectTheOutputClearColorToFollowTheFrameAndTheBoundTarget(backend); });
+    }
+
+    TEST(SdlGpuHdrPixelTest, AFloatTargetKeepsWhatAnEightBitOneClipsAndALaterPassSamplesIt) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectAFloatTargetToKeepWhatAnEightBitOneClips(backend); });
+    }
+
+    TEST(SdlGpuHdrPixelTest, APipelineOfTheOtherFormatIsRefusedInAPass) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectAPipelineOfTheOtherFormatToBeRefused(backend); });
+    }
+
+    TEST(SdlGpuHdrPixelTest, ATargetNothingWroteOrThePassOwnIsNotSampled) {
+        ForEachHdrBackend([](SdlGpuRendererBackend& backend) { GpuHdr::ExpectATargetNothingWroteOrThePassOwnNotToBeSampled(backend); });
+    }
+
+}  // namespace BECore::Tests
