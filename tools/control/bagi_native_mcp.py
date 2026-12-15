@@ -32,8 +32,8 @@ CLIENT_NAME = "agentchat"
 
 NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start the editor with --control, then try again"
 
-# The scripts of the editor's own server, which does not play the game: both of its instructions say this
-_APP_SCRIPTS = "Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and not undone), script_reload, script_log. The game is not run from here: ask the person to press Play, then read script_log."
+# The scripts of the editor's own server, which plays the game itself: both of its instructions say this
+_APP_SCRIPTS = "Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and not undone), script_reload, script_log. Try one with play, step and stop, then read script_log."
 
 # The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py)
 APP_INSTRUCTIONS = f"""\
@@ -69,7 +69,7 @@ class Profile:
 
 
 # What the editor's own server is generated from. Like the gateway it sees no end of a turn
-APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.APP, remote=True)
+APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.NATIVE, remote=True)
 
 # The session of the call that runs in this thread or task
 _CALL_SESSION: ContextVar[GameSession | None] = ContextVar("native_call_session", default=None)

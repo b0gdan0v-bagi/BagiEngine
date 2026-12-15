@@ -76,6 +76,12 @@ def test_every_description_of_a_command_or_run_tool_is_short():
             assert len(tool["description"]) <= 400, (tool["name"], len(tool["description"]))
 
 
+def test_the_guide_of_the_table_has_the_commands_topic_and_the_scripts_of_a_chat_that_plays():
+    guide = table()["guide"]
+    assert "commands" in guide and "editor_command" in guide["commands"]
+    assert "no tool here starts" not in guide["start"] and "press Play" not in guide["scripts"]
+
+
 def test_no_guide_topic_has_an_unresolved_include():
     for topic, text in table()["guide"].items():
         assert "<!-- include" not in text and "not part of this installation" not in text, topic

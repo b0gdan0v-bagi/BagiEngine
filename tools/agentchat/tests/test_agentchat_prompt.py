@@ -58,14 +58,17 @@ def test_the_editors_own_chat_is_told_only_of_what_its_server_has():
     assert "<!--" not in text and "<!--" not in prompt()
 
 
-def test_the_editors_own_chat_writes_scripts_and_has_the_person_play_them():
+def test_the_editors_own_chat_writes_scripts_and_plays_them_itself():
     text = agentchat_prompt.load(sidecar=False)
     assert "The only code you write is Luau scripts" in text
     scripts = text[text.index("## Scripts") : text.index("## Saving")]
     for name in ("script_guide", "script_write", "scene_add_component", "script_log"):
         assert f"`{name}`" in scripts, name
-    assert "ask the person to press Play" in scripts
-    assert "ask the person to press Play" not in prompt()
+    for name in ("play", "step", "stop"):
+        assert f"`{name}`" in scripts, name
+    assert "press Play" not in text and "You do not start, stop or play" not in text
+    assert "You never quit the editor" in text and "`editor_command`" in text
+    assert "`play`" not in prompt() and "`editor_command`" not in prompt(), "the sidecar's chat has no such tool"
 
 
 def test_the_model_is_told_how_a_script_is_attached_and_that_undo_does_not_take_a_write_back():

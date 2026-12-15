@@ -11,14 +11,14 @@ import pytest
 
 import bagi_guide
 from bagi_control_client import ControlError
-from bagi_guide import APP, EDITOR, LOCAL, GuideError
-from bagi_hints import HINTS, LOCAL_ONLY, explain
+from bagi_guide import APP, EDITOR, LOCAL, NATIVE, GuideError
+from bagi_hints import HINTS, LOCAL_ONLY, NATIVE_ONLY, explain
 from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOL_DIR.parent / "agentchat"))
 
-PROFILES = (LOCAL, APP, EDITOR)
+PROFILES = (LOCAL, APP, EDITOR, NATIVE)
 # A call written in a text; a method of an object (`ui.SetVar`, `self:on`) is not one
 CALL = re.compile(r"(?<![\w.:])([a-z][a-z0-9_]*)\(")
 # The topics that write Luau calls with no object, which are no tools: the hooks of a script, a handler, a builtin
@@ -242,9 +242,30 @@ def test_every_code_a_description_lists_has_a_hint_or_is_self_explanatory(served
 def test_a_hint_names_a_tool_the_other_servers_lack_only_with_where_it_exists(served):
     everywhere = set.intersection(*(set(tools) for tools in served.values()))
     local_only = set(served["local"]) - everywhere
+    native_only = set(served["app"]) - set().union(*(set(tools) for name, tools in served.items() if name != "app"))
+    assert {"editor_commands", "editor_command"} <= native_only
     for code, hint in HINTS.items():
-        lacking = local_only & set(re.findall(r"[a-z_]+", hint))
-        assert not lacking or LOCAL_ONLY in hint, f"{code}: {sorted(lacking)}"
+        words = set(re.findall(r"[a-z_]+", hint))
+        assert not local_only & words or LOCAL_ONLY in hint, f"{code}: {sorted(local_only & words)}"
+        assert not native_only & words or NATIVE_ONLY in hint, f"{code}: {sorted(native_only & words)}"
+
+
+def test_the_hints_of_the_command_table_say_what_to_do():
+    for code in ("unknown_command", "command_denied", "command_unavailable", "panel_closed"):
+        assert code in HINTS and len(HINTS[code]) > 40, code
+    assert "open the panel" in HINTS["panel_closed"]
+    assert explain(ControlError("panel_closed", "the panel is closed")).splitlines()[1] == HINTS["panel_closed"]
+
+
+def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_model_to_launch_game(served):
+    tools = served["app"]
+    parameters = {name for tool in tools.values() for name in tool.input_schema.get("properties", {})}
+    for name in ("play", "stop", "screenshot", "editor_command"):
+        for code in CODE.findall(tools[name].description or ""):
+            if code not in tools and code not in parameters:
+                assert code in HINTS or code in SELF_EXPLANATORY, f"{name}: {code}"
+    for code in ("not_editor", "no_active_game"):
+        assert "launch_game" not in HINTS[code] or LOCAL_ONLY in HINTS[code], code
 
 
 def test_the_errors_topic_is_the_table_of_hints():
@@ -301,3 +322,44 @@ def test_a_refused_call_over_stdio_keeps_the_code_line_and_says_what_to_do():
         asyncio.run(run())
     finally:
         fake.stop()
+
+
+def test_the_native_profile_serves_the_commands_topic_and_no_other_profile_does():
+    assert "commands" in bagi_guide.topics(NATIVE)
+    for profile in (LOCAL, APP, EDITOR):
+        assert "commands" not in bagi_guide.topics(profile), profile
+    assert "- `commands`:" in bagi_guide.read("start", NATIVE)
+    assert "- `commands`:" not in bagi_guide.read("start", APP)
+    for name in ("editor_commands", "editor_command", "panel_closed", "play", "step", "stop", "log_mark", "log_since", "screenshot"):
+        assert name in bagi_guide.read("commands", NATIVE), name
+    with pytest.raises(GuideError):
+        bagi_guide.read("commands", APP)
+
+
+def test_the_commands_topic_is_short():
+    assert len(bagi_guide.read("commands", NATIVE).encode()) <= 2200
+
+
+def test_the_native_server_says_it_can_play_where_the_gateway_and_the_chat_say_they_cannot():
+    claim = "no tool here starts, stops or plays it"
+    assert claim in bagi_guide.read("start", EDITOR) and claim in bagi_guide.read("start", APP)
+    assert claim not in bagi_guide.read("start", NATIVE)
+    press = "ask the person to press Play"
+    assert press in bagi_guide.read("scripts", APP)
+    assert press not in bagi_guide.read("scripts", NATIVE)
+    assert "`play()`" in bagi_guide.read("scripts", NATIVE)
+    for topic in bagi_guide.topics(NATIVE):
+        assert press not in bagi_guide.read(topic, NATIVE), topic
+
+
+def test_the_native_scripts_ending_keeps_the_first_three_steps_of_the_chats():
+    def steps(profile: str) -> str:
+        text = bagi_guide.read("scripts", profile)
+        return text[text.index("## Working on a script") : text.index("4. To try it")]
+
+    assert steps(NATIVE) == steps(APP)
+
+
+def test_the_other_profiles_read_every_ending_they_read_before():
+    assert "### " not in "" and "scene_tree() shows the active scene" in bagi_guide.read("start", EDITOR)
+    assert "undo() takes a change back" in bagi_guide.read("content", APP) and "undo() takes a change back" in bagi_guide.read("content", NATIVE)

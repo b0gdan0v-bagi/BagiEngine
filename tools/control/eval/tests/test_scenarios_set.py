@@ -44,7 +44,7 @@ def test_every_scenario_has_a_solution_and_a_budget_that_fits_it(scenarios):
 def test_a_prompt_names_no_tool(scenarios):
     tools = {tool["name"] for tool in json.loads(EDITOR_TOOLS.read_text(encoding="utf-8"))["tools"]}
     for item in scenarios:
-        words = set(re.findall(r"[a-z_]+", item.prompt.lower()))
+        words = set(re.findall(r"[a-z_]+", item.prompt))  # a tool is lower case: a button called "Play" is the scenario's own name
         assert not words & tools, f"{item.id}: the prompt names {sorted(words & tools)}"
 
 

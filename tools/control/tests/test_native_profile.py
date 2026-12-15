@@ -1,6 +1,7 @@
 """The editor's own MCP server is defined in tools/control/; the sidecar of tools/agentchat/ depends on it and never the other way round."""
 
 import asyncio
+import json
 import re
 import sys
 from pathlib import Path
@@ -47,3 +48,13 @@ def test_the_sidecars_tool_lists_do_not_gain_the_commands_or_the_play():
 
     new = set(COMMAND_TOOLS + EDITOR_RUN_TOOLS)
     assert not new & (set(agentchat_tools.REMOTE_TOOLS) | set(agentchat_tools.ALLOWED_TOOLS) | {name.removeprefix(agentchat_tools.TOOL_PREFIX) for name in agentchat_tools.ALLOWED_TOOLS})
+
+
+def test_the_committed_table_serves_the_commands_topic_and_the_instructions_name_the_play():
+    table = json.loads(export_mcp.OUTPUT.read_text(encoding="utf-8"))
+    assert "commands" in table["guide"]
+    for text in (table["instructions"], table["chat"]["instructions"]):
+        assert "play" in text and "editor_command" in text
+        assert "ask the person to press Play" not in text and "running the game" not in text
+    assert "press Play" not in table["chat"]["systemPrompt"]
+    assert "`play`" in table["chat"]["systemPrompt"]

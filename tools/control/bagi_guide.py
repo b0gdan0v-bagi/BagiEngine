@@ -16,14 +16,18 @@ GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 
 # The profile of a server: LOCAL starts games, EDITOR edits the content of an editor that already runs, APP does that and writes its scripts (the
-# editor's own server and the sidecar's chat, never the gateway)
+# sidecar's chat, never the gateway), NATIVE is the editor's own server, which also runs the editor's commands and plays the game itself
 LOCAL = "local"
 EDITOR = "editor"
 APP = "app"
+NATIVE = "native"
 
 # Which topics a profile serves, by the profile a topic needs, and which endings of a topic it reads, in order
-_SERVED = {LOCAL: (LOCAL, APP, EDITOR), APP: (APP, EDITOR), EDITOR: (EDITOR,)}
-_ENDINGS = {LOCAL: (LOCAL,), APP: (EDITOR, APP), EDITOR: (EDITOR,)}
+_SERVED = {LOCAL: (LOCAL, APP, EDITOR), APP: (APP, EDITOR), EDITOR: (EDITOR,), NATIVE: (NATIVE, APP, EDITOR)}
+_ENDINGS = {LOCAL: (LOCAL,), APP: (EDITOR, APP), EDITOR: (EDITOR,), NATIVE: (NATIVE, APP, EDITOR)}
+# A profile that reads the first ending that exists instead of all of them: an ending of the editor's own server replaces the ones that say the
+# model cannot play, which the other profiles' texts are true for
+_FIRST_ENDING_ONLY = (NATIVE,)
 
 # Programs a build puts beside the games that are none; test programs end in "Tests"
 NOT_GAMES = ("BagiNativeProgramsTool", "BagiRoomClientProbe", "BagiRoomServer", "BagiRoomStoreCheck")
@@ -40,7 +44,9 @@ class GuideError(Exception):
 @dataclass(frozen=True)
 class Topic:
     summary: str
-    profile: str = EDITOR  # the profile a server needs for it: EDITOR is every server, APP those with the script tools, LOCAL only the one that starts games
+    # The profile a server needs for it: EDITOR is every server, APP those with the script tools, NATIVE the editor's own server alone, LOCAL only the one
+    # that starts games
+    profile: str = EDITOR
 
 
 TOPICS = {
@@ -50,6 +56,7 @@ TOPICS = {
     "content": Topic("addresses, reading and editing scenes, UI and physics, checking and saving"),
     "bindings": Topic("events that call methods, written as data: buttons, scene switching, state machines"),
     "scripts": Topic("Luau scripts that compute rules: how one runs, what it can call, how to test it", APP),
+    "commands": Topic("the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop", NATIVE),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),
 }
@@ -65,8 +72,10 @@ def read(topic: str, profile: str) -> str:
     if topic not in served:
         raise GuideError(f"there is no guide topic '{topic}'; the topics are: {', '.join(served)}")
     parts = [_load(GUIDE_DIR / f"{topic}.md")]
-    endings = [GUIDE_DIR / f"{topic}.{ending}.md" for ending in _ENDINGS[profile]]
-    parts.extend(_load(path) for path in endings if path.is_file())
+    endings = [path for path in (GUIDE_DIR / f"{topic}.{ending}.md" for ending in _ENDINGS[profile]) if path.is_file()]
+    if profile in _FIRST_ENDING_ONLY:
+        endings = endings[:1]
+    parts.extend(_load(path) for path in endings)
     if topic == "errors":
         parts.append("\n".join(f"- `{code}`: {hint}" for code, hint in HINTS.items()))
     if topic == "start":
