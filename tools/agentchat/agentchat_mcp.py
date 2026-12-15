@@ -81,7 +81,7 @@ APP_INSTRUCTIONS = f"""\
 Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
 {_APP_SCRIPTS}
-Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
+Context: editor_selection (what is selected), editor_context (what a new todo entry attaches), viewport_screenshot (the Viewport's picture).
 Not served: image generation, the game's files, edit groups, running the game.
 """
 
@@ -289,7 +289,7 @@ def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
 
 
 def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The four context tools. The two control methods are called as they are; the files tools and their refusals are agentchat_files.py's."""
+    """The five context tools. The three control methods are called as they are; the files tools and their refusals are agentchat_files.py's."""
 
     call = link_call(current_link)
 
@@ -300,6 +300,14 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         `path` is an address the scene tools take; `primary` is the node the person means by "this"; `uiElement` is the element selected in UI elements. count 0 is no selection.
         """
         return call("editor_selection", {})
+
+    @reports_refusals
+    def editor_context() -> dict[str, Any]:
+        """What the Todo tab would attach to a new entry: {node?, asset?, scene?, game?, branch?, commit?, screenshot?, log?}.
+
+        Save the answer as it is to a file for `todo.py add --context-file`.
+        """
+        return call("editor_context", {})
 
     @reports_refusals
     def viewport_screenshot(max_size: int = 1024) -> Image:
@@ -331,7 +339,13 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         """
         return agentchat_files.game_docs(call, path)
 
-    return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot, "view_variant": view_variant, "game_docs": game_docs}
+    return {
+        "editor_selection": editor_selection,
+        "editor_context": editor_context,
+        "viewport_screenshot": viewport_screenshot,
+        "view_variant": view_variant,
+        "game_docs": game_docs,
+    }
 
 
 def make_guide_tool(profile: str) -> Callable[..., str]:

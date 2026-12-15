@@ -45,6 +45,11 @@ def test_the_file_serves_the_tools_of_the_editors_own_server():
     assert [tool["name"] for tool in table()["tools"]] == list(APP_TOOLS)
 
 
+def test_editor_context_is_a_plain_read_of_the_method_of_its_name():
+    row = next(tool for tool in table()["tools"] if tool["name"] == "editor_context")
+    assert (row["run"], row["writes"], row["inputSchema"].get("properties", {}), row["renames"]) == (export_mcp.RUN_CALL, False, {}, {})
+
+
 def test_no_guide_topic_has_an_unresolved_include():
     for topic, text in table()["guide"].items():
         assert "<!-- include" not in text and "not part of this installation" not in text, topic

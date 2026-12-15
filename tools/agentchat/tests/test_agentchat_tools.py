@@ -15,6 +15,7 @@ from agentchat_tools import (
     CONTENT_TOOLS,
     CONTEXT_TOOLS,
     DENIED_BUILT_INS,
+    EDITOR_CONTEXT_TOOLS,
     GROUP_ENDING_TOOLS,
     GUIDE_TOOLS,
     REMOTE_CONTEXT_TOOLS,
@@ -125,12 +126,13 @@ def test_the_guide_tool_is_this_one():
 def test_the_remote_tools_are_the_content_tools_two_context_tools_and_the_guide_with_no_art_file_script_or_group_tool():
     assert REMOTE_CONTEXT_TOOLS == ("editor_selection", "viewport_screenshot")
     assert REMOTE_TOOLS == tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
-    assert not set(REMOTE_TOOLS) & {*ARTGEN_TOOLS, *SCRIPT_TOOLS, "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
+    assert not set(REMOTE_TOOLS) & {*ARTGEN_TOOLS, *SCRIPT_TOOLS, *EDITOR_CONTEXT_TOOLS, "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
     assert not [name for name in REMOTE_TOOLS if name.startswith("script_")], "a client over a network writes no code into the editor's game"
 
 
 def test_the_editors_own_server_adds_the_scripts_and_their_guide_and_neither_a_run_nor_art_file_or_group_tools():
-    assert APP_TOOLS == CONTENT_TOOLS + ("script_guide",) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
+    assert EDITOR_CONTEXT_TOOLS == ("editor_context",)
+    assert APP_TOOLS == CONTENT_TOOLS + ("script_guide",) + REMOTE_CONTEXT_TOOLS + EDITOR_CONTEXT_TOOLS + GUIDE_TOOLS
     assert not set(APP_TOOLS) & {*ARTGEN_TOOLS, "script_run", "view_variant", "game_docs", "edit_begin", "edit_commit", "edit_rollback", *FORBIDDEN}
 
 
@@ -141,6 +143,11 @@ def test_no_tool_that_runs_or_drives_a_game_is_allowed():
         assert name not in CONTEXT_TOOLS
         assert name not in SCRIPT_TOOLS
         assert f"{TOOL_PREFIX}{name}" not in ALLOWED_TOOLS
+
+
+def test_editor_context_is_a_method_of_the_editors_own_server_and_not_the_sidecars():
+    assert not set(EDITOR_CONTEXT_TOOLS) & {*CONTEXT_TOOLS, *REMOTE_TOOLS}
+    assert f"{TOOL_PREFIX}editor_context" not in ALLOWED_TOOLS
 
 
 def test_the_viewport_has_a_picture_of_its_own_and_the_window_screenshot_stays_out():

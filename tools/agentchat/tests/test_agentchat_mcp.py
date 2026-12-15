@@ -56,6 +56,8 @@ def game(method: str, params: dict | None):
         return {"id": 1, "serviceConnected": True}
     if method == "editor_selection":
         return {"scene": "Main", "count": 1, "truncated": False, "primary": "Board/Tile", "nodes": [{"id": 7, "path": "Board/Tile", "name": "Tile", "components": ["Sprite"]}]}
+    if method == "editor_context":
+        return {"asset": "Textures/Tile.png", "node": "Board/Tile", "scene": "Main"}
     if method == "viewport_screenshot":
         size = (params or {}).get("maxSize")
         if size == 16:
@@ -458,6 +460,25 @@ def test_the_remote_profile_serves_its_tools_opens_no_group_and_names_no_address
     for refusal in (lost, absent):
         assert refusal.endswith(agentchat_mcp.REMOTE_NOT_REACHABLE), refusal
         assert "127.0.0.1" not in refusal and str(port) not in refusal
+
+
+def test_editor_context_is_served_by_the_editors_own_profile_only_and_returns_the_methods_object_as_it_is():
+    fake = FakeControlServer(game)
+    link = agentchat_mcp.EditorLink("127.0.0.1", fake.start(), profile=agentchat_mcp.APP)
+    app = agentchat_mcp.build_server(agentchat_mcp.APP, lambda: link)
+    remote = remote_server(contextvars.ContextVar("link_of_the_call"))
+
+    try:
+        answer = call_remote(app, "editor_context", {})
+        requests = after_connect(fake)
+    finally:
+        link.close()
+        fake.stop()
+
+    assert json.loads(answer) == {"asset": "Textures/Tile.png", "node": "Board/Tile", "scene": "Main"}
+    assert requests == [("editor_context", {})]
+    assert "editor_context" in {tool.name for tool in asyncio.run(app.list_tools())}
+    assert "editor_context" not in {tool.name for tool in asyncio.run(remote.list_tools())}
 
 
 def test_the_guide_answers_with_no_editor_and_serves_no_topic_of_a_server_that_starts_games():
