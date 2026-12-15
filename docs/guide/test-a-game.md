@@ -33,7 +33,7 @@ A game of your own has the same lines with its own names: `<Name>Tests`, `Bagi<N
 
 ## A test of a scene, in C++
 
-This is the first case of `DemoControlsTest`, which clicks the demo's panel.
+This is the first case of `DemoControlsTest`, which clicks the demo's panel. `kClipTweens` counts the tweens of the Dissolve cell's looping clip, which the toggle does not stop.
 
 <!-- source: tools/demo/tests/DemoControlsTest.cpp -->
 ```cpp
@@ -42,13 +42,13 @@ This is the first case of `DemoControlsTest`, which clicks the demo's panel.
         Update();
         ASSERT_EQ(TweensState(), "running"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::on);
-        ASSERT_GT(CoreManager::GetTweens().GetActiveCount(), 0u);
+        ASSERT_GT(CoreManager::GetTweens().GetActiveCount(), kClipTweens);
 
         ASSERT_NO_FATAL_FAILURE(Click("Animate"));
         Update();
         EXPECT_EQ(TweensState(), "stopped"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::off);
-        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
+        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), kClipTweens);
 ```
 
 `LoadScene`, `Update` and `TweensState` (the state of the machine that answers the toggle, [Input actions](input-actions.md)) come from `DemoSceneFixture`, which every test of the demo's scene derives from. It loads the shipped scene file into a scene manager, with a `RecordingRenderer` as the renderer: a renderer that draws nothing and writes down every call, so a test needs no window or GPU.

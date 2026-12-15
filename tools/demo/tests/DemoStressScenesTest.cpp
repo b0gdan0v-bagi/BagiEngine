@@ -57,6 +57,9 @@ namespace BECore::Demo::Tests {
             if (WithDevice()) {
                 GiveDevice();
             }
+            // The Puppet of the demo scene binds its sprites at the first update, and these tests load no texture: what that logs is no business of
+            // the cases that count the log
+            Update();
         }
 
         /// False in the cases that want the renderer of a build with no 3D

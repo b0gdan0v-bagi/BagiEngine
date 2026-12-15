@@ -30,19 +30,19 @@ namespace BECore::Demo::Tests {
         Update();
         ASSERT_EQ(TweensState(), "running"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::on);
-        ASSERT_GT(CoreManager::GetTweens().GetActiveCount(), 0u);
+        ASSERT_GT(CoreManager::GetTweens().GetActiveCount(), kClipTweens);
 
         ASSERT_NO_FATAL_FAILURE(Click("Animate"));
         Update();
         EXPECT_EQ(TweensState(), "stopped"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::off);
-        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
+        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), kClipTweens);
 
         ASSERT_NO_FATAL_FAILURE(Click("Animate"));
         Update();
         EXPECT_EQ(TweensState(), "running"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::on);
-        EXPECT_GT(CoreManager::GetTweens().GetActiveCount(), 0u);
+        EXPECT_GT(CoreManager::GetTweens().GetActiveCount(), kClipTweens);
     }
 
     TEST_F(DemoControlsTest, TheSliderSetsTheRateOfTheFountainAndTheLabelShowsIt) {

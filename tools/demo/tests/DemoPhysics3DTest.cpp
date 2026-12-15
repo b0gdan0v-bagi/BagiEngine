@@ -13,6 +13,8 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/Spatial/PointLightComponent.h>
+#include <BECore/Scene/Spatial/SpotLightComponent.h>
 #include <BECore/UI/UIStrings.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
@@ -76,6 +78,21 @@ namespace BECore::Demo::Tests {
                 return true;
             }
             return eastl::any_of(node.GetChildren().begin(), node.GetChildren().end(), [](const auto& child) { return HasBelow<T>(*child); });
+        }
+
+        /// The components of type T on @p node and below it, in tree order
+        template <typename T>
+        void CollectBelow(const SceneNode& node, Vector<IntrusivePtr<T>>& found) {
+            if (auto component = node.GetComponent<T>()) {
+                found.push_back(eastl::move(component));
+            }
+            for (const auto& child : node.GetChildren()) {
+                CollectBelow<T>(*child, found);
+            }
+        }
+
+        bool IsColoured(const Color& color) {
+            return color.r != 255 || color.g != 255 || color.b != 255;
         }
 
         /// The bits of the position and of the rotation of every body that can move, a line per body in tree order
@@ -240,6 +257,25 @@ namespace BECore::Demo::Tests {
         EXPECT_TRUE(World()->IsBuilt());
         const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
         EXPECT_EQ(report.bodies, kSceneBodies);
+        ExpectNothingLogged();
+    }
+
+    // Exactly one point and one spot lamp, both on and with a colour that is not white
+    TEST_F(DemoPhysics3DTest, ThePointLampAndTheSpotLampAreColouredAndDrawWithoutAProblem) {
+        Vector<IntrusivePtr<PointLightComponent>> points;
+        Vector<IntrusivePtr<SpotLightComponent>> spots;
+        CollectBelow(GetScene().GetRootNode(), points);
+        CollectBelow(GetScene().GetRootNode(), spots);
+
+        ASSERT_EQ(points.size(), 1u);
+        ASSERT_EQ(spots.size(), 1u);
+        EXPECT_TRUE(points.front()->IsEnabled());
+        EXPECT_TRUE(spots.front()->IsEnabled());
+        EXPECT_TRUE(IsColoured(points.front()->_color));
+        EXPECT_TRUE(IsColoured(spots.front()->_color));
+
+        Steps(1);
+        Draw();
         ExpectNothingLogged();
     }
 

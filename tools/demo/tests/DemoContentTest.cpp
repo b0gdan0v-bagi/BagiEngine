@@ -1,6 +1,7 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Skeleton2D/SkeletonLoader.h>
 #include <BECore/Tutorial/TutorialData.h>
 #include <BECore/Values/ValueLinkScope.h>
 #include <Common/ConfigFilesCheck.h>
@@ -77,13 +78,34 @@ namespace BECore::Demo::Tests {
         }
     }
 
-    TEST_F(DemoContentTest, EveryTextureOfTheLibraryIsAFileOfTheDemo) {
+    TEST_F(DemoContentTest, EveryTextureOfTheLibraryIsAFileOfTheDemoOrTheEngine) {
         TextureLibrary library;
         LoadSpriteLibrary(library);
         ASSERT_FALSE(library.GetAll().empty());
         for (const SpriteEntry& entry : library.GetAll()) {
-            EXPECT_TRUE(BECore::Tests::IsFile(DemoRoot() / entry.texturePath.ToStringView())) << entry.name.CStr() << ": " << entry.texturePath.CStr();
+            // The engine's assets/ stay mounted under the demo's: the puppet's picture is the engine's and is not copied
+            const bool found = BECore::Tests::IsFile(DemoRoot() / entry.texturePath.ToStringView()) || BECore::Tests::IsFile(Path(BagiContentRoots::kEngine) / entry.texturePath.ToStringView());
+            EXPECT_TRUE(found) << entry.name.CStr() << ": " << entry.texturePath.CStr();
         }
+    }
+
+    TEST_F(DemoContentTest, EverySpriteOfThePuppetSkeletonIsInTheLibrary) {
+        XmlDeserializer deserializer;
+        const Path file = Path(BagiContentRoots::kEngine) / "assets" / "skeleton" / "puppet.skeleton.xml";
+        ASSERT_TRUE(deserializer.LoadFromFile(file)) << file.CStr();
+        const auto skeleton = ReadSkeletonData(deserializer);
+        ASSERT_TRUE(skeleton.has_value()) << skeleton.error().c_str();
+        TextureLibrary library;
+        LoadSpriteLibrary(library);
+
+        size_t attachments = 0;
+        for (const SkeletonSkin& skin : skeleton->skins) {
+            for (const SkeletonSkinEntry& entry : skin.entries) {
+                ++attachments;
+                EXPECT_NE(library.GetSprite(entry.attachment.sprite), nullptr) << entry.attachment.sprite.CStr();
+            }
+        }
+        ASSERT_GT(attachments, 0u);
     }
 
 }  // namespace BECore::Demo::Tests

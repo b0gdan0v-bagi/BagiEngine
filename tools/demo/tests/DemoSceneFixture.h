@@ -46,6 +46,8 @@ namespace BECore::Demo::Tests {
         /// The output is the scene's view, so a canvas unit and a scene unit are a pixel
         static constexpr float kOutputWidth = 1280.0f;
         static constexpr float kOutputHeight = 720.0f;
+        /// The tweens of the shipped scene that the Animate toggle does not stop: the looping clip of the Dissolve cell
+        static constexpr size_t kClipTweens = 1;
         static constexpr const char* kBindingsNode = "Bindings";
         static constexpr const char* kBoardBindingsNode = "BoardBindings";
 
