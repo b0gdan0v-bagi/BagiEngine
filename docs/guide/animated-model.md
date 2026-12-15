@@ -12,9 +12,9 @@ A `.glb` is glTF 2.0 in one binary file. The engine reads:
 
 - **meshes** and the **skeleton** that bends them, up to 128 joints per skin, with at most four joints moving a vertex;
 - **clips**: named animations that move, turn and scale the joints and other nodes;
-- of each **material**, the base colour and the normal map, with their PNG or JPEG images inside the file.
+- of each **material**, the base colour and the normal map, with their PNG or JPEG images inside the file, and the metallic, roughness and glow (emissive) factors.
 
-Everything has to be inside the one file. Metalness, roughness, glow and occlusion are not read.
+Everything has to be inside the one file. The images that would vary metalness, roughness or glow across a surface, and occlusion, are not read: those three are one number per material.
 
 A file that has something the engine cannot show still loads, with a **warning** that says what was left out: morph targets, a fifth joint on a vertex, texture coordinates outside 0 to 1, an image that is only linked. A file that would be wrong is **refused** with one line in the log: one that requires a glTF extension (mesh compression is one), one whose data is in a second file, a skin with more joints than the limit.
 

@@ -198,7 +198,7 @@ namespace BECore {
 
     /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, the picture's local
     /// lights and the camera. A surface shader may declare the front of it alone, FrameConstants or in a shadowed member
-    /// ShadowedFrameConstants, and then draws without local lights; one of a game that declares the block as it was before the camera came
+    /// ShadowedFrameConstants, and then draws without local lights; one that declares only the part before the camera
     /// (`kLitFrameBytesWithoutCamera`) draws without the camera
     struct LitFrameConstants {
         ShadowedFrameConstants shadowed;
