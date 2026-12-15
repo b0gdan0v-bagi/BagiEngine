@@ -7,6 +7,10 @@ The editor's way to the todo store: file an entry and read the entries without a
 | `TodoStoreTypes.h` | `TodoEntry`, `TodoArea`, `TodoEvent`, `TodoLink`, `TodoNewEntry` and the caps (`kMaxTodo*`) |
 | `TodoStoreJson.h/.cpp` | `ParseTodoEntries`, `ParseTodoEntry`, `ParseTodoAreas`, `ParseTodoEvents`, `ParseTodoRefusal`, `WriteTodoNewEntry` |
 | `TodoLogin.h/.cpp` | `TodoLogin`, `TodoSecret`, `CheckTodoAddress`, `ReadTodoLogin` / `WriteTodoLogin`, `ImportTodoCliLogin` |
+| `TodoTransport.h/.cpp` | `ITodoTransport`, `TodoRequest`, `TodoReply`, `MakeDesktopTodoTransport()` |
+| `HttpTodoTransport.h/.cpp` | the desktop transport over `HttpClient`, only with `BE_WITH_REMOTE_CONTROL` |
+| `NullTodoTransport.h/.cpp` | the transport of a build with no sockets: every request answers Offline |
+| `TodoSession.h/.cpp` | `TodoSession`, the editor's one view of the store: state, areas, entries, one request in flight |
 | `TodoText.h` | `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom` |
 
 ## The store's answers
@@ -31,3 +35,15 @@ The service is a remote program of its own and may change: every reader tolerate
 - **`CheckTodoAddress`** is the `service_address` rule of `tools/todo/bagitodo_cli.py`: `https://host[:port]`, or `http://` to `localhost` / `127.0.0.1` only, no path, query, fragment or user name (`https://a@b` would name another host than it shows). A token goes only to an address that passes, on read, on write and in `HttpClient::Send`.
 - **Import:** `ImportTodoCliLogin` reads the file of `todo.py login` (`$TODO_LOGIN_FILE`, else `$XDG_CONFIG_HOME/bagitodo/login.json`, else `~/.config/bagitodo/login.json`; `ResolveTodoCliLoginPath` is pure over a lookup) and returns it; the caller stores it with `WriteTodoLogin`, on the person's command. It never reads a checkout's `.env`: that token is the checkout's and limited to its areas, not the person's. Unknown keys of `todo-login.json` are kept and written back; the file is written with indent 2 and sorted keys.
 - **Tests:** `TodoLoginTest`, in a `TestTempFolder` (never the real folders; the mode check is POSIX only and skipped on Windows).
+
+## The session and the transports
+
+`TodoSession` (a `Singleton`) is what the panel reads; it outlives the panel, its model and a mode switch. Main thread only. It owns an `ITodoTransport` (the desktop's one is made on the first request) and the sign-in, and its state is `NoSignIn`, `Idle`, `Loading`, `Ready`, `Offline` or `Refused` with a sentence in `GetStatusText()`.
+
+- **Who calls what:** `SetUserDirectory` and `ReloadSignIn` (after the file changed), `Refresh()` when the tab opens or the person asks, `Update()` once per frame, `GetVersion()` to know when to rebuild what is drawn, `SubmitNewEntry()` and then `TakeSubmitResult()`. Nothing is sent without a sign-in; the tab's first frames are not blocked by anything, since the transport does the waiting.
+- **One request in flight.** A `Refresh()` meanwhile does nothing, `SubmitNewEntry()` returns the reason (the caller keeps the entry and tries again). Every request has a tag; `ReloadSignIn()` and `SetTransport()` cancel the one in flight and forget its tag, so its late reply is dropped. A submit dropped so ends as `Offline`, never silently.
+- **A refresh** asks `/api/v1/areas`, then `/api/v1/entries` for the statuses but `closed` with the last `ETag`: a 200 replaces the rows and moves the version, a 304 changes nothing (the areas move the version only when they differ). `Offline` is a connect, TLS, timeout or protocol failure, an answer that does not parse (the old rows stay, one warning) and a 5xx; `Refused` is a 4xx (401 and 403 included) with the store's `detail`. The next `Refresh()` recovers from either.
+- **A new entry** is one `POST`: 200 or 201 is `Done` (the store's id when it sent one), any 4xx is `Refused` with the `detail` (a tag the store does not know, an id taken), the rest `Offline`. The session does not refresh after it.
+- **`HttpTodoTransport`** has one thread (started with the first request), one request at a time, `HttpClient::Send` with its settings, and calls `WakeMainLoop()` after the reply is in place. Its destructor sets the cancel flag and joins, so quitting waits at most for a name lookup. The request, token included, lives only inside the worker's call. The transport adds `Accept`, `Content-Type` and `If-None-Match`; the address check (`http` to loopback only) is `HttpClient::Send`'s second guard behind `CheckTodoAddress`.
+- **`NullTodoTransport`** is for a build with no `RemoteControl`: the tab says "no sockets in this build". The web editor is `editor-todo-web`: it makes its own `ITodoTransport` over the page's `fetch` and sets it with `SetTransport`.
+- **Tests:** `TodoSessionTest` over `TodoFakeTransport` (a scripted store that checks the token is in the request's token and nowhere else) and `HttpTodoTransportTest` against a loopback server.
