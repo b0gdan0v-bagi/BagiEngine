@@ -169,9 +169,9 @@ export BAGI_MCP_TOKEN=YOUR_TOKEN
 
 Then start the agent in that folder. The address has a default, so only the token is needed when the editor listens on 8767.
 
-A token from **Copy setup** works until you press **Stop MCP** or close the editor. A token that survives a restart is the one in the file `mcp-token` (the folder is in the table below). Put this line in your shell profile and treat it as a password, like the file:
+A token from **Copy setup** works until you press **Stop MCP** or close the editor. A token that survives a restart is the one in the file `mcp-token` (the folder is in the table above). Put this line in your shell profile and treat it as a password, like the file:
 
-<!-- illustration: the folder is the one of your system, see the table below -->
+<!-- illustration: the folder is the one of your system, see the table above -->
 ```bash
 export BAGI_MCP_TOKEN="$(cat "$HOME/Library/Application Support/BagiEngine/Editor/mcp-token")"
 ```
@@ -196,7 +196,7 @@ bearer_token_env_var = "BAGI_MCP_TOKEN"
 
 ### Claude Code
 
-Put your address and the text of the file in this line. The token is the one the editor holds now: after **Stop MCP** or a restart it no longer works. The project file with the `export` lines above is the way that survives a restart.
+Put your address and the text of the file in this line. A token from **Copy setup** stops working after **Stop MCP** or a restart; the text of the file `mcp-token` keeps working after a restart.
 
 <!-- illustration: the address and the token are yours; the writer ran it with a configuration folder of its own -->
 ```bash
@@ -205,7 +205,7 @@ claude mcp add --transport http bagi-editor http://127.0.0.1:8767/mcp --header "
 
 ### opencode
 
-In `opencode.json`, add this entry under `mcp`. Do not commit a file that holds your token.
+A new project's `opencode.json` already has this entry, with the address and the token read from the two variables. For a folder without one, add this entry under `mcp`. Do not commit a file that holds your token.
 
 <!-- illustration: not run, opencode was not installed on the writer's machine -->
 ```json

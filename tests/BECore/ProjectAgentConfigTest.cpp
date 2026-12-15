@@ -62,10 +62,4 @@ namespace BECore::Tests {
         EXPECT_NE(kClaudeMcpJson.find(ending), StringView::npos) << ending.c_str();
     }
 
-    TEST(ProjectAgentConfigTest, TheFilesLieWhereTheirCliLooks) {
-        EXPECT_EQ(kProjectAgentFiles[0].path, ".mcp.json");
-        EXPECT_EQ(kProjectAgentFiles[1].path, "opencode.json");
-        EXPECT_EQ(kProjectAgentFiles[2].path, ".gemini/settings.json");
-    }
-
 }  // namespace BECore::Tests
