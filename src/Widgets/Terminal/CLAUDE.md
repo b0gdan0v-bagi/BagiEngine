@@ -10,8 +10,10 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 | `PtyProcess.{h,cpp}` | a program in a pseudo-terminal on a thread of its own: bytes in and out, window size, exit code; no libvterm, no ImGui |
 | `TerminalView.{h,cpp}` | the cells as runs per row, rebuilt for the rows that changed only; no ImGui |
 | `TerminalSession.{h,cpp}` | the three together: start, per-frame `Update`, resize, typing, scroll, the state (`NotStarted`, `Running`, `Exited{code}`, `Failed{message}`); no ImGui |
+| `TerminalKeyMap.{h,cpp}` | ImGui keys and modifiers to what the program gets: pure, no context needed |
+| `TerminalSlots.{h,cpp}` | the slot `terminalScreen` (ImGui): draws the view, owns the keyboard and the wheel while focused |
 
-(The slot and the panel are added by the later steps of the entry; extend this table as they land.)
+(The panel and its model are added by the later steps of the entry; extend this table as they land.)
 
 ## TerminalScreen
 
@@ -38,6 +40,17 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 - **States.** `Start` makes a new screen and view every time (a restart is `Start` again; the old program is hung up first). A program that ended is `Exited{code}`: the PTY is released, the screen keeps its last picture, typing is ignored. A failed start is `Failed{message}` with the same picture rules. Before any start everything is a no-op.
 - **Scroll** is an offset in lines owned here and kept as an offset, not as a place in the text: output while scrolled up leaves the offset alone. Any typing returns to the live screen. `TERM=xterm-256color` and `COLORTERM=truecolor` are added unless the caller names them.
 - **Resize** acts only when the size differs, on the screen and the PTY (SIGWINCH).
+
+## TerminalSlots and TerminalKeyMap
+
+- **Drawing.** The cell is the advance of `M` by the text line height of the mono font (`ScopedMonoFont`); a run is a background rectangle, its text at `col` times the cell width (rounded down to a pixel, so neighbours meet), then underline and strike. Bold is the same face in a brighter colour (there is no bold file), italic and blink are not drawn. Default colours are the palette's `text` and `windowBg`. The cursor is a block of the text colour at partial alpha while focused (the glyph shows through; it blinks when the program asked), an outline when not. The grid is the child's region over the cell size, and the slot calls `TerminalSession::Resize` every frame because the session ignores a size it already has: a restarted session comes back at its start size and is brought to the region at once.
+- **The focus** is the child window's: an `InvisibleButton` under the picture takes the click (a drag moves nothing), and ImGui's own rule gives it back on a click elsewhere. A panel that is focused but not clicked in has no keyboard.
+- **The keyboard** is owned while focused: every key from Tab to Oem102 is claimed (`SetKeyOwner`) **each frame**, because `DispatchEditorHotkeys` runs before the panels draw and sees the claim of the frame before; owner-aware readers (`Shortcut` with `RouteGlobal`, ImGui's navigation, Escape) then skip them. `SetNextFrameWantCaptureKeyboard(true)` keeps the keys from the game, and `PlatformImeData.WantTextInput` starts SDL's text input (no characters arrive without it) and makes `io.WantTextInput` true next frame, which the panels that read it (`HierarchyPanel`, gizmos, `idleOnly` commands) already respect. Escape and Tab are the program's. A key read by the slot is read with its own owner id, or the claim would hide it from the slot too.
+- **Keys and text.** Characters come from `io.InputQueueCharacters` (control characters dropped); keys of `MapTerminalKey` come from `IsKeyPressed` with repeat: the named keys, Ctrl + letter, Alt + letter, digit or Space. A frame that sent a Ctrl or Alt stroke drops its characters (Option + a types another letter on macOS). Ctrl + I, J and M are unmapped: libvterm sends them as CSI u. Ctrl + C is 0x03, never a copy.
+- **Modifiers** are the trap: with `ConfigMacOSXBehaviors` ImGui swaps the two keys, so `io.KeyCtrl` is Cmd and `io.KeySuper` the Control key. The program's Control is `KeySuper` there and `KeyCtrl` elsewhere (`GetTerminalModifiers`); the other of the two (`HoldsTerminalCommandKey`) is the system's, and a press with it held is not sent. Paste is Cmd + V on macOS and Ctrl + Shift + V elsewhere (`ImGui::GetClipboardText`, through `Paste`).
+- **The wheel** over the slot scrolls the scrollback three lines a notch with the remainder kept for a trackpad; the alternate screen has no scrollback, so a full-screen program gets no wheel (mouse reporting is not done).
+- **No allocation** in a steady frame: the typed text goes through a member `String`, labels are literals.
+- **Tests:** `TerminalKeyMapTest` (pure), `TerminalSlotsTest` (the slot in an ImGui context with no backend over a fake program: focus, hotkey claim, Ctrl+C, arrows and Alt, wheel, grid size). The look is not covered.
 
 ## PtyProcess
 
