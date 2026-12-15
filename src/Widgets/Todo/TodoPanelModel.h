@@ -7,6 +7,7 @@
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/Todo/TodoContextSource.h>
 #include <Widgets/Todo/TodoOutbox.h>
 #include <Widgets/Todo/TodoSession.h>
 #include <cstdint>
@@ -14,6 +15,7 @@
 
 namespace BECore {
 
+    class ControlService;
     class LogHistory;
     struct SceneNodeSelectedEvent;
     struct SceneSelectionChangedEvent;
@@ -118,6 +120,7 @@ namespace BECore {
         BE_CLASS(TodoPanelModel)
     public:
         TodoPanelModel() = default;
+        ~TodoPanelModel() override;
 
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
@@ -139,6 +142,9 @@ namespace BECore {
         /// Reads this history instead of the one of the logger's sink (a test); it must outlive the model
         void SetHistory(LogHistory* history);
 
+        /// The control service `editor_context` is registered on; `CoreManager`'s unless a test sets another before Initialize. It must outlive the model
+        void SetControl(ControlService* control);
+
         [[nodiscard]] const TodoPanelView& GetView() const {
             return _view;
         }
@@ -152,7 +158,6 @@ namespace BECore {
         void OnSelectionChanged(const SceneSelectionChangedEvent& event);
         void OnAssetSelected(const AssetSelectedEvent& event);
 
-        [[nodiscard]] LogHistory* GetHistory() const;
         [[nodiscard]] double Now() const;
 
         /// A sign-in is read again only while no request is in flight (see the definition)
@@ -180,7 +185,7 @@ namespace BECore {
         bool TakeFormChanges();
         void RebuildLists();
         void RebuildTagHint();
-        /// The context object as text, from what the editor knows now. Reads the selection when it moved
+        /// The context object as text, from what the editor knows now: reads the selection, so never in a settled frame
         [[nodiscard]] String MakeContext();
         void RebuildPreview();
         [[nodiscard]] bool ContextKeyMoved() const;
@@ -190,7 +195,10 @@ namespace BECore {
         Path _userDirectory;
         bool _userDirectorySet = false;
         ClockFn _clock = nullptr;
-        LogHistory* _history = nullptr;
+        TodoContextSource _source;
+        ControlService* _control = nullptr;
+        /// The service `editor_context` was registered on, to end it
+        ControlService* _registeredOn = nullptr;
         bool _open = false;
         UrlOpener _opener = nullptr;
         /// Why the page could not be opened, shown under the flow's sentence while it runs
@@ -226,21 +234,15 @@ namespace BECore {
         bool _areaChosen = false;
 
         // What the context was made from
-        bool _selectionMoved = true;
-        /// Something the preview shows changed outside the keys Update compares (the asset, a selection just read)
+        /// Something the preview shows changed outside the keys Update compares (a selection event, the asset)
         bool _contextStale = true;
         bool _previewAttach = true;
-        String _asset;
-        String _nodePath;
-        String _selectedScene;
         const LogHistory* _seenHistory = nullptr;
         uint64_t _seenHistoryVersion = 0;
         uint32_t _seenCaptureSerial = 0;
         PoolString _seenGame;
         PoolString _seenScene;
         bool _previewBuilt = false;
-        String _branch;
-        String _commit;
     };
 
 }  // namespace BECore

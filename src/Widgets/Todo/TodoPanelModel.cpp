@@ -4,20 +4,14 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogHistory.h>
-#include <BECore/Logger/LogHistorySink.h>
-#include <BECore/Logger/LoggerManager.h>
-#include <BECore/Scene/Scene.h>
-#include <BECore/Scene/SceneManager.h>
-#include <Games/GameManager.h>
 #include <Generated/TodoPanelModel.gen.hpp>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
-#include <Widgets/EditorLayout/GitBranch.h>
-#include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Todo/TodoChangeSignal.h>
 #include <Widgets/Todo/TodoContext.h>
+#include <Widgets/Todo/TodoContextControl.h>
 #include <Widgets/Todo/TodoForm.h>
 #include <Widgets/Todo/TodoOpenUrl.h>
 #include <Widgets/Todo/TodoText.h>
@@ -54,17 +48,6 @@ namespace BECore {
                 text += list[i];
             }
             return text;
-        }
-
-        PoolString CurrentGame() {
-            const IGame* game = GameManager::GetInstance().GetSelected();
-            return game != nullptr ? game->GetName() : PoolString();
-        }
-
-        PoolString CurrentScene() {
-            const SceneManager* scenes = CoreManager::FindSceneManager();
-            const Scene* scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
-            return scene != nullptr ? scene->GetName() : PoolString();
         }
 
         /// The context object as one `key: value` line each; the log's lines are indented under `log:`
@@ -136,6 +119,9 @@ namespace BECore {
         Subscribe<SceneNodeSelectedEvent, &TodoPanelModel::OnNodeSelected>(this);
         Subscribe<SceneSelectionChangedEvent, &TodoPanelModel::OnSelectionChanged>(this);
         Subscribe<AssetSelectedEvent, &TodoPanelModel::OnAssetSelected>(this);
+        // The model is made with its panel whether the tab is open or not, so the method answers with the tab closed
+        _registeredOn = _control != nullptr ? _control : &CoreManager::GetControlService();
+        RegisterTodoContextControl(*_registeredOn, _source);
         if (!_userDirectorySet) {
             _userDirectory = EditorUserDirectory();
         }
@@ -157,6 +143,12 @@ namespace BECore {
         _dirty = true;
     }
 
+    TodoPanelModel::~TodoPanelModel() {
+        if (_registeredOn != nullptr) {
+            UnregisterTodoContextControl(*_registeredOn);
+        }
+    }
+
     TypedRef TodoPanelModel::GetObject() {
         return TypedRef::Of(_view);
     }
@@ -175,15 +167,11 @@ namespace BECore {
     }
 
     void TodoPanelModel::SetHistory(LogHistory* history) {
-        _history = history;
+        _source.SetHistory(history);
     }
 
-    LogHistory* TodoPanelModel::GetHistory() const {
-        if (_history != nullptr) {
-            return _history;
-        }
-        LogHistorySink* sink = CoreManager::GetLoggerManager().GetSink<LogHistorySink>();
-        return sink != nullptr ? sink->GetHistory() : nullptr;
+    void TodoPanelModel::SetControl(ControlService* control) {
+        _control = control;
     }
 
     double TodoPanelModel::Now() const {
@@ -192,15 +180,15 @@ namespace BECore {
 
     // The pointers of these events are valid for the frame of the event only: the handlers keep none and the next Update asks ReadSelection
     void TodoPanelModel::OnNodeSelected(const SceneNodeSelectedEvent& /*event*/) {
-        _selectionMoved = true;
+        _contextStale = true;
     }
 
     void TodoPanelModel::OnSelectionChanged(const SceneSelectionChangedEvent& /*event*/) {
-        _selectionMoved = true;
+        _contextStale = true;
     }
 
     void TodoPanelModel::OnAssetSelected(const AssetSelectedEvent& event) {
-        _asset = String(event.path.ToStringView());
+        _source.SetAsset(String(event.path.ToStringView()));
         _contextStale = true;
     }
 
@@ -223,10 +211,6 @@ namespace BECore {
         }
         TodoSession& session = TodoSession::GetInstance();
         ReloadSignInUnlessBusy();
-        const Path start = EngineRepositoryStart();
-        _branch = ReadGitBranch(start);
-        _commit = ReadGitCommit(start);
-        _selectionMoved = true;
         _contextStale = true;
         _submitOffline = false;
         _hasTried = false;
@@ -297,7 +281,7 @@ namespace BECore {
             _knownAreas = session.GetAreas();
         } else if (_knownAreas.empty() && _seenState != TodoState::NoSignIn) {
             TodoArea guess;
-            guess.id = CurrentGame().Empty() ? String(kTodoEngineArea) : String(CurrentGame().ToStringView());
+            guess.id = CurrentTodoGame().Empty() ? String(kTodoEngineArea) : String(CurrentTodoGame().ToStringView());
             _knownAreas.push_back(std::move(guess));
         }
         const Vector<TodoArea>& areas = _knownAreas;
@@ -314,7 +298,7 @@ namespace BECore {
         _view.hasAreas = !_view.areaItems.empty();
         // The default is chosen once the areas are known and until the person chooses; a choice the store no longer has is dropped
         if (_view.hasAreas && (!_areaChosen || !ContainsTodoString(_view.areaItems, _view.area))) {
-            _view.area = ChooseDefaultArea(areas, CurrentGame().ToStringView());
+            _view.area = ChooseDefaultArea(areas, CurrentTodoGame().ToStringView());
             _modelArea = _view.area;
             _areaChosen = false;
         }
@@ -433,47 +417,21 @@ namespace BECore {
         if (!_view.attachContext) {
             return false;
         }
-        if (_selectionMoved || _contextStale || GetLastViewportCapture().serial != _seenCaptureSerial || CurrentGame() != _seenGame || CurrentScene() != _seenScene) {
+        if (_contextStale || GetLastViewportCapture().serial != _seenCaptureSerial || CurrentTodoGame() != _seenGame || CurrentTodoScene() != _seenScene) {
             return true;
         }
-        const LogHistory* history = GetHistory();
+        const LogHistory* history = _source.GetHistory();
         return history != _seenHistory || (history != nullptr && history->GetVersion() != _seenHistoryVersion);
     }
 
     String TodoPanelModel::MakeContext() {
-        if (_selectionMoved) {
-            _selectionMoved = false;
-            _contextStale = true;
-            _nodePath.clear();
-            _selectedScene.clear();
-            if (ISceneEditorHost* host = SceneEditorHostRegistry::GetInstance().Get()) {
-                const SceneSelectionRead selection = host->ReadSelection();
-                _selectedScene = selection.scene;
-                if (!selection.nodes.empty()) {
-                    _nodePath = selection.nodes.back().path;
-                }
-            }
-        }
-        const ViewportCaptureRecord& capture = GetLastViewportCapture();
-        const LogHistory* history = GetHistory();
-        _seenCaptureSerial = capture.serial;
-        _seenGame = CurrentGame();
-        _seenScene = CurrentScene();
+        const LogHistory* history = _source.GetHistory();
+        _seenCaptureSerial = GetLastViewportCapture().serial;
+        _seenGame = CurrentTodoGame();
+        _seenScene = CurrentTodoScene();
         _seenHistory = history;
         _seenHistoryVersion = history != nullptr ? history->GetVersion() : 0;
-
-        TodoContextInput input;
-        input.node = _nodePath;
-        input.asset = _asset;
-        input.scene = _selectedScene.empty() ? String(_seenScene.ToStringView()) : _selectedScene;
-        input.game = String(_seenGame.ToStringView());
-        input.branch = _branch;
-        input.commit = _commit;
-        input.screenshot = String(capture.path.View());
-        if (history != nullptr) {
-            input.log = FormatTodoLogTail(*history, kMaxTodoContextLogLines);
-        }
-        return BuildTodoContext(input);
+        return _source.GatherJson();
     }
 
     void TodoPanelModel::RebuildPreview() {

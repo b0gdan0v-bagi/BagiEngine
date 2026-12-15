@@ -1,3 +1,4 @@
+#include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/Logger/LogHistory.h>
 #include <BECore/RefCounted/New.h>
@@ -6,6 +7,7 @@
 #include <BECore/ScopedEditorVariable.h>
 #include <BECore/TodoFakeTransport.h>
 #include <Common/AllocCheck.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
@@ -120,6 +122,7 @@ namespace BECore::Tests {
                 auto model = New<TodoPanelModel>();
                 model->SetUserDirectory(User());
                 model->SetHistory(&_history);
+                model->SetControl(&_control);
                 model->SetClock(&FakeNow);
                 model->SetUrlOpener(&RecordOpener);
                 model->Initialize();
@@ -214,6 +217,7 @@ namespace BECore::Tests {
             LogHistory _history{16};
             ProbeSceneEditorHost _host;
             SceneEditorHostHandle _hostHandle;
+            ControlService _control;
             IntrusivePtr<TodoPanelModel> _model;
         };
 
@@ -409,7 +413,7 @@ namespace BECore::Tests {
         AssetSelectedEvent::Emit("config/Thing.xml"_intern);
         Settle();
         EXPECT_TRUE(Has(View().contextPreview, "asset: config/Thing.xml"));
-        EXPECT_EQ(_host.selectionReads, reads + 1) << "an asset is no reason to read the selection";
+        EXPECT_EQ(_host.selectionReads, reads + 2) << "a rebuild reads the selection once, and a settled frame never";
 
         EXPECT_FALSE(Has(View().contextPreview, "screenshot:"));
         SaveViewportCapture(Image());
@@ -425,7 +429,7 @@ namespace BECore::Tests {
         EXPECT_EQ(View().contextPreview, "Context is not attached");
         SceneNodeSelectedEvent::Emit(nullptr, nullptr);
         Settle();
-        EXPECT_EQ(_host.selectionReads, reads + 1) << "a context that is not attached reads nothing";
+        EXPECT_EQ(_host.selectionReads, reads + 4) << "a context that is not attached reads nothing";
     }
 
     TEST_F(TodoPanelModelTest, TheContextIsSentOnlyWhenAttached) {
@@ -444,6 +448,15 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kTodoSend);
         Settle();
         EXPECT_TRUE(ParseTodoNewEntry(LastPost().body)->context.empty());
+    }
+
+    TEST_F(TodoPanelModelTest, TheModelRegistersEditorContextOnItsServiceFromTheFirstOpenAndEndsItWithItself) {
+        _model = MakeModel();
+        EXPECT_TRUE(CallControlText(_control, 1, "editor_context").IsOk()) << "the tab was never opened";
+
+        _model.Reset();
+
+        EXPECT_EQ(CallControlText(_control, 2, "editor_context").ErrorCode(), "unknown_method");
     }
 
     TEST_F(TodoPanelModelTest, ASettledFrameAllocatesNothing) {
