@@ -38,4 +38,6 @@ The editor half of "panels as data": it draws a `PanelAsset` (`config/panels/<Na
 
 **Editor host.** A model that needs the layout widget's per-user state (`EditorSettings`, `LayoutStore`, the layout load and save, the preferences call) asks `EditorLayoutHostRegistry` for the `IEditorLayoutHost` (`Widgets/EditorLayout/IEditorLayoutHost.h`), which `EditorLayoutWidget` registers for its lifetime; the model never holds it between calls, and a test registers a fake (`EditorLayoutHostProbe.h`).
 
+**The registry of panels.** An offered asset that read once joins `PanelControlRegistry` (`PanelControl.h`, `IPanelControl`; a handle ends it with the widget) for the control API: config name, title, window kind, open flag (a `Bar` and `Dialogs` host always open, a fading-out window closed), open command and the commands the asset names (`CollectPanelCommands`, made again at a reload). `FindOwners(command)` skips a panel's own open command, which works while it is closed. It only reads: nothing runs a command or writes a field through it.
+
 A new panel is a file `config/panels/<Name>Panel.xml`, a model class when it needs data or commands, its commands in the table, and one `<widget>` line in `config/WidgetsConfig.xml`.
