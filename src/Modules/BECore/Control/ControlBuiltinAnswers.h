@@ -37,10 +37,11 @@ namespace BECore {
     };
 
     /// `status`: the clock and its time scale, the log totals, whether the clock is manual, whether the game is paused, the window, the run mode that runs (`runMode`:
-    /// `Editor` or `Game`) and whether the game runs or its scenes are edited (`playState`: `Play` or `Edit`)
+    /// `Editor` or `Game`), whether the game runs or its scenes are edited (`playState`: `Play` or `Edit`) and the engine's version (`kEngineVersion`, a view of the constant)
     struct ControlStatusAnswer : ControlClock {
         BE_CLASS(ControlStatusAnswer)
 
+        BE_REFLECT_FIELD TextView engineVersion;
         BE_REFLECT_FIELD ControlLogTotals log;
         BE_REFLECT_FIELD bool manualClock = false;
         BE_REFLECT_FIELD bool paused = false;
