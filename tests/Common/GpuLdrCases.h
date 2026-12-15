@@ -21,6 +21,7 @@
 
 namespace BECore::Tests::GpuLdr {
 
+    using GpuHdr::DrawsIntoFloatTargets;
     using GpuHdr::kHeight;
     using GpuHdr::kWidth;
 
@@ -41,12 +42,6 @@ namespace BECore::Tests::GpuLdr {
     /// The size of the colour tables of the cases: N x N x N colours as a strip of 256 x 16
     inline constexpr uint32_t kLutSize = 16;
     inline constexpr int kLutStep = 255 / static_cast<int>(kLutSize - 1);
-
-    /// A device that has no float target draws the picture straight and none of the steps, which the cases cannot tell from a failure: it is one
-    [[nodiscard]] inline bool DrawsIntoFloatTargets(IRenderer& backend) {
-        IGpuDevice* gpu = backend.GetGpuDevice();
-        return gpu != nullptr && gpu->SupportsColorFormat(ColorFormat::Rgba16Float);
-    }
 
     /// A pixel of the picture and what it shows
     struct Spot {

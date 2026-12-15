@@ -18,6 +18,7 @@
 
 namespace BECore::Tests::GpuBloom {
 
+    using GpuHdr::DrawsIntoFloatTargets;
     using GpuHdr::kHeight;
     using GpuHdr::kWidth;
 
@@ -42,12 +43,6 @@ namespace BECore::Tests::GpuBloom {
         bloom.strength = strength;
         bloom.levels = levels;
         return bloom;
-    }
-
-    /// A device that has no float target draws the picture straight and no bloom, which the cases cannot tell from a failure: it is one
-    [[nodiscard]] inline bool DrawsIntoFloatTargets(IRenderer& backend) {
-        IGpuDevice* gpu = backend.GetGpuDevice();
-        return gpu != nullptr && gpu->SupportsColorFormat(ColorFormat::Rgba16Float);
     }
 
     /// One quad of linear value 8 (a white face of a sun of that intensity) in front of a camera, drawn by a Renderer3D the case keeps

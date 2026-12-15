@@ -98,14 +98,9 @@ namespace BECore {
         if (_bloomActive) {
             _bloom.Record(device, *_target);
         }
-        PassDesc pass;
-        pass.target = _ldrActive ? &_ldr.FirstTarget() : outputPass.target;
-        pass.colorLoadOp = PassLoadOp::Clear;
-        pass.clearColor = _ldrActive ? kIntermediateClear : outputPass.clearColor;
-        pass.debugName = _pipelines[OperatorIndex(_tonemap)]->GetDesc().shader;
-        device.BeginPass(pass);
-        device.SetPipeline(*_pipelines[OperatorIndex(_tonemap)]);
-        device.SetTargetTexture(0, *_target);
+        IGpuPipeline& pipeline = *_pipelines[OperatorIndex(_tonemap)];
+        IRenderTarget* const target = _ldrActive ? &_ldr.FirstTarget() : outputPass.target;
+        BeginFullScreenPass(device, pipeline, target, *_target, PassLoadOp::Clear, _ldrActive ? kIntermediateClear : outputPass.clearColor);
         SetFrameConstants(device, TonemapConstants{_exposure, {}});
         DrawFullScreenTriangle(device, _target->GetWidth(), _target->GetHeight());
         device.EndPass();

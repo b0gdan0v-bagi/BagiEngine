@@ -66,7 +66,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _lutStrength = 1.0f;
         /// 0 to 1: how dark the corners get; 0 is off (a camera without a tonemap does not read it)
         BE_REFLECT_FIELD float _vignetteStrength = 0.0f;
-        /// 0 to 1: where the darkening starts, as a share of the distance from the centre to the corner
+        /// 0 to 1: where the darkening starts, as a share of the distance from the centre to the corner (a camera without a tonemap does not read it)
         BE_REFLECT_FIELD float _vignetteRadius = 0.5f;
 
     private:

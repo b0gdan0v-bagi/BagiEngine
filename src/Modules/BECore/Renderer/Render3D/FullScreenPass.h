@@ -20,6 +20,13 @@ namespace BECore {
      */
     void DrawFullScreenTriangle(IGpuDevice& device, uint32_t width, uint32_t height);
 
+    /**
+     * @brief Begins a pass of @p pipeline into @p target (null is the output being drawn into) that reads @p source at texture slot 0
+     *
+     * The pipeline is set and the source bound; the constants, the triangle and the end of the pass are the caller's. @p clearColor is read only when @p loadOp clears.
+     */
+    void BeginFullScreenPass(IGpuDevice& device, IGpuPipeline& pipeline, IRenderTarget* target, IRenderTarget& source, PassLoadOp loadOp, const Color& clearColor);
+
     /// Sets the Frame block of the open pass to the bytes of @p constants (a struct of Renderer3DConstants.h whose layout the pass's shader declares)
     template <typename T>
     void SetFrameConstants(IGpuDevice& device, const T& constants) {

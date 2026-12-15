@@ -15,6 +15,8 @@ namespace BECore {
         constexpr uint32_t kMinLevelSide = 2;      // a smaller level has no neighbours for the kernel
         constexpr float kMaxThreshold = 65504.0f;  // the largest finite value of the float target: a higher one passes nothing either
         constexpr float kMaxStrength = 64.0f;      // keeps the product with a pixel of the target finite
+        // What a clearing pass of a level clears to: the triangle that follows replaces every texel
+        constexpr Color kClearColor{0, 0, 0, 0};
 
         size_t StepIndex(BloomStep step) {
             return static_cast<size_t>(step);
@@ -27,18 +29,6 @@ namespace BECore {
         /// A float in [min, max]; not a number is @p fallback
         float Clamped(float value, float min, float max, float fallback) {
             return std::isnan(value) ? fallback : std::clamp(value, min, max);
-        }
-
-        /// One full-screen pass of @p pipeline into @p target that reads @p source at slot 0; `Load` keeps what the target holds (the add of an upsample), else it is cleared
-        void RecordPass(IGpuDevice& device, IGpuPipeline& pipeline, IRenderTarget& target, IRenderTarget& source, PassLoadOp loadOp) {
-            PassDesc pass;
-            pass.target = &target;
-            pass.colorLoadOp = loadOp;
-            pass.clearColor = Color{0, 0, 0, 0};
-            pass.debugName = pipeline.GetDesc().shader;
-            device.BeginPass(pass);
-            device.SetPipeline(pipeline);
-            device.SetTargetTexture(0, source);
         }
 
     }  // namespace
@@ -116,7 +106,7 @@ namespace BECore {
         IGpuPipeline& upsample = *_pipelines[StepIndex(BloomStep::Upsample)];
         const auto texelOf = [](const IRenderTarget& target) { return Vec2{1.0f / static_cast<float>(target.GetWidth()), 1.0f / static_cast<float>(target.GetHeight())}; };
 
-        RecordPass(device, threshold, *_levels[0], hdr, PassLoadOp::Clear);
+        BeginFullScreenPass(device, threshold, _levels[0].Get(), hdr, PassLoadOp::Clear, kClearColor);
         SetFrameConstants(device, BloomThresholdConstants{texelOf(hdr), _threshold, _knee});
         DrawFullScreenTriangle(device, _levels[0]->GetWidth(), _levels[0]->GetHeight());
         device.EndPass();
@@ -124,7 +114,7 @@ namespace BECore {
         for (uint32_t level = 0; level + 1 < _levelCount; ++level) {
             IRenderTarget& source = *_levels[level];
             IRenderTarget& target = *_levels[level + 1];
-            RecordPass(device, downsample, target, source, PassLoadOp::Clear);
+            BeginFullScreenPass(device, downsample, &target, source, PassLoadOp::Clear, kClearColor);
             SetFrameConstants(device, BloomSampleConstants{texelOf(source), 1.0f, 0.0f});
             DrawFullScreenTriangle(device, target.GetWidth(), target.GetHeight());
             device.EndPass();
@@ -133,13 +123,13 @@ namespace BECore {
         for (uint32_t level = _levelCount - 1; level > 0; --level) {
             IRenderTarget& source = *_levels[level];
             IRenderTarget& target = *_levels[level - 1];
-            RecordPass(device, upsample, target, source, PassLoadOp::Load);
+            BeginFullScreenPass(device, upsample, &target, source, PassLoadOp::Load, kClearColor);
             SetFrameConstants(device, BloomSampleConstants{texelOf(source), 1.0f, 0.0f});
             DrawFullScreenTriangle(device, target.GetWidth(), target.GetHeight());
             device.EndPass();
         }
 
-        RecordPass(device, upsample, hdr, *_levels[0], PassLoadOp::Load);
+        BeginFullScreenPass(device, upsample, &hdr, *_levels[0], PassLoadOp::Load, kClearColor);
         SetFrameConstants(device, BloomSampleConstants{texelOf(*_levels[0]), _strength, 0.0f});
         DrawFullScreenTriangle(device, hdr.GetWidth(), hdr.GetHeight());
         device.EndPass();

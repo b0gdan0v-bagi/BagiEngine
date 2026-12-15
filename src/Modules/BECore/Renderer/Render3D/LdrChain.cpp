@@ -22,18 +22,6 @@ namespace BECore {
             return texture && IsLutStrip(static_cast<uint32_t>(texture->GetWidth()), static_cast<uint32_t>(texture->GetHeight()));
         }
 
-        /// One full-screen pass of @p pipeline that reads @p source at slot 0 and writes @p target, which it clears: the triangle replaces every pixel
-        void BeginFullScreenPass(IGpuDevice& device, IGpuPipeline& pipeline, IRenderTarget* target, IRenderTarget& source, const Color& clearColor) {
-            PassDesc pass;
-            pass.target = target;
-            pass.colorLoadOp = PassLoadOp::Clear;
-            pass.clearColor = clearColor;
-            pass.debugName = pipeline.GetDesc().shader;
-            device.BeginPass(pass);
-            device.SetPipeline(pipeline);
-            device.SetTargetTexture(0, source);
-        }
-
     }  // namespace
 
     LdrPass LdrChain::Steps::GradePass() const {
@@ -128,7 +116,7 @@ namespace BECore {
         if (_steps.Grade()) {
             IGpuPipeline& pipeline = *_pipelines[PassIndex(_steps.GradePass())];
             IRenderTarget* const target = _steps.fxaa ? _second.Get() : outputPass.target;
-            BeginFullScreenPass(device, pipeline, target, *_first, _steps.fxaa ? kIntermediateClear : outputPass.clearColor);
+            BeginFullScreenPass(device, pipeline, target, *_first, PassLoadOp::Clear, _steps.fxaa ? kIntermediateClear : outputPass.clearColor);
             if (_steps.lut) {
                 device.SetTexture(kLutTextureSlot, *_lutTexture);
             }
@@ -139,7 +127,7 @@ namespace BECore {
         }
         if (_steps.fxaa) {
             IRenderTarget& source = _steps.Grade() ? *_second : *_first;
-            BeginFullScreenPass(device, *_pipelines[PassIndex(LdrPass::Fxaa)], outputPass.target, source, outputPass.clearColor);
+            BeginFullScreenPass(device, *_pipelines[PassIndex(LdrPass::Fxaa)], outputPass.target, source, PassLoadOp::Clear, outputPass.clearColor);
             SetFrameConstants(device, FxaaConstants{Vec2{1.0f / static_cast<float>(_width), 1.0f / static_cast<float>(_height)}, {}});
             DrawFullScreenTriangle(device, _width, _height);
             device.EndPass();

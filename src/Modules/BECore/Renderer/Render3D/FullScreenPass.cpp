@@ -25,6 +25,17 @@ namespace BECore {
         return desc;
     }
 
+    void BeginFullScreenPass(IGpuDevice& device, IGpuPipeline& pipeline, IRenderTarget* target, IRenderTarget& source, PassLoadOp loadOp, const Color& clearColor) {
+        PassDesc pass;
+        pass.target = target;
+        pass.colorLoadOp = loadOp;
+        pass.clearColor = clearColor;
+        pass.debugName = pipeline.GetDesc().shader;
+        device.BeginPass(pass);
+        device.SetPipeline(pipeline);
+        device.SetTargetTexture(0, source);
+    }
+
     void DrawFullScreenTriangle(IGpuDevice& device, uint32_t width, uint32_t height) {
         device.SetFrameGeometry({reinterpret_cast<const std::byte*>(kTriangle.data()), sizeof(kTriangle)}, {kTriangleIndices.data(), kTriangleIndices.size()});
         device.SetViewport(Rect(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)));

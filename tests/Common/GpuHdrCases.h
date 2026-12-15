@@ -132,6 +132,12 @@ float4 fsMain(VertexOutput input) : SV_Target {
         return pass;
     }
 
+    /// A device that has no float target draws the picture straight and none of the post steps, which the cases cannot tell from a failure: it is one
+    [[nodiscard]] inline bool DrawsIntoFloatTargets(IRenderer& backend) {
+        IGpuDevice* gpu = backend.GetGpuDevice();
+        return gpu != nullptr && gpu->SupportsColorFormat(ColorFormat::Rgba16Float);
+    }
+
     /// The colour the output shows for a linear colour of the target scaled by the exposure
     inline Color Shown(const Vec4& linear) {
         return {LinearToSrgb(linear.x * kExposure), LinearToSrgb(linear.y * kExposure), LinearToSrgb(linear.z * kExposure), 255};
