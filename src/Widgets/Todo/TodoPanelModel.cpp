@@ -238,6 +238,9 @@ namespace BECore {
         if (ContextKeyMoved()) {
             RebuildPreview();
         }
+        // A condition of the asset reads a bool, not whether a text is empty; the commands set formError in many places, so the flags follow it here
+        _view.hasFormError = !_view.formError.empty();
+        _view.hasTagHint = !_view.tagHint.empty();
     }
 
     bool TodoPanelModel::TakeFormChanges() {

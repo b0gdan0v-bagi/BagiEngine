@@ -83,6 +83,9 @@
       asset="FileChangesPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="TodoPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="ShadersPanel" />
     <widget
       type="AssetPanelWidget"

@@ -306,10 +306,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().formError.empty());
         EXPECT_TRUE(_model->GetOutbox().Items().empty());
         EXPECT_EQ(Posts(), 0U);
+        _model->Update();
+        EXPECT_TRUE(View().hasFormError) << "the asset shows the sentence by this flag";
 
         View().title = "Typed";
         _model->Update();
         EXPECT_TRUE(View().formError.empty()) << "an edit takes the sentence away";
+        EXPECT_FALSE(View().hasFormError);
     }
 
     TEST_F(TodoPanelModelTest, TheDefaultAreaIsChosenOnceAndAChoiceStays) {
@@ -340,9 +343,11 @@ namespace BECore::Tests {
         View().tagsText = "UI, fresh, Other";
         _model->Update();
         EXPECT_EQ(View().tagHint, "new tag: fresh, other");
+        EXPECT_TRUE(View().hasTagHint);
         View().tagsText = "ui";
         _model->Update();
         EXPECT_TRUE(View().tagHint.empty());
+        EXPECT_FALSE(View().hasTagHint);
     }
 
     TEST_F(TodoPanelModelTest, ThePreviewMovesWithItsKeysAndOnlyWithThem) {

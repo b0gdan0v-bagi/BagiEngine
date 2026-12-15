@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<PanelAsset id="Todo" title="Todo" titleBind="todo.windowTitle" command="view.todo" open="false" width="620" height="640">
+  <sources>
+    <item name="todo" model="TodoPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelTabs" id="tabs">
+      <elements>
+        <element type="PanelTab" id="newEntry" title="New entry" icon="list-checks">
+          <elements>
+            <element type="PanelRow" id="stateRow">
+              <elements>
+                <element type="PanelText" id="stateDisabled" bind="todo.stateText" style="Disabled" visible="todo.stateStyle == Disabled"/>
+                <element type="PanelText" id="stateSuccess" bind="todo.stateText" style="Success" visible="todo.stateStyle == Success"/>
+                <element type="PanelText" id="stateWarning" bind="todo.stateText" style="Warning" visible="todo.stateStyle == Warning"/>
+                <element type="PanelText" id="stateError" bind="todo.stateText" style="Error" visible="todo.stateStyle == Error"/>
+                <element type="PanelButton" id="importLogin" icon="download" text="Sign in with the CLI's login" command="todo.importLogin" visible="todo.showSignIn" tooltip="Take the sign-in that todo.py login saved in your home folder (never a checkout's .env)"/>
+                <element type="PanelButton" id="refresh" icon="refresh-cw" command="todo.refresh" visible="!todo.showSignIn" tooltip="Ask the store again for its areas and tags, and try the waiting entries"/>
+              </elements>
+            </element>
+            <element type="PanelText" id="notice" bind="todo.notice" style="Warning" wrap="true" visible="todo.hasNotice"/>
+            <element type="PanelSeparator" id="formLine" title="New entry"/>
+            <element type="PanelInput" id="title" bind="todo.title" hint="Title" tooltip="One line: what this is about. The id of the entry is made from it"/>
+            <element type="PanelInput" id="body" bind="todo.body" hint="Text" lines="6" tooltip="What is wrong or wanted, and what you already know"/>
+            <element type="PanelCombo" id="area" bind="todo.area" items="todo.areaItems" text="Area" visible="todo.hasAreas" tooltip="The area of the store that gets the entry (stopped areas are last)"/>
+            <element type="PanelText" id="noAreas" text="The store lists no area for this token yet" style="Disabled" visible="!todo.hasAreas"/>
+            <element type="PanelInput" id="tags" bind="todo.tagsText" hint="Tags, separated by commas" tooltip="Names the store has are used as they are; the others become new tags"/>
+            <element type="PanelText" id="tagHint" bind="todo.tagHint" style="Warning" visible="todo.hasTagHint"/>
+            <element type="PanelCheckbox" id="attach" bind="todo.attachContext" text="Attach context" tooltip="Send what the editor knows now (the selected node and asset, the scene, the game, the checkout's commit, the last screenshot, the log's tail) with the entry"/>
+            <element type="PanelSection" id="contextSection" title="Context" icon="info" defaultOpen="true" visible="todo.attachContext">
+              <elements>
+                <element type="PanelText" id="contextPreview" bind="todo.contextPreview" mono="true" wrap="true" maxLines="10"/>
+              </elements>
+            </element>
+            <element type="PanelText" id="formError" bind="todo.formError" style="Error" wrap="true" visible="todo.hasFormError"/>
+            <element type="PanelRow" id="actions">
+              <elements>
+                <element type="PanelButton" id="send" icon="send" text="Send" command="todo.send" enableWhen="todo.canSend" tooltip="Put the entry into the inbox of the area. It waits here while the store does not answer"/>
+                <element type="PanelButton" id="clear" icon="eraser" text="Clear" command="todo.clearForm" tooltip="Empty the form"/>
+              </elements>
+            </element>
+            <element type="PanelSeparator" id="pendingLine" title="Pending" visible="todo.showPending"/>
+            <element type="PanelTable" id="pending" source="todo.pending" header="false" scrollRows="6" visible="todo.showPending">
+              <columns>
+                <item type="Text" id="title" field="title" tooltipField="text"/>
+                <item type="Text" id="status" field="status" styleField="style" tooltipField="text"/>
+                <item type="Button" id="sendNow" icon="send" tooltip="Send this entry now" command="todo.sendNow" argument="id" enableField="canSendNow"/>
+                <item type="Button" id="edit" icon="pencil" tooltip="Take a refused entry back into the form" command="todo.edit" argument="id" enableField="canEdit"/>
+                <item type="Button" id="discard" icon="trash-2" tooltip="Throw this entry away" command="todo.discard" argument="id" enableField="canDiscard"/>
+              </columns>
+            </element>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>
