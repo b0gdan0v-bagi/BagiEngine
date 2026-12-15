@@ -244,10 +244,13 @@ def test_a_hint_names_a_tool_the_other_servers_lack_only_with_where_it_exists(se
     local_only = set(served["local"]) - everywhere
     native_only = set(served["app"]) - set().union(*(set(tools) for name, tools in served.items() if name != "app"))
     assert {"editor_commands", "editor_command"} <= native_only
+    # A tool that some server lacks, such as the Viewport's picture that the local and the remote server do not have, needs a qualifier too
+    missing_somewhere = set().union(*(set(tools) for tools in served.values())) - everywhere
     for code, hint in HINTS.items():
         words = set(re.findall(r"[a-z_]+", hint))
         assert not local_only & words or LOCAL_ONLY in hint, f"{code}: {sorted(local_only & words)}"
         assert not native_only & words or NATIVE_ONLY in hint, f"{code}: {sorted(native_only & words)}"
+        assert not missing_somewhere & words or LOCAL_ONLY in hint or NATIVE_ONLY in hint, f"{code}: {sorted(missing_somewhere & words)}"
 
 
 def test_the_hints_of_the_command_table_say_what_to_do():
@@ -361,5 +364,5 @@ def test_the_native_scripts_ending_keeps_the_first_three_steps_of_the_chats():
 
 
 def test_the_other_profiles_read_every_ending_they_read_before():
-    assert "### " not in "" and "scene_tree() shows the active scene" in bagi_guide.read("start", EDITOR)
+    assert "scene_tree() shows the active scene" in bagi_guide.read("start", EDITOR)
     assert "undo() takes a change back" in bagi_guide.read("content", APP) and "undo() takes a change back" in bagi_guide.read("content", NATIVE)

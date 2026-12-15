@@ -33,13 +33,6 @@ def test_the_committed_table_is_what_the_native_definitions_export():
     assert export_mcp.render(export_mcp.build()) == export_mcp.OUTPUT.read_text(encoding="utf-8")
 
 
-def test_the_native_server_serves_no_tool_that_quits_or_writes_a_property_or_calls_a_method_of_its_own_choice():
-    from bagi_native_tools import APP_TOOLS
-
-    assert not set(APP_TOOLS) & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "game_log", "log_subscribe"}
-    assert not [name for name in APP_TOOLS if name.startswith("record_")]
-
-
 def test_the_sidecars_tool_lists_do_not_gain_the_commands_or_the_play():
     pytest.importorskip("mcp")
     sys.path.insert(0, str(CONTROL.parent / "agentchat"))

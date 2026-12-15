@@ -17,11 +17,11 @@ HINTS: dict[str, str] = {
     "not_editor": f"Only the editor can do this, and this program runs a game, not the editor: where launch_game exists ({LOCAL_ONLY}) start the program with editor=True.",
     "no_imgui": f"The program shows no editor UI: start it with launch_game and editor=True ({LOCAL_ONLY}).",
     "not_headless": f"Only a headless window can be changed, which is what launch_game opens by default ({LOCAL_ONLY}).",
-    "no_object": f"The game has no such object now: a game exists only while it runs, so start it with the tool play ({LOCAL_ONLY}).",
+    "no_object": f"The game has no such object now: a game exists only while it runs, so start it with the tool play ({PLAYING_ONLY}).",
     "unknown_method": "This program or its run mode has no such method: check what is running, the editor's methods need the editor.",
     "not_screen_view": f"Only a running game outside the editor can be picked this way: start one with launch_game without editor ({LOCAL_ONLY}).",
     "viewport_not_shown": "Ask the person to open the Viewport panel of the editor.",
-    "capture_failed": "The renderer could not give the picture; the message says why. Try again after a frame, or look at the Viewport with viewport_screenshot.",
+    "capture_failed": "The renderer could not give the picture; the message says why. Try again after a frame.",
     # The command table of the editor
     "unknown_command": f"No row has that id: search with editor_commands and a query ({NATIVE_ONLY}), then take the id from the list.",
     "command_denied": "This row is the person's to run, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
