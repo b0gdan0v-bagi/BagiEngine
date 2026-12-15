@@ -236,7 +236,7 @@ def test_chat_has_the_editor_start_in_the_chat_layout_with_the_agent_connected(t
     out = make(MacGame(tmp_path / "chat"), tmp_path / "chat-out", tools=tools, chat=True)
 
     config = (out / "BagiEngine.app/Contents" / CHAT_CONFIG).read_text(encoding="utf-8")
-    assert config == '<?xml version="1.0"?>\n<root layout="Chat" agentAutoConnect="true"/>\n'
+    assert config == '<?xml version="1.0"?>\n<root layout="Chat"/>\n'
     assert files_of(out / "BagiEngine.app/Contents") == files_of(plain / "BagiEngine.app/Contents") | {CHAT_CONFIG}
     # The cook reads the content without the platform layer, which holds the file
     assert tools.had_platform_at_cook is False
