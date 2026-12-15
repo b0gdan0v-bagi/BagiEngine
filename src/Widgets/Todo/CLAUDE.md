@@ -6,6 +6,7 @@ The editor's way to the todo store: file an entry and read the entries without a
 |------|---------|
 | `TodoStoreTypes.h` | `TodoEntry`, `TodoArea`, `TodoEvent`, `TodoLink`, `TodoNewEntry` and the caps (`kMaxTodo*`) |
 | `TodoStoreJson.h/.cpp` | `ParseTodoEntries`, `ParseTodoEntry`, `ParseTodoAreas`, `ParseTodoEvents`, `ParseTodoRefusal`, `WriteTodoNewEntry` |
+| `TodoLogin.h/.cpp` | `TodoLogin`, `TodoSecret`, `CheckTodoAddress`, `ReadTodoLogin` / `WriteTodoLogin`, `ImportTodoCliLogin` |
 | `TodoText.h` | `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom` |
 
 ## The store's answers
@@ -20,3 +21,13 @@ The service is a remote program of its own and may change: every reader tolerate
 - **A refusal** (`ParseTodoRefusal`) is the `detail` of an error body: a string, or the `msg` of each item of a validation list. It is cut, control characters become blanks, and an answer with none is empty, so the caller names the HTTP status instead. A proxy's HTML page is never shown.
 - **`WriteTodoNewEntry`** is the body `todo.py add` sends: sorted keys, `area`, `body` (may be empty), `id` and `title` always; `context`, `inbox`, `newTags`, `priority`, `status` and `tags` only when set. Never `null`; the `context` text is embedded as an object, or left out when it is not one. The store refuses `tags` it does not know, which is why a new one goes in `newTags`.
 - **Tests:** `TodoStoreJsonTest`, on synthetic fixtures made from the shapes above (no real titles or tokens).
+
+## The sign-in
+
+`todo-login.json` in the editor's user folder (`EditorUserDirectory()`; `.claude/rules/widgets-module.md`, "Per-user files") holds `url`, `token` and `name`: the person's own token, the keys of the file `todo.py login` saves. Deleting the file signs out.
+
+- **Private like `mcp-token`:** written with `WritePrivateFile`, and a file `IsPrivateFile` says others can read is refused with a sentence that names the file. Unlike `mcp-token` it is not made anew (a sign-in cannot be), so the person fixes the mode or signs in again. Every error names the file and never quotes the text.
+- **The token never reaches a log or a message:** it lives in `TodoSecret`, which formats as `<token>` (`TodoLogin` formats as a whole with the same rule); `Reveal()` is for the code that builds the request. The token is also checked to be visible ASCII, so it cannot carry a line break into a header.
+- **`CheckTodoAddress`** is the `service_address` rule of `tools/todo/bagitodo_cli.py`: `https://host[:port]`, or `http://` to `localhost` / `127.0.0.1` only, no path, query, fragment or user name (`https://a@b` would name another host than it shows). A token goes only to an address that passes, on read, on write and in `HttpClient::Send`.
+- **Import:** `ImportTodoCliLogin` reads the file of `todo.py login` (`$TODO_LOGIN_FILE`, else `$XDG_CONFIG_HOME/bagitodo/login.json`, else `~/.config/bagitodo/login.json`; `ResolveTodoCliLoginPath` is pure over a lookup) and returns it; the caller stores it with `WriteTodoLogin`, on the person's command. It never reads a checkout's `.env`: that token is the checkout's and limited to its areas, not the person's. Unknown keys of `todo-login.json` are kept and written back; the file is written with indent 2 and sorted keys.
+- **Tests:** `TodoLoginTest`, in a `TestTempFolder` (never the real folders; the mode check is POSIX only and skipped on Windows).
