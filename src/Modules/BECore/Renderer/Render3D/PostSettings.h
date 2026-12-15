@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Renderer/ITexture.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <cstdint>
 
@@ -21,11 +23,31 @@ namespace BECore {
         uint32_t levels = 5;     ///< 1 to kMaxBloomLevels: each level doubles the radius of the halo
     };
 
+    /// The colour grading by a lookup table (LdrChain)
+    struct GradeSettings {
+        IntrusivePtr<ITexture> lut;  ///< a strip of N x N x N colours (`IsLutStrip()`), a data texture; empty or another shape is no grading
+        float strength = 1.0f;       ///< 0 to 1: how much of the table's colour replaces the picture's; 0 or less is off
+    };
+
+    /// The darkening of the corners (LdrChain)
+    struct VignetteSettings {
+        float strength = 0.0f;  ///< 0 to 1: how dark the corners get; 0 or less is off
+        float radius = 0.5f;    ///< 0 to 1: where the darkening starts, as a share of the distance from the centre to the corner
+    };
+
+    /// The steps after the tonemap, on the 8-bit picture (LdrChain): the grade, then FXAA. Each is off by default and free when off
+    struct LdrSettings {
+        bool fxaa = false;  ///< smooths the edges the luma shows
+        GradeSettings grade;
+        VignetteSettings vignette;
+    };
+
     /// What the post chain does with the picture of a Scene3D (PostChain)
     struct PostSettings {
         Tonemap tonemap = Tonemap::None;
         float exposure = 1.0f;  ///< a factor of the linear colour before the curve, above 0
         BloomSettings bloom;    ///< read only with a tonemap, and only when bloom.strength is above 0
+        LdrSettings ldr;        ///< read only with a tonemap, and each step only when it asks for something
     };
 
 }  // namespace BECore

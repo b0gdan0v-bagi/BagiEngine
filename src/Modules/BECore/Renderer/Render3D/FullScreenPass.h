@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
+#include <cstddef>
 #include <cstdint>
 
 namespace BECore {
@@ -14,5 +15,11 @@ namespace BECore {
      * The pass, its pipeline, texture and constants are the caller's. The triangle comes from the frame geometry, so nothing is kept.
      */
     void DrawFullScreenTriangle(IGpuDevice& device, uint32_t width, uint32_t height);
+
+    /// Sets the Frame block of the open pass to the bytes of @p constants (a struct of Renderer3DConstants.h whose layout the pass's shader declares)
+    template <typename T>
+    void SetFrameConstants(IGpuDevice& device, const T& constants) {
+        device.SetConstants(ConstantsSlot::Frame, {reinterpret_cast<const std::byte*>(&constants), sizeof(constants)});
+    }
 
 }  // namespace BECore

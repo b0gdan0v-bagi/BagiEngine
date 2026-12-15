@@ -196,6 +196,20 @@ namespace BECore::Tests {
         EXPECT_TRUE(std::isfinite(fixture.device->draws[19].ConstantsAs<BloomSampleConstants>(ConstantsSlot::Frame).scale));
     }
 
+    TEST(BloomChainTest, AKneeAboveOneIsCutToOneAsAShareOfTheThreshold) {
+        Fixture fixture;
+        fixture.MakeHdr();
+        BloomSettings settings = Bloom();
+        settings.threshold = 2.0f;
+        settings.knee = 7.0f;
+        ASSERT_TRUE(fixture.Prepare(settings));
+        fixture.chain.Record(*fixture.device, *fixture.hdr);
+
+        const BloomThresholdConstants constants = fixture.device->draws[0].ConstantsAs<BloomThresholdConstants>(ConstantsSlot::Frame);
+        EXPECT_EQ(constants.threshold, 2.0f);
+        EXPECT_EQ(constants.knee, 2.0f);
+    }
+
     TEST(BloomChainTest, LevelsAreCutToWhatTheOutputHoldsAndNoLevelIsSmallerThanTwoTexels) {
         EXPECT_EQ(BloomChain::FitLevels(320, 200, 5), 5u);
         EXPECT_EQ(BloomChain::FitLevels(320, 200, 8), 6u);  // the short side: 200 >> 6 = 3 texels, 200 >> 7 = 1

@@ -29,11 +29,6 @@ namespace BECore {
             return std::isnan(value) ? fallback : std::clamp(value, min, max);
         }
 
-        template <typename T>
-        void SetFrameConstants(IGpuDevice& device, const T& constants) {
-            device.SetConstants(ConstantsSlot::Frame, {reinterpret_cast<const std::byte*>(&constants), sizeof(constants)});
-        }
-
         /// One full-screen pass of @p pipeline into @p target that reads @p source at slot 0; `Load` keeps what the target holds (the add of an upsample), else it is cleared
         void RecordPass(IGpuDevice& device, IGpuPipeline& pipeline, IRenderTarget& target, IRenderTarget& source, PassLoadOp loadOp) {
             PassDesc pass;
