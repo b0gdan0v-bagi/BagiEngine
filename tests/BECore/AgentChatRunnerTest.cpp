@@ -442,9 +442,21 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
         }
     }
 
+    TEST_F(AgentChatRunnerTest, ATerminalEnvironmentHoldsTheAddressAndATokenThatReachesTheServerAsATerminalClient) {
+        const Optional<AgentChatTerminalEnvironment> environment = _runner->IssueTerminalEnvironment();
+        ASSERT_TRUE(environment);
+        EXPECT_EQ(environment->url, Format("http://127.0.0.1:{}/mcp", _port));
+        ASSERT_FALSE(environment->token.empty());
+        EXPECT_NE(environment->token, StringView(kServerToken)) << "the lasting token is not handed out";
+
+        AddNode(StringView(environment->token), "First");
+        EXPECT_EQ(Steps(), Vector<String>{String("terminal-1: Add First")});
+    }
+
     TEST_F(AgentChatRunnerTest, ThereIsNoSetupWithoutAServer) {
         _runner->SetServer(nullptr);
         EXPECT_FALSE(_runner->IssueSetup());
+        EXPECT_FALSE(_runner->IssueTerminalEnvironment());
         EXPECT_FALSE(_runner->IsConnected()) << "the turns had nowhere to go";
     }
 

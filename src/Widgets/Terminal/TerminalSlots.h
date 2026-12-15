@@ -26,6 +26,11 @@ namespace BECore {
         /// Registers the slot in the global `PanelSlots`; the handle ends with this object
         void Register();
 
+        /// The next frame that draws the slot gives its child window the focus (the panel just opened: typing needs no click first)
+        void RequestFocus() {
+            _focusRequested = true;
+        }
+
     private:
         void DrawTerminal();
         void DrawRows(const ImVec2& origin, float cellWidth, float cellHeight);
@@ -35,6 +40,7 @@ namespace BECore {
 
         TerminalSession& _session;
         PanelSlotHandle _slot;
+        bool _focusRequested = false;
         float _wheelRemainder = 0.0f;  // the part of a line a trackpad's last frames did not make a whole line of
         String _typed;                 // the characters of one frame as UTF-8, kept for its capacity
     };

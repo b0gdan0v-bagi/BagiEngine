@@ -12,8 +12,7 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 | `TerminalSession.{h,cpp}` | the three together: start, per-frame `Update`, resize, typing, scroll, the state (`NotStarted`, `Running`, `Exited{code}`, `Failed{message}`); no ImGui |
 | `TerminalKeyMap.{h,cpp}` | ImGui keys and modifiers to what the program gets: pure, no context needed |
 | `TerminalSlots.{h,cpp}` | the slot `terminalScreen` (ImGui): draws the view, owns the keyboard and the wheel while focused |
-
-(The panel and its model are added by the later steps of the entry; extend this table as they land.)
+| `TerminalPanelModel.{h,cpp}` | the model of `config/panels/TerminalPanel.xml`: starts the shell, the environment, the lines and the Restart button; no ImGui |
 
 ## TerminalScreen
 
@@ -51,6 +50,16 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 - **The wheel** over the slot scrolls the scrollback three lines a notch with the remainder kept for a trackpad; the alternate screen has no scrollback, so a full-screen program gets no wheel (mouse reporting is not done).
 - **No allocation** in a steady frame: the typed text goes through a member `String`, labels are literals.
 - **Tests:** `TerminalKeyMapTest` (pure), `TerminalSlotsTest` (the slot in an ImGui context with no backend over a fake program: focus, hotkey claim, Ctrl+C, arrows and Alt, wheel, grid size). The look is not covered.
+
+## The panel
+
+`config/panels/TerminalPanel.xml` (window `Terminal###Terminal`, docked, hidden at start, command `view.terminal`, View menu item "Terminal", palette) over `TerminalPanelModel` (source `terminal`, view `TerminalPanelView`) and the slot. Not in any ready workspace (`GetWorkspacePanels` has its row, so a saved layout keeps its flag); `Policy::Hidden` on a phone, which has neither a keyboard nor a PTY. On a platform without PTYs (`PtyProcess::IsAvailable`) the asset shows an empty state and nothing starts.
+
+- **Start.** The shell starts when the panel is first opened (`OnOpenChanged(true)`), never at the editor's start: `$SHELL -l` (`/bin/zsh` without it; login, because an editor started from the Finder has a minimal `PATH`), in the project folder (the user's home without one). Every open gives the slot the focus once (`TerminalSlots::RequestFocus`), so typing needs no click.
+- **Lifetime.** The session belongs to the model, and a mode switch destroys the panels, so the shell ends there and a new one starts at the next open. While the panel is closed `Update` does not run: the shell stays, its output waits in the PTY's bounded buffer, and an end is seen at the next open.
+- **MCP environment.** `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` come from `AgentChatRunner::IssueTerminalEnvironment()` (a token of a client `terminal-<n>`, none while the MCP server is off), so `claude` or `opencode` started in the shell reads the project's `.mcp.json` (`FileSystem/CLAUDE.md`, "Agent files"). The token lives in the shell's environment only: not in the view, a log line, a toast or a transcript. A start with the server off still starts the shell and the view says `mcpOff` (the asset's warning line); the server is the owner's switch (Start MCP in the Chat panel), the terminal never starts it. Each start issues a new token; the earlier ones stand until the server stops or the 17th issue (`McpServer::kMaxIssuedClients`).
+- **Restart.** `terminal.restart` (not rebindable, no chord, only while the panel is open) hangs the old program up and starts a new one with a new token. The button shows when the program exited, did not start, or the shell has no MCP variables (a restart gets them once the server is on).
+- **Test seams.** `SetProgram` replaces the shell and `SetEnvironmentSource` the editor's runner (`TerminalPanelAssetTest`: the shipped file drawn over the model and the slot in an ImGui context with no backend).
 
 ## PtyProcess
 

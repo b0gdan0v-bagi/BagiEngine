@@ -48,6 +48,9 @@ namespace BECore {
      */
     class PtyProcess {
     public:
+        /// Whether this platform can start a program in a pseudo-terminal at all
+        [[nodiscard]] static bool IsAvailable();
+
         [[nodiscard]] static std::expected<UniquePtr<PtyProcess>, String> Start(PtyOptions options);
 
         PtyProcess(PassKey<PtyProcess>, PtyOptions options, int master, int wakeRead, int wakeWrite, int32_t process);

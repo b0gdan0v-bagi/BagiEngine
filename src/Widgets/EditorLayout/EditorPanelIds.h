@@ -25,6 +25,7 @@ namespace BECore {
         inline constexpr auto kParticleEditor = "ParticleEditor"_intern;
         inline constexpr auto kAgentChat = "AgentChat"_intern;
         inline constexpr auto kShaders = "Shaders"_intern;
+        inline constexpr auto kTerminal = "Terminal"_intern;
     }  // namespace EditorPanelIds
 
 }  // namespace BECore

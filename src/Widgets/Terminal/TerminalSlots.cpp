@@ -79,6 +79,10 @@ namespace BECore {
             return;
         }
 
+        if (_focusRequested) {
+            _focusRequested = false;
+            ImGui::SetNextWindowFocus();
+        }
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         const bool visible = ImGui::BeginChild("##terminal", available, ImGuiChildFlags_None,
                                                ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoBackground);

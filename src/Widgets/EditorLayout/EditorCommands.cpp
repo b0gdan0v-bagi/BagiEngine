@@ -80,6 +80,8 @@ namespace BECore {
                 {kProfilerSpikeClear, "Profiler: Clear Spikes", std::nullopt, true},
                 {kProfilerResetZoneAllocs, "Profiler: Reset Allocations Per Zone", std::nullopt, true},
                 {kViewConsole, "Console", kCtrlShiftL, true},
+                {kViewTerminal, "Terminal", std::nullopt, true},
+                {kTerminalRestart, "Terminal: Restart The Shell", std::nullopt, false},
                 {kViewGame, "Game Panel", kCtrlShiftG, true},
                 {kViewSceneEditor, "Scene Editor", std::nullopt, true},
                 {kViewConfigEditor, "Config Editor", std::nullopt, true},

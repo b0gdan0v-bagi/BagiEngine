@@ -525,3 +525,11 @@ namespace BECore {
     }
 
 }  // namespace BECore
+
+namespace BECore {
+
+    bool PtyProcess::IsAvailable() {
+        return BE_PTY_AVAILABLE != 0;
+    }
+
+}  // namespace BECore
