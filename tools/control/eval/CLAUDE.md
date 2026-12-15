@@ -22,7 +22,7 @@ One JSON object per line, UTF-8; an unknown member, a duplicate id, a `group` th
 - `setup`: control calls (`{method, params?}`) that must answer no error; the editor starts with the scene of `BagiStress`, a scenario that needs another builds it here.
 - `checks`: control reads judged by `scenario.evaluate` (`result`, `equal`, `pointers`, `error` of `tools/control/CLAUDE.md`, "Scenario files"), never by the agent's words. A question scenario is judged by a state change that proves the answer (rename a node to the answer).
 - `solution`: control calls that make the checks pass with no model; `budget.calls`: what a good run may call (twice the solution, at least 4).
-- A scenario that needs what the editor's MCP does not serve yet (`play`) stays in and fails at the baseline: the umbrella's gaps show by turning to passed.
+- Every solution call is a tool the editor's MCP serves (a test): the `gameplay-play` group is served since `editor-mcp-command-bridge`, so its baseline is from before and needs a new paid run by the owner. A scenario that needs what the MCP lacks stays in and fails at the baseline: the umbrella's gaps show by turning to passed.
 
 ## Running
 

@@ -57,9 +57,8 @@ def test_no_call_reaches_outside_the_overlay(scenarios):
                     assert not value.startswith("/") and ".." not in value.split("/"), f"{item.id}: {name}={value}"
 
 
-def test_a_solution_asks_for_no_tool_the_editor_lacks_but_the_known_gaps(scenarios):
-    # Playing is not served by the editor's MCP yet (a gap of the umbrella): those scenarios fail at the baseline on purpose; any other
-    # solution call the MCP lacks would make an unfair scenario.
+def test_a_solution_asks_for_no_tool_the_editor_lacks(scenarios):
+    # A solution call the editor's MCP does not serve would make an unfair scenario.
     tools = {tool["name"] for tool in json.loads(EDITOR_TOOLS.read_text(encoding="utf-8"))["tools"]}
     unserved = {call.method for item in scenarios for call in item.solution if call.method not in tools}
-    assert unserved <= {"play", "stop", "step"}, unserved
+    assert unserved == set(), unserved

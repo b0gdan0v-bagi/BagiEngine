@@ -4,9 +4,10 @@
     python tools/control/tests/mcp_smoke.py --exe build/macos-debug/bin/BagiStress
 
 The client connects in its default mode with the token the editor wrote into its user folder, reads the tool list of `assets/mcp/editor.json`, adds
-a node and undoes it, and takes a screenshot. It writes a script, attaches it to a node and reads in the script log what it printed once the game
-plays; the Play and the Stop are a control client's, as the server has no tool for them. A request with no token, or with an `Origin`, is turned
-away. The editor runs with a content overlay, so the scripts stay out of the checkout.
+a node and undoes it, and takes a screenshot. It finds a command row, runs it and is refused one that starts a program or ends the editor, plays,
+steps, takes the window's picture and the log since a mark, and stops. It writes a script, attaches it to a node and reads in the script log what it
+printed once the game plays. A request with no token, or with an `Origin`, is turned away. The editor runs with a content overlay, so the scripts
+stay out of the checkout.
 
 The same control client compares `script_guide` of every type of the live schema with `tools/schema/schema_to_luals.py`: the engine and the Python
 each write these annotations. Exit code: 0 passed, 1 failed, 77 skipped (no executable, or no `mcp` package).
@@ -34,9 +35,12 @@ from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  #
 
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
 TABLE = ENGINE_ROOT / "assets" / "mcp" / "editor.json"
+VERSION_HEADER = ENGINE_ROOT / "src" / "Modules" / "BECore" / "Utils" / "EngineVersion.h"
 ADDRESS_PATTERN = re.compile(r"MCP: listening on (http://127\.0\.0\.1:\d+/mcp)")
 TOKEN_FILE = "mcp-token"
 REFUSAL = "MCP: a request was refused with "  # the server says whom it turned away
+COMMAND_FAILED = "[mcp] editor_command failed"  # the journal logs a refusal as an error, also the two the smoke asks for
+ASKED_REFUSALS = ("panel_closed: ", "command_denied: ")
 NODE_NAME = "McpSmokeNode"
 SCRIPT_NODE_NAME = "McpSmokeScripted"
 SCRIPT_PATH = "assets/scripts/mcp_smoke.luau"
@@ -47,6 +51,10 @@ BROKEN_TEXT = "local Broken = {}\nlocal = 1\nreturn Broken\n"
 BROKEN_LINE = 2
 CUT_NOTE = "(cut here: ask script_guide for one type)\n"  # ScriptGuide.cpp
 GUIDE_BATCH = 50  # calls of one `batch`, so that a slow machine answers each within the client's timeout
+PANEL_COMMAND = "view.poolStrings"
+PANEL_BUTTON = "poolStrings.refresh"  # runs only while its panel is open
+DENIED_COMMAND = "file.quit"
+STEP_FRAMES = 3
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CALL_TIMEOUT = 120.0  # generous: ctest runs several tests at a time
 EXIT_TIMEOUT = 60.0
@@ -77,8 +85,19 @@ def check_refusals(url: str, token: str) -> None:
         check(page.status_code == 403, f"a request with an Origin got {page.status_code}")
 
 
+def is_asked_refusal(line: str) -> bool:
+    return COMMAND_FAILED in line and any(code in line for code in ASKED_REFUSALS)
+
+
 def texts_of(result) -> str:
     return "\n".join(item.text for item in result.content if item.type == "text")
+
+
+def engine_version() -> str:
+    """The version `EngineVersion.h` says, read from its three `#define` lines."""
+    numbers = [re.search(rf"#define BE_ENGINE_VERSION_{part} (\d+)", VERSION_HEADER.read_text(encoding="utf-8")) for part in ("MAJOR", "MINOR", "PATCH")]
+    check(all(numbers), f"{VERSION_HEADER.name} has no version numbers")
+    return ".".join(found.group(1) for found in numbers)
 
 
 def chain_of(name: str, types: dict) -> list[dict]:
@@ -108,7 +127,7 @@ def check_annotations(client: BagiControlClient) -> None:
     check(compared > 0, "script_guide gave no annotation to compare")
 
 
-async def check_scripts(call, client: BagiControlClient, overlay: Path) -> None:
+async def check_scripts(call, overlay: Path) -> None:
     async def answer(name: str, arguments: dict | None = None) -> dict:
         return json.loads(texts_of(await call(name, arguments)))
 
@@ -126,7 +145,7 @@ async def check_scripts(call, client: BagiControlClient, overlay: Path) -> None:
     await call("scene_add_component", {"node": SCRIPT_NODE_NAME, "type": "ScriptComponent"})
     await call("scene_set", {"node": SCRIPT_NODE_NAME, "component": "ScriptComponent", "path": "script", "value": SCRIPT_PATH})
 
-    client.call("play")
+    check((await answer("play"))["playState"] == "Play", "play did not start the game")
     deadline = time.monotonic() + SCRIPT_TIMEOUT
     while True:
         lines = (await answer("script_log"))["lines"]
@@ -136,14 +155,56 @@ async def check_scripts(call, client: BagiControlClient, overlay: Path) -> None:
         await asyncio.sleep(POLL_SECONDS)
     error = (await answer("scene_get", {"node": SCRIPT_NODE_NAME, "component": "ScriptComponent", "path": "error"}))["value"]
     check(error == "", f"the script component has an error: {error}")
-    client.call("stop")
+    check((await answer("stop"))["playState"] == "Edit", "stop did not end the game")
 
     broken = await answer("script_write", {"path": BROKEN_PATH, "text": BROKEN_TEXT})
     check(broken.get("error", "").startswith(f"{BROKEN_PATH}:{BROKEN_LINE}:"), f"script_write of a broken script: {broken}")
 
 
+async def check_commands(agent, call) -> None:
+    """The tools that run commands and play: the version, the table of commands, a closed panel, a denied row, one Play over `step`."""
+
+    async def answer(name: str, arguments: dict | None = None) -> dict:
+        return json.loads(texts_of(await call(name, arguments)))
+
+    status = await answer("status")
+    check(status.get("engineVersion") == engine_version(), f"status says engineVersion {status.get('engineVersion')!r}, not {engine_version()!r}")
+    check(status["playState"] == "Edit", f"the editor does not start in Edit: {status['playState']}")
+
+    groups = await answer("editor_commands")
+    check(groups["total"] > 0 and groups["groups"], f"editor_commands lists no group: {groups}")
+    check(all(group["count"] > 0 for group in groups["groups"]), f"a group of editor_commands is empty: {groups}")
+    listed = await answer("editor_commands", {"group": DENIED_COMMAND.split(".")[0]})
+    check(DENIED_COMMAND not in {item["id"] for item in listed["rows"]}, f"{DENIED_COMMAND} is listed though it is denied: {listed}")
+
+    row = await answer("editor_commands", {"id": PANEL_COMMAND})
+    check(row["id"] == PANEL_COMMAND and row["panel"]["open"] is False, f"{PANEL_COMMAND} is not a row of a closed panel: {row}")
+
+    closed = await agent.call_tool("editor_command", {"id": PANEL_BUTTON})
+    check(closed.is_error and texts_of(closed).startswith("panel_closed"), f"a button of a closed panel is not panel_closed: {texts_of(closed)}")
+
+    opened = await answer("editor_command", {"id": PANEL_COMMAND})
+    check(opened.get("ran") is True and opened["panel"]["open"] is True, f"{PANEL_COMMAND} did not open its panel: {opened}")
+
+    denied = await agent.call_tool("editor_command", {"id": DENIED_COMMAND})
+    check(denied.is_error and texts_of(denied).startswith("command_denied"), f"{DENIED_COMMAND} is not refused as command_denied: {texts_of(denied)}")
+    check((await answer("status"))["playState"] == "Edit", "the editor does not answer after a denied command")
+
+    mark = (await answer("log_mark"))["mark"]
+    check((await answer("play"))["playState"] == "Play", "play did not start the game")
+    await call("step", {"frames": STEP_FRAMES})
+    check((await answer("status"))["playState"] == "Play", "the game does not play after step")
+    shot = await call("screenshot")
+    images = [item for item in shot.content if item.type == "image"]
+    check(len(images) == 1 and images[0].mime_type == "image/png", "screenshot gave no PNG image")
+    check(base64.b64decode(images[0].data).startswith(PNG_SIGNATURE), "the screenshot is no PNG")
+    since = await answer("log_since", {"mark": mark, "level": "error"})
+    check(since["errors"] == 0, f"the run logged errors: {since}")
+    check((await answer("stop"))["playState"] == "Edit", "stop did not bring the editor back to Edit")
+
+
 JOURNAL_FOLDER = "journal"
-JOURNALED_TOOLS = ("scene_add_node", "scene_tree", "history", "undo", "viewport_screenshot")
+JOURNALED_TOOLS = ("scene_add_node", "scene_tree", "history", "undo", "viewport_screenshot", "editor_command", "play", "step", "stop")
 
 
 def check_journal(folder: Path, token: str) -> None:
@@ -159,7 +220,7 @@ def check_journal(folder: Path, token: str) -> None:
     check(not missing, f"the journal has no line for {missing}")
 
 
-async def check_server(url: str, token: str, client: BagiControlClient, overlay: Path) -> None:
+async def check_server(url: str, token: str, overlay: Path) -> None:
     import httpx2
     import mcp
     from mcp.client.streamable_http import streamable_http_client
@@ -190,7 +251,8 @@ async def check_server(url: str, token: str, client: BagiControlClient, overlay:
             check(len(images) == 1 and images[0].mime_type == "image/png", "viewport_screenshot gave no PNG image")
             check(base64.b64decode(images[0].data).startswith(PNG_SIGNATURE), "the image is no PNG")
 
-            await check_scripts(call, client, overlay)
+            await check_commands(agent, call)
+            await check_scripts(call, overlay)
 
 
 def main() -> int:
@@ -219,13 +281,13 @@ def main() -> int:
                 token = (Path(folder) / TOKEN_FILE).read_text().strip()
                 check_refusals(url, token)
                 check_annotations(client)
-                asyncio.run(asyncio.wait_for(check_server(url, token, client, overlay), CALL_TIMEOUT))
+                asyncio.run(asyncio.wait_for(check_server(url, token, overlay), CALL_TIMEOUT))
                 client.call("quit")
                 client.close()
                 check(process.stop(EXIT_TIMEOUT) == 0, f"the program did not quit cleanly: {process.exit_code}\n{process.log_tail()}")
                 check(token not in process.log_path.read_text(errors="replace"), "the token is in the log")
                 check_journal(Path(folder), token)
-                problems = [line for line in process.log_problems() if REFUSAL not in line]
+                problems = [line for line in process.log_problems() if REFUSAL not in line and not is_asked_refusal(line)]
                 check(not problems, "warnings or errors in the log:\n" + "\n".join(problems))
     except (SmokeFailure, GameLaunchError, ControlError) as failure:
         print(f"FAIL: {failure}")
