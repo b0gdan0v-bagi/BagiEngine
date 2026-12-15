@@ -47,6 +47,25 @@ namespace BECore {
         Array<float, 3> padding{};
     };
 
+    /// ConstantsSlot::Frame of the pipeline `BloomThreshold`: one row, as a Frame block is a multiple of 16 bytes
+    struct BloomThresholdConstants {
+        Vec2 texelSize;          ///< one texel of the source (the HDR target) in UV
+        float threshold = 1.0f;  ///< linear light: what is brighter than this feeds the bloom
+        float knee = 0.5f;       ///< linear light: the width of the soft transition below the threshold, 0 for a hard cut
+    };
+
+    /// ConstantsSlot::Frame of the pipelines `BloomDownsample` and `BloomUpsample`
+    struct BloomSampleConstants {
+        Vec2 texelSize;      ///< one texel of the source (the level that is read) in UV
+        float scale = 1.0f;  ///< a factor of what the upsample writes; the downsample does not read it
+        float padding = 0.0f;
+    };
+
+    static_assert(sizeof(BloomThresholdConstants) == 16 && sizeof(BloomSampleConstants) == 16, "the layout of the bloom shaders' Frame row");
+    static_assert(std::is_standard_layout_v<BloomThresholdConstants> && std::is_trivially_copyable_v<BloomThresholdConstants> && std::is_standard_layout_v<BloomSampleConstants> &&
+                      std::is_trivially_copyable_v<BloomSampleConstants>,
+                  "the bytes are copied to the device");
+
     /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
     /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced`) read besides;
     /// the others leave `params` y and z alone, and its x the skinned shaders (`Lit3DSkinned`, `Lit3DSkinnedShadowed`,

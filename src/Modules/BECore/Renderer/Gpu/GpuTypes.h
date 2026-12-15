@@ -38,6 +38,10 @@ namespace BECore {
         // The tonemap pass of the post chain (PostChain): config/shaders/Tonemap.slang compiled with TONEMAP_ACES or TONEMAP_AGX
         static constexpr auto tonemapAces = "TonemapAces"_intern;
         static constexpr auto tonemapAgx = "TonemapAgx"_intern;
+        // The bloom passes (BloomChain): config/shaders/Bloom.slang compiled with BLOOM_THRESHOLD, BLOOM_DOWNSAMPLE or BLOOM_UPSAMPLE
+        static constexpr auto bloomThreshold = "BloomThreshold"_intern;
+        static constexpr auto bloomDownsample = "BloomDownsample"_intern;
+        static constexpr auto bloomUpsample = "BloomUpsample"_intern;
     };
 
     /// The type of one vertex attribute

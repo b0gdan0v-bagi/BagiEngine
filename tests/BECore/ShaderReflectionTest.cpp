@@ -27,7 +27,10 @@ namespace BECore::Tests {
                     ShaderIds::lit3DSkinnedShadowed,
                     ShaderIds::shadowDepth3DSkinned,
                     ShaderIds::tonemapAces,
-                    ShaderIds::tonemapAgx};
+                    ShaderIds::tonemapAgx,
+                    ShaderIds::bloomThreshold,
+                    ShaderIds::bloomDownsample,
+                    ShaderIds::bloomUpsample};
         }
 
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {

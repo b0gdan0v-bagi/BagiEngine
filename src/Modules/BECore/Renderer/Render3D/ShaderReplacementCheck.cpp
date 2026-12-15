@@ -2,6 +2,7 @@
 
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <BECore/Renderer/Render3D/BloomChain.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -23,6 +24,15 @@ namespace BECore {
             }
             if (id == PoolString(ShaderIds::tonemapAces) || id == PoolString(ShaderIds::tonemapAgx)) {
                 return PostChain::MakeTonemapPipelineDesc(id == PoolString(ShaderIds::tonemapAgx) ? Tonemap::Agx : Tonemap::Aces);
+            }
+            if (id == PoolString(ShaderIds::bloomThreshold)) {
+                return BloomChain::MakePipelineDesc(BloomStep::Threshold);
+            }
+            if (id == PoolString(ShaderIds::bloomDownsample)) {
+                return BloomChain::MakePipelineDesc(BloomStep::Downsample);
+            }
+            if (id == PoolString(ShaderIds::bloomUpsample)) {
+                return BloomChain::MakePipelineDesc(BloomStep::Upsample);
             }
             static const Array<EngineShader, 11> kShaders{
                 EngineShader{ShaderIds::lit3D, &Renderer3D::MakeLitPipelineDesc},
