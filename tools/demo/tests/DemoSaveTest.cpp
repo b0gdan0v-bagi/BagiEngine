@@ -1,4 +1,5 @@
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Text/TextComponent.h>
 #include <BECore/UI/UIStrings.h>
@@ -138,6 +139,10 @@ namespace BECore::Demo::Tests {
             Update();
             Draw();
         }
+        // The Dissolve cell's clip is not the toggle's and writes its material while it runs: a Save of a run takes that value, as with a running tween,
+        // and the editor refuses a Save during Play
+        Component<AnimationPlayerComponent>("SpriteDissolve").Stop();
+        Component<SpriteRendererComponent>("SpriteDissolve")._material.x = 0.0f;
         ASSERT_NO_FATAL_FAILURE(ExpectOnlyTheTitleLineChanges());
     }
 
