@@ -80,6 +80,8 @@ ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes
 
 ctest `BagiEditorFlatAppSmoke` (the same script with `--flat`, macOS and Windows) does so for the flat folder of the Windows package, made from the host's build: on a Mac it runs the C++ rules a Windows PC will, with the package folder as the working folder, and says nothing about Windows itself (its libraries, its imports, a window).
 
+ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `extended`) makes the app as the pipeline `macos` does (`export.py --app --chat`) and clicks nothing: the app must log `Editor layout: Chat` and have its agent connected at start (`not_configured`, naming `claude`, on the friend's empty PATH). The other smokes make the app without `--chat`, because their menu clicks need the Desktop layout.
+
 `--app <bundle or BagiEngine folder>` runs the same on a package that exists, a release one among them, on a copy.
 
 `e2e/nocpp.py` drives the packaged macOS app as a person without C++ who makes a game with their own agent in the Chat panel (`e2e/CLAUDE.md`); ctest `BagiEditorNoCppSmoke` (macOS, label `extended`) does it with a scripted maker.
