@@ -120,6 +120,66 @@ namespace BECore::Tests {
         EXPECT_EQ(_pokes, 0);
     }
 
+    TEST_F(McpServerTest, AnIssuedTokenReachesTheServerAsItsOwnClient) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto first = server.IssueClient("agent");
+        const auto second = server.IssueClient("agent");
+
+        EXPECT_EQ(first.name, "agent-1");
+        EXPECT_EQ(second.name, "agent-2");
+        EXPECT_NE(first.token, second.token);
+        EXPECT_NE(first.token, kServerToken);
+
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, first.token), HttpStatus::kOk));
+        EXPECT_EQ(_caller, "agent-1");
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, second.token), HttpStatus::kOk));
+        EXPECT_EQ(_caller, "agent-2");
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke), HttpStatus::kOk));
+        EXPECT_EQ(_caller, "mcp");
+        EXPECT_EQ(server.GetClientNames(), (Vector<String>{"agent-1", "agent-2"}));
+    }
+
+    TEST_F(McpServerTest, ARevokedTokenIsRefusedAndTheOthersStay) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto first = server.IssueClient("agent");
+        const auto second = server.IssueClient("agent");
+
+        EXPECT_TRUE(server.RevokeClient("agent-1"));
+
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, first.token), HttpStatus::kUnauthorized));
+        EXPECT_EQ(_pokes, 0);
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, second.token), HttpStatus::kOk));
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke), HttpStatus::kOk));
+        EXPECT_EQ(_pokes, 2);
+        EXPECT_FALSE(server.RevokeClient("agent-1"));
+        // A name is never reused
+        EXPECT_EQ(server.IssueClient("agent").name, "agent-3");
+    }
+
+    TEST_F(McpServerTest, TheSeventeenthIssuedTokenRevokesTheOldest) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto oldest = server.IssueClient("agent");
+        for (size_t i = 1; i < McpServer::kMaxIssuedClients; ++i) {
+            static_cast<void>(server.IssueClient("agent"));
+        }
+        ASSERT_EQ(server.GetClientNames().size(), McpServer::kMaxIssuedClients);
+
+        const auto newest = server.IssueClient("agent");
+
+        EXPECT_EQ(server.GetClientNames().size(), McpServer::kMaxIssuedClients);
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, oldest.token), HttpStatus::kUnauthorized));
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPoke, newest.token), HttpStatus::kOk));
+    }
+
+    TEST(McpSetupTextTest, IsThreeLinesOfShell) {
+        EXPECT_EQ(MakeMcpSetupText(8123, "abc"), "export BAGI_MCP_URL=http://127.0.0.1:8123/mcp\n"
+                                                 "export BAGI_MCP_TOKEN=abc\n"
+                                                 "claude mcp add --transport http bagi-editor \"$BAGI_MCP_URL\" --header \"Authorization: Bearer $BAGI_MCP_TOKEN\"");
+    }
+
     TEST_F(McpServerTest, ACallTheEditorDoesNotAnswerInTimeIsARefusalOfItsId) {
         McpServer server(_service, _table, Settings(50ms));
         const uint16_t port = Start(server);

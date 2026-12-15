@@ -20,7 +20,8 @@ namespace BECore {
     class ControlService;
 
     struct McpServerSettings {
-        /// Who may post: the holder of this bearer token, and of the token of a turn (McpServer::BeginTurn()). Empty admits no holder of its own
+        /// Who may post: the holder of this bearer token, of a token issued to a client (McpServer::IssueClient()) and of the token of a turn
+        /// (McpServer::BeginTurn()). Empty admits no holder of its own
         String token;
 
         /// How long a call waits for the editor before it is answered with a refusal; the call itself stays queued
@@ -36,12 +37,24 @@ namespace BECore {
      * arrive. A connection's thread waits for the main thread's answer, so the main loop has to run (a request wakes it) and Stop() has to
      * come before ControlService::Shutdown().
      *
+     * A person can hand each agent a token of its own (IssueClient()): its calls are those of a client named `<prefix>-<n>`, and RevokeClient()
+     * ends that token alone. The lasting token stays the client `mcp`.
+     *
      * The chat of the editor runs a turn at a time under a token of its own (BeginTurn()), whose calls are another client's and whose changes
      * are one step of the edit history: an edit group is opened before the first tool that writes, committed before one that splits the history
      * (`undo`, a save) and at EndTurn(), and opened again when `history` shows that a Play or another scene took it away.
      */
     class McpServer {
     public:
+        /// At most this many issued tokens stand at once; one more revokes the oldest
+        static constexpr size_t kMaxIssuedClients = 16;
+
+        /// A client made by IssueClient(): its name and the secret that reaches the server as that client
+        struct IssuedClient {
+            String name;
+            String token;
+        };
+
         McpServer(ControlService& service, IntrusivePtr<McpTable> table, McpServerSettings settings);
         ~McpServer();
 
@@ -75,6 +88,18 @@ namespace BECore {
         }
 
         /**
+         * @brief Admits a new token for a client named `<prefix>-<n>` (`n` counts from 1 per server and is never reused) until RevokeClient(), the
+         * 17th issue or the end of the server. The token is a secret and lives in memory only. Any thread
+         */
+        [[nodiscard]] IssuedClient IssueClient(StringView prefix);
+
+        /// Ends the token of the client @p name; false when no such client stands. Any thread
+        bool RevokeClient(StringView name);
+
+        /// The names of the clients that hold a token, oldest first. Any thread
+        [[nodiscard]] Vector<String> GetClientNames();
+
+        /**
          * @brief Admits a new token, returned, until EndTurn() or the next BeginTurn(). Its calls are those of a new client named @p clientName,
          * and what they change is one step of the edit history named @p label (a label `edit_begin` takes). Main thread
          */
@@ -89,6 +114,12 @@ namespace BECore {
             Mutex mutex{BE_LOCK_SITE("MCP answers")};
             ConditionVariable changed;
             bool stopped = false;  // guarded by mutex
+        };
+
+        struct IssuedEntry {
+            String name;
+            String token;
+            IntrusivePtr<ControlClient> client;
         };
 
         /// The turn under way
@@ -107,6 +138,9 @@ namespace BECore {
         };
 
         [[nodiscard]] HttpResponse Answer(const HttpRequest& request);
+
+        /// The client the issued @p token belongs to; null for any other token. Every entry is compared, whichever matches
+        [[nodiscard]] IntrusivePtr<ControlClient> FindIssuedClient(StringView token);
 
         /// The client of the turn @p token belongs to; null for any other token
         [[nodiscard]] IntrusivePtr<ControlClient> FindTurnClient(StringView token);
@@ -132,6 +166,10 @@ namespace BECore {
         const std::chrono::milliseconds _callTimeout;
         const IntrusivePtr<ControlClient> _client;
         IntrusivePtr<Gate> _gate;
+        /// Never held across a wait for the main thread
+        Mutex _clientsMutex{BE_LOCK_SITE("MCP clients")};
+        Vector<IssuedEntry> _issued;  // guarded by _clientsMutex, oldest first
+        uint32_t _lastIssued = 0;     // guarded by _clientsMutex
         Mutex _turnMutex{BE_LOCK_SITE("MCP turn")};
         Optional<Turn> _turn;  // guarded by _turnMutex
         /// Held by one call of a turn while its group is settled and it is posted, so no other call comes in between
@@ -149,5 +187,8 @@ namespace BECore {
      * token of this run only, with a warning. The token is never logged.
      */
     [[nodiscard]] String LoadOrCreateMcpToken(StringView file);
+
+    /// The three lines an agent's person pastes into a shell (POSIX syntax): the URL and the token as variables, then the `claude mcp add` that uses both
+    [[nodiscard]] String MakeMcpSetupText(uint16_t port, StringView token);
 
 }  // namespace BECore

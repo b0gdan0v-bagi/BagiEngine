@@ -66,7 +66,7 @@ namespace BECore {
 
     McpServer::McpServer(ControlService& service, IntrusivePtr<McpTable> table, McpServerSettings settings)
         : _service(service), _table(std::move(table)), _token(std::move(settings.token)), _callTimeout(settings.callTimeout), _client(service.OpenLocalClient(kClientName)), _gate(New<Gate>()),
-          _http(std::move(settings.http), HttpLocalPolicy{.acceptsToken = [this](StringView token) { return IsSameSecret(token, _token) || static_cast<bool>(FindTurnClient(token)); }},
+          _http(std::move(settings.http), HttpLocalPolicy{.acceptsToken = [this](StringView token) { return IsSameSecret(token, _token) || FindIssuedClient(token) || FindTurnClient(token); }},
                 HttpServerHandler{.answer = [this](const HttpRequest& request) { return Answer(request); }, .wake = [this] { Wake(); }}) {}
 
     McpServer::~McpServer() {
@@ -95,11 +95,14 @@ namespace BECore {
         IntrusivePtr<ControlClient> client = _client;
         McpCallGuard guard;
         if (!IsSameSecret(token, _token)) {
-            client = FindTurnClient(token);
+            client = FindIssuedClient(token);
             if (!client) {
-                return MakeErrorResponse({HttpStatus::kUnauthorized, "the turn of this token has ended"});
+                client = FindTurnClient(token);
+                if (!client) {
+                    return MakeErrorResponse({HttpStatus::kUnauthorized, "this token is not valid, or its turn or client has ended"});
+                }
+                guard = [this, token](const McpTool& tool, FunctionRef<void()> post) { PostInTurn(token, tool, post); };
             }
-            guard = [this, token](const McpTool& tool, FunctionRef<void()> post) { PostInTurn(token, tool, post); };
         }
 
         const IntrusivePtr<Call> call = New<Call>();
@@ -128,6 +131,51 @@ namespace BECore {
     bool McpServer::Await(UniqueLock<Mutex>& lock, const Call& call) {
         _gate->changed.wait_for(lock, _callTimeout, [this, &call] { return call.answered || _gate->stopped; });
         return call.answered;
+    }
+
+    McpServer::IssuedClient McpServer::IssueClient(StringView prefix) {
+        const LockGuard lock(_clientsMutex);
+        if (_issued.size() >= kMaxIssuedClients) {
+            _issued.erase(_issued.begin());
+        }
+        IssuedEntry entry;
+        entry.name = Format("{}-{}", prefix, ++_lastIssued);
+        entry.token = MakeToken();
+        entry.client = _service.OpenLocalClient(entry.name);
+        IssuedClient issued{entry.name, entry.token};
+        _issued.push_back(std::move(entry));
+        return issued;
+    }
+
+    bool McpServer::RevokeClient(StringView name) {
+        const LockGuard lock(_clientsMutex);
+        const auto found = std::find_if(_issued.begin(), _issued.end(), [name](const IssuedEntry& entry) { return StringView(entry.name) == name; });
+        if (found == _issued.end()) {
+            return false;
+        }
+        _issued.erase(found);
+        return true;
+    }
+
+    Vector<String> McpServer::GetClientNames() {
+        const LockGuard lock(_clientsMutex);
+        Vector<String> names;
+        names.reserve(_issued.size());
+        for (const IssuedEntry& entry : _issued) {
+            names.push_back(entry.name);
+        }
+        return names;
+    }
+
+    IntrusivePtr<ControlClient> McpServer::FindIssuedClient(StringView token) {
+        const LockGuard lock(_clientsMutex);
+        IntrusivePtr<ControlClient> found;
+        for (const IssuedEntry& entry : _issued) {
+            if (IsSameSecret(token, entry.token)) {
+                found = entry.client;
+            }
+        }
+        return found;
     }
 
     String McpServer::BeginTurn(StringView clientName, String label) {
@@ -205,6 +253,13 @@ namespace BECore {
         response.headers.push_back({"Content-Type", "application/json"});
         response.body = std::move(*message);
         return response;
+    }
+
+    String MakeMcpSetupText(uint16_t port, StringView token) {
+        return Format("export BAGI_MCP_URL=http://127.0.0.1:{}/mcp\n"
+                      "export BAGI_MCP_TOKEN={}\n"
+                      "claude mcp add --transport http bagi-editor \"$BAGI_MCP_URL\" --header \"Authorization: Bearer $BAGI_MCP_TOKEN\"",
+                      port, token);
     }
 
     String LoadOrCreateMcpToken(StringView file) {
