@@ -715,6 +715,16 @@ namespace BECore::Tests {
         ExpectSingleIssue(R"(<element type="PanelSection" id="k" title="S" openBind="!s.open"/>)", "k", "'!' is allowed in a condition only");
     }
 
+    TEST(PanelAssetLoadTest, ATabSelectedBindingIsCheckedLikeASectionOpenBinding) {
+        const auto tab = [](StringView bind) {
+            return Format(R"(<element type="PanelTabs" id="bar"><elements><element type="PanelTab" id="t" title="T" selectedBind="{}"/></elements></element>)", bind);
+        };
+        const PanelLoadResult good = LoadPanelAsset(StringView(Wrap(tab("s.shown"))));
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+        ExpectSingleIssue(StringView(tab("shown")), "t", "selectedBind: expected 'source.path'");
+        ExpectSingleIssue(StringView(tab("!s.shown")), "t", "'!' is allowed in a condition only");
+    }
+
     TEST(PanelAssetLoadTest, ADropdownNeedsALabelAndNeitherNestsNorHoldsAPopup) {
         ExpectSingleIssue(R"(<element type="PanelDropdown" id="d"/>)", "d", "a dropdown needs 'text' or 'icon'");
         ExpectSingleIssue(R"(<element type="PanelDropdown" id="d" text="D" enableWhen="d"/>)", "d", "enableWhen: expected 'source.path'");

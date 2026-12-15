@@ -55,12 +55,14 @@ namespace BECore {
         BE_CLASS(PanelTabs)
     };
 
-    /// One tab of a `PanelTabs` bar; its `elements` are drawn only while it is the selected one. A tab with no `title` has no label; `icon` is the glyph before the title
+    /// One tab of a `PanelTabs` bar; its `elements` are drawn only while it is the selected one. A tab with no `title` has no label; `icon` is the glyph before the title.
+    /// `selectedBind` is a bool field written with whether the tab is the selected one whenever it differs from what the field reads; the tab never follows the field
     class PanelTab : public PanelElement {
         BE_CLASS(PanelTab)
     public:
         BE_REFLECT_FIELD String title;
         BE_REFLECT_FIELD String icon;
+        BE_REFLECT_FIELD String selectedBind;
     };
 
     /// A modal window over its `elements`, shown while the condition `open` reads true (required: with none it could never open). Esc in the focused popup closes it and runs the editor

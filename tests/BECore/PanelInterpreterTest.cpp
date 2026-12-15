@@ -256,6 +256,19 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        constexpr const char* kBoundTabs = R"(
+<PanelAsset id="BoundTabs" title="BoundTabs">
+  <elements>
+    <element type="PanelTabs" id="bar">
+      <elements>
+        <element type="PanelTab" id="first" title="First" selectedBind="probe.flag"><elements/></element>
+        <element type="PanelTab" id="second" title="Second" selectedBind="probe.hidden"><elements/></element>
+        <element type="PanelTab" id="third" title="Third"><elements/></element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
         constexpr const char* kTabOutsideABar = R"(
 <PanelAsset id="Loose" title="Loose">
   <elements>
@@ -1566,6 +1579,31 @@ namespace BECore::Tests {
         EXPECT_FALSE(TryLocate(Chain(first, {"goA", "GoA"})).has_value());
         ClickAt(Locate(Chain(second, {"goB", "GoB"})));
         EXPECT_EQ(lastCommand, "probe.b");
+    }
+
+    TEST_F(PanelInterpreterTest, ATabWritesWhetherItIsSelectedToItsBoundFieldAndNeverFollowsTheField) {
+        Load(kBoundTabs);
+        const ImGuiTabBar* bar = ImGui::GetCurrentContext()->TabBars.GetByKey(Chain(HostId(), {"bar", "##bar"}));
+        ASSERT_NE(bar, nullptr);
+        ASSERT_EQ(bar->Tabs.Size, 3);
+        EXPECT_TRUE(probe.flag) << "the first tab is the selected one at the start";
+        EXPECT_FALSE(probe.hidden);
+
+        ClickAt(Locate(bar->Tabs[1].ID));
+        Settle();
+        EXPECT_FALSE(probe.flag);
+        EXPECT_TRUE(probe.hidden);
+
+        // A tab with no bind selects as before, and the bound ones both read false then
+        ClickAt(Locate(bar->Tabs[2].ID));
+        Settle();
+        EXPECT_FALSE(probe.flag);
+        EXPECT_FALSE(probe.hidden);
+
+        probe.flag = true;
+        Settle();
+        EXPECT_FALSE(probe.flag) << "a field the model sets does not select the tab; the next frame writes the truth back";
+        EXPECT_FALSE(probe.hidden);
     }
 
     TEST_F(PanelInterpreterTest, ATabOutsideABarAndAStrayChildOfABarDrawNoImGuiTabAndCrashNothing) {
