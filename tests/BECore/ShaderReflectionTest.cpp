@@ -30,7 +30,11 @@ namespace BECore::Tests {
                     ShaderIds::tonemapAgx,
                     ShaderIds::bloomThreshold,
                     ShaderIds::bloomDownsample,
-                    ShaderIds::bloomUpsample};
+                    ShaderIds::bloomUpsample,
+                    ShaderIds::fxaa,
+                    ShaderIds::colorGradeLut,
+                    ShaderIds::colorGradeVignette,
+                    ShaderIds::colorGradeLutVignette};
         }
 
         void ExpectSameInterface(const ShaderInterface& expected, const ShaderInterface& actual, const char* name) {

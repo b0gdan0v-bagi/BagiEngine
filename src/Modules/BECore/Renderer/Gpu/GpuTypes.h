@@ -42,6 +42,11 @@ namespace BECore {
         static constexpr auto bloomThreshold = "BloomThreshold"_intern;
         static constexpr auto bloomDownsample = "BloomDownsample"_intern;
         static constexpr auto bloomUpsample = "BloomUpsample"_intern;
+        // The LDR steps after the tonemap (LdrChain): config/shaders/Fxaa.slang, and ColorGrade.slang compiled with GRADE_LUT, GRADE_VIGNETTE or both
+        static constexpr auto fxaa = "Fxaa"_intern;
+        static constexpr auto colorGradeLut = "ColorGradeLut"_intern;
+        static constexpr auto colorGradeVignette = "ColorGradeVignette"_intern;
+        static constexpr auto colorGradeLutVignette = "ColorGradeLutVignette"_intern;
     };
 
     /// The type of one vertex attribute

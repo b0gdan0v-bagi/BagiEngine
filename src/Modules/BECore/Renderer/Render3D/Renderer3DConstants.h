@@ -66,6 +66,28 @@ namespace BECore {
                       std::is_trivially_copyable_v<BloomSampleConstants>,
                   "the bytes are copied to the device");
 
+    /// ConstantsSlot::Frame of the pipeline `Fxaa`: one row
+    struct FxaaConstants {
+        Vec2 texelSize;  ///< one texel of the picture in UV
+        Array<float, 2> padding{};
+    };
+
+    /// ConstantsSlot::Frame of the pipelines `ColorGradeLut`, `ColorGradeVignette` and `ColorGradeLutVignette`: two rows
+    struct GradeConstants {
+        float lutSize = 0.0f;           ///< N, the side of one slice of the strip in texels; 0 for a variant without a table
+        float lutStrength = 0.0f;       ///< 0 to 1: how much of the table's colour replaces the picture's
+        float vignetteStrength = 0.0f;  ///< 0 to 1: how dark the corners get
+        float vignetteRadius = 0.5f;    ///< 0 to 1: where the darkening starts, as a share of the distance to the corner
+        float aspectRatio = 1.0f;       ///< the output's width over its height
+        Array<float, 3> padding{};
+    };
+
+    static_assert(sizeof(FxaaConstants) == 16 && sizeof(GradeConstants) == 32, "the layout of the LDR shaders' Frame rows");
+    static_assert(offsetof(GradeConstants, aspectRatio) == 16, "the aspect ratio is the first float of the second row");
+    static_assert(sizeof(FxaaConstants) % kConstantsAlignment == 0 && sizeof(GradeConstants) % kConstantsAlignment == 0, "a Frame block is a multiple of kConstantsAlignment");
+    static_assert(std::is_standard_layout_v<FxaaConstants> && std::is_trivially_copyable_v<FxaaConstants> && std::is_standard_layout_v<GradeConstants> && std::is_trivially_copyable_v<GradeConstants>,
+                  "the bytes are copied to the device");
+
     /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
     /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced`) read besides;
     /// the others leave `params` y and z alone, and its x the skinned shaders (`Lit3DSkinned`, `Lit3DSkinnedShadowed`,
