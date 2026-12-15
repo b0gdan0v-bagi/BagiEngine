@@ -40,9 +40,9 @@ response  {"id": 1, "ok": true,  "result": {...}}
 push      {"event": "state_changed", "data": {"game": "Stress", "version": 12, "state": {...}}}
 ```
 
-Error codes are strings and part of the protocol (`ControlErrors`): `parse_error`, `invalid_request`, `invalid_params`, `unknown_method`, `request_too_large`, `internal_error`, `shutting_down`, `manual_clock`, `no_client`. A method adds its own (`illegal_action`, ...); the by-name methods add `unknown_root`, `no_object`, `unknown_type` and the codes of `Reflection/CLAUDE.md`, "Reflection methods". An unparsable request gets `"id": null`. `ping` reports `ControlService::kProtocolVersion`; change it when the format changes incompatibly.
+Error codes are strings and part of the protocol (`ControlErrors`): `parse_error`, `invalid_request`, `invalid_params`, `unknown_method`, `request_too_large`, `internal_error`, `shutting_down`, `manual_clock`, `no_client`. A method adds its own; the by-name methods add `unknown_root`, `no_object`, `unknown_type` and the codes of `Reflection/CLAUDE.md`, "Reflection methods". An unparsable request gets `"id": null`. `ping` reports `ControlService::kProtocolVersion`; change it when the format changes incompatibly.
 
-`state_changed` (`GameControl`, `Games/CLAUDE.md`) is sent at the end of the frame in which the state version of the active game moved, whoever moved it; `data` is what `get_state` answers (`state` is left out when the game cannot give it). `log` (one per new warning or error line while `log_subscribe` is on) is the other push. An event reached by `subscribe_event {event}` is pushed as `{"event": <type name>, "data": <its fields>}` to every client (the transport broadcasts), one of an object (`{root, path}`) as `{"event": "object_event", "data": {"data": <fields>, "event": <member>, "path": <object path>, "root": <root>}}`. A closed connection's subscription ends at the frame end, and so does one of an object that died, **silently** (a push would reach every client); a subscribe again, once the root names another object, rebinds it.
+`state_changed` (`GameControl`, `Games/CLAUDE.md`) is sent at the end of the frame in which the state version of the active game moved, whoever moved it; `data` is what `get_state` answers (`state` is left out when the game cannot give it). An event reached by `subscribe_event {event}` is pushed as `{"event": <type name>, "data": <its fields>}` to every client (the transport broadcasts), one of an object (`{root, path}`) as `{"event": "object_event", "data": {"data": <fields>, "event": <member>, "path": <object path>, "root": <root>}}`. A closed connection's subscription ends at the frame end, and so does one of an object that died, **silently** (a push would reach every client); a subscribe again, once the root names another object, rebinds it.
 
 ## Frame and threads
 
@@ -122,6 +122,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Tutorial/TutorialControl` | `tutorial_state`, `tutorial_start` (`{id, replay?}`), `tutorial_advance`, `tutorial_skip`; `Tutorial/CLAUDE.md` |
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |
 | `Widgets/AgentChat/AgentChatSession` (editor) | `agentchat_poll`, `_delta`, `_tool`, `_done` (the sidecar's pull and reports), `agentchat_send`, `_stop`, `_clear`, `agentchat_state`; `Widgets/AgentChat/CLAUDE.md` |
+| `Widgets/EditorLayout/EditorCommandControl` | `editor_commands`, `editor_command`; `control-editor-api.md` |
 | `Games/GameControl` | `list_games`, `switch_game`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay` (`Games/CLAUDE.md`; shape of `run_until`: `.claude/rules/control-qa-api.md`) |
 
 Game methods describe what `GameControl` reads; `perform_action` and `set_state` parameters are the game's.

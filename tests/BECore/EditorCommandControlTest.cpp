@@ -1,0 +1,360 @@
+#include <BECore/Control/ControlService.h>
+#include <BECore/ScopedEditorHost.h>
+#include <Common/ControlTestSupport.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/EditorLayout/EditorCommandAccess.h>
+#include <Widgets/EditorLayout/EditorCommandControl.h>
+#include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/PanelAssets/PanelControl.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr StringView kExtraId = "test.extra";
+        constexpr StringView kButton = "poolStrings.refresh";
+        constexpr StringView kOpener = "view.poolStrings";
+
+        /// Keeps the commands that reached a subscriber, as a panel would see them
+        class CommandRecorder : public SubscriptionHolder {
+        public:
+            CommandRecorder() {
+                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
+            }
+
+            Vector<String> ids;
+            Vector<String> arguments;
+            /// Flipped by the command that opens the fake panel, as the panel's own subscriber does
+            bool* openFlag = nullptr;
+            StringView opens;
+
+        private:
+            void OnCommand(const EditorCommandEvent& event) {
+                ids.push_back(String(event.commandId.ToStringView()));
+                arguments.push_back(event.argument);
+                if (openFlag != nullptr && event.commandId.ToStringView() == opens) {
+                    *openFlag = true;
+                }
+            }
+        };
+
+        /// A panel that names one button and an open command, and is open as the test says
+        class FakePanel : public IPanelControl {
+        public:
+            FakePanel() : _commands{String(kOpener), String(kButton)}, _openCommand(kOpener) {}
+
+            bool open = false;
+
+            const String& GetPanelId() const override {
+                return _id;
+            }
+            const String& GetPanelTitle() const override {
+                return _title;
+            }
+            PanelWindowKind GetWindowKind() const override {
+                return PanelWindowKind::Floating;
+            }
+            bool IsPanelOpen() const override {
+                return open;
+            }
+            const String& GetOpenCommand() const override {
+                return _openCommand;
+            }
+            Span<const String> GetPanelCommands() const override {
+                return {_commands.data(), _commands.size()};
+            }
+
+        private:
+            String _id = "FakePanel";
+            String _title = "Fake Panel";
+            Vector<String> _commands;
+            String _openCommand;
+        };
+
+        /// The table with one more row, as a game that registers a command would give it
+        Vector<EditorCommand> TableWithExtraRow() {
+            Vector<EditorCommand> rows;
+            for (const EditorCommand& row : GetEditorCommands()) {
+                rows.push_back(row);
+            }
+            rows.push_back({"test.extra"_intern, "Test Extra", std::nullopt, false});
+            return rows;
+        }
+
+        class EditorCommandControlTest : public ::testing::Test {
+        protected:
+            void SetUp() override {
+                RegisterEditorCommandControl(service, [this] { return Span<const EditorCommand>(rows.data(), rows.size()); });
+                for (const EditorCommand& row : GetEditorCommands()) {
+                    rows.push_back(row);
+                }
+            }
+
+            void TearDown() override {
+                UnregisterEditorCommandControl(service);
+            }
+
+            ControlReply List(StringView params = {}) {
+                return CallControlText(service, ++lastId, "editor_commands", params);
+            }
+
+            /// Posts `editor_command` and lets the frame it was deferred to end
+            ControlReply Run(StringView params) {
+                ControlReply reply;
+                service.Post(MakeRequestText(++lastId, "editor_command", params), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+                service.Drain();
+                service.EndFrame();
+                return reply;
+            }
+
+            /// Whether an agent is shown the row: this host offers it and the access list allows it
+            static bool IsListed(const EditorCommand& row) {
+                return IsEditorCommandAvailable(row.id.ToStringView()) && !FindAgentRefusal(row.id.ToStringView());
+            }
+
+            size_t CountListed() const {
+                size_t count = 0;
+                for (const EditorCommand& row : rows) {
+                    count += IsListed(row) ? 1 : 0;
+                }
+                return count;
+            }
+
+            static bool HasGroup(JsonView groups, StringView name) {
+                for (const JsonView group : groups.Items()) {
+                    if (StringOf(group, "group") == name) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            static bool HasRow(JsonView rowsArray, StringView id) {
+                for (const JsonView row : rowsArray.Items()) {
+                    if (StringOf(row, "id") == id) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            ControlService service;
+            Vector<EditorCommand> rows;
+            int64_t lastId = 0;
+        };
+
+    }  // namespace
+
+    TEST_F(EditorCommandControlTest, GroupsCountTheRowsAnAgentMayRun) {
+        const ControlReply reply = List();
+        ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
+        const JsonView groups = MemberOf(reply.Result(), "groups");
+        EXPECT_EQ(IntOf(reply.Result(), "total"), static_cast<int64_t>(CountListed()));
+        int64_t sum = 0;
+        for (const JsonView group : groups.Items()) {
+            sum += IntOf(group, "count").value_or(0);
+        }
+        EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
+        EXPECT_TRUE(HasGroup(groups, "view"));
+        EXPECT_TRUE(HasGroup(groups, "game"));
+        for (const StringView denied : {"file", "mode", "project", "agentChat", "terminal", "editLayer"}) {
+            EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
+        }
+    }
+
+    TEST_F(EditorCommandControlTest, ARowAddedToTheTableShowsInEveryTierWithNoOtherChange) {
+        const int64_t before = IntOf(List().Result(), "total").value_or(-1);
+        rows = TableWithExtraRow();
+
+        const ControlReply groups = List();
+        EXPECT_EQ(IntOf(groups.Result(), "total"), before + 1);
+        EXPECT_TRUE(HasGroup(MemberOf(groups.Result(), "groups"), "test"));
+        EXPECT_TRUE(HasRow(MemberOf(List(R"({"group":"test"})").Result(), "rows"), kExtraId));
+        EXPECT_TRUE(HasRow(MemberOf(List(R"({"query":"test extra"})").Result(), "rows"), kExtraId));
+
+        const ControlReply info = List(R"({"id":"test.extra"})");
+        ASSERT_TRUE(info.IsOk());
+        EXPECT_EQ(StringOf(info.Result(), "label"), "Test Extra");
+        EXPECT_EQ(StringOf(info.Result(), "group"), "test");
+        EXPECT_EQ(BoolOf(info.Result(), "enabled"), true);
+        EXPECT_FALSE(MemberOf(info.Result(), "denied").IsValid());
+    }
+
+    TEST_F(EditorCommandControlTest, EveryListedGroupListsItsCountOfRows) {
+        const ControlReply groups = List();
+        for (const JsonView group : MemberOf(groups.Result(), "groups").Items()) {
+            const String name = StringOf(group, "group");
+            const ControlReply listing = List(Format(R"({{"group":"{}"}})", name));
+            ASSERT_TRUE(listing.IsOk()) << name.c_str();
+            const JsonView listed = MemberOf(listing.Result(), "rows");
+            EXPECT_EQ(static_cast<int64_t>(listed.Size()), std::min<int64_t>(IntOf(group, "count").value_or(0), static_cast<int64_t>(kMaxCommandRows))) << name.c_str();
+            for (const JsonView row : listed.Items()) {
+                EXPECT_FALSE(FindAgentRefusal(StringOf(row, "id"))) << StringOf(row, "id").c_str();
+            }
+        }
+    }
+
+    TEST_F(EditorCommandControlTest, AQueryUsesThePalettesSearchAndNeverListsADeniedRow) {
+        const ControlReply reply = List(R"({"query":"quit"})");
+        ASSERT_TRUE(reply.IsOk());
+        EXPECT_FALSE(HasRow(MemberOf(reply.Result(), "rows"), "file.quit"));
+        const ControlReply pools = List(R"({"query":"pool strings"})");
+        EXPECT_TRUE(HasRow(MemberOf(pools.Result(), "rows"), kOpener));
+    }
+
+    TEST_F(EditorCommandControlTest, ALongListingSaysTruncated) {
+        for (size_t i = 0; i <= kMaxCommandRows; ++i) {
+            rows.push_back({PoolString::Intern(StringView(Format("many.row{}", i))), "Many", std::nullopt, false});
+        }
+        const ControlReply reply = List(R"({"group":"many"})");
+        ASSERT_TRUE(reply.IsOk());
+        EXPECT_EQ(MemberOf(reply.Result(), "rows").Size(), kMaxCommandRows);
+        EXPECT_EQ(BoolOf(reply.Result(), "truncated"), true);
+        EXPECT_FALSE(MemberOf(List(R"({"group":"game"})").Result(), "truncated").IsValid());
+    }
+
+    TEST_F(EditorCommandControlTest, ARowInFullSaysItsArgumentPanelAndChord) {
+        const ControlReply timeScale = List(R"({"id":"game.timeScale"})");
+        ASSERT_TRUE(timeScale.IsOk());
+        const JsonView argument = MemberOf(timeScale.Result(), "argument");
+        EXPECT_EQ(StringOf(argument, "kind"), "Number");
+        EXPECT_EQ(BoolOf(argument, "required"), true);
+
+        const ControlReply trace = List(R"({"id":"profiler.trace"})");
+        EXPECT_EQ(MemberOf(MemberOf(trace.Result(), "argument"), "values").Size(), 5u);
+
+        const ControlReply undo = List(R"({"id":"edit.undo"})");
+        EXPECT_EQ(StringOf(undo.Result(), "chord"), "Ctrl+Z");
+        EXPECT_FALSE(MemberOf(undo.Result(), "argument").IsValid());
+    }
+
+    TEST_F(EditorCommandControlTest, ADeniedRowIsAnsweredWithItsReasonAndNeverEnabled) {
+        for (const StringView id : {"file.quit", "editLayer.discard", "project.open", "agentChat.service", "agentChat.copySetup", "preferences.rebind"}) {
+            const ControlReply info = List(Format(R"({{"id":"{}"}})", id));
+            ASSERT_TRUE(info.IsOk()) << String(id).c_str();
+            EXPECT_FALSE(StringOf(info.Result(), "denied").empty()) << String(id).c_str();
+            EXPECT_EQ(BoolOf(info.Result(), "enabled"), false) << String(id).c_str();
+        }
+    }
+
+    TEST_F(EditorCommandControlTest, ADeniedRowIsRefusedAndNoSubscriberHearsIt) {
+        struct Attempt {
+            StringView id;
+            StringView argument;
+        };
+        const Attempt attempts[] = {{"file.quit", {}},           {"editLayer.discard", {}},           {"project.open", {}}, {"agentChat.service", "startMcp"}, {"agentChat.service", "stopMcp"},
+                                    {"agentChat.copySetup", {}}, {"preferences.rebind", "edit.undo"}, {"mode.toggle", {}}};
+        CommandRecorder recorder;
+        for (const Attempt& attempt : attempts) {
+            const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
+            const ControlReply reply = Run(params);
+            EXPECT_FALSE(reply.IsOk()) << params.c_str();
+            EXPECT_EQ(reply.ErrorCode(), String(EditorCommandControlErrors::kCommandDenied)) << params.c_str();
+            EXPECT_FALSE(reply.ErrorMessage().empty());
+        }
+        EXPECT_TRUE(recorder.ids.empty());
+    }
+
+    TEST_F(EditorCommandControlTest, ARowThatIsNoRowIsUnknown) {
+        CommandRecorder recorder;
+        EXPECT_EQ(Run(R"({"id":"nothing.here"})").ErrorCode(), String(EditorCommandControlErrors::kUnknownCommand));
+        EXPECT_EQ(List(R"({"id":"nothing.here"})").ErrorCode(), String(EditorCommandControlErrors::kUnknownCommand));
+        EXPECT_TRUE(recorder.ids.empty());
+    }
+
+    TEST_F(EditorCommandControlTest, AMalformedCallIsInvalidParams) {
+        CommandRecorder recorder;
+        for (const StringView params : {R"({})", R"({"id":5})", R"({"id":"game.timeScale"})", R"({"id":"game.timeScale","argument":"fast"})", R"({"id":"game.play","argument":"x"})",
+                                        R"({"id":"profiler.trace","argument":"bogus"})", R"({"id":"game.play","argument":true})"}) {
+            const ControlReply reply = Run(params);
+            EXPECT_EQ(reply.ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
+        }
+        for (const StringView params : {R"({"id":"game.play","group":"game"})", R"({"id":"game.play","query":"play"})", R"({"group":3})", R"({"query":true})"}) {
+            EXPECT_EQ(List(params).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
+        }
+        EXPECT_TRUE(recorder.ids.empty());
+    }
+
+    TEST_F(EditorCommandControlTest, ARowTheHostDoesNotOfferIsUnavailable) {
+        const ScopedEditorHost browser(EditorHostKind::Browser);
+        CommandRecorder recorder;
+        const ControlReply info = List(R"({"id":"view.generate"})");
+        EXPECT_EQ(BoolOf(info.Result(), "available"), false);
+        EXPECT_EQ(BoolOf(info.Result(), "enabled"), false);
+        EXPECT_EQ(Run(R"({"id":"view.generate"})").ErrorCode(), String(EditorCommandControlErrors::kCommandUnavailable));
+        EXPECT_TRUE(recorder.ids.empty());
+    }
+
+    TEST_F(EditorCommandControlTest, AButtonOfAClosedPanelIsRefusedWithTheCommandThatOpensIt) {
+        FakePanel panel;
+        const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(panel);
+        CommandRecorder recorder;
+
+        const ControlReply refused = Run(Format(R"({{"id":"{}"}})", kButton));
+        EXPECT_EQ(refused.ErrorCode(), String(EditorCommandControlErrors::kPanelClosed));
+        EXPECT_NE(refused.ErrorMessage().find(String(kOpener)), String::npos);
+        EXPECT_TRUE(recorder.ids.empty());
+
+        const ControlReply info = List(Format(R"({{"id":"{}"}})", kButton));
+        EXPECT_EQ(BoolOf(info.Result(), "enabled"), false);
+        EXPECT_EQ(StringOf(MemberOf(info.Result(), "panel"), "openCommand"), String(kOpener));
+    }
+
+    TEST_F(EditorCommandControlTest, ARunAnswersAfterTheFrameWithThePanelsState) {
+        FakePanel panel;
+        const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(panel);
+        CommandRecorder recorder;
+        recorder.openFlag = &panel.open;
+        recorder.opens = kOpener;
+
+        ControlReply reply;
+        service.Post(MakeRequestText(1, "editor_command", Format(R"({{"id":"{}"}})", kOpener)), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+        service.Drain();
+        EXPECT_TRUE(reply.Text().empty());
+        service.EndFrame();
+        ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
+        EXPECT_EQ(BoolOf(reply.Result(), "ran"), true);
+        EXPECT_EQ(StringOf(reply.Result(), "command"), String(kOpener));
+        const JsonView shown = MemberOf(reply.Result(), "panel");
+        EXPECT_EQ(StringOf(shown, "id"), "FakePanel");
+        EXPECT_EQ(BoolOf(shown, "open"), true);
+    }
+
+    TEST_F(EditorCommandControlTest, AButtonOfAnOpenPanelRuns) {
+        FakePanel panel;
+        panel.open = true;
+        const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(panel);
+        CommandRecorder recorder;
+
+        const ControlReply reply = Run(Format(R"({{"id":"{}"}})", kButton));
+        ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
+        EXPECT_EQ(BoolOf(MemberOf(reply.Result(), "panel"), "open"), true);
+        ASSERT_EQ(recorder.ids.size(), 1u);
+        EXPECT_EQ(recorder.ids[0], String(kButton));
+    }
+
+    TEST_F(EditorCommandControlTest, ACommandNoPanelOwnsRunsWithNoPanel) {
+        CommandRecorder recorder;
+        const ControlReply reply = Run(R"({"id":"viewport.frameSelected"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
+        EXPECT_FALSE(MemberOf(reply.Result(), "panel").IsValid());
+        EXPECT_FALSE(MemberOf(reply.Result(), "argument").IsValid());
+        ASSERT_EQ(recorder.ids.size(), 1u);
+        EXPECT_EQ(recorder.ids[0], "viewport.frameSelected");
+        EXPECT_TRUE(recorder.arguments[0].empty());
+    }
+
+    TEST_F(EditorCommandControlTest, TheSubscriberHearsTheArgumentAsText) {
+        CommandRecorder recorder;
+        ASSERT_TRUE(Run(R"({"id":"layouts.load","argument":"Mine"})").IsOk());
+        ASSERT_TRUE(Run(R"({"id":"game.timeScale","argument":2})").IsOk());
+        ASSERT_TRUE(Run(R"({"id":"profiler.trace","argument":"stop"})").IsOk());
+        ASSERT_EQ(recorder.arguments.size(), 3u);
+        EXPECT_EQ(recorder.arguments[0], "Mine");
+        EXPECT_EQ(recorder.arguments[1], "2");
+        EXPECT_EQ(recorder.arguments[2], "stop");
+        EXPECT_EQ(StringOf(Run(R"({"id":"layouts.load","argument":"Mine"})").Result(), "argument"), "Mine");
+    }
+
+}  // namespace BECore::Tests
