@@ -1226,6 +1226,25 @@
             <component type="DirectionalLightComponent" castShadow="true" shadowRadius="14" shadowResolution="2048" shadowBias="0.03" />
           </components>
         </node>
+        <!-- Two lamps next to the sun, which stays the one shadow: an orange point light low over the right of the field, and a cyan spot from the upper left aimed at the ramp the button pours at -->
+        <node name="PointLamp3D">
+          <components>
+            <component type="TransformComponent" x="2.5" y="1.5" z="1.5" />
+            <component type="PointLightComponent" intensity="4" range="6">
+              <color r="255" g="70" b="10" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="SpotLamp3D">
+          <components>
+            <component type="TransformComponent" x="-4" y="4" z="1.5">
+              <rotation x="-0.28073938" y="-0.34029016" z="0" w="0.89743412" />
+            </component>
+            <component type="SpotLightComponent" intensity="60" range="12" innerAngle="25" outerAngle="50">
+              <color r="0" g="170" b="255" a="255" />
+            </component>
+          </components>
+        </node>
         <node name="PhysicsWorld3D">
           <components>
             <component type="PhysicsWorld3DComponent" />
