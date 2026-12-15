@@ -15,6 +15,12 @@ namespace BECore {
     /// store's tools touch this file after each change they make (`tools/todo/CLAUDE.md`, "Settings"), so a changed time says "ask the store now"
     [[nodiscard]] Path ResolveTodoChangedPath(FunctionRef<StringView(StringView)> variable);
 
+    /// The signal file from the process environment (`ResolveTodoChangedPath` over `$TODO_CHANGED_FILE`, `$HOME`, `$USERPROFILE`)
+    [[nodiscard]] Path ResolveTodoChangedFile();
+
+    /// The clock of the Todo models: seconds on the steady clock, any origin. A test sets its own through `SetClock`
+    [[nodiscard]] double TodoSteadySeconds();
+
     /**
      * @brief Tells that the signal file's modification time moved since it was last looked at.
      *

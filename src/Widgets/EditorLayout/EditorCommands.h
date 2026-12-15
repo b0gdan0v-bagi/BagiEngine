@@ -183,6 +183,9 @@ namespace BECore {
         inline constexpr auto kTodoEntriesSelect = "todo.entries.select"_intern;
         inline constexpr auto kTodoEntriesClearFilters = "todo.entries.clearFilters"_intern;
         inline constexpr auto kTodoEntriesOpenDashboard = "todo.entries.openDashboard"_intern;
+        /// The Todo panel's Workers tab. TodoWorkersModel runs it only while its panel is open: it reads the workers again at once (never two reads at the same
+        /// time) and takes no argument. The tab is read-only; nothing here pauses, stops or queues a worker
+        inline constexpr auto kTodoWorkersRefresh = "todo.workers.refresh"_intern;
         /// The Asset Browser's Rescan button: AssetBrowserPanelModel lists the content files again, only while its panel is open
         inline constexpr auto kAssetBrowserRescan = "assetBrowser.rescan"_intern;
         /// Delete and rename of the selected asset: the first two open the dialog that names its users, confirm does it, cancel closes (AssetBrowserPanelModel, only

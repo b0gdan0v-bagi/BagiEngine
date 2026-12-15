@@ -115,6 +115,7 @@ namespace BECore {
                 {kTodoEntriesSelect, "Todo: Select Entry", std::nullopt, false},
                 {kTodoEntriesClearFilters, "Todo: Clear Entry Filters", std::nullopt, false},
                 {kTodoEntriesOpenDashboard, "Todo: Open Dashboard", std::nullopt, false},
+                {kTodoWorkersRefresh, "Todo: Refresh Workers", std::nullopt, false},
                 {kAssetBrowserRescan, "Asset Browser: Rescan", std::nullopt, false},
                 {kAssetBrowserDelete, "Asset Browser: Delete Asset", std::nullopt, false},
                 {kAssetBrowserRename, "Asset Browser: Rename Asset", std::nullopt, false},

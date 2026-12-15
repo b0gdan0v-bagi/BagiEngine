@@ -16,6 +16,7 @@
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Todo/TodoChangeSignal.h>
 #include <Widgets/Todo/TodoContext.h>
 #include <Widgets/Todo/TodoForm.h>
 #include <Widgets/Todo/TodoText.h>
@@ -32,10 +33,6 @@ namespace BECore {
         constexpr StringView kWindowTitle = "Todo";
         constexpr StringView kNewTagPrefix = "new tag: ";
         constexpr StringView kPreviewIndent = "  ";
-
-        double SteadySeconds() {
-            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        }
 
         /// Copies @p value into @p field when it differs; true when it did
         bool SetIf(String& field, const String& value) {
@@ -182,7 +179,7 @@ namespace BECore {
     }
 
     double TodoPanelModel::Now() const {
-        return _clock != nullptr ? _clock() : SteadySeconds();
+        return _clock != nullptr ? _clock() : TodoSteadySeconds();
     }
 
     // The pointers of these events are valid for the frame of the event only: the handlers keep none and the next Update asks ReadSelection

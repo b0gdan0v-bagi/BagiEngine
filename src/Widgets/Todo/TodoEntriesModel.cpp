@@ -22,27 +22,9 @@ namespace BECore {
         constexpr StringView kAssetPrefix = "asset ";
         constexpr StringView kStatusDeferred = "deferred";
 
-        double SteadySeconds() {
-            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        }
-
         String OpenWithSystem(StringView url) {
             const String text(url.data(), url.size());
             return SDL_OpenURL(text.c_str()) ? String() : Format("The page could not be opened: {}", SDL_GetError());
-        }
-
-        /// The signal file from the process environment; the values are copied first so that the lookup can hand out views
-        Path ResolveChangedFile() {
-            HashMap<String, String> values;
-            for (const StringView name : {StringView("TODO_CHANGED_FILE"), StringView("HOME"), StringView("USERPROFILE")}) {
-                if (const char* value = SDL_getenv(String(name).c_str())) {
-                    values[String(name)] = value;
-                }
-            }
-            return ResolveTodoChangedPath([&values](StringView name) -> StringView {
-                const auto found = values.find(String(name));
-                return found == values.end() ? StringView() : StringView(found->second);
-            });
         }
 
         String Join(const Vector<String>& list) {
@@ -105,7 +87,7 @@ namespace BECore {
     void TodoEntriesModel::Initialize() {
         _watch.Start();
         if (!_changedFileSet) {
-            _changedFile = ResolveChangedFile();
+            _changedFile = ResolveTodoChangedFile();
         }
         _signal.SetPath(_changedFile);
         _dirty = true;
@@ -129,7 +111,7 @@ namespace BECore {
     }
 
     double TodoEntriesModel::Now() const {
-        return _clock != nullptr ? _clock() : SteadySeconds();
+        return _clock != nullptr ? _clock() : TodoSteadySeconds();
     }
 
     void TodoEntriesModel::OnOpenChanged(bool open) {

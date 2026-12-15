@@ -1,6 +1,8 @@
 #include "TodoChangeSignal.h"
 
 #include <BECore/File/File.h>
+#include <SDL3/SDL_stdinc.h>
+#include <chrono>
 
 namespace BECore {
 
@@ -26,6 +28,24 @@ namespace BECore {
             return Path(file);
         }
         return home.empty() ? Path() : Path(home) / kDefaultFile;
+    }
+
+    Path ResolveTodoChangedFile() {
+        // The values are copied first so that the lookup can hand out views
+        HashMap<String, String> values;
+        for (const StringView name : {kChangedFileVariable, kHomeVariable, kWindowsHomeVariable}) {
+            if (const char* value = SDL_getenv(String(name).c_str())) {
+                values[String(name)] = value;
+            }
+        }
+        return ResolveTodoChangedPath([&values](StringView name) -> StringView {
+            const auto found = values.find(String(name));
+            return found == values.end() ? StringView() : StringView(found->second);
+        });
+    }
+
+    double TodoSteadySeconds() {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
 
     void TodoChangeSignal::SetPath(Path path) {
