@@ -1,5 +1,6 @@
 #include "TodoSession.h"
 
+#include <Widgets/Todo/TodoChangeSignal.h>
 #include <Widgets/Todo/TodoStoreJson.h>
 #include <Widgets/Todo/TodoText.h>
 
@@ -136,8 +137,45 @@ namespace BECore {
         return result;
     }
 
+    std::expected<void, String> TodoSession::StartSignIn(StringView address) {
+        if (_login) {
+            return std::unexpected(String("You are signed in already: delete todo-login.json in the editor's folder to sign in as someone else"));
+        }
+        if (_step != TodoStep::None) {
+            return std::unexpected(String("another request to the store is on its way"));
+        }
+        if (_userDirectory.Empty()) {
+            return std::unexpected(String("There is no folder to keep the sign-in in"));
+        }
+        const auto saved = ReadTodoLogin(_userDirectory);
+        if (!saved) {
+            return std::unexpected(saved.error());
+        }
+        if (*saved) {
+            return std::unexpected(String("A sign-in is saved in the editor's folder already"));
+        }
+        if (auto begun = _signIn.Begin(address); !begun) {
+            return begun;
+        }
+        BeginAt(TodoStep::LoginStart, TodoMethod::Post, _signIn.GetAddress(), TodoSecret(), kTodoLoginStartPath, MakeTodoLoginStartBody(kTodoSignInHostLabel), {});
+        return {};
+    }
+
+    void TodoSession::CancelSignIn() {
+        if (!_signIn.IsRunning()) {
+            return;
+        }
+        if (_step == TodoStep::LoginStart || _step == TodoStep::LoginPoll) {
+            if (_transport) {
+                _transport->Cancel();
+            }
+            _step = TodoStep::None;
+        }
+        _signIn.Cancel();
+    }
+
     void TodoSession::Update() {
-        if (_step == TodoStep::None) {
+        if (_step == TodoStep::None && !_signIn.IsRunning()) {
             return;
         }
         while (Optional<TodoReply> reply = GetTransport().TakeReply()) {
@@ -145,14 +183,34 @@ namespace BECore {
                 OnReply(std::move(*reply));
             }
         }
+        if (_step == TodoStep::None && _signIn.GetPhase() == TodoSignInPhase::Waiting) {
+            const double now = Now();
+            _signIn.Expire(now);
+            if (_signIn.ShouldPoll(now)) {
+                SendPoll();
+            }
+        }
+    }
+
+    void TodoSession::SendPoll() {
+        BeginAt(TodoStep::LoginPoll, TodoMethod::Post, _signIn.GetAddress(), TodoSecret(), kTodoLoginPollPath, _signIn.MakePollBody(), {});
+        _signIn.OnPollSent();
+    }
+
+    double TodoSession::Now() const {
+        return _clock != nullptr ? _clock() : TodoSteadySeconds();
     }
 
     void TodoSession::Begin(TodoStep step, TodoMethod method, StringView path, String body, String etag) {
+        BeginAt(step, method, _login->url, _login->token, path, std::move(body), std::move(etag));
+    }
+
+    void TodoSession::BeginAt(TodoStep step, TodoMethod method, StringView address, TodoSecret token, StringView path, String body, String etag) {
         TodoRequest request;
         request.tag = ++_tag;
         request.method = method;
-        request.address = _login->url;
-        request.token = _login->token;
+        request.address = String(address);
+        request.token = std::move(token);
         request.path = String(path);
         request.body = std::move(body);
         request.etag = std::move(etag);
@@ -163,6 +221,7 @@ namespace BECore {
     void TodoSession::Drop(StringView reason) {
         _polling = false;
         _refreshAfter = false;
+        _signIn.Cancel();
         if (_step == TodoStep::None) {
             return;
         }
@@ -214,6 +273,12 @@ namespace BECore {
                 break;
             case TodoStep::Events:
                 OnEvents(reply);
+                break;
+            case TodoStep::LoginStart:
+                OnLoginStart(reply);
+                break;
+            case TodoStep::LoginPoll:
+                OnLoginPoll(reply);
                 break;
             case TodoStep::None:
                 break;
@@ -315,6 +380,44 @@ namespace BECore {
         } else {
             _eventsText = Format("the store answered {}", reply.status);
         }
+    }
+
+    void TodoSession::OnLoginStart(const TodoReply& reply) {
+        if (reply.failure == TodoFailure::Cancelled) {
+            _signIn.Cancel();
+        } else if (reply.failure != TodoFailure::None) {
+            _signIn.OnTransportFailure(reply.text);
+        } else {
+            _signIn.OnStarted(reply.status, reply.body, Now());
+        }
+    }
+
+    void TodoSession::OnLoginPoll(const TodoReply& reply) {
+        if (reply.failure == TodoFailure::Cancelled) {
+            _signIn.Cancel();
+        } else if (reply.failure != TodoFailure::None) {
+            _signIn.OnTransportFailure(reply.text);
+        } else {
+            _signIn.OnPolled(reply.status, reply.body, Now());
+        }
+        if (_signIn.GetPhase() == TodoSignInPhase::Done) {
+            FinishSignIn();
+        }
+    }
+
+    void TodoSession::FinishSignIn() {
+        const Optional<TodoLogin> login = _signIn.TakeLogin();
+        if (!login) {
+            return;
+        }
+        // The file first: a token that is not on disk is lost, and the flow says so instead of a sign-in that is gone at the next start
+        if (const auto written = WriteTodoLogin(_userDirectory, *login); !written) {
+            _signIn.OnSaveFailed(written.error());
+            return;
+        }
+        ReloadSignIn();
+        ++_version;
+        Refresh();
     }
 
     void TodoSession::FailRefresh(const TodoReply& reply) {

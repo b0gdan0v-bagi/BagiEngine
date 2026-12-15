@@ -3,6 +3,7 @@
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <Widgets/Todo/NullTodoTransport.h>
 #include <Widgets/Todo/TodoSession.h>
@@ -23,6 +24,13 @@ namespace BECore::Tests {
         constexpr StringView kTags = R"([{"name": "ui", "entries": 3, "live": 2}, {"name": "web", "entries": 1, "live": 1}])";
         constexpr StringView kStoredEntry = R"({"id": "stored-id", "title": "T", "area": "engine", "status": "open"})";
         constexpr StringView kAddress = "https://todo.example.org";
+        constexpr double kSignInInterval = 5.0;
+
+        double g_now = 0;
+
+        double FakeNow() {
+            return g_now;
+        }
 
         TodoNewEntry MakeNewEntry() {
             TodoNewEntry entry;
@@ -44,6 +52,8 @@ namespace BECore::Tests {
                 _store->SetTags(String(kTags));
                 Session().SetTransport(std::move(store));
                 Session().SetUserDirectory(User());
+                g_now = 1000;
+                Session().SetClock(&FakeNow);
             }
 
             void TearDown() override {
@@ -73,6 +83,40 @@ namespace BECore::Tests {
                 Session().Refresh();
                 Session().Update();
                 ASSERT_FALSE(Session().IsBusy());
+            }
+
+            /// Starts the sign-in and plays the frame that takes the start answer: the code is shown and the first poll is due after the interval
+            void StartFlow() {
+                ASSERT_TRUE(Session().StartSignIn(kAddress).has_value());
+                ASSERT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Starting);
+                Session().Update();
+                ASSERT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Waiting);
+            }
+
+            /// Lets @p seconds pass and plays one frame
+            void Tick(double seconds) {
+                g_now += seconds;
+                Session().Update();
+            }
+
+            /// The poll that is due goes out in one frame and its answer is taken in the next
+            void PollWith(double interval) {
+                Tick(interval);
+                Session().Update();
+            }
+
+            void PollOnce() {
+                PollWith(kSignInInterval);
+            }
+
+            /// No text the person can see holds the secret or the token
+            void ExpectNothingShowsASecret() {
+                for (const String& text : {Session().GetStatusText(), Session().GetSignIn().GetText(), Session().GetSignIn().GetCode(), Session().GetSignIn().GetPage()}) {
+                    EXPECT_EQ(StringView(text).find(kTodoTestSecret), StringView::npos) << text;
+                    EXPECT_EQ(StringView(text).find(kTodoTestToken), StringView::npos) << text;
+                }
+                const String printed = Format("{} {}", Session().GetSignIn(), Session().GetStatusText());
+                EXPECT_EQ(StringView(printed).find(kTodoTestSecret), StringView::npos) << printed;
             }
 
             TestTempFolder _folder{"BagiTodoSessionTest"};
@@ -599,6 +643,227 @@ namespace BECore::Tests {
     TEST_F(TodoSessionTest, AFrameWithNothingInFlightAllocatesNothing) {
         ASSERT_NO_FATAL_FAILURE(SignIn());
         ASSERT_NO_FATAL_FAILURE(RefreshAndSettle());
+
+        ExpectNoAllocations([] {
+            for (int frame = 0; frame < 8; ++frame) {
+                Session().Update();
+            }
+        });
+    }
+
+    TEST_F(TodoSessionTest, ASignInRunsToAFileAndTheFirstRequestAfterItCarriesTheNewToken) {
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+        EXPECT_TRUE(Session().IsBusy());
+        EXPECT_EQ(Session().GetState(), TodoState::NoSignIn);
+        EXPECT_EQ(Session().GetSignIn().GetCode(), kTodoTestCode);
+        EXPECT_EQ(Session().GetSignIn().GetPage(), kTodoTestPage);
+        EXPECT_TRUE(Session().GetSignIn().ShouldOpenPage());
+        ASSERT_EQ(_store->GetSeen().size(), 1U);
+        EXPECT_EQ(_store->GetSeen()[0].path, kTodoLoginStartPath);
+        EXPECT_EQ(_store->GetSeen()[0].address, kAddress);
+        EXPECT_EQ(_store->GetSeen()[0].method, TodoMethod::Post);
+        EXPECT_NE(StringView(_store->GetSeen()[0].body).find(kTodoSignInHostLabel), StringView::npos);
+
+        PollOnce();
+        ASSERT_EQ(_store->GetSeen().size(), 2U);
+        EXPECT_EQ(_store->GetSeen()[1].path, kTodoLoginPollPath);
+        EXPECT_NE(StringView(_store->GetSeen()[1].body).find(kTodoTestSecret), StringView::npos);
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Waiting) << "pending goes on waiting";
+
+        _store->PushLoginPoll(200, TodoFakeTransport::AllowedBody());
+        Tick(kSignInInterval);
+        _store->Hold(true);
+        Session().Update();
+        EXPECT_EQ(Session().GetState(), TodoState::Loading);
+        EXPECT_TRUE(Session().IsBusy()) << "the refresh after the sign-in is on its way";
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Done);
+        const auto read = ReadTodoLogin(User());
+        ASSERT_TRUE(read.has_value() && read->has_value());
+        EXPECT_TRUE(IsPrivateFile((User() / kTodoLoginFile).View()));
+        EXPECT_EQ((*read)->url, kAddress);
+        EXPECT_EQ((*read)->name, kTodoTestPerson);
+        EXPECT_EQ((*read)->token.Reveal(), kTodoTestToken);
+        _store->Hold(false);
+        _store->Deliver();
+        Session().Update();
+
+        EXPECT_EQ(Session().GetState(), TodoState::Ready);
+        EXPECT_EQ(Session().GetPersonName(), kTodoTestPerson);
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Done);
+        EXPECT_FALSE(Session().IsBusy());
+        EXPECT_EQ(Session().GetEntries().size(), 2U);
+        EXPECT_TRUE(_store->GetSeen()[3].carriedToken) << "the request after the sign-in carries the new token";
+        _store->ExpectTokenOnlyWhereItBelongs();
+        ExpectNothingShowsASecret();
+    }
+
+    TEST_F(TodoSessionTest, PollsAreSpacedByTheIntervalOfTheAnswer) {
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+
+        Tick(kSignInInterval - 1);
+        EXPECT_EQ(_store->GetSeen().size(), 1U) << "not due yet";
+        Tick(1);
+        EXPECT_EQ(_store->GetSeen().size(), 2U);
+        Session().Update();
+        Tick(kSignInInterval - 1);
+        EXPECT_EQ(_store->GetSeen().size(), 2U) << "the interval counts from the answer";
+        Tick(1);
+        EXPECT_EQ(_store->GetSeen().size(), 3U);
+        EXPECT_EQ(_store->CountPath(kTodoLoginPollPath), 2U);
+    }
+
+    TEST_F(TodoSessionTest, ACodeThatLivesOutIsFailedWithoutAnotherPoll) {
+        _store->SetLoginStart(200, Format(R"({{"url": "{}", "code": "{}", "secret": "{}", "expiresIn": 30, "interval": 10}})", kTodoTestPage, kTodoTestCode, kTodoTestSecret));
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+
+        PollWith(10);
+        PollWith(10);
+        const size_t asked = _store->GetSeen().size();
+        Tick(10);
+
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Failed);
+        EXPECT_NE(Session().GetSignIn().GetText().find("expired"), String::npos) << Session().GetSignIn().GetText();
+        EXPECT_EQ(_store->GetSeen().size(), asked);
+        EXPECT_FALSE(Session().IsBusy());
+        ExpectNothingShowsASecret();
+    }
+
+    TEST_F(TodoSessionTest, CancelEndsAFlowThatWaitsAndNothingIsPolledAfterIt) {
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+
+        Session().CancelSignIn();
+
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Cancelled);
+        EXPECT_FALSE(Session().IsBusy());
+        Tick(100);
+        EXPECT_EQ(_store->GetSeen().size(), 1U);
+        EXPECT_TRUE(Session().GetSignIn().GetCode().empty());
+    }
+
+    TEST_F(TodoSessionTest, AnAnswerThatComesAfterACancelIsDroppedAndWritesNoFile) {
+        _store->AnswerAfterCancel();
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+        _store->PushLoginPoll(200, TodoFakeTransport::AllowedBody());
+        _store->Hold(true);
+        Tick(kSignInInterval);
+        ASSERT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Polling);
+
+        Session().CancelSignIn();
+        _store->Hold(false);
+        _store->Deliver();
+        Session().Update();
+
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Cancelled);
+        EXPECT_EQ(Session().GetState(), TodoState::NoSignIn);
+        EXPECT_FALSE(ReadTodoLogin(User()).value_or(std::nullopt).has_value());
+        EXPECT_GE(_store->GetCancels(), 1);
+
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Waiting) << "the late answer of the first flow is not the second's";
+    }
+
+    TEST_F(TodoSessionTest, ASwappedTransportOrAReloadEndsTheFlow) {
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+        Session().SetTransport(MakeUnique<TodoFakeTransport>());
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Cancelled);
+        EXPECT_FALSE(Session().IsBusy());
+
+        _store = nullptr;
+        auto second = MakeUnique<TodoFakeTransport>();
+        _store = second.get();
+        Session().SetTransport(std::move(second));
+        _store->Hold(true);
+        ASSERT_TRUE(Session().StartSignIn(kAddress).has_value());
+        Session().ReloadSignIn();
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Cancelled) << "a flow in its first request ends too";
+        EXPECT_FALSE(Session().IsBusy());
+        EXPECT_GE(_store->GetCancels(), 1);
+    }
+
+    TEST_F(TodoSessionTest, AStartTheStoreRefusesOrDoesNotAnswerEndsTheFlowWithItsWords) {
+        _store->SetLoginStart(403, R"({"detail": "sign-in is off here"})");
+        ASSERT_TRUE(Session().StartSignIn(kAddress).has_value());
+        Session().Update();
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Failed);
+        EXPECT_NE(Session().GetSignIn().GetText().find("sign-in is off here"), String::npos) << Session().GetSignIn().GetText();
+        EXPECT_FALSE(Session().IsBusy());
+
+        _store->SetLoginStart(500, "<html>Bad gateway</html>");
+        ASSERT_TRUE(Session().StartSignIn(kAddress).has_value());
+        Session().Update();
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Failed);
+        EXPECT_NE(Session().GetSignIn().GetText().find("500"), String::npos) << Session().GetSignIn().GetText();
+        EXPECT_EQ(Session().GetSignIn().GetText().find("html"), String::npos);
+
+        _store->SetOffline(true);
+        ASSERT_TRUE(Session().StartSignIn(kAddress).has_value());
+        Session().Update();
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Failed);
+        EXPECT_NE(Session().GetSignIn().GetText().find("no connection"), String::npos) << Session().GetSignIn().GetText();
+        EXPECT_EQ(Session().GetState(), TodoState::NoSignIn);
+    }
+
+    TEST_F(TodoSessionTest, APollTheStoreRefusesEndsTheFlowAndWritesNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+        _store->PushLoginPoll(410, R"({"detail": "the code is gone"})");
+
+        PollOnce();
+
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Failed);
+        EXPECT_NE(Session().GetSignIn().GetText().find("the code is gone"), String::npos);
+        EXPECT_FALSE(Session().IsBusy());
+        EXPECT_FALSE(ReadTodoLogin(User()).value_or(std::nullopt).has_value());
+        ExpectNothingShowsASecret();
+    }
+
+    TEST_F(TodoSessionTest, ATokenThatCannotBeWrittenIsTheEndOfTheFlowAndNoSignIn) {
+        const String blocker = _folder.PathOf("not-a-folder");
+        WriteFile(Path(blocker), "x");
+        Session().SetUserDirectory(Path(blocker));
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+        _store->PushLoginPoll(200, TodoFakeTransport::AllowedBody());
+
+        PollOnce();
+
+        EXPECT_EQ(Session().GetSignIn().GetPhase(), TodoSignInPhase::Failed);
+        EXPECT_NE(Session().GetSignIn().GetText().find("could not be saved"), String::npos) << Session().GetSignIn().GetText();
+        EXPECT_EQ(Session().GetState(), TodoState::NoSignIn);
+        EXPECT_FALSE(Session().IsBusy());
+        EXPECT_EQ(_store->CountPath("/api/v1/areas"), 0U);
+        ExpectNothingShowsASecret();
+    }
+
+    TEST_F(TodoSessionTest, StartingIsRefusedBeforeAnyRequestWhenItCannotWork) {
+        EXPECT_FALSE(Session().StartSignIn("https://todo.example.org/app").has_value()) << "an address with a path";
+        EXPECT_FALSE(Session().StartSignIn("http://todo.example.org").has_value()) << "plain http to another host";
+        EXPECT_FALSE(Session().StartSignIn("").has_value());
+        EXPECT_TRUE(_store->GetSeen().empty());
+        EXPECT_FALSE(Session().IsBusy());
+
+        ASSERT_TRUE(WritePrivateFile((User() / kTodoLoginFile).View(), "{\"url\": \"http://todo.example.org\", \"token\": \"x\"}").has_value());
+        const auto unusable = Session().StartSignIn(kAddress);
+        ASSERT_FALSE(unusable.has_value());
+        EXPECT_NE(StringView(unusable.error()).find(kTodoLoginFile), StringView::npos) << "the reader's sentence names the file";
+        EXPECT_TRUE(_store->GetSeen().empty());
+    }
+
+    TEST_F(TodoSessionTest, StartingIsRefusedWhileSignedInOrWhileAFlowRuns) {
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
+        EXPECT_FALSE(Session().StartSignIn(kAddress).has_value());
+        EXPECT_EQ(_store->CountPath(kTodoLoginStartPath), 1U);
+        Session().CancelSignIn();
+
+        ASSERT_NO_FATAL_FAILURE(SignIn());
+        const size_t asked = _store->GetSeen().size();
+        EXPECT_FALSE(Session().StartSignIn(kAddress).has_value());
+        EXPECT_EQ(_store->GetSeen().size(), asked);
+
+        Session().Refresh();
+        EXPECT_FALSE(Session().StartSignIn(kAddress).has_value()) << "a request is on its way";
+    }
+
+    TEST_F(TodoSessionTest, AWaitingFlowAllocatesNothingInAFrameThatPollsNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartFlow());
 
         ExpectNoAllocations([] {
             for (int frame = 0; frame < 8; ++frame) {

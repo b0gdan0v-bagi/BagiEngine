@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Common/Printers.h>
+#include <Widgets/Todo/TodoSignIn.h>
 #include <Widgets/Todo/TodoTransport.h>
 #include <gtest/gtest.h>
 
@@ -8,6 +9,12 @@ namespace BECore::Tests {
 
     /// The token every request of a test carries; the fake store checks it is in the token field and in no other
     inline constexpr StringView kTodoTestToken = "todo-test-token-4711";
+
+    /// What the fake store's sign-in hands out: the secret of the code (only `login/poll` carries it) and, once allowed, the token above
+    inline constexpr StringView kTodoTestSecret = "todo-test-secret-0815";
+    inline constexpr StringView kTodoTestCode = "ABCD-1234";
+    inline constexpr StringView kTodoTestPage = "https://todo.example.org/app/login?code=ABCD-1234";
+    inline constexpr StringView kTodoTestPerson = "Person";
 
     /**
      * A scripted todo store with no network: answers by path, gives `If-None-Match` its 304, can answer as Offline, can hold its answers
@@ -22,10 +29,12 @@ namespace BECore::Tests {
             String body;
             String etag;
             bool carriedToken = false;
+            /// Any token at all: a request of the sign-in flow carries none
+            bool carriedAnyToken = false;
         };
 
         void Start(TodoRequest request) override {
-            Seen seen{request.method, request.address, request.path, request.body, request.etag, request.token.Reveal() == kTodoTestToken};
+            Seen seen{request.method, request.address, request.path, request.body, request.etag, request.token.Reveal() == kTodoTestToken, !request.token.Empty()};
             _seen.push_back(seen);
             if (_held) {
                 _heldRequests.push_back(std::move(request));
@@ -92,6 +101,22 @@ namespace BECore::Tests {
             _getBody = std::move(body);
         }
 
+        /// The answer of `login/start`; the default is a good one (the code, the page, the secret, 600 s, 5 s)
+        void SetLoginStart(int status, String body) {
+            _loginStartStatus = status;
+            _loginStartBody = std::move(body);
+        }
+
+        /// The next answer of `login/poll`, in order; with none left a poll is answered `pending`
+        void PushLoginPoll(int status, String body) {
+            _loginPolls.emplace_back(status, std::move(body));
+        }
+
+        /// The answer of a poll that allowed the code: the token and the name
+        static String AllowedBody() {
+            return Format(R"({{"token": "{}", "name": "{}"}})", kTodoTestToken, kTodoTestPerson);
+        }
+
         void SetOffline(bool offline) {
             _offline = offline;
         }
@@ -129,9 +154,16 @@ namespace BECore::Tests {
             return Format("\"rev{}\"", _revision);
         }
 
-        /// Every request carried the token in its token and nowhere else (the address, the path, the body, the `ETag`)
+        /// Every request carried the token in its token and nowhere else (the address, the path, the body, the `ETag`); a request of the
+        /// sign-in flow carried none, and its secret only in the body of a poll
         void ExpectTokenOnlyWhereItBelongs() const {
             for (const Seen& seen : _seen) {
+                if (StringView(seen.path).starts_with("/api/v1/login/")) {
+                    EXPECT_FALSE(seen.carriedAnyToken) << seen.path;
+                    EXPECT_EQ(StringView(seen.body).find(kTodoTestToken), StringView::npos) << seen.path;
+                    EXPECT_EQ(StringView(seen.body).find(kTodoTestSecret) != StringView::npos, StringView(seen.path) == kTodoLoginPollPath) << seen.path;
+                    continue;
+                }
                 EXPECT_TRUE(seen.carriedToken) << seen.path;
                 for (const String* field : {&seen.address, &seen.path, &seen.body, &seen.etag}) {
                     EXPECT_EQ(StringView(*field).find(kTodoTestToken), StringView::npos) << *field;
@@ -146,6 +178,21 @@ namespace BECore::Tests {
             if (_offline) {
                 reply.failure = TodoFailure::Offline;
                 reply.text = "no connection to the store";
+                return reply;
+            }
+            if (StringView(request.path) == kTodoLoginStartPath) {
+                reply.status = _loginStartStatus;
+                reply.body = _loginStartBody;
+                return reply;
+            }
+            if (StringView(request.path) == kTodoLoginPollPath) {
+                reply.status = 200;
+                reply.body = R"({"status": "pending"})";
+                if (!_loginPolls.empty()) {
+                    reply.status = _loginPolls.front().first;
+                    reply.body = std::move(_loginPolls.front().second);
+                    _loginPolls.erase(_loginPolls.begin());
+                }
                 return reply;
             }
             if (request.method == TodoMethod::Post) {
@@ -191,6 +238,9 @@ namespace BECore::Tests {
         String _tags = "[]";
         String _events = "[]";
         String _postBody = "{}";
+        String _loginStartBody = Format(R"({{"url": "{}", "code": "{}", "secret": "{}", "expiresIn": 600, "interval": 5}})", kTodoTestPage, kTodoTestCode, kTodoTestSecret);
+        Vector<Pair<int, String>> _loginPolls;
+        int _loginStartStatus = 200;
         String _getBody;
         int _postStatus = 201;
         int _getStatus = 0;

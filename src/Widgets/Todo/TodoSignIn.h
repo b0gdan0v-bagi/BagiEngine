@@ -134,6 +134,9 @@ namespace BECore {
         /// The sign-in to store, once, after Done
         [[nodiscard]] Optional<TodoLogin> TakeLogin();
 
+        /// The token of a Done flow could not be written (@p text is the writer's sentence, which never quotes it): the flow ends as Failed
+        void OnSaveFailed(StringView text);
+
         /// The page was handed to the browser (or tried): ShouldOpenPage() is false from now
         void OnPageOpened();
 

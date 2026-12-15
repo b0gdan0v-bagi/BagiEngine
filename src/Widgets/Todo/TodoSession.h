@@ -5,6 +5,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/Singleton.h>
 #include <Widgets/Todo/TodoLogin.h>
+#include <Widgets/Todo/TodoSignIn.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <Widgets/Todo/TodoTransport.h>
 #include <cstdint>
@@ -31,7 +32,7 @@ namespace BECore {
     inline constexpr StringView kTodoOpenStatuses = "open,in%20progress,review,deferred";
 
     /// What a request in flight is for
-    CORE_ENUM(TodoStep, uint8_t, None, Areas, Tags, Entries, Submit, Events)
+    CORE_ENUM(TodoStep, uint8_t, None, Areas, Tags, Entries, Submit, Events, LoginStart, LoginPoll)
 
     /// The history of one entry: not asked, on its way, read, or not readable (a history that does not load is no sign the store is offline)
     CORE_ENUM(TodoEventsState, uint8_t, None, Loading, Ready, Failed)
@@ -43,6 +44,9 @@ namespace BECore {
      * Main thread only; the transport does the waiting (`ITodoTransport`) and the session polls it in Update(), once per frame. Nothing is
      * sent without a sign-in. **One request at a time:** a Refresh() while a request is on its way does nothing and SubmitNewEntry() says so.
      * A reply carries the tag of its request, so one that arrives after ReloadSignIn() or SetTransport() is dropped.
+     *
+     * The sign-in of the editor (StartSignIn(): the device code flow of TodoSignInFlow) is driven here, through the same transport and the same
+     * one request slot; its two requests carry no token. It needs no sign-in and refuses to start over one.
      *
      * An Update() with nothing in flight allocates nothing; the rows are replaced only by a 200 that parses, and GetVersion() moves only
      * then (a panel rebuilds its labels when it changes).
@@ -84,7 +88,30 @@ namespace BECore {
         /// The outcome of the entry sent last, once; none while it is on its way. A request dropped by ReloadSignIn() or SetTransport() ends as Offline
         [[nodiscard]] Optional<TodoSubmitResult> TakeSubmitResult();
 
-        /// Takes the replies of the transport; once per frame
+        /// Starts the device code flow against the store at @p address (CheckTodoAddress). The error says why not: signed in already, a request in
+        /// flight, a flow running, no user folder, a `todo-login.json` that cannot be used (refused first: the person must not spend the browser
+        /// step on a token that cannot be saved) or a bad address; no request is made then. The page is opened by the caller (GetSignIn())
+        [[nodiscard]] std::expected<void, String> StartSignIn(StringView address);
+
+        /// Ends a running flow and forgets its request; a reply that arrives later is dropped
+        void CancelSignIn();
+
+        [[nodiscard]] const TodoSignInFlow& GetSignIn() const {
+            return _signIn;
+        }
+
+        /// The caller's tell of a page it opened (or tried to), so GetSignIn().ShouldOpenPage() ends
+        void OnSignInPageOpened() {
+            _signIn.OnPageOpened();
+        }
+
+        /// The clock of the flow's poll and expiry, in seconds (default TodoSteadySeconds); a test sets its own
+        using ClockFn = double (*)();
+        void SetClock(ClockFn clock) {
+            _clock = clock;
+        }
+
+        /// Takes the replies of the transport and runs the sign-in flow; once per frame
         void Update();
 
         [[nodiscard]] TodoState GetState() const {
@@ -105,8 +132,9 @@ namespace BECore {
             return _login ? StringView(_login->url) : StringView();
         }
 
+        /// A request is in flight or a sign-in flow runs (a reload of the sign-in file would end it)
         [[nodiscard]] bool IsBusy() const {
-            return _step != TodoStep::None;
+            return _step != TodoStep::None || _signIn.IsRunning();
         }
 
         [[nodiscard]] const Vector<TodoEntry>& GetEntries() const {
@@ -153,6 +181,12 @@ namespace BECore {
 
     private:
         void Begin(TodoStep step, TodoMethod method, StringView path, String body, String etag);
+        void BeginAt(TodoStep step, TodoMethod method, StringView address, TodoSecret token, StringView path, String body, String etag);
+        void SendPoll();
+        void OnLoginStart(const TodoReply& reply);
+        void OnLoginPoll(const TodoReply& reply);
+        void FinishSignIn();
+        [[nodiscard]] double Now() const;
         void Drop(StringView reason);
         void ClearRows();
         void OnReply(TodoReply reply);
@@ -191,6 +225,8 @@ namespace BECore {
         String _eventsText;
         Vector<TodoEvent> _events;
         int64_t _eventsVersion = 0;
+        TodoSignInFlow _signIn;
+        ClockFn _clock = nullptr;
     };
 
 }  // namespace BECore

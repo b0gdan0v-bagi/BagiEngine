@@ -651,6 +651,26 @@ namespace BECore::Tests {
         EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Starting) << "a poll cannot be sent before the code is known";
     }
 
+    TEST(TodoSignInTest, ATokenThatCouldNotBeSavedEndsTheFlowWithoutKeepingIt) {
+        TodoSignInFlow flow = Started(StartAnswer());
+        flow.OnPollSent();
+        flow.OnPolled(200, TokenAnswer(kToken, "Ada"), kStart + 5);
+        ASSERT_EQ(flow.GetPhase(), TodoSignInPhase::Done);
+        ASSERT_TRUE(flow.TakeLogin().has_value());
+
+        flow.OnSaveFailed("todo-login.json could not be written");
+
+        EXPECT_EQ(flow.GetPhase(), TodoSignInPhase::Failed);
+        EXPECT_TRUE(Has(flow.GetText(), "could not be saved")) << flow.GetText();
+        EXPECT_TRUE(Has(flow.GetText(), "todo-login.json")) << flow.GetText();
+        EXPECT_FALSE(flow.TakeLogin().has_value());
+        ExpectNoSecret(flow);
+
+        TodoSignInFlow idle;
+        idle.OnSaveFailed("x");
+        EXPECT_EQ(idle.GetPhase(), TodoSignInPhase::Idle);
+    }
+
     TEST(TodoSignInTest, VersionMovesOnEveryChangeOfTheView) {
         TodoSignInFlow flow;
         Vector<uint32_t> seen{flow.GetVersion()};

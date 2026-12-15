@@ -395,6 +395,14 @@ namespace BECore {
         return taken;
     }
 
+    void TodoSignInFlow::OnSaveFailed(StringView text) {
+        if (_phase != TodoSignInPhase::Done) {
+            return;
+        }
+        const StringView shown = TrimTodoText(CutTodoText(text, kMaxTodoRefusalBytes));
+        Fail(Format("the sign-in could not be saved: {}", shown.empty() ? StringView("the file could not be written") : shown));
+    }
+
     void TodoSignInFlow::OnPageOpened() {
         _openPage = false;
     }
