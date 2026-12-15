@@ -5,12 +5,13 @@ The editor's way to the todo store: file an entry and read the entries without a
 | File | Purpose |
 |------|---------|
 | `TodoStoreTypes.h` | `TodoEntry`, `TodoArea`, `TodoTag`, `TodoEvent`, `TodoLink`, `TodoNewEntry` and the caps (`kMaxTodo*`) |
-| `TodoStoreJson.h/.cpp` | `ParseTodoEntries`, `ParseTodoEntry`, `ParseTodoAreas`, `ParseTodoTags`, `ParseTodoEvents`, `ParseTodoRefusal`, `WriteTodoNewEntry` |
+| `TodoStoreJson.h/.cpp` | `ParseTodoEntries`, `ParseTodoEntry`, `ParseTodoAreas`, `ParseTodoTags`, `ParseTodoEvents`, `ParseTodoRefusal`, `WriteTodoNewEntry`, `ParseTodoNewEntry` (its inverse) |
 | `TodoLogin.h/.cpp` | `TodoLogin`, `TodoSecret`, `CheckTodoAddress`, `ReadTodoLogin` / `WriteTodoLogin`, `ImportTodoCliLogin` |
 | `TodoTransport.h/.cpp` | `ITodoTransport`, `TodoRequest`, `TodoReply`, `MakeDesktopTodoTransport()` |
 | `HttpTodoTransport.h/.cpp` | the desktop transport over `HttpClient`, only with `BE_WITH_REMOTE_CONTROL` |
 | `NullTodoTransport.h/.cpp` | the transport of a build with no sockets: every request answers Offline |
 | `TodoSession.h/.cpp` | `TodoSession`, the editor's one view of the store: state, areas, entries, one request in flight |
+| `TodoOutbox.h/.cpp` | `TodoOutbox` (the entries not in the store yet, with their states), `ReadTodoOutbox` / `WriteTodoOutbox` (`todo-outbox.json`) |
 | `TodoForm.h/.cpp` | the new-entry form's rules, no window: `MakeTodoEntryId`, `SplitTodoTagText`, `ClassifyTodoTags`, `CheckTodoNewEntry` |
 | `TodoText.h` | `CutTodoText` (a cut at a UTF-8 boundary), `WithoutTodoBom` |
 
@@ -30,6 +31,15 @@ The service is a remote program of its own and may change: every reader tolerate
 ## The form's rules
 
 `TodoForm` is what the tab's "New entry" form decides, pure and tested alone. An id is a slug of the title (`MakeTodoEntryId`: ASCII letters and digits only, so a Cyrillic title gives `entry`; a taken id gets `-2`, `-3`, ...; `isTaken` is asked for the ids the session and the outbox hold). A typed tag list is split lower-cased (`SplitTodoTagText`) and `ClassifyTodoTags` sends the tags the store has to `tags` (in the store's spelling) and the rest to `newTags`, because the store refuses `tags` it does not know. `CheckTodoNewEntry` returns a sentence for the person and never quotes their text.
+
+## The outbox
+
+What the person filed and the store has not taken is the outbox (`TodoOutbox`, pure state: no network, no clock, no file), so an offline store, a closed editor or a refusal loses nothing. An item is `Waiting`, `Sending` (the request is on its way) or `Refused` (the store said no: never retried by itself, the person retries, edits or discards it; `TakeForEdit` gives a refused entry back to the form). One id is queued once, at most `kMaxTodoOutbox` items; the caller sends the oldest `Waiting` one, and only **while the tab is open**: a closed tab sends nothing. `GetVersion()` moves on every change, which is when the caller writes the file.
+
+- **The file** `todo-outbox.json` (`.claude/rules/widgets-module.md`, "Per-user files"): `{"entries": [<the body of WriteTodoNewEntry, plus `refusal` for a refused one>], "version": 1}`, sorted keys, indent 2, written with `WritePrivateFile`, so the old file stays when a write fails. It holds the person's text and the log tail: private like `todo-login.json` (a file others can read is refused by name and not replaced: after that error the caller must not write the outbox) and **never in a log line or a sentence** (counts, ids and file names only). `Sending` is not written, so after a crash the item is `Waiting` again and the store, which refuses a used id, has the last word. Unknown keys of the file are kept (`Extra()`).
+- **Nothing is dropped silently:** a file that does not parse, is over `kMaxTodoOutboxFileBytes`, holds no list or has a newer `version` is moved to `todo-outbox.json.bad` (`.bad.2`, ... when one is there; an earlier copy is never overwritten) and the outbox starts empty; rows that are no entry, repeat an id or pass the limit are left out of the outbox and the whole file is copied the same way. The sentence of `TodoOutboxLoad::notice` says so. A copy or move that fails is an error and the file stays.
+- **The file is always one the editor reads back:** `Add()` refuses an entry when the waiting ones would fill more than half of `kMaxTodoOutboxFileBytes` (a context of 64 KiB and a text of 64 KiB make a big row), and `WriteTodoOutbox` refuses a text over the limit.
+- **Tests:** `TodoOutboxTest`, in a `TestTempFolder`.
 
 ## The sign-in
 

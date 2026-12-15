@@ -329,12 +329,10 @@ namespace BECore {
         return Printable(line);
     }
 
-    String WriteTodoNewEntry(const TodoNewEntry& entry) {
+    void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal) {
         JsonTape contextTape;
         const bool hasContext = !entry.context.empty() && contextTape.Parse(entry.context) && JsonView(contextTape, 0).IsObject();
 
-        String text;
-        JsonWriter writer(text);
         writer.BeginObject();
         writer.Member("area", StringView(entry.area));
         writer.Member("body", StringView(entry.body));
@@ -361,13 +359,47 @@ namespace BECore {
         if (!entry.priority.empty()) {
             writer.Member("priority", StringView(entry.priority));
         }
+        if (!refusal.empty()) {
+            writer.Member("refusal", refusal);
+        }
         if (!entry.status.empty()) {
             writer.Member("status", StringView(entry.status));
         }
         writeList("tags", entry.tags);
         writer.Member("title", StringView(entry.title));
         writer.EndObject();
+    }
+
+    String WriteTodoNewEntry(const TodoNewEntry& entry) {
+        String text;
+        JsonWriter writer(text);
+        WriteTodoNewEntryObject(writer, entry, {});
         return text;
+    }
+
+    std::expected<TodoNewEntry, String> ParseTodoNewEntry(StringView text) {
+        JsonTape tape;
+        if (auto tokenized = Tokenize(tape, text); !tokenized) {
+            return std::unexpected(std::move(tokenized.error()));
+        }
+        const JsonView row(tape, 0);
+        TodoNewEntry entry;
+        if (row.IsObject()) {
+            ReadString(row, "id", entry.id);
+            ReadString(row, "title", entry.title);
+        }
+        if (entry.id.empty() || entry.title.empty()) {
+            return std::unexpected(String("the text is no entry: it needs an id and a title"));
+        }
+        ReadString(row, "area", entry.area);
+        ReadString(row, "body", entry.body, kMaxTodoTextBytes);
+        ReadString(row, "status", entry.status);
+        ReadString(row, "priority", entry.priority);
+        ReadBool(row, "inbox", entry.inbox);
+        ReadStringList(row, "tags", entry.tags, kMaxTodoTags);
+        ReadStringList(row, "newTags", entry.newTags, kMaxTodoTags);
+        entry.context = ReadContext(row);
+        return entry;
     }
 
 }  // namespace BECore

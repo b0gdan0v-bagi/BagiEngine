@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/JsonWriter.h>
 #include <Widgets/Todo/TodoStoreTypes.h>
 #include <expected>
 
@@ -41,5 +42,13 @@ namespace BECore {
     /// The body of `POST /entries`: an object with sorted keys in which an empty optional is an absent key and the context is an embedded
     /// object (text that is no JSON object is left out)
     [[nodiscard]] String WriteTodoNewEntry(const TodoNewEntry& entry);
+
+    /// The same object into @p writer, with the member `refusal` (between `priority` and `status`, so the keys stay sorted) when @p refusal is not empty;
+    /// the outbox file's row
+    void WriteTodoNewEntryObject(JsonWriter& writer, const TodoNewEntry& entry, StringView refusal);
+
+    /// The inverse of WriteTodoNewEntry: the same keys, an unknown one ignored, a missing optional one empty, a text cut at its cap. A row needs
+    /// a non-empty string `id` and a non-empty string `title`; the error is a sentence that never quotes the text
+    [[nodiscard]] std::expected<TodoNewEntry, String> ParseTodoNewEntry(StringView text);
 
 }  // namespace BECore

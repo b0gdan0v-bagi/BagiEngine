@@ -328,6 +328,80 @@ namespace BECore::Tests {
         EXPECT_EQ(back->context, context->Raw());
     }
 
+    TEST(TodoStoreJsonTest, NewEntryIsTheIdentityThroughWriteAndParse) {
+        TodoNewEntry entry;
+        entry.id = "my-entry";
+        entry.area = "engine";
+        entry.title = "T \xC3\xA9 \"q\"";
+        entry.body = "line\nsecond\ttab \xE2\x82\xAC";
+        entry.status = "inbox";
+        entry.priority = "low";
+        entry.inbox = true;
+        entry.tags = {"ui", "web"};
+        entry.newTags = {"fresh", "other"};
+        entry.context = R"({"branch":"main","log":["a","b"],"node":"/a"})";
+
+        const auto back = ParseTodoNewEntry(WriteTodoNewEntry(entry));
+
+        ASSERT_TRUE(back.has_value());
+        EXPECT_EQ(back->id, entry.id);
+        EXPECT_EQ(back->area, entry.area);
+        EXPECT_EQ(back->title, entry.title);
+        EXPECT_EQ(back->body, entry.body);
+        EXPECT_EQ(back->status, entry.status);
+        EXPECT_EQ(back->priority, entry.priority);
+        EXPECT_EQ(back->inbox, entry.inbox);
+        EXPECT_EQ(back->tags, entry.tags);
+        EXPECT_EQ(back->newTags, entry.newTags);
+        EXPECT_EQ(back->context, entry.context);
+
+        TodoNewEntry minimal;
+        minimal.id = "a";
+        minimal.title = "T";
+        const auto bare = ParseTodoNewEntry(WriteTodoNewEntry(minimal));
+        ASSERT_TRUE(bare.has_value());
+        EXPECT_TRUE(bare->body.empty());
+        EXPECT_TRUE(bare->context.empty());
+        EXPECT_FALSE(bare->inbox);
+    }
+
+    TEST(TodoStoreJsonTest, NewEntryParseNeedsAnIdAndATitleAndIgnoresWhatItDoesNotKnow) {
+        EXPECT_FALSE(ParseTodoNewEntry(R"({"title": "T"})").has_value());
+        EXPECT_FALSE(ParseTodoNewEntry(R"({"id": "a"})").has_value());
+        EXPECT_FALSE(ParseTodoNewEntry(R"({"id": "", "title": "T"})").has_value());
+        EXPECT_FALSE(ParseTodoNewEntry(R"({"id": "a", "title": ""})").has_value());
+        EXPECT_FALSE(ParseTodoNewEntry(R"({"id": 5, "title": "T"})").has_value());
+        EXPECT_FALSE(ParseTodoNewEntry("[1]").has_value());
+        EXPECT_FALSE(ParseTodoNewEntry("nope").has_value());
+
+        const auto entry = ParseTodoNewEntry(R"({"id": "a", "title": "T", "future": [1], "inbox": "yes", "tags": ["x", 5, ""]})");
+        ASSERT_TRUE(entry.has_value());
+        EXPECT_FALSE(entry->inbox) << "a wrong type is the default";
+        EXPECT_EQ(entry->tags.size(), 1U);
+    }
+
+    TEST(TodoStoreJsonTest, NewEntryParseCutsTextsAtTheirCaps) {
+        const String body(kMaxTodoTextBytes + 10, 'x');
+        const String title(kMaxTodoLabelBytes + 10, 't');
+        const auto entry = ParseTodoNewEntry(Format(R"({{"id": "a", "title": "{}", "body": "{}"}})", title, body));
+        ASSERT_TRUE(entry.has_value());
+        EXPECT_EQ(entry->title.size(), kMaxTodoLabelBytes);
+        EXPECT_EQ(entry->body.size(), kMaxTodoTextBytes);
+    }
+
+    TEST(TodoStoreJsonTest, NewEntryObjectWritesARefusalBetweenPriorityAndStatus) {
+        TodoNewEntry entry;
+        entry.id = "a";
+        entry.title = "T";
+        entry.priority = "low";
+        entry.status = "inbox";
+        String text;
+        JsonWriter writer(text);
+        WriteTodoNewEntryObject(writer, entry, "no \"way\"");
+        EXPECT_EQ(text, R"({"area":"","body":"","id":"a","priority":"low","refusal":"no \"way\"","status":"inbox","title":"T"})");
+        EXPECT_EQ(WriteTodoNewEntry(entry).find("refusal"), String::npos);
+    }
+
     TEST(TodoStoreJsonTest, NewEntryLeavesOutAContextThatIsNoObject) {
         TodoNewEntry entry;
         entry.id = "a";
