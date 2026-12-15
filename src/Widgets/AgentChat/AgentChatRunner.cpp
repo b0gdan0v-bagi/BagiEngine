@@ -23,6 +23,10 @@ namespace BECore {
         constexpr StringView kWorkFolderName = "bagi-agentchat";
         constexpr StringView kNoServerError = "the MCP server of the editor is not running: press Disconnect, then Start the agent";
 
+        /// The client of a setup is named `agent-<n>`, which the Console's text filter and the journal show
+        constexpr StringView kSetupClientPrefix = "agent";
+        constexpr StringView kTerminalClientPrefix = "terminal";
+
         constexpr StringView kLabelPrefix = "agent: ";
         constexpr StringView kEmptyLabel = "agent turn";
         constexpr size_t kMaxLabelBytes = 100;  // under what `edit_begin` takes, so the label is never refused for its length
@@ -351,10 +355,21 @@ namespace BECore {
         _run.reset();
     }
 
-    Optional<String> AgentChatRunner::MakeSetupLine() const {
+    Optional<String> AgentChatRunner::IssueSetup() {
 #if BE_WITH_REMOTE_CONTROL
         if (_server != nullptr && _server->IsRunning()) {
-            return Format("claude mcp add --transport http bagi-editor http://127.0.0.1:{}/mcp --header \"Authorization: Bearer {}\"", _server->GetPort(), _server->GetToken());
+            const McpServer::IssuedClient client = _server->IssueClient(kSetupClientPrefix);
+            return MakeMcpSetupText(_server->GetPort(), client.token);
+        }
+#endif
+        return std::nullopt;
+    }
+
+    Optional<AgentChatTerminalEnvironment> AgentChatRunner::IssueTerminalEnvironment() {
+#if BE_WITH_REMOTE_CONTROL
+        if (_server != nullptr && _server->IsRunning()) {
+            McpServer::IssuedClient client = _server->IssueClient(kTerminalClientPrefix);
+            return AgentChatTerminalEnvironment{Format("http://127.0.0.1:{}/mcp", _server->GetPort()), std::move(client.token)};
         }
 #endif
         return std::nullopt;

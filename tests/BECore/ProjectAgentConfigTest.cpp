@@ -1,0 +1,65 @@
+#include <BECore/Control/ControlSettings.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
+#include <BECore/FileSystem/ProjectAgentConfig.h>
+#include <Common/Printers.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr StringView kTokenVariable = "BAGI_MCP_TOKEN";
+        constexpr StringView kUrlVariable = "BAGI_MCP_URL";
+        constexpr size_t kTokenLikeRun = 16;
+
+        bool IsTokenCharacter(char symbol) {
+            return (symbol >= '0' && symbol <= '9') || (symbol >= 'a' && symbol <= 'z') || (symbol >= 'A' && symbol <= 'Z') || symbol == '_' || symbol == '-';
+        }
+
+        String WithoutVariableNames(StringView text) {
+            String rest(text);
+            for (const StringView variable : {kTokenVariable, kUrlVariable}) {
+                for (size_t at = rest.find(variable.data(), 0, variable.size()); at != String::npos; at = rest.find(variable.data(), at, variable.size())) {
+                    rest.erase(at, variable.size());
+                }
+            }
+            return rest;
+        }
+
+        size_t LongestTokenRun(StringView text) {
+            size_t longest = 0;
+            size_t run = 0;
+            for (const char symbol : text) {
+                run = IsTokenCharacter(symbol) ? run + 1 : 0;
+                longest = std::max(longest, run);
+            }
+            return longest;
+        }
+
+    }  // namespace
+
+    TEST(ProjectAgentConfigTest, EveryTextIsAnObjectWithTheEditorsServer) {
+        for (const ProjectAgentFile& file : kProjectAgentFiles) {
+            JsonTape tape;
+            ASSERT_TRUE(tape.Parse(file.text).has_value()) << String(file.path).c_str();
+            const JsonView root(tape, 0);
+            ASSERT_TRUE(root.IsObject()) << String(file.path).c_str();
+            EXPECT_NE(file.text.find(Format("\"{}\"", kProjectAgentServerName)), StringView::npos) << String(file.path).c_str();
+            EXPECT_EQ(file.text.back(), '\n') << String(file.path).c_str();
+        }
+    }
+
+    TEST(ProjectAgentConfigTest, TheFilesHoldTheVariableAndNoSecret) {
+        for (const ProjectAgentFile& file : kProjectAgentFiles) {
+            EXPECT_NE(file.text.find(kTokenVariable), StringView::npos) << String(file.path).c_str();
+            EXPECT_LT(LongestTokenRun(WithoutVariableNames(file.text)), kTokenLikeRun) << String(file.path).c_str();
+        }
+    }
+
+    TEST(ProjectAgentConfigTest, TheDefaultAddressIsTheEditorsMcpPort) {
+        const String ending = Format(":{}/mcp}}\"", kDefaultMcpPort);
+        EXPECT_NE(kClaudeMcpJson.find(ending), StringView::npos) << ending.c_str();
+    }
+
+}  // namespace BECore::Tests

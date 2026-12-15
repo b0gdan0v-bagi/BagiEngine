@@ -129,6 +129,10 @@ namespace BECore {
         inline constexpr auto kConsolePause = "console.pause"_intern;
         inline constexpr auto kConsoleClear = "console.clear"_intern;
         inline constexpr auto kConsoleClearOutput = "console.clearOutput"_intern;
+        /// Shows and hides the Terminal panel (a shell in a pseudo-terminal): the `command` of config/panels/TerminalPanel.xml. `terminal.restart` is its
+        /// Restart button: TerminalPanelModel runs it only while its panel is open, and it takes no argument
+        inline constexpr auto kViewTerminal = "view.terminal"_intern;
+        inline constexpr auto kTerminalRestart = "terminal.restart"_intern;
         /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
         inline constexpr auto kViewGame = "view.game"_intern;
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml
@@ -204,7 +208,7 @@ namespace BECore {
         inline constexpr auto kAgentChatDropCitation = "agentChat.dropCitation"_intern;
         /// The Agent Chat panel's Revert turn: AgentChatPanelModel undoes the agent's newest step of the scene's history, only while its panel is open
         inline constexpr auto kAgentChatRevert = "agentChat.revert"_intern;
-        /// The Agent Chat panel's Copy setup line: the command that connects the person's own agent to the editor's MCP server, to the clipboard
+        /// The Agent Chat panel's Copy setup: the lines that connect the person's own agent to the editor's MCP server, with a token of a new client, to the clipboard
         inline constexpr auto kAgentChatCopySetup = "agentChat.copySetup"_intern;
         /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
         inline constexpr auto kViewHistory = "view.history"_intern;

@@ -25,6 +25,13 @@ namespace BECore {
         String configDirectory;
     };
 
+    /// What a program the editor starts needs to reach its MCP server as a client of its own: a secret, so it goes into that program's
+    /// environment and nowhere else
+    struct AgentChatTerminalEnvironment {
+        String url;
+        String token;
+    };
+
     /**
      * @brief The chat's agent inside the editor: takes the place of the Python sidecar and answers each message by running the person's own
      * `claude` against the editor's MCP server (src/Widgets/AgentChat/CLAUDE.md, "The runner").
@@ -52,9 +59,13 @@ namespace BECore {
         /// wakes the main loop
         void Update();
 
-        /// The command that connects the person's own `claude` to the editor's server: it holds the token, so it is for the clipboard alone.
-        /// None while there is no server or it does not listen
-        [[nodiscard]] Optional<String> MakeSetupLine() const;
+        /// The lines that connect the person's own `claude` to the editor's server, with a token issued to a new client (`agent-<n>`) by this call.
+        /// They hold that token, so they are for the clipboard alone. None while there is no server or it does not listen
+        [[nodiscard]] Optional<String> IssueSetup();
+
+        /// The address of the server and a token issued to a new client (`terminal-<n>`) by this call, for the environment of a shell of the
+        /// Terminal panel (`BAGI_MCP_URL`, `BAGI_MCP_TOKEN`). None while there is no server or it does not listen
+        [[nodiscard]] Optional<AgentChatTerminalEnvironment> IssueTerminalEnvironment();
 
     private:
         /// The program of the turn under way

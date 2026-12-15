@@ -8,6 +8,7 @@ A data-only game is a project folder that the program `BagiPlayer` opens. This i
 - `config/SceneConfig.xml`: the scenes. It takes the place of the program's own scene file as a whole.
 - `config/`: beside it, node files (`config/nodes/<name>.xml`, one node with its components), bindings documents and the other configs of the content.
 - `assets/`: pictures, sounds, screens (`<name>.ui.xml`) and scripts (`assets/scripts/<name>.luau`).
+- `.mcp.json`, `opencode.json`, `.gemini/settings.json`: they connect a terminal agent to the editor's MCP server through the environment and hold no token. Leave them be.
 - `.bagi-backup/`: the originals that an update of the format kept (below). No part of the game.
 
 A project holds content and no settings of the program. A file of the folder takes the place of the program's file of the same path, so put no program config there (application, window, renderer, editor panels).

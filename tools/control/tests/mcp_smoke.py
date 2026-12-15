@@ -142,6 +142,23 @@ async def check_scripts(call, client: BagiControlClient, overlay: Path) -> None:
     check(broken.get("error", "").startswith(f"{BROKEN_PATH}:{BROKEN_LINE}:"), f"script_write of a broken script: {broken}")
 
 
+JOURNAL_FOLDER = "journal"
+JOURNALED_TOOLS = ("scene_add_node", "scene_tree", "history", "undo", "viewport_screenshot")
+
+
+def check_journal(folder: Path, token: str) -> None:
+    """The run's journal holds a line per `tools/call` of the lasting client `mcp`, and never the token."""
+    files = sorted((folder / JOURNAL_FOLDER).glob("mcp-*.jsonl"))
+    check(len(files) == 1, f"the journal folder holds {len(files)} files, not one")
+    text = files[0].read_text(encoding="utf-8")
+    check(token not in text, "the token is in the journal")
+    lines = [json.loads(line) for line in text.splitlines()]
+    check(all(line.get("client") == "mcp" for line in lines), f"a journal line names another client: {lines}")
+    tools = {line["tool"] for line in lines}
+    missing = [name for name in JOURNALED_TOOLS if name not in tools]
+    check(not missing, f"the journal has no line for {missing}")
+
+
 async def check_server(url: str, token: str, client: BagiControlClient, overlay: Path) -> None:
     import httpx2
     import mcp
@@ -207,6 +224,7 @@ def main() -> int:
                 client.close()
                 check(process.stop(EXIT_TIMEOUT) == 0, f"the program did not quit cleanly: {process.exit_code}\n{process.log_tail()}")
                 check(token not in process.log_path.read_text(errors="replace"), "the token is in the log")
+                check_journal(Path(folder), token)
                 problems = [line for line in process.log_problems() if REFUSAL not in line]
                 check(not problems, "warnings or errors in the log:\n" + "\n".join(problems))
     except (SmokeFailure, GameLaunchError, ControlError) as failure:

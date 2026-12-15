@@ -29,7 +29,7 @@ The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "
 
 ## Templates
 
-`templates/<id>/` are ordinary project folders that `project_new(template=)` and the editor's "New game" dialog (`CreateProjectFromTemplate`, `BECore/FileSystem/ProjectTemplates.h`) copy, each with a new `project.xml` (name, the template's start scene, the current versions); entries whose name starts with a dot are not copied. The manifest's `name` and `description` are what a person chooses by. They lie outside the content roots' `config/` and `assets/`, so no open project sees their files.
+`templates/<id>/` are ordinary project folders that `project_new(template=)` and the editor's "New game" dialog (`CreateProjectFromTemplate`, `BECore/FileSystem/ProjectTemplates.h`) copy, each with a new `project.xml` (name, the template's start scene, the current versions); entries whose name starts with a dot are not copied, and a new project gets the agent files (`.mcp.json`, `opencode.json`, `.gemini/settings.json`: environment variables of the shell, no token) from code, in the dialog and in `project_new` alike (`BECore/FileSystem/CLAUDE.md`, "Project folder"). The manifest's `name` and `description` are what a person chooses by. They lie outside the content roots' `config/` and `assets/`, so no open project sees their files.
 
 | Id | What |
 |----|------|
@@ -80,7 +80,7 @@ ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes
 
 ctest `BagiEditorFlatAppSmoke` (the same script with `--flat`, macOS and Windows) does so for the flat folder of the Windows package, made from the host's build: on a Mac it runs the C++ rules a Windows PC will, with the package folder as the working folder, and says nothing about Windows itself (its libraries, its imports, a window).
 
-ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `extended`) makes the app as the pipeline `macos` does (`export.py --app --chat`) and clicks nothing: the app must log `Editor layout: Chat` and have its agent connected at start (`not_configured`, naming `claude`, on the friend's empty PATH). The other smokes make the app without `--chat`, because their menu clicks need the Desktop layout.
+ctest `BagiEditorChatAppSmoke` (the same script with `--chat`, macOS, label `extended`) makes the app as the pipeline `macos` does (`export.py --app --chat`) and clicks nothing: the app must log `Editor layout: Chat`, have its agent not connected and log no `MCP: listening` line. The other smokes make the app without `--chat`, because their menu clicks need the Desktop layout.
 
 `--app <bundle or BagiEngine folder>` runs the same on a package that exists, a release one among them, on a copy.
 

@@ -241,6 +241,7 @@ namespace BECore::Tests {
         OpenWindow();
         EXPECT_NE(Find("##viewportGrid"), nullptr);
         EXPECT_EQ(Find("##externalEditor"), nullptr);
+        EXPECT_EQ(Find("Autostart MCP"), nullptr) << "a page serves no socket";
     }
 
     TEST_F(PreferencesPanelAssetTest, ReleasingTheFontScaleSliderAppliesTheValueAndSavesItThroughTheCommand) {
@@ -264,6 +265,13 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(Find("Show a grid over the image")));
         EXPECT_NE(Find("##viewportGridStep"), nullptr);
         EXPECT_TRUE(StoredPreferences().viewportGrid) << "a checkbox is saved at once";
+    }
+
+    TEST_F(PreferencesPanelAssetTest, TheAutostartMcpCheckboxIsFoundByItsLabelAndStoresThePreference) {
+        OpenWindow();
+        ASSERT_FALSE(StoredPreferences().autostartMcp);
+        ASSERT_NO_FATAL_FAILURE(Click(Find("Autostart MCP")));
+        EXPECT_TRUE(StoredPreferences().autostartMcp);
     }
 
     TEST_F(PreferencesPanelAssetTest, ThePickedLayoutIsAppliedAndSavedAtOnce) {

@@ -89,6 +89,23 @@ namespace BECore::Tests {
         EXPECT_EQ(Rows(history, view), "Move played|Bad move");
     }
 
+    TEST(ConsoleLogViewTest, TheLinesOfTheAgentJournalHaveTheirCategoryAndTheTextFindsAClient) {
+        LogHistory history = MakeHistory();
+        AddLine(history, LogLevel::Info, "[agent-1] poke ok 7 ms: done", "a/src/Modules/Agent/McpJournal");
+        AddLine(history, LogLevel::Error, "[agent-2] poke failed 3 ms: no", "a/src/Modules/Agent/McpJournal");
+        ConsoleLogFilter filter;
+        filter.category = CategoryOf(history, "Agent");
+        ConsoleLogView view;
+        view.Update(history, filter, false);
+        EXPECT_EQ(Rows(history, view), "[agent-1] poke ok 7 ms: done|[agent-2] poke failed 3 ms: no");
+
+        filter.category.reset();
+        filter.text = "[agent-1]";
+        ++filter.revision;
+        view.Update(history, filter, false);
+        EXPECT_EQ(Rows(history, view), "[agent-1] poke ok 7 ms: done");
+    }
+
     TEST(ConsoleLogViewTest, TheTextIsACaseInsensitiveSubstring) {
         const LogHistory history = MakeHistory();
         ConsoleLogFilter filter;

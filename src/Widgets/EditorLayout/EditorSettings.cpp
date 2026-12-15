@@ -42,6 +42,7 @@ namespace BECore {
         constexpr StringView kLayoutChatName = "chat";
         constexpr StringView kExternalEditorKey = "externalEditor";
         constexpr StringView kConsoleHistoryKey = "consoleHistory";
+        constexpr StringView kAutostartMcpKey = "autostartMcp";
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
         constexpr unsigned char kUtf8ContinuationBits = 0x80;
 
@@ -435,8 +436,8 @@ namespace BECore {
             return;
         }
         const JsonView content(tape, 0);
-        _extraPreferences.Assign(content,
-                                 {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kLayoutKey, kExternalEditorKey, kConsoleHistoryKey});
+        _extraPreferences.Assign(content, {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kLayoutKey, kExternalEditorKey,
+                                           kConsoleHistoryKey, kAutostartMcpKey});
 
         EditorPreferences preferences;
         if (FindParam(content, kFontScaleKey)) {
@@ -465,6 +466,7 @@ namespace BECore {
         ReadLayoutChoice(content, kLayoutKey, preferences.layout);
         ReadString(content, kExternalEditorKey, preferences.externalEditor);
         ReadStringArray(content, kConsoleHistoryKey, preferences.consoleHistory);
+        ReadBool(content, kAutostartMcpKey, preferences.autostartMcp);
         _preferences = ClampPreferences(preferences);
     }
 
@@ -582,6 +584,7 @@ namespace BECore {
         SetValue(content, kLayoutKey, LayoutChoiceName(_preferences.layout));
         SetValue(content, kExternalEditorKey, StringView(_preferences.externalEditor.data(), _preferences.externalEditor.size()));
         SetStrings(content, kConsoleHistoryKey, _preferences.consoleHistory);
+        SetValue(content, kAutostartMcpKey, _preferences.autostartMcp);
         return Save(_directory / kPreferencesFileName, content, _preferencesUnreadable);
     }
 

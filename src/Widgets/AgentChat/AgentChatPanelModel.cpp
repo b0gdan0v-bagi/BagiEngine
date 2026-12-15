@@ -13,7 +13,6 @@
 #include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
@@ -36,8 +35,9 @@ namespace BECore {
         constexpr StringView kBridgeLog = "agentchat-bridge.log";
         constexpr StringView kControlFailedText = "The control API did not start (the Console says why).";
         constexpr StringView kMcpFailedText = "The MCP server did not start (the Console says why).";
-        constexpr StringView kCopiedText = "Copied the setup line: run it in a terminal to connect your own claude. It holds the editor's secret token";
-        constexpr StringView kNoSetupText = "There is no setup line: the editor's MCP server is not running (the Console says why)";
+        constexpr StringView kCopiedText = "Copied the setup: run it in a terminal to connect your own claude. It holds a secret token of its own";
+        constexpr StringView kNoSetupText = "There is no setup: the editor's MCP server is not running. Start MCP first (the Console says why it did not start)";
+        constexpr StringView kMcpOffText = "MCP: off";
         constexpr StringView kNothingToRevertText = "Nothing to revert now: the agent's turn is not the newest step of the open scene's history (use Undo or the History panel)";
         constexpr StringView kNoSelectionText = "Select a node in the Scene Editor first";
         constexpr StringView kAttachOpen = " [selected: ";
@@ -202,6 +202,17 @@ namespace BECore {
         }
     }
 
+    void AgentChatPanelModel::StopMcp() {
+        // A runner that waited for the server must not connect to the next one the person starts
+        _runnerWaitsForMcp = false;
+        _stale = true;
+        if (_services.stopMcp) {
+            _services.stopMcp();
+        } else {
+            ApplicationEvents::StopMcpServerRequestEvent::Emit();
+        }
+    }
+
     double AgentChatPanelModel::Now() {
         return _services.clock ? _services.clock() : SteadySeconds();
     }
@@ -277,6 +288,11 @@ namespace BECore {
             }
         } else if (argument == AgentChatPanelArgs::kStart) {
             StartAgent();
+        } else if (argument == AgentChatPanelArgs::kStartMcp) {
+            _stale = true;
+            StartMcpServer();
+        } else if (argument == AgentChatPanelArgs::kStopMcp) {
+            StopMcp();
         }
     }
 
@@ -314,25 +330,10 @@ namespace BECore {
         }
     }
 
-    void AgentChatPanelModel::AutoConnectOnce() {
-        AgentChatSession& session = GetSession();
-        if (!session.TakeAutoConnect()) {
-            return;
-        }
-        const bool wanted = _services.autoConnect ? _services.autoConnect() : ReadEditorConfig().agentAutoConnect;
-        // A page starts no process; a connected sidecar (it polled first) is not asked twice
-        if (wanted && GetEditorHost() != EditorHostKind::Browser && !session.IsServiceConnected()) {
-            StartAgent();
-        }
-    }
-
     void AgentChatPanelModel::CopySetupLine() {
-        if (!McpStatus().listening) {
-            StartMcpServer();
-        }
-        // The token is in this line: it goes to the clipboard and nowhere else, so no error or toast quotes it
-        const Optional<String> line = Runner().MakeSetupLine();
-        const bool copied = line && (_services.copyText ? _services.copyText(StringView(*line)) : CoreManager::GetClipboard().SetText(StringView(*line)));
+        // The token is in these lines: they go to the clipboard and nowhere else, so no error or toast quotes them
+        const Optional<String> setup = Runner().IssueSetup();
+        const bool copied = setup && (_services.copyText ? _services.copyText(StringView(*setup)) : CoreManager::GetClipboard().SetText(StringView(*setup)));
         if (copied) {
             EditorToastEvent::Emit(ToastLevel::Info, kCopiedText);
         } else {
@@ -349,6 +350,14 @@ namespace BECore {
         _view.canStart = startsProcesses && line == AgentChatServiceLine::NotConnected;
         _view.canDisconnect = connected;
         _view.canCopySetup = startsProcesses && BE_WITH_REMOTE_CONTROL != 0;
+        _view.mcpListening = _mcpListening;
+        _view.canStartMcp = _view.canCopySetup && !_mcpListening;
+        _view.canStopMcp = _view.canCopySetup && _mcpListening;
+        if (_mcpListening) {
+            _view.mcpText = Format("MCP: listening on 127.0.0.1:{}", _mcpPort);
+        } else {
+            _view.mcpText.assign(kMcpOffText.data(), kMcpOffText.size());
+        }
         const bool controlFailed = !_controlListening && _bridgeWaitsForControl;
         const bool mcpFailed = !_mcpListening && _runnerWaitsForMcp;
         _view.startFailed = controlFailed || mcpFailed;
@@ -404,10 +413,6 @@ namespace BECore {
     void AgentChatPanelModel::Update() {
         AgentChatSession& session = GetSession();
         session.Refresh();
-        // Not from Initialize (which calls Update): the application hears the server requests from its first frame
-        if (_seen) {
-            AutoConnectOnce();
-        }
         const ControlServerStatus control = ControlStatus();
         if (control.listening && _bridgeWaitsForControl) {
             _bridgeWaitsForControl = false;
@@ -426,9 +431,10 @@ namespace BECore {
         }
         const AgentChatServiceLine line = LineOf(session, !connected && IsStarting());
         if (!_seen || _stale || session.GetVersion() != _lastVersion || line != _view.serviceLine || control.listening != _controlListening || control.port != _controlPort ||
-            mcp.listening != _mcpListening) {
+            mcp.listening != _mcpListening || mcp.port != _mcpPort) {
             _controlListening = control.listening;
             _mcpListening = mcp.listening;
+            _mcpPort = mcp.port;
             _controlPort = control.port;
             _view.serviceLine = line;
             RefreshService(line);

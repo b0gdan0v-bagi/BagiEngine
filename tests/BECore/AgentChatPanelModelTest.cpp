@@ -93,7 +93,7 @@ namespace BECore::Tests {
                 services.runner = &runner;
                 services.mcpStatus = [this] { return mcp; };
                 services.startMcp = [this] { ++mcpStarts; };
-                services.autoConnect = [this] { return autoConnect; };
+                services.stopMcp = [this] { ++mcpStops; };
                 services.loadSettings = [this]() -> std::expected<AgentChatSettings, String> {
                     if (!settingsError.empty()) {
                         return std::unexpected(settingsError);
@@ -172,7 +172,7 @@ namespace BECore::Tests {
             int controlStarts = 0;
             ControlServerStatus mcp;
             int mcpStarts = 0;
-            bool autoConnect = false;
+            int mcpStops = 0;
             AgentChatSettings settings;
             String settingsError;
             Vector<String> copied;
@@ -600,45 +600,11 @@ namespace BECore::Tests {
         EXPECT_TRUE(launchedPorts.empty());
     }
 
-    TEST_F(AgentChatPanelModelTest, AProductThatAutoConnectsStartsTheAgentAtTheFirstFrameAndConnectsOnceTheServerListens) {
-        autoConnect = true;
-        settings = AgentChatSettings{};
-        settings.command = {String("no-such-program-of-the-test")};
-        EXPECT_EQ(mcpStarts, 0) << "Initialize asks nothing: the application hears the request from its first frame";
-
-        model.Update();
-        EXPECT_EQ(mcpStarts, 1);
-        EXPECT_FALSE(runner.IsConnected());
-
-        mcp.listening = true;
-        model.Update();
-        EXPECT_TRUE(runner.IsConnected());
-        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::NotConfigured);
-        EXPECT_EQ(mcpStarts, 1);
-    }
-
-    TEST_F(AgentChatPanelModelTest, AProductThatDoesNotAutoConnectStartsNothing) {
-        mcp.listening = true;
-        model.Update();
-        model.Update();
-        EXPECT_EQ(mcpStarts, 0);
-        EXPECT_EQ(controlStarts, 0);
-        EXPECT_FALSE(runner.IsConnected());
-        EXPECT_TRUE(View().canStart);
-    }
-
-    TEST_F(AgentChatPanelModelTest, TheChanceIsTakenAtTheFirstFrameWhateverTheProductSaid) {
-        model.Update();
-        autoConnect = true;
-        model.Update();
-        EXPECT_EQ(mcpStarts, 0);
-    }
-
     TEST_F(AgentChatPanelModelTest, ANewModelOnTheSameSessionDoesNotConnectAgain) {
-        autoConnect = true;
         settings = AgentChatSettings{};
         settings.command = {String("no-such-program-of-the-test")};
         mcp.listening = true;
+        ASSERT_TRUE(RunService(AgentChatPanelArgs::kStart));
         model.Update();
         ASSERT_TRUE(runner.IsConnected());
 
@@ -655,10 +621,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(AgentChatPanelModelTest, AfterDisconnectTheAgentStaysOffUntilTheButtonIsPressed) {
-        autoConnect = true;
         settings = AgentChatSettings{};
         settings.command = {String("no-such-program-of-the-test")};
         mcp.listening = true;
+        ASSERT_TRUE(RunService(AgentChatPanelArgs::kStart));
         model.Update();
         ASSERT_TRUE(runner.IsConnected());
         ASSERT_TRUE(RunService(AgentChatPanelArgs::kDisconnect));
@@ -670,41 +636,86 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().canStart);
     }
 
-    TEST_F(AgentChatPanelModelTest, AutoConnectOfABrowserPageStartsNothing) {
-        const ScopedEditorHost browser(EditorHostKind::Browser);
-        autoConnect = true;
-        model.Update();
-        EXPECT_EQ(mcpStarts, 0);
-        EXPECT_EQ(controlStarts, 0);
-    }
-
-    TEST_F(AgentChatPanelModelTest, AutoConnectLeavesAnAlreadyConnectedSidecarAlone) {
-        autoConnect = true;
-        Call("agentchat_poll", kReadyPoll);
-        model.Update();
-        EXPECT_EQ(mcpStarts, 0);
-        EXPECT_EQ(controlStarts, 0);
-        EXPECT_EQ(View().serviceLine, AgentChatServiceLine::Ready);
-    }
-
-    TEST_F(AgentChatPanelModelTest, AutoConnectWithABadSettingsFileShowsItsErrorAndStartsNothing) {
-        autoConnect = true;
-        settingsError = "agent.json: 'agent' is \"claude\" or \"sidecar\"";
-        model.Update();
-        EXPECT_TRUE(View().hasBridgeError);
-        EXPECT_EQ(View().bridgeError, settingsError);
-        EXPECT_EQ(mcpStarts, 0);
-        EXPECT_EQ(controlStarts, 0);
-        EXPECT_TRUE(launchedPorts.empty());
-    }
-
-    TEST_F(AgentChatPanelModelTest, TheSetupLineWithNoServerIsAWarningAndCopiesNothing) {
+    TEST_F(AgentChatPanelModelTest, TheSetupWithNoServerIsAWarningAndCopiesNothingAndStartsNothing) {
         const PoolString copySetup = EditorCommandIds::kAgentChatCopySetup;
         EXPECT_TRUE(model.RunCommand(copySetup.ToStringView(), {}));
-        EXPECT_EQ(mcpStarts, 1) << "asking for the line turns the server on";
+        EXPECT_EQ(mcpStarts, 0) << "Copy setup no longer turns the server on";
         EXPECT_TRUE(copied.empty());
         ASSERT_EQ(toasts.texts.size(), 1u);
-        EXPECT_NE(toasts.texts[0].find("no setup line"), String::npos);
+        EXPECT_NE(toasts.texts[0].find("Start MCP first"), String::npos);
+    }
+
+    TEST_F(AgentChatPanelModelTest, UpdateNeverAsksForAServerOrConnectsTheAgentByItself) {
+        mcp.listening = true;
+        mcp.port = 4242;
+        for (int frame = 0; frame < 3; ++frame) {
+            model.Update();
+        }
+        EXPECT_EQ(mcpStarts, 0);
+        EXPECT_EQ(mcpStops, 0);
+        EXPECT_EQ(controlStarts, 0);
+        EXPECT_TRUE(launchedPorts.empty());
+        EXPECT_FALSE(runner.IsConnected());
+        EXPECT_TRUE(View().canStart);
+    }
+
+    TEST_F(AgentChatPanelModelTest, StartMcpAndStopMcpAskOnceEachThroughTheServices) {
+        EXPECT_EQ(View().mcpText, "MCP: off");
+        EXPECT_TRUE(View().canStartMcp);
+        EXPECT_FALSE(View().canStopMcp);
+
+        EXPECT_TRUE(RunService(AgentChatPanelArgs::kStartMcp));
+        EXPECT_EQ(mcpStarts, 1);
+        EXPECT_EQ(mcpStops, 0);
+
+        mcp.listening = true;
+        mcp.port = 4242;
+        model.Update();
+        EXPECT_EQ(View().mcpText, "MCP: listening on 127.0.0.1:4242");
+        EXPECT_FALSE(View().canStartMcp);
+        EXPECT_TRUE(View().canStopMcp);
+        EXPECT_TRUE(View().mcpListening);
+
+        EXPECT_TRUE(RunService(AgentChatPanelArgs::kStopMcp));
+        EXPECT_EQ(mcpStops, 1);
+        EXPECT_EQ(mcpStarts, 1);
+
+        mcp = {};
+        model.Update();
+        EXPECT_EQ(View().mcpText, "MCP: off");
+        EXPECT_TRUE(View().canStartMcp);
+    }
+
+    TEST_F(AgentChatPanelModelTest, TheMcpTextFollowsThePortOfARestartedServer) {
+        mcp.listening = true;
+        mcp.port = 4242;
+        model.Update();
+        mcp.port = 4243;
+        model.Update();
+        EXPECT_EQ(View().mcpText, "MCP: listening on 127.0.0.1:4243");
+    }
+
+    TEST_F(AgentChatPanelModelTest, StopMcpEndsTheWaitOfAStartThatHasNotSeenTheServerYet) {
+        settings = AgentChatSettings{};
+        settings.command = {String("no-such-program-of-the-test")};
+        ASSERT_TRUE(RunService(AgentChatPanelArgs::kStart));
+        ASSERT_TRUE(RunService(AgentChatPanelArgs::kStopMcp));
+
+        mcp.listening = true;
+        model.Update();
+        EXPECT_FALSE(runner.IsConnected()) << "a server started later is not the one the Start waited for";
+    }
+
+    TEST_F(AgentChatPanelModelTest, ABrowserPageOffersNoMcpButtons) {
+        const ScopedEditorHost browser(EditorHostKind::Browser);
+        mcp.listening = true;
+        model.Update();
+        EXPECT_FALSE(View().canStopMcp);
+        EXPECT_FALSE(View().canCopySetup);
+
+        mcp.listening = false;
+        model.Update();
+        EXPECT_FALSE(View().canStartMcp);
     }
 
     TEST_F(AgentChatPanelModelTest, AttachAppendsTheSelectedPathsToTheTypedText) {

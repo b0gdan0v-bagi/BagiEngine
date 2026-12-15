@@ -1,0 +1,251 @@
+#include <Common/EngineEnvironment.h>
+#include <Common/Wait.h>
+#include <SDL3/SDL_platform_defines.h>
+#include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTheme.h>
+#include <Widgets/PanelAssets/PanelSlots.h>
+#include <Widgets/Terminal/TerminalSession.h>
+#include <Widgets/Terminal/TerminalSlots.h>
+#include <gtest/gtest.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr ImVec2 kDisplaySize{1280.0f, 900.0f};
+        constexpr ImVec2 kWindowSize{640.0f, 400.0f};
+        constexpr ImVec2 kBiggerWindowSize{900.0f, 600.0f};
+        constexpr ImVec2 kInsideTheSlot{200.0f, 150.0f};
+        constexpr ImVec2 kOutsideTheWindow{1000.0f, 800.0f};
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr int kSettleFrames = 3;
+        constexpr uint32_t kScrollbackLines = 500;
+        constexpr uint32_t kShortGraceMs = 300;
+        constexpr StringView kSlotName = "terminalScreen";
+
+        String ScreenText(const TerminalView& view) {
+            String text;
+            for (uint16_t row = 0; row < view.GetRowCount(); ++row) {
+                const TerminalRowView line = view.GetRow(row);
+                for (const TerminalRun& run : line.runs) {
+                    text.append(line.text.data() + run.textOffset, run.textBytes);
+                    text.push_back(' ');
+                }
+            }
+            return text;
+        }
+
+    }  // namespace
+
+    /// The slot in an ImGui context with no backend, over a session running a fake program: input is made as a backend makes it
+    /// (`io.Add*Event`) and the frames are run until the program has answered
+    class TerminalSlotsTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = kDisplaySize;
+            io.IniFilename = nullptr;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            io.ConfigInputTrickleEventQueue = false;
+            _fonts = LoadImGuiFonts(io, _buffers);
+            SetActiveImGuiFonts(_fonts);
+            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            _slots.Register();
+        }
+
+        void TearDown() override {
+            ImGui::DestroyContext();
+            SetActiveImGuiFonts({});
+        }
+
+        void Start(StringView script) {
+            TerminalSessionOptions options;
+            options.arguments = {"/bin/sh", "-c", String(script)};
+            options.killGraceMs = kShortGraceMs;
+            options.scrollbackLines = kScrollbackLines;
+            _session.Start(std::move(options));
+            ASSERT_EQ(_session.GetState().phase, TerminalSessionPhase::Running);
+            Settle();
+        }
+
+        /// One frame of an editor window that the slot sits in, with a global hotkey on F6 asked before it like `DispatchEditorHotkeys` does
+        void Frame() {
+            ImGui::GetIO().DeltaTime = kFrameSeconds;
+            ImGui::NewFrame();
+            _session.Update();
+            ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+            ImGui::SetNextWindowSize(_windowSize);
+            constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar;
+            if (ImGui::Begin("TerminalTest", nullptr, flags)) {
+                if (ImGui::Shortcut(ImGuiKey_F6, ImGuiInputFlags_RouteGlobal)) {
+                    ++_hotkeyPresses;
+                }
+                PanelSlotDraw* const slot = PanelSlots::GetInstance().Find(kSlotName);
+                ASSERT_NE(slot, nullptr);
+                (*slot)();
+            }
+            ImGui::End();
+            ImGui::Render();
+        }
+
+        void Settle() {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                Frame();
+            }
+        }
+
+        bool FramesUntilText(StringView needle) {
+            return WaitUntil([&] {
+                Frame();
+                return ScreenText(_session.GetView()).find(needle.data(), 0, needle.size()) != String::npos;
+            });
+        }
+
+        void ClickTheSlot() {
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(kInsideTheSlot.x, kInsideTheSlot.y);
+            Settle();
+            io.AddMouseButtonEvent(0, true);
+            Settle();
+            io.AddMouseButtonEvent(0, false);
+            Settle();
+        }
+
+        void ClickOutside() {
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(kOutsideTheWindow.x, kOutsideTheWindow.y);
+            io.AddMouseButtonEvent(0, true);
+            Settle();
+            io.AddMouseButtonEvent(0, false);
+            Settle();
+        }
+
+        void PressKey(ImGuiKey key) {
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddKeyEvent(key, true);
+            Frame();
+            io.AddKeyEvent(key, false);
+            Frame();
+        }
+
+        TerminalSession _session;
+        TerminalSlots _slots{_session};
+        ImGuiFontBuffers _buffers;
+        ImGuiFonts _fonts;
+        ImVec2 _windowSize = kWindowSize;
+        int _hotkeyPresses = 0;
+    };
+
+    TEST_F(TerminalSlotsTest, TextAndEnterReachTheProgramOnlyWhileTheSlotHasTheFocus) {
+        Start("read line; echo got:$line");
+
+        ImGui::GetIO().AddInputCharactersUTF8("zz");
+        PressKey(ImGuiKey_Enter);
+        ClickTheSlot();
+        ImGui::GetIO().AddInputCharactersUTF8("ok");
+        Frame();
+        PressKey(ImGuiKey_Enter);
+
+        EXPECT_TRUE(FramesUntilText("got:ok"));
+    }
+
+    TEST_F(TerminalSlotsTest, ClickingElsewhereTakesTheKeyboardBack) {
+        Start("read line; echo got:$line");
+        ClickTheSlot();
+        Frame();
+        EXPECT_TRUE(ImGui::GetIO().WantCaptureKeyboard);
+        EXPECT_TRUE(ImGui::GetIO().WantTextInput);
+
+        ClickOutside();
+        EXPECT_FALSE(ImGui::GetIO().WantCaptureKeyboard);
+        EXPECT_FALSE(ImGui::GetIO().WantTextInput);
+    }
+
+    TEST_F(TerminalSlotsTest, CtrlCIsTheInterruptByteAndNotACopy) {
+        Start("trap 'echo got-int' INT; echo ready; while :; do sleep 0.05; done");
+        ASSERT_TRUE(FramesUntilText("ready"));
+        ClickTheSlot();
+
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);  // the physical Control key, whatever the platform swaps it to inside ImGui
+        PressKey(ImGuiKey_C);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+
+        EXPECT_TRUE(FramesUntilText("got-int"));
+    }
+
+    TEST_F(TerminalSlotsTest, ArrowKeysAndAltAreSentAsEscapeSequences) {
+        Start("stty raw -echo; dd bs=1 count=5 2>/dev/null | od -An -c");
+        ClickTheSlot();
+
+        ImGuiIO& io = ImGui::GetIO();
+        PressKey(ImGuiKey_UpArrow);
+        io.AddKeyEvent(ImGuiMod_Alt, true);
+        PressKey(ImGuiKey_B);
+        io.AddKeyEvent(ImGuiMod_Alt, false);
+
+        // od prints the bytes as the runs of a row: Up is ESC [ A, Alt + b is ESC b
+        EXPECT_TRUE(FramesUntilText("033 [ A 033 b"));
+    }
+
+    TEST_F(TerminalSlotsTest, ATypedKeyDoesNotRunAHotkeyWhileTheSlotIsFocusedButDoesElsewhere) {
+        Start("while :; do sleep 0.05; done");
+        PressKey(ImGuiKey_F6);
+        EXPECT_GE(_hotkeyPresses, 1);
+
+        _hotkeyPresses = 0;
+        ClickTheSlot();
+        PressKey(ImGuiKey_F6);
+        PressKey(ImGuiKey_F6);
+        EXPECT_EQ(_hotkeyPresses, 0);
+
+        ClickOutside();
+        PressKey(ImGuiKey_F6);
+        EXPECT_GE(_hotkeyPresses, 1);
+    }
+
+    TEST_F(TerminalSlotsTest, TheWheelScrollsTheScrollbackOverTheSlot) {
+        Start("i=0; while [ $i -lt 100 ]; do echo line$i; i=$((i+1)); done; while :; do sleep 0.05; done");
+        ASSERT_TRUE(FramesUntilText("line99"));
+
+        ImGui::GetIO().AddMousePosEvent(kInsideTheSlot.x, kInsideTheSlot.y);
+        Settle();
+        ImGui::GetIO().AddMouseWheelEvent(0.0f, 2.0f);
+        Settle();
+        EXPECT_GT(_session.GetView().GetScrollOffset(), 0U);
+
+        ImGui::GetIO().AddMouseWheelEvent(0.0f, -100.0f);
+        Settle();
+        EXPECT_EQ(_session.GetView().GetScrollOffset(), 0U);
+    }
+
+    TEST_F(TerminalSlotsTest, TheGridFollowsTheRegionOfTheSlot) {
+        Start("while :; do sleep 0.05; done");
+        const TerminalScreen* const screen = _session.GetScreen();
+        ASSERT_NE(screen, nullptr);
+        const uint16_t cols = screen->GetCols();
+        const uint16_t rows = screen->GetRows();
+
+        _windowSize = kBiggerWindowSize;
+        Settle();
+        EXPECT_GT(screen->GetCols(), cols);
+        EXPECT_GT(screen->GetRows(), rows);
+
+        _windowSize = kWindowSize;
+        Settle();
+        EXPECT_EQ(screen->GetCols(), cols);
+        EXPECT_EQ(screen->GetRows(), rows);
+    }
+
+}  // namespace BECore::Tests
+
+#endif
