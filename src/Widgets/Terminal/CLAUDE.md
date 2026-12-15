@@ -9,8 +9,9 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 | `TerminalScreen.{h,cpp}` | libvterm behind a pimpl: bytes in, cells, cursor, title, scrollback and revisions out, keys and paste in as the bytes a program expects |
 | `PtyProcess.{h,cpp}` | a program in a pseudo-terminal on a thread of its own: bytes in and out, window size, exit code; no libvterm, no ImGui |
 | `TerminalView.{h,cpp}` | the cells as runs per row, rebuilt for the rows that changed only; no ImGui |
+| `TerminalSession.{h,cpp}` | the three together: start, per-frame `Update`, resize, typing, scroll, the state (`NotStarted`, `Running`, `Exited{code}`, `Failed{message}`); no ImGui |
 
-(The session, the slot and the panel are added by the later steps of the entry; extend this table as they land.)
+(The slot and the panel are added by the later steps of the entry; extend this table as they land.)
 
 ## TerminalScreen
 
@@ -29,6 +30,14 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 - **Runs.** Adjacent cells with the same colours and attributes are one `TerminalRun` (`col`, `cellCount`, a slice of the row's UTF-8 text); a wide character counts two cells and its right half adds nothing. A blank cell with the default background and no underline or strike makes no run, so a space between two words splits them; the text of a run starts at `col` times the cell width either way.
 - **Reverse is applied here.** The paints are `TerminalPaint`: an RGB value or a symbolic default (`DefaultForeground`, `DefaultBackground`), because the view does not know the palette and reversed default text is drawn in the background colour; the run's attributes never carry reverse.
 - **Scroll offset** is the caller's (the session's), clamped by `Update` to the scrollback and 0 on the alternate screen; `GetScrollOffset` is the value used. The cursor shows only at offset 0 and when the program shows it.
+
+## TerminalSession
+
+- **Update** drains at most `kTerminalFrameOutputBytes` into the screen, then asks `GetExitCode` and brings the view up to date. The budget keeps a flood (`yes`, a large `cat`) from holding the frame: the rest waits in the PTY's bounded buffer, the program blocks on its full terminal meanwhile, and a leftover wakes the main loop (`WakeMainLoop`) since the PTY thread has nothing new to report about it. The program's `onActivity` is the caller's.
+- **Output handler.** What the screen must send back (keys, replies) is `PtyProcess::Write`, called during `Update` and the typing calls.
+- **States.** `Start` makes a new screen and view every time (a restart is `Start` again; the old program is hung up first). A program that ended is `Exited{code}`: the PTY is released, the screen keeps its last picture, typing is ignored. A failed start is `Failed{message}` with the same picture rules. Before any start everything is a no-op.
+- **Scroll** is an offset in lines owned here and kept as an offset, not as a place in the text: output while scrolled up leaves the offset alone. Any typing returns to the live screen. `TERM=xterm-256color` and `COLORTERM=truecolor` are added unless the caller names them.
+- **Resize** acts only when the size differs, on the screen and the PTY (SIGWINCH).
 
 ## PtyProcess
 
