@@ -134,7 +134,7 @@ A running editor can serve your agent itself. The agent then works on what you h
 
 This server does not start, play or click the game, so the agent cannot try a script by itself. Press **Play** in the editor, then ask the agent to read the script log: it holds what your scripts printed and their errors.
 
-There are two ways to use it. The [Chat panel](editor.md#the-chat-panel) of the editor needs no setup: press **Start the agent** and the editor runs your `claude` for you. To use your agent in its own window, give it the address and the token of the server. **Copy setup line** in the Chat panel turns the server on and copies the whole Claude Code line, so you can skip to pasting it.
+There are two ways to use it. The [Chat panel](editor.md#the-chat-panel) of the editor needs no setup: press **Start the agent** and the editor runs your `claude` for you. To use your agent in its own window, give it the address and the token of the server. Press **Start MCP** in the Chat panel (or turn on **Autostart MCP** in Preferences), then **Copy setup**: it copies three lines for a terminal, with a token made for that agent, so you can skip to pasting them.
 
 To do it by hand, start the editor with `--editor --mcp`. With the player and the project from "Try it":
 

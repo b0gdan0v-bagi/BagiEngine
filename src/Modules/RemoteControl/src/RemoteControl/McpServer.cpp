@@ -66,7 +66,8 @@ namespace BECore {
 
     McpServer::McpServer(ControlService& service, IntrusivePtr<McpTable> table, McpServerSettings settings)
         : _service(service), _table(std::move(table)), _token(std::move(settings.token)), _callTimeout(settings.callTimeout), _client(service.OpenLocalClient(kClientName)), _gate(New<Gate>()),
-          _http(std::move(settings.http), HttpLocalPolicy{.acceptsToken = [this](StringView token) { return IsSameSecret(token, _token) || static_cast<bool>(FindTurnClient(token)); }},
+          _journal(std::move(settings.journal)),
+          _http(std::move(settings.http), HttpLocalPolicy{.acceptsToken = [this](StringView token) { return IsSameSecret(token, _token) || FindIssuedClient(token) || FindTurnClient(token); }},
                 HttpServerHandler{.answer = [this](const HttpRequest& request) { return Answer(request); }, .wake = [this] { Wake(); }}) {}
 
     McpServer::~McpServer() {
@@ -91,17 +92,23 @@ namespace BECore {
     }
 
     HttpResponse McpServer::Answer(const HttpRequest& request) {
+        const auto began = std::chrono::steady_clock::now();
         const StringView token = GetBearerToken(request);
         IntrusivePtr<ControlClient> client = _client;
+        String clientName(kClientName.data(), kClientName.size());
         McpCallGuard guard;
         if (!IsSameSecret(token, _token)) {
-            client = FindTurnClient(token);
+            client = FindIssuedClient(token, &clientName);
             if (!client) {
-                return MakeErrorResponse({HttpStatus::kUnauthorized, "the turn of this token has ended"});
+                client = FindTurnClient(token, &clientName);
+                if (!client) {
+                    return MakeErrorResponse({HttpStatus::kUnauthorized, "this token is not valid, or its turn or client has ended"});
+                }
+                guard = [this, token](const McpTool& tool, FunctionRef<void()> post) { PostInTurn(token, tool, post); };
             }
-            guard = [this, token](const McpTool& tool, FunctionRef<void()> post) { PostInTurn(token, tool, post); };
         }
 
+        const Optional<McpToolCall> toolCall = ReadMcpToolCall(request.body);
         const IntrusivePtr<Call> call = New<Call>();
         HandleMcpMessage(
             _table, request.body, _service, client,
@@ -117,12 +124,33 @@ namespace BECore {
 
         UniqueLock<Mutex> lock(_gate->mutex);
         if (Await(lock, *call)) {
-            return MakeMcpHttpResponse(std::move(call->response));
+            Optional<String> response = std::move(call->response);
+            lock.unlock();
+            RecordCall(toolCall, clientName, began, response ? ReadMcpOutcome(*response) : McpOutcome{});
+            return MakeMcpHttpResponse(std::move(response));
         }
-        if (_gate->stopped) {
+        const bool closing = _gate->stopped;
+        lock.unlock();
+        if (closing) {
+            RecordCall(toolCall, clientName, began, McpOutcome{.ok = false, .text = "the server of the editor is closing"});
             return MakeErrorResponse({HttpStatus::kServiceUnavailable, "the server of the editor is closing"});
         }
-        return MakeMcpHttpResponse(MakeMcpTimeoutResponse(request.body, std::chrono::duration_cast<std::chrono::seconds>(_callTimeout)));
+        String timeout = MakeMcpTimeoutResponse(request.body, std::chrono::duration_cast<std::chrono::seconds>(_callTimeout));
+        RecordCall(toolCall, clientName, began, ReadMcpOutcome(timeout));
+        return MakeMcpHttpResponse(std::move(timeout));
+    }
+
+    void McpServer::RecordCall(const Optional<McpToolCall>& call, StringView client, std::chrono::steady_clock::time_point began, const McpOutcome& outcome) {
+        if (!call) {
+            return;
+        }
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - began);
+        _journal.Record(McpCallRecord{.client = client,
+                                      .tool = call->name,
+                                      .params = call->arguments,
+                                      .ok = outcome.ok,
+                                      .text = outcome.text,
+                                      .durationMs = static_cast<uint32_t>(std::min<int64_t>(elapsed.count(), std::numeric_limits<uint32_t>::max()))});
     }
 
     bool McpServer::Await(UniqueLock<Mutex>& lock, const Call& call) {
@@ -130,11 +158,59 @@ namespace BECore {
         return call.answered;
     }
 
+    McpServer::IssuedClient McpServer::IssueClient(StringView prefix) {
+        const LockGuard lock(_clientsMutex);
+        if (_issued.size() >= kMaxIssuedClients) {
+            _issued.erase(_issued.begin());
+        }
+        IssuedEntry entry;
+        entry.name = Format("{}-{}", prefix, ++_lastIssued);
+        entry.token = MakeToken();
+        entry.client = _service.OpenLocalClient(entry.name);
+        IssuedClient issued{entry.name, entry.token};
+        _issued.push_back(std::move(entry));
+        return issued;
+    }
+
+    bool McpServer::RevokeClient(StringView name) {
+        const LockGuard lock(_clientsMutex);
+        const auto found = std::find_if(_issued.begin(), _issued.end(), [name](const IssuedEntry& entry) { return StringView(entry.name) == name; });
+        if (found == _issued.end()) {
+            return false;
+        }
+        _issued.erase(found);
+        return true;
+    }
+
+    Vector<String> McpServer::GetClientNames() {
+        const LockGuard lock(_clientsMutex);
+        Vector<String> names;
+        names.reserve(_issued.size());
+        for (const IssuedEntry& entry : _issued) {
+            names.push_back(entry.name);
+        }
+        return names;
+    }
+
+    IntrusivePtr<ControlClient> McpServer::FindIssuedClient(StringView token, String* name) {
+        const LockGuard lock(_clientsMutex);
+        IntrusivePtr<ControlClient> found;
+        for (const IssuedEntry& entry : _issued) {
+            if (IsSameSecret(token, entry.token)) {
+                found = entry.client;
+                if (name != nullptr) {
+                    *name = entry.name;
+                }
+            }
+        }
+        return found;
+    }
+
     String McpServer::BeginTurn(StringView clientName, String label) {
         const String token = MakeToken();
         const LockGuard lock(_turnMutex);
         CommitTurnGroup();
-        _turn = Turn{token, std::move(label), _service.OpenLocalClient(clientName)};
+        _turn = Turn{token, std::move(label), String(clientName.data(), clientName.size()), _service.OpenLocalClient(clientName)};
         return token;
     }
 
@@ -150,9 +226,15 @@ namespace BECore {
         }
     }
 
-    IntrusivePtr<ControlClient> McpServer::FindTurnClient(StringView token) {
+    IntrusivePtr<ControlClient> McpServer::FindTurnClient(StringView token, String* name) {
         const LockGuard lock(_turnMutex);
-        return _turn && IsSameSecret(token, _turn->token) ? _turn->client : IntrusivePtr<ControlClient>();
+        if (!_turn || !IsSameSecret(token, _turn->token)) {
+            return {};
+        }
+        if (name != nullptr) {
+            *name = _turn->clientName;
+        }
+        return _turn->client;
     }
 
     bool McpServer::AskGroupOpen(const IntrusivePtr<ControlClient>& client) {
@@ -205,6 +287,13 @@ namespace BECore {
         response.headers.push_back({"Content-Type", "application/json"});
         response.body = std::move(*message);
         return response;
+    }
+
+    String MakeMcpSetupText(uint16_t port, StringView token) {
+        return Format("export BAGI_MCP_URL=http://127.0.0.1:{}/mcp\n"
+                      "export BAGI_MCP_TOKEN={}\n"
+                      "claude mcp add --transport http bagi-editor \"$BAGI_MCP_URL\" --header \"Authorization: Bearer $BAGI_MCP_TOKEN\"",
+                      port, token);
     }
 
     String LoadOrCreateMcpToken(StringView file) {

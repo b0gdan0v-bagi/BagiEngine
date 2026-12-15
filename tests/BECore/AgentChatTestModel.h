@@ -24,6 +24,9 @@ namespace BECore::Tests {
                     return true;
                 };
                 services.startControl = [] { ++controlStarts; };
+                services.mcpStatus = [] { return mcpStatus; };
+                services.startMcp = [] { ++mcpStarts; };
+                services.stopMcp = [] { ++mcpStops; };
                 services.loadSettings = []() -> std::expected<AgentChatSettings, String> {
                     AgentChatSettings settings;
                     settings.agent = AgentChatAgentKind::Sidecar;
@@ -38,6 +41,9 @@ namespace BECore::Tests {
         inline static ControlServerStatus controlStatus;
         inline static Vector<uint16_t> launchedPorts;
         inline static int controlStarts = 0;
+        inline static ControlServerStatus mcpStatus;
+        inline static int mcpStarts = 0;
+        inline static int mcpStops = 0;
     };
 
 }  // namespace BECore::Tests

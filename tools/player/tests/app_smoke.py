@@ -3,7 +3,7 @@
 "The macOS app" and "The Windows package".
 
     python tools/player/tests/app_smoke.py --exe build/macos-debug/bin/BagiPlayer          # makes the app from that build's manifest
-    python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat layout, agent connected
+    python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat layout, nothing connected
     python tools/player/tests/app_smoke.py --flat --exe build/macos-debug/bin/BagiPlayer   # makes the Windows layout from it
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine.app        # takes an app that exists
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine            # and a package made on Windows
@@ -13,7 +13,7 @@ one), with an empty PATH, no VULKAN_SDK and no Python, its per-user folders in a
 migrated and backed up, the program logs a newer release of a `file://` address, the MCP server answers with its token, "New game"
 without a project makes one from a template of the package, that and a save leave the package byte for byte (the app with its signature
 intact), and the app draws over Metal in a hidden window. The app made with `--chat` is not clicked at all: it must start in the Chat layout
-with its agent connected, which on a friend's PATH, where there is no `claude`, is `not_configured` with the program named. A package that exists is never written to: its copy gets the release address.
+with its agent not connected and no MCP server listening. A package that exists is never written to: its copy gets the release address.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the app without macOS or a window session, no executable, a
 build without the editor).
 """
@@ -253,12 +253,8 @@ def check_chat_at_start(package: Package, work: Path) -> None:
         log = process.log_path.read_text(errors="replace")
         check(CHAT_LAYOUT_LINE in log, f"the app's log has no line {CHAT_LAYOUT_LINE!r}")
         service = client.call("agentchat_state")["service"]
-        check(service["connected"], f"the agent is not connected at start: {service}")
-        # No `claude` on a friend's empty PATH is the usual case here; a machine where one is found at a fixed place has it ready
-        if service["state"] == "not_configured":
-            check("claude" in service.get("reason", ""), f"the agent is not configured and does not say which program is missing: {service}")
-        else:
-            check(service["state"] == "ready", f"the connected agent is {service['state']}, not ready or not_configured")
+        check(not service["connected"], f"the agent is connected at start: {service}")
+        check("MCP: listening" not in log, "the app started the MCP server by itself")
     check_untouched(package, before, "a start in the Chat layout")
 
 
@@ -295,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
             package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat, args.chat)
             picture = args.picture.resolve() if args.picture else None
             friend_environment(work)
-            # The Chat layout has no File menu to click and starts the agent by itself: the app of --chat has its own step only
+            # The Chat layout has no File menu to click and connects nothing by itself: the app of --chat has its own step only
             steps: list[tuple[str, Callable[[], None]]] = [("chat at start", lambda: check_chat_at_start(package, work))] if args.chat else [
                 ("older project and release", lambda: check_release_and_migration(package, work)),
                 ("MCP", lambda: check_mcp(package, work)),
