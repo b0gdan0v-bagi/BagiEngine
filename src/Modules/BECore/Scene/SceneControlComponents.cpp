@@ -115,8 +115,9 @@ namespace BECore {
         service.RegisterHandler("scene_remove_component", [&service, source](ControlCall& call) { HandleSceneRemoveComponent(call, service, *source); });
 
         const ControlParamInfo node{"node", "any", true, "The path (a string) or the id (an integer) of the node, as in scene_get"};
-        service.DescribeMethod("scene_add_component", {"Gives a node of the active scene a component with its default fields, as an undoable edit",
-                                                       {node, {"type", "string", true, "A component type the node does not hold yet, as list_types {\"creatable\": true} names them"}}});
+        service.DescribeMethod("scene_add_component",
+                               {"Gives a node of the active scene a component with its default fields, as an undoable edit",
+                                {node, {"type", "string", true, "A component type the node does not hold yet, as list_types {\"base\": \"IComponent\", \"creatable\": true} names them"}}});
         service.DescribeMethod(
             "scene_remove_component",
             {"Takes a component from a node of the active scene, as an undoable edit",
