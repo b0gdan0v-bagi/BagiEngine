@@ -494,5 +494,19 @@ def test_the_other_profiles_read_every_ending_they_read_before():
 def test_not_editable_hint_no_longer_sends_bindings_to_a_file():
     hint = HINTS["not_editable"]
     assert "written as a file" not in hint
-    assert "project.xml" in hint
     assert "No tool writes rules" not in bagi_guide.read("bindings", EDITOR)
+
+
+def test_not_editable_hint_no_longer_promises_a_file_for_text_strings_and_the_manifest():
+    hint = HINTS["not_editable"]
+    assert "project.xml" not in hint and "string table" not in hint
+    assert "Node files, screens and materials" in hint
+
+
+def test_the_guide_names_the_documents_of_strings_fonts_and_the_manifest():
+    content = bagi_guide.read("content", EDITOR)
+    for name in ("config:UIStrings", "config:TextConfig", "config:project"):
+        assert name in content
+    assert "languages[0].strings[3].text" in content and "families[1].faces" in content
+    assert "config:project" in bagi_guide.read("format", EDITOR)
+    assert "No manifest" not in bagi_guide.read("limits", NATIVE)

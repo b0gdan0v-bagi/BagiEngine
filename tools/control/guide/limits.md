@@ -9,7 +9,7 @@ When the person asks for one of these, say so and say what they do themselves. D
 - No import of a file into the assets, so no picture or sound of your own: ask the person to add the file to the project, then use its path.
 - No creating a screen, a node file or a config from nothing: doc_open edits only a file that exists. Make the nodes of the scene instead, or ask the person to create the file.
 - No new project, no quitting the editor and no opening another project: those rows are the person's.
-- No manifest: it is a file the person edits (topic `format`). A bindings document that exists takes rules (topic `bindings`); none creates one, but you can point a `BindingsComponent` at it.
+- The manifest is a document (`doc_open(path="project.xml")`, topic `format`): its name, start scene and description, not the stamped versions, and not under `--content-overlay`. A bindings document that exists takes rules (topic `bindings`); none creates one, but you can point a `BindingsComponent` at it.
 
 ## The running game
 <!-- keywords: click, type, press, play, cannot click, game input, hear, sound -->

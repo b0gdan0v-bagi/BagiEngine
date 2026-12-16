@@ -102,7 +102,7 @@ stop()
 
 - The simplest way to several screens is one scene with a node per screen: give each a `UICanvasComponent`, set `visible` of the hidden ones to false, and switch them with rules that call `ui.SetCanvasVisible`.
 - project_new(..., scenes=["Menu", "Level"]) makes several scenes; a rule with `call="game.ShowScene" args="'Level'"` switches them while the game plays.
-- The editor edits the start scene only. To edit another scene: quit(), set `startScene` in `project.xml` to it with your file tool, launch_game again, and set it back when done. This and, if you write the rules before launch_game, the bindings document are all you edit as text.
+- The editor edits the start scene only. To edit another scene: quit(), set `startScene` of the document `config:project` (doc_open(path="project.xml"), doc_set, doc_save) to it, launch_game again (the next launch reads it, so the restart stays), and set it back when done.
 
 ## Physics
 

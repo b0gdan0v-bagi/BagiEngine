@@ -62,7 +62,7 @@ HINTS: dict[str, str] = {
     "edit_open": f"An edit group is open: end it with edit_commit or edit_rollback ({LOCAL_ONLY}), or wait until its owner does.",
     "no_edit": f"No edit group is open: open one with edit_begin ({LOCAL_ONLY}).",
     "unknown_document": "List the documents with doc_list and open one with doc_open.",
-    "not_editable": "This kind takes no edit this way (put and list edits only a config and the sprite library take yet); the message says why. Configs of a flat list (text and string tables) and `project.xml` are not documents yet, a bindings document's `context` and `formulas` are file-only (guide topic bindings); a panel's read-out is changed by what it shows.",
+    "not_editable": "This kind takes no edit this way (put and list edits only a config and the sprite library take yet); the message says why. Node files, screens and materials take doc_set only (no put or list edit yet), a bindings document's `context` and `formulas` are file-only (guide topic bindings); a panel's read-out is changed by what it shows.",
     "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
     "save_failed": "Nothing was written; the message says why (a check of the document names what to fix; otherwise the program's log).",
     # Objects and methods

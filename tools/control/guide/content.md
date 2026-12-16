@@ -75,6 +75,11 @@ doc_list() names what can be edited besides the active scene (the product's cont
 
 Which tool changes what: doc_set one leaf; doc_put replaces a leaf, an object, a list or an element by JSON, all or nothing; doc_list_insert and doc_list_remove add and take out a list element. A config (its objects and lists, and the elements of a factory list such as `sinks`) and the sprite library take all of them; node files, screens and materials take doc_set only for now (`not_editable` says so), and the scene has its own scene_put and scene_list_insert.
 
+## Strings, fonts and the manifest
+<!-- keywords: strings, UIStrings, translation, fonts, TextConfig, manifest, startScene -->
+
+Three files that are no type of the engine are documents of a declared shape: the strings (doc_open(path="config/UIStrings.xml"), id `config:UIStrings`: `default`, `languages[0].id`, `languages[0].strings[3].text`), the fonts (`config/TextConfig.xml`, `config:TextConfig`: `pageSize`, `families[1].faces[0].path`, `preload[0].to`) and the manifest (`project.xml`, `config:project`: `name`, `startScene`, `description`). doc_set a leaf; doc_list_insert and doc_list_remove take a list element (`languages[0].strings`, `families[1].faces`). The check runs at doc_save (`save_failed`, the file untouched) and in content_validate. A save of strings or fonts changes the file, not the running game: it reads them at its start. A game that has no UIStrings.xml of its own uses the engine's, and the first save writes the game's copy.
+
 ## Add a sprite to the library
 <!-- keywords: sprite, add sprite, sprite library, library:sprites, doc_list_insert -->
 
