@@ -165,22 +165,19 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(WorkspaceLayoutsTest, TheAgentsWorkspaceShowsTheTodoPanelTheSceneViewAndTheTerminalAndNothingElse) {
+    TEST_F(WorkspaceLayoutsTest, TheAgentsWorkspaceShowsTheTodoPanelAndTheSceneViewAndNothingElse) {
         Settle();
         SwitchTo(EditorWorkspace::Agents);
 
         for (const UniquePtr<WindowPanel>& panel : _panels) {
-            const bool expected = panel->id == kTodo || panel->id == kViewport || panel->id == kTerminal;
+            const bool expected = panel->id == kTodo || panel->id == kViewport;
             EXPECT_EQ(panel->open, expected) << panel->window.data();
         }
         const ImGuiDockNode* const center = NodeOf(kViewport);
         const ImGuiDockNode* const todo = NodeOf(kTodo);
-        const ImGuiDockNode* const terminal = NodeOf(kTerminal);
         ASSERT_NE(center, nullptr);
         ASSERT_NE(todo, nullptr);
-        ASSERT_NE(terminal, nullptr);
         EXPECT_LT(todo->Pos.x, center->Pos.x);
-        EXPECT_GT(terminal->Pos.x, center->Pos.x);
     }
 
     TEST_F(WorkspaceLayoutsTest, AMovedWindowAndAnOpenedPanelComeBackWithTheirWorkspace) {

@@ -7,7 +7,7 @@
 
 namespace BECore {
 
-    /// What a new Terminal tab can run
+    /// What a new chat can run
     CORE_ENUM(TerminalLauncherKind, uint8_t, Shell, Claude, OpenCode, Gemini)
 
     /// What an agent is told when it starts: where it runs and what to use. ASCII and no single quote, so a CLI shows it as written;
@@ -24,7 +24,7 @@ namespace BECore {
     /// The kind a key of `terminal.json` names; none for any other text
     [[nodiscard]] Optional<TerminalLauncherKind> FindTerminalLauncherByKey(StringView key);
 
-    /// The name on the "+" list and the first words of a tab's title; the Shell's is only the fallback, the tab says the shell's own name
+    /// The name in the New chat dialog and the first words of a chat's title; the Shell's is only the fallback, the window says the shell's own name
     [[nodiscard]] StringView GetTerminalLauncherLabel(TerminalLauncherKind kind);
 
     /// The program an agent kind runs (`claude`, `opencode`, `gemini`); empty for the Shell

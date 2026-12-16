@@ -381,7 +381,7 @@ namespace BECore::Tests {
             EXPECT_TRUE(Run(command, "mcp")) << String(command.ToStringView());
         }
         EXPECT_FALSE(_model->RunCommand("mcpConnect.other", ""));
-        EXPECT_FALSE(_model->RunCommand("terminal.restart", ""));
+        EXPECT_FALSE(_model->RunCommand("terminal.begin", ""));
     }
 
     TEST_F(McpConnectPanelModelTest, ThePreviewFollowsTheChoiceAndThePort) {

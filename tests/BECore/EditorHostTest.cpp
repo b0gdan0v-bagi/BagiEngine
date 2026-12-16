@@ -54,8 +54,8 @@ namespace BECore::Tests {
                                     "view.attach",        "remote.attach",
                                     "remote.detach",      "project.new",
                                     "project.new.create", "view.todo",
-                                    "todo.send",          "view.terminal",
-                                    "terminal.restart",   "view.mcpConnect",
+                                    "todo.send",          "terminal.newChat",
+                                    "terminal.begin",     "view.mcpConnect",
                                     "mcpConnect.start",   "workspace.agents",
                                     "terminal.fileTodo",  "todo.entries.startAgent"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();

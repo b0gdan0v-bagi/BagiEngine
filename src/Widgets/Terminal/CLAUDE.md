@@ -1,8 +1,8 @@
-# Terminal panel
+# Terminal and chat windows
 
-A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal, drawn in an editor panel. **Editor only**: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`cmake/BagiEngine.cmake`), so a game build carries neither the PTY nor libvterm (`external/libvterm`, `THIRD_PARTY_NOTICES.md`; the target `libvterm` is linked `PRIVATE` into `RuntimeModule`, and no engine header includes `vterm.h`, so the tests need no include path).
+A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal, drawn in a dock window of its own, one per chat. **Editor only**: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`cmake/BagiEngine.cmake`), so a game build carries neither the PTY nor libvterm (`external/libvterm`, `THIRD_PARTY_NOTICES.md`; the target `libvterm` is linked `PRIVATE` into `RuntimeModule`, and no engine header includes `vterm.h`, so the tests need no include path).
 
-## Layers, each tested alone, none but the slot with ImGui
+## Layers, each tested alone, none but the slot, the window and the widget with ImGui
 
 | File | Role |
 |------|------|
@@ -12,18 +12,15 @@ A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal,
 | `TerminalSession.{h,cpp}` | the three together: start, per-frame `Update`, resize, typing, scroll, the state (`NotStarted`, `Running`, `Exited{code}`, `Failed{message}`); no ImGui |
 | `TerminalKeyMap.{h,cpp}` | ImGui keys and modifiers to what the program gets: pure, no context needed |
 | `TerminalSlots.{h,cpp}` | the slot `terminalScreen` (ImGui): draws the session it is given, owns the keyboard and the wheel while focused |
-| `TerminalLaunchers.{h,cpp}` | what a tab can run (`TerminalLauncherKind`: Shell, Claude, OpenCode, Gemini): key, label, program, availability through a finder, the arguments; no ImGui, no session |
+| `TerminalLaunchers.{h,cpp}` | what a chat can run (`TerminalLauncherKind`: Shell, Claude, OpenCode, Gemini): key, label, program, availability through a finder, the arguments; no ImGui, no session |
 | `TerminalSettings.{h,cpp}` | `terminal.json`: the remembered launcher; no ImGui |
 | `TerminalChats.{h,cpp}` | the chat list: a session and an MCP client per chat, the MCP gate (`Begin`), close requests, the revoke of every token, the list `terminal.json` restores; no ImGui |
 | `TerminalChatModel.{h,cpp}` | the model of one chat window (`config/panels/TerminalChatPanel.xml`): one chat of `TerminalChats`, the MCP notice, Send, the inserts, Show calls, Revert, File; no ImGui |
 | `TerminalChatWindow.{h,cpp}` | the dock window of one chat: its model, interpreter and screen slot over `TerminalChatPanel.xml` (ImGui) |
 | `TerminalChatsWidget.{h,cpp}`, `TerminalChatEvents.h` | the `IWidget`: the list, a window per chat, the restore and the persisting, the answers to `TerminalChatRequestEvent` and the Todo card (ImGui) |
 | `TerminalNewChatModel.{h,cpp}` | the model of the "New chat" dialog (`config/panels/NewChatPanel.xml`): the programs, greyed when missing; no ImGui |
-| `TerminalTabs.{h,cpp}` | the tab list: a session and an MCP client per tab, the active tab, rename, close requests, the revoke of every token; no ImGui |
-| `TerminalTabsSlot.{h,cpp}` | the slot `terminalTabs` (ImGui): the tab strip, the "+" and the launchers list |
-| `TerminalRevert.{h,cpp}` | the rule of a tab's Revert over the scene edit history: how many of the newest applied steps its client authored, and the jump back; no ImGui |
+| `TerminalRevert.{h,cpp}` | the rule of a chat's Revert over the scene edit history: how many of the newest applied steps its client authored, and the jump back; no ImGui |
 | `TerminalCompose.{h,cpp}` | the compose field's rules: trim what Send pastes, append an insert under the cap, the context without the log; no ImGui |
-| `TerminalPanelModel.{h,cpp}` | the model of `config/panels/TerminalPanel.xml`: owns `TerminalTabs`, shows the active tab's session through the slot, the lines and the Restart button; no ImGui |
 
 ## TerminalLaunchers and TerminalSettings
 
@@ -40,7 +37,7 @@ A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal,
 
 ## TerminalRevert
 
-- **A run, not a step.** `FindRevertableSteps` counts the newest applied steps (from the history's position down) whose author is the tab's client and stops at anyone else's, so a person's step never goes with it. A run because the MCP server's idle commit can split one burst into several steps. 0 when the history is bound to another scene, a group is open (the control gate refuses undo: the agent's step closes about 10 s after its last call, so Revert stays grey until then), a remote program is attached, there is no scene, or the newest applied step is not the client's. `RevertClientSteps` is `JumpTo(position - count)`: the steps stay in redo.
+- **A run, not a step.** `FindRevertableSteps` counts the newest applied steps (from the history's position down) whose author is the chat's client and stops at anyone else's, so a person's step never goes with it. A run because the MCP server's idle commit can split one burst into several steps. 0 when the history is bound to another scene, a group is open (the control gate refuses undo: the agent's step closes about 10 s after its last call, so Revert stays grey until then), a remote program is attached, there is no scene, or the newest applied step is not the client's. `RevertClientSteps` is `JumpTo(position - count)`: the steps stay in redo.
 
 ## The chat window's model and asset
 
@@ -83,17 +80,13 @@ A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal,
 
 ## TerminalSlots and TerminalKeyMap
 
-- **A session is given, not owned.** The model hands the slot the active tab's session (`SetSession`; null draws nothing and takes no keys), every frame it changes, and asks the focus once for the new one. The session must outlive its time in the slot: a tab that closes is replaced in the slot first. The grid is resized to the slot's region for whichever session it holds.
+- **A session is given, not owned.** The window hands the slot its chat's session (`SetSession`; null draws nothing and takes no keys), every frame it changes, and asks the focus once for the new one. The session must outlive its time in the slot: a chat that closes is replaced in the slot first. Each window registers its slot in its own `PanelSlots`. The grid is resized to the slot's region for whichever session it holds.
 - **Drawing.** The cell is the advance of `M` by the line height of the mono font (`ScopedMonoFont`); a run is a background rectangle and its text at `col` times the cell width. Bold is a brighter colour; italic and blink are not drawn. The slot calls `TerminalSession::Resize` with the child's grid every frame. The child is as high as the free room less `SetBottomReserveEm` (the compose block), never under a few rows: a panel too short scrolls.
 - **The focus** is the child window's: an `InvisibleButton` under the picture takes the click (a drag moves nothing), and ImGui's own rule gives it back on a click elsewhere. A panel that is focused but not clicked in has no keyboard.
 - **The keyboard** is owned while focused: every key from Tab to Oem102 is claimed (`SetKeyOwner`) **each frame**, because `DispatchEditorHotkeys` runs before the panels draw and sees the claim of the frame before; owner-aware readers (`Shortcut` with `RouteGlobal`, navigation, Escape) then skip them. `SetNextFrameWantCaptureKeyboard(true)` keeps the keys from the game and `PlatformImeData.WantTextInput` starts SDL's text input. Escape and Tab are the program's.
 - **Keys and text.** Characters come from `io.InputQueueCharacters` (control characters dropped); `MapTerminalKey` keys from `IsKeyPressed` with repeat. A frame that sent a Ctrl or Alt stroke drops its characters (Option + a types another letter on macOS). Ctrl + I, J and M are unmapped. Ctrl + C is 0x03, never a copy.
 - **Modifiers** are the trap: with `ConfigMacOSXBehaviors` ImGui swaps the two keys, so `io.KeyCtrl` is Cmd and `io.KeySuper` the Control key. The program's Control is `KeySuper` there and `KeyCtrl` elsewhere (`GetTerminalModifiers`); a press with the other held is the system's and is not sent. Paste is Cmd + V on macOS, Ctrl + Shift + V elsewhere.
 - **The wheel** scrolls the scrollback three lines a notch, the remainder kept for a trackpad; the alternate screen has no scrollback and no mouse reporting, so a full-screen program gets no wheel.
-
-## The panel
-
-`config/panels/TerminalPanel.xml` over `TerminalPanelModel` and `TerminalTabs` (at most `kMaxTerminalTabs`, 8) is the old path until WP 5 replaces it with the chat windows; it shares the contracts of `TerminalChatModel` below.
 
 ## PtyProcess
 

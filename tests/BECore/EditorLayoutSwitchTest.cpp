@@ -223,7 +223,6 @@ namespace BECore::Tests {
         MakeEmptyDirectory(product);
         WriteFile(product / "EditorConfig.xml", R"(<?xml version="1.0"?><root workspace="Agents" />)");
         FlagPanel todo(EditorPanelIds::kTodo, false);
-        FlagPanel terminal(EditorPanelIds::kTerminal, false);
         FlagPanel console(EditorPanelIds::kConsole, true);
         {
             const ScopedShippedConfig config(product);
@@ -234,7 +233,6 @@ namespace BECore::Tests {
 
         EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Agents);
         EXPECT_TRUE(todo.IsOpen());
-        EXPECT_TRUE(terminal.IsOpen());
         EXPECT_FALSE(console.IsOpen()) << "the ready layout of the workspace closes the panels it does not dock";
     }
 

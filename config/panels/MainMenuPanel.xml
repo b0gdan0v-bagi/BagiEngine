@@ -45,7 +45,7 @@
         <element type="PanelMenuItem" id="assetBrowser" text="Asset Browser" command="view.assetBrowser"/>
         <element type="PanelMenuItem" id="gamePanel" text="Game Panel" command="view.game"/>
         <element type="PanelMenuItem" id="console" text="Console" command="view.console"/>
-        <element type="PanelMenuItem" id="terminal" text="Terminal" command="view.terminal"/>
+        <element type="PanelMenuItem" id="newChat" text="New Chat..." command="terminal.newChat"/>
         <element type="PanelMenuItem" id="mcpConnect" text="MCP" command="view.mcpConnect"/>
         <element type="PanelMenuItem" id="poolStrings" text="Pool Strings" command="view.poolStrings"/>
         <element type="PanelMenuItem" id="generate" text="Generate Art" command="view.generate"/>

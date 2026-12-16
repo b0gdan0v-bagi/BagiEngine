@@ -9,15 +9,15 @@ namespace BECore {
 
     class TerminalSession;
 
-    /// The height in em of the `compose` child of `TerminalPanel.xml`, which sits under the screen; the screen leaves this much room (`SetBottomReserveEm`)
+    /// The height in em of the `compose` child of `TerminalChatPanel.xml`, which sits under the screen; the screen leaves this much room (`SetBottomReserveEm`)
     inline constexpr float kTerminalComposeHeightEm = 7.0f;
 
     /**
-     * @brief The one drawer of `TerminalPanel.xml`: the cells of a `TerminalSession`, its keyboard and its wheel
+     * @brief The one drawer of `TerminalChatPanel.xml`: the cells of a `TerminalSession`, its keyboard and its wheel
      *
-     * Owned by the panel's model, which registers it as the slot `terminalScreen` in its `Initialize` and takes it back when it dies. It draws the
-     * session it is given (the active tab's, `SetSession`), owns none, and draws nothing for null; the session must outlive its time in the slot,
-     * so the model hands over a new one (or null) before a tab closes. The slot only reads the session's view; the model's `Update` is what moves
+     * Owned by a chat window, which registers it as the slot `terminalScreen` in its own `PanelSlots` and takes it back when it dies. It draws
+     * the session it is given (the chat's, `SetSession`), owns none, and draws nothing for null; the session must outlive its time in the slot,
+     * so the window hands over a new one (or null) before a chat closes. The slot only reads the session's view; the model's `Update` is what moves
      * the session on.
      *
      * **The keyboard.** While the slot's child window has the focus it owns the keyboard: it claims every key of ImGui each frame (so the
@@ -38,10 +38,8 @@ namespace BECore {
         /// Room in em of the panel's font that the slot leaves under its child window, plus one item spacing; 0 fills all the free space
         void SetBottomReserveEm(float em);
 
-        /// Registers the slot in the global `PanelSlots`; the handle ends with this object
-        void Register();
-        /// Registers it in @p slots instead, which must outlive this object: a chat window brings its own registry, so two windows do not replace each
-        /// other's `terminalScreen`
+        /// Registers the slot in @p slots, which must outlive this object (the handle ends with it): a chat window brings its own registry, so two
+        /// windows do not replace each other's `terminalScreen`
         void Register(PanelSlots& slots);
 
         /// The next frame that draws the slot gives its child window the focus (the panel just opened: typing needs no click first)

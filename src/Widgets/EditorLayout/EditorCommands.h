@@ -129,29 +129,23 @@ namespace BECore {
         inline constexpr auto kConsoleClearOutput = "console.clearOutput"_intern;
         /// Argument: a control client's name. Filters the Console to the `Agent` category and that client's journal lines; ShowConsoleOnClient (Widgets/Console) opens the panel and sends it
         inline constexpr auto kConsoleShowClient = "console.showClient"_intern;
-        /// Shows and hides the Terminal panel (programs in pseudo-terminals, one per tab): the `command` of config/panels/TerminalPanel.xml. The `terminal.*`
-        /// rows are its buttons and popups: TerminalPanelModel runs them only while its panel is open, and none takes an argument. `restart`, `closeTab`, `showCalls`,
-        /// `revertTab` and `send` act on the active tab; `closeTab` asks first while the program runs (`closeConfirm` / `closeCancel` answer), `renameApply` / `renameCancel` end the rename popup.
-        /// The compose field's: `send` pastes its text into the program, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor
+        /// The chat windows (programs in pseudo-terminals, one dock window per chat: config/panels/TerminalChatPanel.xml). The `terminal.*` rows are the window's
+        /// buttons and popups: the window's own TerminalChatModel runs them (a window has no "active chat", the bus cannot say which one clicked), and none takes an
+        /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. The compose field's: `send` pastes
+        /// its text into the program, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor
         /// context to it
-        inline constexpr auto kViewTerminal = "view.terminal"_intern;
-        inline constexpr auto kTerminalRestart = "terminal.restart"_intern;
-        inline constexpr auto kTerminalNewTab = "terminal.newTab"_intern;
-        inline constexpr auto kTerminalCloseTab = "terminal.closeTab"_intern;
         inline constexpr auto kTerminalCloseConfirm = "terminal.closeConfirm"_intern;
         inline constexpr auto kTerminalCloseCancel = "terminal.closeCancel"_intern;
-        inline constexpr auto kTerminalRenameApply = "terminal.renameApply"_intern;
-        inline constexpr auto kTerminalRenameCancel = "terminal.renameCancel"_intern;
-        /// The active tab's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
+        /// The chat's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
         inline constexpr auto kTerminalShowCalls = "terminal.showCalls"_intern;
         inline constexpr auto kTerminalRevertTab = "terminal.revertTab"_intern;
         inline constexpr auto kTerminalSend = "terminal.send"_intern;
         inline constexpr auto kTerminalInsertNode = "terminal.insertNode"_intern;
         inline constexpr auto kTerminalInsertAsset = "terminal.insertAsset"_intern;
         inline constexpr auto kTerminalInsertContext = "terminal.insertContext"_intern;
-        /// The active tab's context to the Todo panel: emits TodoNewEntryRequestEvent with the tab's title and program (no argument)
+        /// The chat's context to the Todo panel: emits TodoNewEntryRequestEvent with the chat's title and program (no argument)
         inline constexpr auto kTerminalFileTodo = "terminal.fileTodo"_intern;
-        /// The chat windows (config/panels/TerminalChatPanel.xml; the window's own TerminalChatModel runs them, no argument). `begin` starts the chat's program with the
+        /// `begin` starts the chat's program with the
         /// MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
         inline constexpr auto kTerminalBegin = "terminal.begin"_intern;
         /// Opens the "New chat" dialog (config/panels/NewChatPanel.xml); `startChat` (argument: a launcher's key, the dialog's table cell) makes the chat, `newChatCancel` closes the dialog
@@ -225,7 +219,7 @@ namespace BECore {
         inline constexpr auto kTodoEntriesSelect = "todo.entries.select"_intern;
         inline constexpr auto kTodoEntriesClearFilters = "todo.entries.clearFilters"_intern;
         inline constexpr auto kTodoEntriesOpenDashboard = "todo.entries.openDashboard"_intern;
-        /// Acts on the selected entry, takes no argument: emits TodoStartAgentRequestEvent, which the Terminal answers with a new tab
+        /// Acts on the selected entry, takes no argument: emits TodoStartAgentRequestEvent, which the chat widget answers with a new chat window
         inline constexpr auto kTodoEntriesStartAgent = "todo.entries.startAgent"_intern;
         /// The Todo panel's Workers tab. TodoWorkersModel runs it only while its panel is open: it reads the workers again at once (never two reads at the same
         /// time) and takes no argument. The tab is read-only; nothing here pauses, stops or queues a worker
