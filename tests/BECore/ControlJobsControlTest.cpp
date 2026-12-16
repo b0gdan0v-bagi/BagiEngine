@@ -167,6 +167,20 @@ namespace BECore::Tests {
         EXPECT_GE(NumberOf(ResultOf(0), "waited"), 0.0);
     }
 
+    TEST_F(ControlJobsControlTest, WaitAnswersOnTheNextDrainWithNoFrameEndBetween) {
+        const String id = StartJob();
+
+        Post(1, "job_status", IdParams(id, R"(,"wait":20)"));
+        service.Drain();
+        EXPECT_TRUE(responses.empty());
+
+        fake.End(ControlJobState::Succeeded);
+        service.Drain();  // the manual clock runs no frame between steps: nobody called EndFrame to poll the job
+
+        ASSERT_EQ(responses.size(), 1u);
+        EXPECT_EQ(StringOf(ResultOf(0), "state"), "succeeded");
+    }
+
     TEST_F(ControlJobsControlTest, WaitAtItsLimitAnswersRunningAndHowLongItWaited) {
         const String id = StartJob();
 

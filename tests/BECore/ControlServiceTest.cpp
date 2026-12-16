@@ -11,6 +11,7 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/DestroyTally.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <Events/ApplicationEvents.h>
 #include <Games/GameControl.h>
@@ -2460,11 +2461,10 @@ namespace BECore::Tests {
         service.Drain();
         EXPECT_TRUE(responses.empty());
 
-        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);  // a test that never ends would hang the run
-        while (responses.empty() && std::chrono::steady_clock::now() < limit) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        EXPECT_TRUE(Tests::WaitUntil([this] {
             service.Drain();
-        }
+            return !responses.empty();
+        }));
 
         ASSERT_EQ(responses.size(), 1u);
         EXPECT_TRUE(responses[0].IsOk());

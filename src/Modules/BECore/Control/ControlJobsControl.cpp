@@ -135,6 +135,8 @@ namespace BECore {
             call.Park(
                 wait,
                 [&service, jobId = *id] {
+                    // Only a frame's end polls the jobs, and the manual clock runs none between steps
+                    service.Jobs().Poll();
                     const ControlJob* parked = service.Jobs().Find(jobId);
                     return parked == nullptr || !parked->IsRunning();
                 },

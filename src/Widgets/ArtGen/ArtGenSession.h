@@ -325,6 +325,10 @@ namespace BECore {
         [[nodiscard]] const ArtGenRun& GetRun() const {
             return _run;
         }
+        /// The last run of the Generate tab: `GetRun()` while that is one, else the one a set's job replaced in the same frame its end was reported in
+        [[nodiscard]] const ArtGenRun& GetSingleRun() const {
+            return _run.setName.empty() ? _run : _lastSingleRun;
+        }
         /// A run is in work or a set has a job to do: an ordinary run, a request and a setup action are refused meanwhile
         [[nodiscard]] bool IsBusy() const;
         /// A run is Queued or Running (a set that only has Pending jobs is busy, but has no run to cancel)
@@ -498,6 +502,7 @@ namespace BECore {
         Vector<String> _setQueue;  // the sets with work, in the order they were queued or retried: the next job comes from the first
         ArtGenServiceStatus _status;
         ArtGenRun _run;
+        ArtGenRun _lastSingleRun;  // moved here when a set's job takes `_run`, so a job that follows the single run still reads its end
         Optional<ArtGenReference> _referenceSlot;
         ArtGenSetup _setup;
         uint32_t _nextId = 1;

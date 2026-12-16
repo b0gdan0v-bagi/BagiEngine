@@ -41,7 +41,7 @@ namespace BECore {
     }
 
     void ArtGenRunJobKind::Read(ControlJobReading& reading) {
-        const ArtGenRun& run = _model.GetSession().GetRun();
+        const ArtGenRun& run = _model.GetSession().GetSingleRun();
         switch (run.state) {
             case ArtGenRunState::Idle:
             case ArtGenRunState::Queued:

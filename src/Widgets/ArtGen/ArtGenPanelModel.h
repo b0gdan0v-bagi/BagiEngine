@@ -462,7 +462,8 @@ namespace BECore {
      *
      * The state of a run lives in `ArtGenSession`, which outlives the panel; the model makes its view of it again only when a key moved (the session's
      * `Version()`, whether a service polls, the control API's status, the bridge it started, the end of the bridge's start window), so a steady
-     * `Update` allocates nothing. `Initialize` installs the editor's acceptors in the session and registers its control methods (once per service). It also registers the job kinds `artgen.run` and `artgen.setup` (`ArtGenJobKinds.h`), which an agent follows with `job_status`.
+     * `Update` allocates nothing. `Initialize` installs the editor's acceptors in the session and registers its control methods (once per service). It also registers the job kinds `artgen.run` and
+     * `artgen.setup` (`ArtGenJobKinds.h`), which an agent follows with `job_status`.
      *
      * The preset being edited is the model's `ArtGenPresetForm`: `Update` first applies what the controls wrote into the view (a field that differs from
      * the form, an index that differs from the one shown; a pick loads that preset and drops the edits), then loads the first preset that loads, or a new

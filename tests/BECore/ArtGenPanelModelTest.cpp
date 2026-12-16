@@ -1509,6 +1509,28 @@ namespace BECore::Tests {
         EXPECT_FALSE(jobs.Adopt("artgen.run", {}, before).has_value());
     }
 
+    TEST_F(ArtGenPanelModelTest, TheJobOfARunKeepsItsOutcomeWhenAQueuedSetTakesTheRunInTheSameFrame) {
+        ControlJobs& jobs = service.Jobs();
+        Call("artgen_poll", kCatalogPoll);
+        const uint64_t before = *jobs.GetOperation("artgen.run");
+        const uint32_t run = Require(session.Request("wood", "queen", 1, Optional<int64_t>(1)));
+        const ControlJob& job = Require(jobs.Find(*jobs.Adopt("artgen.run", {}, before)));
+        Call("artgen_poll", kCatalogPoll);
+
+        ArtGenSetRequest request;
+        request.preset = "wood";
+        request.subjects = {ArtGenSubject{"king", "king"}};
+        Require(session.EnqueueSet(std::move(request)));
+
+        Call("artgen_image", Report(run, R"("path":"/out/a.png","seed":1)"));
+        Call("artgen_done", Report(run, R"("status":"ok")"));
+        ASSERT_FALSE(session.GetRun().setName.empty()) << "the set's job took the run when the ordinary one ended";
+        jobs.Poll();
+
+        EXPECT_EQ(job.GetState(), ControlJobState::Succeeded);
+        EXPECT_EQ(job.GetReading().result, R"({"variants":[{"kind":"image","path":"/out/a.png","seed":1}]})");
+    }
+
     TEST_F(ArtGenPanelModelTest, TheJobOfASetupFollowsItsLinesAndEndsWithTheAction) {
         ControlJobs& jobs = service.Jobs();
         Call("artgen_poll", R"({"state":"not_installed"})");
