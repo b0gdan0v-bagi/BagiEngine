@@ -19,6 +19,9 @@ namespace BECore {
         // emissive maps; the shadow map, when there is one, takes the slot before them
         constexpr uint32_t kFirstMapSlot = 1;
         constexpr uint32_t kShadowedFirstMapSlot = 2;
+        constexpr uint32_t kSurfaceMapCount = 4;
+        // The environment's slot is the last of every instanced lit shader: the first map slot of the plain one, behind the maps of a surface one
+        constexpr uint32_t kSurfaceEnvironmentOffset = kSurfaceMapCount;
         // The places of the lit variants (Renderer3D::kLitVariantCount)
         constexpr size_t kPlainVariant = 0;
         constexpr size_t kSurfaceVariant = 1;
@@ -77,6 +80,27 @@ namespace BECore {
             desc = MakeInstanced(std::move(desc), shader);
             desc.frameConstantsSize = sizeof(LitFrameConstants);
             return desc;
+        }
+
+        /// Why @p environment cannot light a picture, empty when it can
+        StringView EnvironmentProblem(const Environment3D& environment) {
+            if (!environment.specular) {
+                return "it has no texture";
+            }
+            if (environment.levelCount == 0 || environment.levelCount > environment.specular->GetMipLevelCount()) {
+                return "its level count is 0 or more than its texture has";
+            }
+            if (!std::isfinite(environment.intensity) || environment.intensity < 0.0f) {
+                return "its intensity is not a number of 0 or more";
+            }
+            if (!std::isfinite(environment.yawRadians)) {
+                return "its yaw is not a number";
+            }
+            return {};
+        }
+
+        bool IsUsableFog(const Fog3D& fog) {
+            return fog.density > 0.0f && std::isfinite(fog.density) && std::isfinite(fog.heightFalloff) && std::isfinite(fog.baseHeight) && std::isfinite(fog.startDistance);
         }
 
         std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow) {
@@ -287,6 +311,23 @@ namespace BECore {
         return constants;
     }
 
+    void Renderer3D::FillEnvironmentConstants(const Environment3D* environment, const Fog3D& fog, LitFrameConstants& frame) {
+        frame.irradiance = {};
+        frame.environment = {};
+        if (environment != nullptr) {
+            for (size_t i = 0; i < kShCoefficients; ++i) {
+                frame.irradiance[i] = Vec4(environment->irradiance[i], 0.0f);
+            }
+            frame.environment = Vec4(environment->intensity, static_cast<float>(environment->levelCount - 1), std::cos(environment->yawRadians), std::sin(environment->yawRadians));
+        }
+        frame.fogColor = Vec4(ColorToLinear(fog.color).XYZ(), 0.0f);
+        frame.fogParams = {};
+        if (IsUsableFog(fog)) {
+            frame.fogColor.w = fog.density;
+            frame.fogParams = Vec4(fog.heightFalloff, fog.baseHeight, std::max(fog.startDistance, 0.0f), 0.0f);
+        }
+    }
+
     DrawConstants Renderer3D::MakeDrawConstants(const MeshInstance& instance) {
         return DrawConstants{instance.model, ColorToLinear(instance.material.tint)};
     }
@@ -360,6 +401,24 @@ namespace BECore {
             }
         }
         return {};
+    }
+
+    const Environment3D* Renderer3D::FindUsableEnvironment(const Scene3D& scene) {
+        if (!scene.environment) {
+            _environmentFailureReported = false;
+            return nullptr;
+        }
+        const StringView problem = EnvironmentProblem(*scene.environment);
+        if (problem.empty()) {
+            _environmentFailureReported = false;
+            // An intensity of 0 gives no light, which the shader reads as no environment: the flat ambient is the light then
+            return scene.environment->intensity > 0.0f ? &*scene.environment : nullptr;
+        }
+        if (!_environmentFailureReported) {
+            _environmentFailureReported = true;
+            LOG_WARNING("Renderer3D: the scene's environment is not used, the flat ambient light is: {}", problem);
+        }
+        return nullptr;
     }
 
     bool Renderer3D::PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
@@ -563,6 +622,9 @@ namespace BECore {
         ShadowedFrameConstants& shadowed = frame.shadowed;
         shadowed.lit = MakeFrameConstants(scene, width / height);
         frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
+        const Environment3D* const environment = FindUsableEnvironment(scene);
+        FillEnvironmentConstants(environment, scene.fog, frame);
+        ITexture& environmentTexture = environment != nullptr ? *environment->specular : *_white;
         if (shadow) {
             shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
             shadowed.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
@@ -599,12 +661,13 @@ namespace BECore {
             }
             gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
             if (draw.surface) {
-                const Array<ITexture*, 4> maps{draw.normalMap, draw.metallicRoughnessMap, draw.occlusionMap, draw.emissiveMap};
+                const Array<ITexture*, kSurfaceMapCount> maps{draw.normalMap, draw.metallicRoughnessMap, draw.occlusionMap, draw.emissiveMap};
                 uint32_t slot = firstMapSlot;
                 for (ITexture* map : maps) {
                     gpu.SetTexture(slot++, map != nullptr ? *map : *_white);
                 }
             }
+            gpu.SetTexture(draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot, environmentTexture);
         });
         gpu.EndPass();
         if (tonemapped) {

@@ -6,6 +6,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/Render3D/EnvironmentShading.h>
 #include <BECore/Types/Types.h>
 #include <algorithm>
 #include <cmath>
@@ -197,17 +198,30 @@ namespace BECore {
     }
 
     /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, the picture's local
-    /// lights and the camera. A surface shader may declare the front of it alone, FrameConstants or in a shadowed member
-    /// ShadowedFrameConstants, and then draws without local lights; one that declares only the part before the camera
-    /// (`kLitFrameBytesWithoutCamera`) draws without the camera
+    /// lights, the camera, and behind it the environment and the fog. A surface shader may declare the front of it alone, FrameConstants or
+    /// in a shadowed member ShadowedFrameConstants, and then draws without local lights; one that declares only the part before the camera
+    /// (`kLitFrameBytesWithoutCamera`) draws without the camera, and one that stops after it (`kLitFrameBytesWithoutEnvironment`) without the
+    /// environment and the fog
     struct LitFrameConstants {
         ShadowedFrameConstants shadowed;
         Array<LocalLightData, kMaxLocalLights> localLights{};
         Vec4 cameraPosition{0.0f, 0.0f, 0.0f, 1.0f};  ///< xyz: world space; w: 1
+        /// The nine spherical-harmonic coefficients of the environment's diffuse light (`EnvironmentIrradiance`), xyz each; w is not read
+        Array<Vec4, kShCoefficients> irradiance{};
+        /// x: the environment's intensity, 0 for no environment; y: the top level of its specular texture (`EnvironmentLod`'s `topLevel`);
+        /// z, w: the cosine and the sine of its yaw, by which the shader turns every direction it looks up the opposite way, so that the sky
+        /// itself turns by the yaw (`RotateAboutY` with the sine negated)
+        Vec4 environment{};
+        Vec4 fogColor{};   ///< rgb: linear light; w: the density, 0 for no fog
+        Vec4 fogParams{};  ///< x: the height falloff, y: the base height, z: the start distance; w is not read
     };
     /// The size of LitFrameConstants before `cameraPosition`, which the front of the block still has
     constexpr uint32_t kLitFrameBytesWithoutCamera = static_cast<uint32_t>(offsetof(LitFrameConstants, cameraPosition));
-    static_assert(sizeof(LitFrameConstants) == 1744 && kLitFrameBytesWithoutCamera == 1728 && offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants),
+    /// The size of LitFrameConstants before `irradiance`
+    constexpr uint32_t kLitFrameBytesWithoutEnvironment = static_cast<uint32_t>(offsetof(LitFrameConstants, irradiance));
+    static_assert(sizeof(LitFrameConstants) == 1936 && kLitFrameBytesWithoutCamera == 1728 && kLitFrameBytesWithoutEnvironment == 1744 &&
+                      offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants) && offsetof(LitFrameConstants, environment) == 1744 + kShCoefficients * sizeof(Vec4) &&
+                      offsetof(LitFrameConstants, fogColor) == offsetof(LitFrameConstants, environment) + sizeof(Vec4) && offsetof(LitFrameConstants, fogParams) == 1920,
                   "the layout of the lit shaders' constants");
     static_assert(sizeof(LitFrameConstants) % kConstantsAlignment == 0 && sizeof(LitFrameConstants) <= kMaxFrameConstantsBytes, "a Frame block fits its slot");
     static_assert(std::is_standard_layout_v<LitFrameConstants> && std::is_trivially_copyable_v<LitFrameConstants>, "the bytes are copied to the device");

@@ -4,6 +4,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/LocalLightSelection.h>
 #include <BECore/Renderer/Render3D/MaterialPipelines.h>
@@ -32,6 +33,10 @@ namespace BECore {
      * kMaxLightsPerObject of those (LocalLightSelection). They cast no shadow, and the single-draw pipelines below have none.
      *
      * The passes are the 3D ones only and come before the 2D scene and the UI: the caller opens those later with PassLoadOp::Load.
+     *
+     * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines alone (the plain, surface and skinned ones; not a material's own
+     * shader and not the single-draw ones): the environment texture is bound to the last slot of each, the white texture standing in when
+     * the scene has none.
      *
      * With Scene3D::post asking for a tonemap, and a device that has ColorFormat::Rgba16Float, the lit pass draws into a float target of the
      * output's size instead (its pipelines are made for that format) and the PostChain draws the tonemapped picture over the whole output after
@@ -89,6 +94,10 @@ namespace BECore {
         /// The frame constants of @p scene for a target of @p aspect (width over height)
         [[nodiscard]] static FrameConstants MakeFrameConstants(const Scene3D& scene, float aspect);
 
+        /// Writes the environment and the fog into the tail of @p frame: @p environment (null: none, `environment.x` 0; otherwise one with an
+        /// intensity above 0 and `levelCount` at least 1) and @p fog as the contract of `LitFrameConstants` says. A density below 0 or not finite, or a non-finite parameter of the fog, is no fog
+        static void FillEnvironmentConstants(const Environment3D* environment, const Fog3D& fog, LitFrameConstants& frame);
+
         /// The Draw block of one instance, for a caller's own draw with the single-draw pipelines below
         [[nodiscard]] static DrawConstants MakeDrawConstants(const MeshInstance& instance);
 
@@ -141,6 +150,10 @@ namespace BECore {
         void FollowShaderReplacements(IGpuDevice& device);
         /// Makes the pipelines the built batches need and have not been made, and says in _litBindings what each lit batch is drawn with
         std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed, ColorFormat format);
+        /// The environment of @p scene that the lit pass uses, or null for none: the flat ambient serves when it has none or an intensity of 0, and
+        /// when it has a texture of none or with fewer levels than it says, an intensity that is not a number or below 0 or a yaw that is
+        /// not finite (one warning says why, until the next scene with a usable environment or none)
+        const Environment3D* FindUsableEnvironment(const Scene3D& scene);
         /// Whether the lit pass draws into the HDR target: asks the chain to make it, and says once why it cannot
         bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
@@ -159,10 +172,11 @@ namespace BECore {
         InstanceBatches _batches;
         MaterialPipelines _materialPipelines;
         PostChain _post;
-        bool _postFailureReported = false;  ///< until the chain runs again
-        Vector<LitBinding> _litBindings;    ///< per InstanceBatches::LitDraws()
-        Vector<uint8_t> _visibility;        ///< per instance of the scene, for InstanceBatches::Build()
-        Vector<Optional<Aabb>> _bounds;     ///< per instance of the scene, as Cull() measured them
+        bool _postFailureReported = false;         ///< until the chain runs again
+        bool _environmentFailureReported = false;  ///< until a scene has a usable environment or none
+        Vector<LitBinding> _litBindings;           ///< per InstanceBatches::LitDraws()
+        Vector<uint8_t> _visibility;               ///< per instance of the scene, for InstanceBatches::Build()
+        Vector<Optional<Aabb>> _bounds;            ///< per instance of the scene, as Cull() measured them
         LocalLightSelection _lightSelection;
         Vector<ObjectLights> _objectLights;  ///< per instance of the scene, for InstanceBatches::Build()
         uint64_t _shaderRevision = 0;        ///< of the ShaderLibrary, as the pipelines were last held against it

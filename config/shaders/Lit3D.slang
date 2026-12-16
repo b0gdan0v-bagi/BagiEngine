@@ -29,7 +29,7 @@ struct DrawConstants {
 #endif
 
 // The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
-// camera last
+// camera, the environment and the fog last
 struct FrameBlock {
     FrameConstants lit;
 #if defined(SHADOWED) || defined(INSTANCED)
@@ -39,6 +39,10 @@ struct FrameBlock {
 #ifdef INSTANCED
     LocalLightData localLights[kMaxLocalLights];
     float4 cameraPosition;  // xyz: world space
+    float4 irradiance[9];   // xyz: the environment's spherical-harmonic coefficients
+    float4 environment;     // x: intensity, 0 for no environment; y: the top level of the specular texture; z, w: cosine and sine of the yaw
+    float4 fogColor;        // rgb: linear; w: the density, 0 for no fog
+    float4 fogParams;       // x: the height falloff, y: the base height, z: the start distance
 #endif
 };
 

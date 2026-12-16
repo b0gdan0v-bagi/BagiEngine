@@ -35,10 +35,10 @@ namespace BECore {
             } else {
                 desc = shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
             }
-            // A surface shader may declare the block without the local lights, or without the camera behind them; the pipeline then binds
-            // only that front part
+            // A surface shader may declare the block without the local lights, or without the camera behind them, or without the environment
+            // and the fog behind that; the pipeline then binds only that front part
             const uint32_t withoutLights = static_cast<uint32_t>(shadowed ? sizeof(ShadowedFrameConstants) : sizeof(FrameConstants));
-            if (declaredFrameSize == withoutLights || declaredFrameSize == kLitFrameBytesWithoutCamera) {
+            if (declaredFrameSize == withoutLights || declaredFrameSize == kLitFrameBytesWithoutCamera || declaredFrameSize == kLitFrameBytesWithoutEnvironment) {
                 desc.frameConstantsSize = declaredFrameSize;
             }
             return desc;
