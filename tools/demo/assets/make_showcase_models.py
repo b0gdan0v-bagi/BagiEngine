@@ -11,7 +11,9 @@ y = 0, the hills and the sides are around it), so the scene places them by posit
 from the inside of the piece (`outwards`), so no winding is written by hand there.
 
 showcase_island: a round plinth ISLAND_RADIUS across to the rim, a hilled green top with its own picture (the path and a bare clearing), two bands of
-earth and stone under it. showcase_pine and showcase_rock are instanced by the scene.
+earth and stone under it. showcase_pine and showcase_rock are instanced by the scene. showcase_hut has two emissive primitives (the window, the only
+lit thing of its walls), showcase_lantern an emissive glass head, showcase_pedestal a metal rim. The metal ball is `demo_ball.glb` drawn with
+assets/materials/ShowcaseChrome.material.xml.
 """
 
 from __future__ import annotations
@@ -56,6 +58,36 @@ ROCK_RADIUS, ROCK_SQUASH, ROCK_SINK = 0.45, 0.65, 0.08
 ROCK_FACTORS = (1.0, 0.82, 0.93, 1.12, 0.88, 1.05, 0.79, 1.0, 0.9, 1.15, 0.85, 0.97)
 ROCK_COLOUR = (0.2, 0.19, 0.18, 1.0)
 ROCK_ROUGHNESS = 0.9
+
+# The hut: walls W (X) by D (Z) and WALL_HEIGHT high, a roof that overhangs by ROOF_OVERHANG and rises ROOF_RISE; the door and the window are in the
+# +Z face and stand DOOR_RELIEF out of it. Its centre is at x = z = 0
+HUT_WIDTH, HUT_DEPTH, WALL_HEIGHT = 3.0, 2.4, 2.1
+ROOF_OVERHANG, ROOF_RISE, ROOF_THICKNESS = 0.3, 1.0, 0.1
+DOOR_X, DOOR_WIDTH, DOOR_HEIGHT = -0.6, 0.7, 1.45
+WINDOW_X, WINDOW_Y, WINDOW_SIZE = 0.75, 1.1, 0.6
+FRAME_WIDTH, DOOR_RELIEF = 0.07, 0.04
+PLASTER, ROOF_TILES, TRIM = (0.55, 0.42, 0.27, 1.0), (0.2, 0.05, 0.03, 1.0), (0.1, 0.05, 0.025, 1.0)
+WINDOW_PANE, WINDOW_GLOW = (1.0, 0.75, 0.4, 1.0), (1.0, 0.62, 0.22)
+HUT_ROUGHNESS = 0.85
+
+# The lantern: a post on a base, an octagonal glass head with a cap; the head's middle is LANTERN_HEAD_Y (the scene's point light stands there)
+LANTERN_BASE_HALF, LANTERN_BASE_HEIGHT = 0.15, 0.12
+LANTERN_POST_RADIUS, LANTERN_POST_HEIGHT = 0.05, 1.95
+LANTERN_HEAD_SIDES, LANTERN_HEAD_RADIUS, LANTERN_HEAD_HEIGHT = 8, 0.11, 0.3
+LANTERN_CAP_RADIUS, LANTERN_CAP_HEIGHT = 0.17, 0.12
+LANTERN_HEAD_Y = LANTERN_POST_HEIGHT + LANTERN_HEAD_HEIGHT / 2.0
+IRON = (0.015, 0.015, 0.017, 1.0)
+IRON_METALLIC, IRON_ROUGHNESS = 0.9, 0.45
+LANTERN_GLASS, LANTERN_GLOW = (1.0, 0.8, 0.5, 1.0), (1.0, 0.7, 0.3)
+
+# The pedestal: two stone tiers and a metal rim, PEDESTAL_TOP high (the crystal stands on it); each tier is (sides, bottom radius, top radius,
+# bottom y, top y)
+PEDESTAL_SIDES = 8
+PEDESTAL_TIERS = ((0.62, 0.58, 0.0, 0.3), (0.5, 0.46, 0.3, 0.78))
+PEDESTAL_RIM = (0.56, 0.54, 0.78, 0.9)
+PEDESTAL_TOP = PEDESTAL_RIM[3]
+STONE, BRASS = (0.35, 0.33, 0.3, 1.0), (0.8, 0.5, 0.15, 1.0)
+STONE_ROUGHNESS, BRASS_METALLIC, BRASS_ROUGHNESS = 0.8, 1.0, 0.35
 
 
 def island_height(x: float, z: float) -> float:
@@ -210,12 +242,88 @@ def rock() -> bytes:
     return glb([flat(triangles, ROCK_COLOUR)._replace(roughness=ROCK_ROUGHNESS)], "rock")
 
 
+def hut() -> bytes:
+    half_width, half_depth = HUT_WIDTH / 2.0, HUT_DEPTH / 2.0
+    walls = box((-half_width, 0.0, -half_depth), (half_width, WALL_HEIGHT, half_depth))
+
+    # The roof is a closed prism along X: two slopes, the underside and the two gable ends
+    reach_x, reach_z = half_width + ROOF_OVERHANG, half_depth + ROOF_OVERHANG
+    eave_y = WALL_HEIGHT - ROOF_THICKNESS
+    ridge_y = WALL_HEIGHT + ROOF_RISE
+    section = [(eave_y, -reach_z), (eave_y, reach_z), (ridge_y, 0.0)]
+    near, far = [(-reach_x, y, z) for y, z in section], [(reach_x, y, z) for y, z in section]
+    roof = [
+        (near[0], near[1], near[2]),
+        (far[0], far[2], far[1]),
+        (near[0], far[0], far[1]),
+        (near[0], far[1], near[1]),
+        (near[0], near[2], far[2]),
+        (near[0], far[2], far[0]),
+        (near[1], far[1], far[2]),
+        (near[1], far[2], near[2]),
+    ]
+    roof = outwards(roof, (0.0, (eave_y + ridge_y) / 2.0, 0.0))
+
+    face = half_depth
+    door = box((DOOR_X - DOOR_WIDTH / 2.0, 0.0, face), (DOOR_X + DOOR_WIDTH / 2.0, DOOR_HEIGHT, face + DOOR_RELIEF))
+    window_low = (WINDOW_X - WINDOW_SIZE / 2.0, WINDOW_Y - WINDOW_SIZE / 2.0)
+    window_high = (WINDOW_X + WINDOW_SIZE / 2.0, WINDOW_Y + WINDOW_SIZE / 2.0)
+    # The frame is four bars round the pane; the pane is a little behind the frame's front, so the glow sits in a recess
+    frame = [
+        box((window_low[0] - FRAME_WIDTH, window_low[1] - FRAME_WIDTH, face), (window_high[0] + FRAME_WIDTH, window_low[1], face + DOOR_RELIEF)),
+        box((window_low[0] - FRAME_WIDTH, window_high[1], face), (window_high[0] + FRAME_WIDTH, window_high[1] + FRAME_WIDTH, face + DOOR_RELIEF)),
+        box((window_low[0] - FRAME_WIDTH, window_low[1], face), (window_low[0], window_high[1], face + DOOR_RELIEF)),
+        box((window_high[0], window_low[1], face), (window_high[0] + FRAME_WIDTH, window_high[1], face + DOOR_RELIEF)),
+        box((WINDOW_X - FRAME_WIDTH / 2.0, window_low[1], face), (WINDOW_X + FRAME_WIDTH / 2.0, window_high[1], face + DOOR_RELIEF)),
+    ]
+    pane = box((window_low[0], window_low[1], face), (window_high[0], window_high[1], face + DOOR_RELIEF / 2.0))
+    trim = door + [triangle for bar in frame for triangle in bar]
+    return glb(
+        [
+            flat(walls, PLASTER)._replace(roughness=HUT_ROUGHNESS),
+            flat(roof, ROOF_TILES)._replace(roughness=HUT_ROUGHNESS),
+            flat(trim, TRIM)._replace(roughness=HUT_ROUGHNESS),
+            flat(pane, WINDOW_PANE)._replace(roughness=HUT_ROUGHNESS, emissive=WINDOW_GLOW),
+        ],
+        "hut",
+    )
+
+
+def lantern() -> bytes:
+    base = box((-LANTERN_BASE_HALF, 0.0, -LANTERN_BASE_HALF), (LANTERN_BASE_HALF, LANTERN_BASE_HEIGHT, LANTERN_BASE_HALF))
+    post = frustum(4, LANTERN_POST_RADIUS, LANTERN_POST_RADIUS, LANTERN_BASE_HEIGHT, LANTERN_POST_HEIGHT, math.pi / 4.0, capped=False)
+    head_top = LANTERN_POST_HEIGHT + LANTERN_HEAD_HEIGHT
+    cap = frustum(LANTERN_HEAD_SIDES, LANTERN_CAP_RADIUS, 0.0, head_top, head_top + LANTERN_CAP_HEIGHT)
+    head = frustum(LANTERN_HEAD_SIDES, LANTERN_HEAD_RADIUS, LANTERN_HEAD_RADIUS, LANTERN_POST_HEIGHT, head_top)
+    metal = flat(base + post + cap, IRON)._replace(metallic=IRON_METALLIC, roughness=IRON_ROUGHNESS)
+    glass = flat(head, LANTERN_GLASS)._replace(roughness=IRON_ROUGHNESS, emissive=LANTERN_GLOW)
+    return glb([metal, glass], "lantern")
+
+
+def pedestal() -> bytes:
+    stone = []
+    for bottom_radius, top_radius, bottom_y, top_y in PEDESTAL_TIERS:
+        stone += frustum(PEDESTAL_SIDES, bottom_radius, top_radius, bottom_y, top_y)
+    bottom_radius, top_radius, bottom_y, top_y = PEDESTAL_RIM
+    rim = frustum(PEDESTAL_SIDES, bottom_radius, top_radius, bottom_y, top_y)
+    return glb(
+        [
+            flat(stone, STONE)._replace(roughness=STONE_ROUGHNESS),
+            flat(rim, BRASS)._replace(metallic=BRASS_METALLIC, roughness=BRASS_ROUGHNESS),
+        ],
+        "pedestal",
+    )
+
+
 def main() -> None:
     folder = HERE / "models"
     for name, model in (
         ("showcase_island", island),
         ("showcase_pine", pine),
         ("showcase_rock", rock),
+        ("showcase_hut", hut),
+        ("showcase_lantern", lantern),
+        ("showcase_pedestal", pedestal),
     ):
         (folder / f"{name}.glb").write_bytes(model())
 
