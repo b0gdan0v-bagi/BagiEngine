@@ -161,7 +161,7 @@ namespace BECore::Tests {
 
     TEST_F(DocumentControlSceneTest, TheActiveSceneIsListedAndOpenBeforeAnyDocOpen) {
         ASSERT_NO_FATAL_FAILURE(Start());
-        const String row = Format(R"({{"dirty":false,"file":"{}","id":"scene:Main","kind":"scene","name":"Main","open":true,"path":"config/SceneConfig.xml"}})",
+        const String row = Format(R"({{"dirty":false,"file":"{}","id":"scene:Main","kind":"scene","name":"Main","open":true,"path":"config/SceneConfig.xml","scope":"game"}})",
                                   _configs.GetConfigFilePath(ConfigNames::scene).View());
 
         EXPECT_EQ(Call("doc_list").Result().Raw(), Format(R"({{"documents":[{}]}})", row));

@@ -17,6 +17,7 @@
 #include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <EASTL/sort.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <gtest/gtest.h>
 
@@ -140,6 +141,36 @@ namespace BECore::Tests {
         EXPECT_EQ(rows,
                   (Vector<String>{"config:AudioConfig config/AudioConfig.xml false", "config:DocTextConfig config/DocTextConfig.xml false", "config:LoggerConfig config/LoggerConfig.xml false"}));
         EXPECT_EQ(Call("doc_open", R"({"path":"config/DocWater.material.xml"})").ErrorCode(), "unknown_document");
+    }
+
+    TEST_F(ConfigDocumentControlTest, TheScopeSeparatesTheEditorsOwnFilesFromTheGamesContent) {
+        WriteFile(_root / "config" / "panels" / "ConsolePanel.xml", ReadShippedConfig("panels/ConsolePanel.xml"));
+        WriteFile(_root / "config" / "EditorConfig.xml", ReadShippedConfig("EditorConfig.xml"));
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const auto rows = [this](StringView params) {
+            Vector<String> ids;
+            const ControlReply reply = Call("doc_list", params);
+            for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
+                if (StringOf(item, "kind") == "config") {
+                    ids.push_back(Format("{} {}", StringOf(item, "id"), StringOf(item, "scope")));
+                }
+            }
+            return ids;
+        };
+
+        const Vector<String> editor = {"config:ConsolePanel editor", "config:EditorConfig editor"};
+        const Vector<String> game = {"config:AudioConfig game", "config:DocTextConfig game", "config:LoggerConfig game"};
+        EXPECT_EQ(rows(R"({"scope":"editor"})"), editor);
+        EXPECT_EQ(rows(R"({"scope":"game"})"), game);
+        Vector<String> everything = game;
+        everything.insert(everything.end(), editor.begin(), editor.end());
+        eastl::sort(everything.begin(), everything.end());
+        EXPECT_EQ(rows({}), everything);
+        EXPECT_EQ(rows(R"({"scope":"all"})"), everything);
+        EXPECT_EQ(Call("doc_list", R"({"scope":"Editor"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_list", R"({"scope":1})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(StringOf(Call("doc_open", kOpenAudio).Result(), "scope"), "game");
     }
 
     TEST_F(ConfigDocumentControlTest, AClientReadsWritesAndSavesOneLineOfAConfig) {

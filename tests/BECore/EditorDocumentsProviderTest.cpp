@@ -196,6 +196,25 @@ namespace BECore::Tests {
         EXPECT_EQ(after[0].file, before[0].file);
     }
 
+    TEST(EditorOwnedDocumentTest, ThePanelLayoutsAndTheEditorsConfigsAreTheEditorsAndTheRestIsTheGames) {
+        const auto owned = [](StringView path) {
+            EditorDocumentState state;
+            state.path = String(path);
+            return IsEditorOwnedDocument(state);
+        };
+
+        EXPECT_TRUE(owned("config/panels/ConsolePanel.xml"));
+        EXPECT_TRUE(owned("config/EditorConfig.xml"));
+        EXPECT_TRUE(owned("config/WidgetsConfig.xml"));
+        EXPECT_TRUE(owned("config/FieldHelpConfig.xml"));
+        EXPECT_TRUE(owned("config/GameWidgetsConfig.xml"));
+        EXPECT_FALSE(owned("config/AudioConfig.xml"));
+        EXPECT_FALSE(owned("config/UIConfig.xml"));
+        EXPECT_FALSE(owned("config/nodes/panels/Hud.xml"));
+        EXPECT_FALSE(owned("config/panelsOfTheGame.xml"));
+        EXPECT_FALSE(owned(""));
+    }
+
     TEST_F(EditorDocumentsProviderTest, AConfigThatIsNotLoadedHasNoPathAndNoFile) {
         ASSERT_NO_FATAL_FAILURE(Start(kSceneText));
 

@@ -11,6 +11,7 @@
 #include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControlAnswers.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -18,6 +19,9 @@
 namespace BECore {
 
     namespace {
+
+        /// The word of `doc_list`'s `scope` that keeps every row
+        constexpr StringView kAllScopes = "all";
 
         struct DocumentContext : RefCounted {
             DocumentContext(ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider) : documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
@@ -113,6 +117,26 @@ namespace BECore {
             return Refused(ControlErrors::kInvalidParams, Format("'{}' is no document kind", ShownClientText(*name)));
         }
 
+        /// The scope `doc_list` is asked for: `all`, the default, is nothing
+        std::expected<Optional<EditorDocumentScope>, ControlError> ReadScope(JsonView params) {
+            if (!FindParam(params, "scope")) {
+                return std::nullopt;
+            }
+            const std::expected<String, ControlError> name = RequireParamString(params, "scope");
+            if (!name) {
+                return std::unexpected(name.error());
+            }
+            if (StringView(*name) == kAllScopes) {
+                return std::nullopt;
+            }
+            for (const EditorDocumentScope scope : EnumUtils<EditorDocumentScope>::Values()) {
+                if (EditorDocumentScopeName(scope).ToStringView() == StringView(*name)) {
+                    return Optional<EditorDocumentScope>(scope);
+                }
+            }
+            return Refused(ControlErrors::kInvalidParams, Format("'{}' is no document scope: game, editor or {}", ShownClientText(*name), kAllScopes));
+        }
+
         /// The answer's view of @p state, which outlives it
         DocumentRowAnswer MakeRow(const EditorDocumentState& state, bool open) {
             DocumentRowAnswer row;
@@ -123,6 +147,7 @@ namespace BECore {
             row.name = TextView(state.name);
             row.open = open;
             row.path = TextView(state.path);
+            row.scope = EditorDocumentScopeName(DocumentScopeOf(state));
             return row;
         }
 
@@ -130,6 +155,11 @@ namespace BECore {
             const auto kind = ReadKind(call.Params());
             if (!kind) {
                 call.Fail(kind.error());
+                return;
+            }
+            const auto scope = ReadScope(call.Params());
+            if (!scope) {
+                call.Fail(scope.error());
                 return;
             }
             Vector<EditorDocumentState> states = context.panels.Collect();
@@ -144,6 +174,9 @@ namespace BECore {
                 if (!listed) {
                     states.push_back(std::move(file));
                 }
+            }
+            if (*scope) {
+                states.erase(eastl::remove_if(states.begin(), states.end(), [wanted = **scope](const EditorDocumentState& state) { return DocumentScopeOf(state) != wanted; }), states.end());
             }
             eastl::sort(states.begin(), states.end(), [](const EditorDocumentState& a, const EditorDocumentState& b) { return a.id < b.id; });
 
@@ -490,7 +523,8 @@ namespace BECore {
         const ControlParamInfo component{"component", "string", false, "Only for a document with nodes: the type name of a component of the node"};
         const ControlParamInfo index{"index", "integer", false, "Which component of that type, from 0; only with 'component'"};
         service.DescribeMethod("doc_list", {"The documents of the editor and the content files that open as documents, with their unsaved and open flags",
-                                            {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"}},
+                                            {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"},
+                                             {"scope", "string", false, "'game' for the content of the product, 'editor' for the editor's own files, 'all' (the default) for both"}},
                                             /*quiet=*/true});
         service.DescribeMethod(
             "doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits", {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"}}});

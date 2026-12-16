@@ -30,7 +30,7 @@ paths:
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `doc_list` | `{kind?}` | `{documents: [row]}` sorted by `id` |
+| `doc_list` | `{kind?, scope?}` | `{documents: [row]}` sorted by `id` |
 | `doc_open` | `{path}` | the row |
 | `doc_get` | `{document, path, node?, component?, index?}` | `{document, path, value}` |
 | `doc_set` | `{document, path, value, node?, component?, index?}` | `{dirty, document, path, value}`, the value read back |
@@ -40,9 +40,9 @@ paths:
 | `doc_snapshot` | `{document, path?, node?, component?, index?}` | `{document, value}`: the whole document, or what the address names |
 | `doc_save` | `{document}` | `{document, file, notes, persistent}` |
 
-A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state` (`control-editor-api.md`) plus `open`, which says the methods that take a `document` reach it now.
+A **row** is `{dirty, file, id, kind, name, open, path, scope}`: a row of `editor_state` (`control-editor-api.md`) plus `open`, which says the methods that take a `document` reach it now, and `scope`: `editor` for the editor's own files (below `config/panels/` and the configs `EditorConfig`, `WidgetsConfig`, `FieldHelpConfig`, `GameWidgetsConfig`; `IsEditorOwnedDocument`, a function of `path` alone), `game` for every other.
 
-- **`doc_list`** merges the rows of `editor_state` with the files of every source by `id`; where both have one, the panel's row stays. `kind` (a kind name of `editor_state`) keeps one kind.
+- **`doc_list`** merges the rows of `editor_state` with the files of every source by `id`; where both have one, the panel's row stays. `kind` (a kind name of `editor_state`) keeps one kind; `scope` (`game`, `editor` or `all`, the default; any other word is `invalid_params`) keeps one scope, so an agent that edits the product lists `game` and does not wade through the editor's panels.
 - **`doc_put`, `doc_list_insert`, `doc_list_remove`** change more than a leaf, for a kind that opts in (the kinds below say which; any other is `not_editable`, whose message names the way that kind has). `doc_put` replaces what `path` names (a leaf, an object, a whole list, an element) by the JSON, read as `scene_put` reads a snapshot (through reflection, strict, all or nothing: a refused call leaves no step and no mark); one step, `changed: false` and none when the value held is equal. It answers no value: `doc_get` / `doc_snapshot` read it. The list methods take `path` that **ends at the list**, as `scene_list_insert` does: `at` is a position (an insert takes one up to the size and the end without it, a remove requires it), `type` a class of the list's factory (looked up, never interned), `value` the new element as a file holds it (an object; a default element without it). `size` is what the list holds after. Each is one step with the client's name, like `doc_set`, and interns a new name as `doc_set` does.
 - **Order of use.** `doc_open` takes the virtual path (the `path` of a row) and answers the `id` the other methods take as `document`. Opening an open document keeps its edits. There is no close: a source says how long a document stays open.
 - **The address** inside a document is `path` and, for a kind with nodes, `node`, `component` and `index`, with the forms of the scene methods (`control-scene-api.md`, "Node ids"). Each kind says which it takes and answers the others with `invalid_params`; a wrong type, or `index` without `component`, is `invalid_params` for every kind.
