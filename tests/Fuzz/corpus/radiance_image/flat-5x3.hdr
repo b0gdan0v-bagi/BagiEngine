@@ -1,0 +1,9 @@
+#?RADIANCE
+# fuzz seed
+FORMAT=32-bit_rle_rgbe
+
+-Y 3 +X 5
+
+ÄÅ Ç!Ä"Å
+Ä Å!Ç"Ä#Å
+ Ä!Å"Ç#Ä$Å

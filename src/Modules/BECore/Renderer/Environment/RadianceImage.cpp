@@ -179,7 +179,8 @@ namespace BECore {
                 break;
             }
             if (line->starts_with(kFormatKey) && line->substr(kFormatKey.size()) != kFormatRgbe) {
-                return std::unexpected(Format("the Radiance image is {}, only {} is read", *line, kFormatRgbe));
+                // The line is the file's own text, so it is not repeated: a log line made of it could hold a control character
+                return std::unexpected(Format("the Radiance image has another FORMAT, only {} is read", kFormatRgbe));
             }
         }
         const auto resolution = reader.ReadLine();
