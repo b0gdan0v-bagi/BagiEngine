@@ -13,6 +13,7 @@
 #include <SDL3/SDL_platform_defines.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
@@ -22,6 +23,7 @@
 #include <Widgets/Terminal/TerminalCompose.h>
 #include <Widgets/Terminal/TerminalPanelModel.h>
 #include <Widgets/Terminal/TerminalSlots.h>
+#include <Widgets/Todo/TodoEvents.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -87,6 +89,11 @@ namespace BECore::Tests {
             Recorder() {
                 Subscribe<EditorCommandEvent, &Recorder::OnCommand>(this);
                 Subscribe<EditorToastEvent, &Recorder::OnToast>(this);
+                Subscribe<TodoNewEntryRequestEvent, &Recorder::OnNewEntry>(this);
+            }
+
+            void OnNewEntry(const TodoNewEntryRequestEvent& event) {
+                newEntries.push_back(Format("{}|{}", event.tabTitle, event.program));
             }
 
             void OnCommand(const EditorCommandEvent& event) {
@@ -101,7 +108,21 @@ namespace BECore::Tests {
             Vector<String> commands;
             Vector<String> arguments;
             Vector<String> toasts;
+            /// `title|program` of each `TodoNewEntryRequestEvent`
+            Vector<String> newEntries;
         };
+
+        const PanelElement* FindElement(const Vector<IntrusivePtr<PanelElement>>& elements, StringView id) {
+            for (const IntrusivePtr<PanelElement>& element : elements) {
+                if (element->id == id) {
+                    return element.Get();
+                }
+                if (const PanelElement* inner = FindElement(element->elements, id)) {
+                    return inner;
+                }
+            }
+            return nullptr;
+        }
 
         Vector<String> Script(StringView script) {
             return {"/bin/sh", "-c", String(script)};
@@ -725,6 +746,129 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Node path"));
 
         EXPECT_EQ(View().composeText, "Root/Ball");
+    }
+
+    TEST_F(TerminalPanelAssetTest, TheComposeRowHasAnIconButtonThatFilesATodoEntry) {
+        const PanelElement* element = FindElement(_asset->elements, "fileTodo");
+        ASSERT_NE(element, nullptr);
+        const PanelButton* button = element->Cast<PanelButton>();
+        ASSERT_NE(button, nullptr);
+        EXPECT_EQ(button->command, "terminal.fileTodo");
+        EXPECT_TRUE(button->text.empty()) << "icon only: the row must fit the narrow column of the Agents workspace";
+        EXPECT_FALSE(button->icon.empty());
+        EXPECT_TRUE(IsKnownCommand(button->command));
+    }
+
+    TEST_F(TerminalPanelAssetTest, FilingATodoEntryEmitsTheTabsTitleAndProgramAndNothingElse) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        FakePanel todo;
+        const EditorPanelHandle registered = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, todo);
+        const TerminalTabView tab = _model->GetTabs().GetView(0);
+        ASSERT_FALSE(tab.clientName.empty());
+        Recorder recorder;
+
+        EXPECT_TRUE(_model->RunCommand("terminal.fileTodo", ""));
+
+        ASSERT_EQ(recorder.newEntries.size(), 1u);
+        EXPECT_EQ(recorder.newEntries[0], Format("{}|Shell", tab.title));
+        EXPECT_FALSE(Contains(recorder.newEntries[0], tab.clientName)) << "the client name sits next to the token";
+        EXPECT_FALSE(Contains(recorder.newEntries[0], kToken));
+        EXPECT_TRUE(recorder.toasts.empty());
+    }
+
+    TEST_F(TerminalPanelAssetTest, FilingWithNoTabOrNoTodoPanelIsAWarningAndEmitsNothing) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        Recorder recorder;
+
+        EXPECT_TRUE(_model->RunCommand("terminal.fileTodo", ""));
+        ASSERT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "no Todo panel")) << recorder.toasts[0].c_str();
+
+        FakePanel todo;
+        const EditorPanelHandle registered = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, todo);
+        _model->GetTabs().Close(*_model->GetTabs().GetActive());
+        Settle();
+        EXPECT_TRUE(_model->RunCommand("terminal.fileTodo", ""));
+        ASSERT_EQ(recorder.toasts.size(), 2u);
+        EXPECT_TRUE(Contains(recorder.toasts[1], "No tab")) << recorder.toasts[1].c_str();
+        EXPECT_TRUE(recorder.newEntries.empty());
+    }
+
+    TEST_F(TerminalPanelAssetTest, AStartAgentRequestAddsAnActiveTabPutsTheIdInTheFieldOpensThePanelAndSendsNothing) {
+        ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; echo ready; exec cat -v", true));
+        FakePanel terminal;
+        const EditorPanelHandle registered = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTerminal, terminal);
+        const TerminalTabId first = *_model->GetTabs().GetActive();
+
+        TodoStartAgentRequestEvent::Emit(String("fix-the-board"));
+        Settle();
+
+        ASSERT_EQ(_model->GetTabs().GetCount(), 2u);
+        const TerminalTabId added = *_model->GetTabs().GetActive();
+        EXPECT_NE(added, first);
+        EXPECT_TRUE(terminal.isOpen);
+        EXPECT_EQ(View().composeText, "fix-the-board");
+        EXPECT_TRUE(View().canSend);
+        TerminalSession* const session = _model->GetTabs().GetSession(added);
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(*session, "ready"); }));
+        Settle();
+        EXPECT_FALSE(ScreenHas(*session, "fix-the-board")) << "nothing is pasted: cat would show it";
+    }
+
+    TEST_F(TerminalPanelAssetTest, AStartAgentRequestKeepsWhatThePersonTypedAndAnswersAClosedPanelWithoutAnExtraShell) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        FakePanel terminal;
+        const EditorPanelHandle registered = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTerminal, terminal);
+        SetCompose("look at");
+        TodoStartAgentRequestEvent::Emit(String("a-one"));
+        EXPECT_EQ(View().composeText, "look at a-one");
+
+        _model->GetTabs().Close(*_model->GetTabs().GetActive());
+        _model->GetTabs().Close(*_model->GetTabs().GetActive());
+        _model->OnOpenChanged(false);
+        Settle();
+        ASSERT_EQ(_model->GetTabs().GetCount(), 0u);
+        terminal.isOpen = false;
+        SetCompose("");
+        TodoStartAgentRequestEvent::Emit(String("b-two"));
+        ASSERT_TRUE(terminal.isOpen);
+        _model->OnOpenChanged(true);
+
+        EXPECT_TRUE(terminal.isOpen);
+        EXPECT_EQ(_model->GetTabs().GetCount(), 1u) << "the panel that opens finds the tab and starts no Shell";
+        EXPECT_EQ(View().composeText, "b-two");
+    }
+
+    TEST_F(TerminalPanelAssetTest, AStartAgentRequestThatCannotBeAnsweredIsAWarningAndChangesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SetCompose("typed");
+        Recorder recorder;
+
+        TodoStartAgentRequestEvent::Emit(String("a-one"));
+        ASSERT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "no Terminal panel")) << recorder.toasts[0].c_str();
+
+        FakePanel terminal;
+        const EditorPanelHandle registered = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTerminal, terminal);
+        TodoStartAgentRequestEvent::Emit(String());
+        ASSERT_EQ(recorder.toasts.size(), 2u);
+
+        _model->GetTabs().SetLauncherChoice(TerminalLauncherKind::Claude);
+        _model->GetTabs().SetProgramFinder([](StringView) -> Optional<String> { return std::nullopt; });
+        TodoStartAgentRequestEvent::Emit(String("a-one"));
+        ASSERT_EQ(recorder.toasts.size(), 3u) << "a launcher whose program is missing";
+
+        _model->GetTabs().SetLauncherChoice(TerminalLauncherKind::Shell);
+        while (_model->GetTabs().GetCount() < kMaxTerminalTabs) {
+            ASSERT_TRUE(_model->GetTabs().Add(TerminalLauncherKind::Shell));
+        }
+        TodoStartAgentRequestEvent::Emit(String("a-one"));
+        ASSERT_EQ(recorder.toasts.size(), 4u);
+        EXPECT_TRUE(Contains(recorder.toasts[3], "At most")) << recorder.toasts[3].c_str();
+
+        EXPECT_EQ(_model->GetTabs().GetCount(), kMaxTerminalTabs);
+        EXPECT_FALSE(terminal.isOpen);
+        EXPECT_EQ(View().composeText, "typed");
     }
 
 }  // namespace BECore::Tests

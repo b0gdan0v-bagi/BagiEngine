@@ -6,12 +6,16 @@
 #include <Generated/TerminalPanelModel.gen.hpp>
 #include <Widgets/Console/ConsolePanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/PtyProcess.h>
 #include <Widgets/Terminal/TerminalCompose.h>
+#include <Widgets/Terminal/TerminalLaunchers.h>
 #include <Widgets/Terminal/TerminalRevert.h>
+#include <Widgets/Todo/TodoEvents.h>
 
 namespace BECore {
 
@@ -22,6 +26,11 @@ namespace BECore {
 
         constexpr StringView kNoNodeText = "No node selected: select one in the Scene Editor first";
         constexpr StringView kNoAssetText = "No asset selected: select one in the Asset Browser first";
+        constexpr StringView kNoTabText = "No tab: start one first";
+        constexpr StringView kNoTodoPanelText = "This editor has no Todo panel";
+        constexpr StringView kNoTerminalPanelText = "This editor has no Terminal panel";
+        constexpr StringView kNotSupportedText = "The terminal is not available on this platform";
+        constexpr StringView kNoEntryIdText = "No entry to start an agent on";
 
         String ExitText(int code) {
             if (code < 0) {
@@ -44,6 +53,7 @@ namespace BECore {
         _slots.Register();
         _slots.SetBottomReserveEm(kTerminalComposeHeightEm);
         Subscribe<AssetSelectedEvent, &TerminalPanelModel::OnAssetSelected>(this);
+        Subscribe<TodoStartAgentRequestEvent, &TerminalPanelModel::OnStartAgentRequest>(this);
     }
 
     TypedRef TerminalPanelModel::GetObject() {
@@ -106,6 +116,7 @@ namespace BECore {
         const PoolString insertNode = EditorCommandIds::kTerminalInsertNode;
         const PoolString insertAsset = EditorCommandIds::kTerminalInsertAsset;
         const PoolString insertContext = EditorCommandIds::kTerminalInsertContext;
+        const PoolString fileTodo = EditorCommandIds::kTerminalFileTodo;
         if (id == restart.ToStringView()) {
             Restart();
         } else if (id == newTab.ToStringView()) {
@@ -139,6 +150,8 @@ namespace BECore {
             InsertAsset();
         } else if (id == insertContext.ToStringView()) {
             InsertContext();
+        } else if (id == fileTodo.ToStringView()) {
+            FileTodo();
         } else {
             return false;
         }
@@ -218,6 +231,46 @@ namespace BECore {
             return;
         }
         SyncCanSend();
+    }
+
+    // The event carries the title and the program and nothing else: the tab's scrollback and its MCP client name (next to its token) stay here
+    void TerminalPanelModel::FileTodo() {
+        const Optional<TerminalTabId> active = _tabs.GetActive();
+        const TerminalTabView* const tab = active ? _tabs.FindView(*active) : nullptr;
+        if (tab == nullptr) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoTabText);
+            return;
+        }
+        if (EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kTodo) == nullptr) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoTodoPanelText);
+            return;
+        }
+        TodoNewEntryRequestEvent::Emit(tab->title, String(GetTerminalLauncherLabel(tab->kind)));
+    }
+
+    // Answers with the panel closed too. Nothing is pasted and no Enter is pressed: the person reads the id in the field and sends it
+    void TerminalPanelModel::OnStartAgentRequest(const TodoStartAgentRequestEvent& event) {
+        if (!_view.supported) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNotSupportedText);
+            return;
+        }
+        IEditorPanel* const panel = EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kTerminal);
+        if (panel == nullptr) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoTerminalPanelText);
+            return;
+        }
+        if (event.entryId.empty()) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoEntryIdText);
+            return;
+        }
+        // Before the panel opens: a panel that opens with no tab starts a Shell of its own
+        if (const auto added = _tabs.Add(_tabs.GetLauncherChoice()); !added) {
+            EditorToastEvent::Emit(ToastLevel::Warning, added.error());
+            return;
+        }
+        panel->SetOpen(true);
+        Insert(event.entryId);
+        _slots.RequestFocus();
     }
 
     void TerminalPanelModel::OnAssetSelected(const AssetSelectedEvent& event) {
