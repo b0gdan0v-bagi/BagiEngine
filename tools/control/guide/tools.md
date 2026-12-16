@@ -217,7 +217,7 @@ Writes the edits of a document to its file (the overlay's under `content_overlay
 Lists the reflected types in tiers: the type names a `scene_add_component` `type`, a `scene_list_insert` `type` or a snapshot `type` takes.
 
 - No `base` and no `query`: `{groups: [{base, count}], hint, total}`, the factory bases (`IComponent`, ...) and how many types each holds. Read on with `base`.
-- With `base` or `query`: `{total, truncated?, types: [{name}], hint?}`, sorted by name. `truncated` says `total` is above the rows: narrow with `query` or a more derived `base`, or raise `limit`.
+- With `base` or `query`: `{total, truncated?, types: [{name}], hint?}`, sorted by name (with `query`: name matches first, then field, then help, each by name). `truncated` says `total` is above the rows: narrow with `query` or a more derived `base`, or raise `limit`.
 - `base`: only the types derived from that one (`recursive`, default true, false for the direct ones). `creatable`: only those a factory can make.
 - `query`: a word (at most 64 bytes) in a type name, in the name of one of its fields or in a field's help; a row then also says `match` (`name`, `field` or `help`) and `field`. `limit`: 1 to 200, default 50.
 - `fields`: extra row members, any of `parent`, `purpose`, `icon`, `abstract`, `creatable`, `fields`, `methods` (the last two are counts).

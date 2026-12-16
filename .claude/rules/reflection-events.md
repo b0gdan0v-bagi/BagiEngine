@@ -100,7 +100,7 @@ struct Clicked { BE_EVENT(Clicked) static constexpr bool kClientEmittable = true
 // {"method":"emit_event","params":{"root":"ui","path":"play.clicked","fields":{"button":1}}}  -> the same payload reaches the button's listeners
 ```
 
-A payload that did not opt in is `not_emittable` before its `fields` are read. `describe_type` lists the members of a type (`allEvents`) with `emit`.
+A payload that did not opt in is `not_emittable` before its `fields` are read. `describe_type(name, fields=["allEvents"])` lists the members of a type with `emit`.
 
 ## Best Practices
 

@@ -87,10 +87,9 @@ namespace BECore::Tests {
     }
 
     TEST(McpHowtoLiveTest, RowsSeenByTwoWordsRankAboveRowsSeenByOneAndTiesKeepTheFirstAppearance) {
-        const String reply = Reply(Format(
-            "{},{},{},{}", Commands(Format("{},{}", CommandRow("a.first", "node one"), CommandRow("a.second", "node and move"))),
-            Types(Format("{},{}", TypeRow("Alpha"), TypeRow("Beta"))), Commands(Format("{},{}", CommandRow("b.only", "move"), CommandRow("a.second", "node and move"))),
-            Types(Format("{},{}", TypeRow("Gamma"), TypeRow("Beta")))));
+        const String reply = Reply(Format("{},{},{},{}", Commands(Format("{},{}", CommandRow("a.first", "node one"), CommandRow("a.second", "node and move"))),
+                                          Types(Format("{},{}", TypeRow("Alpha"), TypeRow("Beta"))), Commands(Format("{},{}", CommandRow("b.only", "move"), CommandRow("a.second", "node and move"))),
+                                          Types(Format("{},{}", TypeRow("Gamma"), TypeRow("Beta")))));
         const McpHowtoLive live = ReadHowtoLive(reply, {"node", "move"});
         // `a.second` is held by both words, then `a.first` and `b.only` once each in the order they appeared
         EXPECT_EQ(CommandIds(live), (Vector<String>{"a.second", "a.first", "b.only"}));
@@ -140,7 +139,8 @@ namespace BECore::Tests {
     }
 
     TEST(McpHowtoLiveTest, EachRowSaysHowToReadItAndAHelpMatchAsksForTheHelp) {
-        const String reply = Reply(Format("{},{}", Commands(CommandRow("scene.node", "Add")), Types(Format("{},{},{}", TypeRow("Tween"), TypeRow("Fade", "field", "alpha"), TypeRow("Ease", "help", "curve")))));
+        const String reply =
+            Reply(Format("{},{}", Commands(CommandRow("scene.node", "Add")), Types(Format("{},{},{}", TypeRow("Tween"), TypeRow("Fade", "field", "alpha"), TypeRow("Ease", "help", "curve")))));
         const McpHowtoLive live = ReadHowtoLive(reply, {"node"});
         ASSERT_EQ(live.commands.size(), 1u);
         EXPECT_EQ(live.commands[0].read, R"(editor_commands(id="scene.node"))");
