@@ -103,6 +103,14 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, PropertyError> SetShapeAttribute(XmlShapeElement& element, size_t attribute, const PropertyValue& value, StringView place);
 
+    /**
+     * @brief Reads the JSON @p json as the value of @p attribute (a text, or a whole number of the attribute's kind)
+     *
+     * Only the kind is checked here (`type_mismatch`, a number that does not fit): the range, the limits and `readOnly` are SetShapeAttribute()'s,
+     * which takes the result. @p place is where the owner element lies.
+     */
+    [[nodiscard]] std::expected<PropertyValue, PropertyError> ReadShapeAttributeJson(const XmlShapeAttribute& attribute, JsonView json, StringView place);
+
     /// The element as JSON: `{"<attribute>": value, ..., "<list>": [ {...} ]}`, attributes then lists in the shape's order; an unset attribute is left out, an empty list is `[]`
     void WriteShapeJson(const XmlShapeElement& element, JsonWriter& writer);
 

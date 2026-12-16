@@ -21,6 +21,20 @@ namespace BECore {
             String after;
         };
 
+        /// "<document> is not saved: <first reasons> (and N more)"
+        String DescribeSaveProblems(StringView document, const Vector<String>& problems) {
+            constexpr size_t kNamedProblems = 3;
+            String text = Format("{} is not saved: ", document);
+            for (size_t i = 0; i < problems.size() && i < kNamedProblems; ++i) {
+                text += i == 0 ? "" : "; ";
+                text += problems[i];
+            }
+            if (problems.size() > kNamedProblems) {
+                text += Format(" (and {} more)", problems.size() - kNamedProblems);
+            }
+            return text;
+        }
+
     }  // namespace
 
     void XmlFileDocument::ParseForm(pugi::xml_document& out, StringView form) {
@@ -107,6 +121,9 @@ namespace BECore {
         }
         if (!HasUnsavedEdits()) {
             return std::exchange(_pendingNotes, {});
+        }
+        if (const Vector<String> problems = FindSaveProblems(); !problems.empty()) {
+            return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, DescribeSaveProblems(ClientName(), problems)));
         }
         XmlDocument document;
         std::expected<Optional<String>, ControlError> rewritten = PatchCopy(document);

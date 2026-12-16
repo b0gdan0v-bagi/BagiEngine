@@ -105,14 +105,14 @@ namespace BECore {
         /// Adds @p entry; one that names no file or no shape, or a file that is taken, is a programming error (`ASSERT`), and the first stays
         void Register(XmlShapedConfigEntry entry);
 
-        /// The entry of the file `config/<stem>.xml`, or null; valid until the next Register()
+        /// The entry of the file `config/<stem>.xml`, or null; an entry never moves, so a document may keep it
         [[nodiscard]] const XmlShapedConfigEntry* FindByStem(StringView stem) const;
 
-        /// The entry of the project file @p name, or null; valid until the next Register()
+        /// The entry of the project file @p name, or null; as FindByStem()
         [[nodiscard]] const XmlShapedConfigEntry* FindByFile(StringView name) const;
 
     private:
-        Vector<XmlShapedConfigEntry> _entries;
+        Vector<UniquePtr<XmlShapedConfigEntry>> _entries;
     };
 
     /// A registrar object (namespace scope, in the module that owns the file): `XmlShapedConfig registrar{{.stem = "Stem", .rootElement = "Root", .shape = &kShape}};`

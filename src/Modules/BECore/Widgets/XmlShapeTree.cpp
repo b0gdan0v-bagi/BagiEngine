@@ -381,6 +381,10 @@ namespace BECore {
         writer.EndArray();
     }
 
+    std::expected<PropertyValue, PropertyError> ReadShapeAttributeJson(const XmlShapeAttribute& attribute, JsonView json, StringView place) {
+        return ReadAttributeJson(attribute, json, place);
+    }
+
     std::expected<XmlShapeElement, PropertyError> ReadShapeJson(JsonView value, const XmlShape& shape, StringView place) {
         return ReadElementJson(value, shape, place);
     }

@@ -37,22 +37,22 @@ namespace BECore {
         if (!named || taken) {
             return;
         }
-        _entries.push_back(eastl::move(entry));
+        _entries.push_back(MakeUnique<XmlShapedConfigEntry>(eastl::move(entry)));
     }
 
     const XmlShapedConfigEntry* XmlShapeRegistry::FindByStem(StringView stem) const {
-        for (const XmlShapedConfigEntry& entry : _entries) {
-            if (!entry.stem.empty() && entry.stem == stem) {
-                return &entry;
+        for (const UniquePtr<XmlShapedConfigEntry>& entry : _entries) {
+            if (!entry->stem.empty() && entry->stem == stem) {
+                return entry.get();
             }
         }
         return nullptr;
     }
 
     const XmlShapedConfigEntry* XmlShapeRegistry::FindByFile(StringView name) const {
-        for (const XmlShapedConfigEntry& entry : _entries) {
-            if (!entry.projectFile.empty() && entry.projectFile == name) {
-                return &entry;
+        for (const UniquePtr<XmlShapedConfigEntry>& entry : _entries) {
+            if (!entry->projectFile.empty() && entry->projectFile == name) {
+                return entry.get();
             }
         }
         return nullptr;
