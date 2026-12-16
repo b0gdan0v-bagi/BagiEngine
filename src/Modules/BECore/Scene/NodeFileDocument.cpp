@@ -7,16 +7,19 @@
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneControlPutNew.h>
 #include <BECore/Scene/SceneControlPutRules.h>
 #include <BECore/Scene/SceneElementPatch.h>
@@ -36,7 +39,8 @@ namespace BECore {
 
         constexpr StringView kTypeKey = "type";
         constexpr StringView kEnabledKey = "enabled";
-        constexpr StringView kComponentsKey = "components";
+        constexpr StringView kNameKey = "name";
+        constexpr StringView kLayerKey = "layer";
 
         constexpr const char* kRewrittenNote = "the node was rewritten whole: its element in the file cannot be edited to load as the document does";
 
@@ -49,6 +53,10 @@ namespace BECore {
 
         std::unexpected<ControlError> NotEditable(String message) {
             return std::unexpected(MakeControlError(ControlErrors::kNotEditable, std::move(message)));
+        }
+
+        std::unexpected<ControlError> NodeListsNotEditable() {
+            return NotEditable("without a 'component' the lists of a node file are the node's `components` and `children`: the path of another list needs the 'component' it is in");
         }
 
         std::unexpected<ControlError> Refuse(PropertyErrorCode code, String message) {
@@ -121,6 +129,237 @@ namespace BECore {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': the value cannot be written", path)));
             }
             return true;
+        }
+
+        /// The @p index-th (from 0) @p element child of @p list; null when there are not that many
+        pugi::xml_node NthElement(pugi::xml_node list, StringView element, size_t index) {
+            for (pugi::xml_node child = list.child(element.data()); child; child = child.next_sibling(element.data())) {
+                if (index-- == 0) {
+                    return child;
+                }
+            }
+            return {};
+        }
+
+        size_t CountElements(pugi::xml_node list, StringView element) {
+            size_t count = 0;
+            for (pugi::xml_node child = list.child(element.data()); child; child = child.next_sibling(element.data())) {
+                ++count;
+            }
+            return count;
+        }
+
+        /// What a splice of the shape of a node refused, with the code a client is told: ChangeForm() answers `not_editable` for what the splice itself says
+        struct ShapeRefusal {
+            Optional<ControlError> error;
+
+            std::unexpected<String> Refuse(PropertyErrorCode code, String message) {
+                error = MakePropertyControlError({code, std::move(message)});
+                return std::unexpected(String("refused"));
+            }
+        };
+
+        /// A new component of the class that @p entry names, an object with its `type`, as a load makes one and initialised as a scene does before it is written
+        std::expected<IntrusivePtr<IComponent>, ControlError> MakeNewComponent(JsonView entry, StringView path) {
+            String type;
+            const Optional<JsonView> member = entry.IsObject() ? entry.Find(kTypeKey) : Optional<JsonView>{};
+            if (!member || !member->ReadText(type) || type.empty()) {
+                return Refuse(PropertyErrorCode::type_mismatch, Format("{}: a component is an object with the class in its 'type'", path));
+            }
+            const ClassMeta* const meta = AbstractFactory<IComponent>::GetInstance().FindMeta(type);
+            if (meta == nullptr) {
+                return Refuse(PropertyErrorCode::unknown_type, Format("{}: there is no component type '{}'", path, ShownClientText(type)));
+            }
+            auto made = LoadNewComponent(*meta, entry, path, PoolNameMode::Intern);
+            if (!made) {
+                return std::unexpected(AsInvalidParams(made.error()));
+            }
+            (*made)->Initialize();
+            return made;
+        }
+
+        std::unexpected<ControlError> InvalidValue(String message) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
+        }
+
+        /// A new plain child from @p entry: `name` (required), `layer`, `type` (a class of the node factory) and `components`; nothing nests, a further call adds the grandchild
+        std::expected<IntrusivePtr<SceneNode>, ControlError> MakeNewChild(JsonView entry) {
+            if (!entry.IsObject()) {
+                return InvalidValue("'value' is the new node: an object with its 'name'");
+            }
+            if (entry.Find(kChildrenElementName)) {
+                return InvalidValue("'value' holds no 'children': add them with a further call at the new node");
+            }
+            String name;
+            if (const Optional<JsonView> member = entry.Find(kNameKey); !member || !member->ReadText(name)) {
+                return InvalidValue("'value' needs the 'name' of the new node, a string");
+            }
+            if (const auto fits = CheckClientNodeName(name); !fits) {
+                return InvalidValue(Format("'value': a name {}", StringView(fits.error())));
+            }
+            if (const Optional<JsonView> source = entry.Find(kNodeSourceAttribute); source && !source->TextEquals("")) {
+                return InvalidValue("'value': a new node takes no source");
+            }
+            String type(SceneNode::GetStaticTypeName().data(), SceneNode::GetStaticTypeName().size());
+            if (const Optional<JsonView> member = entry.Find(kTypeKey); member && !member->ReadText(type)) {
+                return InvalidValue("'value': the 'type' is a string");
+            }
+            const ClassMeta* const meta = AbstractFactory<SceneNode>::GetInstance().FindMeta(type);
+            if (meta == nullptr) {
+                return Refuse(PropertyErrorCode::unknown_type, Format("'value': there is no node type '{}'", ShownClientText(type)));
+            }
+            auto node = LoadNewNode(*meta, entry, "value", PoolNameMode::Intern);
+            if (!node) {
+                return std::unexpected(AsInvalidParams(node.error()));
+            }
+            const auto pooled = RequireClientName(name, /*authoring=*/true);
+            if (!pooled) {
+                return std::unexpected(pooled.error());
+            }
+            (*node)->SetName(*pooled);
+            if (const Optional<JsonView> member = entry.Find(kLayerKey)) {
+                const Optional<int64_t> layer = member->AsInt64();
+                if (!layer || *layer < std::numeric_limits<int32_t>::min() || *layer > std::numeric_limits<int32_t>::max()) {
+                    return InvalidValue("'value': a layer is an integer of 32 bits");
+                }
+                (*node)->SetLayer(static_cast<int32_t>(*layer));
+            }
+            if (const Optional<JsonView> components = entry.Find(kComponentsElementName)) {
+                if (!components->IsArray()) {
+                    return InvalidValue("'value': the 'components' are an array");
+                }
+                size_t index = 0;
+                for (const JsonView item : components->Items()) {
+                    auto component = MakeNewComponent(item, Format("value.components[{}]", index++));
+                    if (!component) {
+                        return std::unexpected(component.error());
+                    }
+                    if (!(*node)->AppendLoadedComponent(std::move(*component))) {
+                        return Refuse(PropertyErrorCode::component_exists, Format("'value': the node holds a component of one class once (components[{}])", index - 1));
+                    }
+                }
+            }
+            return node;
+        }
+
+        /// The entry of a new element of a list of classes as JSON: @p element with @p type as its `type`, or an entry of that `type` alone when there is none
+        std::expected<String, ControlError> TypedEntry(Optional<JsonView> element, StringView type) {
+            if (element) {
+                return ElementOfType(*element, type);
+            }
+            String made;
+            JsonWriter writer(made);
+            writer.BeginObject();
+            writer.Member("type", type);
+            writer.EndObject();
+            return made;
+        }
+
+        std::expected<ListEditResult, ControlError> InsertComponentEntry(NodeFileDocument& document, const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) {
+            const std::expected<String, ControlError> given = TypedEntry(element, type);
+            if (!given) {
+                return std::unexpected(given.error());
+            }
+            JsonTape tape;
+            if (!tape.Parse(StringView(*given))) {
+                return InvalidValue("'value' is no JSON");
+            }
+            const auto component = MakeNewComponent(JsonView(tape, 0), address.path);
+            if (!component) {
+                return std::unexpected(component.error());
+            }
+            const StringView name = (*component)->GetTypeMeta().typeName;
+            ShapeRefusal refusal;
+            size_t size = 0;
+            size_t position = 0;
+            const auto changed = document.ChangeForm(
+                address,
+                [&](NodeFormEdit& edit) -> StructureEdit {
+                    size = CountElements(edit.node.child(kComponentsElementName.data()), kComponentElementName);
+                    if (at && *at > size) {
+                        return refusal.Refuse(PropertyErrorCode::out_of_range, Format("the list 'components' takes a position up to {}", size));
+                    }
+                    position = at.value_or(size);
+                    if (FindComponentElement(edit.node, name, 0)) {
+                        return refusal.Refuse(PropertyErrorCode::component_exists, Format("the node holds a component of the class '{}' already", name));
+                    }
+                    return InsertComponent(edit.node, **component, position);
+                },
+                Format("Insert component {}", name));
+            if (!changed) {
+                return std::unexpected(refusal.error ? std::move(*refusal.error) : changed.error());
+            }
+            return ListEditResult{position, size + 1};
+        }
+
+        std::expected<ListEditResult, ControlError> InsertChildEntry(NodeFileDocument& document, const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) {
+            if (!element) {
+                return InvalidValue("a new child is given as 'value': an object with its 'name'");
+            }
+            const std::expected<String, ControlError> given = ElementOfType(*element, type);
+            if (!given) {
+                return std::unexpected(given.error());
+            }
+            JsonTape tape;
+            if (!tape.Parse(StringView(*given))) {
+                return InvalidValue("'value' is no JSON");
+            }
+            const auto child = MakeNewChild(JsonView(tape, 0));
+            if (!child) {
+                return std::unexpected(child.error());
+            }
+            ShapeRefusal refusal;
+            size_t size = 0;
+            size_t position = 0;
+            const auto changed = document.ChangeForm(
+                address,
+                [&](NodeFormEdit& edit) -> StructureEdit {
+                    size = CountElements(edit.node.child(kChildrenElementName.data()), kNodeElementName);
+                    if (at && *at > size) {
+                        return refusal.Refuse(PropertyErrorCode::out_of_range, Format("the list 'children' takes a position up to {}", size));
+                    }
+                    position = at.value_or(size);
+                    return InsertChild(edit.node, **child, position, edit.loader, edit.chain);
+                },
+                Format("Insert child {}", (*child)->GetName().ToStringView()));
+            if (!changed) {
+                return std::unexpected(refusal.error ? std::move(*refusal.error) : changed.error());
+            }
+            return ListEditResult{position, size + 1};
+        }
+
+        std::expected<ListEditResult, ControlError> RemoveEntry(NodeFileDocument& document, const ContentAddress& address, size_t at, bool components) {
+            const StringView list = components ? kComponentsElementName : kChildrenElementName;
+            ShapeRefusal refusal;
+            size_t size = 0;
+            const auto changed = document.ChangeForm(
+                address,
+                [&](NodeFormEdit& edit) -> StructureEdit {
+                    const pugi::xml_node holder = edit.node.child(list.data());
+                    const StringView elementName = components ? kComponentElementName : kNodeElementName;
+                    size = CountElements(holder, elementName);
+                    const pugi::xml_node entry = NthElement(holder, elementName, at);
+                    if (!entry) {
+                        return refusal.Refuse(PropertyErrorCode::out_of_range, Format("the list '{}' holds {} entries", list, size));
+                    }
+                    if (components) {
+                        return RemoveComponent(edit.node, entry.attribute(kComponentTypeAttribute.data()).value());
+                    }
+                    const StringView name = entry.attribute(kNameKey.data()).value();
+                    if (name.empty()) {
+                        return std::unexpected(String("the entry has no name to take it out by: edit the file"));
+                    }
+                    size_t ordinal = 0;
+                    for (pugi::xml_node before = holder.child(kNodeElementName.data()); before != entry; before = before.next_sibling(kNodeElementName.data())) {
+                        ordinal += StringView(before.attribute(kNameKey.data()).value()) == name ? 1 : 0;
+                    }
+                    return RemoveChild(edit.node, name, ordinal);
+                },
+                Format("Remove from {} at {}", list, at));
+            if (!changed) {
+                return std::unexpected(refusal.error ? std::move(*refusal.error) : changed.error());
+            }
+            return ListEditResult{at, size - 1};
         }
 
     }  // namespace
@@ -283,7 +522,8 @@ namespace BECore {
             return GetForm() != held;
         }
         if (loaded->at.component == nullptr) {
-            return NotEditable(Format("{}: without a 'component' only the `layer` of a node is put", ClientName()));
+            return NotEditable(
+                Format("{}: without a 'component' only the `layer` of a node is put: add and take out its `components` and `children` with doc_list_insert and doc_list_remove", ClientName()));
         }
         const std::expected<bool, ControlError> put = PutField(*loaded->at.component, address.path, value);
         if (!put || !*put) {
@@ -296,12 +536,15 @@ namespace BECore {
     }
 
     std::expected<ListEditResult, ControlError> NodeFileDocument::ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) {
+        if (!address.component) {
+            if (address.path == kComponentsElementName) {
+                return InsertComponentEntry(*this, address, at, type, element);
+            }
+            return address.path == kChildrenElementName ? InsertChildEntry(*this, address, at, type, element) : NodeListsNotEditable();
+        }
         const auto loaded = Load(address);
         if (!loaded) {
             return std::unexpected(loaded.error());
-        }
-        if (loaded->at.component == nullptr) {
-            return NotEditable(Format("{}: a list of a node file is edited with a 'component' and the path of its field", ClientName()));
         }
         IComponent& component = *loaded->at.component;
         const std::expected<PropertyPath, ControlError> parsed = ParsePath(address.path);
@@ -317,7 +560,7 @@ namespace BECore {
             given = *typed;
         }
         // A UI component of an element is one of each class: a second would be dropped by the next load
-        if (UICanvasComponent* const canvas = component.Cast<UICanvasComponent>(); canvas != nullptr && IsCanvasTreeList(*parsed) && parsed->segments.back().text == kComponentsKey) {
+        if (UICanvasComponent* const canvas = component.Cast<UICanvasComponent>(); canvas != nullptr && IsCanvasTreeList(*parsed) && parsed->segments.back().text == kComponentsElementName) {
             StringView added = type;
             JsonTape tape;
             String own;
@@ -357,12 +600,15 @@ namespace BECore {
     }
 
     std::expected<ListEditResult, ControlError> NodeFileDocument::ListRemove(const ContentAddress& address, size_t at) {
+        if (!address.component) {
+            if (address.path == kComponentsElementName || address.path == kChildrenElementName) {
+                return RemoveEntry(*this, address, at, address.path == kComponentsElementName);
+            }
+            return NodeListsNotEditable();
+        }
         const auto loaded = Load(address);
         if (!loaded) {
             return std::unexpected(loaded.error());
-        }
-        if (loaded->at.component == nullptr) {
-            return NotEditable(Format("{}: a list of a node file is edited with a 'component' and the path of its field", ClientName()));
         }
         const std::expected<ListEditResult, PropertyError> removed = RemoveListElement(TypedRef::Of(*loaded->at.component), address.path, at);
         if (!removed) {

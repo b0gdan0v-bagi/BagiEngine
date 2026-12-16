@@ -47,8 +47,11 @@ namespace BECore {
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
         /// With a `component`: a leaf is Set(), else one whole top-level field of the component is replaced (strict, all or nothing). Without one only `layer`
         [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override;
-        /// With a `component`: a list field of it, as `scene_list_insert` edits one; `value` is the element as a file holds it
+        /// With a `component`: a list field of it, as `scene_list_insert` edits one; `value` is the element as a file holds it. Without one the path is the
+        /// node's `components` (`type` or `value.type` names the class) or `children` (`value` is `{name, layer?, type?, components?}`, no `children`); `at`
+        /// counts the entries of the file's list
         [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override;
+        /// As ListInsert() names the lists; a `<node ref>` entry of `children` goes by its `name`
         [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override;
 
         /**

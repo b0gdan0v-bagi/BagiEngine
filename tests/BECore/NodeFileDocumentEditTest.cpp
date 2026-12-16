@@ -329,15 +329,120 @@ namespace BECore::Tests {
         EXPECT_FALSE(_document->HasUnsavedEdits());
     }
 
-    TEST_F(NodeFileDocumentEditTest, WithoutAComponentOnlyTheLayerIsPutAndTheListsAreNotEditable) {
+    TEST_F(NodeFileDocumentEditTest, WithoutAComponentOnlyTheLayerIsPutAndAnotherListIsNotEditable) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
         EXPECT_EQ(Put(At("layer", {}, "Lid"), "4"), "changed");
         EXPECT_EQ(Read(At("layer", {}, "Lid")), "4");
         EXPECT_EQ(Put(At("components"), "[]"), "not_editable");
         EXPECT_EQ(Put(At("children"), "[]"), "not_editable");
-        EXPECT_EQ(Insert(At("components"), {}, "RectComponent"), "not_editable");
-        EXPECT_EQ(Remove(At("children"), 0), "not_editable");
+        EXPECT_EQ(Insert(At("elements"), {}, "UIElement"), "not_editable");
+        EXPECT_EQ(Remove(At("name"), 0), "not_editable");
+    }
+
+    TEST_F(NodeFileDocumentEditTest, AComponentIsAddedAtItsPlaceAndTakenOutAsOneStepEachAndASaveWritesTheFileWhereTheFormSays) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Read(At("x", "TransformComponent")), "10.0");
+        const size_t steps = Steps();
+
+        EXPECT_EQ(Insert(At("components"), {}, "RectComponent", R"({"width":30})"), "3 of 4");
+        EXPECT_EQ(Insert(At("components"), 0, {}, R"({"type":"ClipRectComponent"})"), "0 of 5");
+        EXPECT_EQ(Steps(), steps + 2);
+        EXPECT_EQ(Read(At("width", "RectComponent")), "30.0");
+        EXPECT_EQ(Insert(At("components", {}, "Lid"), {}, "TransformComponent"), "0 of 1");
+        EXPECT_EQ(Insert(At("components"), {}, "RectComponent"), "component_exists");
+        EXPECT_EQ(Insert(At("components"), 9, "BoxComponent"), "unknown_type");
+        EXPECT_EQ(Insert(At("components"), 9, "QuadRendererComponent"), "out_of_range");
+        EXPECT_EQ(Insert(At("components"), {}), "type_mismatch");
+        EXPECT_EQ(Insert(At("components"), {}, "RectComponent", R"({"type":"ClipRectComponent"})"), "invalid_params");
+        EXPECT_EQ(Insert(At("components"), {}, "QuadRendererComponent", R"({"bogus":1})"), "invalid_params");
+
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File("Rig"));
+        EXPECT_LT(saved.find("<component type=\"ClipRectComponent\""), saved.find("<component type=\"TransformComponent\"")) << saved.c_str();
+        EXPECT_LT(saved.find("<component type=\"UICanvasComponent\""), saved.find("<component type=\"RectComponent\"")) << saved.c_str();
+        EXPECT_NE(saved.find("<!-- where it is -->"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("<!-- the score -->"), String::npos) << saved.c_str();
+
+        EXPECT_EQ(Remove(At("components"), 0), "0 of 4");
+        EXPECT_EQ(Remove(At("components"), 3), "3 of 3");
+        EXPECT_EQ(Remove(At("components"), 9), "out_of_range");
+        EXPECT_EQ(Read(At("width", "RectComponent")), "component_not_found");
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File("Rig")).find("RectComponent"), String::npos);
+        EXPECT_EQ(Remove(At("components", {}, "Lid"), 0), "0 of 0");
+    }
+
+    TEST_F(NodeFileDocumentEditTest, TheComponentsOfANodeUndoAndRedoAsOneStepEach) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Insert(At("components"), {}, "RectComponent"), "3 of 4");
+        ASSERT_EQ(Remove(At("components"), 0), "0 of 3");
+
+        EXPECT_EQ(_document->Undo().value_or(EditResult::NothingToDo), EditResult::Applied);
+        EXPECT_EQ(Read(At("x", "TransformComponent")), "10.0");
+        EXPECT_EQ(_document->Undo().value_or(EditResult::NothingToDo), EditResult::Applied);
+        EXPECT_EQ(Read(At("width", "RectComponent")), "component_not_found");
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(_document->Redo().value_or(EditResult::NothingToDo), EditResult::Applied);
+        EXPECT_EQ(Read(At("width", "RectComponent")), "1.0");
+    }
+
+    TEST_F(NodeFileDocumentEditTest, AChildIsAddedAtItsPlaceWithItsLayerAndComponentsAndTakenOutAsOneStepEach) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(Read(At("layer", {}, "Lid")), "0");
+        const size_t steps = Steps();
+
+        EXPECT_EQ(Insert(At("children"), {}, {}, R"({"name":"Lock"})"), "1 of 2");
+        EXPECT_EQ(Insert(At("children"), 0, {}, R"({"name":"Hinge","layer":3,"components":[{"type":"TransformComponent","x":4}]})"), "0 of 3");
+        EXPECT_EQ(Steps(), steps + 2);
+        EXPECT_EQ(Read(At("layer", {}, "Hinge")), "3");
+        EXPECT_EQ(Read(At("x", "TransformComponent", "Hinge")), "4.0");
+        EXPECT_EQ(Insert(At("children", {}, "Lid"), {}, {}, R"({"name":"Inner"})"), "0 of 1");
+        EXPECT_EQ(Read(At("layer", {}, "Lid/Inner")), "0");
+
+        EXPECT_EQ(Insert(At("children"), {}), "invalid_params");
+        EXPECT_EQ(Insert(At("children"), {}, {}, R"({"layer":1})"), "invalid_params");
+        EXPECT_EQ(Insert(At("children"), {}, {}, R"({"name":""})"), "invalid_params");
+        EXPECT_EQ(Insert(At("children"), {}, {}, R"({"name":"Deep","children":[{"name":"Down"}]})"), "invalid_params");
+        EXPECT_EQ(Insert(At("children"), {}, {}, R"({"name":"Odd","type":"NoSuchNode"})"), "unknown_type");
+        EXPECT_EQ(Insert(At("children"), {}, {}, R"({"name":"Odd","layer":"high"})"), "invalid_params");
+        EXPECT_EQ(Insert(At("children"), {}, {}, R"({"name":"Odd","components":[{"type":"RectComponent"},{"type":"RectComponent"}]})"), "component_exists");
+        EXPECT_EQ(Insert(At("children"), 9, {}, R"({"name":"Odd"})"), "out_of_range");
+        EXPECT_EQ(Steps(), steps + 3);
+
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File("Rig"));
+        EXPECT_LT(saved.find("name=\"Hinge\""), saved.find("name=\"Lid\"")) << saved.c_str();
+        EXPECT_LT(saved.find("name=\"Lid\""), saved.find("name=\"Lock\"")) << saved.c_str();
+        EXPECT_NE(saved.find("<!-- the rig the tests edit -->"), String::npos) << saved.c_str();
+
+        EXPECT_EQ(Remove(At("children"), 0), "0 of 2");
+        EXPECT_EQ(Remove(At("children"), 1), "1 of 1");
+        EXPECT_EQ(Remove(At("children"), 5), "out_of_range");
+        EXPECT_EQ(Read(At("layer", {}, "Hinge")), "node_not_found");
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File("Rig")).find("Hinge"), String::npos);
+        EXPECT_EQ(_document->Undo().value_or(EditResult::NothingToDo), EditResult::Applied);
+        EXPECT_EQ(Read(At("layer", {}, "Lock")), "0");
+    }
+
+    TEST_F(NodeFileDocumentEditTest, AChildBesideAnInstanceLeavesItAReferenceAndAnInstanceIsTakenOutByItsName) {
+        ASSERT_NO_FATAL_FAILURE(StartNesting());
+        ASSERT_EQ(Read(At("x", "TransformComponent", "Rig")), "5.0");
+
+        EXPECT_EQ(Insert(At("children"), 0, {}, R"({"name":"Sign"})"), "0 of 2");
+        EXPECT_EQ(Insert(At("children", {}, "Rig"), {}, {}, R"({"name":"Inner"})"), "not_editable");
+        EXPECT_TRUE(Save().empty());
+        const String saved = ReadFile(File("Holder"));
+        EXPECT_NE(saved.find(R"(<node ref="nodes/Rig">)"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("<!-- the rig, moved -->"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find(R"(name="Sign")"), String::npos) << saved.c_str();
+
+        EXPECT_EQ(Remove(At("children"), 1), "1 of 1");
+        EXPECT_EQ(Read(At("x", "TransformComponent", "Rig")), "node_not_found");
+        EXPECT_TRUE(Save().empty());
+        EXPECT_EQ(ReadFile(File("Holder")).find("nodes/Rig"), String::npos);
+        EXPECT_EQ(ReadFile(File("Rig")), _original);
     }
 
     TEST_F(NodeFileDocumentEditTest, AnEditBelowANodeFileInstanceIsAnOverrideOfItsReferenceAndTheComponentsOfTheNestedFileAreRead) {

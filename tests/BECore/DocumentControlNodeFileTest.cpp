@@ -385,4 +385,41 @@ namespace BECore::Tests {
         EXPECT_NE(copy.find(R"(clip="wave")"), String::npos) << copy.c_str();
     }
 
+    TEST_F(DocumentControlNodeFileTest, TheListMethodsAddAndTakeOutTheComponentsAndChildrenOfANodeBelowTheFileNodeAndAnUndoTakesEachBack) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        const auto call = [this](StringView method, StringView rest) { return Call(method, Format(R"({{"document":"nodeFile:nodes/Box",{}}})", rest)); };
+
+        const ControlReply component = call("doc_list_insert", R"("node":"Lid","path":"components","type":"RectComponent","value":{"width":7})");
+        ASSERT_TRUE(component.IsOk()) << component.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(component.Result(), "at"), Optional<int64_t>(0));
+        EXPECT_EQ(IntOf(component.Result(), "size"), Optional<int64_t>(1));
+        const ControlReply child = call("doc_list_insert", R"("path":"children","at":0,"value":{"name":"Hinge","layer":2})");
+        ASSERT_TRUE(child.IsOk()) << child.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(child.Result(), "size"), Optional<int64_t>(2));
+        EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","node":"Lid","component":"RectComponent","path":"width"})"), "7.0");
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"nodeFile:nodes/Box"}));
+
+        EXPECT_EQ(String(call("doc_list_insert", R"("node":"Lid","path":"components","type":"RectComponent")").ErrorCode()), "component_exists");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"children","value":{"layer":1})").ErrorCode()), "invalid_params");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"children","value":{"name":"Deep","children":[]})").ErrorCode()), "invalid_params");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"components","type":"NoSuchComponent")").ErrorCode()), "unknown_type");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"children","at":7,"value":{"name":"X"})").ErrorCode()), "out_of_range");
+        EXPECT_EQ(String(call("doc_list_remove", R"("path":"children","at":7)").ErrorCode()), "out_of_range");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"elements")").ErrorCode()), "not_editable");
+
+        const ControlReply removed = call("doc_list_remove", R"("path":"children","at":1)");
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(removed.Result(), "size"), Optional<int64_t>(1));
+        EXPECT_EQ(String(call("doc_get", R"("node":"Lid","path":"layer")").ErrorCode()), "node_not_found");
+
+        EXPECT_EQ(IntOf(Call("undo", R"({"document":"nodeFile:nodes/Box","steps":3})").Result(), "applied"), Optional<int64_t>(3));
+        EXPECT_TRUE(DirtyRows().empty());
+        ASSERT_TRUE(call("doc_list_insert", R"("path":"children","value":{"name":"Hinge"})").IsOk());
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        const String copy = ReadFile(_base / "overlay" / "config" / "nodes" / "Box.xml");
+        EXPECT_NE(copy.find(R"(name="Hinge")"), String::npos) << copy.c_str();
+        EXPECT_NE(copy.find("<!-- where it is -->"), String::npos) << copy.c_str();
+    }
+
 }  // namespace BECore::Tests
