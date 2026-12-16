@@ -231,6 +231,8 @@ namespace BECore::Tests {
         EXPECT_EQ(row.title, "FakeControllable: Deal a wall");
         EXPECT_FALSE(row.defaultChord.has_value());
         EXPECT_FALSE(row.rebindable);
+        EXPECT_EQ(row.category, EditorCommandCategory::Game);
+        EXPECT_FALSE(row.inMenu);
         const Vector<const EditorCommand*> matches = FilterCommands("deal a wall", _commands.GetCommands());
         ASSERT_FALSE(matches.empty());
         EXPECT_EQ(matches.front(), &row);

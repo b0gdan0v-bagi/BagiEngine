@@ -230,13 +230,13 @@ def test_an_app_is_made_on_macos_and_windows_only(tmp_path, capsys):
 CHAT_CONFIG = "Resources/content/platform/config/EditorConfig.xml"
 
 
-def test_chat_has_the_editor_open_the_agents_workspace(tmp_path):
+def test_chat_has_the_editor_open_the_chat_workspace(tmp_path):
     plain = make(MacGame(tmp_path / "plain"), tmp_path / "plain-out")
     tools = FakeTools()
     out = make(MacGame(tmp_path / "chat"), tmp_path / "chat-out", tools=tools, chat=True)
 
     config = (out / "BagiEngine.app/Contents" / CHAT_CONFIG).read_text(encoding="utf-8")
-    assert config == '<?xml version="1.0"?>\n<root workspace="Agents"/>\n'
+    assert config == '<?xml version="1.0"?>\n<root workspace="Chat"/>\n'
     assert files_of(out / "BagiEngine.app/Contents") == files_of(plain / "BagiEngine.app/Contents") | {CHAT_CONFIG}
     # The cook reads the content without the platform layer, which holds the file
     assert tools.had_platform_at_cook is False
@@ -297,7 +297,7 @@ def test_chat_and_the_zip_name_are_the_macos_apps_only(tmp_path, capsys, option)
     assert last_line(capsys).startswith("== export failed: ")
 
 
-def test_a_dry_run_of_the_agents_app_is_the_dry_run_of_the_editor_app(tmp_path, capsys):
+def test_a_dry_run_of_the_chat_app_is_the_dry_run_of_the_editor_app(tmp_path, capsys):
     base = ["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--dry-run"]
     export.main(base, system="Darwin")
     plain = capsys.readouterr().out

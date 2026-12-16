@@ -24,9 +24,9 @@ The steps, in order:
      /healthz) come from the game's Railway IaC file, not from the upload: tools/web/CLAUDE.md). A target's `project` and
      `environment` go to every railway command as --project and --environment, unless RAILWAY_TOKEN is set (railway_flags).
      A target that names a `site` and a `page` has no Railway step: the deploy gate as above, then the package folder is written as one
-     tar and `PUT https://<site>/api/v1/builds/<page>` sends it (site_upload.py) with the token ENGINE_SITE_UPLOAD_TOKEN of the
-     environment or of <source>/.env. The token is checked before the fetch and the build, since a build takes minutes; a dry run reads
-     none and sends nothing. The site decides who may open the page, so there is no access check here.
+     tar, `bagi-ci drive put` puts it on the Google Drive and `POST https://<site>/api/v1/builds/<page>/drive` tells the site (site_upload.py)
+     with the token ENGINE_SITE_UPLOAD_TOKEN of the environment or of <source>/.env. The token and `bagi-ci` on PATH are checked before the
+     fetch and the build, since a build takes minutes; a dry run reads no token and sends nothing. The site decides who may open the page, so there is no access check here.
 An editor page (a web-editor* preset, or a package whose manifest.json says `editor`) can change everything: a web-editor* preset
 packages into build/web-editor-dist, --deploy of an editor page needs the service named (--service or the target), and before the
 staging `railway variable list` of that service must show Basic auth or sign-in with SIGNIN_ALLOW (serve.editor_door). An answer that
@@ -376,20 +376,24 @@ def page_url(args: argparse.Namespace) -> str | None:
     return f"https://{args.site}/{args.page}/" if args.site else None
 
 
-def preflight_token(args: argparse.Namespace) -> None:
-    """A real deploy of a site page needs the upload token, and a build takes minutes: look for it first. The value is read and dropped."""
+def preflight_site(args: argparse.Namespace, which) -> None:
+    """A real deploy of a site page needs the upload token and `bagi-ci`, and a build takes minutes: look for them first. The token is
+    read and dropped."""
     if args.site and args.deploy and not args.dry_run:
         site_upload.read_token(args.env_dir)
+        site_upload.find_bagi_ci(which)
 
 
 def deploy_site(args: argparse.Namespace, dist: Path, status: deploy_status.Status, upload) -> int | None:
     """The deploy stage of a site page: the package folder as one tar in a temp folder (removed in every case), the sha256, the upload.
     None on success (the caller ends the status), else the exit code. A dry run says what would go where and reads no token."""
     status.enter("deploy")
-    endpoint = f"https://{args.site}{site_upload.BUILDS_PATH}{args.page}"
+    endpoint = f"https://{args.site}{site_upload.BUILDS_PATH}{args.page}/drive"
     if args.dry_run:
-        print(f"deploy: the files of {dist} would be written as one tar and sent: PUT {endpoint}, access {args.access} (the count, bytes and sha256 are known after the build)", flush=True)
-        print(f"deploy: the token would be read from {site_upload.ENV_VARIABLE} of the environment or of {args.env_dir / site_upload.ENV_FILE}; nothing is sent", flush=True)
+        print(f"deploy: the files of {dist} would be written as one tar, put on the Google Drive with `{site_upload.BAGI_CI} drive put` "
+              f"and announced: POST {endpoint}, access {args.access} (the count, bytes and sha256 are known after the build)", flush=True)
+        print(f"deploy: {site_upload.BAGI_CI} would be looked for on PATH; the token would be read from {site_upload.ENV_VARIABLE} of the "
+              f"environment or of {args.env_dir / site_upload.ENV_FILE}; nothing is sent", flush=True)
         return None
     with tempfile.TemporaryDirectory(prefix="bagi-site-upload-") as folder:
         tar_path = Path(folder) / "package.tar"
@@ -398,7 +402,7 @@ def deploy_site(args: argparse.Namespace, dist: Path, status: deploy_status.Stat
             size = tar_path.stat().st_size
             sha256 = site_upload.file_sha256(tar_path)
             print(f"package: {count} files, {size} bytes, sha256 {sha256}", flush=True)
-            print(f"PUT {endpoint}", flush=True)
+            print(f"Drive: {site_upload.BAGI_CI} drive put, then POST {endpoint}", flush=True)
             answer = upload(args.site, args.page, tar_path, sha256, site_upload.read_token(args.env_dir), access=args.access)
         except (site_upload.UploadError, OSError) as error:
             return fail(status, str(error), 2)
@@ -455,7 +459,7 @@ def run(argv: list[str] | None = None, emsdk_dir: Path = EMSDK_DIR, which=shutil
     status = deploy_status.Status(None if args.dry_run else args.status_file, args.target, stages_of(args), target and (target.address or target.site), args.service,
                                   url=page_url(args))
     try:
-        preflight_token(args)
+        preflight_site(args, which)
     except site_upload.UploadError as error:
         return fail(status, str(error), 2)
     if not args.fetch:

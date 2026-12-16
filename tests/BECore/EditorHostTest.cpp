@@ -54,10 +54,11 @@ namespace BECore::Tests {
                                     "view.attach",        "remote.attach",
                                     "remote.detach",      "project.new",
                                     "project.new.create", "view.todo",
-                                    "todo.send",          "view.terminal",
-                                    "terminal.restart",   "view.mcpConnect",
+                                    "todo.send",          "terminal.newChat",
+                                    "terminal.begin",     "view.mcpConnect",
                                     "mcpConnect.start",   "workspace.agents",
-                                    "terminal.fileTodo",  "todo.entries.startAgent"}) {
+                                    "terminal.fileTodo",  "todo.entries.startAgent",
+                                    "workspace.chat"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
         for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause", "workspace.profiling"}) {
@@ -75,15 +76,17 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, TheAgentsWorkspaceCommandIsInTheTableOnceAndHasNoChord) {
-        size_t rows = 0;
-        for (const EditorCommand& command : GetEditorCommands()) {
-            if (command.id == EditorCommandIds::kWorkspaceAgents) {
-                ++rows;
-                EXPECT_FALSE(command.defaultChord);
+    TEST(EditorHostTest, TheAgentsAndChatWorkspaceCommandsAreInTheTableOnceAndHaveNoChord) {
+        for (const PoolString id : {PoolString(EditorCommandIds::kWorkspaceAgents), PoolString(EditorCommandIds::kWorkspaceChat)}) {
+            size_t rows = 0;
+            for (const EditorCommand& command : GetEditorCommands()) {
+                if (command.id == id) {
+                    ++rows;
+                    EXPECT_FALSE(command.defaultChord);
+                }
             }
+            EXPECT_EQ(rows, 1u) << id.ToStringView().data();
         }
-        EXPECT_EQ(rows, 1u);
     }
 
     TEST(EditorHostTest, ANewGameIsOfferedOnlyByAProgramWithTemplates) {

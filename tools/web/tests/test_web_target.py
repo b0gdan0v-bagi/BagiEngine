@@ -24,7 +24,7 @@ import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
 import deploy_targets
 import shader_cook
 import web_target
-from test_site_upload import RecordingServer
+from test_site_upload import FakeBagiCi, RecordingServer
 
 alltests_results = web_target.alltests_results
 setup_emsdk = web_target.setup_emsdk
@@ -591,13 +591,16 @@ class SitePublishTest(PublishTestCase):
             return http.client.HTTPConnection("127.0.0.1", server.port, timeout=timeout)
 
         tar = self.tar()
-        done = self.publish(SITE_TARGET, tar, upload=functools.partial(site_upload.upload, connect=connect))
+        bagi_ci = FakeBagiCi()
+        upload = functools.partial(site_upload.upload, connect=connect, which=lambda name: f"/bin/{name}", runner=bagi_ci)
+        done = self.publish(SITE_TARGET, tar, upload=upload)
         self.assertEqual(done.code, 0, done.err)
         (request,) = server.requests
-        self.assertEqual(request["path"], "/api/v1/builds/game")
-        self.assertEqual(request["body"], tar.read_bytes())
+        self.assertEqual((request["method"], request["path"]), ("POST", "/api/v1/builds/game/drive"))
+        self.assertEqual(bagi_ci.commands[0][4], str(tar))
+        self.assertEqual(json.loads(request["body"]), {"drive": bagi_ci.drive, "sha256": hashlib.sha256(tar.read_bytes()).hexdigest(),
+                                                       "size": tar.stat().st_size})
         headers = request["headers"]
-        self.assertEqual(headers["x-content-sha256"], hashlib.sha256(tar.read_bytes()).hexdigest())
         self.assertEqual((headers["x-expected-access"], headers["authorization"]), ("approved", f"Bearer {SITE_TOKEN}"))
         self.assertEqual(done.out.splitlines()[-1], "published: https://site.test/game/")
         self.assertEqual(done.railway.calls, [])
@@ -609,6 +612,12 @@ class SitePublishTest(PublishTestCase):
         self.assertEqual(done.code, 0, done.err)
         self.assertEqual(done.alltests.runs, [(self.head, "engine")])
         self.assertEqual([call["sha256"] for call in self.uploads], [hashlib.sha256(tar.read_bytes()).hexdigest()])
+
+    def test_a_missing_bagi_ci_is_refused_before_the_gate(self):
+        alltests = FakeAlltests()
+        done = self.publish(SITE_TARGET, self.tar(), which=lambda _: None, alltests=alltests)
+        self.assert_refused(done, "bagi-ci drive login")
+        self.assertEqual((alltests.asked, alltests.runs), (0, []))
 
     def test_a_refusal_of_the_site_is_the_error_and_nothing_says_published(self):
         def upload(*_, **__):
@@ -655,7 +664,8 @@ class PreviewPublishTest(PublishTestCase):
         self.assertEqual(done.code, 0, done.err)
         self.assertIn("the test gate is not asked", done.out)
         self.assertIn("refuses: todo/x", done.out)
-        self.assertIn("PUT https://site.test/api/v1/builds/game-preview, access owner", done.out)
+        self.assertIn("POST https://site.test/api/v1/builds/game-preview/drive via Drive, access owner", done.out)
+        self.assertIn("bagi-ci would be looked for on PATH", done.out)
         self.assertEqual((done.alltests.asked, self.uploads), (0, []))
 
 
@@ -723,7 +733,7 @@ class ReleasePublishTest(PublishTestCase):
             with self.subTest(word):
                 self.assertEqual(done.code, 0, done.err)
                 self.assertIn(word, done.out)
-        self.assertNotIn("PUT ", skipped.out)
+        self.assertNotIn("POST ", skipped.out)
         self.assertEqual(self.uploads, [])
 
     def test_skip_unreleased_belongs_to_a_publish(self):
@@ -789,7 +799,8 @@ class PublishDryRunTest(PublishTestCase):
     def test_it_names_the_destination_without_a_tar_reading_no_secret_and_writing_nothing(self):
         self.environment(SITE=SITE_TOKEN, RAILWAY=RAILWAY_TOKEN)
         expected = {
-            SITE_TARGET: ["PUT https://site.test/api/v1/builds/game, access approved", site_upload.ENV_VARIABLE,
+            SITE_TARGET: ["POST https://site.test/api/v1/builds/game/drive via Drive, access approved", "bagi-ci drive put game",
+                          site_upload.ENV_VARIABLE,
                           "published: https://site.test/game/"],
             PLACED_TARGET: ["bagi-game, game.test", "RAILWAY_TOKEN", "--path-as-root --no-gitignore --service bagi-game --detach",
                             f"--project {PROJECT} --environment production", "published: https://game.test/"],

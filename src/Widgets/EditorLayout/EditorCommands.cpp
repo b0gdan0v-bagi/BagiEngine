@@ -23,9 +23,47 @@ namespace BECore {
         constexpr KeyChord kCtrlZ{ImGuiKey_Z, kChordModCtrl};
         constexpr KeyChord kCtrlShiftZ{ImGuiKey_Z, kChordModCtrl | kChordModShift};
 
+        /// One row of the table. The category is not here: it comes from the id's `BE_EDITOR_COMMAND` marker
+        struct Row {
+            PoolString id;
+            StringView title;
+            Optional<KeyChord> defaultChord;
+            bool rebindable = true;
+            bool repeats = false;
+            bool idleOnly = false;
+            bool inMenu = false;
+        };
+
+        /// Marks a row the menu of its category lists by itself
+        Row InMenu(Row row) {
+            row.inMenu = true;
+            return row;
+        }
+
+        /// The category of the marker of @p id. An id with no marker is a declaration error that BagiEditorCommands and EditorCommandCategoryTest report
+        EditorCommandCategory GeneratedCategory(PoolString id) {
+            for (const GeneratedEditorCommand& generated : GetGeneratedEditorCommands()) {
+                if (generated.id == id.ToStringView()) {
+                    return generated.category;
+                }
+            }
+            LOG_ERROR("Editor command '{}' has no BE_EDITOR_COMMAND marker", id.ToStringView());
+            ASSERT(false);
+            return EditorCommandCategory::View;
+        }
+
+        Vector<EditorCommand> BuildTable(Span<const Row> rows) {
+            Vector<EditorCommand> table;
+            table.reserve(rows.size());
+            for (const Row& row : rows) {
+                table.push_back({row.id, GeneratedCategory(row.id), row.title, row.defaultChord, row.rebindable, row.repeats, row.idleOnly, row.inMenu});
+            }
+            return table;
+        }
+
         const Vector<EditorCommand>& CommandTable() {
             using namespace EditorCommandIds;
-            static const Vector<EditorCommand> table = {
+            static const Row rows[] = {
                 {kFileQuit, "Quit", std::nullopt, true},
                 {kProjectNew, "New Game", std::nullopt, true},
                 {kProjectNewCreate, "New Game: Create", std::nullopt, false},
@@ -49,9 +87,10 @@ namespace BECore {
                 {kWorkspaceAnimation, "Workspace: Animation", std::nullopt, true},
                 {kWorkspaceProfiling, "Workspace: Profiling", std::nullopt, true},
                 {kWorkspaceAgents, "Workspace: Agents", std::nullopt, true},
+                {kWorkspaceChat, "Workspace: Chat", std::nullopt, true},
                 {kEditUndo, "Undo", kCtrlZ, false, true, true},
                 {kEditRedo, "Redo", kCtrlShiftZ, false, true, true},
-                {kSceneSave, "Save Scene", kCtrlS, true},
+                InMenu({kSceneSave, "Save Scene", kCtrlS, true}),
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
                 {kSceneEditorRenameNode, "Apply Node Name", std::nullopt, false},
                 {kSceneEditorSelectionBack, "Selection Back", kAltLeft, true},
@@ -73,44 +112,42 @@ namespace BECore {
                 {kViewportCameraReset, "Viewport: Reset Camera", std::nullopt, true},
                 {kViewportCapture, "Viewport: Save Image As PNG", kF9, true},
                 {kModeToggle, "Switch Game and Editor", kCtrlShiftE, false},
-                {kViewProfiler, "Profiler", kCtrlShiftP, false},
+                InMenu({kViewProfiler, "Profiler", kCtrlShiftP, false}),
                 {kProfilerTrace, "Profiler: Chrome Trace (record, restart, stop, write)", std::nullopt, true},
                 {kProfilerSpikeLive, "Profiler: Back To The Live Frame", std::nullopt, true},
                 {kProfilerSpikeClear, "Profiler: Clear Spikes", std::nullopt, true},
                 {kProfilerResetZoneAllocs, "Profiler: Reset Allocations Per Zone", std::nullopt, true},
-                {kViewConsole, "Console", kCtrlShiftL, true},
-                {kViewTerminal, "Terminal", std::nullopt, true},
-                {kTerminalRestart, "Terminal: Restart The Tab", std::nullopt, false},
-                {kTerminalNewTab, "Terminal: New Tab", std::nullopt, false},
-                {kTerminalCloseTab, "Terminal: Close Tab", std::nullopt, false},
-                {kTerminalCloseConfirm, "Terminal: Close The Running Tab", std::nullopt, false},
-                {kTerminalCloseCancel, "Terminal: Keep The Running Tab", std::nullopt, false},
-                {kTerminalRenameApply, "Terminal: Apply The Tab Name", std::nullopt, false},
-                {kTerminalRenameCancel, "Terminal: Cancel Renaming", std::nullopt, false},
-                {kTerminalShowCalls, "Terminal: Show The Tab's Calls In The Console", std::nullopt, false},
-                {kTerminalRevertTab, "Terminal: Revert What The Tab's Agent Changed", std::nullopt, false},
-                {kTerminalSend, "Terminal: Send The Compose Field To The Program", std::nullopt, false},
-                {kTerminalInsertNode, "Terminal: Insert The Selected Node's Path", std::nullopt, false},
-                {kTerminalInsertAsset, "Terminal: Insert The Selected Asset's Path", std::nullopt, false},
-                {kTerminalInsertContext, "Terminal: Insert The Editor Context", std::nullopt, false},
-                {kTerminalFileTodo, "Terminal: File The Tab As A Todo Entry", std::nullopt, false},
-                {kViewMcpConnect, "MCP", std::nullopt, true},
+                InMenu({kViewConsole, "Console", kCtrlShiftL, true}),
+                {kTerminalCloseConfirm, "Chat: Close The Running Chat", std::nullopt, false},
+                {kTerminalCloseCancel, "Chat: Keep The Running Chat", std::nullopt, false},
+                {kTerminalShowCalls, "Chat: Show The Chat's Calls In The Console", std::nullopt, false},
+                {kTerminalRevertTab, "Chat: Revert What The Chat's Agent Changed", std::nullopt, false},
+                {kTerminalSend, "Chat: Send The Compose Field To The Program", std::nullopt, false},
+                {kTerminalInsertNode, "Chat: Insert The Selected Node's Path", std::nullopt, false},
+                {kTerminalInsertAsset, "Chat: Insert The Selected Asset's Path", std::nullopt, false},
+                {kTerminalInsertContext, "Chat: Insert The Editor Context", std::nullopt, false},
+                {kTerminalFileTodo, "Chat: File The Chat As A Todo Entry", std::nullopt, false},
+                {kTerminalBegin, "Chat: Begin With The MCP", std::nullopt, false},
+                InMenu({kTerminalNewChat, "New Chat...", std::nullopt, false}),
+                {kTerminalStartChat, "Chat: Start The Chosen Program", std::nullopt, false},
+                {kTerminalNewChatCancel, "Chat: Cancel The New Chat Dialog", std::nullopt, false},
+                InMenu({kViewMcpConnect, "MCP", std::nullopt, true}),
                 {kMcpConnectStart, "MCP: Start The Server", std::nullopt, false},
                 {kMcpConnectStop, "MCP: Stop The Server", std::nullopt, false},
                 {kMcpConnectCopySetup, "MCP: Copy The Setup For An Agent", std::nullopt, false},
                 {kMcpConnectRevoke, "MCP: Revoke A Client", std::nullopt, false},
                 {kMcpConnectShowCalls, "MCP: Show A Client's Calls In The Console", std::nullopt, false},
-                {kViewGame, "Game Panel", kCtrlShiftG, true},
-                {kViewSceneEditor, "Scene Editor", std::nullopt, true},
-                {kViewConfigEditor, "Config Editor", std::nullopt, true},
-                {kViewFileChanges, "File Changes", std::nullopt, true},
-                {kViewSpriteLibrary, "Sprite Library", std::nullopt, true},
-                {kViewViewport, "Viewport", std::nullopt, true},
-                {kViewShaders, "Shaders", std::nullopt, true},
+                InMenu({kViewGame, "Game Panel", kCtrlShiftG, true}),
+                InMenu({kViewSceneEditor, "Scene Editor", std::nullopt, true}),
+                InMenu({kViewConfigEditor, "Config Editor", std::nullopt, true}),
+                InMenu({kViewFileChanges, "File Changes", std::nullopt, true}),
+                InMenu({kViewSpriteLibrary, "Sprite Library", std::nullopt, true}),
+                InMenu({kViewViewport, "Viewport", std::nullopt, true}),
+                InMenu({kViewShaders, "Shaders", std::nullopt, true}),
                 {kShadersOpen, "Shaders: Open File", std::nullopt, false},
-                {kViewAssetBrowser, "Asset Browser", std::nullopt, true},
-                {kViewGenerate, "Generate Art", std::nullopt, true},
-                {kViewAttach, "Attach to a Running Game", std::nullopt, true},
+                InMenu({kViewAssetBrowser, "Asset Browser", std::nullopt, true}),
+                InMenu({kViewGenerate, "Generate Art", std::nullopt, true}),
+                InMenu({kViewAttach, "Attach to a Running Game", std::nullopt, true}),
                 {kRemoteAttach, "Attach: Connect", std::nullopt, false},
                 {kRemoteDetach, "Attach: Detach", std::nullopt, false},
                 {kArtGenService, "Generate: Service (start, disconnect)", std::nullopt, false},
@@ -124,7 +161,7 @@ namespace BECore {
                 {kFileChangesRescan, "File Changes: Rescan", std::nullopt, true},
                 {kFileChangesApplyAll, "File Changes: Apply All", std::nullopt, true},
                 {kFileChangesApply, "File Changes: Apply One", std::nullopt, true},
-                {kViewTodo, "Todo", std::nullopt, true},
+                InMenu({kViewTodo, "Todo", std::nullopt, true}),
                 {kTodoSend, "Todo: Send Entry", std::nullopt, false},
                 {kTodoSendNow, "Todo: Send Waiting Entry Now", std::nullopt, false},
                 {kTodoEdit, "Todo: Edit Refused Entry", std::nullopt, false},
@@ -143,32 +180,32 @@ namespace BECore {
                 {kAssetBrowserRename, "Asset Browser: Rename Asset", std::nullopt, false},
                 {kAssetBrowserConfirm, "Asset Browser: Confirm Delete Or Rename", std::nullopt, false},
                 {kAssetBrowserCancel, "Asset Browser: Cancel Delete Or Rename", std::nullopt, false},
-                {kViewExport, "Export", std::nullopt, true},
+                InMenu({kViewExport, "Export", std::nullopt, true}),
                 {kExportStart, "Export: Start", std::nullopt, false},
                 {kExportCancel, "Export: Cancel", std::nullopt, false},
                 {kExportOpenFolder, "Export: Open Folder", std::nullopt, false},
                 {kExportRun, "Export: Run", std::nullopt, false},
                 {kExportStop, "Export: Stop Server", std::nullopt, false},
                 {kExportCheck, "Export: Check Assets", std::nullopt, false},
-                {kViewActivity, "Activity", std::nullopt, true},
+                InMenu({kViewActivity, "Activity", std::nullopt, true}),
                 {kActivityClear, "Activity: Clear", std::nullopt, false},
                 {kActivitySelectNode, "Activity: Select Node", std::nullopt, false},
                 {kViewHistory, "History", std::nullopt, true},
                 {kHistoryJump, "History: Jump To Step", std::nullopt, false},
-                {kViewPhysics, "Physics", std::nullopt, true},
+                InMenu({kViewPhysics, "Physics", std::nullopt, true}),
                 {kPhysicsPause, "Physics: Pause Or Resume", std::nullopt, false},
                 {kPhysicsStep, "Physics: Step", std::nullopt, false},
-                {kViewParticleEditor, "Particle Editor", std::nullopt, true},
+                InMenu({kViewParticleEditor, "Particle Editor", std::nullopt, true}),
                 {kParticlesPause, "Particles: Pause Or Resume Preview", std::nullopt, false},
                 {kParticlesRestart, "Particles: Restart Preview", std::nullopt, false},
                 {kParticlesBurst, "Particles: Burst", std::nullopt, false},
                 {kParticlesApplyPreset, "Particles: Apply Preset", std::nullopt, false},
                 {kParticlesSavePreset, "Particles: Save As Preset", std::nullopt, false},
-                {kViewFieldHelp, "Field Help", std::nullopt, true},
+                InMenu({kViewFieldHelp, "Field Help", std::nullopt, true}),
                 {kFieldHelpSelect, "Field Help: Select Field", std::nullopt, false},
                 {kFieldHelpSave, "Field Help: Save", std::nullopt, false},
                 {kFieldHelpRevert, "Field Help: Revert", std::nullopt, false},
-                {kViewStringTable, "String Table", std::nullopt, true},
+                InMenu({kViewStringTable, "String Table", std::nullopt, true}),
                 {kStringTableSelect, "String Table: Select Key", std::nullopt, false},
                 {kStringTableSave, "String Table: Save", std::nullopt, false},
                 {kStringTableRevert, "String Table: Revert", std::nullopt, false},
@@ -177,7 +214,7 @@ namespace BECore {
                 {kStringTableDeleteKey, "String Table: Delete Key", std::nullopt, false},
                 {kStringTableDeleteConfirm, "String Table: Confirm Delete", std::nullopt, false},
                 {kStringTableDeleteCancel, "String Table: Cancel Delete", std::nullopt, false},
-                {kViewThemeEditor, "Theme Editor", std::nullopt, true},
+                InMenu({kViewThemeEditor, "Theme Editor", std::nullopt, true}),
                 {kThemeEditorSave, "Theme Editor: Save", std::nullopt, false},
                 {kThemeEditorRevert, "Theme Editor: Revert", std::nullopt, false},
                 {kThemeEditorDuplicate, "Theme Editor: Duplicate Theme", std::nullopt, false},
@@ -223,14 +260,23 @@ namespace BECore {
                 {kSceneDialogsAddNode, "Add Node Dialog: OK", std::nullopt, false},
                 {kSceneDialogsAddComponent, "Add Component Dialog: Add", std::nullopt, false},
                 {kSceneDialogsCancel, "Scene Dialogs: Cancel", std::nullopt, false},
-                {kViewPoolStrings, "Pool Strings", std::nullopt, true},
+                InMenu({kViewPoolStrings, "Pool Strings", std::nullopt, true}),
                 {kPoolStringsRefresh, "Pool Strings: Refresh", std::nullopt, true},
                 {kPoolStringsClearRecords, "Pool Strings: Clear Records", std::nullopt, true},
             };
+            static const Vector<EditorCommand> table = BuildTable(rows);
             return table;
         }
 
     }  // namespace
+
+    StringView EditorCommandCategoryTitle(EditorCommandCategory category) {
+        return EnumUtils<EditorCommandCategory>::ToString(category);
+    }
+
+    Optional<EditorCommandCategory> FindEditorCommandCategory(StringView name) {
+        return EnumUtils<EditorCommandCategory>::Cast(name);
+    }
 
     Span<const EditorCommand> GetEditorCommands() {
         const Vector<EditorCommand>& table = CommandTable();

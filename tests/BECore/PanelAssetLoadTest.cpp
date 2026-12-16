@@ -855,6 +855,60 @@ namespace BECore::Tests {
         EXPECT_TRUE(HasIssue(result.issues, "d", "openCommand: unknown command 'x.unknown'")) << Joined(result.issues);
     }
 
+    namespace {
+
+        PanelLoadResult LoadWithCategory(StringView attributes, const PanelValidationContext& context = {}) {
+            return LoadPanelAsset(StringView(Format(R"(<PanelAsset id="Cat" title="Cat" {}><elements><element type="PanelRow" id="r"/></elements></PanelAsset>)", attributes)), context);
+        }
+
+        bool IsToolsOrScene(StringView name) {
+            return name == "Tools" || name == "Scene";
+        }
+
+    }  // namespace
+
+    TEST(PanelAssetLoadTest, ACategoryIsCheckedAgainstTheKnownNamesAndIsOptional) {
+        const auto known = [](StringView name) { return IsToolsOrScene(name); };
+        PanelValidationContext context;
+        context.isKnownCategory = FunctionRef<bool(StringView)>(known);
+
+        const PanelLoadResult good = LoadWithCategory(R"(category="Tools")", context);
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+        ASSERT_NE(good.asset, nullptr);
+        EXPECT_EQ(good.asset->category, "Tools");
+
+        const PanelLoadResult unknown = LoadWithCategory(R"(category="Gadgets")", context);
+        EXPECT_EQ(unknown.issues.size(), 1u) << Joined(unknown.issues);
+        EXPECT_TRUE(HasIssue(unknown.issues, "Cat", "category: unknown category 'Gadgets'")) << Joined(unknown.issues);
+
+        const PanelLoadResult absent = LoadWithCategory("", context);
+        EXPECT_TRUE(absent.issues.empty()) << Joined(absent.issues);
+
+        EXPECT_TRUE(LoadWithCategory(R"(category="Gadgets")").issues.empty()) << "no predicate: no check";
+    }
+
+    TEST(PanelAssetLoadTest, ADialogsOrBarAssetHasNoCategory) {
+        for (const char* window : {"Dialogs", "Bar"}) {
+            const PanelLoadResult result = LoadWithCategory(Format(R"(window="{}" open="true" category="Tools")", window));
+            EXPECT_EQ(result.issues.size(), 1u) << window << "\n" << Joined(result.issues);
+            EXPECT_TRUE(HasIssue(result.issues, "Cat", "in no menu")) << window << "\n" << Joined(result.issues);
+        }
+        EXPECT_TRUE(LoadWithCategory(R"(window="Floating" category="Tools")").issues.empty());
+    }
+
+    TEST(PanelAssetLoadTest, AMenuCategoryIsCheckedLikeAnAssetsOne) {
+        const auto known = [](StringView name) { return IsToolsOrScene(name); };
+        PanelValidationContext context;
+        context.isKnownCategory = FunctionRef<bool(StringView)>(known);
+
+        const PanelLoadResult good = LoadBar(R"(<element type="PanelMenu" id="tools" title="Tools" category="Tools"/>)", R"(window="Bar" open="true")", context);
+        EXPECT_TRUE(good.issues.empty()) << Joined(good.issues);
+
+        const PanelLoadResult bad = LoadBar(R"(<element type="PanelMenu" id="tools" title="Tools" category="Gadgets"/>)", R"(window="Bar" open="true")", context);
+        EXPECT_EQ(bad.issues.size(), 1u) << Joined(bad.issues);
+        EXPECT_TRUE(HasIssue(bad.issues, "tools", "category: unknown category 'Gadgets'")) << Joined(bad.issues);
+    }
+
     TEST(PanelAssetLoadTest, ATextOverTheLimitIsAnIssue) {
         const String longText(PanelAssetLimits::kMaxTextBytes + 1, 'x');
         ExpectSingleIssue(StringView(Format(R"(<element type="PanelText" id="t" text="{}"/>)", longText)), "t", "text is longer than 512 bytes");

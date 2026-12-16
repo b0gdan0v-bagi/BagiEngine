@@ -97,9 +97,11 @@ namespace BECore {
         const auto isKnownCommand = [this](StringView name) { return IsKnownCommand(name); };
         const FunctionRef<bool(StringView)> knownCommand(isKnownCommand);
         const FunctionRef<bool(StringView)> knownModel(IsKnownPanelModel);
+        const FunctionRef<bool(StringView)> knownCategory(IsKnownPanelCategory);
         PanelValidationContext context;
         context.isKnownCommand = knownCommand;
         context.isKnownModel = knownModel;
+        context.isKnownCategory = knownCategory;
         _holder.Load(Configs(), _asset, context);
         OnAssetChanged();
     }

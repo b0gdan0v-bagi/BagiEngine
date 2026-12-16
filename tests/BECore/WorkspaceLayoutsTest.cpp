@@ -2,6 +2,7 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/WorkspaceLayouts.h>
 #include <Widgets/EditorLayout/WorkspaceSwitcher.h>
@@ -41,6 +42,14 @@ namespace BECore::Tests {
             EditorPanelHandle handle;
         };
 
+        /// A chat window as the terminal makes it: registered under `###chat<n>`, drawn as `Claude <n>###chat<n>` for as long as it lives
+        struct FakeChat {
+            explicit FakeChat(int number) : name(Format("Claude {}###chat{}", number, number)), handle(EditorChatWindows::GetInstance().Register(Format("###chat{}", number))) {}
+
+            String name;
+            EditorChatWindowHandle handle;
+        };
+
     }  // namespace
 
     /// The switcher over a real ImGui docking context with no backend, driven as EditorLayoutWidget drives it, with one window per engine panel
@@ -73,6 +82,7 @@ namespace BECore::Tests {
 
         /// The editor's end: the panels die first, then the switcher stores, then the context
         void EndRun() {
+            _chats.clear();
             _panels.clear();
             if (_switcher) {
                 _switcher->Shutdown();
@@ -97,6 +107,10 @@ namespace BECore::Tests {
                     ImGui::Begin(panel->window.data(), &panel->open);
                     ImGui::End();
                 }
+            }
+            for (const UniquePtr<FakeChat>& chat : _chats) {
+                ImGui::Begin(chat->name.c_str());
+                ImGui::End();
             }
             ImGui::EndFrame();
         }
@@ -123,6 +137,33 @@ namespace BECore::Tests {
             return node != nullptr && ImGui::DockNodeGetRootNode(node)->ID == _dockspace ? node : nullptr;
         }
 
+        void AddChat(int number) {
+            _chats.push_back(MakeUnique<FakeChat>(number));
+        }
+
+        /// The chat with the number @p number is gone: its registration ends and the window is no longer drawn
+        void RemoveChat(int number) {
+            const String name = Format("Claude {}###chat{}", number, number);
+            _chats.erase(eastl::remove_if(_chats.begin(), _chats.end(), [&](const UniquePtr<FakeChat>& chat) { return chat->name == name; }), _chats.end());
+        }
+
+        /// The dock node of the chat window @p number in the dock space, null when it floats or was never drawn
+        [[nodiscard]] ImGuiDockNode* ChatNode(int number) {
+            const String name = Format("Claude {}###chat{}", number, number);
+            const ImGuiWindow* const window = ImGui::FindWindowByName(name.c_str());
+            ImGuiDockNode* const node = window != nullptr ? window->DockNode : nullptr;
+            return node != nullptr && ImGui::DockNodeGetRootNode(node)->ID == _dockspace ? node : nullptr;
+        }
+
+        /// The user pulls the chat window @p number out of its node
+        void FloatChat(int number) {
+            const String name = Format("Claude {}###chat{}", number, number);
+            ImGuiWindow* const window = ImGui::FindWindowByName(name.c_str());
+            ASSERT_NE(window, nullptr);
+            ImGui::SetWindowDock(window, 0, ImGuiCond_Always);
+            Settle();
+        }
+
         /// The user's drag of the window of @p moved onto the tabs of @p target
         void MoveWindowToNodeOf(PoolString moved, PoolString target) {
             const ImGuiDockNode* const node = NodeOf(target);
@@ -133,6 +174,7 @@ namespace BECore::Tests {
 
         Path _directory;
         Vector<UniquePtr<WindowPanel>> _panels;
+        Vector<UniquePtr<FakeChat>> _chats;
         Optional<WorkspaceSwitcher> _switcher;
         ImGuiID _dockspace = 0;
     };
@@ -165,22 +207,19 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(WorkspaceLayoutsTest, TheAgentsWorkspaceShowsTheTodoPanelTheSceneViewAndTheTerminalAndNothingElse) {
+    TEST_F(WorkspaceLayoutsTest, TheAgentsWorkspaceShowsTheTodoPanelAndTheSceneViewAndNothingElse) {
         Settle();
         SwitchTo(EditorWorkspace::Agents);
 
         for (const UniquePtr<WindowPanel>& panel : _panels) {
-            const bool expected = panel->id == kTodo || panel->id == kViewport || panel->id == kTerminal;
+            const bool expected = panel->id == kTodo || panel->id == kViewport;
             EXPECT_EQ(panel->open, expected) << panel->window.data();
         }
         const ImGuiDockNode* const center = NodeOf(kViewport);
         const ImGuiDockNode* const todo = NodeOf(kTodo);
-        const ImGuiDockNode* const terminal = NodeOf(kTerminal);
         ASSERT_NE(center, nullptr);
         ASSERT_NE(todo, nullptr);
-        ASSERT_NE(terminal, nullptr);
         EXPECT_LT(todo->Pos.x, center->Pos.x);
-        EXPECT_GT(terminal->Pos.x, center->Pos.x);
     }
 
     TEST_F(WorkspaceLayoutsTest, AMovedWindowAndAnOpenedPanelComeBackWithTheirWorkspace) {
@@ -312,6 +351,153 @@ namespace BECore::Tests {
         SwitchTo(EditorWorkspace::Animation);
         EXPECT_NE(NodeOf(kSpriteLibrary), nullptr);
         EXPECT_EQ(NodeOf(kSpriteLibrary), NodeOf(kSceneEditor));
+    }
+
+    TEST_F(WorkspaceLayoutsTest, SwitchingToChatDocksEveryChatWindowAsTabsLeftOfTheViewportAndOpensNothingElse) {
+        Settle();
+        AddChat(1);
+        AddChat(2);
+        Settle();
+        EXPECT_EQ(ChatNode(1), nullptr) << "a chat made while another workspace is active is left alone";
+
+        SwitchTo(EditorWorkspace::Chat);
+
+        for (const UniquePtr<WindowPanel>& panel : _panels) {
+            EXPECT_EQ(panel->open, panel->id == kViewport) << panel->window.data();
+        }
+        const ImGuiDockNode* const center = NodeOf(kViewport);
+        const ImGuiDockNode* const column = ChatNode(1);
+        ASSERT_NE(center, nullptr);
+        ASSERT_NE(column, nullptr);
+        EXPECT_EQ(ChatNode(2), column);
+        EXPECT_NE(column, center);
+        EXPECT_LT(column->Pos.x, center->Pos.x);
+        EXPECT_NEAR(column->Size.x / kDisplaySize.x, GetReadyWorkspace(EditorWorkspace::Chat).leftWidth, 0.02f);
+    }
+
+    TEST_F(WorkspaceLayoutsTest, ResetInChatBringsAChatTheUserFloatedBackIntoTheColumn) {
+        Settle();
+        AddChat(1);
+        AddChat(2);
+        SwitchTo(EditorWorkspace::Chat);
+        ASSERT_NO_FATAL_FAILURE(FloatChat(1));
+        ASSERT_EQ(ChatNode(1), nullptr);
+
+        _switcher->Reset();
+        Settle();
+
+        ASSERT_NE(ChatNode(1), nullptr);
+        EXPECT_EQ(ChatNode(1), ChatNode(2));
+        EXPECT_LT(ChatNode(1)->Pos.x, NodeOf(kViewport)->Pos.x);
+    }
+
+    TEST_F(WorkspaceLayoutsTest, AChatMadeInChatDocksIntoTheNodeOfOneThatIsDockedElseSplitsTheColumnOffTheViewport) {
+        Settle();
+        SwitchTo(EditorWorkspace::Chat);
+        const ImGuiDockNode* const alone = NodeOf(kViewport);
+        ASSERT_NE(alone, nullptr);
+        EXPECT_EQ(alone->ID, _dockspace) << "with no chat window the Viewport is the whole dock space";
+        EXPECT_TRUE(alone->IsLeafNode());
+
+        AddChat(1);
+        Settle();
+        const ImGuiDockNode* const first = ChatNode(1);
+        ASSERT_NE(first, nullptr);
+        EXPECT_NE(first, NodeOf(kViewport));
+        EXPECT_LT(first->Pos.x, NodeOf(kViewport)->Pos.x);
+
+        AddChat(2);
+        Settle();
+        EXPECT_EQ(ChatNode(2), ChatNode(1));
+    }
+
+    TEST_F(WorkspaceLayoutsTest, AChatMadeInChatFloatsWhenTheDockSpaceIsSplitAndNoChatIsDockedToJoin) {
+        Settle();
+        SwitchTo(EditorWorkspace::Chat);
+        // The user's own arrangement: the Console in a part below the Viewport
+        ImGuiID below = 0;
+        ImGui::DockBuilderSplitNode(_dockspace, ImGuiDir_Down, 0.3f, &below, nullptr);
+        ImGui::DockBuilderDockWindow(Panel(kConsole).window.data(), below);
+        Panel(kConsole).open = true;
+        Settle();
+        ASSERT_NE(NodeOf(kConsole), nullptr);
+        ASSERT_FALSE(ImGui::DockBuilderGetNode(_dockspace)->IsLeafNode());
+
+        AddChat(1);
+        Settle();
+
+        EXPECT_EQ(ChatNode(1), nullptr);
+    }
+
+    TEST_F(WorkspaceLayoutsTest, AChatWindowThatWasRegisteredAtTheStartKeepsTheNodeTheLayoutFileGave) {
+        Settle();
+        AddChat(1);
+        SwitchTo(EditorWorkspace::Chat);
+        const ImGuiDockNode* const column = ChatNode(1);
+        ASSERT_NE(column, nullptr);
+
+        EndRun();
+        StartRun();
+        AddChat(1);
+        Settle();
+
+        ASSERT_NE(ChatNode(1), nullptr);
+        EXPECT_LT(ChatNode(1)->Pos.x, NodeOf(kViewport)->Pos.x);
+    }
+
+    TEST_F(WorkspaceLayoutsTest, AChatMadeOutsideChatDocksWhenTheStoredChatLayoutIsShownAgain) {
+        Settle();
+        AddChat(1);
+        SwitchTo(EditorWorkspace::Chat);
+        SwitchTo(EditorWorkspace::Scene);
+        AddChat(2);
+        Settle();
+
+        SwitchTo(EditorWorkspace::Chat);
+
+        ASSERT_NE(ChatNode(2), nullptr);
+        EXPECT_EQ(ChatNode(2), ChatNode(1));
+    }
+
+    TEST_F(WorkspaceLayoutsTest, AChatWindowThatLeavesTheRegistryIsForgottenSoItDocksAgainAsANewOne) {
+        Settle();
+        SwitchTo(EditorWorkspace::Chat);
+        AddChat(1);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(FloatChat(1));
+        ASSERT_EQ(ChatNode(1), nullptr);
+
+        RemoveChat(1);
+        Settle();
+        AddChat(1);
+        Settle();
+
+        ASSERT_NE(ChatNode(1), nullptr);
+        EXPECT_LT(ChatNode(1)->Pos.x, NodeOf(kViewport)->Pos.x);
+    }
+
+    TEST_F(WorkspaceLayoutsTest, TheLayoutBuilderLeavesOneIniEntryForAChatWindowAndItIsTheOneItsRealWindowUses) {
+        Settle();
+        AddChat(1);
+        SwitchTo(EditorWorkspace::Chat);
+
+        size_t size = 0;
+        const char* text = ImGui::SaveIniSettingsToMemory(&size);
+        const String ini(text, size);
+        size_t entries = 0;
+        for (size_t at = ini.find("chat1]"); at != String::npos; at = ini.find("chat1]", at + 1)) {
+            ++entries;
+        }
+        EXPECT_EQ(entries, 1u) << ini.c_str();
+        EXPECT_NE(ini.find("DockId="), String::npos);
+    }
+
+    TEST_F(WorkspaceLayoutsTest, ASettledFrameOfTheChatWorkspaceAllocatesNothing) {
+        Settle();
+        AddChat(1);
+        SwitchTo(EditorWorkspace::Chat);
+
+        ExpectNoAllocations([&] { Settle(); });
     }
 
 }  // namespace BECore::Tests

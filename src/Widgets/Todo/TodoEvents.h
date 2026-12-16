@@ -6,10 +6,10 @@
 namespace BECore {
 
     /**
-     * @brief A Terminal tab asks the Todo panel for a new entry about it: opens the panel on its New entry tab with a line naming the tab
+     * @brief A chat window asks the Todo panel for a new entry about it: asks for the panel's New entry tab with a line naming the chat (it never opens the panel)
      *
-     * Emitted, not enqueued, by `TerminalPanelModel` (`terminal.fileTodo`) and answered by `TodoPanelModel`, with its panel open or closed. It carries the
-     * tab's title and the launcher's label and nothing else: never the scrollback, the MCP client name or a token. Lives in the Todo folder because
+     * Emitted, not enqueued, by `TerminalChatModel` (`terminal.fileTodo`, only while a Todo panel is registered) and answered by `TodoPanelModel`, with its panel open or closed. It carries the
+     * chat's title and the launcher's label and nothing else: never the scrollback, the MCP client name or a token. Lives in the Todo folder because
      * the Terminal folder includes Todo's headers and the reverse would be a cycle.
      */
     struct TodoNewEntryRequestEvent : public EventBase<TodoNewEntryRequestEvent> {
@@ -21,10 +21,10 @@ namespace BECore {
     };
 
     /**
-     * @brief The Entries tab asks the Terminal for a new tab with the id of the selected entry in its compose field
+     * @brief The Entries tab asks for a new chat window with the id of the selected entry in its compose field
      *
-     * Emitted, not enqueued, by `TodoEntriesModel` (`todo.entries.startAgent`) and answered by `TerminalPanelModel`, with its panel open or closed. The
-     * Terminal sends nothing to the program: the person presses Enter.
+     * Emitted, not enqueued, by `TodoEntriesModel` (`todo.entries.startAgent`) and answered by `TerminalChatsWidget`, which opens the window itself. The chat
+     * sends nothing to the program: the person presses Enter.
      */
     struct TodoStartAgentRequestEvent : public EventBase<TodoStartAgentRequestEvent> {
         String entryId;

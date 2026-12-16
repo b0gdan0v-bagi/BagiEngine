@@ -126,6 +126,7 @@ namespace BECore {
 
     private:
         void PrepareElements(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<PreparedElement>& out);
+        static void PrepareCategoryRows(const String& categoryName, Vector<uint32_t>& out);
 
         void DrawElements(const Vector<PreparedElement>& elements);
         void DrawElement(const PreparedElement& prepared);
@@ -166,6 +167,7 @@ namespace BECore {
         void DrawTabs(const PreparedElement& prepared);
         void DrawTab(const PreparedElement& prepared);
         void DrawMenu(const PreparedElement& prepared);
+        void DrawCategoryRows(const PreparedElement& prepared);
         void DrawMenuItem(const PreparedElement& prepared);
         void DrawMenuItems(const PreparedElement& prepared);
 

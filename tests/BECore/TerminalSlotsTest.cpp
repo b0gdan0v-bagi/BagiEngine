@@ -61,7 +61,7 @@ namespace BECore::Tests {
             _fonts = LoadImGuiFonts(io, _buffers);
             SetActiveImGuiFonts(_fonts);
             ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _slots.Register();
+            _slots.Register(PanelSlots::GetInstance());
         }
 
         void TearDown() override {

@@ -18,6 +18,9 @@
       type="AssetPanelWidget"
       asset="PhoneBarPanel" />
     <widget
+      type="AssetPanelWidget"
+      asset="NewChatPanel" />
+    <widget
       type="EditorLayoutWidget" />
     <widget
       type="AssetPanelWidget"
@@ -76,8 +79,7 @@
       type="AssetPanelWidget"
       asset="ConsolePanel" />
     <widget
-      type="AssetPanelWidget"
-      asset="TerminalPanel" />
+      type="TerminalChatsWidget" />
     <widget
       type="AssetPanelWidget"
       asset="McpConnectPanel" />

@@ -116,8 +116,8 @@ namespace BECore {
      * Commands (`EditorCommandIds`, run only while the panel is open): `todo.send`, `todo.sendNow`, `todo.edit` and `todo.discard` (the last three
      * take an entry's id), `todo.refresh`, `todo.clearForm`, `todo.signIn` and `todo.signInCancel`.
      *
-     * A `TodoNewEntryRequestEvent` (the Terminal's File button) is answered with the panel open or closed: the model opens the panel, asks for its
-     * New entry tab and adds one line naming the Terminal tab to the body, after what the person typed there. The title and the context switch are left alone.
+     * A `TodoNewEntryRequestEvent` (a chat window's File button) is answered with the panel open or closed and never opens it: the model asks for its
+     * New entry tab (taken when the panel is open) and adds one line naming the chat to the body, after what the person typed there. The title and the context switch are left alone.
      *
      * `todo.signIn` is the one way in: it takes the sign-in of `todo.py` (stored in the user folder, no request) when there is one and the address
      * field is empty or names its store, else starts `TodoSession`'s flow with `loginAddress`; with neither it says what to do. The field is filled for

@@ -71,12 +71,19 @@ namespace BECore {
             if (id == kWorkspaceAgents) {
                 return EditorWorkspace::Agents;
             }
+            if (id == kWorkspaceChat) {
+                return EditorWorkspace::Chat;
+            }
             return std::nullopt;
         }
 
-        /// The workspace of a first start: what the product asks for, unless this host does not offer it (the Agents workspace in a browser)
+        /// The workspace of a first start: what the product asks for, unless this host does not offer it (Agents and Chat in a browser)
         EditorWorkspace FirstStartWorkspace(EditorWorkspace wanted) {
-            if (wanted == EditorWorkspace::Agents && !IsEditorCommandAvailable(PoolString(EditorCommandIds::kWorkspaceAgents).ToStringView())) {
+            const auto offered = [](const auto command) { return IsEditorCommandAvailable(PoolString(command).ToStringView()); };
+            if (wanted == EditorWorkspace::Agents && !offered(EditorCommandIds::kWorkspaceAgents)) {
+                return EditorWorkspace::Scene;
+            }
+            if (wanted == EditorWorkspace::Chat && !offered(EditorCommandIds::kWorkspaceChat)) {
                 return EditorWorkspace::Scene;
             }
             return wanted;
@@ -131,6 +138,11 @@ namespace BECore {
         _workspaces.emplace(userDirectory, FirstStartWorkspace(config.workspace));
         _settings.emplace(userDirectory);
         _settings->Load();
+        // The Chat layout of an older build is now a workspace; shown once, as the preferences are saved with `auto` at once
+        if (_settings->TakeLegacyChatLayout() && IsEditorCommandAvailable(PoolString(EditorCommandIds::kWorkspaceChat).ToStringView())) {
+            _workspaces->SwitchTo(EditorWorkspace::Chat);
+            _settings->SavePreferences();
+        }
         _autoLayout = config.layout;
         ApplyPreferences(_settings->GetPreferences());
         ApplyLayout();

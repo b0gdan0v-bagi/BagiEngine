@@ -50,6 +50,9 @@ namespace BECore {
     /// Whether a model class of this name is registered. Never interns: the name comes from a file
     [[nodiscard]] bool IsKnownPanelModel(StringView name);
 
+    /// Whether @p name is a category of the editor's commands (`EditorCommandCategory`): what `PanelValidationContext::isKnownCategory` asks
+    [[nodiscard]] bool IsKnownPanelCategory(StringView name);
+
     /// A new model of the class @p name, or null when none is registered
     [[nodiscard]] IntrusivePtr<IPanelModel> CreatePanelModel(StringView name);
 

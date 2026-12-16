@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/AbstractFactory.h>
 #include <Generated/IPanelModel.gen.hpp>
+#include <Widgets/EditorLayout/EditorCommands.h>
 
 namespace BECore {
 
@@ -11,6 +12,10 @@ namespace BECore {
 
     bool IsKnownPanelModel(StringView name) {
         return AbstractFactory<IPanelModel>::GetInstance().FindMeta(name) != nullptr;
+    }
+
+    bool IsKnownPanelCategory(StringView name) {
+        return FindEditorCommandCategory(name).has_value();
     }
 
     IntrusivePtr<IPanelModel> CreatePanelModel(StringView name) {

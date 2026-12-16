@@ -497,25 +497,26 @@ namespace BECore::Tests {
         EXPECT_FALSE(Run("some.other"_intern));
     }
 
-    TEST_F(TodoPanelModelTest, ANewEntryRequestOpensThePanelAsksForItsTabAndSeedsTheBodyWhetherThePanelWasOpenOrNot) {
+    TEST_F(TodoPanelModelTest, ANewEntryRequestNeverOpensThePanelButAsksForItsTabAndSeedsTheBodyWhetherThePanelWasOpenOrNot) {
         FakePanel panel;
+        panel.isOpen = true;
         const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, panel);
         Open();
         TodoNewEntryRequestEvent::Emit("claude-1", "Claude");
         Settle();
-        EXPECT_TRUE(panel.isOpen);
+        EXPECT_TRUE(panel.isOpen) << "the panel was open and stays so";
         EXPECT_TRUE(View().selectNewEntryTab);
-        EXPECT_EQ(View().body, "From the Terminal tab \"claude-1\" (Claude).");
+        EXPECT_EQ(View().body, "From the chat \"claude-1\" (Claude).");
 
         _model->OnOpenChanged(false);
         panel.isOpen = false;
         View().body.clear();
         TodoNewEntryRequestEvent::Emit("Shell 2", "Shell");
+        EXPECT_FALSE(panel.isOpen) << "a chat never opens the Todo panel";
         _model->OnOpenChanged(true);
         Settle();
-        EXPECT_TRUE(panel.isOpen);
-        EXPECT_TRUE(View().selectNewEntryTab);
-        EXPECT_EQ(View().body, "From the Terminal tab \"Shell 2\" (Shell).");
+        EXPECT_TRUE(View().selectNewEntryTab) << "the tab is selected when the person opens the panel";
+        EXPECT_EQ(View().body, "From the chat \"Shell 2\" (Shell).");
     }
 
     TEST_F(TodoPanelModelTest, ANewEntryRequestNeverReplacesWhatThePersonTyped) {
@@ -528,7 +529,7 @@ namespace BECore::Tests {
         Settle();
         TodoNewEntryRequestEvent::Emit("claude-1", "Claude");
         Settle();
-        EXPECT_EQ(View().body, "Typed text\n\nFrom the Terminal tab \"claude-1\" (Claude).");
+        EXPECT_EQ(View().body, "Typed text\n\nFrom the chat \"claude-1\" (Claude).");
         EXPECT_EQ(View().title, "My title");
         EXPECT_FALSE(View().attachContext);
     }

@@ -39,6 +39,8 @@ namespace BECore {
         constexpr StringView kLayoutAutoName = "auto";
         constexpr StringView kLayoutDesktopName = "desktop";
         constexpr StringView kLayoutPhoneName = "phone";
+        // The name of a layout an older build had (the Chat layout, now the Chat workspace)
+        constexpr StringView kLayoutChatName = "chat";
         constexpr StringView kExternalEditorKey = "externalEditor";
         constexpr StringView kConsoleHistoryKey = "consoleHistory";
         constexpr StringView kAutostartMcpKey = "autostartMcp";
@@ -192,8 +194,9 @@ namespace BECore {
             return kLayoutAutoName;
         }
 
-        // The layout choice of the file: left in @p choice when absent, a warning and Auto when the text is not one of the three names
-        void ReadLayoutChoice(JsonView object, StringView key, EditorLayoutChoice& choice) {
+        // The layout choice of the file: left in @p choice when absent, a warning and Auto when the text is not one of the three names. The removed `chat` is Auto with
+        // no warning, noted in @p legacyChat
+        void ReadLayoutChoice(JsonView object, StringView key, EditorLayoutChoice& choice, bool& legacyChat) {
             if (!FindParam(object, key)) {
                 return;
             }
@@ -205,6 +208,9 @@ namespace BECore {
                 choice = EditorLayoutChoice::Phone;
             } else if (text == kLayoutAutoName) {
                 choice = EditorLayoutChoice::Auto;
+            } else if (text == kLayoutChatName) {
+                choice = EditorLayoutChoice::Auto;
+                legacyChat = true;
             } else {
                 choice = EditorLayoutChoice::Auto;
                 WarnWrongType(kPreferencesFileName, key, "auto, desktop or phone");
@@ -422,6 +428,7 @@ namespace BECore {
 
     void EditorSettings::LoadPreferences() {
         _preferences = EditorPreferences{};
+        _legacyChatLayout = false;
         _extraPreferences.Clear();
         _extraViewportPreview.Clear();
 
@@ -458,11 +465,17 @@ namespace BECore {
             }
         }
         ReadInputMode(content, kViewportInputModeKey, preferences.viewportInputMode);
-        ReadLayoutChoice(content, kLayoutKey, preferences.layout);
+        ReadLayoutChoice(content, kLayoutKey, preferences.layout, _legacyChatLayout);
         ReadString(content, kExternalEditorKey, preferences.externalEditor);
         ReadStringArray(content, kConsoleHistoryKey, preferences.consoleHistory);
         ReadBool(content, kAutostartMcpKey, preferences.autostartMcp);
         _preferences = ClampPreferences(preferences);
+    }
+
+    bool EditorSettings::TakeLegacyChatLayout() {
+        const bool taken = _legacyChatLayout;
+        _legacyChatLayout = false;
+        return taken;
     }
 
     void EditorSettings::LoadHotkeys() {

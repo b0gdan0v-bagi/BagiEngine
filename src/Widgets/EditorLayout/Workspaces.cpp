@@ -28,9 +28,10 @@ namespace BECore {
         constexpr float kLeftWidthBesideWide = 0.275f;
         constexpr float kBottomHeight = 0.3f;
         constexpr float kRightBottomHeight = 0.4f;
-        // The Terminal needs the room of a shell; the Todo card needs about a third of what the Terminal leaves
-        constexpr float kAgentsRightWidth = 0.42f;
+        // Agents has no right column, so this is a share of the whole dock space: the Todo card beside the Viewport
         constexpr float kAgentsLeftWidth = 0.3f;
+        // Chat has no right column either, so this is a share of the whole dock space: the chat windows beside the Viewport
+        constexpr float kChatLeftWidth = 0.4f;
 
         template <typename T>
         void SetValue(JsonMemberMap& map, StringView key, T value) {
@@ -58,7 +59,7 @@ namespace BECore {
 
     Span<const WorkspacePanel> GetWorkspacePanels() {
         using namespace EditorPanelIds;
-        static const Array<WorkspacePanel, 20> panels = {{
+        static const Array<WorkspacePanel, 19> panels = {{
             {kViewport, "Viewport"},
             {kSceneEditor, "Scene Editor"},
             {kConfigEditor, "Config Editor###ConfigEditor"},
@@ -76,7 +77,6 @@ namespace BECore {
             {kActivity, "Activity###Activity"},
             {kParticleEditor, "Particle Editor###ParticleEditor"},
             {kShaders, "Shaders###Shaders"},
-            {kTerminal, "Terminal###Terminal"},
             {kMcpConnect, "MCP###McpConnect"},
             {kTodo, "Todo###Todo"},
         }};
@@ -111,17 +111,20 @@ namespace BECore {
             {kConsole, Slot::CenterBottom},
             {kProfiler, Slot::Right},
         }};
-        static const Array<WorkspaceDock, 3> agents = {{
+        static const Array<WorkspaceDock, 2> agents = {{
             {kTodo, Slot::Left},
             {kViewport, Slot::Center},
-            {kTerminal, Slot::Right},
+        }};
+        static const Array<WorkspaceDock, 1> chat = {{
+            {kViewport, Slot::Center},
         }};
         static const Array<ReadyWorkspace, EnumUtils<EditorWorkspace>::Count()> ready = {{
             {kSideWidth, kLeftWidth, kBottomHeight, 0.0f, 0.0f, {scene.data(), scene.size()}},
             {kSideWidth, kLeftWidth, 0.0f, kBottomHeight, kRightBottomHeight, {ui.data(), ui.size()}},
             {kSideWidth, kLeftWidth, 0.0f, kBottomHeight, 0.0f, {animation.data(), animation.size()}},
             {kWideSideWidth, kLeftWidthBesideWide, 0.0f, kBottomHeight, 0.0f, {profiling.data(), profiling.size()}},
-            {kAgentsRightWidth, kAgentsLeftWidth, 0.0f, 0.0f, 0.0f, {agents.data(), agents.size()}},
+            {0.0f, kAgentsLeftWidth, 0.0f, 0.0f, 0.0f, {agents.data(), agents.size()}},
+            {0.0f, kChatLeftWidth, 0.0f, 0.0f, 0.0f, {chat.data(), chat.size()}, Slot::Left},
         }};
         return ready[static_cast<size_t>(workspace)];
     }

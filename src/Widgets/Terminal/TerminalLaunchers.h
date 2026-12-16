@@ -7,8 +7,13 @@
 
 namespace BECore {
 
-    /// What a new Terminal tab can run
+    /// What a new chat can run
     CORE_ENUM(TerminalLauncherKind, uint8_t, Shell, Claude, OpenCode, Gemini)
+
+    /// What an agent is told when it starts: where it runs and what to use. ASCII and no single quote, so a CLI shows it as written;
+    /// `QuoteForShell` still quotes it for the start line
+    inline constexpr StringView kEditorAgentHint = "You run inside the BagiEngine editor. The MCP server bagi-editor is connected: its tools read and change the project that is open in the "
+                                                   "editor. Prefer them to guessing from files or to unrelated tools.";
 
     /// The shell that starts when `$SHELL` names none
     inline constexpr StringView kTerminalFallbackShell = "/bin/zsh";
@@ -19,7 +24,7 @@ namespace BECore {
     /// The kind a key of `terminal.json` names; none for any other text
     [[nodiscard]] Optional<TerminalLauncherKind> FindTerminalLauncherByKey(StringView key);
 
-    /// The name on the "+" list and the first words of a tab's title; the Shell's is only the fallback, the tab says the shell's own name
+    /// The name in the New chat dialog and the first words of a chat's title; the Shell's is only the fallback, the window says the shell's own name
     [[nodiscard]] StringView GetTerminalLauncherLabel(TerminalLauncherKind kind);
 
     /// The program an agent kind runs (`claude`, `opencode`, `gemini`); empty for the Shell
@@ -32,14 +37,23 @@ namespace BECore {
         String whyNot;
     };
 
+    /// The same for one kind: looks up its program only
+    [[nodiscard]] TerminalLauncherInfo DescribeTerminalLauncher(TerminalLauncherKind kind, FunctionRef<Optional<String>(StringView)> finder);
+
     /// Looks up the program of each agent through @p finder (`FindProgram` in the editor); the Shell is always available. One entry per kind, in the order of the enum
     [[nodiscard]] Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)> finder);
 
+    /// @p text as one word of `sh -c`: in single quotes, an embedded `'` as `'\''`, so nothing in it is expanded, split or run
+    [[nodiscard]] String QuoteForShell(StringView text);
+
     /**
-     * @brief The program and arguments of a tab: the Shell is `<shell> -l`, an agent `<shell> -l -i -c "exec <program>"`.
+     * @brief The program and arguments of a chat: the Shell is `<shell> -l`, an agent `<shell> -l -i -c "exec <program> <flags>"`.
      *
-     * The login shell gives an agent the `PATH` a login profile sets (an editor started from the Finder has a minimal one), and the program is
-     * a fixed name inside one argument, so nothing is split by a shell here. An empty @p shellPath is `kTerminalFallbackShell`.
+     * The login shell gives an agent the `PATH` a login profile sets (an editor started from the Finder has a minimal one). The one argument after
+     * `-c` is fixed text built here, every part of it through `QuoteForShell`. Claude gets `kEditorAgentHint` as `--append-system-prompt` and the
+     * `bagi-editor` server of the project's `.mcp.json` approved for this start (`--settings` with `enabledMcpjsonServers`), so it asks nothing and
+     * knows the editor's tools from its first turn; OpenCode and Gemini get the hint as their first prompt. An empty @p shellPath is
+     * `kTerminalFallbackShell`.
      */
     [[nodiscard]] Vector<String> MakeLauncherArguments(TerminalLauncherKind kind, StringView shellPath);
 
