@@ -48,4 +48,28 @@ namespace BECore::Tests {
         ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectFogToLeaveTheAlphaOfATranslucentInstance(backend); });
     }
 
+    TEST(VulkanGpuEnvironmentPixelTest, TheSkyShowsTheEnvironmentAlongTheViewDirectionOfEachPixel) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToShowTheEnvironmentAlongTheViewDirectionOfEachPixel(backend); });
+    }
+
+    TEST(VulkanGpuEnvironmentPixelTest, TheYawTurnsTheSkyOfTheBackground) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectTheYawToTurnTheSkyOfTheBackground(backend); });
+    }
+
+    TEST(VulkanGpuEnvironmentPixelTest, InstancesCoverOrBlendOverTheSky) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectInstancesToCoverOrBlendOverTheSky(backend); });
+    }
+
+    TEST(VulkanGpuEnvironmentPixelTest, TheSkyStaysUnfoggedWhereTheInstancesFade) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToStayUnfoggedWhereTheInstancesFade(backend); });
+    }
+
+    TEST(VulkanGpuEnvironmentPixelTest, AnEnvironmentOfNoLightShowsItsSkyAndLeavesTheFlatAmbient) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectAnEnvironmentOfNoLightToShowItsSkyAndLeaveTheFlatAmbient(backend); });
+    }
+
+    TEST(VulkanGpuEnvironmentPixelTest, TheSkyGoesThroughTheTonemap) {
+        ForEachEnvironmentBackend([](VulkanRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToGoThroughTheTonemap(backend); });
+    }
+
 }  // namespace BECore::Tests

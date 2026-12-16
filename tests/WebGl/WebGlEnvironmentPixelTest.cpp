@@ -1,7 +1,7 @@
 #include <Common/GpuEnvironmentCases.h>
 #include <WebGl/WebGlTestSupport.h>
 
-// The environment light and the fog of Renderer3D on the WebGL backend: the pictures of the other GPU backends
+// The environment light, the sky and the fog of Renderer3D on the WebGL backend: the pictures of the other GPU backends
 
 namespace BECore::Tests {
 
@@ -47,6 +47,30 @@ namespace BECore::Tests {
 
     TEST(WebGlEnvironmentPixelTest, FogLeavesTheAlphaOfATranslucentInstance) {
         WithEnvironmentBackend([](WebGlRendererBackend& backend) { GpuEnvironment::ExpectFogToLeaveTheAlphaOfATranslucentInstance(backend); });
+    }
+
+    TEST(WebGlEnvironmentPixelTest, TheSkyShowsTheEnvironmentAlongTheViewDirectionOfEachPixel) {
+        WithEnvironmentBackend([](WebGlRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToShowTheEnvironmentAlongTheViewDirectionOfEachPixel(backend); });
+    }
+
+    TEST(WebGlEnvironmentPixelTest, TheYawTurnsTheSkyOfTheBackground) {
+        WithEnvironmentBackend([](WebGlRendererBackend& backend) { GpuEnvironment::ExpectTheYawToTurnTheSkyOfTheBackground(backend); });
+    }
+
+    TEST(WebGlEnvironmentPixelTest, InstancesCoverOrBlendOverTheSky) {
+        WithEnvironmentBackend([](WebGlRendererBackend& backend) { GpuEnvironment::ExpectInstancesToCoverOrBlendOverTheSky(backend); });
+    }
+
+    TEST(WebGlEnvironmentPixelTest, TheSkyStaysUnfoggedWhereTheInstancesFade) {
+        WithEnvironmentBackend([](WebGlRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToStayUnfoggedWhereTheInstancesFade(backend); });
+    }
+
+    TEST(WebGlEnvironmentPixelTest, AnEnvironmentOfNoLightShowsItsSkyAndLeavesTheFlatAmbient) {
+        WithEnvironmentBackend([](WebGlRendererBackend& backend) { GpuEnvironment::ExpectAnEnvironmentOfNoLightToShowItsSkyAndLeaveTheFlatAmbient(backend); });
+    }
+
+    TEST(WebGlEnvironmentPixelTest, TheSkyGoesThroughTheTonemap) {
+        WithEnvironmentBackend([](WebGlRendererBackend& backend) { GpuEnvironment::ExpectTheSkyToGoThroughTheTonemap(backend); });
     }
 
 }  // namespace BECore::Tests

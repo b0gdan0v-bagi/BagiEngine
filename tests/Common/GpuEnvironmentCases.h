@@ -1,6 +1,6 @@
 #pragma once
 
-// The cases of the half-float texture, of the environment light and of the fog on a GPU backend. The tests of the GPU backends call them, so
+// The cases of the half-float texture, of the environment light, of the sky and of the fog on a GPU backend. The tests of the GPU backends call them, so
 // they expect the same pixels of each. The texture case takes a back buffer of GpuPass::kWidth x kHeight, the others one of kSceneWidth x
 // kSceneHeight. The environment is made by BakeEnvironment from a small sky, so the bake, the texture layout and the shader are checked
 // together, against the CPU reference of EnvironmentShading.h.
@@ -16,6 +16,7 @@
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Types/Types.h>
 #include <Common/FrameCapture.h>
+#include <Common/GpuHdrCases.h>
 #include <Common/GpuPassCases.h>
 #include <Common/GpuPbrCases.h>
 #include <algorithm>
@@ -685,6 +686,211 @@ namespace BECore::Tests::GpuEnvironment {
             // Fogged after the blend, or with the alpha of the fog, it would be another colour
             EXPECT_TRUE(GpuPbr::Differ(blended, GpuPbr::ToColor(Fogged(scene, withoutFog * share + behind * (1.0f - share), sample.point))));
         }
+    }
+
+    // ---- The sky ----
+
+    /// The linear colour the sky shows at pixel (@p x, @p y): level 0 of the environment in the direction of the pixel's middle, turned by the
+    /// yaw the way the lit shaders turn it, times the sky intensity. The direction is the camera's own ray (`Camera3D::MakeRay`), so a flipped
+    /// row, a mirrored column or a wrong aspect of the shader shows
+    inline Vec3 SkyAt(const Scene3D& scene, const Sky& sky, uint32_t x, uint32_t y) {
+        const Vec3 direction = scene.camera.MakeRay(GpuPbr::PixelMiddle(x, y), GpuLight::kAspect).direction.Normalized();
+        const Environment3D& environment = *scene.environment;
+        const Vec3 looked = RotateAboutY(direction, std::cos(environment.yawRadians), -std::sin(environment.yawRadians));
+        return sky.Prefiltered(looked, 0.0f) * environment.skyIntensity;
+    }
+
+    inline void ExpectTheSkyAt(const PixelBuffer& image, const Scene3D& scene, const Sky& sky, uint32_t x, uint32_t y) {
+        SCOPED_TRACE(::testing::Message() << "sky at pixel (" << x << ", " << y << ")");
+        ExpectPixel(image, x, y, GpuPbr::ToColor(SkyAt(scene, sky, x, y)));
+    }
+
+    /// A stage whose camera looks 60 degrees from -Z toward +X, level, so that the disc of the sky fills the right of the picture, the blue half
+    /// is above the middle row, the orange half below and the left is plain sky. Its one quad lies outside the view: with nothing else in the
+    /// picture the sky is all of it, and the pass still opens
+    inline void ViewTheDisc(GpuLight::Stage& stage) {
+        constexpr float kSixtyDegrees = std::numbers::pi_v<float> / 3.0f;
+        Look(stage.scene, Vec3{0.0f, 0.0f, 8.0f}, Vec3{0.0f, 0.0f, 8.0f} + Vec3{std::sin(kSixtyDegrees), 0.0f, -std::cos(kSixtyDegrees)});
+        stage.AddQuad({0.0f, 0.0f}, {1.0f, 1.0f});
+    }
+
+    /// Where the sky has the blue half, the orange half and the disc, as pixels of ViewTheDisc
+    inline const Array<Vec2, 9> kDiscViewPixels{Vec2{16, 16}, Vec2{16, 176}, Vec2{128, 40}, Vec2{128, 150}, Vec2{40, 80}, Vec2{150, 110}, Vec2{200, 96}, Vec2{230, 96}, Vec2{200, 60}};
+
+    /// The sky is the background: the pixels follow the direction of each, the blue half is up, the disc at +X is at the right, a sky intensity
+    /// scales it and a scene that does not show it keeps the clear colour
+    inline void ExpectTheSkyToShowTheEnvironmentAlongTheViewDirectionOfEachPixel(IRenderer& backend) {
+        const Sky sky(backend);
+        ASSERT_TRUE(sky.texture);
+        GpuLight::Stage stage(backend);
+        ViewTheDisc(stage);
+        stage.scene.environment = sky.Describe(1.0f);
+
+        const PixelBuffer image = stage.Capture(backend);
+        const Color blue = GpuPbr::ToColor(SkyAt(stage.scene, sky, 16, 16));
+        const Color orange = GpuPbr::ToColor(SkyAt(stage.scene, sky, 16, 176));
+        const Color disc = GpuPbr::ToColor(SkyAt(stage.scene, sky, 230, 96));
+        ASSERT_TRUE(GpuPbr::Differ(blue, orange));
+        ASSERT_TRUE(GpuPbr::Differ(blue, disc));
+        ASSERT_TRUE(GpuPbr::Differ(orange, disc));
+        for (const Vec2& pixel : kDiscViewPixels) {
+            ExpectTheSkyAt(image, stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y));
+        }
+
+        stage.scene.environment->skyIntensity = 0.5f;
+        const PixelBuffer half = stage.Capture(backend);
+        ASSERT_TRUE(GpuPbr::Differ(blue, GpuPbr::ToColor(SkyAt(stage.scene, sky, 16, 16))));
+        for (const Vec2& pixel : kDiscViewPixels) {
+            ExpectTheSkyAt(half, stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y));
+        }
+
+        stage.scene.environment->skyIntensity = 1.0f;
+        stage.scene.environment->showSky = false;
+        const PixelBuffer hidden = stage.Capture(backend);
+        for (const Vec2& pixel : kDiscViewPixels) {
+            ExpectPixel(hidden, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y), GpuShadow::kBackground);
+        }
+        backend.WaitIdle();
+    }
+
+    /// The yaw turns the sky the way it turns the light: a quarter turn brings the disc, which is at +X, to -Z, the middle of a camera that looks
+    /// along it
+    inline void ExpectTheYawToTurnTheSkyOfTheBackground(IRenderer& backend) {
+        const Sky sky(backend);
+        ASSERT_TRUE(sky.texture);
+        GpuLight::Stage stage(backend);
+        stage.AddQuad({0.0f, 0.0f}, {1.0f, 1.0f});  // in the middle of the view: the pixels below are above it, below it and aside
+        // Over the quad the sky is the horizon and the disc's upper half when it is turned there
+        const Array<Vec2, 5> pixels{Vec2{128, 8}, Vec2{128, 184}, Vec2{12, 30}, Vec2{244, 160}, Vec2{128, 60}};
+        const Array<float, 3> yaws{0.0f, kQuarterTurn, -kQuarterTurn};
+        Array<Color, 3> aheadAbove;
+        for (size_t i = 0; i < yaws.size(); ++i) {
+            SCOPED_TRACE(::testing::Message() << "yaw " << yaws[i]);
+            stage.scene.environment = sky.Describe(1.0f, yaws[i]);
+            aheadAbove[i] = GpuPbr::ToColor(SkyAt(stage.scene, sky, 128, 60));
+            const PixelBuffer image = stage.Capture(backend);
+            for (const Vec2& pixel : pixels) {
+                ExpectTheSkyAt(image, stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y));
+            }
+        }
+        EXPECT_TRUE(GpuPbr::Differ(aheadAbove[0], aheadAbove[1])) << "the case cannot tell a turned sky from one that stays";
+        EXPECT_TRUE(GpuPbr::Differ(aheadAbove[1], aheadAbove[2])) << "the case cannot tell the two ways of turning apart";
+        backend.WaitIdle();
+    }
+
+    /// Two quads in front of the sky of the stage's own camera, an opaque one on the left and a translucent one on the right
+    struct SkyAndQuads {
+        SkyAndQuads(IRenderer& backend, const Sky& sky) : stage(backend), matte(MakeSurface(kWhite, 0.0f, 1.0f)), glass(MakeSurface(Color{255, 255, 255, kGlassAlpha}, 0.0f, 1.0f)) {
+            stage.scene.environment = sky.Describe(1.0f);
+            stage.AddQuad({opaqueAt.x, opaqueAt.y}, {1.2f, 1.5f}, matte);
+            stage.AddQuad({glassAt.x, glassAt.y}, {1.2f, 1.5f}, glass);
+        }
+
+        static constexpr uint8_t kGlassAlpha = 140;
+        GpuLight::Stage stage;
+        Material matte;
+        Material glass;
+        Vec2 opaqueAt{-2.3f, 0.0f};
+        Vec2 glassAt{2.3f, 0.0f};
+        // The sky beside the quads, above and below the horizon, and where each quad shows it
+        Array<Vec2, 2> beside{Vec2{128, 10}, Vec2{128, 180}};
+        Array<Vec3, 2> opaquePoints{Vec3{-2.3f, 0.8f, 0.0f}, Vec3{-2.3f, -0.8f, 0.0f}};
+        Array<Vec3, 2> glassPoints{Vec3{2.3f, 0.8f, 0.0f}, Vec3{2.3f, -0.8f, 0.0f}};
+    };
+
+    /// An opaque instance covers the sky and shows as it does without one; a translucent one blends over the sky behind it, in linear light
+    inline void ExpectInstancesToCoverOrBlendOverTheSky(IRenderer& backend) {
+        const Sky sky(backend);
+        ASSERT_TRUE(sky.texture);
+        SkyAndQuads scene(backend, sky);
+        const PixelBuffer image = scene.stage.Capture(backend);
+        for (const Vec2& pixel : scene.beside) {
+            ExpectTheSkyAt(image, scene.stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y));
+        }
+        for (const Vec3& point : scene.opaquePoints) {
+            ExpectOn(scene.stage, &sky, image, scene.matte, point, GpuLight::kUp);
+        }
+        const float share = static_cast<float>(SkyAndQuads::kGlassAlpha) / 255.0f;
+        for (const Vec3& point : scene.glassPoints) {
+            SCOPED_TRACE(::testing::Message() << "the translucent quad at (" << point.x << ", " << point.y << ")");
+            const GpuLight::Sample sample = GpuPbr::SampleOn(scene.stage.scene.camera, point, GpuLight::kUp);
+            const Vec3 surface = Leaving(scene.stage.scene, &sky, scene.glass, GpuLight::kUp, sample.point);
+            const Vec3 behind = SkyAt(scene.stage.scene, sky, sample.x, sample.y);
+            const Color blended = GpuPbr::ToColor(surface * share + behind * (1.0f - share));
+            ExpectPixel(image, sample.x, sample.y, blended);
+            EXPECT_TRUE(GpuPbr::Differ(blended, GpuPbr::ToColor(behind))) << "the case cannot tell the blend from the sky";
+            EXPECT_TRUE(GpuPbr::Differ(blended, GpuPbr::ToColor(surface))) << "the case cannot tell the blend from the surface";
+        }
+        backend.WaitIdle();
+    }
+
+    /// The fog fades the instances and never the sky
+    inline void ExpectTheSkyToStayUnfoggedWhereTheInstancesFade(IRenderer& backend) {
+        const Sky sky(backend);
+        ASSERT_TRUE(sky.texture);
+        SkyAndQuads scene(backend, sky);
+        scene.stage.scene.fog.color = kFogColor;
+        scene.stage.scene.fog.density = 5.0f;
+        const PixelBuffer image = scene.stage.Capture(backend);
+        for (const Vec2& pixel : scene.beside) {
+            ExpectTheSkyAt(image, scene.stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y));
+            ASSERT_TRUE(GpuPbr::Differ(GpuPbr::ToColor(SkyAt(scene.stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y))), GpuPbr::ToColor(ColorToLinear(kFogColor).XYZ())))
+                << "the case cannot tell the sky from the fog";
+        }
+        for (const Vec3& point : scene.opaquePoints) {
+            ExpectOn(scene.stage, &sky, image, scene.matte, point, GpuLight::kUp);
+        }
+        const Vec3 fogLight = ColorToLinear(kFogColor).XYZ();
+        const GpuLight::Sample sample = GpuPbr::SampleOn(scene.stage.scene.camera, scene.opaquePoints[0], GpuLight::kUp);
+        EXPECT_FALSE(GpuPbr::Differ(PixelAt(image, sample.x, sample.y), GpuPbr::ToColor(fogLight))) << "the instance is lost in the fog";
+        backend.WaitIdle();
+    }
+
+    /// An environment that gives no light (an intensity of 0) still shows its sky, and the instance is lit by the flat ambient light
+    inline void ExpectAnEnvironmentOfNoLightToShowItsSkyAndLeaveTheFlatAmbient(IRenderer& backend) {
+        const Sky sky(backend);
+        ASSERT_TRUE(sky.texture);
+        SkyAndQuads scene(backend, sky);
+        scene.stage.scene.environment->intensity = 0.0f;
+        scene.stage.scene.ambient.intensity = 0.5f;
+        const PixelBuffer image = scene.stage.Capture(backend);
+        for (const Vec2& pixel : scene.beside) {
+            ExpectTheSkyAt(image, scene.stage.scene, sky, static_cast<uint32_t>(pixel.x), static_cast<uint32_t>(pixel.y));
+        }
+        Scene3D flat = scene.stage.scene;
+        flat.environment.reset();
+        for (const Vec3& point : scene.opaquePoints) {
+            const GpuLight::Sample sample = GpuPbr::SampleOn(flat.camera, point, GpuLight::kUp);
+            SCOPED_TRACE(::testing::Message() << "at (" << point.x << ", " << point.y << ")");
+            ExpectPixel(image, sample.x, sample.y, GpuPbr::ToColor(Leaving(flat, nullptr, scene.matte, GpuLight::kUp, sample.point)));
+        }
+        backend.WaitIdle();
+    }
+
+    /// Through the tonemap chain the sky is part of the HDR picture: the pass is made for the float target and the tonemap sees the sky's
+    /// linear light times the exposure
+    inline void ExpectTheSkyToGoThroughTheTonemap(IRenderer& backend) {
+        ASSERT_TRUE(GpuHdr::DrawsIntoFloatTargets(backend));
+        const Sky sky(backend);
+        ASSERT_TRUE(sky.texture);
+        GpuLight::Stage stage(backend);
+        ViewTheDisc(stage);
+        stage.scene.environment = sky.Describe(1.0f);
+        stage.scene.post.tonemap = Tonemap::Aces;
+        for (const float exposure : {1.0f, 0.5f}) {
+            SCOPED_TRACE(::testing::Message() << "exposure " << exposure);
+            stage.scene.post.exposure = exposure;
+            const PixelBuffer image = stage.Capture(backend);
+            for (const Vec2& pixel : kDiscViewPixels) {
+                const auto x = static_cast<uint32_t>(pixel.x);
+                const auto y = static_cast<uint32_t>(pixel.y);
+                SCOPED_TRACE(::testing::Message() << "pixel (" << x << ", " << y << ")");
+                ExpectPixel(image, x, y, GpuHdr::Encoded(GpuHdr::AcesFit(SkyAt(stage.scene, sky, x, y) * exposure)));
+            }
+            ASSERT_TRUE(GpuPbr::Differ(GpuHdr::Encoded(GpuHdr::AcesFit(SkyAt(stage.scene, sky, 16, 16) * exposure)), GpuPbr::ToColor(SkyAt(stage.scene, sky, 16, 16) * exposure)))
+                << "the case cannot tell the tonemapped sky from the plain one";
+        }
+        backend.WaitIdle();
     }
 
 }  // namespace BECore::Tests::GpuEnvironment
