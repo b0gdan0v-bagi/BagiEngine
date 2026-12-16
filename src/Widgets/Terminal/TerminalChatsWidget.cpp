@@ -70,9 +70,11 @@ namespace BECore {
     void TerminalChatsWidget::LoadAsset() {
         const FunctionRef<bool(StringView)> knownCommand(IsKnownCommand);
         const FunctionRef<bool(StringView)> knownModel(IsKnownPanelModel);
+        const FunctionRef<bool(StringView)> knownCategory(IsKnownPanelCategory);
         PanelValidationContext context;
         context.isKnownCommand = knownCommand;
         context.isKnownModel = knownModel;
+        context.isKnownCategory = knownCategory;
         _asset.Load(_configs != nullptr ? *_configs : CoreManager::GetConfigManager(), kAssetName, context);
     }
 

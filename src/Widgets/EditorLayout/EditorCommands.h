@@ -49,6 +49,9 @@ namespace BECore {
     /// The display name of @p category (the palette's tag and the menu's title), a static text
     [[nodiscard]] StringView EditorCommandCategoryTitle(EditorCommandCategory category);
 
+    /// The category named @p name (as `EditorCommandCategoryTitle` spells it), or none. Never interns: the name comes from a file
+    [[nodiscard]] Optional<EditorCommandCategory> FindEditorCommandCategory(StringView name);
+
     /// Every command of the editor in the order the palette lists them when the query is empty
     [[nodiscard]] Span<const EditorCommand> GetEditorCommands();
 

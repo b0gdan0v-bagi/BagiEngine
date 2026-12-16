@@ -73,6 +73,9 @@ namespace BECore {
         String integerFormat;
         Vector<PreparedElement> children;
         Vector<PreparedColumn> columns;
+        /// A menu with a `category`: the indices into `GetEditorCommands()` of the `inMenu` rows of that category the host offers, in table order. Resolved at `Prepare` like
+        /// `offered`, since an availability check may allocate and the frame must not
+        Vector<uint32_t> categoryRows;
         /// A popup's `open` as the last frame read it: the walk is const over the tree and this is the one thing it remembers, so the modal opens on the rising edge
         /// of `open` and a modal closed by Esc while `open` still reads true does not reopen. A new `Prepare` forgets it
         mutable bool popupWasWanted = false;

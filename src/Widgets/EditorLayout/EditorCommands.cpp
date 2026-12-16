@@ -252,6 +252,10 @@ namespace BECore {
         return EnumUtils<EditorCommandCategory>::ToString(category);
     }
 
+    Optional<EditorCommandCategory> FindEditorCommandCategory(StringView name) {
+        return EnumUtils<EditorCommandCategory>::Cast(name);
+    }
+
     Span<const EditorCommand> GetEditorCommands() {
         const Vector<EditorCommand>& table = CommandTable();
         return {table.data(), table.size()};
