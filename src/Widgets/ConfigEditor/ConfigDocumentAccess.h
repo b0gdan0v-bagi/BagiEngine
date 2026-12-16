@@ -17,9 +17,8 @@ namespace BECore {
      * @brief A config document by property path, for a client of the control API
      *
      * A path whose first name is a factory list of the root addresses an element and then the object of it (`sinks[0].minLevel`); any other path is of the
-     * root's own object. An element has two leaves the objects may lack: `type`, the name of its type, which is read only, and `enabled`. No element of a factory list is
-     * added or removed. The codes are those of the by-name methods (`PropertyErrorCode`), and `not_editable` with the note of the session for a config
-     * that is edited as text.
+     * root's own object. An element has two leaves the objects may lack: `type`, the name of its type, which is read only, and `enabled`. The list of a factory takes and gives up elements
+     * (`InsertConfigListElement`). The codes are those of the by-name methods (`PropertyErrorCode`), and `not_editable` with the note of the session for a config that is edited as text.
      */
     [[nodiscard]] std::expected<PropertyValue, ControlError> ReadConfigValue(ConfigDocumentSession& session, StringView path);
 
@@ -42,16 +41,15 @@ namespace BECore {
     [[nodiscard]] std::expected<bool, ControlError> PutConfigValue(ConfigDocumentSession& session, StringView path, JsonView value);
 
     /**
-     * @brief Puts an element into the list that @p path ends at, a list of the root's object or of an element, as one step
+     * @brief Puts an element into the list that @p path ends at, a factory list of the root or a list inside an object, as one step
      *
-     * @p element is the new element as a file holds it, a default element without it; @p type is for a list of classes, and never given with an element.
-     * The refusals are those of `InsertListElement`, and those of a put for an element given as data; an element that does not read is `invalid_params`.
-     * Both leave no trace.
+     * @p element is the new element as a file holds it, a default element without it; @p type is for a list of classes (`unknown_type` for a class it does not take), and never given with an element,
+     * whose own `type` says it. The refusals are those of `InsertListElement`, and those of a put for an element given as data; an element that does not read is `invalid_params`. Both leave no trace.
      */
     [[nodiscard]] std::expected<ListEditResult, ControlError> InsertConfigListElement(ConfigDocumentSession& session, StringView path, Optional<size_t> at, StringView type,
                                                                                       Optional<JsonView> element);
 
-    /// Takes the element at @p at out of the list that @p path ends at, as one step; the refusals are those of `RemoveListElement`
+    /// Takes the element at @p at out of the list that @p path ends at, as one step; the refusals are those of `RemoveListElement`, `out_of_range` for a factory list
     [[nodiscard]] std::expected<ListEditResult, ControlError> RemoveConfigListElement(ConfigDocumentSession& session, StringView path, size_t at);
 
     /**

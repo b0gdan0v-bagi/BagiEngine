@@ -539,6 +539,174 @@ namespace BECore::Tests {
         EXPECT_EQ(history.GetStepCount(), 0u);
     }
 
+    namespace {
+
+        /// The `type` of the `<sink>` nodes of the logger's list, in the order of the DOM
+        Vector<String> SinkTypes(ConfigDom& dom) {
+            Vector<String> types;
+            for (pugi::xml_node sink = dom.Root().child("sinks").child("sink"); sink; sink = sink.next_sibling("sink")) {
+                types.push_back(sink.attribute("type").value());
+            }
+            return types;
+        }
+
+        Vector<String> ElementTypes(const ReflectedConfigDocument& document) {
+            Vector<String> types;
+            for (const ReflectedConfigDocument::Element& element : At(document.GetLists(), 0).elements) {
+                types.push_back(String(element.type->Name()));
+            }
+            return types;
+        }
+
+        const Vector<String> kShippedSinks{"OutputSink", "ConsoleSink", "FileSink", "LogHistorySink"};
+
+    }  // namespace
+
+    TEST(ReflectedConfigDocumentTest, AnElementIsAddedAndTakenOutAsStepsThatUndoAndRedoWalk) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+
+        ASSERT_TRUE(document.InsertElement(0, 0, TypeOf("ConsoleSink")).has_value());
+        // The disabled sink of the file is at 2 now
+        ObjectAt<ConsoleSink>(document, 2).SetPriority(5);
+        document.NoteChange();
+        document.RemoveElement(0, 2);
+        EXPECT_EQ(ElementTypes(document), (Vector<String>{"ConsoleSink", "OutputSink", "FileSink", "LogHistorySink"}));
+        ASSERT_EQ(history.GetStepCount(), 3u);
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(ElementTypes(document), (Vector<String>{"ConsoleSink", "OutputSink", "ConsoleSink", "FileSink", "LogHistorySink"}));
+        const ReflectedConfigDocument::Element& back = At(At(document.GetLists(), 0).elements, 2);
+        EXPECT_EQ(ObjectAt<ConsoleSink>(document, 2).GetPriority(), 5);
+        EXPECT_FALSE(back.enabled) << "the element comes back whole";
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(ObjectAt<ConsoleSink>(document, 2).GetPriority(), 0);
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(ElementTypes(document), kShippedSinks);
+        EXPECT_FALSE(document.IsDirty());
+
+        EXPECT_EQ(StepTo(history, document, 3), EditResult::Applied);
+        EXPECT_EQ(ElementTypes(document), (Vector<String>{"ConsoleSink", "OutputSink", "FileSink", "LogHistorySink"}));
+        EXPECT_TRUE(document.IsDirty());
+    }
+
+    TEST(ReflectedConfigDocumentTest, ASaveWritesANewElementAtItsPlaceAndKeepsEveryOtherNodeAndComment) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        const String before = dom.Text();
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+
+        ASSERT_TRUE(document.InsertElement(0, 2, TypeOf("LogHistorySink")).has_value());
+        document.RemoveElement(0, 1);
+        EXPECT_EQ(dom.Text(), before) << "the DOM changes at a save only";
+        EXPECT_TRUE(document.IsDirty());
+        document.Apply();
+
+        EXPECT_EQ(SinkTypes(dom), (Vector<String>{"OutputSink", "LogHistorySink", "FileSink", "LogHistorySink"}));
+        EXPECT_NE(dom.Text().find("File sink runs after Output"), String::npos);
+        EXPECT_NE(dom.Text().find(R"(filename="engine.log" append="false")"), String::npos);
+        EXPECT_FALSE(document.IsDirty());
+        auto reopened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(reopened.has_value()) << reopened.error().c_str();
+        EXPECT_EQ(ElementTypes(*reopened), ElementTypes(document));
+    }
+
+    TEST(ReflectedConfigDocumentTest, AnInsertAndItsRemovalAreNoChangeAndTheFirstElementOfAnEmptyListMakesItsContainer) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        const String before = dom.Text();
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        ASSERT_TRUE(document.InsertElement(0, 4, TypeOf("FileSink")).has_value());
+        document.RemoveElement(0, 4);
+        EXPECT_FALSE(document.IsDirty());
+        document.Apply();
+        EXPECT_EQ(dom.Text(), before);
+
+        ConfigDom bare("<root/>");
+        auto none = ReflectedConfigDocument::Open("LoggerConfig", bare.Root());
+        ASSERT_TRUE(none.has_value()) << none.error().c_str();
+        ASSERT_TRUE(none->InsertElement(0, 0, TypeOf("ConsoleSink")).has_value());
+        none->Apply();
+        EXPECT_EQ(SinkTypes(bare), (Vector<String>{"ConsoleSink"}));
+    }
+
+    TEST(ReflectedConfigDocumentTest, AnUndoAfterASaveTakesTheWrittenNodeOutAndBringsTheRemovedOneBack) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        const String before = dom.Text();
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+
+        ASSERT_TRUE(document.InsertElement(0, 0, TypeOf("ConsoleSink")).has_value());
+        document.Apply();
+        EXPECT_EQ(SinkTypes(dom).front(), "ConsoleSink");
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_TRUE(document.IsDirty()) << "the file holds the node";
+        document.Apply();
+        EXPECT_EQ(dom.Text(), before);
+        EXPECT_EQ(Redo(history, document), EditResult::Applied);
+        document.Apply();
+        EXPECT_EQ(SinkTypes(dom).front(), "ConsoleSink");
+
+        document.RemoveElement(0, 1);
+        document.Apply();
+        EXPECT_EQ(SinkTypes(dom), (Vector<String>{"ConsoleSink", "ConsoleSink", "FileSink", "LogHistorySink"}));
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        document.Apply();
+        EXPECT_EQ(SinkTypes(dom), (Vector<String>{"ConsoleSink", "OutputSink", "ConsoleSink", "FileSink", "LogHistorySink"}));
+    }
+
+    TEST(ReflectedConfigDocumentTest, AnUndoOfARemovalBeforeASaveKeepsTheAttributesOfItsNode) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        const String before = dom.Text();
+        dom.Root().child("sinks").find_child_by_attribute("type", "ConsoleSink").append_attribute("note") = "kept";
+        const String marked = dom.Text();
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+
+        document.RemoveElement(0, 1);
+        EXPECT_TRUE(document.IsDirty());
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+
+        EXPECT_FALSE(document.IsDirty()) << "the node never left the DOM";
+        document.Apply();
+        EXPECT_EQ(dom.Text(), marked);
+        EXPECT_NE(marked, before);
+    }
+
+    TEST(ReflectedConfigDocumentTest, AnElementOfAClassTheListDoesNotOfferIsRefusedAndLeavesNoStep) {
+        ConfigDom logger(Shipped("LoggerConfig"));
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", logger.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        CommandHistory history;
+        opened->SetHistory(&history);
+
+        EXPECT_FALSE(opened->InsertElement(0, 0, TypeOf("DebugBreakHandler")).has_value());
+        EXPECT_FALSE(opened->InsertElement(0, 5, TypeOf("ConsoleSink")).has_value()) << "past the end";
+
+        EXPECT_EQ(history.GetStepCount(), 0u);
+        EXPECT_FALSE(opened->IsDirty());
+        // A widget whose destructor changes the program is no element the editor makes
+        ConfigDom widgets("<root><widgets/></root>");
+        auto list = ReflectedConfigDocument::Open("GameWidgetsConfig", widgets.Root());
+        ASSERT_TRUE(list.has_value()) << list.error().c_str();
+        EXPECT_FALSE(list->InsertElement(0, 0, TypeOf("ViewportWidget")).has_value());
+        EXPECT_FALSE(Offers(At(list->GetLists(), 0), "EditorLayoutWidget"));
+    }
+
     TEST(ReflectedConfigDocumentTest, AValueThatReadsTheContextIsLoadedBack) {
         ContentCookRegistry registry;
         const CookableConfig<ProbeDocumentContextRoot> cookable{"ProbeContextDocument", false, registry};

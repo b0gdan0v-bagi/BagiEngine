@@ -482,8 +482,17 @@ namespace BECore::Tests {
         EXPECT_EQ(Insert(guarded, "sizes", 1, {}, R"({"width":5})"), "out_of_range");
         EXPECT_EQ(Insert(guarded, "sizes", {}, "Thing", R"({"width":5})"), "invalid_params");
         EXPECT_EQ(Insert(guarded, "parts", {}, {}, R"({"shown":5})"), "hidden") << "protected values are not written by a client";
-        EXPECT_EQ(Insert(logger, "sinks"), "not_editable");
-        EXPECT_EQ(Remove(logger, "sinks", 0), "not_editable");
+        EXPECT_EQ(Insert(logger, "sinks"), "type_mismatch") << "a list of classes needs one";
+        EXPECT_EQ(Insert(logger, "sinks", 5, "ConsoleSink"), "out_of_range");
+        EXPECT_EQ(Insert(logger, "sinks", {}, "Nothing"), "unknown_type");
+        EXPECT_EQ(Insert(logger, "sinks", {}, "ViewportWidget"), "unknown_type") << "a class of no sink";
+        EXPECT_EQ(Insert(logger, "sinks", {}, {}, R"({"enabled":false})"), "type_mismatch") << "the element names its class";
+        EXPECT_EQ(Insert(logger, "sinks", {}, {}, R"({"type":3})"), "invalid_params");
+        EXPECT_EQ(Insert(logger, "sinks", {}, {}, R"({"type":"FileSink","loud":true})"), "invalid_params") << "an unknown key";
+        EXPECT_EQ(Insert(logger, "sinks", {}, {}, R"({"type":"FileSink","priority":"first"})"), "invalid_params");
+        EXPECT_EQ(Insert(logger, "sinks", {}, "FileSink", R"({"type":"FileSink"})"), "invalid_params") << "the class is said once";
+        EXPECT_EQ(Remove(logger, "sinks", 4), "out_of_range");
+        EXPECT_EQ(Remove(logger, "sinks[0]", 0), "not_a_list");
 
         EXPECT_EQ(Read(probe, "items[0].marks"), "[3,1]");
         EXPECT_EQ(Read(guarded, "parts"), R"([{"shown":9,"fixed":8,"secret":7}])");
@@ -505,6 +514,71 @@ namespace BECore::Tests {
         ConfigDocumentSession again(_manager, kGuardedConfig, _probes);
         EXPECT_EQ(Read(again, "sizes"), R"([{"width":5,"height":2}])");
         EXPECT_EQ(Read(again, "parts"), R"([{"shown":1,"fixed":2,"secret":3}])");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, AnElementOfAFactoryListIsInsertedAndTakenOutAsStepsThatUndoAndRedoWalk) {
+        ConfigDocumentSession logger(_manager, kLoggerConfig);
+        const String before = Read(logger, "");
+
+        EXPECT_EQ(Insert(logger, "sinks", 1, "ConsoleSink"), "1/5");
+        EXPECT_EQ(Read(logger, "sinks[1]"), R"({"type":"ConsoleSink","enabled":true,"minLevel":"Debug","priority":0,"colorEnabled":true})") << "a default element, enabled";
+        EXPECT_EQ(Insert(logger, "sinks", {}, {}, R"({"type":"FileSink","enabled":false,"priority":3,"filename":"a.log"})"), "5/6") << "an element as a file holds it";
+        EXPECT_EQ(Read(logger, "sinks[5]"), R"({"type":"FileSink","enabled":false,"minLevel":"Debug","priority":3,"filename":"a.log","append":false})");
+        EXPECT_EQ(Remove(logger, "sinks", 0), "0/5");
+        EXPECT_EQ(Get(logger, "sinks[0].type"), "\"ConsoleSink\"");
+        EXPECT_EQ(logger.GetHistory().GetStepCount(), 3u);
+
+        StepBack(logger);
+        EXPECT_EQ(Get(logger, "sinks[0].type"), "\"OutputSink\"");
+        StepBack(logger);
+        StepBack(logger);
+        EXPECT_EQ(Read(logger, ""), before);
+        EXPECT_FALSE(logger.HasUnsavedEdits());
+        EXPECT_EQ(logger.Redo([](StringView) {}), EditResult::Applied);
+        EXPECT_EQ(Get(logger, "sinks[1].type"), "\"ConsoleSink\"");
+        EXPECT_TRUE(logger.HasUnsavedEdits());
+    }
+
+    TEST_F(ConfigDocumentAccessTest, AnElementRemovedComesBackWithItsFieldsTypeAndEnabled) {
+        ConfigDocumentSession logger(_manager, kLoggerConfig);
+        ASSERT_EQ(Set(logger, "sinks[1].priority", Integer(9)), "ok");
+        const String console = Read(logger, "sinks[1]");
+
+        EXPECT_EQ(Remove(logger, "sinks", 1), "1/3");
+        EXPECT_EQ(Get(logger, "sinks[1].type"), "\"FileSink\"");
+        StepBack(logger);
+
+        EXPECT_EQ(Read(logger, "sinks[1]"), console) << "the disabled box and the edit of it";
+        EXPECT_EQ(Get(logger, "sinks[1].enabled"), "false");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, ASaveWritesTheInsertedElementAndDropsTheRemovedOneKeepingTheRestAsWritten) {
+        ConfigDocumentSession logger(_manager, kLoggerConfig);
+        ASSERT_EQ(Insert(logger, "sinks", 3, {}, R"({"type":"FileSink","filename":"a.log","priority":3})"), "3/5");
+        ASSERT_EQ(Remove(logger, "sinks", 1), "1/4");
+
+        ASSERT_TRUE(logger.Save());
+
+        const String after = ReadFile(FileOf(kLoggerConfig));
+        EXPECT_NE(after.find("filename=\"a.log\""), String::npos) << after.c_str();
+        EXPECT_EQ(after.find("ConsoleSink\" enabled"), String::npos) << "the removed element is gone";
+        EXPECT_NE(after.find("<!-- File sink runs after Output -->"), String::npos) << "the comments stay";
+        EXPECT_NE(after.find("filename=\"engine.log\" append=\"false\""), String::npos) << "the other elements stay as written";
+        EXPECT_FALSE(logger.HasUnsavedEdits());
+        ConfigDocumentSession again(_manager, kLoggerConfig);
+        EXPECT_EQ(Read(again, ""), Read(logger, ""));
+        EXPECT_EQ(Get(again, "sinks[2].filename"), "\"a.log\"");
+        EXPECT_EQ(Get(again, "sinks[2].priority"), "3");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, AnInsertAndTheRemovalOfTheSameElementLeaveNothingUnsaved) {
+        ConfigDocumentSession logger(_manager, kLoggerConfig);
+
+        ASSERT_EQ(Insert(logger, "sinks", 0, "ConsoleSink"), "0/5");
+        EXPECT_TRUE(logger.HasUnsavedEdits());
+        ASSERT_EQ(Remove(logger, "sinks", 0), "0/4");
+
+        EXPECT_FALSE(logger.HasUnsavedEdits()) << "the document holds what it loaded";
     }
 
     TEST_F(ConfigDocumentAccessTest, ATextConfigTakesNoPutAndNoListEdit) {

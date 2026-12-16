@@ -216,7 +216,7 @@ namespace BECore {
                 if (base == nullptr) {
                     return std::unexpected(Format("the base type of the list '{}' is not reflected", field.name));
                 }
-                document._lists.push_back(List{field.name, field.factoryElementName, base, EditableTypes(*base), {}});
+                document._lists.push_back(List{field.name, field.factoryElementName, base, EditableTypes(*base), {}, root, {}});
                 continue;
             }
             Vector<const TypeInfo*> seen;
@@ -371,6 +371,27 @@ namespace BECore {
         return {};
     }
 
+    pugi::xml_node ReflectedConfigDocument::MakeNode(List& list, size_t at) {
+        const String listName(list.name);
+        const String elementName(list.elementName);
+        pugi::xml_node container = list.host.child(listName.c_str());
+        if (!container) {
+            container = list.host.append_child(listName.c_str());
+        }
+        // Next to the nearest element that has a node, so the others keep their places
+        for (size_t before = at; before-- > 0;) {
+            if (list.elements[before].node) {
+                return container.insert_child_after(elementName.c_str(), list.elements[before].node);
+            }
+        }
+        for (size_t after = at + 1; after < list.elements.size(); ++after) {
+            if (list.elements[after].node) {
+                return container.insert_child_before(elementName.c_str(), list.elements[after].node);
+            }
+        }
+        return container.append_child(elementName.c_str());
+    }
+
     ReflectedConfigDocument::Element* ReflectedConfigDocument::FindElement(const ConfigObjectAddress& address, const TypeInfo& type) {
         if (!address.list || *address.list >= _lists.size() || address.element >= _lists[*address.list].elements.size()) {
             return nullptr;
@@ -453,6 +474,9 @@ namespace BECore {
             case ConfigEditKind::Type:
                 applied = ApplyType(static_cast<const ConfigTypeCommand&>(command), side);
                 break;
+            case ConfigEditKind::List:
+                applied = ApplyList(static_cast<const ConfigListCommand&>(command), side);
+                break;
             case ConfigEditKind::Text:  // of a config edited as text, which no object stands for
                 break;
         }
@@ -473,14 +497,154 @@ namespace BECore {
         return LoadReflectedField(RefOf(object), field, text);
     }
 
+    std::expected<ReflectedConfigDocument::Element, String> ReflectedConfigDocument::MakeElement(const List& list, const TypeInfo& type, IDeserializer* data) {
+        const ValueLinkScope scope(_stem);
+        if (auto declared = DeclareContext(); !declared) {
+            return std::unexpected(declared.error());
+        }
+        // What an empty node of the type loads as is what a save measures the element against
+        pugi::xml_document empty;
+        const String elementName(list.elementName);
+        pugi::xml_node node = empty.append_child(elementName.c_str());
+        SetAttribute(node, kTypeAttribute, type.Name());
+        std::expected<Element, String> element = LoadElement(node, type);
+        if (!element) {
+            return element;
+        }
+        element->node = {};
+        element->writtenType = nullptr;
+        if (data != nullptr) {
+            StringView named;
+            data->ReadAttributeView(kTypeAttribute, named);
+            if (!element->hasEnabledField) {
+                data->ReadAttribute(kEnabledAttribute, element->enabled);
+            }
+            type.deserialize(element->object.Get(), *data);
+            data->FinishLoad();
+            if (data->HasErrors()) {
+                const DeserializeError& error = data->GetErrors().front();
+                return std::unexpected(error.path.empty() ? error.errorMessage : Format("{}: {}", error.path, error.errorMessage));
+            }
+        }
+        return element;
+    }
+
+    void ReflectedConfigDocument::EraseElement(size_t list, size_t at) {
+        List& owner = _lists[list];
+        if (owner.elements[at].node) {
+            owner.detached.push_back({owner.elements[at].node, at});
+        }
+        owner.elements.erase(owner.elements.begin() + at);
+    }
+
+    bool ReflectedConfigDocument::RestoreElement(size_t list, size_t at, const ConfigElementState& state) {
+        List& owner = _lists[list];
+        if (at > owner.elements.size() || eastl::find(owner.types.begin(), owner.types.end(), state.type) == owner.types.end()) {
+            return false;
+        }
+        std::expected<Element, String> element = std::unexpected(String());
+        // The node of the element is still in the DOM when no save went between: read from it, as a change of type does, so the comments and attributes stay
+        const auto taken = eastl::find_if(owner.detached.rbegin(), owner.detached.rend(), [at](const Detached& held) { return held.at == at; });
+        const ValueLinkScope scope(_stem);
+        if (taken != owner.detached.rend()) {
+            element = LoadElement(taken->node, *state.type);
+            if (element) {
+                const StringView written = taken->node.attribute(kTypeAttribute).value();
+                const auto named = eastl::find_if(owner.types.begin(), owner.types.end(), [written](const TypeInfo* candidate) { return candidate->Name() == written; });
+                element->writtenType = named != owner.types.end() ? *named : nullptr;
+            }
+        }
+        const bool reusesNode = element.has_value();
+        if (!element) {
+            element = MakeElement(owner, *state.type, nullptr);
+        }
+        if (!element) {
+            LOG_WARNING("[ReflectedConfigDocument] {}[{}] cannot be made again: {}", owner.name, at, element.error());
+            return false;
+        }
+        for (const ReflectedFieldText& field : state.fields) {
+            if (!LoadReflectedField(RefOf(*element), *field.field, field.text)) {
+                return false;
+            }
+        }
+        element->enabled = state.enabled;
+        Capture(*element);
+        owner.elements.insert(owner.elements.begin() + at, std::move(*element));
+        if (reusesNode) {
+            owner.detached.erase(eastl::next(taken).base());
+        }
+        return true;
+    }
+
+    std::expected<void, String> ReflectedConfigDocument::InsertElement(size_t list, size_t at, const TypeInfo& type, IDeserializer* data) {
+        List& owner = _lists[list];
+        if (at > owner.elements.size()) {
+            return std::unexpected(Format("the list '{}' takes a position up to {}", owner.name, owner.elements.size()));
+        }
+        if (eastl::find(owner.types.begin(), owner.types.end(), &type) == owner.types.end()) {
+            return std::unexpected(RefusalOf(type.Name(), *owner.base));
+        }
+        std::expected<Element, String> element = MakeElement(owner, type, data);
+        if (!element) {
+            return std::unexpected(element.error());
+        }
+        // What was edited ahead of this is a step of its own
+        RecordFields();
+        Capture(*element);
+        ConfigElementState state{element->type, element->enabled, element->captured.Texts()};
+        owner.elements.insert(owner.elements.begin() + at, std::move(*element));
+        if (_history != nullptr) {
+            const ConfigObjectAddress address{list, at};
+            EditStep step{Format("Add {} to {}", type.Name(), owner.name), {}, {}};
+            step.commands.push_back(MakeUnique<ConfigListCommand>(address, std::move(state), true));
+            _history->Push(eastl::move(step));
+        }
+        UpdateDirty();
+        return {};
+    }
+
+    void ReflectedConfigDocument::RemoveElement(size_t list, size_t at) {
+        List& owner = _lists[list];
+        if (at >= owner.elements.size()) {
+            return;
+        }
+        RecordFields();
+        if (_history != nullptr) {
+            const Element& element = owner.elements[at];
+            const ConfigObjectAddress address{list, at};
+            EditStep step{Format("Remove {}", NameOf(address)), {}, {}};
+            step.commands.push_back(MakeUnique<ConfigListCommand>(address, ConfigElementState{element.type, element.enabled, element.captured.Texts()}, false));
+            _history->Push(eastl::move(step));
+        }
+        EraseElement(list, at);
+        UpdateDirty();
+    }
+
+    bool ReflectedConfigDocument::ApplyList(const ConfigListCommand& command, EditSide side) {
+        const ConfigObjectAddress& address = command.GetAddress();
+        if (!address.list || *address.list >= _lists.size()) {
+            return false;
+        }
+        if (command.Holds(side)) {
+            return RestoreElement(*address.list, address.element, command.GetElement());
+        }
+        if (FindElement(address, *command.GetElement().type) == nullptr) {
+            return false;
+        }
+        EraseElement(*address.list, address.element);
+        return true;
+    }
+
     void ReflectedConfigDocument::NoteChange() {
         RecordFields();
         UpdateDirty();
     }
 
     void ReflectedConfigDocument::UpdateDirty() {
-        _dirty =
-            (_root && DiffersFromLoad(*_root)) || eastl::any_of(_lists.begin(), _lists.end(), [](const List& list) { return eastl::any_of(list.elements.begin(), list.elements.end(), &IsChanged); });
+        _dirty = (_root && DiffersFromLoad(*_root)) || eastl::any_of(_lists.begin(), _lists.end(), [](const List& list) {
+                     // A new element has no node, so it differs from what a load of the DOM gives
+                     return !list.detached.empty() || eastl::any_of(list.elements.begin(), list.elements.end(), &IsChanged);
+                 });
     }
 
     void ReflectedConfigDocument::Apply() {
@@ -488,7 +652,15 @@ namespace BECore {
             Patch(*_root);
         }
         for (List& list : _lists) {
-            for (Element& element : list.elements) {
+            for (const Detached& taken : list.detached) {
+                taken.node.parent().remove_child(taken.node);
+            }
+            list.detached.clear();
+            for (size_t i = 0; i < list.elements.size(); ++i) {
+                Element& element = list.elements[i];
+                if (!element.node) {
+                    element.node = MakeNode(list, i);
+                }
                 if (element.type != element.writtenType) {
                     SetAttribute(element.node, kTypeAttribute, element.type->Name());
                     element.writtenType = element.type;

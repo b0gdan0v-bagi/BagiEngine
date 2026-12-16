@@ -195,11 +195,8 @@ namespace BECore {
             return target.element ? Format("{}[{}]", target.list->name, *target.element) : String("the config");
         }
 
-        /// Whether a list inside an object is what the path names: not the root's factory lists and not an element
+        /// Whether the path of an object names a list inside it, and not the element or the root itself
         std::expected<void, ControlError> RequireInnerList(const ConfigTarget& target) {
-            if (target.object == nullptr) {
-                return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("the elements of the list '{}' are not added or removed by path", target.list->name)));
-            }
             if (target.inner.segments.empty()) {
                 return Refuse(PropertyErrorCode::not_a_list, "the path names an element, not a list");
             }
@@ -302,6 +299,53 @@ namespace BECore {
             return ListEditResult{position, items.size()};
         }
 
+        /// The names of the classes a factory list takes, for a refusal
+        String ClassesOf(const ReflectedConfigDocument::List& list) {
+            String names;
+            for (const TypeInfo* type : list.types) {
+                names += names.empty() ? String(type->Name()) : Format(", {}", type->Name());
+            }
+            return names;
+        }
+
+        /// Puts a new element into the factory list the path names; its class is @p type or the `type` of @p element
+        std::expected<ListEditResult, ControlError> InsertFactoryElement(ReflectedConfigDocument& document, const ConfigTarget& target, CommandHistory& history, Optional<size_t> at, StringView type,
+                                                                         Optional<JsonView> element) {
+            const ReflectedConfigDocument::List& list = *target.list;
+            String name(type);
+            if (element) {
+                if (const Optional<JsonView> member = element->Find(kTypeKey)) {
+                    if (member->Kind() != JsonKind::String) {
+                        return RefuseParams("'type' of the element is the name of a class");
+                    }
+                    member->ReadText(name);
+                }
+            }
+            if (name.empty()) {
+                return Refuse(PropertyErrorCode::type_mismatch, Format("the list '{}' takes elements of several classes: name one in 'type' ({})", list.name, ClassesOf(list)));
+            }
+            const auto found = eastl::find_if(list.types.begin(), list.types.end(), [&name](const TypeInfo* candidate) { return candidate->Name() == StringView(name); });
+            if (found == list.types.end()) {
+                return Refuse(PropertyErrorCode::unknown_type, Format("'{}' is no class the list '{}' takes: {}", name, list.name, ClassesOf(list)));
+            }
+            const size_t size = list.elements.size();
+            if (at && *at > size) {
+                return Refuse(PropertyErrorCode::out_of_range, Format("the list '{}' takes a position up to {}", list.name, size));
+            }
+            const size_t position = at.value_or(size);
+            JsonDeserializer reader;
+            if (element) {
+                reader.SetDiagnostics(DiagnosticsMode::Error);
+                reader.Load(*element);
+            }
+            history.Seal();
+            if (const auto inserted = document.InsertElement(target.listIndex, position, **found, element ? &reader : nullptr); !inserted) {
+                return RefuseParams(Format("{}[{}]: the element does not read: {}", list.name, position, inserted.error()));
+            }
+            history.Seal();
+            return ListEditResult{position, size + 1};
+        }
+
     }  // namespace
 
     std::expected<PropertyValue, ControlError> ReadConfigValue(ConfigDocumentSession& session, StringView path) {
@@ -385,13 +429,16 @@ namespace BECore {
         if (!target) {
             return std::unexpected(target.error());
         }
-        if (const auto inner = RequireInnerList(*target); !inner) {
-            return std::unexpected(inner.error());
-        }
         if (element && !type.empty()) {
             return RefuseParams("'type' and 'value' are one choice: an element of a list of classes names its class in its own 'type'");
         }
         CommandHistory& history = session.GetHistory();
+        if (target->object == nullptr) {
+            return InsertFactoryElement(**document, *target, history, at, type, element);
+        }
+        if (const auto inner = RequireInnerList(*target); !inner) {
+            return std::unexpected(inner.error());
+        }
         if (element) {
             return InsertElementOfData(session, **document, *target, path, history, at, *element);
         }
@@ -412,10 +459,20 @@ namespace BECore {
         if (!target) {
             return std::unexpected(target.error());
         }
+        CommandHistory& history = session.GetHistory();
+        if (target->object == nullptr) {
+            const size_t size = target->list->elements.size();
+            if (at >= size) {
+                return Refuse(PropertyErrorCode::out_of_range, Format("the list '{}' holds {} elements", target->list->name, size));
+            }
+            history.Seal();
+            (*document)->RemoveElement(target->listIndex, at);
+            history.Seal();
+            return ListEditResult{at, size - 1};
+        }
         if (const auto inner = RequireInnerList(*target); !inner) {
             return std::unexpected(inner.error());
         }
-        CommandHistory& history = session.GetHistory();
         history.Seal();
         const std::expected<ListEditResult, PropertyError> removed = RemoveListElement(target->Ref(), InnerPathOf(*target), at);
         if (!removed) {

@@ -200,6 +200,38 @@ namespace BECore::Tests {
         EXPECT_EQ(Get(R"({"document":"config:AudioConfig","path":"music.volume"})"), "1.0");
     }
 
+    TEST_F(ConfigDocumentControlTest, ASinkIsAddedAndRemovedThroughTheListMethodsAndASaveKeepsTheRestOfTheFile) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const String before = ReadFile(LoggerFile());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        const ControlReply added = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","at":1,"type":"ConsoleSink"})");
+        ASSERT_TRUE(added.IsOk()) << added.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(added.Result(), "at"), "1");
+        EXPECT_EQ(RawOf(added.Result(), "size"), "5");
+        EXPECT_EQ(BoolOf(added.Result(), "dirty"), true);
+        const ControlReply data = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","value":{"type":"FileSink","filename":"a.log","priority":3}})");
+        ASSERT_TRUE(data.IsOk()) << data.ErrorMessage().c_str();
+        const ControlReply removed = Call("doc_list_remove", R"({"document":"config:LoggerConfig","path":"sinks","at":2})");
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(removed.Result(), "size"), "5");
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[1].type"})"), "\"ConsoleSink\"");
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"Nothing"})").ErrorCode(), "unknown_type");
+        EXPECT_EQ(Call("doc_list_remove", R"({"document":"config:LoggerConfig","path":"sinks","at":9})").ErrorCode(), "out_of_range");
+        EXPECT_EQ(ReadFile(LoggerFile()), before) << "an edit stays in memory";
+
+        ASSERT_TRUE(Call("undo", R"({"document":"config:LoggerConfig","steps":3})").IsOk());
+        EXPECT_TRUE(DirtyRows().empty()) << "back at the file as loaded";
+        ASSERT_TRUE(Call("redo", R"({"document":"config:LoggerConfig","steps":3})").IsOk());
+        ASSERT_TRUE(Call("doc_save", kSaveLogger).IsOk());
+
+        const String after = ReadFile(LoggerFile());
+        EXPECT_NE(after.find("filename=\"a.log\""), String::npos) << after.c_str();
+        EXPECT_NE(after.find("<!-- Output sink runs first"), String::npos) << "the comments stay";
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].filename"})"), "\"a.log\"");
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
     TEST_F(ConfigDocumentControlTest, AConfigTakesNoNodeInAnAddress) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
