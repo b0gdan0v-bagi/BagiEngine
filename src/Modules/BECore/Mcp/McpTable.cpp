@@ -200,7 +200,7 @@ namespace BECore {
         if (!readTexts(Keys::kHints, table->_hints)) {
             return wrong(Keys::kHints);
         }
-        // Older tables have no recipes: the guide is then served whole only
+        // Optional: without recipes the guide is served whole only
         if (const Optional<JsonView> recipes = root.Find(Keys::kRecipes)) {
             if (!recipes->IsArray()) {
                 return wrong(Keys::kRecipes);

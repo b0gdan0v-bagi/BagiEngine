@@ -38,12 +38,23 @@ namespace BECore::Tests {
         /// A table of its own for the cases about recipes: the committed one has the whole guide, a test wants a few known sections. The recipes member and the closing brace follow
         constexpr const char* kRecipeTableHead = R"({
   "server":"t","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"scriptGuide":"s",
-  "tools":[{"name":"guide","description":"d","run":"guide","inputSchema":{"type":"object"},"renames":{},"writes":false,"endsGroup":false}],
-  "guide":{"start":"# Start\n","tools":"# Tools\n"},"hints":{},"deniedBuiltIns":[])";
+  "tools":[{"name":"guide","description":"d","run":"guide","inputSchema":{"type":"object"},"renames":{},"writes":false,"endsGroup":false},
+           {"name":"howto","description":"d","run":"howto","inputSchema":{"type":"object"},"renames":{},"writes":false,"endsGroup":false}],
+  "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{},"deniedBuiltIns":[])";
 
         constexpr const char* kTwoRecipes = R"(,"recipes":[
   {"topic":"tools","recipe":"scene_set","title":"Setting a field","keywords":["set","field"],"text":"## Setting a field\nUse scene_set.\n"},
   {"topic":"tools","recipe":"undo","title":"Undo","keywords":["undo"],"text":"## Undo\nUse scene_undo.\n"}])";
+
+        /// The recipes of the `howto` cases, in the order of the table. Between the two halves comes `codes`, whose first line is built in the test
+        constexpr const char* kHowtoFirstRecipes = R"(,"recipes":[
+  {"topic":"tools","recipe":"move_node","title":"Moving a node","keywords":["move node","reparent"],"text":"## Moving a node\nUse scene_move_node to reparent.\n"},
+  {"topic":"tools","recipe":"undo","title":"Undo","keywords":["undo","history"],"text":"## Undo\nscene_undo steps back; a node moved earlier comes back.\n"},
+  {"topic":"content","recipe":"paths","title":"Node paths","keywords":["path","address"],"text":"## Node paths\nA node is named by its path.\n"},
+  {"topic":"content","recipe":"panel","title":"Reading a panel","keywords":["panel","ui"],"text":"## Reading a panel\nSee a node of the panel.\n"},
+  {"topic":"errors","recipe":"codes","title":"What a refusal says","keywords":["refusal","code"],"text":"## What a refusal says\n\n)";
+        constexpr const char* kHowtoLastRecipes = R"( tail node\n"},
+  {"topic":"tools","recipe":"select","title":"Selecting","keywords":["select"],"text":"## Selecting\nPick a node\n"}])";
 
         class McpProtocolTest : public ::testing::Test {
         protected:
@@ -88,6 +99,30 @@ namespace BECore::Tests {
                 const auto table = McpTable::Parse(json);
                 ASSERT_TRUE(table.has_value()) << table.error().c_str();
                 _table = *table;
+            }
+
+            /// The `howto` table: the first line of the body of `codes` is 159 bytes and a two-byte character that ends at byte 161
+            void UseHowtoTable() {
+                String recipes(kHowtoFirstRecipes);
+                recipes.append(159, 'a');
+                recipes.append("\xC3\xA9");
+                recipes.append(kHowtoLastRecipes);
+                UseRecipeTable(recipes.c_str());
+            }
+
+            /// The `recipe` members of the hits of `howto(query)`, in order; @p total gets its `total`
+            Vector<String> Howto(StringView query, int64_t* total = nullptr) {
+                const ControlReply reply = CallTool("howto", Format(R"({{"query":"{}"}})", query));
+                EXPECT_FALSE(IsToolError(reply)) << ContentOf(reply, "text").c_str();
+                const ControlReply answer(ContentOf(reply, "text"));
+                if (total != nullptr) {
+                    *total = IntOf(answer.View(), "total").value_or(-1);
+                }
+                Vector<String> recipes;
+                for (const JsonView hit : MemberOf(answer.View(), "hits").Items()) {
+                    recipes.push_back(StringOf(hit, "recipe"));
+                }
+                return recipes;
             }
 
             /// Sends @p message and runs the main-thread side; `_answered` says whether the protocol has called back
@@ -396,6 +431,87 @@ namespace BECore::Tests {
             const auto table = McpTable::Parse(json);
             ASSERT_FALSE(table.has_value()) << member.data();
             EXPECT_NE(table.error().find("'recipes'"), String::npos) << table.error().c_str();
+        }
+    }
+
+    TEST_F(McpProtocolTest, HowtoRanksTheTitleAboveTheKeywordsAboveTheTextAndKeepsTheTableOrderOfATie) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        _service.Shutdown();
+
+        // The best place of a word counts, not the sum of its places: `undo` is in the title, a keyword and no text of `undo` alone
+        EXPECT_EQ(Howto("undo"), (Vector<String>{"undo"}));
+        EXPECT_EQ(Howto("reparent"), (Vector<String>{"move_node"}));
+        EXPECT_EQ(Howto("steps"), (Vector<String>{"undo"}));
+        // Words add up: `undo` 3 + `history` 2 + `steps` 1 + `node` 1 is 7 for `undo`, `node` alone 3 for `move_node` and `paths`
+        EXPECT_EQ(Howto("steps history undo node"), (Vector<String>{"undo", "move_node", "paths", "panel", "codes"}));
+        // A tie of 3 each: `panel` is in the title of `panel`, `path` in the title of `paths`; the table lists `paths` first
+        EXPECT_EQ(Howto("panel path"), (Vector<String>{"paths", "panel"}));
+    }
+
+    TEST_F(McpProtocolTest, HowtoAnswersAtMostFiveHitsAndTheNumberThatScored) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        int64_t total = 0;
+        // Titles of `move_node` and `paths` 3 each, then the text hits 1 each in table order; `select` is the sixth and is cut
+        EXPECT_EQ(Howto("node", &total), (Vector<String>{"move_node", "paths", "undo", "panel", "codes"}));
+        EXPECT_EQ(total, 6);
+    }
+
+    TEST_F(McpProtocolTest, HowtoTakesWordsOfThreeBytesEachOnceAndTheFirstEightAndIgnoresCase) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        EXPECT_EQ(Howto("UNDO"), (Vector<String>{"undo"}));
+        // `ui` is a keyword of `panel` and is too short to count
+        int64_t total = 0;
+        EXPECT_EQ(Howto("an undo ui", &total), (Vector<String>{"undo"}));
+        EXPECT_EQ(total, 1);
+        // A word said twice counts once: counted twice, `node` would put `paths` (3 + 3) above `undo` (`history` 2 + `node` 1 + 1)
+        EXPECT_EQ(Howto("history node node"), (Vector<String>{"move_node", "undo", "paths", "panel", "codes"}));
+        // The eighth distinct word counts, the ninth does not
+        EXPECT_EQ(Howto("qqq www xxx yyy zzz kkk jjj undo"), (Vector<String>{"undo"}));
+        EXPECT_TRUE(Howto("qqq www xxx yyy zzz kkk jjj hhh undo", &total).empty());
+        EXPECT_EQ(total, 0);
+    }
+
+    TEST_F(McpProtocolTest, AHowtoHitSaysWhereToReadAndShowsTheFirstLineOfTheBodyCutAtACharacter) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        const ControlReply reply = CallTool("howto", R"({"query":"refusal"})");
+        const ControlReply answer(ContentOf(reply, "text"));
+        for (const JsonView hit : MemberOf(answer.View(), "hits").Items()) {
+            EXPECT_EQ(StringOf(hit, "topic"), "errors");
+            EXPECT_EQ(StringOf(hit, "title"), "What a refusal says");
+            EXPECT_EQ(StringOf(hit, "read"), "guide(topic=\"errors\", recipe=\"codes\")");
+            // The empty line after the heading is passed over; 160 bytes would end in the middle of the two-byte character
+            EXPECT_EQ(StringOf(hit, "snippet"), String(159, 'a'));
+        }
+
+        const ControlReply second = CallTool("howto", R"({"query":"undo"})");
+        const ControlReply secondAnswer(ContentOf(second, "text"));
+        for (const JsonView hit : MemberOf(secondAnswer.View(), "hits").Items()) {
+            EXPECT_EQ(StringOf(hit, "snippet"), "scene_undo steps back; a node moved earlier comes back.");
+        }
+    }
+
+    TEST_F(McpProtocolTest, HowtoThatFindsNothingListsTheTopicsAndIsNoError) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        const ControlReply reply = CallTool("howto", R"({"query":"zebra"})");
+        EXPECT_FALSE(IsToolError(reply));
+        const ControlReply answer(ContentOf(reply, "text"));
+        EXPECT_EQ(IntOf(answer.View(), "total"), 0);
+        EXPECT_TRUE(MemberOf(answer.View(), "hits").IsArray());
+        EXPECT_EQ(RawOf(answer.View(), "hits"), "[]");
+        Vector<String> topics;
+        for (const JsonView topic : MemberOf(answer.View(), "topics").Items()) {
+            topics.push_back(String(topic.Text().value_or(StringView())));
+        }
+        EXPECT_EQ(topics, (Vector<String>{"start", "tools", "content", "errors"}));
+        EXPECT_NE(StringOf(answer.View(), "hint").find("guide()"), String::npos);
+    }
+
+    TEST_F(McpProtocolTest, HowtoWithoutAUsableQueryIsAnInvalidParamsResult) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        for (const StringView arguments : {StringView("{}"), StringView(R"({"query":""})"), StringView(R"({"query":null})"), StringView(R"({"query":5})"), StringView(R"({"query":"to ui a"})")}) {
+            const ControlReply reply = CallTool("howto", arguments);
+            EXPECT_TRUE(IsToolError(reply)) << arguments.data();
+            EXPECT_TRUE(StringView(ContentOf(reply, "text")).starts_with("invalid_params: ")) << arguments.data() << ": " << ContentOf(reply, "text").c_str();
         }
     }
 

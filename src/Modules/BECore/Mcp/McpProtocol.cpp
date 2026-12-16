@@ -34,6 +34,7 @@ namespace BECore {
         constexpr StringView kDefaultTopic = "start";
         constexpr StringView kImageMember = "png_base64";
         constexpr StringView kTextMember = "text";
+        constexpr StringView kQueryMember = "query";
         /// The id of the request posted to the control service: the reply goes to its own function, so one does for all
         constexpr int64_t kControlRequestId = 1;
 
@@ -180,6 +181,170 @@ namespace BECore {
             return MakeTextResult(id, Format("the topic '{}' has no recipe of this name; its recipes are: {}", topic, names.empty() ? String("none") : names), true);
         }
 
+        /// The scoring rule of `howto` is written twice, here and in `bagi_guide.howto` (tools/control/CLAUDE.md, "The editor's own MCP server"): change both
+        constexpr size_t kHowtoMaxHits = 5;
+        constexpr size_t kHowtoMaxWords = 8;
+        constexpr size_t kHowtoMinWordBytes = 3;
+        constexpr size_t kHowtoSnippetBytes = 160;
+        constexpr int kScoreInTitle = 3;
+        constexpr int kScoreInKeyword = 2;
+        constexpr int kScoreInText = 1;
+        /// The top two bits of a UTF-8 byte that continues a character are `10`
+        constexpr uint8_t kUtf8ContinuationMask = 0xC0;
+        constexpr uint8_t kUtf8ContinuationBits = 0x80;
+
+        /// ASCII only, so that the answer does not depend on a locale and matches the Python server
+        char AsciiLower(char c) {
+            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        }
+
+        bool IsWordByte(char c) {
+            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+        }
+
+        /// Whether @p haystack holds @p word, which is already lower case, ignoring the case of the haystack
+        bool ContainsLowered(StringView haystack, StringView word) {
+            if (word.size() > haystack.size()) {
+                return false;
+            }
+            for (size_t start = 0; start + word.size() <= haystack.size(); ++start) {
+                size_t length = 0;
+                while (length < word.size() && AsciiLower(haystack[start + length]) == word[length]) {
+                    ++length;
+                }
+                if (length == word.size()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// The words of @p query that `howto` looks for: lower case, of at least `kHowtoMinWordBytes`, each once, the first `kHowtoMaxWords`
+        Vector<String> QueryWords(StringView query) {
+            Vector<String> words;
+            String word;
+            const auto close = [&] {
+                const bool known = std::find(words.begin(), words.end(), word) != words.end();
+                if (word.size() >= kHowtoMinWordBytes && !known && words.size() < kHowtoMaxWords) {
+                    words.push_back(word);
+                }
+                word.clear();
+            };
+            for (const char c : query) {
+                const char lower = AsciiLower(c);
+                if (IsWordByte(lower)) {
+                    word.push_back(lower);
+                } else {
+                    close();
+                }
+            }
+            close();
+            return words;
+        }
+
+        /// Per word the best of title, keyword and text, summed over the words
+        int ScoreRecipe(const McpRecipe& recipe, const Vector<String>& words) {
+            int score = 0;
+            for (const String& word : words) {
+                int best = ContainsLowered(recipe.text, word) ? kScoreInText : 0;
+                for (const String& keyword : recipe.keywords) {
+                    if (ContainsLowered(keyword, word)) {
+                        best = std::max(best, kScoreInKeyword);
+                        break;
+                    }
+                }
+                if (ContainsLowered(recipe.title, word)) {
+                    best = kScoreInTitle;
+                }
+                score += best;
+            }
+            return score;
+        }
+
+        /// The first line of the body (after the heading) that holds something, at most `kHowtoSnippetBytes` long and cut at a character boundary
+        StringView SnippetOf(const McpRecipe& recipe) {
+            StringView rest(recipe.text);
+            const size_t headingEnd = rest.find('\n');
+            rest = headingEnd == StringView::npos ? StringView() : rest.substr(headingEnd + 1);
+            while (!rest.empty()) {
+                const size_t lineEnd = rest.find('\n');
+                StringView line = rest.substr(0, lineEnd);
+                rest = lineEnd == StringView::npos ? StringView() : rest.substr(lineEnd + 1);
+                const bool blank = std::all_of(line.begin(), line.end(), [](char c) { return c == ' ' || c == '\t' || c == '\r'; });
+                if (blank) {
+                    continue;
+                }
+                size_t cut = std::min(line.size(), kHowtoSnippetBytes);
+                while (cut > 0 && cut < line.size() && (static_cast<uint8_t>(line[cut]) & kUtf8ContinuationMask) == kUtf8ContinuationBits) {
+                    --cut;
+                }
+                return line.substr(0, cut);
+            }
+            return {};
+        }
+
+        String AnswerHowto(const McpTable& table, StringView id, JsonView arguments) {
+            String query;
+            const Optional<JsonView> given = FindParam(arguments, kQueryMember);
+            if (!given || !given->ReadText(query)) {
+                return MakeTextResult(id, "invalid_params: 'query' is a required string, the words of what you want to do", true);
+            }
+            const Vector<String> words = QueryWords(query);
+            if (words.empty()) {
+                return MakeTextResult(id, "invalid_params: 'query' needs a word of at least 3 letters or digits, such as \"move a node\"", true);
+            }
+
+            const Vector<McpRecipe>& recipes = table.GetRecipes();
+            Vector<int> scores;
+            size_t total = 0;
+            for (const McpRecipe& recipe : recipes) {
+                scores.push_back(ScoreRecipe(recipe, words));
+                total += scores.back() > 0 ? 1 : 0;
+            }
+
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            if (total == 0) {
+                writer.Member("hint", "nothing matches: try other words, or guide() lists the topics");
+            }
+            writer.Key("hits");
+            writer.BeginArray();
+            for (size_t taken = 0; taken < std::min(total, kHowtoMaxHits); ++taken) {
+                // The first of equal scores wins, which keeps the order of the table
+                size_t best = 0;
+                for (size_t index = 1; index < scores.size(); ++index) {
+                    if (scores[index] > scores[best]) {
+                        best = index;
+                    }
+                }
+                scores[best] = 0;
+                const McpRecipe& hit = recipes[best];
+                writer.BeginObject();
+                writer.Member("read", Format("guide(topic=\"{}\", recipe=\"{}\")", hit.topic, hit.recipe));
+                writer.Member("recipe", StringView(hit.recipe));
+                writer.Member("snippet", SnippetOf(hit));
+                writer.Member("title", StringView(hit.title));
+                writer.Member("topic", StringView(hit.topic));
+                writer.EndObject();
+            }
+            writer.EndArray();
+            if (total == 0) {
+                writer.Key("topics");
+                writer.BeginArray();
+                StringView names(table.GetTopicNames());
+                while (!names.empty()) {
+                    const size_t separator = names.find(", ");
+                    writer.Value(names.substr(0, separator));
+                    names = separator == StringView::npos ? StringView() : names.substr(separator + 2);
+                }
+                writer.EndArray();
+            }
+            writer.Member("total", static_cast<int64_t>(total));
+            writer.EndObject();
+            return MakeTextResult(id, text, false);
+        }
+
         /// The request of the control API a call of @p tool stands for
         String MakeControlRequest(const McpTool& tool, JsonView arguments) {
             String text;
@@ -226,6 +391,10 @@ namespace BECore {
             }
             if (tool->run == McpToolRun::Guide) {
                 done(AnswerGuide(*table, id, arguments));
+                return;
+            }
+            if (tool->run == McpToolRun::Howto) {
+                done(AnswerHowto(*table, id, arguments));
                 return;
             }
             // A `type` that is absent, `null` or empty asks for the index; one that is no string is the method's to refuse
