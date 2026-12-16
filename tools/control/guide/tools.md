@@ -198,25 +198,25 @@ Writes one value of a document as one step of its history (`undo` with the docum
 - Errors: those of `doc_get` and of `scene_set` (`type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`), and `edit_open` for a scene document while another client's edit group is open.
 
 ## doc_put
-<!-- keywords: doc_put, put document value, replace subtree, replace list, edit config object -->
+<!-- keywords: doc_put, put document value, replace subtree, replace list, edit config object, edit screen element, edit material parameter -->
 
 Replaces what `path` names (a leaf, an object, a whole list, an element) by JSON as one step of the document's history, all or nothing, and answers `{changed, dirty, document, path}`; `changed` false is no step. It does not answer the new value: `doc_get` or `doc_snapshot` reads it.
 
 - The address as in `doc_get`. `value` is read as `scene_put` reads a snapshot: every member has the JSON type the field has (`doc_snapshot` shows them), a refused call changes nothing.
-- A config and the sprite library take it; the scene has `scene_put`, other kinds answer `not_editable` for now.
+- Configs, the sprite library, screens (`elements[0].children[1].style`, an element whole; not `variants`) and materials (`parameters.<name>`, `textures.<name>`, the whole object, `null` takes one out) take `path` alone. A node file takes `node`, `component` and one whole top-level field of the component (a path below it is `type_mismatch`: `doc_set` the leaf). Without `component` only `layer` is put. The scene has `scene_put`.
 - Errors: those of `doc_set`, and `invalid_params` (a value the field does not read), `not_editable`.
 
 ## doc_list_insert
-<!-- keywords: doc_list_insert, add to document list, add sprite, add sink, list element -->
+<!-- keywords: doc_list_insert, add to document list, add sprite, add sink, list element, add screen element, add component to node file -->
 
 Adds an element to a list of a document as one step and answers `{at, dirty, document, path, size}`; an `undo` with the document id takes it back.
 
-- `path` ends at the list (`sprites`, `sinks`, a list inside a config object). `at` is the position from 0 (none: the end). `type` is a class of the list's factory (a logger sink; `value` may carry its own `type` instead, or the same one), none for every other list.
+- `path` ends at the list (`sprites`, `sinks`, a list inside a config object, a screen's `elements[0].children`). A node file with `component` edits a list of the component; without one `path` is `components` (`type` or `value.type`) or `children` (`value` `{name, layer?, type?, components?}`, no `children` inside) of `node`. A material has no list: `not_editable` says to `doc_put` its items. `at` is the position from 0 (none: the end). `type` is a class of the list's factory (a logger sink; `value` may carry its own `type` instead, or the same one), none for every other list.
 - `value` is the new element as a file holds it (`{name, texturePath, srcRect}` for a sprite); none gives a default element, which a sprite cannot be, since its name is required.
 - Errors: those of `doc_put`, and `not_a_list`, `out_of_range`, `unknown_type`.
 
 ## doc_list_remove
-<!-- keywords: doc_list_remove, remove from document list, remove sprite, remove sink -->
+<!-- keywords: doc_list_remove, remove from document list, remove sprite, remove sink, remove screen element -->
 
 Removes the element at position `at` (required) of a list of a document as one step and answers `{at, dirty, document, path, size}`; an `undo` with the document id brings it back.
 

@@ -53,7 +53,7 @@ A config whose hand-written reader reads the XML at run time (`ParticlePresets`,
 - **`listElements`** `{{"presets", "preset"}}`: a reflected `Vector` field is written `<field><item/></field>`, and the file's reader takes only its own name. A save gives the elements it writes into a list that was empty or absent that name (`Widgets/ConfigEditor/CLAUDE.md`, "Save writes what changed"); a list that had elements keeps the name of its first.
 - **`ConfigCheck<T>`** is the reasons a document of root type `T` must not be saved, kept **by type** and not by stem: a game's `CookableConfig<T>` opens the same document and needs the same check. It is looked up with `FindCheck(rootType)`.
 - **A registration claims** that the file loads as `T`, saves unchanged and that its reader reads what the editor writes: a test per mirror proves it.
-- **A third way, a shape** (`Widgets/XmlShape.h`, `XmlShapeDocumentSource`): a hand-read file with flat lists no `Vector` field mirrors (`TextConfig`, `UIStrings`, the manifest `project.xml`) is a declared `XmlShape` with a check, registered in the source's `AddBuiltInShapes` (a game's own with `XmlShapedConfig`).
+- **A third way, a shape** (`Widgets/XmlShape.h`, `XmlShapeDocumentSource`): a hand-read file with flat lists no `Vector` field mirrors (`TextConfig`, `UIStrings`, the manifest `project.xml`) is a declared `XmlShape` with a check, registered in the source's `AddBuiltInShapes` (a game's own with `XmlShapedConfig`). Its list patch (`PatchListRuns`, `Widgets/XmlListPatch.h`) is the one the screens' save uses.
 - A file with a shape has no cooker and no `EditableConfig`; the Config Editor's source leaves it to the shape's (`control-document-api.md`, "Shaped XML documents").
 
 ## Registering a content root

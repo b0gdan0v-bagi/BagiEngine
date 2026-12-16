@@ -758,36 +758,50 @@ def doc_set(
 
 @server.tool()
 @reports_errors
-def doc_put(document: str, path: str, value: Any) -> dict[str, Any]:
+def doc_put(
+    document: str, path: str, value: Any, node: str | int | None = None, component: str | None = None, index: int | None = None
+) -> dict[str, Any]:
     """Replaces what `path` names (a leaf, an object, a list, an element) by JSON, as one history step, all or nothing; answers {changed, dirty, document, path}.
 
-    The address as in doc_get (a config and the sprite library take `path` alone); `value` is read as scene_put reads a snapshot, so it must hold exactly the
-    types the field has (doc_get or doc_snapshot shows them). changed false: the value was held already, no step. The scene has scene_put, other kinds
-    answer not_editable for now. Errors: those of doc_set and invalid_params (a value the field does not read), not_editable.
+    The address as in doc_get. `value` is read as scene_put reads a snapshot, so it must hold exactly the types the field has (doc_get or doc_snapshot shows them).
+    changed false: the value was held already, no step. Configs, the sprite library, screens and materials (`parameters.<name>`, null takes an item out) take
+    `path` alone; a node file takes `node`, `component` and a whole top-level field of the component. The scene has scene_put. Errors: those of doc_set and
+    invalid_params (a value the field does not read), not_editable.
     """
-    return session.call("doc_put", {"document": document, "path": path, "value": value})
+    return session.call("doc_put", given(document=document, path=path, value=value, node=node, component=component, index=index))
 
 
 @server.tool()
 @reports_errors
-def doc_list_insert(document: str, path: str, at: int | None = None, type: str | None = None, value: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Adds an element to a list of a document as one history step: `path` ends at the list (`sprites`, `sinks`). Answers {at, dirty, document, path, size}.
+def doc_list_insert(
+    document: str,
+    path: str,
+    at: int | None = None,
+    type: str | None = None,
+    value: dict[str, Any] | None = None,
+    node: str | int | None = None,
+    component: str | None = None,
+    index: int | None = None,
+) -> dict[str, Any]:
+    """Adds an element to a list of a document as one history step: `path` ends at the list (`sprites`, `sinks`, `elements[0].children`). Answers {at, dirty, document, path, size}.
 
-    at: the position from 0 (none: the end). type: a class of the list's factory (a logger `sinks` row; with a value that names none of its own, or the same), none for other lists. value: the new element as a
-    file holds it, e.g. a sprite {name, texturePath, srcRect}; none: a default element, which a sprite cannot be (its name is required). The sprite library and
-    configs take it. Errors: those of doc_put and not_a_list, out_of_range, unknown_type.
+    at: the position from 0 (none: the end). type: a class of the list's factory (a logger `sinks` row, a screen's UIElement; with a value that names none of its own, or the same), none for other lists. value: the
+    new element as a file holds it, e.g. a sprite {name, texturePath, srcRect}; none: a default element, which a sprite cannot be (its name is required). A node file with `component` edits a list
+    of it; without one `path` is `components` or `children` of the node. A material has no list. Errors: those of doc_put and not_a_list, out_of_range, unknown_type.
     """
-    return session.call("doc_list_insert", given(document=document, path=path, at=at, type=type, value=value))
+    return session.call("doc_list_insert", given(document=document, path=path, at=at, type=type, value=value, node=node, component=component, index=index))
 
 
 @server.tool()
 @reports_errors
-def doc_list_remove(document: str, path: str, at: int) -> dict[str, Any]:
+def doc_list_remove(
+    document: str, path: str, at: int, node: str | int | None = None, component: str | None = None, index: int | None = None
+) -> dict[str, Any]:
     """Removes the element at position `at` (required) of a list of a document, as one history step; undo with the document id brings it back. Answers {at, dirty, document, path, size}.
 
     The address as in doc_list_insert. Errors: those of doc_list_insert but unknown_type.
     """
-    return session.call("doc_list_remove", {"document": document, "path": path, "at": at})
+    return session.call("doc_list_remove", given(document=document, path=path, at=at, node=node, component=component, index=index))
 
 
 @server.tool()

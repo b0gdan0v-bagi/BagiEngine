@@ -19,8 +19,11 @@ DOCUMENT = "id from doc_list"
 DOC_NODE = "scene/node file: path or id"
 DOC_ONLY = "scene/node file only"
 LIST_PATH = "path that ends at the list: elements, elements[0].children"
-LIST_PATH_DOC = "path of the list: sprites, sinks"
+LIST_PATH_DOC = "list path: sprites, sinks, elements[0].children, a node's components"
 EDIT_PATH = "field names joined by dots, [i] for a list element"
+WRITE_NODE = "node file: a path below its node"
+WRITE_COMPONENT = "node file: a component type"
+WRITE_INDEX = "of several of the type"
 
 
 @dataclass(frozen=True)
@@ -135,21 +138,24 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_put": Text(
         "Replaces a leaf, an object, a list or an element of a document by JSON, as one history step, all or nothing.",
-        {"document": DOCUMENT, "path": EDIT_PATH, "value": "JSON of the field's own types, as doc_snapshot shows"},
+        {"document": DOCUMENT, "path": EDIT_PATH, "value": "JSON of the field's own types, as doc_snapshot shows", "node": WRITE_NODE, "component": WRITE_COMPONENT, "index": WRITE_INDEX},
     ),
     "doc_list_insert": Text(
-        "Adds an element to a list of a document (a sprite, a logger sink) as one history step.",
+        "Adds an element to a list of a document (a sprite, a sink, a screen element) as one history step.",
         {
             "document": DOCUMENT,
             "path": LIST_PATH_DOC,
             "at": "position from 0; none: the end",
             "type": "a class of the list's factory (a sink); else none",
             "value": "the new element as a file holds it; none: a default one",
+            "node": WRITE_NODE,
+            "component": WRITE_COMPONENT,
+            "index": WRITE_INDEX,
         },
     ),
     "doc_list_remove": Text(
         "Removes the element at a position of a list of a document, as one history step.",
-        {"document": DOCUMENT, "path": LIST_PATH_DOC, "at": "position from 0"},
+        {"document": DOCUMENT, "path": LIST_PATH_DOC, "at": "position from 0", "node": WRITE_NODE, "component": WRITE_COMPONENT, "index": WRITE_INDEX},
     ),
     "doc_snapshot": Text(
         "Reads a document, or what an address names, as JSON.",

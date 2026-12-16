@@ -500,7 +500,7 @@ def test_not_editable_hint_no_longer_sends_bindings_to_a_file():
 def test_not_editable_hint_no_longer_promises_a_file_for_text_strings_and_the_manifest():
     hint = HINTS["not_editable"]
     assert "project.xml" not in hint and "string table" not in hint
-    assert "Node files, screens and materials" in hint
+    assert "take doc_set only" not in hint and "a material has no list" in hint
 
 
 def test_the_guide_names_the_documents_of_strings_fonts_and_the_manifest():
