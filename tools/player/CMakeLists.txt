@@ -37,9 +37,9 @@ if(ENGINE_BUILD_TESTS)
         set(APP_SMOKES BagiEditorFlatAppSmoke)
         if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
             add_test(NAME BagiEditorAppSmoke COMMAND ${APP_SMOKE})
-            # The app the pipeline `macos` makes: the Agents workspace, nothing connected (tools/export/CLAUDE.md, "--chat")
-            add_test(NAME BagiEditorAgentsAppSmoke COMMAND ${APP_SMOKE} --chat)
-            list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorAgentsAppSmoke)
+            # The app the pipeline `macos` makes: the Chat workspace, nothing connected (tools/export/CLAUDE.md, "--chat")
+            add_test(NAME BagiEditorChatAppSmoke COMMAND ${APP_SMOKE} --chat)
+            list(APPEND APP_SMOKES BagiEditorAppSmoke BagiEditorChatAppSmoke)
         endif()
         # TIMEOUT: the shaders of a package are cooked anew on a machine whose shader cache is empty
         set_tests_properties(${APP_SMOKES} PROPERTIES
