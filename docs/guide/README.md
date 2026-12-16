@@ -39,10 +39,11 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 24. [Connect your coding agent](agent-setup.md): give Claude Code, opencode or Cursor the engine's MCP server, and ask the agent for a small game.
 25. [The editor as one download](editor-app.md): package the editor as one zip for a Mac or Windows, open it on another computer, make a project and connect an agent, with no build there.
 24. [A 2D skeleton](skeleton.md): play a puppet of parts that walks and waves, put a skin on it, hear its steps and switch its clip on a click, and bring a character of your own from Spine or Blender.
+26. [The sky, the light and the fog](environment-lighting.md): run the demo's 3D scene with its sky, read the one node that makes it, change the sky, its turn and the fog in the editor, and cook a sky of your own.
 
 ## Where to start
 
-**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your game has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump.
+**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your game has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump, and "The sky, the light and the fog" when it is a 3D scene.
 
 **You write Python (tools, bots, tests).** "Run the demo" shows the game you will drive, then "The C++ rules" for the code you will read next to it, then "Config and reflection", "Input actions", "The control API from Python" and "Test a game", and "Where the data lives" when you touch content.
 

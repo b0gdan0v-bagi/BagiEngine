@@ -5,6 +5,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
+#include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <cmath>
@@ -19,6 +20,9 @@ namespace BECore {
         // emissive maps; the shadow map, when there is one, takes the slot before them
         constexpr uint32_t kFirstMapSlot = 1;
         constexpr uint32_t kShadowedFirstMapSlot = 2;
+        constexpr uint32_t kSurfaceMapCount = 4;
+        // The environment's slot is the last of every instanced lit shader: the first map slot of the plain one, behind the maps of a surface one
+        constexpr uint32_t kSurfaceEnvironmentOffset = kSurfaceMapCount;
         // The places of the lit variants (Renderer3D::kLitVariantCount)
         constexpr size_t kPlainVariant = 0;
         constexpr size_t kSurfaceVariant = 1;
@@ -77,6 +81,27 @@ namespace BECore {
             desc = MakeInstanced(std::move(desc), shader);
             desc.frameConstantsSize = sizeof(LitFrameConstants);
             return desc;
+        }
+
+        /// Why @p environment cannot light a picture, empty when it can
+        StringView EnvironmentProblem(const Environment3D& environment) {
+            if (!environment.specular) {
+                return "it has no texture";
+            }
+            if (environment.levelCount == 0 || environment.levelCount > environment.specular->GetMipLevelCount()) {
+                return "its level count is 0 or more than its texture has";
+            }
+            if (!std::isfinite(environment.intensity) || environment.intensity < 0.0f) {
+                return "its intensity is not a number of 0 or more";
+            }
+            if (!std::isfinite(environment.yawRadians)) {
+                return "its yaw is not a number";
+            }
+            return {};
+        }
+
+        bool IsUsableFog(const Fog3D& fog) {
+            return fog.density > 0.0f && std::isfinite(fog.density) && std::isfinite(fog.heightFalloff) && std::isfinite(fog.baseHeight) && std::isfinite(fog.startDistance);
         }
 
         std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow) {
@@ -181,6 +206,14 @@ namespace BECore {
             }
         }
 
+        /// The sky pass: the full-screen triangle over the open pass, behind everything the pass draws next
+        void DrawSky(IGpuDevice& device, IGpuPipeline& pipeline, ITexture& environmentTexture, const SkyConstants& constants, uint32_t width, uint32_t height) {
+            device.SetPipeline(pipeline);
+            SetFrameConstants(device, constants);
+            device.SetTexture(kLitTextureSlot, environmentTexture);
+            DrawFullScreenTriangle(device, width, height);
+        }
+
     }  // namespace
 
     PipelineDesc Renderer3D::MakeLitPipelineDesc() {
@@ -264,6 +297,14 @@ namespace BECore {
         return desc;
     }
 
+    PipelineDesc Renderer3D::MakeSkyPipelineDesc(ColorFormat format) {
+        PipelineDesc desc = MakeFullScreenPipelineDesc(ShaderIds::sky, sizeof(SkyConstants), format, BlendMode::Alpha);
+        // The lit pass has a depth attachment, and a pipeline is bound only in a pass that agrees with its formats; the sky neither tests nor
+        // writes it (the defaults)
+        desc.depthFormat = DepthFormat::Depth32Float;
+        return desc;
+    }
+
     Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {
         const Vec3 direction = light.direction.Normalized();
         const Vec3 up = std::abs(direction.y) < kSteepLightY ? kWorldUp : kSteepLightUp;
@@ -287,6 +328,40 @@ namespace BECore {
         return constants;
     }
 
+    SkyConstants Renderer3D::MakeSkyConstants(const Scene3D& scene, float aspect) {
+        const Camera3D& camera = scene.camera;
+        // The basis of Mat4::LookAt
+        const Vec3 forward = (camera.target - camera.position).Normalized();
+        const Vec3 right = Cross(forward, camera.up).Normalized();
+        const Vec3 up = Cross(right, forward);
+        const float halfHeight = std::tan(camera.fovYRadians * 0.5f);
+        SkyConstants constants;
+        constants.right = Vec4(right * (halfHeight * aspect), 0.0f);
+        constants.up = Vec4(up * halfHeight, 0.0f);
+        constants.forward = Vec4(forward, 0.0f);
+        if (const Optional<Environment3D>& environment = scene.environment) {
+            constants.sky = Vec4(environment->skyIntensity, std::cos(environment->yawRadians), std::sin(environment->yawRadians), 0.0f);
+        }
+        return constants;
+    }
+
+    void Renderer3D::FillEnvironmentConstants(const Environment3D* environment, const Fog3D& fog, LitFrameConstants& frame) {
+        frame.irradiance = {};
+        frame.environment = {};
+        if (environment != nullptr) {
+            for (size_t i = 0; i < kShCoefficients; ++i) {
+                frame.irradiance[i] = Vec4(environment->irradiance[i], 0.0f);
+            }
+            frame.environment = Vec4(environment->intensity, static_cast<float>(environment->levelCount - 1), std::cos(environment->yawRadians), std::sin(environment->yawRadians));
+        }
+        frame.fogColor = Vec4(ColorToLinear(fog.color).XYZ(), 0.0f);
+        frame.fogParams = {};
+        if (IsUsableFog(fog)) {
+            frame.fogColor.w = fog.density;
+            frame.fogParams = Vec4(fog.heightFalloff, fog.baseHeight, std::max(fog.startDistance, 0.0f), 0.0f);
+        }
+    }
+
     DrawConstants Renderer3D::MakeDrawConstants(const MeshInstance& instance) {
         return DrawConstants{instance.model, ColorToLinear(instance.material.tint)};
     }
@@ -296,6 +371,7 @@ namespace BECore {
         _shadowMap = {};
         _depth = {};
         _shadowDepthPipelines = {};
+        _skyPipelines = {};
         _litPipelines = {};
         _materialPipelines.Clear();
         _post.Reset();
@@ -362,6 +438,49 @@ namespace BECore {
         return {};
     }
 
+    const Environment3D* Renderer3D::FindWellFormedEnvironment(const Scene3D& scene) {
+        if (!scene.environment) {
+            _environmentFailureReported = false;
+            return nullptr;
+        }
+        const StringView problem = EnvironmentProblem(*scene.environment);
+        if (problem.empty()) {
+            _environmentFailureReported = false;
+            return &*scene.environment;
+        }
+        if (!_environmentFailureReported) {
+            _environmentFailureReported = true;
+            LOG_WARNING("Renderer3D: the scene's environment is not used, the flat ambient light is and there is no sky: {}", problem);
+        }
+        return nullptr;
+    }
+
+    const Environment3D* Renderer3D::FindUsableEnvironment(const Scene3D& scene) {
+        const Environment3D* const environment = FindWellFormedEnvironment(scene);
+        // An intensity of 0 gives no light, which the shader reads as no environment: the flat ambient is the light then
+        return environment != nullptr && environment->intensity > 0.0f ? environment : nullptr;
+    }
+
+    const Environment3D* Renderer3D::FindSkyEnvironment(const Scene3D& scene) {
+        const Environment3D* const environment = FindWellFormedEnvironment(scene);
+        return environment != nullptr && environment->showSky && environment->skyIntensity > 0.0f && std::isfinite(environment->skyIntensity) ? environment : nullptr;
+    }
+
+    IGpuPipeline* Renderer3D::PrepareSky(IGpuDevice& device, ColorFormat format) {
+        IntrusivePtr<IGpuPipeline>& pipeline = _skyPipelines[FormatIndex(format)];
+        if (!pipeline) {
+            if (std::expected<void, String> made = MakePipeline(device, MakeSkyPipelineDesc(format), pipeline); !made) {
+                if (!_skyFailureReported) {
+                    _skyFailureReported = true;
+                    LOG_WARNING("Renderer3D: the sky is not drawn, the background is the clear colour: {}", made.error());
+                }
+                return nullptr;
+            }
+        }
+        _skyFailureReported = false;
+        return pipeline.Get();
+    }
+
     bool Renderer3D::PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings) {
         if (settings.tonemap == Tonemap::None) {
             return false;
@@ -392,6 +511,9 @@ namespace BECore {
             }
         }
         for (IntrusivePtr<IGpuPipeline>& pipeline : _shadowDepthPipelines) {
+            RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+        }
+        for (IntrusivePtr<IGpuPipeline>& pipeline : _skyPipelines) {
             RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
         }
         _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
@@ -536,9 +658,12 @@ namespace BECore {
         _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()});
         // Everything is made before anything is recorded, so that a failure records nothing
         const bool tonemapped = PrepareTonemap(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height), scene.post);
-        if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value(), tonemapped ? ColorFormat::Rgba16Float : ColorFormat::Output); !made) {
+        const ColorFormat format = tonemapped ? ColorFormat::Rgba16Float : ColorFormat::Output;
+        if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value(), format); !made) {
             return made;
         }
+        const Environment3D* const skyEnvironment = FindSkyEnvironment(scene);
+        IGpuPipeline* const skyPipeline = skyEnvironment != nullptr ? PrepareSky(gpu, format) : nullptr;
         if (shadow) {
             if (std::expected<void, String> made = PrepareShadowMap(gpu, shadow->resolution); !made) {
                 return made;
@@ -563,6 +688,9 @@ namespace BECore {
         ShadowedFrameConstants& shadowed = frame.shadowed;
         shadowed.lit = MakeFrameConstants(scene, width / height);
         frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
+        const Environment3D* const environment = FindUsableEnvironment(scene);
+        FillEnvironmentConstants(environment, scene.fog, frame);
+        ITexture& environmentTexture = environment != nullptr ? *environment->specular : *_white;
         if (shadow) {
             shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
             shadowed.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
@@ -578,6 +706,10 @@ namespace BECore {
         }
         pass.depth = PassDepth{_depth.Get(), PassLoadOp::Clear, 1.0f};
         gpu.BeginPass(pass);
+        if (skyPipeline != nullptr) {
+            // Before the shadow map is bound: the sky pipeline reads one texture
+            DrawSky(gpu, *skyPipeline, *skyEnvironment->specular, MakeSkyConstants(scene, width / height), static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+        }
         if (shadow) {
             gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
         }
@@ -599,12 +731,13 @@ namespace BECore {
             }
             gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
             if (draw.surface) {
-                const Array<ITexture*, 4> maps{draw.normalMap, draw.metallicRoughnessMap, draw.occlusionMap, draw.emissiveMap};
+                const Array<ITexture*, kSurfaceMapCount> maps{draw.normalMap, draw.metallicRoughnessMap, draw.occlusionMap, draw.emissiveMap};
                 uint32_t slot = firstMapSlot;
                 for (ITexture* map : maps) {
                     gpu.SetTexture(slot++, map != nullptr ? *map : *_white);
                 }
             }
+            gpu.SetTexture(draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot, environmentTexture);
         });
         gpu.EndPass();
         if (tonemapped) {

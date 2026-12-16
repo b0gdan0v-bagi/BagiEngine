@@ -22,6 +22,7 @@ namespace BECore {
 
     class Camera3DComponent;
     class DirectionalLightComponent;
+    class EnvironmentComponent;
     class IComponent;
     class IRenderer;
     class LocalLightComponent;
@@ -127,6 +128,8 @@ namespace BECore {
         void RemoveLight(const DirectionalLightComponent& component, PassKey<DirectionalLightComponent>);
         void AddLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>);
         void RemoveLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>);
+        void AddEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>);
+        void RemoveEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>);
         void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
         void RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
 
@@ -167,6 +170,10 @@ namespace BECore {
         void Report(const String& reason);
         /// The colour table strip at @p path, loaded when the path is not the one held (also when that load failed: no retry until it changes); empty for no path or a strip that cannot be had
         [[nodiscard]] IntrusivePtr<ITexture> FindLut(IRenderer& renderer, PoolString path);
+        /// Puts the environment @p component names into the scene of the pass, with the component's own fields: the file is loaded when its path is
+        /// not the one held (also when that load failed: no retry until it changes). No environment for no component, no path, a file that cannot be
+        /// had and a renderer with no GPU device
+        void FillEnvironment(IRenderer& renderer, const EnvironmentComponent* component);
         /// Waits for the GPU and lets go of everything made on a renderer
         void Release();
         void OnApplicationCleanUp();
@@ -179,16 +186,19 @@ namespace BECore {
         Vector<const Camera3DComponent*> _cameras;
         Vector<const DirectionalLightComponent*> _lights;
         Vector<const LocalLightComponent*> _localLights;
+        Vector<const EnvironmentComponent*> _environments;
         Vector<const PointerTarget3DComponent*> _targets;
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;
         Vector<SharedModel> _models;
         Renderer3D _renderer3D;
         Scene3D _scene3D;
-        IntrusivePtr<ITexture> _lut;  // of _lutPath, a data texture of the renderer of _rendererId
-        PoolString _lutPath;          // what the camera named when _lut was asked for, also when it failed
-        Vector<String> _reported;     // the reasons logged for the renderer of _rendererId
-        uint64_t _rendererId = 0;     // 0 is never an id
+        IntrusivePtr<ITexture> _lut;           // of _lutPath, a data texture of the renderer of _rendererId
+        PoolString _lutPath;                   // what the camera named when _lut was asked for, also when it failed
+        Optional<Environment3D> _environment;  // the texture and irradiance of _environmentPath, with the fields of the component: the picture's environment
+        PoolString _environmentPath;           // what the component named when _environment was asked for, also when it failed
+        Vector<String> _reported;              // the reasons logged for the renderer of _rendererId
+        uint64_t _rendererId = 0;              // 0 is never an id
         uint64_t _fillCount = 0;
         bool _rendered = false;  // _renderer3D may hold objects of the renderer
         bool _reportedNoDevice = false;

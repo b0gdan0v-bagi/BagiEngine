@@ -78,6 +78,7 @@ namespace BECore {
         /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
         [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
+        [[nodiscard]] IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image) override;
         /// As CreateTexture(), for the pixels of the file @p path, which the texture reports, with the levels @p chain built from them
         [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain);
         /// The same from the blocks of a cooked file, of a format the device samples

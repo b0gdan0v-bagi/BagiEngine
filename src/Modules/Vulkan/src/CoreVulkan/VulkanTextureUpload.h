@@ -9,6 +9,7 @@
 namespace BECore {
 
     struct BlockImage;
+    struct HdrImage;
     class MipChain;
     class VulkanRendererBackend;
     class VulkanTexture;
@@ -31,6 +32,9 @@ namespace BECore {
 
         /// The same from @p blocks, of a format the backend samples (VulkanRendererBackend::SamplesBlockFormat)
         static IntrusivePtr<VulkanTexture> Upload(VulkanRendererBackend& backend, PoolString path, const BlockImage& blocks);
+
+        /// The levels of @p image as they are, `R16G16B16A16_SFLOAT`; the caller has checked `ValidateHdrImage()` and the device's limits
+        static IntrusivePtr<VulkanTexture> Upload(VulkanRendererBackend& backend, PoolString path, const HdrImage& image);
 
     private:
         struct Levels;

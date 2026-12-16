@@ -66,13 +66,13 @@ namespace BECore::Tests {
             return made;
         }
 
-        void ExpectPipeline(VulkanGpuResources& resources, const PipelineDesc& desc) {
+        void ExpectPipeline(VulkanGpuResources& resources, const PipelineDesc& desc, uint32_t textureSlots = 1) {
             const std::expected<IntrusivePtr<IGpuPipeline>, String> made = resources.CreatePipeline(desc);
             ASSERT_TRUE(made.has_value()) << made.error().c_str();
             const VulkanGpuPipeline& pipeline = static_cast<const VulkanGpuPipeline&>(**made);
             EXPECT_NE(pipeline.GetVkPipeline(), VkPipeline{VK_NULL_HANDLE});
             EXPECT_NE(pipeline.GetLayout(), VkPipelineLayout{VK_NULL_HANDLE});
-            EXPECT_EQ(pipeline.GetTextureSlotCount(), 1u);
+            EXPECT_EQ(pipeline.GetTextureSlotCount(), textureSlots);
         }
 
         void ExpectDepthOnlyPipeline(VulkanGpuResources& resources, const PipelineDesc& desc) {
@@ -143,6 +143,9 @@ namespace BECore::Tests {
         EXPECT_FALSE(VulkanTextureSlotsFit(kVulkanGuaranteedBoundSets, kVulkanGuaranteedBoundSets));
         EXPECT_TRUE(VulkanTextureSlotsFit(kVulkanMaxTextureSlots, kVulkanMaxTextureSlots + 1));
         EXPECT_FALSE(VulkanTextureSlotsFit(kVulkanMaxTextureSlots, kVulkanMaxTextureSlots));
+        // The shadowed surface shaders have seven (the environment's map is the last), so they need eight bound sets
+        EXPECT_TRUE(VulkanTextureSlotsFit(7, 8));
+        EXPECT_FALSE(VulkanTextureSlotsFit(7, 7));
     }
 
     TEST(VulkanGpuResourceTest, PipelinesOfEveryBlendCullAndDepthStateAreMade) {
@@ -212,7 +215,8 @@ namespace BECore::Tests {
             read.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
             ExpectPipeline(resources, read);
 
-            ExpectPipeline(resources, Renderer3D::MakeInstancedLitPipelineDesc());
+            // The colour texture and the environment's
+            ExpectPipeline(resources, Renderer3D::MakeInstancedLitPipelineDesc(), 2);
             const std::expected<IntrusivePtr<IGpuPipeline>, String> shadowed = resources.CreatePipeline(Renderer3D::MakeInstancedShadowedLitPipelineDesc());
             EXPECT_TRUE(shadowed.has_value()) << shadowed.error().c_str();
             ExpectDepthOnlyPipeline(resources, Renderer3D::MakeInstancedShadowDepthPipelineDesc());

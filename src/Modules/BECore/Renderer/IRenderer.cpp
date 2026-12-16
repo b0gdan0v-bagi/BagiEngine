@@ -54,6 +54,10 @@ namespace BECore {
         return {};
     }
 
+    IntrusivePtr<ITexture> IRenderer::CreateHdrTexture(const HdrImage& /*image*/) {
+        return {};
+    }
+
     std::expected<IGpuDevice*, String> RequireGpuDevice(IRenderer& renderer) {
         if (IGpuDevice* device = renderer.GetGpuDevice()) {
             return device;

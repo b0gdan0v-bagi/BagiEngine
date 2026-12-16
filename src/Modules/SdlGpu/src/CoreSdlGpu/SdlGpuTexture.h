@@ -2,6 +2,7 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/TexelContent.h>
 #include <BECore/Renderer/TextureMips.h>
@@ -39,6 +40,10 @@ namespace BECore {
 
         /// The same from @p blocks, of a format the device samples (SdlGpuRendererBackend::SamplesBlockFormat)
         [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const BlockImage& blocks);
+
+        /// The same from the levels of @p image as they are, `kSdlGpuFloatColorFormat`: empty (logged) for an image that fails ValidateHdrImage(), a
+        /// side past kSdlGpuMaxTextureSide, a device that does not sample the format and an SDL failure
+        [[nodiscard]] static IntrusivePtr<SdlGpuTexture> Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const HdrImage& image);
 
         ResourceState GetState() const override {
             return _handles ? ResourceState::Loaded : ResourceState::Failed;

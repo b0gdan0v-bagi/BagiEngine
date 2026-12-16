@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -26,6 +27,7 @@ namespace BECore::Tests {
         constexpr StringView kOdd = "R3dOdd";
         constexpr StringView kLamps = "R3dLamps";
         constexpr StringView kLampsNoCamera = "R3dLampsNoCamera";
+        constexpr StringView kLampsNoEnvironment = "R3dLampsNoEnvironment";
 
         /// The interface a surface shader declares, as its reflection would say it: a colour and a float in the material's block
         void AddShader(StringView name, bool shadowed, bool skinned, Vector<String> textures, uint32_t frameBytes = 0) {
@@ -56,6 +58,7 @@ namespace BECore::Tests {
             AddShader(kOdd, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(ShadowedFrameConstants)));
             AddShader(kLamps, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
             AddShader(kLampsNoCamera, false, false, {"baseColor"}, kLitFrameBytesWithoutCamera);
+            AddShader(kLampsNoEnvironment, false, false, {"baseColor"}, kLitFrameBytesWithoutEnvironment);
         }
 
         IntrusivePtr<MaterialResource> MakeMaterial(StringView shader, float speed = 1.0f) {
@@ -129,11 +132,11 @@ namespace BECore::Tests {
                 EXPECT_TRUE(device->errors.empty()) << (device->errors.empty() ? "" : device->errors.front().c_str());
             }
 
-            /// The draws of the lit pass, in order
+            /// The draws of the lit pass, in order, without its sky
             [[nodiscard]] Vector<const RecordedDraw*> Lit() const {
                 Vector<const RecordedDraw*> lit;
                 for (const RecordedDraw& draw : device->draws) {
-                    if (draw.pipeline->GetDesc().colorAttachment) {
+                    if (draw.pipeline->GetDesc().colorAttachment && draw.pipeline->GetDesc().shader != ShaderIds::sky) {
                         lit.push_back(&draw);
                     }
                 }
@@ -227,6 +230,16 @@ namespace BECore::Tests {
         EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutCamera);
     }
 
+    TEST(Renderer3DMaterialTest, AShaderThatDeclaresTheBlockAsItWasBeforeTheEnvironmentStillDrawsWithTheCamera) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kLampsNoEnvironment)));
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kLampsNoEnvironment);
+        EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutEnvironment);
+    }
+
     TEST(Renderer3DMaterialTest, AShadowedSceneTakesTheShadowedMemberAndGivesItTheShadowMapByName) {
         MaterialFixture f;
         f.Add(f.SurfaceOf(MakeMaterial(kWater)));
@@ -255,6 +268,24 @@ namespace BECore::Tests {
         EXPECT_EQ(f.Lit()[0]->constants[0].size(), sizeof(FrameConstants));
         EXPECT_EQ(ShaderOf(*f.Lit()[1]), "Lit3DShadowedInstanced");
         EXPECT_TRUE(f.Lit()[1]->depthTextures[1] != nullptr);
+    }
+
+    TEST(Renderer3DMaterialTest, TheSurfaceAfterAShaderOfAMaterialHasItsEnvironmentAndItsShadowMapBound) {
+        MaterialFixture f;
+        const Vector<uint16_t> texels(2 * kHdrImageComponents, 0);
+        Environment3D environment;
+        environment.specular = f.renderer.CreateHdrTexture({2, 1, 1, texels});
+        ASSERT_TRUE(environment.specular);
+        f.scene.environment = environment;
+        f.Add(f.SurfaceOf(MakeMaterial(kPlain)));
+        f.Add(Material{});
+        f.CastShadows();
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[1]), "Lit3DShadowedInstanced");
+        EXPECT_TRUE(f.Lit()[1]->depthTextures[1] != nullptr);
+        EXPECT_EQ(f.Lit()[1]->textures[2], environment.specular.Get());
     }
 
     TEST(Renderer3DMaterialTest, ASkinnedMeshTakesTheSkinnedMemberElseTheEnginesSkinnedShader) {
@@ -369,6 +400,12 @@ namespace BECore::Tests {
         f.Add(f.SurfaceOf(MakeState(CullMode::Front, BlendMode::Add)));
         f.AddSkinned(f.SurfaceOf(water));
         f.CastShadows();
+        // The environment, its sky (on by default) and the fog are part of a warm frame
+        const Vector<uint16_t> texels(2 * kHdrImageComponents, 0);
+        Environment3D environment;
+        environment.specular = f.renderer.CreateHdrTexture({2, 1, 1, texels});
+        f.scene.environment = environment;
+        f.scene.fog.density = 0.1f;
         const PassDesc base;
         ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value());
 

@@ -1158,6 +1158,7 @@ namespace BECore::Tests {
                                          Renderer3D::MakeSkinnedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedShadowedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output),
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Aces),
                                          PostChain::MakeTonemapPipelineDesc(Tonemap::Agx),
                                          BloomChain::MakePipelineDesc(BloomStep::Threshold),
@@ -1176,7 +1177,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowInTheOrderOfTheSlots) {
+    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowAndTheEnvironmentLastInTheOrderOfTheSlots) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
         const Vector<String> maps{"normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"};
@@ -1199,6 +1200,8 @@ namespace BECore::Tests {
             if (test.surface) {
                 wanted.insert(wanted.end(), maps.begin(), maps.end());
             }
+            // The environment's texture is the last of every instanced lit shader
+            wanted.push_back("environmentMap");
             EXPECT_EQ(compiled->reflection.textureNames, wanted);
             EXPECT_EQ(compiled->reflection.textureSlots, wanted.size());
         }

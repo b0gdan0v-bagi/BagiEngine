@@ -10,7 +10,7 @@ namespace BECore {
 
     /// The most texture slots a shader may have here: a bound set each (set 1 + slot) after set 0 of the Frame block. A device guarantees 4
     /// bound sets only, so a pipeline of more than 3 slots needs a device that has more (`VulkanTextureSlotsFit()`)
-    constexpr uint32_t kVulkanMaxTextureSlots = 6;
+    constexpr uint32_t kVulkanMaxTextureSlots = 7;
 
     static_assert(kMaxShaderTextureSlots <= kVulkanMaxTextureSlots, "a shader with more slots needs more bound sets than the layouts here have");
 

@@ -28,6 +28,7 @@ namespace BECore {
     class IMainWindow;
     class ITexture;
     class MaterialResource;
+    struct HdrImage;
 
     /// An image of the output: RGBA8 (red first), the rows packed one after another from the top, so `rgba.size()` is `width * height * 4`
     struct PixelBuffer {
@@ -151,6 +152,13 @@ namespace BECore {
         // mip chain averaged as numbers (TexelContent::Data). Empty as there, and from the default: only a renderer with 3D reads such data.
         [[nodiscard]] virtual IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height);
 
+        // A texture of half floats (RGBA16F, linear, never clamped: a value above 1 stays above 1 for a shader to read): an environment's
+        // levels. Trilinear, clamp-to-edge, and exactly the levels of @p image (the renderer builds none). The texels are copied. Empty for an
+        // image that fails ValidateHdrImage(), a side over the device's limit, a device that cannot sample the format with linear filtering and
+        // a failed upload; empty from the default, which only a renderer with 3D overrides. Main thread only, like every GPU call.
+        // GetPath() is TexturePaths::memory. Not BE_FUNCTION: an engine call, not a control API one.
+        [[nodiscard]] virtual IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image);
+
         // Offscreen target shown via ImGui::Image: SetRenderTarget() before drawing the content, UnsetRenderTarget() after.
         // Only while no other render pass is active (before the first draw into the back buffer).
         BE_FUNCTION virtual IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) = 0;
@@ -270,11 +278,12 @@ namespace BECore {
         void PauseCounters();
         void ResumeCounters();
 
-        /// Counts @p width by @p height RGBA8 pixels of a texture as uploaded (RenderCounters::textureUploadBytes), unless the counters are
-        /// paused. A backend or its texture loader calls it for every mip level it filled, on the main thread like every GPU call.
-        void CountTextureUpload(uint32_t width, uint32_t height) {
+        /// Counts @p width by @p height pixels of a texture as uploaded (RenderCounters::textureUploadBytes), unless the counters are
+        /// paused: RGBA8 ones unless @p bytesPerPixel says another size (`kHdrImageTexelBytes` for half floats). A backend or its texture
+        /// loader calls it for every mip level it filled, on the main thread like every GPU call.
+        void CountTextureUpload(uint32_t width, uint32_t height, uint64_t bytesPerPixel = kTextureBytesPerPixel) {
             if (_countersPaused == 0) {
-                _counters.textureUploadBytes += static_cast<uint64_t>(width) * height * kTextureBytesPerPixel;
+                _counters.textureUploadBytes += static_cast<uint64_t>(width) * height * bytesPerPixel;
             }
         }
 

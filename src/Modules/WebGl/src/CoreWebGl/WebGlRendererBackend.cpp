@@ -620,6 +620,13 @@ void main() {
         return WebGlTexture::Create(*this, _objects, _maxTextureSide, TexturePaths::memory, rgba, width, height, TextureMips::Full(), TexelContent::Data);
     }
 
+    IntrusivePtr<ITexture> WebGlRendererBackend::CreateHdrTexture(const HdrImage& image) {
+        if (!_context) {
+            return {};
+        }
+        return WebGlTexture::Create(*this, _objects, _maxTextureSide, TexturePaths::memory, image);
+    }
+
     IntrusivePtr<IRenderTarget> WebGlRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
         if (!_context) {
             return {};

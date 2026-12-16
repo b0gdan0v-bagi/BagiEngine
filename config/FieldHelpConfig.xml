@@ -48,6 +48,17 @@
     <item component="DirectionalLightComponent" field="shadowBias" text="How far behind the shadow map a surface is still lit, in world units: too small stripes lit surfaces, too large lifts a shadow off its caster." />
     <item component="DirectionalLightComponent" field="shadowRadius" text="The radius of the part of the world around the node that has shadows; a larger one gives a coarser edge." />
     <item component="DirectionalLightComponent" field="shadowResolution" text="The side of the shadow map in texels." />
+    <item component="EnvironmentComponent" field="environment" text="The image of the sky: the path of a .hdr or a .skybox.xml, not of the .env. The cook (BagiTextureCook on the content roots) makes the .env beside it and the scene reads that; an image that is not cooked is an error and the scene is lit by the flat ambient light. Empty is no image: the fog below still works." />
+    <item component="EnvironmentComponent" field="fogBaseHeight" text="The world height at which the fog has its full density, in world units. Used with Fog Height Falloff." />
+    <item component="EnvironmentComponent" field="fogColor" text="The colour of the fog: what far surfaces fade into. Pick the colour of the sky at the horizon." />
+    <item component="EnvironmentComponent" field="fogDensity" text="How thick the fog is, per world unit of the view ray at the base height; 0.02 hides a thing 50 units away by a little over a half. 0 or below is no fog. The sky is never fogged." />
+    <item component="EnvironmentComponent" field="fogEnabled" text="Turns the fog on; off, the density below is not read." />
+    <item component="EnvironmentComponent" field="fogHeightFalloff" text="How fast the fog thins with height, per world unit: 0 is the same fog at every height, larger ones keep it near the base height." />
+    <item component="EnvironmentComponent" field="fogStartDistance" text="The distance from the camera, in world units, before which there is no fog." />
+    <item component="EnvironmentComponent" field="intensity" text="A factor of the light the image gives to every surface, 0 or more; 0 lights nothing but the sky may still show." />
+    <item component="EnvironmentComponent" field="showSky" text="Draws the image as the background of the 3D picture. A scene with nothing to draw has no sky: it shows the clear colour. A camera with Tonemap None clips what is brighter than white." />
+    <item component="EnvironmentComponent" field="skyIntensity" text="A factor of the sky as the background, above 0. It does not change the light the image gives." />
+    <item component="EnvironmentComponent" field="yawDegrees" text="Turns the image about the up axis, in degrees: positive turns its +X toward -Z. It turns the sky and the light from it together." />
     <item component="LocalLightComponent" field="color" text="The colour of the lamp&apos;s light." />
     <item component="LocalLightComponent" field="intensity" text="What a surface facing the lamp one world unit away gets; it falls off with the square of the distance." />
     <item component="LocalLightComponent" field="range" text="How far the light reaches, in world units whatever the node&apos;s scale; past it there is none." />

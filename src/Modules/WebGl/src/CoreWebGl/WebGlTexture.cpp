@@ -76,6 +76,43 @@ namespace BECore {
         return uploaded;
     }
 
+    Optional<WebGlTexture::Uploaded> WebGlTexture::Upload(IRenderer& renderer, uint32_t maxSide, const HdrImage& image) {
+        if (const std::expected<void, String> valid = ValidateHdrImage(image); !valid) {
+            LOG_ERROR("WebGL: the HDR image is refused: {}", valid.error());
+            return {};
+        }
+        if (image.width > maxSide || image.height > maxSide) {
+            LOG_ERROR("WebGL: no texture of {} x {} can be made (the limit is {})", image.width, image.height, maxSide);
+            return {};
+        }
+
+        Uploaded uploaded;
+        uploaded.width = image.width;
+        uploaded.height = image.height;
+        uploaded.mipLevels = image.levelCount;
+        uploaded.memoryUsage = image.texels.size_bytes();
+        uploaded.handles.texture = CreateWebGlTexture(GL_RGBA16F, image.width, image.height, image.levelCount);
+        if (uploaded.handles.texture == 0) {
+            LOG_ERROR("WebGL: a texture of {} x {} could not be made", image.width, image.height);
+            return {};
+        }
+        size_t offset = 0;  // in half floats
+        for (uint32_t level = 0; level < image.levelCount; ++level) {
+            const uint32_t width = HdrImageLevelSide(image.width, level);
+            const uint32_t height = HdrImageLevelSide(image.height, level);
+            glTexSubImage2D(GL_TEXTURE_2D, static_cast<GLint>(level), 0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_RGBA, GL_HALF_FLOAT, image.texels.data() + offset);
+            renderer.CountTextureUpload(width, height, kHdrImageTexelBytes);
+            offset += static_cast<size_t>(width) * height * kHdrImageComponents;
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+        return uploaded;
+    }
+
+    IntrusivePtr<WebGlTexture> WebGlTexture::Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const HdrImage& image) {
+        BE_PROFILE_SCOPE("WebGlTexture::CreateHdr");
+        return Wrap(path, objects, Upload(renderer, maxSide, image));
+    }
+
     IntrusivePtr<WebGlTexture> WebGlTexture::Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const uint8_t* rgba, uint32_t width, uint32_t height,
                                                     TextureMips mips, TexelContent content) {
         // Before the chain is built from them

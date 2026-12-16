@@ -35,6 +35,8 @@ namespace BECore {
         static constexpr auto lit3DSkinned = "Lit3DSkinned"_intern;
         static constexpr auto lit3DSkinnedShadowed = "Lit3DSkinnedShadowed"_intern;
         static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
+        // The sky of the lit pass (Renderer3D): config/shaders/Sky.slang, a full-screen triangle that reads the environment texture by direction
+        static constexpr auto sky = "Sky"_intern;
         // The tonemap pass of the post chain (PostChain): config/shaders/Tonemap.slang compiled with TONEMAP_ACES or TONEMAP_AGX
         static constexpr auto tonemapAces = "TonemapAces"_intern;
         static constexpr auto tonemapAgx = "TonemapAgx"_intern;
@@ -94,7 +96,7 @@ namespace BECore {
     [[deprecated("use kMaxDrawConstantsBytes")]] constexpr uint32_t kMaxConstantsBytes = kMaxDrawConstantsBytes;
     constexpr uint32_t kConstantsAlignment = 16;
     constexpr size_t kMaxVertexAttributes = 10;
-    constexpr uint32_t kMaxTextureSlots = 6;
+    constexpr uint32_t kMaxTextureSlots = 7;
     constexpr size_t kConstantsSlotCount = 2;
     constexpr uint32_t kFloatBytes = sizeof(float);
     constexpr uint32_t kUnorm8x4Bytes = 4;

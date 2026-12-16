@@ -111,6 +111,7 @@ namespace BECore::Tests::GpuPass {
                 device->SetPipeline(**pipeline);
                 device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
                 device->SetTexture(0, *atlas);
+                device->SetTexture(1, *atlas);  // the environment's slot: the shader declares it, so a draw that leaves it unbound is dropped
                 device->SetVertexBuffer(quad->GetVertexBuffer());
                 device->SetIndexBuffer(quad->GetIndexBuffer(), Mesh::GetIndexType());
                 device->SetFrameInstances(first, 1);
@@ -202,6 +203,7 @@ namespace BECore::Tests::GpuPass {
                 device->SetConstants(ConstantsSlot::Frame, BytesOf(frame));
                 device->SetTexture(0, *atlas);
                 device->SetDepthTexture(1, *map);
+                device->SetTexture(2, *atlas);  // the environment's slot: the shader declares it, so a draw that leaves it unbound is dropped
                 device->SetVertexBuffer(quad->GetVertexBuffer());
                 device->SetIndexBuffer(quad->GetIndexBuffer(), Mesh::GetIndexType());
                 device->SetFrameInstances(instances, 0);

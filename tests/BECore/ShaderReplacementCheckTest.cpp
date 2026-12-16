@@ -44,6 +44,7 @@ namespace BECore::Tests {
             Renderer3D::MakeSkinnedLitPipelineDesc(),
             Renderer3D::MakeSkinnedShadowedLitPipelineDesc(),
             Renderer3D::MakeSkinnedShadowDepthPipelineDesc(),
+            Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output),
             GpuPainter2D::MakePipelineDesc(BlendMode::Add),
         };
         for (const PipelineDesc& desc : descriptions) {
