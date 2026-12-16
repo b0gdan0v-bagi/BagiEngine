@@ -70,7 +70,17 @@ namespace BECore {
         _slot = PanelSlots::GetInstance().Register(kSlotName, [this] { DrawTerminal(); });
     }
 
+    void TerminalSlots::SetSession(TerminalSession* session) {
+        if (session != _session) {
+            _session = session;
+            _wheelRemainder = 0.0f;
+        }
+    }
+
     void TerminalSlots::DrawTerminal() {
+        if (_session == nullptr) {
+            return;
+        }
         const ScopedMonoFont monoFont;
         const ImVec2 available = ImGui::GetContentRegionAvail();
         const float cellWidth = std::max(ImGui::GetFontBaked()->GetCharAdvance(kMeasuredCharacter), 1.0f);
@@ -89,7 +99,7 @@ namespace BECore {
         ImGui::PopStyleVar();
         if (visible) {
             // The session ignores a size it already has, so this costs a comparison in a steady frame
-            _session.Resize(GridSide(available.y, cellHeight), GridSide(available.x, cellWidth));
+            _session->Resize(GridSide(available.y, cellHeight), GridSide(available.x, cellWidth));
 
             // An item under the picture: a click on it gives the child window the focus, and a drag moves nothing
             const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -113,7 +123,7 @@ namespace BECore {
     }
 
     void TerminalSlots::DrawRows(const ImVec2& origin, float cellWidth, float cellHeight) {
-        const TerminalView& view = _session.GetView();
+        const TerminalView& view = _session->GetView();
         const ImGuiPalette& palette = GetImGuiPalette();
         ImDrawList& drawList = *ImGui::GetWindowDrawList();
         ImFont* const font = ImGui::GetFont();
@@ -152,7 +162,7 @@ namespace BECore {
     }
 
     void TerminalSlots::DrawCursor(const ImVec2& origin, float cellWidth, float cellHeight, bool focused) {
-        const TerminalViewCursor& cursor = _session.GetView().GetCursor();
+        const TerminalViewCursor& cursor = _session->GetView().GetCursor();
         if (!cursor.visible) {
             return;
         }
@@ -160,7 +170,7 @@ namespace BECore {
         if (focused && cursor.blink && std::fmod(ImGui::GetTime(), static_cast<double>(kCursorBlinkSeconds)) >= static_cast<double>(kCursorBlinkSeconds * kCursorOnFraction)) {
             return;
         }
-        const TerminalScreen* const screen = _session.GetScreen();
+        const TerminalScreen* const screen = _session->GetScreen();
         const float cells = (screen != nullptr && screen->GetCell(cursor.row, cursor.col).width == 2) ? 2.0f : 1.0f;
         const float x0 = std::floor(origin.x + static_cast<float>(cursor.col) * cellWidth);
         const float y0 = std::floor(origin.y + static_cast<float>(cursor.row) * cellHeight);
@@ -190,7 +200,7 @@ namespace BECore {
         const float whole = std::trunc(_wheelRemainder);
         _wheelRemainder -= whole;
         // A positive wheel is up: further back in the scrollback
-        _session.Scroll(static_cast<int32_t>(whole));
+        _session->Scroll(static_cast<int32_t>(whole));
     }
 
     void TerminalSlots::HandleKeyboard(ImGuiID owner) {
@@ -218,7 +228,7 @@ namespace BECore {
             }
             if (IsTerminalPasteChord(imguiKey, mods, macBehaviors)) {
                 if (const char* const clipboard = ImGui::GetClipboardText(); clipboard != nullptr) {
-                    _session.Paste(clipboard);
+                    _session->Paste(clipboard);
                 }
                 continue;
             }
@@ -230,11 +240,11 @@ namespace BECore {
                 continue;
             }
             if (stroke->isText) {
-                _session.SendText(StringView(&stroke->text, 1), stroke->modifiers);
+                _session->SendText(StringView(&stroke->text, 1), stroke->modifiers);
                 // The characters the same press made (Option + a is a different letter on macOS) are not what was meant
                 dropTyped = true;
             } else {
-                _session.SendKey(stroke->key, stroke->modifiers);
+                _session->SendKey(stroke->key, stroke->modifiers);
             }
         }
 
@@ -249,7 +259,7 @@ namespace BECore {
             }
         }
         if (!_typed.empty()) {
-            _session.SendText(_typed);
+            _session->SendText(_typed);
         }
     }
 

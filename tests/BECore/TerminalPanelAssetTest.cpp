@@ -3,6 +3,7 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
@@ -104,12 +105,14 @@ namespace BECore::Tests {
         /// Opens the panel the way the widget does: the model is initialized, its source is registered, and it is told it is open
         void Open(StringView script, bool mcpOn) {
             _model->SetProgram(Script(script));
+            _model->SetSettingsFile(_settingsFile);
+            _model->SetRevokeSink([this](StringView name) { _revoked.emplace_back(name); });
             _model->SetEnvironmentSource([this, mcpOn]() -> Optional<AgentChatTerminalEnvironment> {
                 ++_environmentAsked;
                 if (!mcpOn) {
                     return std::nullopt;
                 }
-                return AgentChatTerminalEnvironment{String(kUrl), String(kToken)};
+                return AgentChatTerminalEnvironment{String(kUrl), String(kToken), Format("terminal-{}", _environmentAsked)};
             });
             _model->Initialize();
             TerminalPanelModel* model = _model.Get();
@@ -184,6 +187,9 @@ namespace BECore::Tests {
         PanelInterpreter _interpreter;
         PanelDrawResult _result;
         int _environmentAsked = 0;
+        /// An empty path is no file: a test never reads or writes the user's `terminal.json`
+        Path _settingsFile;
+        Vector<String> _revoked;
     };
 
     TEST_F(TerminalPanelAssetTest, TheAssetIsTheHiddenTerminalWindowThatTheViewTerminalCommandOpens) {
@@ -228,6 +234,35 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click(kRestart));
         EXPECT_EQ(_environmentAsked, 2) << "a restart asks for a token of its own";
         EXPECT_TRUE(FramesUntil([&] { return _model->GetSession().GetState().phase == TerminalSessionPhase::Exited; }));
+        EXPECT_TRUE(FramesUntil([&] { return _revoked.size() == 2; }));
+        EXPECT_EQ(_revoked, (Vector<String>{"terminal-1", "terminal-2"}));
+    }
+
+    TEST_F(TerminalPanelAssetTest, TheTokenIsRevokedOnceWhenTheProgramEnds) {
+        ASSERT_NO_FATAL_FAILURE(Open("exit 3", true));
+        ASSERT_TRUE(FramesUntil([&] { return _model->GetSession().GetState().phase == TerminalSessionPhase::Exited; }));
+        Settle();
+
+        EXPECT_EQ(_revoked, Vector<String>{"terminal-1"});
+    }
+
+    TEST_F(TerminalPanelAssetTest, TheModelsEndRevokesTheTokenOfAProgramStillRunning) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        EXPECT_TRUE(_revoked.empty()) << "a running program keeps its token";
+
+        _handle.Reset();
+        _model = {};
+        EXPECT_EQ(_revoked, Vector<String>{"terminal-1"});
+    }
+
+    TEST_F(TerminalPanelAssetTest, OpeningStartsAShellEvenWhenTheRememberedChoiceIsAnAgent) {
+        _settingsFile = TestTempDirectory("terminal_panel_settings");
+        WriteFile(_settingsFile, R"({"launcher":"claude"})");
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        RemoveFileIfPresent(_settingsFile);
+
+        ASSERT_EQ(_model->GetTabs().GetCount(), 1U);
+        EXPECT_EQ(_model->GetTabs().GetView(0).kind, TerminalLauncherKind::Shell);
     }
 
 }  // namespace BECore::Tests

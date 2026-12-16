@@ -1,50 +1,53 @@
 #pragma once
 
+#include <BECore/File/Path.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/Terminal/TerminalSession.h>
+#include <Widgets/Terminal/TerminalSettings.h>
 #include <Widgets/Terminal/TerminalSlots.h>
+#include <Widgets/Terminal/TerminalTabs.h>
 #include <cstdint>
 
 namespace BECore {
 
     /**
-     * @brief What `TerminalPanel.xml` binds to: the window title, the lines about the shell and the Restart button's flags
+     * @brief What `TerminalPanel.xml` binds to: the lines about the active tab's program and the Restart button's flags
      *
      * Written by `TerminalPanelModel` only; the asset has no input of its own (the keys go to the slot).
      */
     struct TerminalPanelView {
         BE_CLASS(TerminalPanelView)
 
-        BE_REFLECT_FIELD String title = "Terminal";
         /// False where the platform has no pseudo-terminals: the asset shows an empty state instead of the screen
         BE_REFLECT_FIELD bool supported = true;
-        /// The shell started without `BAGI_MCP_URL` and `BAGI_MCP_TOKEN`, because the editor's MCP server was off
+        /// The active tab's program started without `BAGI_MCP_URL` and `BAGI_MCP_TOKEN`, because the editor's MCP server was off
         BE_REFLECT_FIELD bool mcpOff = false;
         BE_REFLECT_FIELD bool exited = false;
         BE_REFLECT_FIELD bool failed = false;
-        /// What `exited` or `failed` says; empty while the shell runs
+        /// What `exited` or `failed` says; empty while the program runs
         BE_REFLECT_FIELD String statusText;
         BE_REFLECT_FIELD bool canRestart = false;
     };
 
     /**
-     * @brief The model of the Terminal panel asset: a shell in a pseudo-terminal, started when the panel is first opened, with no ImGui
+     * @brief The model of the Terminal panel asset: the sessions of `TerminalTabs` in pseudo-terminals, started when the panel is first opened, with no ImGui
      *
-     * The session lives as long as the model, and a mode switch destroys the panels, so it ends there. While the panel is closed `Update` does not run:
-     * the shell keeps its place and its output waits in the PTY's buffer. `Initialize` registers the slot `terminalScreen` (`TerminalSlots`).
+     * The tabs live as long as the model, and a mode switch destroys the panels, so they end there. While the panel is closed `Update` does not run:
+     * a program keeps its place and its output waits in the PTY's buffer. `Initialize` registers the slot `terminalScreen` (`TerminalSlots`), which
+     * shows the active tab's session; the view mirrors the active tab.
      *
-     * The shell is `$SHELL -l` (`/bin/zsh` without it), started in the project folder (the user's home without one), with `BAGI_MCP_URL` and
-     * `BAGI_MCP_TOKEN` in its environment while the editor's MCP server listens, so a `claude` started in it reads the project's `.mcp.json`. The token
-     * is in that environment only. Commands (`EditorCommandIds`, only while the panel is open): `terminal.restart` starts the shell again.
+     * The first open with no tab starts a Shell (`$SHELL -l`, the project folder; never the remembered agent, which must not start unasked). Each
+     * tab's program gets `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` of a client of its own while the editor's MCP server listens (`TerminalTabs`). Commands
+     * (`EditorCommandIds`, only while the panel is open): `terminal.restart` starts the active tab's program again with a new token.
      */
     class TerminalPanelModel : public IPanelModel {
         BE_CLASS(TerminalPanelModel)
     public:
-        using EnvironmentSource = MoveOnlyFunction<Optional<AgentChatTerminalEnvironment>()>;
+        using EnvironmentSource = TerminalTabs::EnvironmentSource;
+        using RevokeSink = TerminalTabs::RevokeSink;
 
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
@@ -54,28 +57,40 @@ namespace BECore {
 
         /// Asks @p source for the MCP address and token at each start instead of the editor's `AgentChatRunner` (a test)
         void SetEnvironmentSource(EnvironmentSource source);
-        /// Starts this program instead of the shell (a test); empty goes back to the shell
+        /// Starts this program instead of the launcher's (a test); empty goes back to the launcher's
         void SetProgram(Vector<String> arguments);
+        /// Takes the name of a client whose token ends instead of the editor's `AgentChatRunner` (a test)
+        void SetRevokeSink(RevokeSink sink);
+        /// Reads and writes the remembered choice here instead of `terminal.json` of the user folder (a test); set it before `Initialize`
+        void SetSettingsFile(Path file);
 
         [[nodiscard]] const TerminalPanelView& GetView() const {
             return _view;
         }
 
-        [[nodiscard]] const TerminalSession& GetSession() const {
-            return _session;
+        [[nodiscard]] TerminalTabs& GetTabs() {
+            return _tabs;
         }
 
+        /// The active tab's session; a session that never started while there is no tab
+        [[nodiscard]] const TerminalSession& GetSession() const;
+
     private:
-        void Start();
+        void Restart();
         void SyncState();
 
         TerminalPanelView _view;
-        TerminalSession _session;
-        TerminalSlots _slots{_session};
-        EnvironmentSource _environmentSource;
-        Vector<String> _program;
+        TerminalTabs _tabs;
+        TerminalSession _idleSession;
+        TerminalSlots _slots;
+        Path _settingsFile;
+        bool _settingsFileSet = false;
+        TerminalSettings _settings;
+        // What the view was last made from, so a steady frame formats nothing
+        Optional<TerminalTabId> _shownTab;
         TerminalSessionPhase _shownPhase = TerminalSessionPhase::NotStarted;
         int _shownExitCode = 0;
+        bool _shownMcpOff = false;
     };
 
 }  // namespace BECore

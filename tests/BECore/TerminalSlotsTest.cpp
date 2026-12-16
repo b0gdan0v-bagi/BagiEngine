@@ -138,7 +138,7 @@ namespace BECore::Tests {
         }
 
         TerminalSession _session;
-        TerminalSlots _slots{_session};
+        TerminalSlots _slots{&_session};
         ImGuiFontBuffers _buffers;
         ImGuiFonts _fonts;
         ImVec2 _windowSize = kWindowSize;
@@ -226,6 +226,47 @@ namespace BECore::Tests {
         ImGui::GetIO().AddMouseWheelEvent(0.0f, -100.0f);
         Settle();
         EXPECT_EQ(_session.GetView().GetScrollOffset(), 0U);
+    }
+
+    TEST_F(TerminalSlotsTest, WithNoSessionTheSlotDrawsNothingAndTakesNoKeys) {
+        Start("read line; echo got:$line");
+        _slots.SetSession(nullptr);
+
+        ClickTheSlot();
+        ImGui::GetIO().AddInputCharactersUTF8("ab");
+        PressKey(ImGuiKey_Enter);
+        EXPECT_FALSE(ImGui::GetIO().WantCaptureKeyboard);
+        EXPECT_FALSE(ImGui::GetIO().WantTextInput);
+
+        _slots.SetSession(&_session);
+        ClickTheSlot();
+        ImGui::GetIO().AddInputCharactersUTF8("ok");
+        Frame();
+        PressKey(ImGuiKey_Enter);
+        EXPECT_TRUE(FramesUntilText("got:ok")) << "what was typed while no session was shown must not reach the program";
+    }
+
+    TEST_F(TerminalSlotsTest, TheKeysGoToTheSessionTheSlotWasLastGiven) {
+        Start("read line; echo got:$line");
+        TerminalSession other;
+        TerminalSessionOptions options;
+        options.arguments = {"/bin/sh", "-c", "read line; echo other:$line"};
+        options.killGraceMs = kShortGraceMs;
+        other.Start(std::move(options));
+        ASSERT_EQ(other.GetState().phase, TerminalSessionPhase::Running);
+
+        _slots.SetSession(&other);
+        ClickTheSlot();
+        ImGui::GetIO().AddInputCharactersUTF8("x");
+        Frame();
+        PressKey(ImGuiKey_Enter);
+
+        EXPECT_TRUE(WaitUntil([&] {
+            Frame();
+            other.Update();
+            return ScreenText(other.GetView()).find("other:x") != String::npos;
+        }));
+        EXPECT_EQ(ScreenText(_session.GetView()).find("got:"), String::npos);
     }
 
     TEST_F(TerminalSlotsTest, TheGridFollowsTheRegionOfTheSlot) {

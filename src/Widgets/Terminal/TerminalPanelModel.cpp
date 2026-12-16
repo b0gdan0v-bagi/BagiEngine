@@ -1,43 +1,13 @@
 #include "TerminalPanelModel.h"
 
-#include <BECore/FileSystem/FileSystem.h>
-#include <BECore/GameManager/CoreManager.h>
-#include <BECore/Time/FrameWake.h>
 #include <Generated/TerminalPanelModel.gen.hpp>
-#include <SDL3/SDL_filesystem.h>
-#include <SDL3/SDL_stdinc.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Terminal/PtyProcess.h>
 
 namespace BECore {
 
     namespace {
-
-        constexpr const char* kShellVariable = "SHELL";
-        constexpr StringView kFallbackShell = "/bin/zsh";
-        /// A login shell: an editor started from the Finder has a minimal `PATH`, and `claude` lives on the one a login profile sets
-        constexpr StringView kLoginFlag = "-l";
-        constexpr StringView kUrlVariable = "BAGI_MCP_URL";
-        constexpr StringView kTokenVariable = "BAGI_MCP_TOKEN";
-        constexpr StringView kTitle = "Terminal";
-        constexpr StringView kExitedTitle = "Terminal (ended)";
-
-        Vector<String> ShellArguments() {
-            const char* const shell = SDL_getenv(kShellVariable);
-            Vector<String> arguments;
-            arguments.emplace_back(shell != nullptr && shell[0] != '\0' ? String(shell) : String(kFallbackShell));
-            arguments.emplace_back(String(kLoginFlag));
-            return arguments;
-        }
-
-        String WorkingDirectory() {
-            const Path& project = CoreManager::GetFileSystem().GetProjectFolder();
-            if (!project.Empty()) {
-                return String(project.View().data(), project.View().size());
-            }
-            const char* const home = SDL_GetUserFolder(SDL_FOLDER_HOME);
-            return home != nullptr ? String(home) : String();
-        }
 
         String ExitText(int code) {
             if (code < 0) {
@@ -50,6 +20,11 @@ namespace BECore {
 
     void TerminalPanelModel::Initialize() {
         _view.supported = PtyProcess::IsAvailable();
+        if (!_settingsFileSet) {
+            const Path folder = EditorUserDirectory();
+            _settingsFile = folder.Empty() ? Path() : folder / kTerminalSettingsFile;
+        }
+        _settings = LoadTerminalSettings(_settingsFile);
         _slots.Register();
     }
 
@@ -58,71 +33,92 @@ namespace BECore {
     }
 
     void TerminalPanelModel::SetEnvironmentSource(EnvironmentSource source) {
-        _environmentSource = std::move(source);
+        _tabs.SetEnvironmentSource(std::move(source));
     }
 
     void TerminalPanelModel::SetProgram(Vector<String> arguments) {
-        _program = std::move(arguments);
+        _tabs.SetProgram(std::move(arguments));
+    }
+
+    void TerminalPanelModel::SetRevokeSink(RevokeSink sink) {
+        _tabs.SetRevokeSink(std::move(sink));
+    }
+
+    void TerminalPanelModel::SetSettingsFile(Path file) {
+        _settingsFile = std::move(file);
+        _settingsFileSet = true;
+    }
+
+    const TerminalSession& TerminalPanelModel::GetSession() const {
+        const TerminalSession* const active = _slots.GetSession();
+        return active != nullptr ? *active : _idleSession;
     }
 
     void TerminalPanelModel::OnOpenChanged(bool open) {
         if (!open) {
             return;
         }
-        if (_view.supported && _session.GetState().phase == TerminalSessionPhase::NotStarted) {
-            Start();
+        if (_view.supported && _tabs.GetCount() == 0) {
+            // The Shell, whatever `terminal.json` remembers: an agent must not start (and bill) because a panel was opened
+            if (const auto added = _tabs.Add(TerminalLauncherKind::Shell); !added) {
+                LOG_WARNING("Terminal: no first tab: {}", added.error());
+            }
         }
+        SyncState();
         _slots.RequestFocus();
     }
 
     void TerminalPanelModel::Update() {
-        _session.Update();
+        _tabs.Update();
         SyncState();
     }
 
     bool TerminalPanelModel::RunCommand(StringView id, StringView /*argument*/) {
         const PoolString restart = EditorCommandIds::kTerminalRestart;
         if (id == restart.ToStringView()) {
-            if (_view.supported) {
-                Start();
-                _slots.RequestFocus();
-            }
+            Restart();
             return true;
         }
         return false;
     }
 
-    void TerminalPanelModel::Start() {
-        TerminalSessionOptions options;
-        options.arguments = _program.empty() ? ShellArguments() : _program;
-        options.workingDirectory = WorkingDirectory();
-        const Optional<AgentChatTerminalEnvironment> mcp = _environmentSource ? _environmentSource() : AgentChatRunner::GetInstance().IssueTerminalEnvironment();
-        if (mcp) {
-            options.environment.emplace_back(String(kUrlVariable), mcp->url);
-            options.environment.emplace_back(String(kTokenVariable), mcp->token);
+    void TerminalPanelModel::Restart() {
+        const Optional<TerminalTabId> active = _tabs.GetActive();
+        if (!_view.supported || !active) {
+            return;
         }
-        _view.mcpOff = !mcp;
-        options.onActivity = [] { WakeMainLoop(); };
-        _session.Start(std::move(options));
-        _shownPhase = TerminalSessionPhase::NotStarted;
+        _tabs.Restart(*active);
+        _shownTab.reset();
         SyncState();
+        _slots.RequestFocus();
     }
 
     void TerminalPanelModel::SyncState() {
-        const TerminalSessionState& state = _session.GetState();
-        if (state.phase == _shownPhase && state.exitCode == _shownExitCode) {
+        const Optional<TerminalTabId> active = _tabs.GetActive();
+        TerminalSession* const session = _tabs.GetActiveSession();
+        if (session != _slots.GetSession()) {
+            _slots.SetSession(session);
+            _slots.RequestFocus();
+        }
+        const TerminalTabView* const tab = active ? _tabs.FindView(*active) : nullptr;
+        const TerminalSessionPhase phase = tab != nullptr ? tab->phase : TerminalSessionPhase::NotStarted;
+        const int exitCode = tab != nullptr ? tab->exitCode : 0;
+        const bool mcpOff = tab != nullptr && tab->mcpOff;
+        if (active == _shownTab && phase == _shownPhase && exitCode == _shownExitCode && mcpOff == _shownMcpOff) {
             return;
         }
-        _shownPhase = state.phase;
-        _shownExitCode = state.exitCode;
-        _view.exited = state.phase == TerminalSessionPhase::Exited;
-        _view.failed = state.phase == TerminalSessionPhase::Failed;
+        _shownTab = active;
+        _shownPhase = phase;
+        _shownExitCode = exitCode;
+        _shownMcpOff = mcpOff;
+        _view.mcpOff = mcpOff;
+        _view.exited = phase == TerminalSessionPhase::Exited;
+        _view.failed = phase == TerminalSessionPhase::Failed;
         _view.canRestart = _view.exited || _view.failed || _view.mcpOff;
-        _view.title = String(_view.exited || _view.failed ? kExitedTitle : kTitle);
         if (_view.exited) {
-            _view.statusText = ExitText(state.exitCode);
+            _view.statusText = ExitText(exitCode);
         } else if (_view.failed) {
-            _view.statusText = Format("The shell did not start: {}", state.message);
+            _view.statusText = Format("The program did not start: {}", tab->message);
         } else {
             _view.statusText.clear();
         }
