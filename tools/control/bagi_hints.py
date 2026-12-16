@@ -26,7 +26,7 @@ HINTS: dict[str, str] = {
     "unknown_command": f"No row has that id: search with editor_commands and a query ({NATIVE_ONLY}), then take the id from the list.",
     "command_denied": "This row is the person's to run, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
     "command_unavailable": f"This editor does not offer the row: pick another one, editor_commands with an id says whether a row is available ({NATIVE_ONLY}).",
-    "panel_closed": "The row is a button of a panel that is closed: run the row the message names to open the panel, then run this one again.",
+    "panel_closed": "The row is a button, or the field is one, of a panel that is closed: run the row the message names to open the panel, then run this one again.",
     # The panels of the editor
     "unknown_panel": f"No panel has that id: editor_panels with no argument lists them ({NATIVE_ONLY}).",
     "panel_denied": "This panel or field is the person's to use, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",

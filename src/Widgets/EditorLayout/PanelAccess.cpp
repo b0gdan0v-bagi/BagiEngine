@@ -8,6 +8,7 @@ namespace BECore {
 
         constexpr StringView kDialogsReason = "The project dialogs open and replace projects through native dialogs and the running program: they are the person's.";
         constexpr StringView kProgramReason = "It is a command that starts a program of the person's machine.";
+        constexpr StringView kSceneEditReason = "It edits the scene outside an edit group and its own history step: change a node's name and layer with the scene tools.";
         constexpr StringView kOutsideProjectReason = "It names a place outside the project that a run reads or writes.";
 
         constexpr PanelDenial kPanelDenials[] = {
@@ -26,6 +27,8 @@ namespace BECore {
             {"GeneratePanel", "art.preset.providerIndex", "A provider that charges per picture is chosen by the person, who is told the price first."},
             {"GeneratePanel", "art.ref.typedPath", kOutsideProjectReason},
             {"GeneratePanel", "art.presetRef.image", kOutsideProjectReason},
+            {"SceneInspectorPanel", "scene.layer", kSceneEditReason},
+            {"SceneInspectorPanel", "scene.name", kSceneEditReason},
         };
 
         bool Matches(StringView entry, StringView text) {

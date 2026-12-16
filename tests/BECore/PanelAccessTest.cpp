@@ -115,6 +115,16 @@ namespace BECore::Tests {
         EXPECT_FALSE(FindBindingRefusal("ExportPanel", "export.platform").has_value());
     }
 
+    TEST(PanelAccessTest, TheInspectorBarsNameFieldIsRefusedBecauseItEditsTheSceneOutsideAGroup) {
+        EXPECT_TRUE(Mentions(FindBindingRefusal("SceneInspectorPanel", "scene.name"), "scene tools"));
+        EXPECT_FALSE(FindBindingRefusal("SceneEditorToolbarPanel", "scene.name").has_value());
+    }
+
+    TEST(PanelAccessTest, TheInspectorBarsLayerFieldIsRefusedBecauseItEditsTheSceneOutsideAGroup) {
+        EXPECT_TRUE(Mentions(FindBindingRefusal("SceneInspectorPanel", "scene.layer"), "scene tools"));
+        EXPECT_FALSE(FindBindingRefusal("SceneInspectorPanel", "scene.nameReadOnly").has_value());
+    }
+
     TEST(PanelAccessTest, TheAttachPanelIsRefusedByNameWhileItsOpenRowStaysAllowed) {
         EXPECT_FALSE(FindAgentRefusal("view.attach").has_value());
         EXPECT_TRUE(FindPanelRefusal(FakePanel("AttachPanel", "view.attach")).has_value());

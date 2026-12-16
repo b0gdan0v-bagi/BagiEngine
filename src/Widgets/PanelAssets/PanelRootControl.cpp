@@ -248,8 +248,8 @@ namespace BECore {
             }
         }
 
-        /// The hash of the full answer without its version: it moves with any value, flag or choice a caller could see change
-        String VersionOfPanel(PanelControlState& state, const IPanelControl& panel) {
+        /// The full answer without its version, as the JSON text of one object
+        String PanelBodyText(PanelControlState& state, const IPanelControl& panel) {
             const Vector<PanelControlInfo> infos = CollectAgentControls(panel);
             String text;
             JsonWriter writer(text);
@@ -257,16 +257,19 @@ namespace BECore {
             writer.BeginObject();
             WriteBody(writer, state.surface, panel, infos, truncated);
             writer.EndObject();
-            return VersionOf(text);
+            return text;
         }
 
+        /// The hash of the full answer without its version: it moves with any value, flag or choice a caller could see change
+        String VersionOfPanel(PanelControlState& state, const IPanelControl& panel) {
+            return VersionOf(PanelBodyText(state, panel));
+        }
+
+        /// The body is read once: its text is hashed and then sent with the version as its last member, so the two never differ
         void WriteFull(JsonWriter& writer, PanelControlState& state, const IPanelControl& panel) {
-            const Vector<PanelControlInfo> infos = CollectAgentControls(panel);
-            bool truncated = false;
-            writer.BeginObject();
-            WriteBody(writer, state.surface, panel, infos, truncated);
-            writer.Member("version", StringView(VersionOfPanel(state, panel)));
-            writer.EndObject();
+            const String body = PanelBodyText(state, panel);
+            const StringView members = StringView(body).substr(0, body.size() - 1);
+            writer.Raw(Format("{},\"version\":\"{}\"}}", members, VersionOf(body)));
         }
 
         void AnswerChanged(ControlCall& call, StringView id, StringView version) {
@@ -430,9 +433,8 @@ namespace BECore {
                 Vector<String> choices;
                 const size_t total = surface.Choices(info, sources, kMaxPanelChoices, choices);
                 String list;
-                for (const String& choice : choices) {
-                    list += list.empty() ? "" : ", ";
-                    list += choice;
+                for (size_t i = 0; i < choices.size(); ++i) {
+                    list = Format("{}{}{}", list, i == 0 ? "" : ", ", choices[i]);
                 }
                 return Format("'{}' takes one of: {}{}", info.bindText, list, total > choices.size() ? ", ..." : "");
             }

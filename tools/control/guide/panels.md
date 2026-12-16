@@ -9,6 +9,6 @@ A panel holds fields a person types into, and buttons. `editor_commands(id=...)`
 
 A field that is `enabled: false` or `shown: false` refuses the write (`control_disabled`, `control_hidden`): the message names the state to change first. `editor_panels(id=..., since=<version>)` answers at once when the version differs, else waits a few frames and answers `{changed: false}`: use it after a button whose effect comes later.
 
-Out of reach: a table's cells, and what a panel draws by hand (the string table's rows, the Config Editor's tree, the sprite list). Read those with `editor_state`, `doc_open`, `doc_snapshot` and the scene tools.
+Out of reach: a table's cells, and what a panel draws by hand (the string table's rows, the Config Editor's tree, the sprite list). Read those with `editor_state`, `doc_open`, `doc_snapshot` and the scene tools. The scene inspector's name and layer fields are refused (`panel_denied`): a node's name and layer are set with the scene tools, inside an edit group.
 
 Adding a string key: `editor_command(id="view.stringTable")` if the panel is closed, `editor_panel_set(id="StringTablePanel", bind="strings.keyInput", value="menu.play")`, `editor_command(id="stringTable.addKey")`, then `editor_panels(id="StringTablePanel", bind="strings.dirty")` reads true. Save it with `editor_command(id="stringTable.save")` only when asked.
