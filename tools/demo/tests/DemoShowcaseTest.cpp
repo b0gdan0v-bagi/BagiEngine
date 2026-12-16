@@ -2,11 +2,30 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
+#include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/Components/SkeletonComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
+#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/EnvironmentComponent.h>
+#include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/PointLightComponent.h>
+#include <BECore/Scene/Spatial/SpotLightComponent.h>
+#include <BECore/UI/UIStrings.h>
+#include <BECore/UI/UITextComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
+#include <Demo/Components/DemoOrbitComponent.h>
+#include <Demo/Components/DemoSceneSwitcherComponent.h>
+#include <Demo/Components/DemoSpinComponent.h>
+#include <Demo/DemoGame.h>
+#include <cmath>
 #include <gtest/gtest.h>
+#include <numbers>
+#include <tests/DemoSceneFixture.h>
+#include <tests/DemoSceneQueries.h>
 
 namespace BECore::Demo::Tests {
 
@@ -21,6 +40,13 @@ namespace BECore::Demo::Tests {
         /// The scene is a diorama on a Mac's GPU in a window: the models stay small (the island and the pine are instanced by the scene)
         constexpr size_t kMaxTrianglesPerModel = 4000;
         constexpr size_t kMaxTrianglesOfAllModels = 12000;
+
+        /// What the scene draws, instances counted; the sun's shadow draws it a second time, and the frame must fit the 60 fps of a Mac's GPU in a window
+        constexpr size_t kMaxTrianglesOfTheScene = 8000;
+        const PoolString kLanguages[] = {"en"_intern, "ru"_intern};
+        constexpr float kOrbitTolerance = 1e-3f;
+        constexpr int kOrbitFrames = 96;
+        constexpr float kMostSunDegrees = 3.0f;  // a texel of the 256-wide sky is 1.4 degrees
 
         constexpr float kSizeTolerance = 0.02f;
         constexpr float kUnitLengthTolerance = 1e-3f;
@@ -124,7 +150,55 @@ namespace BECore::Demo::Tests {
             return ImportModel(ReadModelBytes(name));
         }
 
+        /// The file of a virtual path of the scene: the demo's own assets, then the engine's
+        Optional<Path> FindAsset(StringView virtualPath) {
+            for (const Path& root : {Path(BagiContentRoots::kEngine) / "tools" / "demo", Path(BagiContentRoots::kEngine)}) {
+                const Path file = root / virtualPath;
+                if (BECore::Tests::IsFile(file)) {
+                    return file;
+                }
+            }
+            return {};
+        }
+
     }  // namespace
+
+    /// The shipped scene file with the showcase on show: the game's own first scene is another one until the demo opens on this
+    class DemoShowcaseTest : public DemoSceneFixture {
+    protected:
+        void SetUp() override {
+            auto strings = XmlConfig::Create();
+            const Path file = DemoRoot() / "config" / "UIStrings.xml";
+            ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
+            ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
+            ASSERT_NO_FATAL_FAILURE(LoadScene());
+            BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(DemoShowcaseNames::scene);
+            ASSERT_EQ(GetScene().GetName(), DemoShowcaseNames::scene);
+        }
+
+        void TearDown() override {
+            DemoSceneFixture::TearDown();
+            CoreManager::GetUIStrings().Clear();
+        }
+
+        void Frames(int count) {
+            for (int i = 0; i < count; ++i) {
+                Update();
+            }
+        }
+
+        template <typename T>
+        Vector<IntrusivePtr<T>> All() const {
+            Vector<IntrusivePtr<T>> found;
+            CollectBelow(GetScene().GetRootNode(), found);
+            return found;
+        }
+
+        template <typename T>
+        static size_t CountEnabled(const Vector<IntrusivePtr<T>>& components) {
+            return static_cast<size_t>(eastl::count_if(components.begin(), components.end(), [](const IntrusivePtr<T>& component) { return component->IsEnabled(); }));
+        }
+    };
 
     TEST(DemoShowcaseModelsTest, EveryModelImportsWithNoFinding) {
         for (const String& name : ModelFiles()) {
@@ -232,6 +306,102 @@ namespace BECore::Demo::Tests {
         EXPECT_FLOAT_EQ(metallic, 1.0f);
         EXPECT_GE(roughness, 0.0f);
         EXPECT_LE(roughness, 0.3f);
+    }
+
+    TEST_F(DemoShowcaseTest, TheCameraHasTheTonemapTheBloomAndTheColourTableAndCirclesTheIsland) {
+        const auto cameras = All<Camera3DComponent>();
+        ASSERT_EQ(cameras.size(), 1u);
+        const Camera3DComponent& camera = *cameras.front();
+        EXPECT_TRUE(camera.IsEnabled());
+        EXPECT_EQ(camera._tonemap, Tonemap::Aces);
+        EXPECT_GT(camera._bloomStrength, 0.0f);
+        EXPECT_TRUE(camera._fxaa);
+        EXPECT_FALSE(camera._lutTexture.Empty());
+        EXPECT_TRUE(FindAsset(camera._lutTexture.ToStringView()).has_value()) << camera._lutTexture.CStr();
+        const auto orbits = All<DemoOrbitComponent>();
+        ASSERT_EQ(orbits.size(), 1u);
+        EXPECT_EQ(&orbits.front()->GetNode(), &camera.GetNode());
+    }
+
+    TEST_F(DemoShowcaseTest, TheCrystalSpinsAndTheSunIsTheOnlyShadow) {
+        const auto spins = All<DemoSpinComponent>();
+        ASSERT_EQ(spins.size(), 1u);
+        EXPECT_EQ(&spins.front()->GetNode(), &Node("Crystal"));
+
+        const auto suns = All<DirectionalLightComponent>();
+        ASSERT_EQ(suns.size(), 1u);
+        EXPECT_TRUE(suns.front()->_castShadow);
+        EXPECT_EQ(CountEnabled(All<PointLightComponent>()) + CountEnabled(All<SpotLightComponent>()), 3u) << "two warm lamps and the cyan spot";
+    }
+
+    TEST_F(DemoShowcaseTest, TheSkyIsACookedFileAndItsSunIsWhereTheShadowComesFrom) {
+        const auto environments = All<EnvironmentComponent>();
+        ASSERT_EQ(environments.size(), 1u);
+        ASSERT_TRUE(environments.front()->IsEnabled());
+        const String cookedName = CookedEnvironmentPath(environments.front()->_environment.ToStringView());
+        const Path cooked = DemoRoot() / StringView(cookedName);
+        ASSERT_TRUE(BECore::Tests::IsFile(cooked)) << cooked.CStr() << ": run BagiTextureCook tools/demo";
+        const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(cooked);
+        const auto sky = ReadEnvironmentFile({bytes.data(), bytes.size()});
+        ASSERT_TRUE(sky.has_value()) << sky.error().c_str();
+
+        const Vec3 towardTheSun = -Node("Sun").GetComponent<DirectionalLightComponent>()->MakeLight().direction;
+        const float angle = std::acos(std::clamp(Dot(BrightestDirection(*sky), towardTheSun.Normalized()), -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>;
+        EXPECT_LT(angle, kMostSunDegrees) << "the sky's sun and the light differ: see SUN_AZIMUTH_DEGREES of assets/make_sky.py";
+    }
+
+    TEST_F(DemoShowcaseTest, EveryModelOfTheSceneIsAFileThatExistsAndTheTrianglesStayUnderTheBudget) {
+        const auto renderers = All<ModelRendererComponent>();
+        ASSERT_FALSE(renderers.empty());
+        size_t triangles = 0;
+        for (const auto& renderer : renderers) {
+            const Optional<Path> file = FindAsset(renderer->_model.ToStringView());
+            ASSERT_TRUE(file.has_value()) << renderer->GetNode().GetName().CStr() << ": " << renderer->_model.CStr();
+            const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(*file);
+            const auto model = ImportModel(bytes);
+            ASSERT_TRUE(model.has_value()) << renderer->_model.CStr();
+            triangles += TriangleCount(*model);
+            if (!renderer->_materialPath.Empty()) {
+                EXPECT_TRUE(FindAsset(renderer->_materialPath.ToStringView()).has_value()) << renderer->_materialPath.CStr();
+            }
+        }
+        EXPECT_LE(triangles, kMaxTrianglesOfTheScene) << "of " << renderers.size() << " models";
+    }
+
+    TEST_F(DemoShowcaseTest, TheTwoDimensionalLayerHoldsTheWordsTheFirefliesThePuppetAndTheSwitcher) {
+        for (const StringView key : {"demo.showcase.title", "demo.showcase.hint"}) {
+            for (const PoolString language : kLanguages) {
+                ASSERT_TRUE(CoreManager::GetUIStrings().SetLanguage(language));
+                EXPECT_TRUE(CoreManager::GetUIStrings().Find(key).has_value()) << String(key).c_str() << " in " << language.CStr();
+            }
+        }
+        CoreManager::GetUIStrings().SetLanguage("en"_intern);
+
+        auto& caption = Component<UICanvasComponent>("Caption");
+        for (const char* name : {"Title", "Hint"}) {
+            const auto* text = ElementOf(caption, name).GetComponent<UITextComponent>();
+            ASSERT_NE(text, nullptr) << name;
+            EXPECT_TRUE(StringView(text->text).starts_with("{#demo.showcase.")) << text->text.c_str();
+        }
+        EXPECT_TRUE(Node("Fireflies").GetComponent<ParticleEmitterComponent>());
+        EXPECT_TRUE(Node("Puppet").GetComponent<SkeletonComponent>());
+        EXPECT_TRUE(Node("SceneSwitcher").GetComponent<DemoSceneSwitcherComponent>());
+    }
+
+    TEST_F(DemoShowcaseTest, TheCameraMovesWithTheFramesAndKeepsItsDistanceFromTheTarget) {
+        const auto orbits = All<DemoOrbitComponent>();
+        ASSERT_EQ(orbits.size(), 1u);
+        const DemoOrbitComponent& orbit = *orbits.front();
+        const TransformComponent& camera = BECore::Tests::Require(Node("Camera3D").GetComponent<TransformComponent>());
+        Frames(1);
+        const Vec3 first = camera.GetPosition();
+        Frames(kOrbitFrames);
+        const Vec3 later = camera.GetPosition();
+        EXPECT_GT((later - first).Length(), 0.1f) << "the camera stands";
+        for (const Vec3& at : {first, later}) {
+            EXPECT_NEAR(std::hypot(at.x - orbit._target.x, at.z - orbit._target.z), orbit._radius, kOrbitTolerance);
+            EXPECT_NEAR(at.y - orbit._target.y, orbit._height, kOrbitTolerance);
+        }
     }
 
 }  // namespace BECore::Demo::Tests

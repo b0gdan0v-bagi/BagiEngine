@@ -6,7 +6,8 @@ scenario shows every stress scene the build lists in `get_state.scenes` (the dro
 its object count where it has one and reads it back, and then goes back to `DemoScene`. Its log holds no Warning or Error but the by-design errors of a renderer with
 no 3D: when headless, each line of NO_3D_ERRORS exactly once (they are logged once per process however often the scene shows), with `--window` a GPU
 may draw the scenes, so each is allowed up to once. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
-A third scenario shows the 3D physics scene, pours with its button, and pauses and steps its world; its log holds the by-design 3D error and nothing else.
+A third scenario shows the 3D physics scene, pours with its button, and pauses and steps its world; its log holds the by-design 3D error and nothing else. The showcase
+scene is shown in the same way and holds the same line of the log (its camera orbits, so the frames it steps move it).
 The script scenario plays the gem's Luau script over a content overlay: it runs, a Burst moves its node, `script_reload` takes a changed file with the state
 kept, and a broken one leaves the old code running with its error.
 """
@@ -28,6 +29,8 @@ DEMO_SCENE = "DemoScene"
 BOARD_SCENE = "BoardScene"
 SWITCHER = "SceneSwitcher"
 SWITCH_ACTION = "DemoSwitchScene"
+SHOWCASE_SCENE = "DemoShowcase"
+SHOWCASE_ELEMENT = "Title"  # the title of its 2D layer
 PHYSICS_3D_SCENE = "DemoPhysics3D"
 PHYSICS_3D_BUTTON = "Physics3DPortion"  # pours a portion in the 3D physics scene
 PHYSICS_3D_SCENE_BODIES = 16  # what the scene starts with: the terrain, four walls, the gallows, its figure
@@ -145,6 +148,35 @@ def check_physics_3d_scene(client: BagiControlClient, headless: bool) -> None:
     check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
 
 
+def check_showcase_scene(client: BagiControlClient, headless: bool) -> None:
+    """The showcase scene is in the list, is shown by `switch_scene` and by the dropdown, and its log holds the by-design 3D error of a renderer with no 3D alone."""
+    state = client.call("get_state")["state"]
+    check(SHOWCASE_SCENE in state["scenes"], f"get_state lists no scene {SHOWCASE_SCENE}: {state['scenes']}")
+    mark = client.call("log_mark")["mark"]
+    client.call("step", {"frames": 2})
+    for by_dropdown in (True, False):
+        if by_dropdown:
+            client.call("ui_click", {"name": SWITCHER})
+            client.call("step")
+            chosen = client.call("ui_click", {"name": SHOWCASE_SCENE})
+            check(chosen["action"] == SWITCH_ACTION and chosen["value"] == SHOWCASE_SCENE, f"the option {SHOWCASE_SCENE} answered {chosen}")
+        else:
+            client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})
+            client.call("step")
+            client.call("perform_action", {"type": "switch_scene", "scene": SHOWCASE_SCENE})
+        client.call("step", {"frames": 30})
+        check_shown(client, SHOWCASE_SCENE, SHOWCASE_ELEMENT)
+
+    client.call("perform_action", {"type": "switch_scene", "scene": DEMO_SCENE})
+    client.call("step", {"frames": 2})
+    check_shown(client, DEMO_SCENE, DEMO_BUTTON)
+    lines = [line["message"] for line in client.call("log_since", {"mark": mark})["lines"]]
+    unexpected = [line for line in lines if f"Scene '{SHOWCASE_SCENE}': cannot draw in 3D" not in line]
+    check(not unexpected, f"the showcase scene logged: {unexpected}")
+    count = len(lines) - len(unexpected)
+    check(count <= 1 and (count == 1 or not headless), f"expected the by-design 3D error once, the log has it {count} times: {lines}")
+
+
 def check_stress_scenes(client: BagiControlClient, headless: bool) -> None:
     """Every stress scene of `get_state.scenes` is shown by the dropdown and by `switch_scene`, takes a count where it has one and reads it back."""
     stress = [scene for scene in client.call("get_state")["state"]["scenes"] if scene.startswith(STRESS_PREFIX)]
@@ -248,6 +280,7 @@ def check_script(client: BagiControlClient, overlay: Path) -> None:
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="bagi-demo-script-") as overlay:
         sys.exit(run_smoke(__doc__, [*SCENARIOS, ("scene switch", ["--manual-clock"], check_scene_switch),
+                                         ("showcase scene", ["--manual-clock"], check_showcase_scene),
                                          ("physics 3d scene", ["--manual-clock"], check_physics_3d_scene),
                                          ("stress scenes", ["--manual-clock"], check_stress_scenes),
                                          ("script reload", ["--manual-clock", f"--content-overlay={overlay}"],

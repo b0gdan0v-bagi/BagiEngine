@@ -5,6 +5,7 @@
 #include <BECore/Reflection/Diff/ChangedFields.h>
 #include <BECore/Reflection/Diff/ReflectedCompare.h>
 #include <BECore/Reflection/Diff/ReflectedPatch.h>
+#include <Demo/DemoGame.h>
 #include <Events/InputEvents.h>
 #include <tests/DemoSceneFixture.h>
 
@@ -17,6 +18,9 @@ namespace BECore::Demo::Tests {
         constexpr const char* kEmission = "Emission";
         constexpr StringView kComponentKey = "component";
         constexpr int kStepFrames = 8;
+        constexpr int kShowcaseFrames = 24;
+        /// The scenes whose components are held to the changed-fields write and the patch: the first scene of the file and the catalog
+        const PoolString kShippedScenes[] = {DemoShowcaseNames::scene, DemoNames::scene};
         constexpr float kStressViewWidth = 1920.0f;  // the view of every stress scene, which the RmlUi documents are laid out for
         constexpr float kStressViewHeight = 1080.0f;
 
@@ -65,6 +69,11 @@ namespace BECore::Demo::Tests {
 
     class DemoReflectionStateTest : public DemoSceneFixture {
     protected:
+        void ShowScene(PoolString scene) {
+            BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
+            ASSERT_EQ(GetScene().GetName(), scene);
+        }
+
         /// The hash of the scene after every frame of @p script, played on a fresh load. Use through ASSERT_NO_FATAL_FAILURE
         void Replay(const Vector<Step>& script, Vector<uint64_t>& hashes) {
             if (_manager) {
@@ -139,51 +148,79 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(first, second);
     }
 
+    /// The camera's orbit, the crystal's spin and the lantern's flicker run in it: the second play repeats the first, and a frame changes the hash
+    TEST_F(DemoReflectionStateTest, AReplayOfTheShowcaseRepeatsTheStateHashes) {
+        const auto play = [this](Vector<uint64_t>& hashes) {
+            if (_manager) {
+                DemoSceneFixture::TearDown();
+            }
+            ASSERT_NO_FATAL_FAILURE(LoadScene());
+            InputEvents::ActionEvent::Emit(DemoSwitcherNames::action, DemoShowcaseNames::scene);
+            for (int i = 0; i < kShowcaseFrames; ++i) {
+                Update();
+                hashes.push_back(ReflectedHash(GetScene()));
+            }
+            ASSERT_EQ(GetScene().GetName(), DemoShowcaseNames::scene);
+        };
+        Vector<uint64_t> first;
+        ASSERT_NO_FATAL_FAILURE(play(first));
+        Vector<uint64_t> second;
+        ASSERT_NO_FATAL_FAILURE(play(second));
+        EXPECT_EQ(first, second);
+        EXPECT_NE(first.front(), first.back()) << "nothing of the scene moves";
+    }
+
     TEST_F(DemoReflectionStateTest, EveryShippedComponentLoadsBackFromItsChangedFieldsAlone) {
         ASSERT_NO_FATAL_FAILURE(LoadScene());
         size_t components = 0;
         size_t fullBytes = 0;
         size_t changedBytes = 0;
-        ForEachComponent(GetScene().GetRootNode(), [&](const SceneNode& node, const IComponent& component) {
-            const TypedRef shipped = TypedRef::Of(component);
-            ASSERT_TRUE(shipped && shipped.type->create != nullptr) << node.GetName().CStr();
-            SCOPED_TRACE(Format("{} of {}", shipped.type->Name(), node.GetName().CStr()).c_str());
+        for (const PoolString scene : kShippedScenes) {
+            ASSERT_NO_FATAL_FAILURE(ShowScene(scene));
+            ForEachComponent(GetScene().GetRootNode(), [&](const SceneNode& node, const IComponent& component) {
+                const TypedRef shipped = TypedRef::Of(component);
+                ASSERT_TRUE(shipped && shipped.type->create != nullptr) << node.GetName().CStr();
+                SCOPED_TRACE(Format("{} of {}", shipped.type->Name(), node.GetName().CStr()).c_str());
 
-            const Vector<uint8_t> full = BinaryOf([&](ISerializer& serializer) { component.Serialize(serializer); });
-            const Vector<uint8_t> changed = BinaryOf([&](ISerializer& serializer) { SaveNonDefaultFields(serializer, component); });
-            const OwnedObject fromFull = shipped.type->create();
-            const OwnedObject fromChanged = shipped.type->create();
-            const TypedRef fullRef{fromFull.Get(), shipped.type, false};
-            const TypedRef changedRef{fromChanged.Get(), shipped.type, false};
-            ASSERT_NO_FATAL_FAILURE(LoadBinary(full, fullRef));
-            ASSERT_NO_FATAL_FAILURE(LoadBinary(changed, changedRef));
-            EXPECT_TRUE(ReflectedEquals(shipped, fullRef)) << "the full write does not round-trip";
-            EXPECT_TRUE(ReflectedEquals(fullRef, changedRef));
+                const Vector<uint8_t> full = BinaryOf([&](ISerializer& serializer) { component.Serialize(serializer); });
+                const Vector<uint8_t> changed = BinaryOf([&](ISerializer& serializer) { SaveNonDefaultFields(serializer, component); });
+                const OwnedObject fromFull = shipped.type->create();
+                const OwnedObject fromChanged = shipped.type->create();
+                const TypedRef fullRef{fromFull.Get(), shipped.type, false};
+                const TypedRef changedRef{fromChanged.Get(), shipped.type, false};
+                ASSERT_NO_FATAL_FAILURE(LoadBinary(full, fullRef));
+                ASSERT_NO_FATAL_FAILURE(LoadBinary(changed, changedRef));
+                EXPECT_TRUE(ReflectedEquals(shipped, fullRef)) << "the full write does not round-trip";
+                EXPECT_TRUE(ReflectedEquals(fullRef, changedRef));
 
-            ++components;
-            fullBytes += full.size();
-            changedBytes += changed.size();
-        });
+                ++components;
+                fullBytes += full.size();
+                changedBytes += changed.size();
+            });
+        }
         EXPECT_GT(components, 0u);
         EXPECT_LT(changedBytes, fullBytes) << Format("{} components: {} bytes of changed fields, {} bytes in full", components, changedBytes, fullBytes).c_str();
     }
 
     TEST_F(DemoReflectionStateTest, ThePatchFromADefaultComponentRebuildsEveryShippedOne) {
         ASSERT_NO_FATAL_FAILURE(LoadScene());
-        ForEachComponent(GetScene().GetRootNode(), [](const SceneNode& node, const IComponent& component) {
-            const TypedRef shipped = TypedRef::Of(component);
-            ASSERT_TRUE(shipped && shipped.type->create != nullptr) << node.GetName().CStr();
-            SCOPED_TRACE(Format("{} of {}", shipped.type->Name(), node.GetName().CStr()).c_str());
+        for (const PoolString scene : kShippedScenes) {
+            ASSERT_NO_FATAL_FAILURE(ShowScene(scene));
+            ForEachComponent(GetScene().GetRootNode(), [](const SceneNode& node, const IComponent& component) {
+                const TypedRef shipped = TypedRef::Of(component);
+                ASSERT_TRUE(shipped && shipped.type->create != nullptr) << node.GetName().CStr();
+                SCOPED_TRACE(Format("{} of {}", shipped.type->Name(), node.GetName().CStr()).c_str());
 
-            const OwnedObject untouched = shipped.type->create();
-            const auto patch = ReflectedDiff(TypedRef{untouched.Get(), shipped.type, false}, shipped);
-            ASSERT_TRUE(patch.has_value()) << patch.error().message.c_str();
-            const OwnedObject rebuilt = shipped.type->create();
-            const TypedRef rebuiltRef{rebuilt.Get(), shipped.type, false};
-            const auto applied = ApplyPatch(rebuiltRef, *patch);
-            ASSERT_TRUE(applied.has_value()) << "op " << applied.error().op << ": " << applied.error().message.c_str();
-            EXPECT_TRUE(ReflectedEquals(shipped, rebuiltRef));
-        });
+                const OwnedObject untouched = shipped.type->create();
+                const auto patch = ReflectedDiff(TypedRef{untouched.Get(), shipped.type, false}, shipped);
+                ASSERT_TRUE(patch.has_value()) << patch.error().message.c_str();
+                const OwnedObject rebuilt = shipped.type->create();
+                const TypedRef rebuiltRef{rebuilt.Get(), shipped.type, false};
+                const auto applied = ApplyPatch(rebuiltRef, *patch);
+                ASSERT_TRUE(applied.has_value()) << "op " << applied.error().op << ": " << applied.error().message.c_str();
+                EXPECT_TRUE(ReflectedEquals(shipped, rebuiltRef));
+            });
+        }
     }
 
 }  // namespace BECore::Demo::Tests
