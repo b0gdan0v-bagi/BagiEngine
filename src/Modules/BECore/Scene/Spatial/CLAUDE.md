@@ -90,7 +90,7 @@ A `materialPath` draws with a material file (`Renderer/Material/CLAUDE.md`), so 
 
 Textures and material files are loaded at the attach and on `OnPropertyWritten()`; code that writes one calls `ReloadTextures()`, on a model renderer `ReloadModel()`.
 
-`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite.
+`content_validate` reports a size that draws nothing (`ReportProblems()`) and, as for every `drawer(sprite)` field, an unknown sprite. An `EnvironmentComponent` whose `.env` is missing or is not a file of the cook is an `Error` on `environment` that names the cook (the check looks the file up in the checked content's file system, `ComponentProblems::GetFiles()`; a `.env` older than its source is not seen: the cook reports it), and so is an intensity, sky intensity or fog density that is negative or not a number.
 
 ## Moving a node
 

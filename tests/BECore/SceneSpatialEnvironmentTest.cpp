@@ -1,8 +1,13 @@
+#include <BECore/ContentValidateFixture.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/Scene/Spatial/EnvironmentComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <Common/AllocCheck.h>
@@ -17,6 +22,7 @@
 #include <Common/TempPath.h>
 #include <Events/RenderEvents.h>
 #include <gtest/gtest.h>
+#include <limits>
 #include <numbers>
 
 namespace BECore::Tests {
@@ -237,6 +243,131 @@ namespace BECore::Tests {
         SceneSpatialSystem& system = *_system;
 
         ExpectNoAllocations([&] { EXPECT_TRUE(system.Fill(*_renderer)); });
+    }
+
+    namespace {
+
+        constexpr StringView kSkyNode = R"(<node name="Sky"><components><component type="EnvironmentComponent" environment="assets/sky.hdr"/></components></node>)";
+
+        /// `content_validate` and the control API over a scene with an environment node in a content root of its own
+        class EnvironmentContentTest : public ContentValidateFixture {
+        protected:
+            void SetUp() override {
+                ContentValidateFixture::SetUp();
+                const auto provider = [this] { return _active; };
+                RegisterSceneControl(_service, provider, {}, &_history);
+                RegisterSceneUndoControl(_service, provider, _history);
+                RegisterSceneSaveControl(_service, provider, [this] { return _provided; });
+            }
+
+            void TearDown() override {
+                _history.Clear();
+                ContentValidateFixture::TearDown();
+            }
+
+            void Cook(const char* file = "assets/sky.hdr.env") const {
+                const Vector<uint8_t> bytes = MakeEnvironmentFileBytes();
+                Write(file, StringView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+            }
+
+            EnvironmentComponent& Sky() {
+                return Require(Require(FindNodeBelow(_active->GetRootNode(), "Sky")).GetComponent<EnvironmentComponent>());
+            }
+
+            ControlReply Control(StringView method, StringView params = {}) {
+                return CallControlText(_service, 1, method, params);
+            }
+
+            SceneEditHistory _history;
+        };
+
+    }  // namespace
+
+    TEST_F(EnvironmentContentTest, ACookedImageIsCleanAndAMissingOrForeignEnvFileIsAnErrorNamingTheField) {
+        ASSERT_NO_FATAL_FAILURE(Start(kSkyNode));
+        Cook();
+        EXPECT_TRUE(BriefsOf(Validate()).empty());
+
+        RemoveFileIfPresent(Root() / "assets/sky.hdr.env");
+        const ContentValidateAnswer missing = Validate();
+        ASSERT_EQ(BriefsOf(missing), Vector<String>{"Error Component Sky|EnvironmentComponent|environment"});
+        const String message = MessageOf(missing, "Error Component Sky|EnvironmentComponent|environment");
+        EXPECT_NE(message.find("BagiTextureCook"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("sky.hdr.env"), String::npos) << message.c_str();
+        EXPECT_FALSE(missing.ok);
+
+        Write("assets/sky.hdr.env", "bytes of some other file");
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error Component Sky|EnvironmentComponent|environment"});
+    }
+
+    TEST_F(EnvironmentContentTest, NumbersThatAreNoLightOrNoFogAreErrorsAndAFogWithNoImageIsClean) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Sky"><components><component type="EnvironmentComponent" fogEnabled="true"/></components></node>)"));
+        EXPECT_TRUE(BriefsOf(Validate()).empty()) << "an empty path is no image, and the fog works";
+
+        Sky()._intensity = -1.0f;
+        Sky()._skyIntensity = std::numeric_limits<float>::quiet_NaN();
+        Sky()._fogDensity = -0.5f;
+        EXPECT_EQ(BriefsOf(Validate()), (Vector<String>{"Error Component Sky|EnvironmentComponent|intensity", "Error Component Sky|EnvironmentComponent|skyIntensity",
+                                                        "Error Component Sky|EnvironmentComponent|fogDensity"}));
+    }
+
+    TEST_F(EnvironmentContentTest, ASceneFileThatNamesAnImageThatIsNotCookedIsReportedByContentValidate) {
+        ASSERT_NO_FATAL_FAILURE(Start(kSkyNode));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(answer.errors, 1u);
+        EXPECT_FALSE(answer.ok);
+    }
+
+    TEST_F(EnvironmentContentTest, TheControlApiReadsAndWritesTheFieldsAndAnUndoRestoresThem) {
+        ASSERT_NO_FATAL_FAILURE(Start(kSkyNode));
+        Cook();
+
+        const ControlReply got = Control("scene_get", R"({"node":"Sky","component":"EnvironmentComponent"})");
+        ASSERT_TRUE(got.IsOk()) << got.ErrorMessage().c_str();
+        const String listed(got.Text());
+        for (const char* field :
+             {"environment", "intensity", "yawDegrees", "showSky", "skyIntensity", "fogEnabled", "fogColor", "fogDensity", "fogHeightFalloff", "fogBaseHeight", "fogStartDistance"}) {
+            EXPECT_NE(listed.find(Format("\"{}\"", field)), String::npos) << field;
+        }
+
+        for (const char* write :
+             {R"({"node":"Sky","component":"EnvironmentComponent","path":"intensity","value":3})", R"({"node":"Sky","component":"EnvironmentComponent","path":"yawDegrees","value":90})",
+              R"({"node":"Sky","component":"EnvironmentComponent","path":"showSky","value":false})", R"({"node":"Sky","component":"EnvironmentComponent","path":"fogDensity","value":0.25})"}) {
+            const ControlReply reply = Control("scene_set", write);
+            ASSERT_TRUE(reply.IsOk()) << write << ": " << reply.ErrorMessage().c_str();
+        }
+        EXPECT_EQ(Sky()._intensity, 3.0f);
+        EXPECT_EQ(Sky()._yawDegrees, 90.0f);
+        EXPECT_FALSE(Sky()._showSky);
+        EXPECT_EQ(Sky()._fogDensity, 0.25f);
+
+        // What Fill() puts into the scene of the pass is read from these fields at every frame
+        EXPECT_NEAR(Sky().GetYawRadians(), std::numbers::pi_v<float> / 2.0f, kTolerance);
+
+        ASSERT_TRUE(Control("undo").IsOk());
+        EXPECT_EQ(Sky()._fogDensity, EnvironmentComponent::kDefaultFogDensity);
+        ASSERT_TRUE(Control("undo", R"({"steps":3})").IsOk());
+        EXPECT_EQ(Sky()._intensity, 1.0f);
+        EXPECT_EQ(Sky()._yawDegrees, 0.0f);
+        EXPECT_TRUE(Sky()._showSky);
+    }
+
+    TEST_F(EnvironmentContentTest, ASavedSceneHoldsOnlyWhatDiffersFromTheDefaults) {
+        ASSERT_NO_FATAL_FAILURE(Start(kSkyNode));
+        Cook();
+        ASSERT_TRUE(Control("scene_set", R"({"node":"Sky","component":"EnvironmentComponent","path":"yawDegrees","value":45})").IsOk());
+        ASSERT_TRUE(Control("scene_set", R"({"node":"Sky","component":"EnvironmentComponent","path":"fogEnabled","value":true})").IsOk());
+
+        const ControlReply saved = Control("scene_save");
+
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        const String file = ReadFile(Root() / "config/SceneConfig.xml");
+        EXPECT_NE(file.find("yawDegrees=\"45\""), String::npos) << file.c_str();
+        EXPECT_NE(file.find("fogEnabled=\"true\""), String::npos) << file.c_str();
+        EXPECT_EQ(file.find("skyIntensity"), String::npos) << "a field at its default is not written";
+        EXPECT_EQ(file.find("fogColor"), String::npos) << file.c_str();
     }
 
 }  // namespace BECore::Tests

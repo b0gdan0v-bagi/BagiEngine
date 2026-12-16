@@ -32,6 +32,9 @@ namespace BECore {
         void OnAttached() override;
         void OnDetached() override;
 
+        /// The image that is not cooked and the numbers that are no light or no fog
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
+
         /// The fog of the fields; a density of 0 (no fog) unless `_fogEnabled`
         [[nodiscard]] Fog3D MakeFog() const;
 
