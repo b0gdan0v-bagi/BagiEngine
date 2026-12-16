@@ -116,48 +116,6 @@ namespace BECore {
             return std::move(*path);
         }
 
-        /// A reader of a client's JSON that faults whatever it cannot take as it stands; the documents are the editor's, so a new name is content
-        void SetUpStrictReader(JsonDeserializer& reader) {
-            reader.SetDiagnostics(DiagnosticsMode::Error);
-            reader.SetPoolNameMode(PoolNameMode::Intern);
-        }
-
-        std::unexpected<ControlError> UnreadValue(StringView place, const JsonDeserializer& reader) {
-            const DeserializeError& first = reader.GetErrors().front();
-            return InvalidParams(Format("{}: the value does not read: {}: {}", place, first.path, first.errorMessage));
-        }
-
-        /// The text of @p text as a JSON string
-        String Quoted(StringView text) {
-            String quoted;
-            JsonWriter writer(quoted);
-            writer.Value(text);
-            return quoted;
-        }
-
-        /// The element @p element with @p type as its `type`: one that names a class already must name this one
-        std::expected<String, ControlError> WithType(JsonView element, StringView type) {
-            if (type.empty()) {
-                return String(element.Raw());
-            }
-            if (!element.IsObject()) {
-                return InvalidParams("'value' is an object when 'type' is given");
-            }
-            const String quoted = Quoted(type);
-            if (const Optional<JsonView> own = element.Find(kTypeName)) {
-                if (own->Raw() != StringView(quoted)) {
-                    return InvalidParams(Format("'type' is '{}' and the 'type' of 'value' names another class", type));
-                }
-                return String(element.Raw());
-            }
-            const StringView raw = element.Raw();
-            String made("{\"type\":");
-            made += quoted;
-            made += element.Size() == 0 ? "" : ",";
-            made.append(raw.data() + 1, raw.size() - 1);
-            return made;
-        }
-
         /// Whether a factory list loads @p element: one that is switched off is skipped
         bool IsLoaded(pugi::xml_node element) {
             XmlDeserializer deserializer;
@@ -415,7 +373,7 @@ namespace BECore {
             return std::unexpected(spliced.error());
         }
         JsonDeserializer reader;
-        SetUpStrictReader(reader);
+        SetUpClientReader(reader);
         UIScreenContent fresh;
         if (!reader.Load(StringView(*spliced))) {
             return InvalidParams(Format("'{}': the screen with this value does not parse", address.path));
@@ -423,7 +381,7 @@ namespace BECore {
         fresh.Deserialize(reader);
         reader.FinishLoad();
         if (reader.HasErrors()) {
-            return UnreadValue(address.path, reader);
+            return std::unexpected(UnreadValueError(address.path, reader));
         }
         // No write reaches the variants, and a form of them that a file reads back differently must not become a difference
         fresh.variants = content.variants;
@@ -449,20 +407,20 @@ namespace BECore {
         }
         std::expected<ListEditResult, PropertyError> inserted;
         if (element) {
-            const std::expected<String, ControlError> given = WithType(*element, type);
+            const std::expected<String, ControlError> given = ElementOfType(*element, type);
             if (!given) {
                 return std::unexpected(given.error());
             }
             JsonDeserializer reader;
-            SetUpStrictReader(reader);
+            SetUpClientReader(reader);
             if (!reader.Load(StringView(*given))) {
                 return InvalidParams(Format("'{}': 'value' does not parse", address.path));
             }
             inserted = InsertLoadedListElement(TypedRef::Of(content), address.path, at, reader);
             reader.FinishLoad();
-            // What the load reports stays, and an element it made goes in all the same: the list is not kept then
-            if (reader.HasErrors()) {
-                return UnreadValue(address.path, reader);
+            // The refusal of the list comes first: a list that takes no data reads none of the keys. What the load reports refuses the edit too
+            if (inserted && reader.HasErrors()) {
+                return std::unexpected(UnreadValueError(address.path, reader));
             }
         } else {
             inserted = InsertListElement(TypedRef::Of(content), address.path, at, type);

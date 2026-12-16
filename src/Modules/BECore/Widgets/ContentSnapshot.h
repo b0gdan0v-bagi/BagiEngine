@@ -1,7 +1,9 @@
 #pragma once
 
 #include <BECore/Control/ControlTypes.h>
+#include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Types/Types.h>
@@ -27,5 +29,18 @@ namespace BECore {
      * array, an index on an object, a map key), `invalid_params` for a @p raw or a @p whole that is no JSON.
      */
     [[nodiscard]] std::expected<String, ControlError> ReplaceAtPath(StringView whole, const PropertyPath& path, StringView raw);
+
+    /**
+     * @brief The JSON object @p element with @p type as its `type`; @p element as it is when @p type is empty
+     *
+     * `invalid_params` for an @p element that is no object, and for one whose own `type` names another class.
+     */
+    [[nodiscard]] std::expected<String, ControlError> ElementOfType(JsonView element, StringView type);
+
+    /// Makes @p reader of a client's JSON fault whatever it cannot take as it stands; the documents are the editor's, so a new name is content
+    void SetUpClientReader(IDeserializer& reader);
+
+    /// The `invalid_params` of the first finding of @p reader, which must hold one; @p place names what was read
+    [[nodiscard]] ControlError UnreadValueError(StringView place, const IDeserializer& reader);
 
 }  // namespace BECore

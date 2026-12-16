@@ -58,6 +58,15 @@ namespace BECore::Tests {
 </node>
 )";
 
+        constexpr const char* kSkeletonNode = R"(<node name="Box" contentVersion="{}">
+  <components>
+    <!-- where it is -->
+    <component type="TransformComponent" x="10" y="20" />
+    <component type="SkeletonComponent" speed="2" />
+  </components>
+</node>
+)";
+
         constexpr StringView kOpen = R"({"path":"config/nodes/Box.xml"})";
         constexpr StringView kDocument = R"({"document":"nodeFile:nodes/Box"})";
         constexpr StringView kGetX = R"({"document":"nodeFile:nodes/Box","component":"TransformComponent","path":"x"})";
@@ -335,6 +344,45 @@ namespace BECore::Tests {
         EXPECT_EQ(Value("doc_get", kGetX), "77.0");
         RemoveFileIfPresent(NodeFile());
         EXPECT_EQ(Call("history", kDocument).ErrorCode(), "not_editable");
+    }
+
+    TEST_F(DocumentControlNodeFileTest, APutAndTheListMethodsEditAComponentOfTheNodeAsOneStepEachAndASaveWritesThemWithTheCommentsOfTheFile) {
+        _original = Format(kSkeletonNode, kContentVersion);
+        WriteFile(NodeFile(), _original);
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        const auto edit = [this](StringView method, StringView rest) { return Call(method, Format(R"({{"document":"nodeFile:nodes/Box","component":"SkeletonComponent",{}}})", rest)); };
+
+        const ControlReply inserted = edit("doc_list_insert", R"("path":"layers")");
+        ASSERT_TRUE(inserted.IsOk()) << inserted.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(inserted.Result(), "size"), Optional<int64_t>(1));
+        EXPECT_EQ(BoolOf(inserted.Result(), "dirty"), Optional<bool>(true));
+        const ControlReply put = edit("doc_put", R"("path":"layers","value":[{"name":"upper"},{"name":"lower","weight":0.5}])");
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(put.Result(), "changed"), Optional<bool>(true));
+        EXPECT_EQ(BoolOf(edit("doc_put", R"("path":"layers","value":[{"name":"upper"},{"name":"lower","weight":0.5}])").Result(), "changed"), Optional<bool>(false));
+        const ControlReply removed = edit("doc_list_remove", R"("path":"layers","at":0)");
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(removed.Result(), "size"), Optional<int64_t>(1));
+        EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","component":"SkeletonComponent","path":"layers[0].name"})"), "\"lower\"");
+
+        EXPECT_EQ(String(edit("doc_list_insert", R"("path":"speed")").ErrorCode()), "not_a_list");
+        EXPECT_EQ(String(edit("doc_list_remove", R"("path":"layers","at":5)").ErrorCode()), "out_of_range");
+        EXPECT_EQ(String(edit("doc_put", R"("path":"layers","value":[{"bogus":1}])").ErrorCode()), "invalid_params");
+        EXPECT_EQ(String(edit("doc_put", R"("path":"state","value":[])").ErrorCode()), "read_only");
+        EXPECT_EQ(String(edit("doc_put", R"("path":"layers[0]","value":{})").ErrorCode()), "type_mismatch");
+
+        // Each is a step of the document that `undo` with its id takes back: the remove, the put, the insert
+        EXPECT_EQ(IntOf(Call("undo", R"({"document":"nodeFile:nodes/Box","steps":3})").Result(), "applied"), Optional<int64_t>(3));
+        EXPECT_EQ(String(Call("doc_get", R"({"document":"nodeFile:nodes/Box","component":"SkeletonComponent","path":"layers[0].name"})").ErrorCode()), "not_found");
+        EXPECT_TRUE(DirtyRows().empty());
+
+        ASSERT_TRUE(edit("doc_put", R"("path":"layers","value":[{"name":"upper","clip":"wave"}])").IsOk());
+        const ControlReply saved = Call("doc_save", kDocument);
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        const String copy = ReadFile(_base / "overlay" / "config" / "nodes" / "Box.xml");
+        EXPECT_NE(copy.find("<!-- where it is -->"), String::npos) << copy.c_str();
+        EXPECT_NE(copy.find(R"(clip="wave")"), String::npos) << copy.c_str();
     }
 
 }  // namespace BECore::Tests

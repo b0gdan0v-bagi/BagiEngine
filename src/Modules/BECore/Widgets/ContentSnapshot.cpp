@@ -129,4 +129,39 @@ namespace BECore {
         return made;
     }
 
+    std::expected<String, ControlError> ElementOfType(JsonView element, StringView type) {
+        if (type.empty()) {
+            return String(element.Raw());
+        }
+        const auto invalid = [](String message) { return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message))); };
+        if (!element.IsObject()) {
+            return invalid("'value' is an object when 'type' is given");
+        }
+        String quoted;
+        JsonWriter quotedWriter(quoted);
+        quotedWriter.Value(type);
+        if (const Optional<JsonView> own = element.Find("type")) {
+            if (own->Raw() != StringView(quoted)) {
+                return invalid(Format("'type' is '{}' and the 'type' of 'value' names another class", type));
+            }
+            return String(element.Raw());
+        }
+        const StringView raw = element.Raw();
+        String made("{\"type\":");
+        made += quoted;
+        made += element.Size() == 0 ? "" : ",";
+        made.append(raw.data() + 1, raw.size() - 1);
+        return made;
+    }
+
+    void SetUpClientReader(IDeserializer& reader) {
+        reader.SetDiagnostics(DiagnosticsMode::Error);
+        reader.SetPoolNameMode(PoolNameMode::Intern);
+    }
+
+    ControlError UnreadValueError(StringView place, const IDeserializer& reader) {
+        const DeserializeError& first = reader.GetErrors().front();
+        return MakeControlError(ControlErrors::kInvalidParams, Format("{}: the value does not read: {}: {}", place, first.path, first.errorMessage));
+    }
+
 }  // namespace BECore

@@ -4,22 +4,39 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonDeserializer.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
 #include <BECore/Edit/NodeFileSync.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/ReflectedEditState.h>
+#include <BECore/Edit/SceneEditCommands.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Reflection/PropertyPath.h>
+#include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlPutNew.h>
+#include <BECore/Scene/SceneControlPutRules.h>
 #include <BECore/Scene/SceneElementPatch.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/SceneValidate.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIElement.h>
+#include <BECore/Widgets/ContentSnapshot.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 
 namespace BECore {
 
     namespace {
+
+        constexpr StringView kTypeKey = "type";
+        constexpr StringView kEnabledKey = "enabled";
+        constexpr StringView kComponentsKey = "components";
 
         constexpr const char* kRewrittenNote = "the node was rewritten whole: its element in the file cannot be edited to load as the document does";
 
@@ -28,6 +45,82 @@ namespace BECore {
             pugi::xml_document document;
             AppendInlineNodeElement(document, node, loader, chain, lost);
             return XmlFieldDiff::CompactText(document.document_element());
+        }
+
+        std::unexpected<ControlError> NotEditable(String message) {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, std::move(message)));
+        }
+
+        std::unexpected<ControlError> Refuse(PropertyErrorCode code, String message) {
+            return std::unexpected(MakePropertyControlError({code, std::move(message)}));
+        }
+
+        /// A refusal of a read of the client's value is `invalid_params`, as it is for the other documents
+        ControlError AsInvalidParams(ControlError error) {
+            if (error.code == SceneControlErrors::kBadSnapshot) {
+                error.code = String(ControlErrors::kInvalidParams);
+            }
+            return error;
+        }
+
+        std::expected<PropertyPath, ControlError> ParsePath(StringView text) {
+            std::expected<PropertyPath, PathError> path = ParsePropertyPath(text);
+            if (!path) {
+                return Refuse(path.error().code, path.error().message);
+            }
+            return std::move(*path);
+        }
+
+        /// Whether the UI components of @p element hold one of the class @p typeName: an element holds one of each
+        bool HoldsPart(const UIElement& element, StringView typeName) {
+            return eastl::any_of(element.components.begin(), element.components.end(), [&](const IntrusivePtr<UIComponent>& part) { return part && part->GetTypeMeta().typeName == typeName; });
+        }
+
+        /**
+         * Replaces the field of @p component that @p path names, whole, by @p value; false when the component holds that already. A refused call changes nothing
+         *
+         * The value is read into a new component of the class, strictly, as the entry of a put of the scene is, and only the field is taken from it: the
+         * rules of a write (a `readonly` or `hidden` value) are those of RequireWritable().
+         */
+        std::expected<bool, ControlError> PutField(IComponent& component, StringView path, JsonView value) {
+            const std::expected<PropertyPath, ControlError> parsed = ParsePath(path);
+            if (!parsed) {
+                return std::unexpected(parsed.error());
+            }
+            if (parsed->segments.size() != 1 || parsed->segments.front().kind != PathSegmentKind::Field) {
+                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}': an object or a list is put at a field of the component: put that field whole, or write the leaves below it", path));
+            }
+            const StringView name(parsed->segments.front().text);
+            if (name == kTypeKey || name == kEnabledKey) {
+                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes a single value", name));
+            }
+            const TypedRef live = TypedRef::Of(component);
+            const Vector<FieldRef> fields = TypeRegistry::GetInstance().AllFields(*live.type);
+            const auto field = eastl::find_if(fields.begin(), fields.end(), [&](const FieldRef& ref) { return ref.field->name == name && ref.field->save != nullptr && ref.field->load != nullptr; });
+            if (field == fields.end()) {
+                return Refuse(PropertyErrorCode::not_found, Format("'{}': {} has no field '{}'", path, component.GetTypeMeta().typeName, name));
+            }
+            const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
+            JsonTape tape;
+            if (!tape.Parse(wrapped)) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': the value is no JSON", path)));
+            }
+            const auto made = LoadNewComponent(component.GetTypeMeta(), JsonView(tape, 0), path, PoolNameMode::Intern);
+            if (!made) {
+                return std::unexpected(AsInvalidParams(made.error()));
+            }
+            const TypedRef fresh = TypedRef::Of(**made);
+            if (const auto writable = RequireWritable(*field->field, live, fresh, component.GetTypeMeta().typeName); !writable) {
+                return std::unexpected(writable.error());
+            }
+            const String wanted = SaveReflectedField(fresh, *field);
+            if (wanted == SaveReflectedField(live, *field)) {
+                return false;
+            }
+            if (!LoadReflectedField(live, *field->field, wanted)) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': the value cannot be written", path)));
+            }
+            return true;
         }
 
     }  // namespace
@@ -177,6 +270,110 @@ namespace BECore {
         return WriteLeaves(where, writes, Format("Set {} values", writes.size()));
     }
 
+    std::expected<bool, ControlError> NodeFileDocument::Put(const ContentAddress& address, JsonView value) {
+        const auto loaded = Load(address);
+        if (!loaded) {
+            return std::unexpected(loaded.error());
+        }
+        const String held(GetForm());
+        if (const Optional<PropertyValue> leaf = ScalarPropertyValue(value); leaf && ReadDocumentValue(loaded->at, address.path)) {
+            if (auto written = Set(address, *leaf); !written) {
+                return std::unexpected(std::move(written.error()));
+            }
+            return GetForm() != held;
+        }
+        if (loaded->at.component == nullptr) {
+            return NotEditable(Format("{}: without a 'component' only the `layer` of a node is put", ClientName()));
+        }
+        const std::expected<bool, ControlError> put = PutField(*loaded->at.component, address.path, value);
+        if (!put || !*put) {
+            return put;
+        }
+        if (auto kept = CommitLoaded(*loaded, Format("Put {}", address.path), /*mustLoadAsWritten=*/true); !kept) {
+            return std::unexpected(std::move(kept.error()));
+        }
+        return GetForm() != held;
+    }
+
+    std::expected<ListEditResult, ControlError> NodeFileDocument::ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) {
+        const auto loaded = Load(address);
+        if (!loaded) {
+            return std::unexpected(loaded.error());
+        }
+        if (loaded->at.component == nullptr) {
+            return NotEditable(Format("{}: a list of a node file is edited with a 'component' and the path of its field", ClientName()));
+        }
+        IComponent& component = *loaded->at.component;
+        const std::expected<PropertyPath, ControlError> parsed = ParsePath(address.path);
+        if (!parsed) {
+            return std::unexpected(parsed.error());
+        }
+        String given;
+        if (element) {
+            const std::expected<String, ControlError> typed = ElementOfType(*element, type);
+            if (!typed) {
+                return std::unexpected(typed.error());
+            }
+            given = *typed;
+        }
+        // A UI component of an element is one of each class: a second would be dropped by the next load
+        if (UICanvasComponent* const canvas = component.Cast<UICanvasComponent>(); canvas != nullptr && IsCanvasTreeList(*parsed) && parsed->segments.back().text == kComponentsKey) {
+            StringView added = type;
+            JsonTape tape;
+            String own;
+            if (element && tape.Parse(given)) {
+                if (const Optional<JsonView> member = JsonView(tape, 0).Find(kTypeKey); member && member->ReadText(own)) {
+                    added = own;
+                }
+            }
+            const UIElement* const owner = FindCanvasListOwner(*canvas, *parsed);
+            if (owner != nullptr && HoldsPart(*owner, added)) {
+                return Refuse(PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", address.path));
+            }
+        }
+        std::expected<ListEditResult, PropertyError> inserted;
+        if (element) {
+            JsonDeserializer reader;
+            SetUpClientReader(reader);
+            if (!reader.Load(StringView(given))) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': 'value' does not parse", address.path)));
+            }
+            inserted = InsertLoadedListElement(TypedRef::Of(component), address.path, at, reader);
+            reader.FinishLoad();
+            // The refusal of the list comes first: a list that takes no data reads none of the keys. What the load reports refuses the edit too
+            if (inserted && reader.HasErrors()) {
+                return std::unexpected(UnreadValueError(address.path, reader));
+            }
+        } else {
+            inserted = InsertListElement(TypedRef::Of(component), address.path, at, type);
+        }
+        if (!inserted) {
+            return std::unexpected(MakePropertyControlError(inserted.error()));
+        }
+        if (auto kept = CommitLoaded(*loaded, Format("Insert into {}", address.path), /*mustLoadAsWritten=*/true); !kept) {
+            return std::unexpected(std::move(kept.error()));
+        }
+        return *inserted;
+    }
+
+    std::expected<ListEditResult, ControlError> NodeFileDocument::ListRemove(const ContentAddress& address, size_t at) {
+        const auto loaded = Load(address);
+        if (!loaded) {
+            return std::unexpected(loaded.error());
+        }
+        if (loaded->at.component == nullptr) {
+            return NotEditable(Format("{}: a list of a node file is edited with a 'component' and the path of its field", ClientName()));
+        }
+        const std::expected<ListEditResult, PropertyError> removed = RemoveListElement(TypedRef::Of(*loaded->at.component), address.path, at);
+        if (!removed) {
+            return std::unexpected(MakePropertyControlError(removed.error()));
+        }
+        if (auto kept = CommitLoaded(*loaded, Format("Remove from {}", address.path), /*mustLoadAsWritten=*/true); !kept) {
+            return std::unexpected(std::move(kept.error()));
+        }
+        return *removed;
+    }
+
     std::expected<void, ControlError> NodeFileDocument::WriteLeaves(const ContentAddress& where, Span<const ContentWrite> writes, StringView label) {
         const auto loaded = Load(where);
         if (!loaded) {
@@ -189,9 +386,13 @@ namespace BECore {
                 return written;
             }
         }
+        return CommitLoaded(*loaded, label, /*mustLoadAsWritten=*/false);
+    }
+
+    std::expected<void, ControlError> NodeFileDocument::CommitLoaded(const Loaded& loaded, StringView label, bool mustLoadAsWritten) {
         const NodeFileLoader files = MakeFileSystemNodeLoader(GetFileSystem());
         Vector<LostNodeLink> lost;
-        const String changed = FormOf(*loaded->root, files, _chain, lost);
+        const String changed = FormOf(*loaded.root, files, _chain, lost);
         if (!lost.empty()) {
             return std::unexpected(
                 MakePropertyControlError({PropertyErrorCode::read_only, Format("the nested instance '{}' cannot hold this as an override of its <node ref>: {}. Edit its node file instead",
@@ -200,7 +401,11 @@ namespace BECore {
         // Loaded once more: what is kept is what a load of it gives, so that a save finds the file to load as the document does
         pugi::xml_document form;
         ParseForm(form, changed);
-        Commit(FormOfElement(form.document_element()), label);
+        String kept = FormOfElement(form.document_element());
+        if (mustLoadAsWritten && kept != changed) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("{}: the node file does not load as it would be written with this change", ClientName())));
+        }
+        Commit(std::move(kept), label);
         return {};
     }
 
