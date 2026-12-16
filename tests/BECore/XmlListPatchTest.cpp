@@ -16,7 +16,7 @@ namespace BECore::Tests {
 
         /// An element of the lists below is `<e id="x"/>`; the id is the text two forms are compared by. A patch in place sets the id, a made element is
         /// `<e id="x"/>` with nothing else, so a comment or an attribute that stays is the file's own
-        Outcome Patch(StringView xml, const Vector<String>& now, const Vector<String>& was, bool dropFileElements = false) {
+        Outcome Patch(StringView xml, const Vector<String>& now, const Vector<String>& was, bool dropFileElements = false, bool keyed = false) {
             pugi::xml_document document;
             EXPECT_TRUE(document.load_buffer(xml.data(), xml.size(), pugi::parse_default | pugi::parse_comments));
             pugi::xml_node root = document.document_element();
@@ -28,9 +28,19 @@ namespace BECore::Tests {
             if (dropFileElements && !files.empty()) {
                 files.pop_back();
             }
+            // A key is the id up to its colon: `a:1` and `a:2` are one element before and after a change
+            const auto keysOf = [](const Vector<String>& ids) {
+                Vector<String> keys;
+                for (const String& id : ids) {
+                    keys.push_back(id.substr(0, id.find(':')));
+                }
+                return keys;
+            };
+            const Vector<String> nowKeys = keyed ? keysOf(now) : Vector<String>{};
+            const Vector<String> wasKeys = keyed ? keysOf(was) : Vector<String>{};
             Outcome outcome;
             PatchListRuns(
-                {now, was, files}, holder, [&] { return root.append_child("list"); },
+                {now, was, files, nowKeys, wasKeys}, holder, [&] { return root.append_child("list"); },
                 [&](size_t wasIndex, size_t nowIndex) {
                     files[wasIndex].attribute("id").set_value(now[nowIndex].c_str());
                     ++outcome.patchedInPlace;
@@ -160,6 +170,23 @@ namespace BECore::Tests {
         expected += "<e id=\"y\"/></list></r>";
         EXPECT_EQ(outcome.text, expected);
         EXPECT_EQ(outcome.made, static_cast<int>(now.size()));
+    }
+
+    TEST(XmlListPatchTest, ARunOfUnequalLengthsKeepsTheElementsOfOneKeyAndMakesOnlyTheNewOnes) {
+        constexpr StringView kFile = R"(<r><list><!--x--><e id="a:1" x="1"/><!--y--><e id="b:1"/></list></r>)";
+
+        const Outcome added = Patch(kFile, Ids({"a:2", "n:1", "b:1"}), Ids({"a:1", "b:1"}), false, true);
+        const Outcome removed = Patch(kFile, Ids({"b:2"}), Ids({"a:1", "b:1"}), false, true);
+
+        EXPECT_EQ(added.text, R"(<r><list><!--x--><e id="a:2" x="1"/><e id="n:1"/><!--y--><e id="b:1"/></list></r>)");
+        EXPECT_EQ(removed.text, R"(<r><list><!--x--><!--y--><e id="b:2"/></list></r>)");
+        EXPECT_EQ(added.patchedInPlace, 1);
+        EXPECT_EQ(added.made, 1);
+        EXPECT_EQ(removed.patchedInPlace, 1);
+        EXPECT_EQ(removed.made, 0);
+        // With no keys the same run is taken out and made again
+        const Outcome unkeyed = Patch(kFile, Ids({"a:2", "n:1", "b:1"}), Ids({"a:1", "b:1"}));
+        EXPECT_EQ(unkeyed.text, R"(<r><list><!--x--><!--y--><e id="a:2"/><e id="n:1"/><e id="b:1"/></list></r>)");
     }
 
 }  // namespace BECore::Tests

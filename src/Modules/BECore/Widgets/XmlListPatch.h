@@ -14,6 +14,10 @@ namespace BECore {
         Span<const String> was;
         /// The file's element of each of @ref was, in the same order: the caller finds them, and finds only the ones that are in @ref was
         Span<const pugi::xml_node> files;
+        /// Optional, of the sizes of @ref now and @ref was: what makes two elements the same one that changed (a class and a name). A middle run of
+        /// unequal lengths is aligned by them once more, and the elements that match are patched where they stand instead of made again
+        Span<const String> nowKeys;
+        Span<const String> wasKeys;
     };
 
     /**
@@ -23,7 +27,8 @@ namespace BECore {
      * (comments, the order of attributes, an element the form does not hold) the same way everywhere:
      * - the head and the tail that the two forms share are left as the file spells them, never rewritten;
      * - in the middle the elements both forms hold, kept in order (the longest run), are cuts, and between two cuts a run of one length on each
-     *   side is patched in place, any other run is taken out and made again where it was (never a whole rewrite of the list);
+     *   side is patched in place, any other run is taken out and made again where it was (never a whole rewrite of the list), except the elements
+     *   of one key in it, if the caller gives keys: an element that changed and one that was added beside it are one patch and one new element;
      * - a table too large for the alignment makes the middle one run, so nothing is lost, only kept less.
      *
      * Equal forms touch nothing. @p forms.files of another count than @p forms.was is not the file the form was read from: nothing changes, and the

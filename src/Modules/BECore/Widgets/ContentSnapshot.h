@@ -18,4 +18,14 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<void, ControlError> WriteSnapshotPart(StringView object, const TypeInfo& type, const PropertyPath& path, StringView shownPath, JsonWriter& writer);
 
+    /**
+     * @brief A copy of the JSON text @p whole with the value at @p path replaced by @p raw, one JSON value; the rest of the text is kept as it is
+     *
+     * The path follows the members of objects and the elements of arrays. A last name the object does not hold is added to it (a field that is left
+     * out of a snapshot: an empty `Optional`), so a reader decides whether the object takes it; an empty path gives @p raw. `not_found` for a member
+     * above the last that is not there, `out_of_range` for an index past the array, `invalid_path` for a step the value cannot take (a name on an
+     * array, an index on an object, a map key), `invalid_params` for a @p raw or a @p whole that is no JSON.
+     */
+    [[nodiscard]] std::expected<String, ControlError> ReplaceAtPath(StringView whole, const PropertyPath& path, StringView raw);
+
 }  // namespace BECore

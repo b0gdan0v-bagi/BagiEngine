@@ -1,8 +1,10 @@
 #include "UIFileDocument.h"
 
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
@@ -25,6 +27,7 @@ namespace BECore {
         constexpr const char* kComponentsName = "components";
         constexpr const char* kComponentName = "component";
         constexpr const char* kTypeName = "type";
+        constexpr StringView kVariantsName = "variants";
 
         /// Remembers where in the document each error of a load is
         class PlacingDeserializer final : public XmlDeserializer {
@@ -93,6 +96,68 @@ namespace BECore {
             serializer.Finish();
         }
 
+        std::unexpected<ControlError> NotEditable(String message) {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, std::move(message)));
+        }
+
+        std::unexpected<ControlError> InvalidParams(String message) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
+        }
+
+        /// The path of a write; the variants take none (nothing writes them)
+        std::expected<PropertyPath, ControlError> ParseWritePath(StringView text) {
+            std::expected<PropertyPath, PathError> path = ParsePropertyPath(text);
+            if (!path) {
+                return std::unexpected(MakePropertyControlError({path.error().code, path.error().message}));
+            }
+            if (!path->segments.empty() && path->segments.front().kind == PathSegmentKind::Field && StringView(path->segments.front().text) == kVariantsName) {
+                return NotEditable("the variants of a screen take no write over the document methods: edit the file");
+            }
+            return std::move(*path);
+        }
+
+        /// A reader of a client's JSON that faults whatever it cannot take as it stands; the documents are the editor's, so a new name is content
+        void SetUpStrictReader(JsonDeserializer& reader) {
+            reader.SetDiagnostics(DiagnosticsMode::Error);
+            reader.SetPoolNameMode(PoolNameMode::Intern);
+        }
+
+        std::unexpected<ControlError> UnreadValue(StringView place, const JsonDeserializer& reader) {
+            const DeserializeError& first = reader.GetErrors().front();
+            return InvalidParams(Format("{}: the value does not read: {}: {}", place, first.path, first.errorMessage));
+        }
+
+        /// The text of @p text as a JSON string
+        String Quoted(StringView text) {
+            String quoted;
+            JsonWriter writer(quoted);
+            writer.Value(text);
+            return quoted;
+        }
+
+        /// The element @p element with @p type as its `type`: one that names a class already must name this one
+        std::expected<String, ControlError> WithType(JsonView element, StringView type) {
+            if (type.empty()) {
+                return String(element.Raw());
+            }
+            if (!element.IsObject()) {
+                return InvalidParams("'value' is an object when 'type' is given");
+            }
+            const String quoted = Quoted(type);
+            if (const Optional<JsonView> own = element.Find(kTypeName)) {
+                if (own->Raw() != StringView(quoted)) {
+                    return InvalidParams(Format("'type' is '{}' and the 'type' of 'value' names another class", type));
+                }
+                return String(element.Raw());
+            }
+            const StringView raw = element.Raw();
+            String made("{\"type\":");
+            made += quoted;
+            made += element.Size() == 0 ? "" : ",";
+            made.append(raw.data() + 1, raw.size() - 1);
+            return made;
+        }
+
         /// Whether a factory list loads @p element: one that is switched off is skipped
         bool IsLoaded(pugi::xml_node element) {
             XmlDeserializer deserializer;
@@ -107,6 +172,7 @@ namespace BECore {
         struct FormList {
             Vector<pugi::xml_node> nodes;
             Vector<String> texts;
+            Vector<String> keys;  // what makes two elements the same one changed: the class and the name
         };
 
         FormList ReadFormList(pugi::xml_node wrapper, const char* elementName) {
@@ -114,6 +180,7 @@ namespace BECore {
             for (pugi::xml_node child = wrapper.child(elementName); child; child = child.next_sibling(elementName)) {
                 list.nodes.push_back(child);
                 list.texts.push_back(XmlFieldDiff::CompactText(child));
+                list.keys.push_back(Format("{}\n{}", child.attribute(kTypeName).value(), child.attribute("name").value()));
             }
             return list;
         }
@@ -157,7 +224,7 @@ namespace BECore {
                 }
             }
             PatchListRuns(
-                {now.texts, was.texts, files}, holder, [&] { return owner.append_child(wrapperName); },
+                {now.texts, was.texts, files, now.keys, was.keys}, holder, [&] { return owner.append_child(wrapperName); },
                 [&](size_t wasIndex, size_t nowIndex) {
                     const pugi::xml_node file = files[wasIndex];
                     const pugi::xml_node after = now.nodes[nowIndex];
@@ -320,6 +387,120 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
         }
         Commit(FormOf(reloaded), Format("Set {}", address.path));
+        return {};
+    }
+
+    std::expected<bool, ControlError> UIFileDocument::Put(const ContentAddress& address, JsonView value) {
+        UIScreenContent content;
+        if (auto loaded = Load(address, content); !loaded) {
+            return std::unexpected(std::move(loaded.error()));
+        }
+        const std::expected<PropertyPath, ControlError> path = ParseWritePath(address.path);
+        if (!path) {
+            return std::unexpected(path.error());
+        }
+        const String held(GetForm());
+        if (const Optional<PropertyValue> scalar = ScalarPropertyValue(value); scalar && GetProperty(TypedRef::Of(content), *path)) {
+            if (auto written = Set(address, *scalar); !written) {
+                return std::unexpected(std::move(written.error()));
+            }
+            return GetForm() != held;
+        }
+        // The whole content with the value spliced in, read into a new one: a refused read has changed nothing, and an element goes in whole
+        String whole;
+        JsonWriter wholeWriter(whole);
+        WriteContent(content, wholeWriter);
+        const std::expected<String, ControlError> spliced = ReplaceAtPath(whole, *path, value.Raw());
+        if (!spliced) {
+            return std::unexpected(spliced.error());
+        }
+        JsonDeserializer reader;
+        SetUpStrictReader(reader);
+        UIScreenContent fresh;
+        if (!reader.Load(StringView(*spliced))) {
+            return InvalidParams(Format("'{}': the screen with this value does not parse", address.path));
+        }
+        fresh.Deserialize(reader);
+        reader.FinishLoad();
+        if (reader.HasErrors()) {
+            return UnreadValue(address.path, reader);
+        }
+        // No write reaches the variants, and a form of them that a file reads back differently must not become a difference
+        fresh.variants = content.variants;
+        UIScreenContent reloaded;
+        if (!LoadContent(FormOf(fresh), reloaded)) {
+            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
+        }
+        String form = FormOf(reloaded);
+        if (form == held) {
+            return false;
+        }
+        Commit(std::move(form), Format("Put {}", address.path));
+        return true;
+    }
+
+    std::expected<ListEditResult, ControlError> UIFileDocument::ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) {
+        UIScreenContent content;
+        if (auto loaded = Load(address, content); !loaded) {
+            return std::unexpected(std::move(loaded.error()));
+        }
+        if (const auto path = ParseWritePath(address.path); !path) {
+            return std::unexpected(path.error());
+        }
+        std::expected<ListEditResult, PropertyError> inserted;
+        if (element) {
+            const std::expected<String, ControlError> given = WithType(*element, type);
+            if (!given) {
+                return std::unexpected(given.error());
+            }
+            JsonDeserializer reader;
+            SetUpStrictReader(reader);
+            if (!reader.Load(StringView(*given))) {
+                return InvalidParams(Format("'{}': 'value' does not parse", address.path));
+            }
+            inserted = InsertLoadedListElement(TypedRef::Of(content), address.path, at, reader);
+            reader.FinishLoad();
+            // What the load reports stays, and an element it made goes in all the same: the list is not kept then
+            if (reader.HasErrors()) {
+                return UnreadValue(address.path, reader);
+            }
+        } else {
+            inserted = InsertListElement(TypedRef::Of(content), address.path, at, type);
+        }
+        if (!inserted) {
+            return std::unexpected(MakePropertyControlError(inserted.error()));
+        }
+        if (auto kept = Keep(content, address.path, Format("Insert into {}", address.path)); !kept) {
+            return std::unexpected(std::move(kept.error()));
+        }
+        return *inserted;
+    }
+
+    std::expected<ListEditResult, ControlError> UIFileDocument::ListRemove(const ContentAddress& address, size_t at) {
+        UIScreenContent content;
+        if (auto loaded = Load(address, content); !loaded) {
+            return std::unexpected(std::move(loaded.error()));
+        }
+        if (const auto path = ParseWritePath(address.path); !path) {
+            return std::unexpected(path.error());
+        }
+        const std::expected<ListEditResult, PropertyError> removed = RemoveListElement(TypedRef::Of(content), address.path, at);
+        if (!removed) {
+            return std::unexpected(MakePropertyControlError(removed.error()));
+        }
+        if (auto kept = Keep(content, address.path, Format("Remove from {}", address.path)); !kept) {
+            return std::unexpected(std::move(kept.error()));
+        }
+        return *removed;
+    }
+
+    std::expected<void, ControlError> UIFileDocument::Keep(const UIScreenContent& content, StringView path, StringView label) {
+        // Loaded once more, as Set does: what is kept is what a load of it gives
+        UIScreenContent reloaded;
+        if (!LoadContent(FormOf(content), reloaded)) {
+            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this change", path)}));
+        }
+        Commit(FormOf(reloaded), label);
         return {};
     }
 

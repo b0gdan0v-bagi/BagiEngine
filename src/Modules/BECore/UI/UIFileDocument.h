@@ -58,6 +58,9 @@ namespace BECore {
         [[nodiscard]] EditorDocumentState GetInfo() const override;
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override;
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override;
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override;
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override;
         [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override;
 
@@ -74,6 +77,9 @@ namespace BECore {
 
         /// Puts into @p out, a new one, what the current form loads as, after Refresh() and for an @p address of a path alone
         [[nodiscard]] std::expected<void, ControlError> Load(const ContentAddress& address, UIScreenContent& out);
+
+        /// Makes the form of @p content, which a list edit changed, the current one as one step @p label; @p path names the list in a refusal
+        [[nodiscard]] std::expected<void, ControlError> Keep(const UIScreenContent& content, StringView path, StringView label);
 
         PoolString _path;
         AfterSave _afterSave;
