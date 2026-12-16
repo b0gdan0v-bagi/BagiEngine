@@ -42,7 +42,7 @@ namespace BECore {
      * @brief One request being handled: its parameters and the way to answer it.
      *
      * ControlService hands a call to the registered handler on the main thread. The handler has to end in exactly one
-     * of Reply(), Fail() or DeferFrames(); a handler that does none of them is answered with an internal_error.
+     * of Reply(), Fail(), DeferFrames() or Park(); a handler that does none of them is answered with an internal_error.
      * The parameters are always a JSON object, but its members come from a client: read them with the checked helpers (`ControlParams.h` over Params()).
      *
      * The handler and every `done` of DeferFrames() run inside a `ScratchScope` of the service, so an answer struct whose strings and lists are
@@ -135,6 +135,22 @@ namespace BECore {
          */
         void DeferFrames(uint32_t frames, double secondsPerFrame, DoneFn done);
 
+        /**
+         * @brief Answers later, after a condition or a wall-clock limit, **without holding back the requests behind it** (DeferFrames() is a barrier, this is not).
+         *
+         * The service asks @p ready at the start of Drain() and at the end of every frame, in the order the calls were parked; when it returns true, or
+         * @p maxSeconds of real time (steady clock, counted from when the handler returned) have passed, @p done runs and has to answer with Reply() or Fail(), or defer or
+         * park the call again. @p ready may be empty (only the limit ends the wait) and runs on the main thread. @p done runs as DeferFrames()'s does (after the handler's scratch
+         * scope ended: capture heap data only). This is the one exception to "answers come in the order of the requests": a parked answer may follow later ones, the `id` ties it.
+         * Not inside a nested call: check CanPark() first, else the call is answered with an internal_error.
+         */
+        void Park(double maxSeconds, MoveOnlyFunction<bool()> ready, DoneFn done);
+
+        /// False in a call that runs inside another one (a `batch`), which cannot wait without the outer call being the barrier
+        [[nodiscard]] bool CanPark() const {
+            return !_capturing;
+        }
+
         [[nodiscard]] bool IsAnswered() const {
             return _answered;
         }
@@ -152,6 +168,9 @@ namespace BECore {
         DoneFn _done;
         uint32_t _deferFrames = 0;
         double _deferSeconds = kDefaultStepSeconds;
+        bool _parked = false;  // Park() was called: ControlService::Settle keeps the call in its parked list
+        double _parkSeconds = 0.0;
+        MoveOnlyFunction<bool()> _parkReady;
         bool _answered = false;
         bool _capturing = false;  // the answer goes to _captured, not to _reply
         Optional<ControlAnswer> _captured;
