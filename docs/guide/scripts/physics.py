@@ -136,7 +136,7 @@ def play_the_example(exe: Path, cleanup: bool) -> None:
         for model in MODELS:
             shutil.copy(ENGINE_ROOT / "tools" / "demo" / "assets" / "models" / model, folder / "assets" / "models" / model)
 
-        session.launch(exe=str(exe), content_overlay=str(folder))
+        session.launch(exe=str(exe), extra=["--catalog"], content_overlay=str(folder))
         session.step(2, FRAME_SECONDS)
         ball = {"id": session.call("scene_get", {"node": "Ball", "component": "TransformComponent"})["id"]}
         crystal = {"id": session.call("scene_get", {"node": "Crystal", "component": "TransformComponent"})["id"]}

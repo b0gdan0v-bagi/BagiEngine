@@ -404,4 +404,28 @@ namespace BECore::Demo::Tests {
         }
     }
 
+    /// The first launch is the showcase; the catalog and the scenes that were the demo's own before it keep one flag each
+    TEST_F(DemoShowcaseTest, TheGameOpensOnTheShowcaseUnlessTheCommandLineNamesAnotherScene) {
+        struct Launch {
+            Vector<String> arguments;
+            PoolString scene;
+        };
+        const Launch launches[] = {
+            {{}, DemoShowcaseNames::scene},
+            {{"--manual-clock"}, DemoShowcaseNames::scene},
+            {{String(DemoNames::catalogFlag)}, DemoNames::scene},
+            {{String(DemoNames::tutorialFlag)}, DemoNames::scene},
+            {{String(DemoBoardNames::flag)}, DemoBoardNames::scene},
+            {{String(DemoPhysicsNames::flag)}, DemoPhysicsNames::scene},
+            {{String(DemoPhysics3DNames::flag)}, DemoPhysics3DNames::scene},
+            {{String(DemoNames::catalogFlag), String(DemoPhysics3DNames::flag)}, DemoPhysics3DNames::scene},
+        };
+        const auto game = GameManager::GetInstance().GetActive();
+        ASSERT_NE(game, nullptr);
+        for (const Launch& launch : launches) {
+            CoreManager::GetCommandLine().Set({launch.arguments.data(), launch.arguments.size()});
+            EXPECT_EQ(game->GetSceneName(), launch.scene) << launch.arguments.size() << " arguments";
+        }
+    }
+
 }  // namespace BECore::Demo::Tests

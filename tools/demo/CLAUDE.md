@@ -1,22 +1,22 @@
 # BagiDemo: the engine's demo scene
 
-`BagiDemo` is an executable of the engine repository with an `IGame` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, with `--board` on `BoardScene`, with `--physics` on `DemoPhysics` or with `--physics3d` on `DemoPhysics3D`; a dropdown in every scene switches between them, and so does the control API. It also shows the stress app's scenes ("The stress scenes"). It is **not a benchmark** (`BagiStress` is, `tools/stress/CLAUDE.md`). How a game plugs into the engine: `src/Modules/Games/CLAUDE.md`.
+`BagiDemo` is an executable of the engine repository with an `IGame` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoShowcase`, a scene made to look good ("The showcase scene"); `--catalog` (and `--tutorial`) starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, `--board` on `BoardScene`, `--physics` on `DemoPhysics`, `--physics3d` on `DemoPhysics3D`; a dropdown in every scene switches between them, and so does the control API. It also shows the stress app's scenes ("The stress scenes"). It is **not a benchmark** (`BagiStress` is, `tools/stress/CLAUDE.md`). How a game plugs into the engine: `src/Modules/Games/CLAUDE.md`.
 
 ## Running it
 
 ```bash
 cmake --build --preset macos-debug --target BagiDemo DemoTests
-build/macos-debug/bin/BagiDemo            # Game mode (config/ApplicationConfig.xml)
-build/macos-debug/bin/BagiDemo --editor   # the editor on the scene; Ctrl+Shift+E switches
-build/macos-debug/bin/BagiDemo --tutorial # the tour of the scene starts at once
+build/macos-debug/bin/BagiDemo            # Game mode (config/ApplicationConfig.xml), on the showcase (a GPU window)
+build/macos-debug/bin/BagiDemo --catalog  # the scene of the components; --editor edits it (Ctrl+Shift+E switches)
+build/macos-debug/bin/BagiDemo --tutorial # the tour of the catalog starts at once
 build/macos-debug/bin/BagiDemo --board    # the board scene
 build/macos-debug/bin/BagiDemo --physics  # the physics scene
 build/macos-debug/bin/BagiDemo --physics3d  # the 3D physics scene (a GPU window)
 ```
 
-The macOS app of the editor: `python3 tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip` (`tools/export/CLAUDE.md`).
+The macOS app of the editor: `export.py build --project . --target BagiDemo --config release --app --chat` (`tools/export/CLAUDE.md`).
 
-The editor in a browser: `python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-editor`, then `python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1`.
+The editor in a browser: preset `web-editor` (`tools/web/CLAUDE.md`).
 
 ## The scene
 
@@ -60,7 +60,7 @@ A left press on the field pours a portion of balls there, the button one near th
 
 ## The showcase scene
 
-`DemoShowcase`, the first scene of `config/SceneConfig.xml`, is made to look good, not to be browsed: a hilled island in a sea of mist that `DemoOrbitComponent` on the camera circles in a minute. Its 3D nodes are top level, the island's middle is the origin and each prop stands at the height of `island_height(x, z)` of the script (hand-written positions).
+`DemoShowcase`, the first scene of `config/SceneConfig.xml` and the game's own choice with no flag (`DemoGame::GetSceneName`), is made to look good, not to be browsed: a hilled island in a sea of mist that `DemoOrbitComponent` on the camera circles in a minute. Its 3D nodes are top level, the island's middle is the origin and each prop stands at the height of `island_height(x, z)` of the script (hand-written positions).
 
 - **The models are the engine's own work**, written by `assets/make_showcase_models.py` (standard library, the same bytes every run; the writer is `make_physics_models.py`'s): `showcase_*.glb`. The pine and the rock are node files (`nodes/ShowcasePine`, `ShowcaseRock`) referenced with a position override; the metal ball is `demo_ball.glb` with `assets/materials/ShowcaseChrome.material.xml`, the character `crowd_figure.glb`.
 - **The 2D layer** over the 3D: `Caption` (a `SceneView` canvas: the title and the hint, `demo.showcase.*`), the `Fireflies` emitter, the `Puppet` skeleton and the switcher.
@@ -74,9 +74,9 @@ Every scene of `config/SceneConfig.xml` ends with `<node ref="nodes/SceneSwitche
 
 `StressSprites`, `StressEntities`, `StressUi`, `StressPhysics`, `StressPhysics3D`, `StressCube`, `StressCubes`, `StressCrowd` and `StressRmlUi` are copies of the scenes of the same names in `tools/stress/config/SceneConfig.xml`, with a node `StressState` (a `StressStateComponent`), the panel and the switcher added; `StressRunComponent` stays on its `Run` node and, with the default settings, measures nothing. `StressEntities` also sets `markers` and `StressPhysics3D` `meshes`, so they draw here. `StressGame` is registered and never started: `config/GamesConfig.xml` names `Demo` the default.
 
-- **The state is the scene's own:** the `StressStateComponent` makes the context that `FindStressContext` finds (`tools/stress/CLAUDE.md`, "The arguments and the state"), so `StressGame::GetActive()` is null and nothing reads the stress flags or a page's `?stress-*` query. Its `count` is small so a Debug frame stays fast; `DemoStressNames` (`DemoNames.h`) holds it and each scene's cap.
-- **A scene that is left lets go of what runs outside it:** `DemoGame::SwitchScene` calls `Stress::ReleaseStressScene` for the scene it leaves, which cancels the tweens of `StressEntities` and removes the RmlUi documents of `StressRmlUi` (contexts of a global runtime); the next update builds them again.
-- **Limits of a Save of a run**: `StressPhysics` and `StressPhysics3D` write the world's scale (3D: its room for bodies) and the shaken box's pose and speed into their fields, `StressCube` its turn into the `Field` transform, as `DemoTweenComponent` does. What the scenes make (balls, sprites, cubes, the crowd, RmlUi nodes) is not written.
+- **The state is the scene's own:** the `StressStateComponent` makes the context that `FindStressContext` finds (`tools/stress/CLAUDE.md`, "The arguments and the state"), so `StressGame::GetActive()` is null and nothing reads the stress flags or a page's `?stress-*` query. Its `count` is small so a Debug frame stays fast; `DemoStressNames` (`DemoNames.h`) holds it and the caps.
+- **A scene that is left lets go of what runs outside it:** `DemoGame::SwitchScene` calls `Stress::ReleaseStressScene` for the scene it leaves: it cancels the tweens of `StressEntities` and removes the RmlUi documents of `StressRmlUi` (contexts of a global runtime); the next update builds them again.
+- **Limits of a Save of a run**: `StressPhysics` and `StressPhysics3D` write the world's scale (3D: its room for bodies) and the shaken box's pose and speed, `StressCube` its turn into the `Field` transform, as `DemoTweenComponent` does. What the scenes make (balls, sprites, cubes, the crowd, RmlUi nodes) is not written.
 - **The count has one setter, `DemoGame::SetStressCount`,** shared by the panel's slider and the control API: it writes the `count` field of the scene's `StressStateComponent` (`SetCount`, only while the game is active) up to the cap and moves the state version when the count differs; an inspector write of the field moves none.
 - **One row per scene, `DemoStressNames`:** `counted` is false for `StressCube` (one cube: no panel plate, no `count` in the state, no `set_count`); `needsRmlUi` marks `StressRmlUi`, which `IsOffered` lists (dropdown, `get_state.scenes`, `switch_scene`) only where `STRESS_WITH_RMLUI` is defined.
 - **A renderer with no 3D** (headless) logs the engine's one error per 3D scene by design; a test gives it a `RecordingGpuDevice` (`GiveDevice()`).
@@ -112,12 +112,12 @@ The contract of each is on its class.
 
 ## Tests
 
-- `DemoTests` (`tests/`): `DemoSceneFixture.h` is the shipped scene, sprite library and bindings (from the source folder: the test environment mounts no config of the demo) on a `RecordingRenderer` the size of the view, with clicks on the panel through `UIInput`; the configs are checked here, not in `BagiEngineTests` (it does not link the demo's classes). `DemoGuide*Test` pin what the guide pages say of their example scenes. A component that changes a reflected field while it runs fails `DemoSaveTest`. `DemoReflectionStateTest` holds the shipped scene to `Reflection/Diff/CLAUDE.md`: a replay repeats `ReflectedHash`, and each component comes back from its changed fields and from the patch against a default one.
+- `DemoTests` (`tests/`): `DemoSceneFixture.h` is the shipped scene (`--catalog` is added to its command line, so a case sees `DemoScene` unless it names another), sprite library and bindings (from the source folder: the test environment mounts no config of the demo) on a `RecordingRenderer` the size of the view, with clicks on the panel through `UIInput`; the configs are checked here, not in `BagiEngineTests` (it does not link the demo's classes). `DemoGuide*Test` pin what the guide pages say of their example scenes. A component that changes a reflected field while it runs fails `DemoSaveTest`. `DemoReflectionStateTest` holds the shipped scene to `Reflection/Diff/CLAUDE.md`: a replay repeats `ReflectedHash`, and each component comes back from its changed fields and from the patch against a default one.
 - `DemoPhysicsTest` and `DemoPhysics3DTest` run the shipped physics scenes under fixed steps with `--physics` or `--physics3d` on the command line, giving the field a loader of the node files in the source folder; a refused body or shape is logged, so a clean log holds the content. The 3D one draws once through a `RecordingGpuDevice`, so the pointer picks.
 - Both hold the scene to `tests/data/DemoPhysicsReference.txt` / `DemoPhysics3DReference.txt`, the bits of every body that can move after a portion and fixed steps. Lines are replaced by hand **only when the scene changed on purpose**; any other miss is a changed build or math until shown otherwise (`Physics/CLAUDE.md`, "Determinism").
-- `BagiDemoScenario.physics` (`tests/scenarios/physics.jsonl`) pours by the panel's button and compares the picture a while later with `references/physics.png`, with the tolerance of the title's: a changed scene retakes it, as `title.png` below.
+- `BagiDemoScenario.physics` (`tests/scenarios/physics.jsonl`) pours by the panel's button and compares the picture a while later with `references/physics.png`: a changed scene retakes it, as `title.png` below.
 - `DemoShowcaseTest` holds the showcase's models and its content (camera, one shadow, the sky's sun, files, the triangle budget, the 2D layer, the orbit); `DemoSceneQueries.h` is what the 3D scenes' tests share.
 - `DemoSceneSwitchTest` (in `DemoTests`) holds every shipped scene to having the switcher and switches there and back with clicks. `DemoStressScenesTest` holds the stress scenes of the file (a row, a state, the switcher each), the panel's slider, `set_count`, the scene with no count, the by-design 3D error and what a left scene lets go of.
 - `BagiDemoControlSmoke` (`tests/demo_smoke.py`) is the engine's generic control smoke (`tools/control/tests/smoke.py`) with the demo's own scenarios over its scenes, the physics methods and the gem's script; `DemoGameControlTest` holds the control API; `DemoStressDriftTest` holds the copies to their source. `BagiDemoCookVerify` cooks the demo's content.
-- `BagiDemoAppSmoke` (`tests/demo_app_smoke.py`, macOS, label `extended`) makes the demo's macOS app from the build, cooked, and runs it as another Mac would (`tools/export/CLAUDE.md`, "A game's app").
-- `BagiDemoScenario.title` (`tests/scenarios/title.jsonl`) pins the title text written over `scene_set` and what the first frames draw: the screenshot is compared with `references/title.png` with a tolerance that absorbs another machine's anti-aliasing (macOS only) and fails a changed word; `bagi_play.py <exe> <file> --update` retakes it. `BagiDemoGuideScript.<name>` run the guide's Python (`docs/guide/scripts/`).
+- `BagiDemoAppSmoke` (`tests/demo_app_smoke.py`, macOS, label `extended`) makes the demo's macOS app from the build and runs it as another Mac would (`tools/export/CLAUDE.md`, "A game's app").
+- `BagiDemoScenario.title` (`tests/scenarios/title.jsonl`) pins the title text written over `scene_set` and what the first frames draw: the screenshot is compared with `references/title.png` (macOS only; the tolerance fails a changed word, not anti-aliasing); `bagi_play.py <exe> <file> --update` retakes it. `BagiDemoGuideScript.<name>` run the guide's Python (`docs/guide/scripts/`).

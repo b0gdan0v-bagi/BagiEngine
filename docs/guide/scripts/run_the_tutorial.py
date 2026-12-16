@@ -64,7 +64,7 @@ def main() -> int:
 
     session = GameSession()
     try:
-        session.launch(exe=str(exe))
+        session.launch(exe=str(exe), extra=["--catalog"])
         session.call("tutorial_start", {"id": TOUR, "replay": True})
         state = settle(session)
         seen = []

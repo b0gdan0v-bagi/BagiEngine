@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/Application/CommandLine.h>
 #include <BECore/Bindings/BindingsComponent.h>
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/Config/XmlDocument.h>
@@ -61,8 +62,10 @@ namespace BECore::Demo::Tests {
             return Path(BagiContentRoots::kEngine) / "tools" / "demo";
         }
 
-        /// @p sceneFile is the scene file to load, the demo's own when empty (a page of the guide runs its example folder through it)
+        /// @p sceneFile is the scene file to load, the demo's own when empty (a page of the guide runs its example folder through it).
+        /// The game shows the catalog, `DemoScene`, unless the command line names another scene: `--catalog` is added to it, and TearDown() takes it away
         void LoadScene(const Path& sceneFile = Path()) {
+            NameTheCatalog();
             _renderer = New<BECore::Tests::RecordingRenderer>();
             _renderer->width = kOutputWidth;
             _renderer->height = kOutputHeight;
@@ -89,6 +92,19 @@ namespace BECore::Demo::Tests {
             GameManager::GetInstance().SwitchTo(DemoNames::game);
             ASSERT_NE(GameManager::GetInstance().GetActive(), nullptr);
             ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
+        }
+
+        /// Adds `--catalog` to the command line of the case, which comes after a scene's own flag in the game's choice and so never overrides it
+        void NameTheCatalog() {
+            auto& commandLine = CoreManager::GetCommandLine();
+            if (_argumentsBeforeTheCatalog.has_value()) {
+                return;
+            }
+            const auto arguments = commandLine.GetArguments();
+            _argumentsBeforeTheCatalog.emplace(arguments.begin(), arguments.end());
+            Vector<String> withCatalog = *_argumentsBeforeTheCatalog;
+            withCatalog.emplace_back(DemoNames::catalogFlag);
+            commandLine.Set({withCatalog.data(), withCatalog.size()});
         }
 
         /// The `scenes` of the control state: the demo's own five, then the stress rows this build offers in the order of the table, which is the order of the file
@@ -155,6 +171,10 @@ namespace BECore::Demo::Tests {
         }
 
         void TearDown() override {
+            if (_argumentsBeforeTheCatalog.has_value()) {
+                CoreManager::GetCommandLine().Set({_argumentsBeforeTheCatalog->data(), _argumentsBeforeTheCatalog->size()});
+                _argumentsBeforeTheCatalog.reset();
+            }
             GameManager::GetInstance().Shutdown();
             BECore::Tests::EngineEnvironment::UseSceneManager({});
             _manager.Reset();
@@ -241,6 +261,8 @@ namespace BECore::Demo::Tests {
             return *component;
         }
 
+        /// The command line from before LoadScene() added the catalog's flag
+        Optional<Vector<String>> _argumentsBeforeTheCatalog;
         IntrusivePtr<BECore::Tests::RecordingRenderer> _renderer;
         IntrusivePtr<BECore::Tests::RecordingGpuDevice> _device;
         IntrusivePtr<SceneManager> _manager;
