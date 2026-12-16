@@ -104,4 +104,13 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD Vector<ProbeDocumentSize> sizes;
     };
 
+    /// A file whose hand-written reader takes `<list><row/></list>`, which `EditableConfig` names beside a list that it leaves as the reflected load writes it
+    struct ProbeDocumentRows {
+        BE_CLASS(ProbeDocumentRows)
+
+        BE_REFLECT_FIELD int32_t limit = 3;
+        BE_REFLECT_FIELD Vector<ProbeDocumentSize> list;
+        BE_REFLECT_FIELD Vector<int32_t> marks;
+    };
+
 }  // namespace BECore::Tests

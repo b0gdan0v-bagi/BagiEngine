@@ -2,6 +2,7 @@
 
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/Cook/ContentRoot.h>
+#include <BECore/Cook/EditableConfigs.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/ReflectedEditState.h>
 #include <BECore/Reflection/IDeserializer.h>
@@ -18,7 +19,7 @@ namespace BECore {
     /**
      * @brief A config opened as live reflected objects over its XML document, and the writer of their changes back into it
      *
-     * A config opens so when its stem has a cooker that makes its root object (`CookableConfig`). It is read as the cook reads it
+     * A config opens so when its stem has a cooker that makes its root object (`CookableConfig`) or an `EditableConfig` names it. It is read as the cook reads it
      * (strict values, a `ValueLinkScope` of the stem), and the elements of the root's factory lists are objects of their own,
      * disabled ones included. A list takes elements and gives them up (`InsertElement`, `RemoveElement`): the DOM changes at `Apply` alone, so the file
      * keeps every other element, comment and attribute as written.
@@ -76,12 +77,16 @@ namespace BECore {
          * then @p root is its `<asset>` element and the object is the element of the folder's type inside the part the root names, which
          * the edits write back into; the other parts and the comments of the document stay as written.
          *
+         * After those, a config that @p editable names (`EditableConfig`, by @p stem, else by the name of @p root) opens as its type, though no
+         * cooker reads it: the file stays XML for its hand-written reader, and a list the registry names is written back with the file's own element name.
+         *
          * The error is why the config cannot be edited as objects: no reflected type for the stem, a type this document cannot hold,
          * a content document without its object, or the first error of the read (an unknown or missing `type`, a malformed value).
          * Unknown keys are no error.
          */
         [[nodiscard]] static std::expected<ReflectedConfigDocument, String> Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry = ContentCookRegistry::GetInstance(),
-                                                                                 const ContentRootRegistry& roots = ContentRootRegistry::GetInstance());
+                                                                                 const ContentRootRegistry& roots = ContentRootRegistry::GetInstance(),
+                                                                                 const EditableConfigRegistry& editable = EditableConfigRegistry::GetInstance());
 
         /// The object of the root's own fields (its factory lists stay empty in it); null when the root has lists only
         [[nodiscard]] const Object* GetRoot() const {
@@ -189,6 +194,7 @@ namespace BECore {
 
         String _stem;
         MakeRootFunction* _makeRoot = nullptr;
+        Vector<EditableListElement> _listElements;  // what the file calls the elements of lists of the root, from its `EditableConfig`
         Optional<Object> _root;
         Vector<List> _lists;
         ReflectedFieldLayouts _layouts;  // of the captured states

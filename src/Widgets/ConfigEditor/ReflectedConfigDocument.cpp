@@ -153,6 +153,29 @@ namespace BECore {
             object.base = std::move(current);
         }
 
+        bool HasElement(pugi::xml_node list) {
+            return static_cast<bool>(list.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; }));
+        }
+
+        /// Patches the root, and gives the elements of a list the file spells by hand (`EditableConfig`) their name where the patch wrote them as `item`. A list that
+        /// had elements keeps the name of the first, as `XmlFieldDiff` does for every list; this is for one that was empty or absent
+        void PatchRoot(ReflectedConfigDocument::Object& object, const Vector<EditableListElement>& listElements) {
+            Vector<bool> hadElements;
+            for (const EditableListElement& list : listElements) {
+                hadElements.push_back(HasElement(object.node.child(String(list.field).c_str())));
+            }
+            Patch(object);
+            for (size_t i = 0; i < listElements.size(); ++i) {
+                if (hadElements[i]) {
+                    continue;
+                }
+                const String element(listElements[i].element);
+                for (pugi::xml_node child : object.node.child(String(listElements[i].field).c_str()).children(kGenericElementName.data())) {
+                    child.set_name(element.c_str());
+                }
+            }
+        }
+
     }  // namespace
 
     std::expected<ReflectedConfigDocument::Element, String> ReflectedConfigDocument::LoadElement(pugi::xml_node node, const TypeInfo& type) {
@@ -170,35 +193,54 @@ namespace BECore {
         return element;
     }
 
-    std::expected<ReflectedConfigDocument, String> ReflectedConfigDocument::Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry, const ContentRootRegistry& roots) {
-        const ContentCooker* cooker = registry.Find(stem);
+    std::expected<ReflectedConfigDocument, String> ReflectedConfigDocument::Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry, const ContentRootRegistry& roots,
+                                                                                 const EditableConfigRegistry& editable) {
+        StringView rootTypeName;
+        MakeRootFunction* makeRoot = nullptr;
+        const EditableConfigEntry* editableEntry = nullptr;
         StringView scopeName = stem;
-        if (cooker == nullptr) {
-            if (const Optional<ContentDocumentRef> document = roots.FindDocument(stem)) {
-                const ContentRootFolder& folder = document->root->types[document->typeIndex];
-                cooker = &folder.cooker;
-                scopeName = folder.cooker.stem;
-                // The object is the one element of the part, not the document element
-                const StringView part = PartName(document->root->part);
-                if (root) {
-                    const pugi::xml_node object = root.child(String(part).c_str()).child(String(cooker->rootType).c_str());
-                    if (!object) {
-                        return std::unexpected(Format("no <{}> object", part));
-                    }
-                    root = object;
+        bool found = false;
+        if (const ContentCooker* cooker = registry.Find(stem)) {
+            found = true;
+            rootTypeName = cooker->rootType;
+            makeRoot = cooker->makeRoot;
+        } else if (const Optional<ContentDocumentRef> document = roots.FindDocument(stem)) {
+            const ContentRootFolder& folder = document->root->types[document->typeIndex];
+            found = true;
+            rootTypeName = folder.cooker.rootType;
+            makeRoot = folder.cooker.makeRoot;
+            scopeName = folder.cooker.stem;
+            // The object is the one element of the part, not the document element
+            const StringView part = PartName(document->root->part);
+            if (root) {
+                const pugi::xml_node object = root.child(String(part).c_str()).child(String(rootTypeName).c_str());
+                if (!object) {
+                    return std::unexpected(Format("no <{}> object", part));
                 }
+                root = object;
+            }
+        } else {
+            // A config no cooker claims: by its stem, else by the name of its document element
+            editableEntry = editable.FindByStem(stem);
+            if (editableEntry == nullptr && root) {
+                editableEntry = editable.FindByRootElement(root.name());
+            }
+            if (editableEntry != nullptr) {
+                found = true;
+                rootTypeName = editableEntry->rootType;
+                makeRoot = editableEntry->makeRoot;
             }
         }
-        if (cooker == nullptr) {
+        if (!found) {
             return std::unexpected(String("no reflected type is registered for this config"));
         }
-        if (cooker->makeRoot == nullptr) {
+        if (makeRoot == nullptr) {
             return std::unexpected(String("its reader is written by hand"));
         }
         const TypeRegistry& types = TypeRegistry::GetInstance();
-        const TypeInfo* rootType = types.Find(cooker->rootType);
+        const TypeInfo* rootType = types.Find(rootTypeName);
         if (rootType == nullptr || rootType->serialize == nullptr || rootType->deserialize == nullptr || rootType->acceptVisitor == nullptr) {
-            return std::unexpected(Format("the type '{}' is not reflected in this program", cooker->rootType));
+            return std::unexpected(Format("the type '{}' is not reflected in this program", rootTypeName));
         }
         if (!root) {
             return std::unexpected(String("the config has no XML document"));
@@ -206,7 +248,10 @@ namespace BECore {
 
         ReflectedConfigDocument document;
         document._stem = String(scopeName);
-        document._makeRoot = cooker->makeRoot;
+        document._makeRoot = makeRoot;
+        if (editableEntry != nullptr) {
+            document._listElements = editableEntry->listElements;
+        }
 
         bool hasOwnFields = false;
         for (const FieldRef& ref : types.AllFields(*rootType)) {
@@ -229,7 +274,7 @@ namespace BECore {
         // The root first: the `<context>` its elements' values read is a field of it
         const ValueLinkScope scope(scopeName);
         if (hasOwnFields) {
-            Object& object = document._root.emplace(Object{root, rootType, cooker->makeRoot(), nullptr, {}});
+            Object& object = document._root.emplace(Object{root, rootType, makeRoot(), nullptr, {}});
             if (const auto loaded = LoadRoot(object, document._lists); !loaded) {
                 return std::unexpected(loaded.error());
             }
@@ -649,7 +694,7 @@ namespace BECore {
 
     void ReflectedConfigDocument::Apply() {
         if (_root) {
-            Patch(*_root);
+            PatchRoot(*_root, _listElements);
         }
         for (List& list : _lists) {
             for (const Detached& taken : list.detached) {

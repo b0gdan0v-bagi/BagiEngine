@@ -4,8 +4,10 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Cook/EditableConfigs.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/ReflectedConfigDocumentTypes.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Widgets/ContentDocuments.h>
@@ -34,6 +36,10 @@ namespace BECore::Tests {
         constexpr StringView kSaveLogger = R"({"document":"config:LoggerConfig"})";
         constexpr StringView kOpenAudio = R"({"path":"config/AudioConfig.xml"})";
         constexpr StringView kPutMusic = R"({"document":"config:AudioConfig","path":"music","value":{"volume":0.5,"muted":true}})";
+
+        // A config no cooker claims, whose hand-written reader takes `<list><row/></list>`: in the program's registry, which the panel's model asks
+        const EditableConfig<ProbeDocumentRows> kRowsDocument{{.stem = "DocRows", .listElements = {{"list", "row"}}}};
+        constexpr StringView kRowsText = "<DocRows limit=\"4\">\n  <!-- kept -->\n  <list/>\n</DocRows>\n";
 
     }  // namespace
 
@@ -500,6 +506,25 @@ namespace BECore::Tests {
 
         EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
         EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+    }
+
+    TEST_F(ConfigDocumentControlTest, AConfigNoCookerClaimsIsOpenedAndASavedInsertIsWrittenWithTheNameOfItsFile) {
+        const Path file = _root / "config" / "DocRows.xml";
+        WriteFile(file, kRowsText);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const ControlReply opened = Call("doc_open", R"({"path":"config/DocRows.xml"})");
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
+
+        const ControlReply added = Call("doc_list_insert", R"({"document":"config:DocRows","path":"list","value":{"width":7}})");
+        ASSERT_TRUE(added.IsOk()) << added.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFile(file), kRowsText) << "an edit stays in memory";
+        ASSERT_TRUE(Call("doc_save", R"({"document":"config:DocRows"})").IsOk());
+
+        const String after = ReadFile(file);
+        EXPECT_NE(after.find("<row width=\"7\""), String::npos) << after.c_str();
+        EXPECT_EQ(after.find("<item"), String::npos) << "the file's own name, not the reflected one: " << after.c_str();
+        EXPECT_NE(after.find("<!-- kept -->"), String::npos) << after.c_str();
+        EXPECT_EQ(Get(R"({"document":"config:DocRows","path":"list[0].width"})"), "7");
     }
 
 }  // namespace BECore::Tests

@@ -1,5 +1,6 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Cook/EditableConfigs.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Logger/ConsoleSink.h>
@@ -731,6 +732,131 @@ namespace BECore::Tests {
         EXPECT_EQ(Undo(history, document), EditResult::Applied);
         EXPECT_TRUE(ObjectAt<ProbeDocumentReader>(document, 0).amount.IsSlot());
         EXPECT_FALSE(document.IsDirty());
+    }
+
+    namespace {
+
+        /// A registry that names the probe file by `ProbeRows` and by `<Rows>`, and spells its `list` as `row`
+        struct RowsRegistry {
+            ContentCookRegistry cookers;
+            EditableConfigRegistry editable;
+            ContentRootRegistry roots;
+            EditableConfig<ProbeDocumentRows> byStem{{.stem = "ProbeRows", .listElements = {{"list", "row"}}}, editable};
+            EditableConfig<ProbeDocumentRows> byRoot{{.rootElement = "Rows", .listElements = {{"list", "row"}}}, editable};
+
+            std::expected<ReflectedConfigDocument, String> Open(StringView stem, ConfigDom& dom) const {
+                return ReflectedConfigDocument::Open(stem, dom.Root(), cookers, roots, editable);
+            }
+        };
+
+        ProbeDocumentRows& RowsOf(ReflectedConfigDocument& document) {
+            return *static_cast<ProbeDocumentRows*>(Require(document.GetRoot()).object.Get());
+        }
+
+        ProbeDocumentSize Row(int32_t width) {
+            ProbeDocumentSize row;
+            row.width = width;
+            return row;
+        }
+
+    }  // namespace
+
+    TEST(ReflectedConfigDocumentTest, AConfigNoCookerClaimsOpensByItsStemOrByTheNameOfItsRootElement) {
+        const RowsRegistry registry;
+        ConfigDom byStem(R"(<root limit="4"/>)");
+        ConfigDom byRoot(R"(<Rows limit="5"/>)");
+        ConfigDom unknown(R"(<Other limit="5"/>)");
+
+        auto first = registry.Open("ProbeRows", byStem);
+        ASSERT_TRUE(first.has_value()) << first.error().c_str();
+        EXPECT_EQ(RowsOf(*first).limit, 4);
+        auto second = registry.Open("AnyStemAtAll", byRoot);
+        ASSERT_TRUE(second.has_value()) << second.error().c_str();
+        EXPECT_EQ(RowsOf(*second).limit, 5);
+        const auto refused = registry.Open("AnyStemAtAll", unknown);
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_EQ(refused.error(), "no reflected type is registered for this config");
+    }
+
+    TEST(ReflectedConfigDocumentTest, ACookerOfTheStemWinsOverAnEditableConfigOfTheSameStem) {
+        RowsRegistry registry;
+        const CookableConfig<ProbeDocumentRoot> cookable{"ProbeRows", false, registry.cookers};
+        ConfigDom dom(R"(<root limit="4"/>)");
+
+        auto opened = registry.Open("ProbeRows", dom);
+
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        EXPECT_EQ(Require(opened->GetRoot()).type->Name(), "ProbeDocumentRoot");
+    }
+
+    TEST(ReflectedConfigDocumentTest, TheFirstElementOfAnEmptyOrAbsentListIsWrittenWithTheNameOfTheFile) {
+        const RowsRegistry registry;
+        for (const char* text : {R"(<Rows limit="4"><!-- kept --><list/><marks/></Rows>)", R"(<Rows limit="4"><!-- kept --></Rows>)"}) {
+            SCOPED_TRACE(text);
+            ConfigDom dom(text);
+            auto opened = registry.Open("Rows", dom);
+            ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+
+            RowsOf(*opened).list.push_back(Row(7));
+            RowsOf(*opened).marks.push_back(2);
+            opened->NoteChange();
+            opened->Apply();
+
+            EXPECT_TRUE(Mentions(dom.Text(), R"(<list><row width="7")")) << dom.Text().c_str();
+            EXPECT_FALSE(Mentions(dom.Text(), "<list><item")) << dom.Text().c_str();
+            // A list the registry does not name keeps the name the reflected write gives
+            EXPECT_TRUE(Mentions(dom.Text(), R"(<marks><item value="2"/></marks>)")) << dom.Text().c_str();
+            EXPECT_TRUE(Mentions(dom.Text(), "<!-- kept -->")) << dom.Text().c_str();
+            EXPECT_TRUE(Mentions(dom.Text(), R"(limit="4")")) << dom.Text().c_str();
+        }
+    }
+
+    TEST(ReflectedConfigDocumentTest, AListThatHadElementsKeepsTheirNameWhenItGrowsAndWhenItEmptiesAndFillsAgain) {
+        const RowsRegistry registry;
+        ConfigDom dom(R"(<Rows><list><row width="1" height="2"/></list></Rows>)");
+        auto opened = registry.Open("Rows", dom);
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+
+        RowsOf(*opened).list.push_back(Row(5));
+        opened->NoteChange();
+        opened->Apply();
+        EXPECT_TRUE(Mentions(dom.Text(), R"(<list><row width="1" height="2"/><row width="5")")) << dom.Text().c_str();
+
+        RowsOf(*opened).list.clear();
+        opened->NoteChange();
+        opened->Apply();
+        EXPECT_FALSE(Mentions(dom.Text(), "<row")) << dom.Text().c_str();
+        EXPECT_FALSE(Mentions(dom.Text(), "<item")) << dom.Text().c_str();
+
+        RowsOf(*opened).list.push_back(Row(9));
+        opened->NoteChange();
+        opened->Apply();
+        EXPECT_TRUE(Mentions(dom.Text(), R"(<list><row width="9")")) << dom.Text().c_str();
+    }
+
+    TEST(ReflectedConfigDocumentTest, AnUndoAndARedoOfAnInsertIntoAnEmptyListWriteTheSameFile) {
+        const RowsRegistry registry;
+        ConfigDom dom(R"(<Rows><list/></Rows>)");
+        auto opened = registry.Open("Rows", dom);
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+        const String before = dom.Text();
+
+        RowsOf(document).list.push_back(Row(3));
+        document.NoteChange();
+        document.Apply();
+        const String inserted = dom.Text();
+        ASSERT_TRUE(Mentions(inserted, R"(<list><row width="3")")) << inserted.c_str();
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        document.Apply();
+        EXPECT_EQ(dom.Text(), before);
+
+        EXPECT_EQ(Redo(history, document), EditResult::Applied);
+        document.Apply();
+        EXPECT_EQ(dom.Text(), inserted);
     }
 
 }  // namespace BECore::Tests
