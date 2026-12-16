@@ -1190,7 +1190,7 @@ namespace BECore::Tests {
                                    Case{ShaderIds::lit3DSkinned, false, true},          Case{ShaderIds::lit3DSkinnedShadowed, true, true}};
         for (const Case& test : cases) {
             SCOPED_TRACE(test.shader.CStr());
-            const CompiledShader* compiled = CoreManager::GetShaderLibrary().Find(test.shader);
+            const CompiledShader* compiled = CoreManager::GetShaderLibrary().Resolve(test.shader);
             ASSERT_NE(compiled, nullptr);
             Vector<String> wanted{"baseColor"};
             if (test.shadowed) {
