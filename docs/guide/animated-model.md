@@ -27,7 +27,7 @@ The example is a scene and no model, so give it one: the figure of the engine's 
 mkdir -p $HOME/bagi-model/assets/models
 cp -r docs/guide/examples/model/config $HOME/bagi-model/
 cp tools/stress/assets/models/crowd_figure.glb $HOME/bagi-model/assets/models/figure.glb
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-model
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-model
 ```
 
 A figure made of boxes walks on the spot on a blue floor and waves with one arm. The line at the top is ordinary 2D, drawn over the 3D.
@@ -40,7 +40,7 @@ Start the editor on the same folder:
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-model --editor
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-model --editor
 ```
 
 Open the **Asset Browser** from the `View` menu and double click `figure.glb` in `assets/models`. A window about the file opens. Make it larger to see all of it:

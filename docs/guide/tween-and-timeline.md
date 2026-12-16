@@ -22,7 +22,7 @@ Copy the example into a folder of your own and give that folder to the demo:
 ```bash
 mkdir -p $HOME/bagi-tween
 cp -r docs/guide/examples/tween/config $HOME/bagi-tween/
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-tween
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-tween
 ```
 
 ![A dark background with the title Three tweens, a star at the upper left, an arrow pointing right in the middle and a blue gem lower right](img/tween-start.png)
@@ -186,7 +186,7 @@ from bagi_session import GameSession
 
 session = GameSession()
 try:
-    session.launch(exe="build/macos-debug/bin/BagiDemo", content_overlay=os.path.expanduser("~/bagi-tween"))
+    session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=os.path.expanduser("~/bagi-tween"))
     session.step(1, 0.0625)  # the first frame starts the runs
     for second in (1, 2, 3):
         session.step(16, 0.0625)  # one second of game time

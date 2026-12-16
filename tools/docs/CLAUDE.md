@@ -38,6 +38,7 @@ No capture mechanism of its own: it starts a built game through `GameSession` (`
 | `preset` | optional; `--preset` wins, then this, then `macos-debug` on macOS and `windows-clang-debug` on Windows, else an error |
 | `window`, `density` | optional start size (`WxH`, window units) and density of the headless window |
 | `contentOverlay` | optional folder of the repository (relative, no `..`): copied to a temporary folder outside it, which is the game's content overlay (a game writes there, and `GameSession` refuses an overlay inside a git work tree); removed after the picture, the source never changes; a missing folder is an error naming the row |
+| `extra` | optional list of start flags for the game: a row of the demo's catalog scene passes `--catalog`, because the demo opens on its showcase |
 | `editor` | start with `--editor`; a build without the editor is an error, not a Game picture |
 | `steps` | `[method, params]` control calls before the picture (`step`, `imgui_input`, ...); a click on an editor panel is a `move`, a few frames, then the `click`, at a point of that window size |
 | `maxSize` | the longer side of the picture, 640 by default |

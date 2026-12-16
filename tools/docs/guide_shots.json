@@ -3,6 +3,7 @@
     {
       "name": "demo-game",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "steps": [
         ["step", {"frames": 60, "dt": 0.016}]
@@ -12,6 +13,7 @@
     {
       "name": "demo-editor",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "editor": true,
       "window": "1600x900",
       "steps": [
@@ -43,6 +45,7 @@
     {
       "name": "first-scene",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/first-scene",
       "steps": [
@@ -53,6 +56,7 @@
     {
       "name": "ui-screen",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/ui-screen",
       "steps": [
@@ -63,6 +67,7 @@
     {
       "name": "ui-screen-phone",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "540x960",
       "density": 1,
       "contentOverlay": "docs/guide/examples/ui-screen",
@@ -74,6 +79,7 @@
     {
       "name": "prefab",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/prefab",
       "steps": [
@@ -84,6 +90,7 @@
     {
       "name": "tween-start",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/tween",
       "steps": [
@@ -94,6 +101,7 @@
     {
       "name": "tween-far",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/tween",
       "steps": [
@@ -104,6 +112,7 @@
     {
       "name": "clips-mid",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/clips",
       "steps": [
@@ -114,6 +123,7 @@
     {
       "name": "input-before",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/input-actions",
       "steps": [
@@ -124,6 +134,7 @@
     {
       "name": "input-clicked",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/input-actions",
       "steps": [
@@ -136,6 +147,7 @@
     {
       "name": "reflection-inspector",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "editor": true,
       "window": "1600x900",
       "contentOverlay": "docs/guide/examples/tween",
@@ -176,6 +188,7 @@
     {
       "name": "editor-console",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "editor": true,
       "window": "1600x900",
       "steps": [
@@ -196,6 +209,7 @@
     {
       "name": "control-api-title",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "steps": [
         ["step", {"frames": 30, "dt": 0.016666667}],
         ["scene_set", {"node": "Text/Title", "component": "TextComponent", "path": "text", "value": "Hello from Python"}],
@@ -208,6 +222,7 @@
     {
       "name": "tutorial-step",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "steps": [
         ["tutorial_start", {"id": "demoTour"}],
@@ -221,6 +236,7 @@
     {
       "name": "skeleton",
       "exe": "BagiDemo",
+      "extra": ["--catalog"],
       "window": "1280x720",
       "contentOverlay": "docs/guide/examples/skeleton",
       "steps": [

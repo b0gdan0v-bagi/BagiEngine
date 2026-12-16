@@ -90,7 +90,8 @@ EDGE_BAND = 0.18
 
 class Primitive(NamedTuple):
     """One mesh primitive with its own material; `uvs` (one (u, v) per vertex, (0, 0) at the top left of a texture) and a PNG `image` that the
-    material shows as its base colour (times `colour`) are written only when given."""
+    material shows as its base colour (times `colour`) are written only when given. `emissive` (r, g, b, 0 to 1) is the colour the surface gives off, also
+    written only when given; `metallic` and `roughness` are the material's factors."""
 
     positions: list
     normals: list
@@ -98,6 +99,9 @@ class Primitive(NamedTuple):
     colour: tuple
     uvs: list | None = None
     image: bytes | None = None
+    metallic: float = 0.0
+    roughness: float = 0.6
+    emissive: tuple | None = None
 
 
 def png(width: int, height: int, pixel) -> bytes:
@@ -183,7 +187,7 @@ def glb(primitives: list, name: str) -> bytes:
                 "material": len(materials),
             }
         )
-        pbr = {"baseColorFactor": list(primitive.colour), "metallicFactor": 0.0, "roughnessFactor": 0.6}
+        pbr = {"baseColorFactor": list(primitive.colour), "metallicFactor": primitive.metallic, "roughnessFactor": primitive.roughness}
         if primitive.image is not None:
             binary.extend(bytes(-len(binary) % 4))
             views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(primitive.image)})
@@ -191,7 +195,10 @@ def glb(primitives: list, name: str) -> bytes:
             images.append({"bufferView": len(views) - 1, "mimeType": "image/png"})
             textures.append({"source": len(images) - 1})
             pbr["baseColorTexture"] = {"index": len(textures) - 1}
-        materials.append({"pbrMetallicRoughness": pbr})
+        material = {"pbrMetallicRoughness": pbr}
+        if primitive.emissive is not None:
+            material["emissiveFactor"] = list(primitive.emissive)
+        materials.append(material)
     document = {
         "asset": {"version": "2.0", "generator": "BagiEngine make_physics_models.py"},
         "scene": 0,

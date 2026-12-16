@@ -13,17 +13,17 @@ To try a scene without a game of your own, give the demo a folder that holds you
 <!-- command -->
 ```bash
 mkdir -p $HOME/bagi-first-scene/config
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-first-scene
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-first-scene
 ```
 
-Until your file exists, the demo shows its own scene. As soon as `$HOME/bagi-first-scene/config/SceneConfig.xml` exists, it wins. Run the second line again after each step below to see the step.
+`--catalog` opens the demo's catalog scene, `DemoScene`, which is the scene this page builds; the demo opens on another scene without it. Until your file exists, the demo shows its own catalog. As soon as `$HOME/bagi-first-scene/config/SceneConfig.xml` exists, it wins. Run the second line again after each step below to see the step.
 
 If a step went wrong and you want the finished scene, copy the example folder and run it:
 
 <!-- command -->
 ```bash
 cp -r docs/guide/examples/first-scene/config $HOME/bagi-first-scene/
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-first-scene
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-first-scene
 ```
 
 ## 1. An empty scene
@@ -51,10 +51,10 @@ Run it. The window is plain dark grey: a scene with no nodes draws nothing.
 
 What the lines say:
 
-- `SceneManager` holds the scenes of the game. The first one is active when the game starts; the game then asks for a scene by name, and the demo asks for `DemoScene`.
+- `SceneManager` holds the scenes of the game. The first one is active when the game starts; the game then asks for a scene by name, and the demo asks for `DemoScene` when it starts with `--catalog`.
 - `contentVersion` is the version of the format of content files. Copy the number from the demo's file; when the format changes, a tool in `tools/migrate/` brings a game's files up to date.
 - `viewWidth` and `viewHeight` give the scene its own size in view units. Every position and size below is in these units, and the engine scales the whole view to the window. So the scene looks the same in a small and in a large window.
-- `name` identifies the scene. Keep `DemoScene` for the demo: with another name the log says `SceneManager: scene 'DemoScene' not found` (the scene still shows, as the first one). A game names its scene in its own `IGame`.
+- `name` identifies the scene. Keep `DemoScene` for the demo with `--catalog`: with another name the log says `SceneManager: scene 'DemoScene' not found` (the scene still shows, as the first one). A game names its scene in its own `IGame`.
 
 ## 2. A background
 
@@ -163,7 +163,7 @@ The same folder works for the editor:
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-first-scene
+build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-first-scene
 ```
 
 Open `Root` in the hierarchy of the Scene Editor tab: `Sky`, `Title` and `Gem` are there, in the order of the file. Click one and its components are in the inspector with the same names and values as in the XML. Change a value and press `Save`: the editor writes your change into the file in the folder and keeps the rest as you wrote it (see [Run the demo](run-the-demo.md), section 5), and the repository stays untouched.

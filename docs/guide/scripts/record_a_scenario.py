@@ -72,7 +72,7 @@ def record_and_play(exe: Path, folder: Path) -> int:
     scenario = folder / "title.jsonl"
     session = GameSession()
     try:
-        session.launch(exe=str(exe), record=str(scenario))
+        session.launch(exe=str(exe), extra=["--catalog"], record=str(scenario))
         session.call("scene_set", {"node": TITLE_NODE, "component": TITLE_COMPONENT, "path": "text", "value": SCENARIO_TITLE})
         session.step(2, FRAME_SECONDS)
         session.screenshot(max_size=PICTURE_SIZE)

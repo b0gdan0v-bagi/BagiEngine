@@ -69,10 +69,10 @@ From `tools/demo/config/SceneConfig.xml`. Run the demo with the folder as the ov
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-data
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-data
 ```
 
-The title in the window reads `Title from the overlay`; every other node is as it was, because your file is a copy of the whole scene. Take the overlay away (run without the flag) and the title is the demo's again: the file in `tools/demo/` was never changed.
+The title in the window reads `Title from the overlay`; every other node is as it was, because your file is a copy of the whole scene. Take the overlay away (run without `--content-overlay`) and the title is the demo's again: the file in `tools/demo/` was never changed.
 
 The log of this run names the winner of every config file that exists in two roots (`ConfigManager` writes the lines; an asset that two roots have is not logged). `engine.log` lies in the folder you started the demo from (its name is in `LoggerConfig.xml`, and git ignores it). The two lines of the scene, from the writer's run (the paths of the machine are shortened to `<repo>` and `<overlay>`):
 
@@ -103,7 +103,7 @@ The wording is the engine's. The title is drawn as before, because the key it di
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-data --strict-config
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-data --strict-config
 ```
 
 Put `fontSize` back, or delete the folder, when you are done.

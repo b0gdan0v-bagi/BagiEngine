@@ -22,7 +22,7 @@ from bagi_session import GameSession  # noqa: E402
 ...
     session = GameSession()
     try:
-        session.launch(exe=str(exe))
+        session.launch(exe=str(exe), extra=["--catalog"])
         status = session.call("status")
         print("manual clock:", status["manualClock"], "frame:", status["frame"])
         assert status["manualClock"] and status["frame"] == 0
@@ -169,7 +169,7 @@ A **scenario** is a session as a file: one JSON line per call, the header first.
     scenario = folder / "title.jsonl"
     session = GameSession()
     try:
-        session.launch(exe=str(exe), record=str(scenario))
+        session.launch(exe=str(exe), extra=["--catalog"], record=str(scenario))
         session.call("scene_set", {"node": TITLE_NODE, "component": TITLE_COMPONENT, "path": "text", "value": SCENARIO_TITLE})
         session.step(2, FRAME_SECONDS)
         session.screenshot(max_size=PICTURE_SIZE)
@@ -182,7 +182,7 @@ A **scenario** is a session as a file: one JSON line per call, the header first.
 
 <!-- illustration: the file the lines above record, as it is before the next step edits it -->
 ```json
-{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock"]}
+{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock", "--catalog"]}
 {"method": "scene_set", "params": {"node": "Text/Title", "component": "TextComponent", "path": "text", "value": "Hello from a scenario"}}
 {"method": "step", "params": {"frames": 2, "dt": 0.016666666666666666}}
 {"method": "screenshot", "params": {"maxSize": 400}}
