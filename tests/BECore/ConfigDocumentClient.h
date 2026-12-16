@@ -7,6 +7,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
@@ -22,7 +23,7 @@ namespace BECore::Tests {
      * @brief A client of the `doc_*` methods over a real Config Editor model on a content root in a temporary folder
      *
      * A test writes the configs it needs with `WriteConfig`, then calls `Start()`; the fixture of a suite derives from this and only names the suite.
-     * `ConfigDocumentControlTest` keeps its own, which also has `content_validate`.
+     * `ConfigDocumentControlTest` keeps its own, larger one.
      */
     class ConfigDocumentClientTest : public ::testing::Test {
     protected:
@@ -58,6 +59,8 @@ namespace BECore::Tests {
             _sourceHandle = _documents.Add(_model->GetDocumentSource());
             _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _model->AppendDocuments(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+            RegisterContentValidateControl(_service,
+                                           {[] { return nullptr; }, [this] { return &_manager; }, [] { return nullptr; }, [] { return std::nullopt; }, &_documents, &_panels, [] { return true; }});
             RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
             _client = _service.OpenLocalClient("tool");
         }
