@@ -10,14 +10,14 @@ The layout widget and the editor's commands, hotkeys, settings and bars: `.claud
 - **Who keeps.** A window that holds no document with a history, a menu and the command palette leave the target, so a command picked there acts on the panel the user worked in.
 - **The fallback** is the scene's target, built into the registry: another one gives the target back when its panel closes (`Release`) and when it dies (`~IUndoTarget`).
 - **What shows the target:** the `Edit` menu (`MainMenuModel`) and the History panel (`HistoryPanelModel` over `config/panels/HistoryPanel.xml`). A view of its steps is made again only when `Revision()`, the history's `Version()`, `TakesSteps()` or the document's name moved.
-- **A new document with a history** implements `IUndoTarget`, claims when its panel gets the focus, releases when the panel closes, and runs the two commands only while `IsTarget`.
+- **A new document with a history** implements `IUndoTarget`, claims when its panel gets the focus, releases when it closes, and runs the commands only while `IsTarget`.
 
 ## The editor in a browser
 
 A web build with `BE_WITH_EDITOR` (preset `web-editor`) runs the same editor. `EditorHost.h` holds what differs: `GetEditorHost()` is `Browser` under Emscripten, and a desktop test sets it (`ScopedEditorHost`) **before** it makes panels, which ask once.
 
 - **What is hidden** is one table in `EditorHost.cpp`: commands that need a process, a file watch or a file the user takes away (Generate, Export, File changes, Shaders, Terminal, the Profiler's Chrome trace, the viewport's picture), and Attach, since a page opens no control link. A second table holds what only a browser has (`editLayer.`: export and discard): a desktop host leaves it out of the menu, the palette and the hotkey rows alike. A third rule is of a program without the script: Export and Generate Art need their Python tool below a content root, which a package lacks. `IsEditorCommandAvailable` is asked by the interpreter, `AssetPanelWidget` (an asset whose `command` is unavailable stays closed and makes no model), the palette's filter, the hotkey rows of Preferences and `ProfilerPanelModel` (`traceFileSupported`, which shows the trace section). The command table stays whole, because shipped panel assets name those ids and the validator has to know them. A new command of that kind is a row of the host's table.
-- **Preferences** has no "Open files with" and no "Autostart MCP" (`externalEditorSupported`, `autostartMcpSupported`): a page starts no program and serves no socket.
+- **Preferences** has no "Open files with" and no "Autostart MCP" (`externalEditorSupported`, `autostartMcpSupported`): a page starts no program, serves no socket.
 - **The notice.** Once per page load (`GetReloadNotice`, so a mode switch does not repeat it) `EditorLayoutWidget` opens a modal whose text is `ReloadNoticeText(GetEditLayerState())`. With the page's edit layer (`Persistent`) it says what is kept; otherwise (`NotRemembered`, the desktop tests' browser host) that nothing is, and it names no export, which a page that could not be named refuses (`web/edits.js`). **A newer deploy:** with `Persistent`, `ReadEditLayerBase()` decides which window it is: `Changed` or `Unknown` (the kept edits are from another build, or the page cannot tell) swaps the text for `BaseNoticeText` and adds the page's own line naming both builds under it, with the buttons Export Changes (the window stays open), Discard My Edits (closes it, the confirmation of the discard follows) and Keep Editing, and logs it with `LOG_WARNING`; `Same` and `None` keep the plain notice.
 - **What is kept.** With the edit layer the content a Save writes goes into the page's folder in IndexedDB (`FileSystem/CLAUDE.md`, "Content overlay"); the editor's own files (preferences, hotkeys, workspaces, layouts, `imgui.ini`) go into the page's `editorDirectory` beside it ("Whose folder"; `imgui.ini` sooner than ImGui's delay, because a page is reloaded without a clean exit), and deleting or renaming an asset is refused. File > Export Changes (`editLayer.export`, browser only, no chord) runs at once: `ExportEditLayer()`, then a toast and a log line with the page's sentence; only saved files are in the zip, a removal cannot be made. File > Discard My Edits (`editLayer.discard`, same rules) asks first (`EditorLayoutWidget::DrawDiscardEditsModal`, which points to Export Changes), then `RequestEditLayerDiscard()`.
 - **Leaving the page.** The layout widget installs `InstallPageLeaveGuard()` (`PageLeaveGuard.h`): at `beforeunload` (close, Back, reload) the browser asks while `ShouldAskBeforeLeaving()`: the scene edit history is dirty or a document of `CoreManager::GetEditorDocuments()` is (what `editor_state` lists, `.claude/rules/control-editor-api.md`). The handler reads `CoreManager` and belongs to no widget, so it works in the Game mode after a switch. A confirmed Discard My Edits is not asked about twice. SDL listens to the same event and puts the app in the background (`SDL_EVENT_TERMINATING`): a person who stays would get a frozen editor, so **every** `beforeunload` schedules `AppLifecycle::EnterForeground()`. Never pass a null callback to Emscripten's setter: that removes SDL's handler too.
@@ -29,7 +29,7 @@ A web build with `BE_WITH_EDITOR` (preset `web-editor`) runs the same editor. `E
 - **Shortcuts.** SDL's key handler lets a Cmd chord through to the browser while a text field has the keyboard, so a capture-phase `keydown` listener calls `preventDefault` for Ctrl or Cmd with the keys of `EditorBrowserKeys`. C, V and X are never taken: the clipboard's own handler needs the browser's gesture.
 - **Mac.** ImGui is compiled without `__APPLE__`, so on a Mac page `ConfigMacOSXBehaviors` is set and Cmd works as the editor's `Ctrl`. A browser there tells no release of a key let go while Cmd is held, so the release of Cmd releases every other key in ImGui (the next press of the same chord would be lost).
 - **Clipboard.** ImGui's callbacks go to `CoreManager::GetClipboard()` through `BrowserClipboardBridge`. A browser read answers later, so the paste asks first and the bridge presses the chord again when the text is there; a refusal changes nothing in the field.
-- **Limits.** Ctrl+W, T, N and Q (with or without Shift) belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`); so do some Cmd chords of a Mac, which no page can take. `Auto` gives Desktop in a browser (`Phone` is the default of Android and iOS builds only), so a phone browser chooses Phone itself (View > Layout, the bar, Preferences); what a finger does is "Touch input" of "The Phone layout".
+- **Limits.** Ctrl+W, T, N and Q (with or without Shift) belong to the browser and are refused as hotkeys (`IsBrowserKeptChord`), as are some Cmd chords of a Mac. `Auto` gives Desktop in a browser (`Phone` is the default of Android and iOS builds only), so a phone browser chooses Phone itself (View > Layout, the bar, Preferences); what a finger does is "Touch input" of "The Phone layout".
 
 ## The Phone layout
 
@@ -75,12 +75,12 @@ Every layout (`ImGuiSoftKeyboard`, owned by `ImGuiWidget`). ImGui's IME hook (`P
 The game's picture and the Agent Chat under a thin bar. It is paged like Phone (`IsPagedLayout`): no menu bar, toolbar, dock space or status bar, the desktop layout kept aside, and floating windows, popups and toasts as in "The Phone layout".
 
 - **Places.** `SplitChatView` (`ChatViewLayout.h`, pure): the chat on the right of a wide display, under the game on a tall one. The shape is the display's, so a soft keyboard, which shrinks only the work area, never flips the layout.
-- **Sizes** are `Touch` on a tall or phone-sized display, `Pointer` otherwise, checked between frames.
+- **Sizes** are `Touch` on a tall or phone-sized display, else `Pointer`, checked between frames.
 - **Its two panels** (`GetChatViewPanels`) are opened by the layout widget on the way in and get their earlier open flags back on the way out, so the desktop never sees them. A command that would open another docked panel is refused with a toast: a window that opens itself by a command asks `RefusePanelInLayout`.
 - **Assets.** A block that Phone hides (`visible="!layout.phone"`) shows here; `layout.chat` is the term of this layout.
 - **The bar** is `ChatBarPanel.xml` (`ChatBarModel`, `MainToolbarModel`): Play / Stop, Pause, Point (`viewport.inputMode`) and Open editor (`view.openEditor`: stores Phone in a tall window, Desktop otherwise).
 - **The Viewport** shows the picture: no toolbar rows, grid, gizmo, rubber band or mode badge. It ignores the toolbar's preview choices (shape, safe area, overlays, forced view) but keeps its input mode; the selection outline, clicks and the camera stay.
-- **The selection** is the Scene Editor's, which has no window here: it syncs and announces it undrawn, so a pick is outlined.
+- **The selection** is the Scene Editor's, which has no window here: it syncs and announces it undrawn.
 
 ## What an agent may run
 
@@ -90,18 +90,18 @@ The game's picture and the Agent Chat under a thin bar. It is paged like Phone (
 - **The commit that adds a row decides.** A row that ends the editor, issues or revokes a token, stops the server, starts a program or needs a native dialog goes into the list in the same commit.
 - **Panels, the same way** (`PanelAccess.h`): `FindPanelRefusal` denies a panel whole when its open command is denied (derived) or its config name is in the engine's table, `FindBindingRefusal` one binding by `{panel, bind}`. The commit that adds a panel or a field that starts a program, issues a token, ends the server, names a path outside the project or picks a paid provider extends the table.
 - **The control methods** `editor_commands`, `editor_command` (`EditorCommandControl.h`), `editor_panels` and `editor_panel_set` (`PanelRootControl.h`) are registered by `EditorLayoutWidget` for its lifetime; shapes: `.claude/rules/control-editor-api.md`.
-- **Long rows** (`FindLongCommand`: export, generate, setup) list the owner panel's bindings that show progress; `editor_command` answers `started` and their values. A bind the asset does not name fails `EditorLongRowTest`.
+- **Long rows** (`FindLongCommand`: export, generate, setup) list the owner panel's bindings that show progress; `editor_command` answers `started` and their values, and `job` when the row's `jobKind` is registered and its operation moved (`control-jobs-api.md`). A bind the asset does not name fails `EditorLongRowTest`.
 - **An argument entry** is only for a row that reads its argument (the doc comment of its id in `EditorCommands.h`); a row that takes its text from a panel's field (`stringTable.addKey`) has none.
 
 ## The check for a newer release
 
 - `config/ReleaseConfig.xml` (`<root url="..."/>`, `https://` or `file://`), which only a package made for releases has, turns it on. The address is asked once a run, when the menu bar's model first updates, by `curl` as a child process; without the file nothing runs.
 - The answer is `{"version": "MAJOR.MINOR.PATCH", "url": "https://..."}`. A version above `kEngineVersion` shows the menu Update available (`help.openRelease` opens the link), one toast and one log line; every failure is one log line.
-- `ReleaseCheck` belongs to the process, not to a model: two bars hold a model each and a mode switch makes them again.
+- `ReleaseCheck` belongs to the process, not to a model: two bars hold a model each and a mode switch remakes them.
 
 ## Whose folder
 
-The order is in the contract of `EditorUserDirectory()` (`EditorSettings.h`). A run behind a window nobody sees is an agent's, a test's or a tool's: its saves would replace the person's window layouts and preferences, with nothing to show who did.
+The order is in the contract of `EditorUserDirectory()` (`EditorSettings.h`). A run behind a window nobody sees is an agent's, a test's or a tool's: its saves would replace the person's layouts and preferences unseen.
 
 - **The caller needs to remember nothing.** `BAGI_EDITOR_DIR` is for a caller that wants to seed the folder or read it afterwards: the run's own folder starts empty and is removed at a clean exit (`RemoveEditorRunDirectory`), with the logs in it.
 - **A browser page's person folder** is `WebEditorFilesDirectory()` (`web/CLAUDE.md`, "`edits.js`"): SDL's answer there is in memory. It stands where the person's one does, so the two rules above it keep theirs.

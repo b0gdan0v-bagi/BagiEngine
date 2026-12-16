@@ -65,7 +65,7 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 | Platform events | the waiter's own (`SDL/CLAUDE.md`, `SDLFrameWaiter`) | any event that waits, a window's too, is a reason for a frame |
 | Pause | no | a step that is due is work; while paused or editing, game time stands |
 | Tasks | from other threads (`TaskSystem/CLAUDE.md`, "A main loop that waits") | queued work, the nearest deadline of each clock; counted only while frames run the tasks, so not in a paused game |
-| Control API | `ControlService::Post` and the client notices, any thread | `HasQueuedRequests` (posted, or held behind a barrier) is work; `HasPendingCall` (a deferred call: `step`, `screenshot`, `run_until`, `replay`) needs every frame |
+| Control API | `ControlService::Post` and the client notices, any thread | `HasQueuedRequests` (posted, or held behind a barrier) is work; `HasPendingCall` (a deferred call: `step`, `screenshot`, `run_until`, `replay`; a parked call, `job_status` with `wait`) needs every frame |
 | File watcher | every post, any thread (`FileSystem/CLAUDE.md`, "FileWatcher") | the time to the next settled change; the interval of a backend that must be ticked; whether an `Update` delivered |
 | Audio | no | a track that streams (an `Update` on a timer, no frame); a track that fades (every frame, unless paused) |
 | Clipboard | no | `HasPending`, an unanswered read, is work |

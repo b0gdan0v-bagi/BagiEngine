@@ -37,9 +37,9 @@ def test_the_sidecars_tool_lists_do_not_gain_the_commands_the_play_or_howto():
     pytest.importorskip("mcp")
     sys.path.insert(0, str(CONTROL.parent / "agentchat"))
     import agentchat_tools
-    from bagi_native_tools import COMMAND_TOOLS, EDITOR_RUN_TOOLS, HOWTO_TOOLS
+    from bagi_native_tools import COMMAND_TOOLS, EDITOR_RUN_TOOLS, HOWTO_TOOLS, JOB_TOOLS
 
-    new = set(COMMAND_TOOLS + EDITOR_RUN_TOOLS + HOWTO_TOOLS)
+    new = set(COMMAND_TOOLS + JOB_TOOLS + EDITOR_RUN_TOOLS + HOWTO_TOOLS)
     assert not new & (set(agentchat_tools.REMOTE_TOOLS) | set(agentchat_tools.ALLOWED_TOOLS) | {name.removeprefix(agentchat_tools.TOOL_PREFIX) for name in agentchat_tools.ALLOWED_TOOLS})
 
 

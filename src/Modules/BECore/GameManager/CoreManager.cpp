@@ -13,6 +13,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/PlayControl.h>
 #include <BECore/Device/Device.h>
@@ -263,6 +264,7 @@ namespace BECore {
         RegisterProfilerControl(*_controlService);
         RegisterPoolStringsControl(*_controlService, *_poolStringMonitor);
         RegisterClipboardControl(*_controlService);
+        RegisterJobsControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
         RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);

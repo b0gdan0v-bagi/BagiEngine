@@ -148,4 +148,19 @@ namespace BECore {
         _done = std::move(done);
     }
 
+    void ControlCall::Park(double maxSeconds, MoveOnlyFunction<bool()> ready, DoneFn done) {
+        EXPECT(!_answered, "ControlCall: the call is already answered");
+        if (_answered) {
+            return;
+        }
+        if (!CanPark()) {
+            Fail(ControlErrors::kInternalError, "a call inside a batch cannot park");
+            return;
+        }
+        _parked = true;
+        _parkSeconds = maxSeconds > 0.0 ? maxSeconds : 0.0;  // not a number counts as zero too
+        _parkReady = std::move(ready);
+        _done = std::move(done);
+    }
+
 }  // namespace BECore

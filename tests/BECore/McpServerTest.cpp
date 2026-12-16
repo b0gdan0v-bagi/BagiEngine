@@ -1,6 +1,8 @@
 // The editor's MCP server over a real socket: the test thread is the main thread of the editor and drains the control service.
 
 #include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlJobs.h>
+#include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/HttpTestClient.h>
@@ -27,6 +29,36 @@ namespace BECore::Tests {
         constexpr const char* kTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
             "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
+
+        /// The table of a server that serves a job's status next to `poke`
+        constexpr const char* kJobTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
+            "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
+                     {"name":"job_status","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
+            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
+
+        /// A job kind the test ends by hand
+        class HandKind : public IControlJobKind {
+        public:
+            bool running = true;
+
+            uint64_t GetOperation() const override {
+                return 1;
+            }
+
+            bool IsRunning() const override {
+                return running;
+            }
+
+            void Read(ControlJobReading& reading) override {
+                reading.state = running ? ControlJobState::Running : ControlJobState::Succeeded;
+            }
+
+            ControlJobLineWindow ReadLines(uint64_t, size_t, Vector<ControlJobLine>&) override {
+                return {};
+            }
+
+            void Cancel() override {}
+        };
 
         Vector<String> SplitLines(StringView text) {
             Vector<String> lines;
@@ -256,6 +288,47 @@ namespace BECore::Tests {
         // It stayed queued and runs when the editor comes to it, with nobody left to tell
         _service.Drain();
         EXPECT_EQ(_pokes, 1);
+    }
+
+    TEST_F(McpServerTest, AWaitingJobStatusLeavesTheQueueFreeAndAnswersWhenTheJobEnds) {
+        auto table = McpTable::Parse(kJobTable);
+        ASSERT_TRUE(table.has_value()) << table.error().c_str();
+        RegisterJobsControl(_service);
+        HandKind kind;
+        const ControlJobKindHandle handle = _service.Jobs().RegisterKind("hand", kind);
+        const auto id = _service.Jobs().Adopt("hand", {}, 0);
+        ASSERT_TRUE(id.has_value());
+        // The wait is below the call timeout, so a waiting tool never ends in "may still run"
+        McpServer server(_service, *table, Settings());
+        const uint16_t port = Start(server);
+        const String waiting = Format(R"({{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{{"name":"job_status","arguments":{{"id":"{}","wait":30}}}}}})", *id);
+        Socket status = ConnectLocal(port);
+        ASSERT_TRUE(status.SendAll(BytesOfText(MakeMcpPost(waiting, kServerToken))));
+        ASSERT_TRUE(WaitUntil([&] { return _service.HasQueuedRequests(); }));
+        // The status is parked at this drain: it holds no barrier
+        _service.Drain();
+        _service.EndFrame();
+
+        // A call behind it is answered at once, while the status is still waiting
+        const String poked = Post(port, kPoke);
+        EXPECT_NE(poked.find(R"({\"poked\":true})"), String::npos) << poked.c_str();
+        EXPECT_TRUE(_service.HasPendingCall());
+
+        kind.running = false;
+        status.SetReceiveTimeout(5ms);
+        String response;
+        Array<uint8_t, 4096> chunk;
+        EXPECT_TRUE(WaitUntil([&] {
+            _service.Drain();
+            _service.EndFrame();
+            const auto received = status.Receive(Span<uint8_t>(chunk.data(), chunk.size()));
+            if (received) {
+                response.append(reinterpret_cast<const char*>(chunk.data()), *received);
+            }
+            return !received && received.error() != SocketError::TimedOut;
+        }));
+        EXPECT_NE(response.find(R"(\"state\":\"succeeded\")"), String::npos) << response.c_str();
+        EXPECT_NE(response.find("\"id\":7"), String::npos) << response.c_str();
     }
 
     TEST_F(McpServerTest, StopEndsACallThatWaitsForTheStoppingThread) {

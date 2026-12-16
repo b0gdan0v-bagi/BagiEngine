@@ -18,6 +18,7 @@ namespace BECore {
 
     class ControlActivity;
     class ControlCall;
+    class ControlJobs;
     class ControlLog;
     class ControlRoots;
     class ControlTouches;
@@ -30,7 +31,7 @@ namespace BECore {
      * in Control/CLAUDE.md.
      *
      * A handler that defers its answer (ControlCall::DeferFrames) is a barrier: the requests behind it wait until it
-     * is answered, except those of methods registered with bypassBarrier. All state of the manual clock lives here,
+     * is answered, except those of methods registered with bypassBarrier. A parked call (ControlCall::Park) waits without being a barrier. All state of the manual clock lives here,
      * so that a test can play the application loop without the application.
      *
      * Everything except Post() and the opening and closing of clients belongs to the main thread.
@@ -131,6 +132,15 @@ namespace BECore {
 
         [[nodiscard]] const ControlTouches& Touches() const {
             return *_touches;
+        }
+
+        /// The long operations an agent follows (ControlJobs.h); a frame end hook of the service reads the running ones. Main thread only
+        [[nodiscard]] ControlJobs& Jobs() {
+            return *_jobs;
+        }
+
+        [[nodiscard]] const ControlJobs& Jobs() const {
+            return *_jobs;
         }
 
         /// The client of the call whose handler or `done` runs now (of the innermost one inside a RunNested()); null outside a call and for the
@@ -242,10 +252,10 @@ namespace BECore {
          */
         void DeferSteppedFrames(ControlCall& call, uint32_t frames, double seconds, MoveOnlyFunction<void(ControlCall&)> done);
 
-        /// Runs the queued requests (frame stage 1b)
+        /// Runs the queued requests (frame stage 1b), after the parked calls that are ready or out of time
         void Drain();
 
-        /// Ends a frame: runs the frame end hooks, then counts a deferred call down and completes it at zero
+        /// Ends a frame: runs the frame end hooks, then counts a deferred call down and completes it at zero, then answers the parked calls that are ready or out of time
         void EndFrame();
 
         /// Turns the manual clock on or off; Application does it once, before the first frame
@@ -280,9 +290,9 @@ namespace BECore {
             return _fieldHelp;
         }
 
-        /// Whether a deferred call waits for frames (`step`, `screenshot`, `run_until`, `replay`): a loop that sleeps between frames runs them all while it does
+        /// Whether a deferred call waits for frames (`step`, `screenshot`, `run_until`, `replay`) or a call is parked: a loop that sleeps between frames runs them all while it does
         [[nodiscard]] bool HasPendingCall() const {
-            return _pending != nullptr;
+            return _pending != nullptr || !_parked.empty();
         }
 
         /// Whether a request or a client notice waits for a Drain(): posted since the last one, or held behind a barrier. Main thread
@@ -314,7 +324,7 @@ namespace BECore {
         /// Blocks until a request has been posted or @p timeout has passed (the idle wait of the manual clock). Main thread
         void WaitForRequests(std::chrono::milliseconds timeout);
 
-        /// Answers every queued and deferred request with shutting_down and stops accepting requests
+        /// Answers every queued, deferred and parked request with shutting_down and stops accepting requests
         void Shutdown();
 
     private:
@@ -326,6 +336,10 @@ namespace BECore {
             Handler handler;
             bool bypassBarrier = false;
             uint64_t generation = 0;  // the registration that made this entry; a running handler goes back only if it is still the current one
+        };
+        struct ParkedCall {
+            UniquePtr<ControlCall> call;
+            std::chrono::steady_clock::time_point deadline;
         };
         struct ClientNotice {
             IntrusivePtr<ControlClient> client;
@@ -379,6 +393,12 @@ namespace BECore {
         [[nodiscard]] Optional<ControlError> AskCallGates(const ControlCall& call);
         Optional<ControlAnswer> AwaitNested(ControlCall& outer, UniquePtr<ControlCall>& nested, NestedContinuation& onAnswer);
         void Settle(UniquePtr<ControlCall> call);
+
+        /// The deferred call whose frames have passed: runs its `done`, then settles it
+        void CompletePending();
+
+        /// Runs the `done` of every parked call whose condition holds or whose time is up, in the order they were parked. @p frameEnded: the frame has ended (EndFrame)
+        void ServeParked(bool frameEnded);
         void PrunePublishObservers();
         void NotifyPublishObservers(StringView event, JsonView data);
 
@@ -401,6 +421,7 @@ namespace BECore {
         UniquePtr<ControlLog> _log;                        // behind a pointer so this header does not pull in the logger
         UniquePtr<ControlActivity> _activity;              // behind a pointer for the same reason
         UniquePtr<ControlTouches> _touches;                // behind a pointer for the same reason
+        UniquePtr<ControlJobs> _jobs;                      // behind a pointer for the same reason; declared before the hooks that poll it
         ControlCall* _currentCall = nullptr;               // whose handler or done runs now
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description
         uint64_t _methodsVersion = 0;
@@ -409,6 +430,7 @@ namespace BECore {
         PublishObserverId _lastPublishObserverId = kNoPublishObserver;
         bool _notifyingObservers = false;
         UniquePtr<ControlCall> _pending;
+        Vector<ParkedCall> _parked;  // in the order parked; no barrier, so requests run past them
         uint32_t _pendingFramesLeft = 0;
         double _pendingSeconds = kDefaultStepSeconds;
         bool _manualClock = false;
@@ -426,7 +448,7 @@ namespace BECore {
         Vector<HookEntry> _frameEndHooks;
         Vector<GateEntry> _callGates;
         Vector<ClientEndEntry> _clientEndHooks;
-        bool _inFrameEnd = false;     // EndFrame is running the done function of a deferred call
+        bool _inFrameEnd = false;     // EndFrame is running the done function of a deferred or a parked call
         uint64_t _registrations = 0;  // counts RegisterHandler, SetFrameEndHook, SetCallGate, SetClientEndHook and SetEventSink calls; the source of the generations
     };
 

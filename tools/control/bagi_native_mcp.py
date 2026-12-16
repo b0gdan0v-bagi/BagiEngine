@@ -16,7 +16,7 @@ import json
 import threading
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Annotated, Any, Callable
 
 import bagi_guide
 import bagi_hints
@@ -27,6 +27,7 @@ from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS, GROUP_ENDING_TOOLS, GUID
 from bagi_session import GameSession, SessionError
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import Field
 
 # What the editor's activity journal calls the connection of a tool server
 CLIENT_NAME = "agentchat"
@@ -39,7 +40,7 @@ _APP_CLASSES = """\
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
 Write: the scene_* tools that change the scene, doc_set, script_write; save (scene_save, doc_save) only when asked.
 Acts in the editor: editor_command, editor_panel_set, play, step, stop.
-Long: a row that answers started with watch (export, generate): read its values with editor_panels. An answer may carry `next`: the call that likely follows.
+Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never loop without wait. An answer may carry `next`: the call that likely follows.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
 Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the game's files.
 """
@@ -249,7 +250,7 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     def editor_command(id: str, argument: str | int | float | None = None) -> dict[str, Any]:
         """Runs a command row as a click does and answers after the frame it ran in: {command, ran, panel?}.
 
-        ran means emitted, not changed: read the effect with the state tools. argument: a string, or a number for a number row. A closed panel's button is panel_closed. A long row (export, generate) adds started and watch: follow them with editor_panels (id, bind, or since).
+        ran means emitted, not changed: read the effect with the state tools. argument: a string, or a number for a number row. A closed panel's button is panel_closed. A long row (export, generate) adds started, watch and, when the panel took it, job: follow the job with job_status(id, wait=30).
         """
         params: dict[str, Any] = {"id": id}
         if argument is not None:
@@ -274,6 +275,39 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
         return call("editor_panel_set", {"id": id, "bind": bind, "value": value})
 
     return {"editor_commands": editor_commands, "editor_command": editor_command, "editor_panels": editor_panels, "editor_panel_set": editor_panel_set}
+
+
+def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the long operations a command started, control methods of the same names (`control-jobs-api.md`). `wait` of `job_status` is bounded
+    below the call timeout of the server (30 s of 120), so a waiting call never ends in "may still run"."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def job_status(id: str, wait: Annotated[float, Field(ge=0, le=30)] = 0, since: int | None = None) -> dict[str, Any]:
+        """Reads a job that editor_command started (export, generate): {id, kind, state, text, fraction?, lines, logNext, result?, error?, client, elapsedSeconds, waited}.
+
+        state: running, succeeded, failed or cancelled. wait: seconds to wait for the end, 0 to 30; poll with it and never loop without it. since: the logNext of an earlier answer, for the lines after it.
+        """
+        params: dict[str, Any] = {"id": id, "wait": wait}
+        if since is not None:
+            params["since"] = since
+        return call("job_status", params)
+
+    @reports_refusals
+    def job_cancel(id: str) -> dict[str, Any]:
+        """Asks a job to cancel, as the panel's Cancel does, and answers {id, state}; the state may still be running: follow it with job_status.
+
+        A job that has ended answers its state, no error.
+        """
+        return call("job_cancel", {"id": id})
+
+    @reports_refusals
+    def job_list() -> dict[str, Any]:
+        """Lists the jobs of this editor run, the running first: {jobs: [{id, kind, state, text, fraction?, client, elapsedSeconds}]}."""
+        return call("job_list", {})
+
+    return {"job_status": job_status, "job_cancel": job_cancel, "job_list": job_list}
 
 
 def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
@@ -383,6 +417,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra
         **make_script_tools(current_link),
         **make_context_tools(current_link),
         **make_command_tools(current_link),
+        **make_job_tools(current_link),
         **make_run_tools(current_link),
         **(extra_tools or {}),
     }

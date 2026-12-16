@@ -11,6 +11,7 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/DestroyTally.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <Events/ApplicationEvents.h>
 #include <Games/GameControl.h>
@@ -2415,6 +2416,134 @@ namespace BECore::Tests {
         ASSERT_EQ(called.size(), 2u);  // the added hook runs for the same notice
         EXPECT_EQ(called[0], "first");
         EXPECT_EQ(called[1], "added");
+    }
+
+    TEST_F(ControlServiceTest, ParkedCallDoesNotHoldTheRequestsBehindIt) {
+        RegisterRecording("ping");
+        service.RegisterHandler("park", [](ControlCall& call) { call.Park(60.0, [] { return false; }, [](ControlCall& done) { done.ReplyEmpty(); }); });
+
+        Post(MakeRequestText(1, "park"));
+        Post(MakeRequestText(2, "ping"));
+        service.Drain();
+
+        ASSERT_EQ(responses.size(), 1u);  // the ping is answered while the parked call waits
+        EXPECT_EQ(responses[0].IdText(), "2");
+        EXPECT_EQ(order, (Vector<String>{"ping"}));
+    }
+
+    TEST_F(ControlServiceTest, ParkedCallAnswersWhenReady) {
+        bool ready = false;
+        service.RegisterHandler("park", [&ready](ControlCall& call) { call.Park(60.0, [&ready] { return ready; }, [](ControlCall& done) { done.ReplyEmpty(); }); });
+
+        Post(MakeRequestText(1, "park"));
+        service.Drain();
+        service.EndFrame();
+        EXPECT_TRUE(responses.empty());
+
+        ready = true;
+        service.EndFrame();  // asked at the end of a frame
+        ASSERT_EQ(responses.size(), 1u);
+        EXPECT_TRUE(responses[0].IsOk());
+        EXPECT_EQ(responses[0].IdText(), "1");
+
+        Post(MakeRequestText(2, "park"));
+        service.Drain();  // ready already: asked again at the start of the next Drain
+        EXPECT_EQ(responses.size(), 1u);
+        service.Drain();
+        ASSERT_EQ(responses.size(), 2u);
+        EXPECT_EQ(responses[1].IdText(), "2");
+    }
+
+    TEST_F(ControlServiceTest, ParkedCallAnswersAtItsDeadline) {
+        service.RegisterHandler("park", [](ControlCall& call) { call.Park(0.05, {}, [](ControlCall& done) { done.ReplyEmpty(); }); });
+
+        Post(MakeRequestText(1, "park"));
+        service.Drain();
+        EXPECT_TRUE(responses.empty());
+
+        EXPECT_TRUE(Tests::WaitUntil([this] {
+            service.Drain();
+            return !responses.empty();
+        }));
+
+        ASSERT_EQ(responses.size(), 1u);
+        EXPECT_TRUE(responses[0].IsOk());
+    }
+
+    TEST_F(ControlServiceTest, ParkedCallIsAnsweredAtShutdown) {
+        service.RegisterHandler("park", [](ControlCall& call) { call.Park(60.0, {}, [](ControlCall& done) { done.ReplyEmpty(); }); });
+
+        Post(MakeRequestText(1, "park"));
+        service.Drain();
+        service.Shutdown();
+
+        ASSERT_EQ(responses.size(), 1u);
+        EXPECT_EQ(responses[0].ErrorCode(), "shutting_down");
+        EXPECT_FALSE(service.HasPendingCall());
+    }
+
+    TEST_F(ControlServiceTest, ParkInABatchIsRefused) {
+        RegisterControlBuiltins(service);
+        bool canPark = true;
+        service.RegisterHandler("park", [&canPark](ControlCall& call) {
+            canPark = call.CanPark();
+            call.Park(60.0, {}, [](ControlCall& done) { done.ReplyEmpty(); });
+        });
+
+        Post(MakeRequestText(1, "batch", R"({"calls":[{"method":"park"}]})"));
+        service.Drain();
+
+        ASSERT_EQ(responses.size(), 1u);  // answered at once, the batch is no barrier
+        EXPECT_FALSE(canPark);
+        EXPECT_NE(responses[0].Text().find("internal_error"), StringView::npos);
+        EXPECT_FALSE(service.HasPendingCall());
+    }
+
+    TEST_F(ControlServiceTest, HasPendingCallCountsAParkedCall) {
+        bool ready = false;
+        service.RegisterHandler("park", [&ready](ControlCall& call) { call.Park(60.0, [&ready] { return ready; }, [](ControlCall& done) { done.ReplyEmpty(); }); });
+        EXPECT_FALSE(service.HasPendingCall());
+
+        Post(MakeRequestText(1, "park"));
+        service.Drain();
+        EXPECT_TRUE(service.HasPendingCall());
+        EXPECT_FALSE(service.IsStepDue());  // no frame is owed: only the loop's full rate is
+
+        ready = true;
+        service.EndFrame();
+        EXPECT_FALSE(service.HasPendingCall());
+    }
+
+    TEST_F(ControlServiceTest, AParkedCallIsInTheJournalWhenAnsweredAndMayParkAgain) {
+        int round = 0;
+        service.RegisterHandler("park", [&round](ControlCall& call) {
+            call.Park(
+                60.0, [&round] { return round > 0; },
+                [&round](ControlCall& done) {
+                    if (round == 1) {
+                        round = 2;
+                        done.Park(60.0, [&round] { return round > 2; }, [](ControlCall& again) { again.ReplyEmpty(); });
+                        return;
+                    }
+                    done.ReplyEmpty();
+                });
+        });
+        const IntrusivePtr<ControlClient> client = service.OpenLocalClient("waiter");
+
+        service.Post(MakeRequestText(1, "park"), Collect(), client);
+        service.Drain();
+        EXPECT_EQ(service.Activity().Size(), 0u);
+
+        round = 1;
+        service.EndFrame();  // done parks it again
+        EXPECT_TRUE(responses.empty());
+        EXPECT_EQ(service.Activity().Size(), 0u);
+
+        round = 3;
+        service.EndFrame();
+        ASSERT_EQ(responses.size(), 1u);
+        ASSERT_EQ(service.Activity().Size(), 1u);
+        EXPECT_EQ(service.Activity().At(0).method, "park");
     }
 
 }  // namespace BECore::Tests

@@ -1,5 +1,6 @@
 #include <BECore/Audio/AudioClip.h>
 #include <BECore/Audio/AudioDecode.h>
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -1432,6 +1433,181 @@ namespace BECore::Tests {
 
         Call("artgen_setup_report", Report(id, R"("event":"done","ok":true)"));
         EXPECT_FALSE(progress.Collect().first);
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheJobOfARunFollowsItsProgressAndEndsWithTheVariants) {
+        ControlJobs& jobs = service.Jobs();
+        Call("artgen_poll", kCatalogPoll);
+        const uint64_t before = *jobs.GetOperation("artgen.run");
+        const uint32_t run = Require(session.Request("wood", "queen", 2, Optional<int64_t>(1)));
+        const Optional<String> id = jobs.Adopt("artgen.run", {}, before);
+        ASSERT_TRUE(id.has_value());
+        const ControlJob& job = Require(jobs.Find(*id));
+        EXPECT_EQ(job.GetState(), ControlJobState::Running);
+        EXPECT_FALSE(job.GetReading().fraction) << "queued: nothing is made yet";
+
+        Call("artgen_poll", kCatalogPoll);
+        Call("artgen_progress", Report(run, R"("image":0,"step":5,"steps":25)"));
+        jobs.Poll();
+        EXPECT_EQ(job.GetState(), ControlJobState::Running);
+        EXPECT_EQ(job.GetReading().text, "image 1 of 2, step 5 of 25");
+        ASSERT_TRUE(job.GetReading().fraction);
+        EXPECT_FLOAT_EQ(*job.GetReading().fraction, 0.1f);
+
+        Call("artgen_image", Report(run, R"("path":"/out/a.png","seed":1)"));
+        Call("artgen_image", Report(run, R"("path":"/out/b.png","seed":2)"));
+        Call("artgen_spend_report", Report(run, R"("amount":0.0812,"event":"spent")"));
+        Call("artgen_done", Report(run, R"("status":"ok")"));
+        jobs.Poll();
+
+        EXPECT_EQ(job.GetState(), ControlJobState::Succeeded);
+        EXPECT_EQ(job.GetReading().result, R"({"spent":0.0812,"variants":[{"kind":"image","path":"/out/a.png","seed":1},{"kind":"image","path":"/out/b.png","seed":2}]})");
+        EXPECT_TRUE(job.GetLines().empty()) << "a run prints no lines";
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheJobOfARunSaysWhyItFailedAndCancelTakesTheSessionsPath) {
+        ControlJobs& jobs = service.Jobs();
+        Call("artgen_poll", kCatalogPoll);
+        uint64_t before = *jobs.GetOperation("artgen.run");
+        const uint32_t failing = Require(session.Request("wood", "queen", 1, Optional<int64_t>(1)));
+        const ControlJob& failed = Require(jobs.Find(*jobs.Adopt("artgen.run", {}, before)));
+        Call("artgen_poll", kCatalogPoll);
+        Call("artgen_done", Report(failing, R"("error":"out of memory","status":"failed")"));
+        jobs.Poll();
+        EXPECT_EQ(failed.GetState(), ControlJobState::Failed);
+        EXPECT_EQ(failed.GetReading().error, "out of memory");
+
+        before = *jobs.GetOperation("artgen.run");
+        const uint32_t running = Require(session.Request("wood", "king", 1, Optional<int64_t>(1)));
+        const String id = *jobs.Adopt("artgen.run", {}, before);
+        Call("artgen_poll", kCatalogPoll);
+        EXPECT_EQ(jobs.Cancel(id), Optional<ControlJobState>(ControlJobState::Running)) << "the service has to say it stopped";
+        EXPECT_TRUE(session.GetRun().cancelRequested);
+        Call("artgen_done", Report(running, R"("status":"cancelled")"));
+        jobs.Poll();
+        EXPECT_EQ(Require(jobs.Find(id)).GetState(), ControlJobState::Cancelled);
+
+        before = *jobs.GetOperation("artgen.run");
+        Require(session.Request("wood", "rook", 1, Optional<int64_t>(1)));
+        const String queued = *jobs.Adopt("artgen.run", {}, before);
+        EXPECT_EQ(jobs.Cancel(queued), Optional<ControlJobState>(ControlJobState::Cancelled)) << "a request the service never saw ends at once";
+    }
+
+    TEST_F(ArtGenPanelModelTest, ARunOfASetIsNoJobAndAnotherRunTakesTheJobsPlace) {
+        ControlJobs& jobs = service.Jobs();
+        Call("artgen_poll", kCatalogPoll);
+        const uint64_t before = *jobs.GetOperation("artgen.run");
+        ArtGenSetRequest request;
+        request.preset = "wood";
+        request.subjects = {ArtGenSubject{"queen", "queen"}};
+        Require(session.EnqueueSet(std::move(request)));
+        Call("artgen_poll", kCatalogPoll);
+        ASSERT_TRUE(session.IsRunInWork());
+        ASSERT_FALSE(session.GetRun().setName.empty());
+
+        EXPECT_EQ(*jobs.GetOperation("artgen.run"), before);
+        EXPECT_FALSE(jobs.Adopt("artgen.run", {}, before).has_value());
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheJobOfARunKeepsItsOutcomeWhenAQueuedSetTakesTheRunInTheSameFrame) {
+        ControlJobs& jobs = service.Jobs();
+        Call("artgen_poll", kCatalogPoll);
+        const uint64_t before = *jobs.GetOperation("artgen.run");
+        const uint32_t run = Require(session.Request("wood", "queen", 1, Optional<int64_t>(1)));
+        const ControlJob& job = Require(jobs.Find(*jobs.Adopt("artgen.run", {}, before)));
+        Call("artgen_poll", kCatalogPoll);
+
+        ArtGenSetRequest request;
+        request.preset = "wood";
+        request.subjects = {ArtGenSubject{"king", "king"}};
+        Require(session.EnqueueSet(std::move(request)));
+
+        Call("artgen_image", Report(run, R"("path":"/out/a.png","seed":1)"));
+        Call("artgen_done", Report(run, R"("status":"ok")"));
+        ASSERT_FALSE(session.GetRun().setName.empty()) << "the set's job took the run when the ordinary one ended";
+        jobs.Poll();
+
+        EXPECT_EQ(job.GetState(), ControlJobState::Succeeded);
+        EXPECT_EQ(job.GetReading().result, R"({"variants":[{"kind":"image","path":"/out/a.png","seed":1}]})");
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheJobOfASetupFollowsItsLinesAndEndsWithTheAction) {
+        ControlJobs& jobs = service.Jobs();
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        const uint64_t before = *jobs.GetOperation("artgen.setup");
+        const uint32_t install = Require(session.RequestSetup(ArtGenSetupAction::Install));
+        const String id = *jobs.Adopt("artgen.setup", {}, before);
+        const ControlJob& job = Require(jobs.Find(id));
+
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        Call("artgen_setup_report", Report(install, R"("event":"step","what":"ComfyUI")"));
+        Call("artgen_setup_report", Report(install, R"("done":2000000,"event":"progress","total":8000000)"));
+        Call("artgen_setup_report", Report(install, R"("event":"log","text":"downloading")"));
+        jobs.Poll();
+        EXPECT_EQ(job.GetState(), ControlJobState::Running);
+        EXPECT_EQ(job.GetReading().text, "ComfyUI");
+        EXPECT_FLOAT_EQ(*job.GetReading().fraction, 0.25f);
+        ASSERT_EQ(job.GetLines().size(), 1u);
+        EXPECT_EQ(job.GetLines()[0].text, "downloading");
+
+        Call("artgen_setup_report", Report(install, R"("event":"log","text":"unpacking")"));
+        Call("artgen_setup_report", Report(install, R"("event":"done","ok":true)"));
+        jobs.Poll();
+        EXPECT_EQ(job.GetState(), ControlJobState::Succeeded);
+        EXPECT_EQ(job.GetReading().result, R"({"action":"Install"})");
+        ASSERT_EQ(job.GetLines().size(), 2u);
+        EXPECT_EQ(job.GetLines()[1].text, "unpacking");
+        EXPECT_EQ(job.GetNextLine(), 2u);
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheJobOfASetupThatWasCancelledEndsCancelledAndTheNextOneStartsItsLinesAnew) {
+        ControlJobs& jobs = service.Jobs();
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        uint64_t before = *jobs.GetOperation("artgen.setup");
+        const uint32_t install = Require(session.RequestSetup(ArtGenSetupAction::Install));
+        const String first = *jobs.Adopt("artgen.setup", {}, before);
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        Call("artgen_setup_report", Report(install, R"("event":"log","text":"old line")"));
+        jobs.Poll();
+
+        EXPECT_EQ(jobs.Cancel(first), Optional<ControlJobState>(ControlJobState::Running));
+        EXPECT_TRUE(session.GetSetup().cancelRequested);
+        Call("artgen_setup_report", Report(install, R"("error":"the download stopped","event":"done","ok":false)"));
+        jobs.Poll();
+        EXPECT_EQ(Require(jobs.Find(first)).GetState(), ControlJobState::Cancelled);
+
+        before = *jobs.GetOperation("artgen.setup");
+        const uint32_t start = Require(session.RequestSetup(ArtGenSetupAction::Start));
+        const ControlJob& second = Require(jobs.Find(*jobs.Adopt("artgen.setup", {}, before)));
+        Call("artgen_poll", R"({"state":"not_installed"})");
+        Call("artgen_setup_report", Report(start, R"("event":"log","text":"starting")"));
+        jobs.Poll();
+        ASSERT_EQ(second.GetLines().size(), 1u);
+        EXPECT_EQ(second.GetLines()[0].text, "starting");
+        EXPECT_EQ(second.GetFirstLine(), 1u) << "numbers go on, the earlier action's lines are no part of this job";
+    }
+
+    TEST_F(ArtGenPanelModelTest, TheModelsEndCancelsTheJobsOfItsKinds) {
+        ControlService other;
+        String id;
+        {
+            ArtGenPanelModel local;
+            ArtGenPanelServices services;
+            services.session = &session;
+            services.control = &other;
+            services.controlStatus = [] { return ControlServerStatus{}; };
+            local.SetServices(std::move(services));
+            local.Initialize();
+            Call("artgen_poll", kCatalogPoll);
+            const uint64_t before = *other.Jobs().GetOperation("artgen.run");
+            Require(session.Request("wood", "queen", 1, Optional<int64_t>(1)));
+            id = *other.Jobs().Adopt("artgen.run", {}, before);
+            EXPECT_EQ(Require(other.Jobs().Find(id)).GetState(), ControlJobState::Running);
+        }
+        session.RegisterControl(service);  // the session notes the service it reports touches to: not the one that is gone
+        EXPECT_FALSE(other.Jobs().GetOperation("artgen.run").has_value()) << "the kind went with the model";
+        other.Jobs().Poll();
+        EXPECT_EQ(Require(other.Jobs().Find(id)).GetState(), ControlJobState::Cancelled);
     }
 
 }  // namespace BECore::Tests

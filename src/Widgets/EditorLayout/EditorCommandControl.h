@@ -127,7 +127,8 @@ namespace BECore {
     };
 
     /// `editor_command`: `ran` means the command was emitted, not that it did anything; the effect is read from the state tools. A long row (`EditorLongRow`) answers
-    /// the same members and `started: true` and `watch: [{bind, value}]` as well, written by hand in `HandleRun` (the values are typed, so no reflected member holds them)
+    /// the same members and `started: true` and `watch: [{bind, value}]` as well, and `job` (between `command` and `panel`) when the command started an operation of the
+    /// job kind of the row; written by hand in `HandleRun` (the values are typed, so no reflected member holds them)
     struct EditorCommandRanAnswer {
         BE_CLASS(EditorCommandRanAnswer)
 

@@ -323,7 +323,7 @@ Runs a command row as a click does and answers after the frame it ran in: `{comm
 - `ran` means emitted, not changed: read the effect with `editor_state`, `scene_tree` or `status`.
 - `argument`: a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
 - A button of a closed panel is `panel_closed`: the editor never opens a panel for you; run the `view.*` row the message names first.
-- A long row (export, generate) adds `started` and `watch`, the panel's progress fields after the frame: follow them with `editor_panels` (`id`, `bind`, or `since`). See "Long rows" of `commands`.
+- A long row (export, generate) adds `started`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`: follow it with `job_status`. See "Long rows" of `commands`.
 - Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `invalid_params`.
 
 ## editor_panels
@@ -342,6 +342,26 @@ Sets one field of an open panel as typing in it does and answers after the frame
 
 - `value`: a string for a text or a choice (its text, never an index), a boolean for a check box, a number for a number (clamped to `min` and `max`). Buttons run with `editor_command`.
 - A field that is `enabled: false` or `shown: false` is refused (`control_disabled`, `control_hidden`); the scene inspector's name and layer fields are `panel_denied`.
+
+## job_status
+<!-- keywords: job_status, job, wait, progress, export, generate, long work, poll -->
+
+Reads a job that `editor_command` started (an export, a generation, a setup run): `{client, elapsedSeconds, error?, fraction?, id, kind, lines, logNext, result?, state, text, truncated?, waited}`.
+
+- `state`: `running`, `succeeded`, `failed` or `cancelled`. `text` is one status line, `fraction` 0 to 1 (absent when unknown), `error` says why it failed, `result` is the kind's own JSON once it ended (the export's folder, the run's variants).
+- `wait`: seconds to wait for the end, 0 to 30 (a larger value is cut to 30); the default 0 answers at once. Poll with `wait=30` and never loop without it. The other calls are not held back while it waits; `waited` is what passed.
+- `lines` are `{n, text, kind?}`, numbered from 0 for ever; `since` is the `logNext` of an earlier answer, so only later lines come back; `truncated` says older ones were dropped.
+- A job that ended stays for a late status (the last 32 are kept). Errors: `unknown_job`, `invalid_params`.
+
+## job_cancel
+<!-- keywords: job_cancel, cancel, stop export, stop generation, abort job -->
+
+Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state}`. The panel may need frames to end: the state is often still `running`, so read it with `job_status`. A job that has ended answers its state, no error.
+
+## job_list
+<!-- keywords: job_list, jobs, running jobs, list jobs, what is running -->
+
+`{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
 
 ## play
 <!-- keywords: play, play, start game, run the game -->

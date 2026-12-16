@@ -10,9 +10,11 @@ The menus, the toolbar, the palette and the hotkeys run rows of one table. `edit
 `editor_commands(id=...)` also lists the `inputs` of the row's panel: set them first, with `editor_panel_set` (topic `panels`). A button of a panel works only while the panel is open: a closed one is `panel_closed`. Run the `view.*` row the message names first; the editor never opens a panel for you, since that changes the layout the person sees. A button its panel disables by its own state is not known to `enabled`.
 
 ## Long rows
-<!-- keywords: long row, export, started, watch, artgen, progress -->
+<!-- keywords: long row, export, started, job, job_status, job_cancel, artgen, progress -->
 
-Exporting and generating run for many frames: `export.start`, `export.check`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`. `editor_command` answers `started: true` and `watch`, the values of the panel's progress fields after the frame (`export.canCancel` true, `art.run.state`), so it shows whether the panel took the command; `ran` stays true. `editor_commands(id=...)` lists the same binds as `watch`. Follow with `editor_panels(id, bind)`, or with `since` (topic `panels`) to wait a few frames; stop it with the panel's own cancel row.
+Exporting and generating run for many frames: `export.start`, `export.check`, `artgen.run` with `generate`, `artgen.setup` with `install` or `start`. `editor_command` answers `started: true`, `watch` (the panel's progress fields after the frame) and, when the panel took the command, `job`, an id; no `job` means it refused (a run is already going) and `watch` says why. `export.check` is no job: it ends in one frame.
+
+Follow the job with `job_status(id, wait=30)`, never without `wait`; `job_cancel(id)` is the panel's Cancel. The person sees the same run in the Export or Generate window and can cancel it there.
 
 ## Where the context is
 <!-- keywords: context, selection, viewport, recent errors, editor state, what the person means -->

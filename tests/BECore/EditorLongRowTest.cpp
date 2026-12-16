@@ -1,9 +1,12 @@
 #include <BECore/AssetFakePanel.h>
+#include <BECore/Control/ControlActivity.h>
+#include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/EditorLongRowProbe.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/Require.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
 #include <Generated/EditorLongRowProbe.gen.hpp>
@@ -39,25 +42,31 @@ namespace BECore::Tests {
         /// Takes the command the way a panel's model does: the probe says "running" once the build is started
         class StartListener : public SubscriptionHolder {
         public:
-            explicit StartListener(EditorLongRowProbe& probe) : _probe(probe) {
+            /// @p kind, when given, starts an operation with each command the panel takes, as the model's `Start()` does: not while one is running
+            explicit StartListener(EditorLongRowProbe& probe, FakeJobKind* kind = nullptr) : _probe(probe), _kind(kind) {
                 Subscribe<EditorCommandEvent, &StartListener::OnCommand>(this);
             }
 
         private:
             void OnCommand(const EditorCommandEvent& event) {
                 if (event.commandId.ToStringView() == "export.start") {
+                    if (_kind != nullptr && !_kind->running) {
+                        _kind->Start();
+                    }
                     _probe.status = "Building";
                     _probe.canCancel = true;
                 }
             }
 
             EditorLongRowProbe& _probe;
+            FakeJobKind* _kind;
         };
 
         class EditorLongRowTest : public ::testing::Test {
         protected:
             void SetUp() override {
                 RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
+                RegisterJobsControl(service);
             }
 
             void TearDown() override {
@@ -134,6 +143,64 @@ namespace BECore::Tests {
         EXPECT_TRUE(sawStatus);
         EXPECT_TRUE(sawCancel);
         EXPECT_EQ(watch.Size(), 3u) << "export.countsText is named, export.hasResult is not: only what the asset names is read";
+    }
+
+    TEST_F(EditorLongRowTest, ALongRowOfAJobKindAnswersTheJobItStartedAndNoneForARefusedStart) {
+        const ScopedEngineTools tools(true);
+        EditorLongRowProbe probe;
+        FakeJobKind kind;
+        const ControlJobKindHandle handle = service.Jobs().RegisterKind("export", kind);
+        AssetFakePanel panel("ExportPanel", "view.export", kExportAsset);
+        const PanelSourceHandle source = panel.sources.Register("export", [&probe] { return TypedRef::Of(probe); });
+        const PanelControlHandle registered = PanelControlRegistry::GetInstance().Register(panel);
+        const StartListener listener(probe, &kind);
+
+        const IntrusivePtr<ControlClient> client = service.OpenLocalClient("agent");
+        ControlReply first;
+        service.Post(MakeRequestText(++lastId, "editor_command", R"({"id":"export.start"})"), [&first](const String& text) { first = ControlReply(StringView(text.c_str(), text.size())); }, client);
+        service.Drain();
+        service.EndFrame();
+        ASSERT_TRUE(first.IsOk()) << first.Text().data();
+        const StringView job = StringOf(first.Result(), "job");
+        EXPECT_EQ(job, "export-1");
+        EXPECT_EQ(BoolOf(first.Result(), "started"), true);
+
+        const ControlJob* const made = service.Jobs().Find(job);
+        ASSERT_NE(made, nullptr);
+        EXPECT_EQ(made->GetClient(), client.Get()) << "the job names who started it";
+        ASSERT_GT(service.Activity().Size(), 0u);
+        EXPECT_EQ(service.Activity().At(service.Activity().Size() - 1).method, "editor_command");
+        EXPECT_EQ(service.Activity().At(service.Activity().Size() - 1).client.Get(), client.Get());
+
+        const ControlReply status = Call("job_status", Format(R"({{"id":"{}"}})", job));
+        ASSERT_TRUE(status.IsOk()) << status.Text().data();
+        EXPECT_EQ(StringOf(status.Result(), "state"), "running");
+
+        const ControlReply second = Call("editor_command", R"({"id":"export.start"})");
+        ASSERT_TRUE(second.IsOk()) << second.Text().data();
+        EXPECT_EQ(BoolOf(second.Result(), "started"), true) << "started and watch stay as they were";
+        EXPECT_FALSE(MemberOf(second.Result(), "job").IsValid()) << "the panel took no new operation: no job";
+    }
+
+    TEST_F(EditorLongRowTest, ARowWithNoJobKindOrNoRegisteredKindAnswersNoJob) {
+        const ScopedEngineTools tools(true);
+        EditorLongRowProbe probe;
+        AssetFakePanel panel("ExportPanel", "view.export", kExportAsset);
+        const PanelSourceHandle source = panel.sources.Register("export", [&probe] { return TypedRef::Of(probe); });
+        const PanelControlHandle registered = PanelControlRegistry::GetInstance().Register(panel);
+        const StartListener listener(probe);
+
+        const ControlReply noKind = Call("editor_command", R"({"id":"export.start"})");
+        ASSERT_TRUE(noKind.IsOk()) << noKind.Text().data();
+        EXPECT_EQ(BoolOf(noKind.Result(), "started"), true);
+        EXPECT_FALSE(MemberOf(noKind.Result(), "job").IsValid()) << "no model registered the kind (the Game mode): no job";
+
+        FakeJobKind kind;
+        const ControlJobKindHandle handle = service.Jobs().RegisterKind("export", kind);
+        const ControlReply check = Call("editor_command", R"({"id":"export.check"})");
+        ASSERT_TRUE(check.IsOk()) << check.Text().data();
+        EXPECT_FALSE(MemberOf(check.Result(), "job").IsValid()) << "export.check ends in one frame";
+        EXPECT_TRUE(Require(FindLongCommand("export.check", {})).jobKind.empty());
     }
 
     TEST_F(EditorLongRowTest, AShortRowAnswersNeitherStartedNorWatch) {

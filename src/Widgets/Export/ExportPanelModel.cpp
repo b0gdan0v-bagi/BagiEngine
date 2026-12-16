@@ -1,6 +1,7 @@
 #include "ExportPanelModel.h"
 
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -96,6 +97,8 @@ namespace BECore {
     void ExportPanelModel::Initialize() {
         _slots.Register();
         _progressSource = EditorProgressRegistry::GetInstance().Register([this] { return PollProgress(); });
+        ControlService& service = _controlService != nullptr ? *_controlService : CoreManager::GetControlService();
+        _jobHandle = service.Jobs().RegisterKind(kExportJobKind, _jobKind);
     }
 
     TypedRef ExportPanelModel::GetObject() {
@@ -224,6 +227,7 @@ namespace BECore {
             return std::unexpected(std::move(process.error()));
         }
         _process = std::move(*process);
+        _jobKind.NoteStarted();
         return {};
     }
 

@@ -37,6 +37,8 @@ HINTS: dict[str, str] = {
     "control_disabled": f"The panel disables the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
     "control_hidden": f"The panel does not show the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
     "bad_value": "The value does not fit the field: send a string for a text or a choice (one of its values), a boolean for a check box, a number for a number.",
+    # Jobs
+    "unknown_job": f"No job has that id, or it was among the oldest finished ones and was dropped: job_list names the jobs ({NATIVE_ONLY}), and the command that started the job answered its id.",
     # Addresses
     "no_scene": "No scene is active: check what editor_state says, and that the game's scene file loads without errors.",
     "node_not_found": "List the nodes with scene_tree and take a path or id from it: a path changes when nodes are renamed or moved, an id does not survive a restart.",
@@ -122,7 +124,7 @@ def hints_for(native: bool) -> dict[str, str]:
 HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "the program and its mode": ("no_active_game", "not_controllable", "not_editor", "no_imgui", "not_headless", "no_object", "unknown_method"),
     "the picture of the game": ("not_screen_view", "viewport_not_shown", "capture_failed"),
-    "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed"),
+    "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed", "unknown_job"),
     "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),
     "addresses": ("no_scene", "node_not_found", "component_not_found", "invalid_path", "not_found", "not_a_value", "not_a_list"),
     "types and values": ("unknown_type", "type_mismatch", "out_of_range", "read_only", "hidden", "component_exists"),

@@ -377,7 +377,7 @@ def test_the_instructions_of_the_editor_server_name_the_long_rows_and_the_contex
 
     # The tool text is always in the agent's context; McpBudgetTest holds the byte budget of the committed table.
     for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
-        assert "started" in text and "watch" in text and 'log_since(0, "error")' in text
+        assert "job_status" in text and "wait" in text and 'log_since(0, "error")' in text
 
 
 def test_the_native_profile_serves_the_panels_topic_and_no_other_profile_does():
@@ -432,12 +432,12 @@ def test_the_topic_list_of_start_holds_start_itself(profile):
     assert "- `start`:" in bagi_guide.read("start", profile)
 
 
-def test_the_calls_topic_tells_the_three_classes_without_jobs():
+def test_the_calls_topic_tells_the_three_classes_and_follows_long_work_with_a_bounded_wait():
     text = bagi_guide.read("calls", NATIVE)
 
-    for word in ("started", "watch", "editor_panels", "step", "scene_*"):
+    for word in ("started", "job_status", "wait=30", "step", "scene_*"):
         assert word in text, word
-    assert "job" not in text.lower()
+    assert "never loop" in text.lower()
 
 
 def test_the_native_start_tells_how_to_tell_the_kind_of_game():

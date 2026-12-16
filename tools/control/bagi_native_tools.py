@@ -77,6 +77,9 @@ EDITOR_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 # and the fields their panels show. A panel field is no scene edit, so neither panel tool is a write or ends a group
 COMMAND_TOOLS = ("editor_commands", "editor_command", "editor_panels", "editor_panel_set")
 
+# The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
+JOB_TOOLS = ("job_status", "job_cancel", "job_list")
+
 # Playing, looking at the game and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
 # `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
 EDITOR_RUN_TOOLS = ("play", "stop", "step", "status", "screenshot", "ui_tree", "log_mark", "log_since")
@@ -102,6 +105,7 @@ APP_TOOLS = (
     + ("script_guide",)
     + EDITOR_CONTEXT_TOOLS
     + COMMAND_TOOLS
+    + JOB_TOOLS
     + EDITOR_RUN_TOOLS
     + GUIDE_TOOLS
     + HOWTO_TOOLS
