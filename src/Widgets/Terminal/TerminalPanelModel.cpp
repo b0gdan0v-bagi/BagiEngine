@@ -8,7 +8,9 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/PtyProcess.h>
+#include <Widgets/Terminal/TerminalCompose.h>
 #include <Widgets/Terminal/TerminalRevert.h>
 
 namespace BECore {
@@ -17,6 +19,9 @@ namespace BECore {
 
         constexpr StringView kNoClientText = "This tab has no MCP client (the editor's MCP server was off when it started), so it made no calls";
         constexpr StringView kNothingToRevertText = "Nothing to revert now: the newest step of the open scene's history is not this tab's agent's (use Undo or the History panel)";
+
+        constexpr StringView kNoNodeText = "No node selected: select one in the Scene Editor first";
+        constexpr StringView kNoAssetText = "No asset selected: select one in the Asset Browser first";
 
         String ExitText(int code) {
             if (code < 0) {
@@ -37,6 +42,7 @@ namespace BECore {
         _tabs.SetLauncherChoice(_settings.launcher);
         _tabsSlot.Register();
         _slots.Register();
+        Subscribe<AssetSelectedEvent, &TerminalPanelModel::OnAssetSelected>(this);
     }
 
     TypedRef TerminalPanelModel::GetObject() {
@@ -95,6 +101,10 @@ namespace BECore {
         const PoolString renameCancel = EditorCommandIds::kTerminalRenameCancel;
         const PoolString showCalls = EditorCommandIds::kTerminalShowCalls;
         const PoolString revertTab = EditorCommandIds::kTerminalRevertTab;
+        const PoolString send = EditorCommandIds::kTerminalSend;
+        const PoolString insertNode = EditorCommandIds::kTerminalInsertNode;
+        const PoolString insertAsset = EditorCommandIds::kTerminalInsertAsset;
+        const PoolString insertContext = EditorCommandIds::kTerminalInsertContext;
         if (id == restart.ToStringView()) {
             Restart();
         } else if (id == newTab.ToStringView()) {
@@ -120,6 +130,14 @@ namespace BECore {
             ShowCalls();
         } else if (id == revertTab.ToStringView()) {
             RevertTab();
+        } else if (id == send.ToStringView()) {
+            Send();
+        } else if (id == insertNode.ToStringView()) {
+            InsertNode();
+        } else if (id == insertAsset.ToStringView()) {
+            InsertAsset();
+        } else if (id == insertContext.ToStringView()) {
+            InsertContext();
         } else {
             return false;
         }
@@ -157,6 +175,54 @@ namespace BECore {
         EditorToastEvent::Emit(ToastLevel::Info, Format("Reverted what {} did: {} step(s)", _view.clientText, count));
     }
 
+    void TerminalPanelModel::Send() {
+        TerminalSession* const session = _tabs.GetActiveSession();
+        const StringView text = TrimComposeText(_view.composeText);
+        if (session == nullptr || session->GetState().phase != TerminalSessionPhase::Running || text.empty()) {
+            return;
+        }
+        // No Enter: the person reads what arrived in the program and submits it there
+        session->Paste(text);
+        _view.composeText.clear();
+        SyncCanSend();
+        _slots.RequestFocus();
+    }
+
+    void TerminalPanelModel::InsertNode() {
+        ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
+        const SceneSelectionRead selection = host != nullptr ? host->ReadSelection() : SceneSelectionRead{};
+        if (selection.nodes.empty() || selection.nodes.back().path.empty()) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoNodeText);
+            return;
+        }
+        Insert(selection.nodes.back().path);
+    }
+
+    void TerminalPanelModel::InsertAsset() {
+        if (_context.GetAsset().empty()) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoAssetText);
+            return;
+        }
+        Insert(_context.GetAsset());
+    }
+
+    void TerminalPanelModel::InsertContext() {
+        const size_t used = _view.composeText.size();
+        Insert(BuildComposeContext(_context.Gather(), used < kTerminalComposeMaxBytes ? kTerminalComposeMaxBytes - used : 0));
+    }
+
+    void TerminalPanelModel::Insert(StringView piece) {
+        if (InsertIntoCompose(_view.composeText, piece) == ComposeInsert::TooLong) {
+            EditorToastEvent::Emit(ToastLevel::Warning, Format("The field holds at most {} bytes: nothing was added", kTerminalComposeMaxBytes));
+            return;
+        }
+        SyncCanSend();
+    }
+
+    void TerminalPanelModel::OnAssetSelected(const AssetSelectedEvent& event) {
+        _context.SetAsset(String(event.path.ToStringView()));
+    }
+
     void TerminalPanelModel::AddTab() {
         if (!_view.supported) {
             return;
@@ -179,6 +245,7 @@ namespace BECore {
 
         const TerminalTabView* const tab = active ? _tabs.FindView(*active) : nullptr;
         SyncClient(tab);
+        SyncCanSend();
         const TerminalSessionPhase phase = tab != nullptr ? tab->phase : TerminalSessionPhase::NotStarted;
         const int exitCode = tab != nullptr ? tab->exitCode : 0;
         const bool mcpOff = tab != nullptr && tab->mcpOff;
@@ -202,6 +269,12 @@ namespace BECore {
         } else {
             _view.statusText.clear();
         }
+    }
+
+    void TerminalPanelModel::SyncCanSend() {
+        const TerminalSession* const session = _tabs.GetActiveSession();
+        const bool running = session != nullptr && session->GetState().phase == TerminalSessionPhase::Running;
+        _view.canSend = running && !TrimComposeText(_view.composeText).empty();
     }
 
     void TerminalPanelModel::SyncClient(const TerminalTabView* tab) {

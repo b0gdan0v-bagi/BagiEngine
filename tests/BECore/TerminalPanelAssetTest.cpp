@@ -1,5 +1,6 @@
 #include <BECore/AgentChatTestScene.h>
 #include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/SceneEditorHostProbe.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
@@ -9,12 +10,15 @@
 #include <Common/Wait.h>
 #include <Events/SubscriptionHolder.h>
 #include <SDL3/SDL_platform_defines.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
+#include <Widgets/SceneEditor/ISceneEditorHost.h>
+#include <Widgets/Terminal/TerminalCompose.h>
 #include <Widgets/Terminal/TerminalPanelModel.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -33,6 +37,7 @@ namespace BECore::Tests {
         constexpr StringView kUrl = "http://127.0.0.1:1234/mcp";
         constexpr StringView kToken = "secret-token";
         constexpr StringView kRestart = "Restart";
+        constexpr StringView kEchoProgram = "stty -echo -icanon; echo ready; exec cat -v";
         constexpr ImGuiKey kEdits[] = {ImGuiKey_Backspace, ImGuiKey_Delete};
 
         Path TerminalPanelFile() {
@@ -134,6 +139,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            _hostHandle.Reset();
             _handle.Reset();
             _model = {};
             _interpreter.Prepare(IntrusivePtr<PanelAsset>{});
@@ -163,6 +169,26 @@ namespace BECore::Tests {
 
         const TerminalPanelView& View() const {
             return _model->GetView();
+        }
+
+        /// What the field's binding does while a person types
+        void SetCompose(StringView text) {
+            static_cast<TerminalPanelView*>(_model->GetObject().Address())->composeText = String(text);
+            Settle();
+        }
+
+        /// The Scene Editor's selection: one node with this path
+        void SelectNode(StringView path) {
+            SceneSelectedNode node;
+            node.path = String(path);
+            _host.selection.nodes = {node};
+            if (!_hostHandle) {
+                _hostHandle = SceneEditorHostRegistry::GetInstance().Register(_host);
+            }
+        }
+
+        bool ScreenHas(const TerminalSession& session, StringView part) {
+            return Contains(ScreenText(session.GetView()), part);
         }
 
         void Frame() {
@@ -231,6 +257,8 @@ namespace BECore::Tests {
         /// An empty path is no file: a test never reads or writes the user's `terminal.json`
         Path _settingsFile;
         Vector<String> _revoked;
+        ProbeSceneEditorHost _host;
+        SceneEditorHostHandle _hostHandle;
     };
 
     TEST_F(TerminalPanelAssetTest, TheAssetIsTheHiddenTerminalWindowThatTheViewTerminalCommandOpens) {
@@ -486,6 +514,138 @@ namespace BECore::Tests {
         EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 2u);
         ASSERT_EQ(recorder.toasts.size(), 1u);
         EXPECT_TRUE(Contains(recorder.toasts[0], "Nothing to revert now")) << recorder.toasts[0].c_str();
+    }
+
+    TEST_F(TerminalPanelAssetTest, SendPastesIntoTheActiveTabOnlyClearsTheFieldAndGivesTheScreenTheFocus) {
+        ASSERT_NO_FATAL_FAILURE(Open(kEchoProgram, true));
+        const TerminalTabId first = *_model->GetTabs().GetActive();
+        ASSERT_TRUE(_model->RunCommand("terminal.newTab", ""));
+        Settle();
+        const TerminalTabId second = *_model->GetTabs().GetActive();
+        ASSERT_NE(first, second);
+        TerminalSession* const firstSession = _model->GetTabs().GetSession(first);
+        TerminalSession* const secondSession = _model->GetTabs().GetSession(second);
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(*secondSession, "ready"); }));
+
+        SetCompose("hello tab\n");
+        EXPECT_TRUE(View().canSend);
+        ImGui::SetWindowFocus(nullptr);
+        Settle();
+        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
+        Settle();
+
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(*secondSession, "hello tab"); })) << ScreenText(secondSession->GetView()).c_str();
+        EXPECT_FALSE(ScreenHas(*firstSession, "hello")) << "the other tab gets nothing";
+        EXPECT_TRUE(View().composeText.empty());
+        EXPECT_FALSE(View().canSend);
+        const ImGuiWindow* focused = ImGui::GetCurrentContext()->NavWindow;
+        ASSERT_NE(focused, nullptr);
+        EXPECT_TRUE(Contains(focused->Name, "##terminal"));
+    }
+
+    TEST_F(TerminalPanelAssetTest, AProgramThatAskedForBracketedPasteGetsTheBracketsAndOneThatDidNotGetsNone) {
+        ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; printf '\\033[?2004h'; echo ready; exec cat -v", true));
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(_model->GetSession(), "ready"); }));
+        SetCompose("one");
+        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(_model->GetSession(), "^[[200~one^[[201~"); })) << ScreenText(_model->GetSession().GetView()).c_str();
+    }
+
+    TEST_F(TerminalPanelAssetTest, AProgramThatDidNotAskGetsThePlainTextAndATrailingLineBreakIsNotSent) {
+        ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; echo ready; dd bs=1 count=4 2>/dev/null | od -An -c; echo finished", true));
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(_model->GetSession(), "ready"); }));
+
+        SetCompose("one\n");
+        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
+        SetCompose("X");
+        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
+
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(_model->GetSession(), "finished"); })) << ScreenText(_model->GetSession().GetView()).c_str();
+        const String screen = ScreenText(_model->GetSession().GetView());
+        EXPECT_TRUE(Contains(screen, "o n e X")) << "the line break after `one` was cut: " << screen.c_str();
+        EXPECT_FALSE(Contains(screen, "200~"));
+    }
+
+    TEST_F(TerminalPanelAssetTest, BlankTextAndAnEndedProgramSendNothing) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SetCompose(" \t\n ");
+        EXPECT_FALSE(View().canSend);
+        Recorder recorder;
+        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
+        EXPECT_EQ(View().composeText, " \t\n ") << "nothing was sent, so nothing was cleared";
+        EXPECT_TRUE(recorder.toasts.empty());
+
+        ASSERT_NO_FATAL_FAILURE(SetCompose("later"));
+        EXPECT_TRUE(View().canSend);
+        _model->SetProgram(Script("exit 0"));
+        ASSERT_TRUE(_model->RunCommand("terminal.restart", ""));
+        ASSERT_TRUE(FramesUntil([&] { return View().exited; }));
+        EXPECT_EQ(View().composeText, "later") << "the text stays with the panel";
+        EXPECT_FALSE(View().canSend);
+        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
+        EXPECT_EQ(View().composeText, "later");
+    }
+
+    TEST_F(TerminalPanelAssetTest, TheInsertsAppendTheNodeAndTheAssetAfterOneSpace) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SelectNode("Root/Ball");
+        AssetSelectedEvent::Emit("config/Thing.xml"_intern);
+        SetCompose("look at");
+
+        EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
+        EXPECT_EQ(View().composeText, "look at Root/Ball");
+        EXPECT_TRUE(_model->RunCommand("terminal.insertAsset", ""));
+        EXPECT_EQ(View().composeText, "look at Root/Ball config/Thing.xml");
+        EXPECT_TRUE(View().canSend);
+    }
+
+    TEST_F(TerminalPanelAssetTest, NothingSelectedIsAWarningAndTheFieldStaysAsItWas) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SetCompose("keep");
+        Recorder recorder;
+
+        EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
+        EXPECT_TRUE(_model->RunCommand("terminal.insertAsset", ""));
+        SelectNode("");
+        EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
+
+        EXPECT_EQ(View().composeText, "keep");
+        ASSERT_EQ(recorder.toasts.size(), 3u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "No node selected")) << recorder.toasts[0].c_str();
+        EXPECT_TRUE(Contains(recorder.toasts[1], "No asset selected")) << recorder.toasts[1].c_str();
+        EXPECT_TRUE(Contains(recorder.toasts[2], "No node selected")) << "a node with no path is none";
+    }
+
+    TEST_F(TerminalPanelAssetTest, TheContextHasTheNodeAndTheAssetAndNoLog) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SelectNode("Root/Ball");
+        AssetSelectedEvent::Emit("config/Thing.xml"_intern);
+        LOG_WARNING("A line the context must not carry");
+        SetCompose("see:");
+
+        EXPECT_TRUE(_model->RunCommand("terminal.insertContext", ""));
+
+        const String& text = View().composeText;
+        EXPECT_TRUE(Contains(text, "see: {")) << text.c_str();
+        EXPECT_TRUE(Contains(text, "\"node\":\"Root/Ball\"")) << text.c_str();
+        EXPECT_TRUE(Contains(text, "\"asset\":\"config/Thing.xml\"")) << text.c_str();
+        EXPECT_FALSE(Contains(text, "\"log\"")) << text.c_str();
+        EXPECT_LE(text.size(), kTerminalComposeMaxBytes);
+    }
+
+    TEST_F(TerminalPanelAssetTest, AnInsertThatWouldPassTheCapIsAWarningAndChangesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SelectNode("Root/Ball");
+        const String full(kTerminalComposeMaxBytes - 5, 'a');
+        SetCompose(full);
+        Recorder recorder;
+
+        EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
+        EXPECT_TRUE(_model->RunCommand("terminal.insertContext", ""));
+
+        EXPECT_EQ(View().composeText, full);
+        ASSERT_EQ(recorder.toasts.size(), 2u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "2047")) << recorder.toasts[0].c_str();
     }
 
 }  // namespace BECore::Tests

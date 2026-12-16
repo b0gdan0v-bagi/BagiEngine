@@ -4,12 +4,15 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/Terminal/TerminalSession.h>
 #include <Widgets/Terminal/TerminalSettings.h>
 #include <Widgets/Terminal/TerminalSlots.h>
 #include <Widgets/Terminal/TerminalTabs.h>
 #include <Widgets/Terminal/TerminalTabsSlot.h>
+#include <Widgets/Todo/TodoContextSource.h>
 #include <cstdint>
 
 namespace BECore {
@@ -45,6 +48,10 @@ namespace BECore {
         BE_REFLECT_FIELD String clientText;
         /// Revert would take back at least one step now
         BE_REFLECT_FIELD bool canRevert = false;
+        /// The compose field's text, written by its binding; one for the panel, kept when the tab changes
+        BE_REFLECT_FIELD String composeText;
+        /// The active tab's program runs and `composeText` is not blank: Send does something
+        BE_REFLECT_FIELD bool canSend = false;
     };
 
     /**
@@ -60,9 +67,10 @@ namespace BECore {
      * (`EditorCommandIds`, only while the panel is open): `terminal.restart` starts the active tab's program again with a new token, `newTab` adds
      * a tab of the last choice, `closeTab` asks to close the active one (a running program asks first: `closeConfirm` / `closeCancel`), and
      * `renameApply` / `renameCancel` end the rename popup, `showCalls` opens the Console on the active tab's client and `revertTab` takes back the
-     * steps of the edit history it authored (`TerminalRevert`).
+     * steps of the edit history it authored (`TerminalRevert`). The compose field (`TerminalCompose`): `send` pastes its text into the active tab's program
+     * (no Enter) and clears it, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor context.
      */
-    class TerminalPanelModel : public IPanelModel {
+    class TerminalPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(TerminalPanelModel)
     public:
         using EnvironmentSource = TerminalTabs::EnvironmentSource;
@@ -103,6 +111,14 @@ namespace BECore {
         void ShowCalls();
         void RevertTab();
         void SyncClient(const TerminalTabView* tab);
+        void SyncCanSend();
+        void Send();
+        void InsertNode();
+        void InsertAsset();
+        /// Reads the git branch from files: for a click, never from `Update`
+        void InsertContext();
+        void Insert(StringView piece);
+        void OnAssetSelected(const AssetSelectedEvent& event);
 
         TerminalPanelView _view;
         TerminalTabs _tabs;
@@ -112,6 +128,8 @@ namespace BECore {
         Path _settingsFile;
         bool _settingsFileSet = false;
         TerminalSettings _settings;
+        /// The asset of the last `AssetSelectedEvent` and the rest of the editor context, which the compose field's inserts read
+        TodoContextSource _context;
         // What the view was last made from, so a steady frame formats nothing
         Optional<TerminalTabId> _shownTab;
         TerminalSessionPhase _shownPhase = TerminalSessionPhase::NotStarted;
