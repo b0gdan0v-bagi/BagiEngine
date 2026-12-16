@@ -12,7 +12,14 @@ A real program (a shell, then `claude` or `opencode` inside it) in a pseudo-term
 | `TerminalSession.{h,cpp}` | the three together: start, per-frame `Update`, resize, typing, scroll, the state (`NotStarted`, `Running`, `Exited{code}`, `Failed{message}`); no ImGui |
 | `TerminalKeyMap.{h,cpp}` | ImGui keys and modifiers to what the program gets: pure, no context needed |
 | `TerminalSlots.{h,cpp}` | the slot `terminalScreen` (ImGui): draws the view, owns the keyboard and the wheel while focused |
+| `TerminalLaunchers.{h,cpp}` | what a tab can run (`TerminalLauncherKind`: Shell, Claude, OpenCode, Gemini): key, label, program, availability through a finder, the arguments; no ImGui, no session |
+| `TerminalSettings.{h,cpp}` | `terminal.json`: the remembered launcher; no ImGui |
 | `TerminalPanelModel.{h,cpp}` | the model of `config/panels/TerminalPanel.xml`: starts the shell, the environment, the lines and the Restart button; no ImGui |
+
+## TerminalLaunchers and TerminalSettings
+
+- **Arguments.** The Shell is `<shell> -l`; an agent is `<shell> -l -i -c "exec <program>"`: the program gets the `PATH` a login profile sets (an editor started from the Finder has a minimal one) and is one fixed argument, so nothing is word-split here. Availability is `FindProgram` (the editor's `PATH` and the usual home folders), so a program the editor finds but the profile's `PATH` lacks fails inside the tab with the shell's own message.
+- **`terminal.json`** (the editor's user folder, `widgets-module.md`, "Per-user files") holds `launcher`: `shell`, `claude`, `opencode` or `gemini`, the last choice from the "+" list. A missing file, bad text or an unknown or wrong-typed value is the Shell; an unknown key is kept and written back, and an unreadable file is moved to `.bad` by the first write. Loading never writes.
 
 ## TerminalScreen
 
