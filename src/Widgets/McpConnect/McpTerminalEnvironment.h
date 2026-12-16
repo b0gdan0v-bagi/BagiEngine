@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
+#include <cstdint>
 
 namespace BECore {
 
@@ -11,7 +12,18 @@ namespace BECore {
         String token;
         /// The MCP client the token belongs to (`terminal-<n>`), what `RevokeMcpTerminalClient` takes; not a secret
         String clientName;
+        /// `McpConnectHost::GetGeneration()` when the token was issued: a token whose generation is not the host's now belongs to a server that is gone
+        uint32_t generation = 0;
     };
+
+    /// What a chat needs to know of the editor's MCP server to decide whether it may start and whether its token still means anything
+    struct McpServerState {
+        bool listening = false;
+        uint32_t generation = 0;
+    };
+
+    /// The state of the server of `McpConnectHost`: `listening` is false while there is none, it does not listen, or the build has no remote control
+    [[nodiscard]] McpServerState GetMcpServerState();
 
     /// The address of the server of `McpConnectHost`, a token issued to a new client (`terminal-<n>`) by this call and that client's name, for the
     /// environment of a tab of the Terminal panel (`BAGI_MCP_URL`, `BAGI_MCP_TOKEN`). None while there is no server or it does not listen

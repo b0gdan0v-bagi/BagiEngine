@@ -5,8 +5,8 @@ The person's screen for connecting an agent to the editor's MCP server (`RemoteC
 | File | Role |
 |------|------|
 | `McpConnectSetup.{h,cpp}` | `McpConnectAgent` (key, label), `MakeMcpConnectSetup` (the text per agent), `kMcpConnectProjectNote`, `FormatMcpCallAge`; no ImGui, no server |
-| `McpConnectHost.h` | `McpConnectHost`, the `McpServer*` that `Application` sets in `StartMcpServer` and clears in `StopMcpServer` |
-| `McpTerminalEnvironment.{h,cpp}` | what a Terminal tab gets from the host's server: `IssueMcpTerminalEnvironment` (the URL and the token of a new client `terminal-<n>`) and `RevokeMcpTerminalClient`, which refuses any other prefix; no ImGui |
+| `McpConnectHost.h` | `McpConnectHost`, the `McpServer*` that `Application` sets in `StartMcpServer` and clears in `StopMcpServer`, and a generation counter that every `SetServer` bumps (a restarted server is a new generation) |
+| `McpTerminalEnvironment.{h,cpp}` | what a Terminal tab gets from the host's server: `IssueMcpTerminalEnvironment` (the URL and the token of a new client `terminal-<n>`, and the generation of the server that issued it), `GetMcpServerState` (`{listening, generation}`) and `RevokeMcpTerminalClient`, which refuses any other prefix; no ImGui |
 | `McpConnectPanelModel.{h,cpp}` | the model of the panel (source `mcp`, view `McpConnectPanelView`, rows `McpConnectClientRow`) and its test seam `McpConnectPanelServices`; no ImGui |
 | `McpConnectSlots.{h,cpp}` | the slot `mcpConnectFocus` (ImGui): draws nothing, brings the Console window to the front once when asked |
 | `config/panels/McpConnectPanel.xml` | the asset: window `MCP###McpConnect`, command `view.mcpConnect`, hidden at start, not in a browser (`EditorHost.cpp`) or a Phone page (`Hidden`) |
