@@ -151,6 +151,8 @@ namespace BECore {
         inline constexpr auto kTerminalInsertNode = "terminal.insertNode"_intern;
         inline constexpr auto kTerminalInsertAsset = "terminal.insertAsset"_intern;
         inline constexpr auto kTerminalInsertContext = "terminal.insertContext"_intern;
+        /// Shows and hides the MCP panel (the server, its token holders and the setup text per agent): the `command` of config/panels/McpConnectPanel.xml
+        inline constexpr auto kViewMcpConnect = "view.mcpConnect"_intern;
         /// The MCP panel's buttons (config/panels/McpConnectPanel.xml names them). McpConnectPanelModel owns them and runs them only while its panel is open; none is rebindable.
         /// One prefix, so the list of commands an agent may not run names them with one line. `revoke` and `showCalls` take a client's name as the argument
         inline constexpr auto kMcpConnectStart = "mcpConnect.start"_intern;

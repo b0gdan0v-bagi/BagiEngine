@@ -47,8 +47,9 @@ namespace BECore::Tests {
 
     TEST(EditorHostTest, ABrowserDoesNotOfferWhatNeedsAProcessAFileWatchOrAFileToTakeAway) {
         const ScopedEditorHost host(EditorHostKind::Browser);
-        for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "view.export", "export.start", "view.fileChanges", "fileChanges.apply", "profiler.trace", "view.attach",
-                                    "remote.attach", "remote.detach", "project.new", "project.new.create", "view.todo", "todo.send", "view.terminal", "terminal.restart"}) {
+        for (const StringView id :
+             {"view.generate", "artgen.run", "artgen.accept", "view.export", "export.start", "view.fileChanges", "fileChanges.apply", "profiler.trace", "view.attach", "remote.attach", "remote.detach",
+              "project.new", "project.new.create", "view.todo", "todo.send", "view.terminal", "terminal.restart", "view.mcpConnect", "mcpConnect.start"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
         for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause"}) {

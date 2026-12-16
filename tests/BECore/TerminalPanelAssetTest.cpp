@@ -39,6 +39,8 @@ namespace BECore::Tests {
         constexpr StringView kUrl = "http://127.0.0.1:1234/mcp";
         constexpr StringView kToken = "secret-token";
         constexpr StringView kRestart = "Restart";
+        constexpr StringView kOpenMcp = "MCP panel";
+        constexpr StringView kViewMcpCommand = "view.mcpConnect";
         constexpr StringView kEchoProgram = "stty -echo -icanon; echo ready; exec cat -v";
         constexpr ImGuiKey kEdits[] = {ImGuiKey_Backspace, ImGuiKey_Delete};
 
@@ -204,7 +206,10 @@ namespace BECore::Tests {
             }
             ImGui::End();
             ImGui::Render();
-            if (_result.clicked) {
+            if (_result.clicked && _result.command == kViewMcpCommand) {
+                // Another panel's command: the widget would emit it, no model of this panel runs it
+                _forwarded.push_back(_result.command);
+            } else if (_result.clicked) {
                 EXPECT_TRUE(_model->RunCommand(_result.command, _result.argument)) << _result.command.c_str();
             }
         }
@@ -259,6 +264,7 @@ namespace BECore::Tests {
         /// An empty path is no file: a test never reads or writes the user's `terminal.json`
         Path _settingsFile;
         Vector<String> _revoked;
+        Vector<String> _forwarded;
         ProbeSceneEditorHost _host;
         SceneEditorHostHandle _hostHandle;
     };
@@ -290,6 +296,16 @@ namespace BECore::Tests {
         EXPECT_EQ(_model->GetSession().GetState().phase, TerminalSessionPhase::Running);
         EXPECT_TRUE(View().mcpOff);
         EXPECT_NE(Find(kRestart), nullptr) << "the shell has no MCP variables: a restart gives them once the server is on";
+    }
+
+    TEST_F(TerminalPanelAssetTest, WithTheMcpServerOffTheLineSendsThePersonToTheMcpPanelWithAButtonThatOpensIt) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", false));
+        ASSERT_TRUE(View().mcpOff);
+
+        Click(kOpenMcp);
+
+        ASSERT_EQ(_forwarded.size(), 1u);
+        EXPECT_EQ(_forwarded[0], kViewMcpCommand);
     }
 
     TEST_F(TerminalPanelAssetTest, WhenTheProgramExitsTheRestartButtonAppearsAndStartsItAgain) {

@@ -27,6 +27,7 @@ At the top of the window, next to the menus, four buttons switch **workspaces**:
 | **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and below them what the kind of file has: a config's fields, a picture, a sound, a font, a UI screen, a 3D model | nothing; a config's window writes that config's file, on Save |
 | **Particle Editor** | hidden; `View` menu | the effect of the picked node's `ParticleEmitterComponent` as rows, with a live preview in the viewport and a list of presets | the scene's effect on Save of the Scene Editor; a preset of your own goes into the game's file `GameParticlePresets.xml` |
 | **Chat** | hidden; `View` menu, Agent Chat | a conversation with an agent that edits the content of the game for you (below) | nothing itself; the agent's edits are changes of the scene, unsaved until you ask it to save |
+| **MCP** | hidden; `View` menu, MCP | the editor's MCP server (on and off), who holds a token for it, and the text that connects an agent (below) | the preference Autostart MCP |
 | **Console** | hidden; `Ctrl+Shift+L` | the log, with filters, and a command line | nothing |
 | **Game** | hidden; `Ctrl+Shift+G` | the state, the actions and the fields that the running game offers | nothing |
 
@@ -57,6 +58,14 @@ You can edit a shader (a `.slang` file in `config/shaders/`) while the editor ru
 The Theme Editor (`View` menu) edits the theme file of the game, `UIThemes.xml`. Pick a theme in the list and it becomes the theme of the running game; each colour token of it has a swatch and the four channels, and a change recolours the open screens at once. A token that the theme does not define itself shows the default theme's colour and is marked `(default)`: editing it defines the token in this theme. **Duplicate** adds a theme with the colours of the shown one under the name you typed. **Save** changes only what you edited, so the order and the comments of the file stay; **Revert** puts the file's colours back. If the file has `<contrast text="text" on="plate" min="4.5"/>` lines, the panel shows the ratio of each pair in the shown theme and marks the ones below their minimum with `Fail`; the lines belong to the game, and a file with none says so. The panel adds no token and deletes none, because the tokens are the names your screens use.
 
 The Physics window (`View` menu) shows how many bodies the physics world of the scene has, how many are awake, its contacts and how long a step took; until the world has made its first step it says `No physics world is built`. **Pause** holds the physics alone while the rest of the game goes on, and a second click lets it run again. **Step** moves the paused physics on by one fixed step while a game plays, so you can watch a collision one step at a time. Switching to the game (`Ctrl+Shift+E`) resumes the physics.
+
+### The MCP panel
+
+The MCP panel (`View` menu, MCP) is where you connect an agent to the editor's [MCP server](agent-setup.md#connect-to-the-editor-no-python). It is not in the browser editor, which has no server.
+
+- **The top line** says whether the server listens and where. **Start MCP** and **Stop MCP** turn it on and off; stopping ends every token given out. **Autostart** starts the server by itself when the editor starts, and is the same preference as in Preferences.
+- **Clients** lists everyone who holds a token: `mcp` (the token in the file `mcp-token`, which cannot be revoked here) and one row for each token the editor gave out (`agent-1`, `terminal-1`, ...), with the time and the tool of the last call and the number of errors; point at the number to read the last error. The numbers count since the editor started. **Revoke** ends that token at once, and its program gets refusals from then on. **Show calls** opens the Console on that client's calls.
+- **Connect another agent** shows the text for Claude Code, OpenCode, Gemini CLI or another MCP client, with `YOUR_TOKEN` in place of the secret. **Copy setup** makes a new client (`agent-1`, `agent-2`, ...) and puts the text with its real token on the clipboard, and nowhere else: not on the screen, not in the log. The lines hold a secret: paste them into a terminal and nowhere else. A project made by the engine already carries the files that name the server, so there the two `export` lines are enough.
 
 ### The Chat panel
 
