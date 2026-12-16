@@ -18,6 +18,7 @@ namespace BECore {
 
     class ControlActivity;
     class ControlCall;
+    class ControlJobs;
     class ControlLog;
     class ControlRoots;
     class ControlTouches;
@@ -131,6 +132,15 @@ namespace BECore {
 
         [[nodiscard]] const ControlTouches& Touches() const {
             return *_touches;
+        }
+
+        /// The long operations an agent follows (ControlJobs.h); a frame end hook of the service reads the running ones. Main thread only
+        [[nodiscard]] ControlJobs& Jobs() {
+            return *_jobs;
+        }
+
+        [[nodiscard]] const ControlJobs& Jobs() const {
+            return *_jobs;
         }
 
         /// The client of the call whose handler or `done` runs now (of the innermost one inside a RunNested()); null outside a call and for the
@@ -411,6 +421,7 @@ namespace BECore {
         UniquePtr<ControlLog> _log;                        // behind a pointer so this header does not pull in the logger
         UniquePtr<ControlActivity> _activity;              // behind a pointer for the same reason
         UniquePtr<ControlTouches> _touches;                // behind a pointer for the same reason
+        UniquePtr<ControlJobs> _jobs;                      // behind a pointer for the same reason; declared before the hooks that poll it
         ControlCall* _currentCall = nullptr;               // whose handler or done runs now
         HashMap<String, ControlMethodInfo> _descriptions;  // beside the handlers, so a handler registered again keeps its description
         uint64_t _methodsVersion = 0;

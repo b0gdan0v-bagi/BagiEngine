@@ -10,17 +10,18 @@ The core of the external control API: a program or a model sends commands, the e
 | `ControlCall` | One request being handled: `Params()` (a `JsonView`), `Reply()`, `Fail()`, `DeferFrames()`, `Park()` |
 | `ControlClient` | Who posts a request: a connection or a named part of the program (`Post()`, `call.GetClient()`, `client_hello`; `.claude/rules/control-activity.md`) |
 | `ControlActivity` | The journal of connects, names and answered calls that act (`service.Activity()`; same rule file) |
+| `ControlJobs` | Long operations an agent follows (`service.Jobs()`): a panel model registers an `IControlJobKind`, `Adopt` makes a job only for an operation the call itself started (the serial moved); read at each frame end, final reading and last lines kept, 32 finished jobs |
 | `ControlParams` | Checked readers of a call's params (`FindParam`, `GetParamString` / `Int` / `Number` / `Bool`): a wrong type or an absent key is nothing, a number is finite |
-| `ControlLog` | Totals of warnings and errors and the last lines of Warning and above, from `LogEvent` (`service.Log()`; `log_*` methods) |
-| `ControlRoots` | The roots of a service: named providers of a `TypedRef` (`game` is the active game) that the by-name methods reach; names are never interned; `allowInterning` (default off) lets a write intern text |
+| `ControlLog` | Warning and error totals and the last lines, from `LogEvent` (`service.Log()`; `log_*`) |
+| `ControlRoots` | Named providers of a `TypedRef` (`game` is the active game) that the by-name methods reach; names are never interned (`allowInterning`, default off) |
 | `ReflectionControl` | `RegisterReflectionControl()`: the by-name methods, called by `RegisterControlBuiltins`; `describe_type`'s field help comes through `SetFieldHelp` |
 | `EventControl` | `RegisterEventControl()`, called by `RegisterReflectionControl`: the global events by type name, a client emits only what opted in; contract in `EventControl.h` |
 | `SchemaExport` | The type registry as JSON; pure over a `TypeRegistry`; its rules: `Reflection/CLAUDE.md`, "Schema export" |
 | `ControlBuiltins` | `RegisterControlBuiltins()`; its and `EventControl`'s answers: `ControlBuiltinAnswers.h` |
 | `ControlClock` | Reflected clock (`frame`, `totalTime`, ...); the parent of every answer that carries it |
 | `ControlSettings`, `ControlIdleExit` | `ResolveControlSettings()`: flags over `ApplicationConfig`; idle quit (`control-startup.md`) |
-| `ControlTypes.h` | `ControlError`, `ControlErrors::k*` (error codes), `ControlReplyFn`, `ControlServerStatus`, `ControlMethodInfo` (what a module says about a method) |
-| `ControlEnvelope.h` | The envelopes as reflected structs (`ControlOkEnvelope`, ...); `id`, `result` and `data` are payloads; a `JsonWriter` failure is the error `ControlCall` answers or `Publish` drops |
+| `ControlTypes.h` | `ControlError`, `ControlErrors::k*`, `ControlReplyFn`, `ControlServerStatus`, `ControlMethodInfo` |
+| `ControlEnvelope.h` | The envelopes as reflected structs; `id`, `result` and `data` are payloads; a `JsonWriter` failure is the error `ControlCall` answers or `Publish` drops |
 | `JsonWriter` | Streaming JSON writer into a caller's `String`: no DOM, no allocation beyond its growth; doubles by `JsonDoubleText` |
 | `JsonPayload` | The reflected leaf of a foreign JSON value in an answer (`Streamed`, `Text`) |
 | `JsonStreamSerializer` | `ISerializer` into a `JsonWriter` (the result of `call_method`, the data of an event push): the shapes of `Reflection/CLAUDE.md`, "JSON shapes of the reflection pair", members in write order |

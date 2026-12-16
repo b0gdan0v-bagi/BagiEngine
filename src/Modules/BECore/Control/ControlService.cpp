@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlEnvelope.h>
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlRoots.h>
@@ -78,8 +79,10 @@ namespace BECore {
         IntrusivePtr<ControlClient> client;  // null for the engine's own request
     };
 
-    ControlService::ControlService() : _roots(MakeUnique<ControlRoots>()), _log(MakeUnique<ControlLog>()), _activity(MakeUnique<ControlActivity>()), _touches(MakeUnique<ControlTouches>()) {
+    ControlService::ControlService()
+        : _roots(MakeUnique<ControlRoots>()), _log(MakeUnique<ControlLog>()), _activity(MakeUnique<ControlActivity>()), _touches(MakeUnique<ControlTouches>()), _jobs(MakeUnique<ControlJobs>()) {
         _freeBuffers.reserve(kMaxFreeBuffers);
+        SetFrameEndHook("jobs", [this] { _jobs->Poll(); });
     }
     ControlService::~ControlService() = default;
 
