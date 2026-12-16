@@ -5,6 +5,10 @@
 
 namespace BECore {
 
+    /// The variables a chat's program reads the server's address and its token from; the agent files of a project and claude's `--mcp-config` name them
+    inline constexpr StringView kMcpUrlVariable = "BAGI_MCP_URL";
+    inline constexpr StringView kMcpTokenVariable = "BAGI_MCP_TOKEN";
+
     /// What a program the editor starts needs to reach its MCP server as a client of its own: a secret, so it goes into that program's
     /// environment and nowhere else
     struct McpTerminalEnvironment {

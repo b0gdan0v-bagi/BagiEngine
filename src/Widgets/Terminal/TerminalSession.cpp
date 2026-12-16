@@ -32,6 +32,7 @@ namespace BECore {
         pty.arguments = std::move(options.arguments);
         pty.workingDirectory = std::move(options.workingDirectory);
         pty.environment = std::move(options.environment);
+        pty.removedVariablePrefixes = std::move(options.removedVariablePrefixes);
         if (!Names(pty.environment, kTermName)) {
             pty.environment.emplace_back(String(kTermName), String(kTermValue));
         }

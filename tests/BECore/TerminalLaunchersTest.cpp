@@ -67,11 +67,14 @@ namespace BECore::Tests {
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Shell, "/bin/bash"), (Vector<String>{String("/bin/bash"), String("-l")}));
     }
 
-    TEST(TerminalLaunchersTest, ClaudeGetsTheHintAndTheApprovalOfTheEditorsServerAsOneArgument) {
-        const String expected = Format("exec claude --append-system-prompt '{}' --settings '{{\"enabledMcpjsonServers\":[\"bagi-editor\"]}}'", kEditorAgentHint);
+    TEST(TerminalLaunchersTest, ClaudeGetsTheHintAndTheEditorsServerFromTheChatsVariablesAsOneArgument) {
+        const String expected = Format("exec claude --append-system-prompt '{}' --mcp-config "
+                                       "'{{\"mcpServers\":{{\"bagi-editor\":{{\"type\":\"http\",\"url\":\"${{BAGI_MCP_URL}}\",\"headers\":{{\"Authorization\":"
+                                       "\"Bearer ${{BAGI_MCP_TOKEN}}\"}}}}}}}}' --settings '{{\"disabledMcpjsonServers\":[\"bagi-editor\"]}}'",
+                                       kEditorAgentHint);
 
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Claude, "/bin/zsh"), (Vector<String>{String("/bin/zsh"), String("-l"), String("-i"), String("-c"), expected}));
-        EXPECT_EQ(kProjectAgentServerName, "bagi-editor") << "the settings name the server the project's .mcp.json declares";
+        EXPECT_EQ(kProjectAgentServerName, "bagi-editor") << "the project's .mcp.json declares the same server, the one the settings turn off";
     }
 
     TEST(TerminalLaunchersTest, OpenCodeAndGeminiGetTheHintAsTheirFirstPrompt) {
@@ -114,7 +117,7 @@ namespace BECore::Tests {
 
     TEST(TerminalLaunchersTest, WhatTheShellReadsIsTheTextWhateverItHolds) {
         for (const StringView text : {StringView("it's a 'test'"), StringView("a b  c"), StringView("$HOME `id` $(id) \\ \"x\" ; & | > *"), StringView("line1\nline2"),
-                                      StringView(R"({"enabledMcpjsonServers":["bagi-editor"]})"), kEditorAgentHint}) {
+                                      StringView(R"({"url":"${BAGI_MCP_URL}","Authorization":"Bearer ${BAGI_MCP_TOKEN}"})"), kEditorAgentHint}) {
             EXPECT_EQ(ThroughShell(text), String(text)) << String(text).c_str();
         }
     }

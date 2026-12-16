@@ -1,6 +1,8 @@
 #include "TerminalChats.h"
 
+#include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/ChildProcess.h>
@@ -12,8 +14,19 @@ namespace BECore {
     namespace {
 
         constexpr const char* kShellVariable = "SHELL";
-        constexpr StringView kUrlVariable = "BAGI_MCP_URL";
-        constexpr StringView kTokenVariable = "BAGI_MCP_TOKEN";
+        /// What an outer IDE leaves in the editor's environment when the editor was started from its terminal. A chat's program must not see it:
+        /// claude would attach to that IDE (`CLAUDE_CODE_SSE_PORT`) and take the file open there as its context, or think it runs nested in claude
+        constexpr StringView kOuterIdeVariables[] = {
+            "CLAUDE_CODE_SSE_PORT=",
+            "ENABLE_IDE_INTEGRATION=",
+            "CLAUDECODE=",
+            "CLAUDE_CODE_ENTRYPOINT=",
+            "VSCODE_",
+            "TERM_PROGRAM=",
+            "TERM_PROGRAM_VERSION=",
+            // VS Code's helper script calls `$VSCODE_GIT_ASKPASS_NODE`, dropped above: without it git asks in the chat itself
+            "GIT_ASKPASS=",
+        };
         constexpr unsigned char kFirstPrintable = 0x20;
         constexpr unsigned char kDelete = 0x7F;
         constexpr unsigned char kContinuationMask = 0xC0;
@@ -295,8 +308,11 @@ namespace BECore {
         options.arguments = _program.empty() ? MakeLauncherArguments(chat.view.kind, ShellPath()) : _program;
         options.workingDirectory = WorkingDirectory();
         options.killGraceMs = _killGraceMs;
-        options.environment.emplace_back(String(kUrlVariable), std::move(environment.url));
-        options.environment.emplace_back(String(kTokenVariable), std::move(environment.token));
+        options.environment.emplace_back(String(kMcpUrlVariable), std::move(environment.url));
+        options.environment.emplace_back(String(kMcpTokenVariable), std::move(environment.token));
+        for (const StringView prefix : kOuterIdeVariables) {
+            options.removedVariablePrefixes.emplace_back(prefix);
+        }
         chat.view.clientName = std::move(environment.clientName);
         chat.view.serverGeneration = environment.generation;
         chat.tokenHeld = !chat.view.clientName.empty();
@@ -330,16 +346,36 @@ namespace BECore {
         }
     }
 
+    String ChooseTerminalChatFolder(const Path& project, const Vector<Path>& contentRoots, bool sealedPackage, StringView home) {
+        if (!project.Empty()) {
+            return String(project.View().data(), project.View().size());
+        }
+        if (sealedPackage || contentRoots.empty()) {
+            return String(home);
+        }
+        const Path* outermost = &contentRoots.back();
+        for (const Path& root : contentRoots) {
+            if (!root.Empty() && outermost->IsUnder(root)) {
+                outermost = &root;
+            }
+        }
+        return String(outermost->View().data(), outermost->View().size());
+    }
+
     String TerminalChats::WorkingDirectory() const {
         if (!_workingDirectory.empty()) {
             return _workingDirectory;
         }
-        const Path& project = CoreManager::GetFileSystem().GetProjectFolder();
-        if (!project.Empty()) {
-            return String(project.View().data(), project.View().size());
+        const char* const homeFolder = SDL_GetUserFolder(SDL_FOLDER_HOME);
+        const String home = homeFolder != nullptr ? String(homeFolder) : String();
+        const FileSystem& fileSystem = CoreManager::GetFileSystem();
+        const Optional<PackagedContentRoots> packaged = FindPackagedContentRoots(ExecutableDirectory());
+        const bool sealed = packaged && (packaged->editor || packaged->app);
+        const String folder = ChooseTerminalChatFolder(fileSystem.GetProjectFolder(), fileSystem.GetContentRoots(), sealed, home);
+        if (const auto info = GetFileInfo(folder); info && info->kind == FileKind::Directory) {
+            return folder;
         }
-        const char* const home = SDL_GetUserFolder(SDL_FOLDER_HOME);
-        return home != nullptr ? String(home) : String();
+        return home;
     }
 
 }  // namespace BECore

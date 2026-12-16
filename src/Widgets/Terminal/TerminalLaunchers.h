@@ -51,9 +51,9 @@ namespace BECore {
      *
      * The login shell gives an agent the `PATH` a login profile sets (an editor started from the Finder has a minimal one). The one argument after
      * `-c` is fixed text built here, every part of it through `QuoteForShell`. Claude gets `kEditorAgentHint` as `--append-system-prompt` and the
-     * `bagi-editor` server of the project's `.mcp.json` approved for this start (`--settings` with `enabledMcpjsonServers`), so it asks nothing and
-     * knows the editor's tools from its first turn; OpenCode and Gemini get the hint as their first prompt. An empty @p shellPath is
-     * `kTerminalFallbackShell`.
+     * `bagi-editor` server as `--mcp-config` read from the chat's `BAGI_MCP_*` variables, with the project's `.mcp.json` copy of it turned off
+     * (`--settings` with `disabledMcpjsonServers`), so it works in any folder, asks nothing and knows the editor's tools from its first turn; OpenCode and Gemini get the hint as their first prompt.
+     * An empty @p shellPath is `kTerminalFallbackShell`.
      */
     [[nodiscard]] Vector<String> MakeLauncherArguments(TerminalLauncherKind kind, StringView shellPath);
 

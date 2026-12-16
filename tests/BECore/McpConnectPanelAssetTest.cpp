@@ -204,6 +204,12 @@ namespace BECore::Tests {
             Click(*found.front());
         }
 
+        /// The setup text sits in a section closed by default, so a person opens it first
+        void OpenExternalAgent() {
+            EXPECT_TRUE(FindAll("Copy setup").empty()) << "the External agent section starts closed";
+            ClickFirst("External agent");
+        }
+
         /// A binding of the asset that no longer reads shows `?`: the model's field was renamed and the asset was not
         void ExpectBindingsRead(const Vector<IntrusivePtr<PanelElement>>& elements) {
             PanelBindingReader reader;
@@ -324,6 +330,7 @@ namespace BECore::Tests {
         ClickFirst("Start MCP");
         EXPECT_EQ(recorder.starts, 1);
         ClickFirst("Stop MCP");
+        OpenExternalAgent();
         ClickFirst("Copy setup");
         EXPECT_EQ(recorder.stops, 0) << "Stop is disabled while nothing listens";
         EXPECT_EQ(issued, 0) << "Copy setup is disabled while nothing listens";
@@ -365,6 +372,7 @@ namespace BECore::Tests {
         EXPECT_EQ(issued, 0) << "the preview issues nothing";
         EXPECT_FALSE(Contains(View().setupPreview, kSecret));
 
+        OpenExternalAgent();
         ClickFirst("Copy setup");
 
         EXPECT_EQ(issued, 1);
