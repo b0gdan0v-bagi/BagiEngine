@@ -132,7 +132,7 @@ The example scene of this page has a terrain, a crystal and a ball. The models a
 mkdir -p $HOME/bagi-physics/assets/models
 cp -r docs/guide/examples/physics/config $HOME/bagi-physics/
 cp tools/demo/assets/models/demo_crystal.glb tools/demo/assets/models/demo_terrain.glb $HOME/bagi-physics/assets/models/
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-physics
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-physics
 ```
 
 The crystal falls and lies on the terrain, and the ball lands on the ramp, rolls down it and **off the near edge**: the example has no wall, so the ball falls for ever. Add four boxes with a `BoxColliderComponent`, as the demo's `Walls` do, when you want it kept.

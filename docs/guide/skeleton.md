@@ -44,7 +44,7 @@ The skeleton and its picture are in the engine's `assets/`, so the demo finds th
 ```bash
 mkdir -p $HOME/bagi-skeleton
 cp -r docs/guide/examples/skeleton/config $HOME/bagi-skeleton/
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-skeleton
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-skeleton
 ```
 
 ![A dark blue background with the title Click the knight, a puppet that walks and raises its arm on the left and a puppet in silver armour with a red crest on the right](img/skeleton.png)
@@ -57,7 +57,7 @@ Start the editor on the same folder:
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-skeleton --editor
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-skeleton --editor
 ```
 
 Open the **Asset Browser** from the `View` menu and double click `puppet.skeleton.xml` in `assets/skeleton`. A window about the file opens. Make it larger to see all of it:
