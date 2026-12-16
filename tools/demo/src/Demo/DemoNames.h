@@ -29,6 +29,11 @@ namespace BECore::Demo {
         static constexpr StringView off = "false";
     };
 
+    /// The names of the showcase scene (config/SceneConfig.xml), the one the demo is made to look good with
+    struct DemoShowcaseNames {
+        static constexpr auto scene = "DemoShowcase"_intern;
+    };
+
     /// The names of the board scene: shared by the command line, its content, its component and the tests
     struct DemoBoardNames {
         static constexpr auto scene = "BoardScene"_intern;

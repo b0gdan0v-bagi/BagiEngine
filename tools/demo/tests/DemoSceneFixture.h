@@ -46,8 +46,9 @@ namespace BECore::Demo::Tests {
         /// The output is the scene's view, so a canvas unit and a scene unit are a pixel
         static constexpr float kOutputWidth = 1280.0f;
         static constexpr float kOutputHeight = 720.0f;
-        /// The tweens of the shipped scene that the Animate toggle does not stop: the looping clip of the Dissolve cell
-        static constexpr size_t kClipTweens = 1;
+        /// The tweens that the Animate toggle does not stop: the looping clip of the Dissolve cell, and the lantern's flicker of DemoShowcase, whose
+        /// player starts when the manager activates that first scene and is not cancelled when the game shows DemoScene
+        static constexpr size_t kClipTweens = 2;
         static constexpr const char* kBindingsNode = "Bindings";
         static constexpr const char* kBoardBindingsNode = "BoardBindings";
 
@@ -90,9 +91,9 @@ namespace BECore::Demo::Tests {
             ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
         }
 
-        /// The `scenes` of the control state: the demo's own four, then the stress rows this build offers in the order of the table, which is the order of the file
+        /// The `scenes` of the control state: the demo's own five, then the stress rows this build offers in the order of the table, which is the order of the file
         static String ScenesText() {
-            String text = R"("DemoScene","BoardScene","DemoPhysics","DemoPhysics3D")";
+            String text = R"("DemoShowcase","DemoScene","BoardScene","DemoPhysics","DemoPhysics3D")";
             for (const DemoStressScene& row : DemoStressNames::scenes) {
                 if (IsOffered(row)) {
                     text += Format(R"(,"{}")", row.scene);
