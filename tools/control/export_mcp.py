@@ -18,7 +18,6 @@ from typing import Any
 CONTROL_DIR = Path(__file__).resolve().parent
 ENGINE_ROOT = CONTROL_DIR.parents[1]
 sys.path.insert(0, str(CONTROL_DIR))
-sys.path.insert(0, str(ENGINE_ROOT / "tools" / "agentchat"))
 
 OUTPUT = ENGINE_ROOT / "assets" / "mcp" / "editor.json"
 
@@ -27,10 +26,10 @@ RUN_CALL = "call"
 RUN_GUIDE = "guide"  # answered from the file's guide topics, with no editor
 RUN_IMAGE = "image"  # the method's `png_base64` is answered as an image content
 RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the file's `scriptGuide` when the call named no type
-IMAGE_TOOLS = ("viewport_screenshot",)
+IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
-RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}}
+RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}}
 
 EXIT_FRESH = 0
 EXIT_STALE = 1
@@ -39,16 +38,16 @@ EXIT_SKIPPED = 77
 
 def build() -> dict[str, Any]:
     """The content of the file. Imports `mcp`, so the caller can tell an interpreter without it from a failure."""
-    import agentchat_mcp
-    import agentchat_prompt
     import bagi_guide
     import bagi_hints
+    import bagi_native_mcp
+    import bagi_native_prompt
     import bagi_scripts
-    from agentchat_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
-    profile = agentchat_mcp.APP
-    server = agentchat_mcp.build_server(profile, lambda: None)
+    profile = bagi_native_mcp.APP
+    server = bagi_native_mcp.build_server(profile, lambda: None)
     runs = {**dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE), **dict.fromkeys(IMAGE_TOOLS, RUN_IMAGE), **dict.fromkeys(SCRIPT_GUIDE_TOOLS, RUN_SCRIPT_GUIDE)}
     tools = []
     for tool in asyncio.run(server.list_tools()):
@@ -61,13 +60,13 @@ def build() -> dict[str, Any]:
                 "run": runs.get(tool.name, RUN_CALL),
                 "renames": RENAMES.get(tool.name, {}),
                 "writes": tool.name in SCENE_WRITE_TOOLS,
-                "endsGroup": tool.name in GROUP_ENDING_TOOLS,
+                "endsGroup": tool.name in GROUP_ENDING_TOOLS + NATIVE_GROUP_ENDING_TOOLS,
             }
         )
     return {
         "server": SERVER_NAME,
         "instructions": profile.instructions,
-        "chat": {"instructions": agentchat_mcp.CHAT_INSTRUCTIONS, "systemPrompt": agentchat_prompt.load(sidecar=False)},
+        "chat": {"instructions": bagi_native_mcp.CHAT_INSTRUCTIONS, "systemPrompt": bagi_native_prompt.load(sidecar=False)},
         "tools": tools,
         "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
         "scriptGuide": bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip(),

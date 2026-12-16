@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlTypes.h>
+#include <BECore/Control/FieldHelpLookup.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/RequestBuffers.h>
 #include <BECore/Memory/ArenaAllocator.h>
@@ -270,6 +271,15 @@ namespace BECore {
             return _pause;
         }
 
+        /// The help lookup of `describe_type`, which the Scene Editor sets while it lives (an empty function clears it). Main thread only
+        void SetFieldHelp(FieldHelpLookup lookup) {
+            _fieldHelp = std::move(lookup);
+        }
+
+        [[nodiscard]] const FieldHelpLookup& GetFieldHelp() const {
+            return _fieldHelp;
+        }
+
         /// Whether a deferred call waits for frames (`step`, `screenshot`, `run_until`, `replay`): a loop that sleeps between frames runs them all while it does
         [[nodiscard]] bool HasPendingCall() const {
             return _pending != nullptr;
@@ -403,6 +413,7 @@ namespace BECore {
         double _pendingSeconds = kDefaultStepSeconds;
         bool _manualClock = false;
         GamePause* _pause = nullptr;
+        FieldHelpLookup _fieldHelp;
         ControlServerStatus _serverStatus;
         ControlServerStatus _mcpStatus;
         EventSink _eventSink;               // empty while the sink runs (Publish moves it out)

@@ -635,6 +635,26 @@ namespace BECore {
         Validator(context, issues).Run(asset);
     }
 
+    Vector<String> CollectPanelCommands(const PanelAsset& asset) {
+        Vector<String> commands;
+        if (!asset.command.empty()) {
+            commands.push_back(asset.command);
+        }
+        const auto record = [&commands](StringView name) {
+            const bool known = eastl::any_of(commands.begin(), commands.end(), [name](const String& command) { return StringView(command) == name; });
+            if (!known) {
+                commands.emplace_back(name);
+            }
+            return true;
+        };
+        const FunctionRef<bool(StringView)> recorder(record);
+        PanelValidationContext context;
+        context.isKnownCommand = recorder;
+        Vector<PanelIssue> issues;
+        ValidatePanelAsset(asset, context, issues);
+        return commands;
+    }
+
     PanelLoadResult LoadPanelAsset(IDeserializer& deserializer, const PanelValidationContext& context) {
         deserializer.SetDiagnostics(DiagnosticsMode::Error);
         deserializer.SetStrictValues(true);

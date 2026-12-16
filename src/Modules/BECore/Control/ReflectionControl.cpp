@@ -273,7 +273,7 @@ namespace BECore {
             call.ReplyObject(MakeListTypesAnswer(registry, filter));
         }
 
-        void HandleDescribeType(ControlCall& call) {
+        void HandleDescribeType(ControlCall& call, const ControlService& service) {
             const auto name = RequireParamString(call.Params(), "name");
             if (!name) {
                 call.Fail(name.error());
@@ -285,7 +285,7 @@ namespace BECore {
                 call.Fail(info.error());
                 return;
             }
-            call.ReplyObject(DescribeTypeSchema(**info, registry));
+            call.ReplyObject(DescribeTypeSchema(**info, registry, service.GetFieldHelp()));
         }
 
         void HandleSchema(ControlCall& call, const ControlService& service) {
@@ -342,7 +342,7 @@ namespace BECore {
         service.RegisterHandler("set_property", [&service](ControlCall& call) { HandleSetProperty(call, service); });
         service.RegisterHandler("call_method", [&service](ControlCall& call) { HandleCallMethod(call, service); });
         service.RegisterHandler("list_types", [](ControlCall& call) { HandleListTypes(call); });
-        service.RegisterHandler("describe_type", [](ControlCall& call) { HandleDescribeType(call); });
+        service.RegisterHandler("describe_type", [&service](ControlCall& call) { HandleDescribeType(call, service); });
         service.RegisterHandler("schema", [&service](ControlCall& call) { HandleSchema(call, service); });
         RegisterEventControl(service);
 

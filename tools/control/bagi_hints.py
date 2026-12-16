@@ -5,24 +5,41 @@ Every server shows the same sentence, so a tool that only some of them have is f
 
 # What a sentence says after a tool that the chat and the remote gateway do not serve
 LOCAL_ONLY = "only in the server that starts games"
+# After a tool that the editor's own server plays itself: it has these as well
+PLAYING_ONLY = f"{LOCAL_ONLY} and in the editor's own server"
+# After a tool that no other server has
+NATIVE_ONLY = "only in the editor's own server"
 
 HINTS: dict[str, str] = {
     # The program and its mode
-    "no_active_game": f"No game is running, the editor shows its scenes: edit them with the content tools, or start the game with the tool play ({LOCAL_ONLY}).",
+    "no_active_game": f"No game is running, the editor shows its scenes: edit them with the content tools, or start the game with the tool play ({PLAYING_ONLY}).",
     "not_controllable": f"This game has no state or actions of its own: drive it through its screen with ui_click ({LOCAL_ONLY}).",
-    "not_editor": f"Only the editor can do this: start the program in it with launch_game and editor=True ({LOCAL_ONLY}).",
+    "not_editor": f"Only the editor can do this, and this program runs a game, not the editor: where launch_game exists ({LOCAL_ONLY}) start the program with editor=True.",
     "no_imgui": f"The program shows no editor UI: start it with launch_game and editor=True ({LOCAL_ONLY}).",
     "not_headless": f"Only a headless window can be changed, which is what launch_game opens by default ({LOCAL_ONLY}).",
-    "no_object": f"The game has no such object now: a game exists only while it runs, so start it with the tool play ({LOCAL_ONLY}).",
+    "no_object": f"The game has no such object now: a game exists only while it runs, so start it with the tool play ({PLAYING_ONLY}).",
     "unknown_method": "This program or its run mode has no such method: check what is running, the editor's methods need the editor.",
     "not_screen_view": f"Only a running game outside the editor can be picked this way: start one with launch_game without editor ({LOCAL_ONLY}).",
     "viewport_not_shown": "Ask the person to open the Viewport panel of the editor.",
+    "capture_failed": "The renderer could not give the picture; the message says why. Try again after a frame.",
+    # The command table of the editor
+    "unknown_command": f"No row has that id: search with editor_commands and a query ({NATIVE_ONLY}), then take the id from the list.",
+    "command_denied": "This row is the person's to run, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
+    "command_unavailable": f"This editor does not offer the row: pick another one, editor_commands with an id says whether a row is available ({NATIVE_ONLY}).",
+    "panel_closed": "The panel of this button or field is closed: run the row the message names to open the panel, then repeat the call.",
+    # The panels of the editor
+    "unknown_panel": f"No panel has that id: editor_panels with no argument lists them ({NATIVE_ONLY}).",
+    "panel_denied": "This panel or field is the person's to use, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
+    "unknown_binding": f"The panel names no such binding: editor_panels with its id lists them ({NATIVE_ONLY}), and bind is written as listed.",
+    "control_disabled": f"The panel disables the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
+    "control_hidden": f"The panel does not show the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
+    "bad_value": "The value does not fit the field: send a string for a text or a choice (one of its values), a boolean for a check box, a number for a number.",
     # Addresses
     "no_scene": "No scene is active: check what editor_state says, and that the game's scene file loads without errors.",
     "node_not_found": "List the nodes with scene_tree and take a path or id from it: a path changes when nodes are renamed or moved, an id does not survive a restart.",
     "component_not_found": "See the node's components with scene_tree and add a missing one with scene_add_component.",
     "invalid_path": "A path is field names joined by dots, [i] for a list element: read the names with scene_get or scene_snapshot.",
-    "not_found": f"Nothing has that name: read what is there first, with scene_tree for a node, scene_get for a field, ui_tree for a UI element ({LOCAL_ONLY}).",
+    "not_found": f"Nothing has that name: read what is there first, with scene_tree for a node, scene_get for a field, ui_tree for a UI element ({PLAYING_ONLY}).",
     "not_a_value": "The path ends at an object or a list: name one of its members, such as color.r.",
     "not_a_list": "The path has to end at a list: read the component with scene_snapshot.",
     # Values and writes
@@ -40,7 +57,7 @@ HINTS: dict[str, str] = {
     "edit_open": f"An edit group is open: end it with edit_commit or edit_rollback ({LOCAL_ONLY}), or wait until its owner does.",
     "no_edit": f"No edit group is open: open one with edit_begin ({LOCAL_ONLY}).",
     "unknown_document": "List the documents with doc_list and open one with doc_open.",
-    "not_editable": "This file takes no edit through the document tools; the message says why. A bindings document is written as a file (guide topic bindings).",
+    "not_editable": "This takes no edit this way; the message says why. A bindings document is written as a file (guide topic bindings), a panel's read-out is changed by what it shows.",
     "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
     "save_failed": "Nothing was written; the program's log says why.",
     # Objects and methods
@@ -61,7 +78,7 @@ HINTS: dict[str, str] = {
     "illegal_action": f"Take an action of list_actions as it is ({LOCAL_ONLY}).",
     "game_over": f"Start over with the tool reset ({LOCAL_ONLY}).",
     "not_clickable": f"Run a frame with the tool step, then click something that is shown and not covered ({LOCAL_ONLY}).",
-    "not_text_field": f"ui_tree shows which elements are text fields ({LOCAL_ONLY}).",
+    "not_text_field": f"ui_tree shows which elements are text fields ({PLAYING_ONLY}).",
     "no_focus": f"Name the field to type into with ui_type ({LOCAL_ONLY}).",
 }
 

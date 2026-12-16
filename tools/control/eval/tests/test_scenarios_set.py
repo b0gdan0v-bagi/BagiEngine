@@ -14,7 +14,7 @@ import eval_scenarios
 
 SCENARIO_FOLDER = Path(__file__).resolve().parents[1] / "scenarios"
 EDITOR_TOOLS = Path(__file__).resolve().parents[4] / "assets" / "mcp" / "editor.json"
-GROUPS = {"scenes-ui", "assets", "gameplay-play", "navigation", "project-config"}
+GROUPS = {"scenes-ui", "assets", "gameplay-play", "navigation", "project-config", "editor-commands"}
 MIN_PER_GROUP = 4
 MIN_BUDGET_CALLS = 4
 PATH_PARAMS = ("path", "script")  # params that name a file, and the overlay is where a write may go
@@ -25,7 +25,7 @@ def scenarios() -> list[eval_scenarios.EvalScenario]:
     return eval_scenarios.load_all(SCENARIO_FOLDER)
 
 
-def test_five_groups_with_enough_scenarios_each(scenarios):
+def test_six_groups_with_enough_scenarios_each(scenarios):
     per_group: dict[str, int] = {}
     for item in scenarios:
         per_group[item.group] = per_group.get(item.group, 0) + 1
@@ -44,7 +44,7 @@ def test_every_scenario_has_a_solution_and_a_budget_that_fits_it(scenarios):
 def test_a_prompt_names_no_tool(scenarios):
     tools = {tool["name"] for tool in json.loads(EDITOR_TOOLS.read_text(encoding="utf-8"))["tools"]}
     for item in scenarios:
-        words = set(re.findall(r"[a-z_]+", item.prompt.lower()))
+        words = set(re.findall(r"[a-z_]+", item.prompt))  # a tool is lower case: a button called "Play" is the scenario's own name
         assert not words & tools, f"{item.id}: the prompt names {sorted(words & tools)}"
 
 
@@ -57,9 +57,8 @@ def test_no_call_reaches_outside_the_overlay(scenarios):
                     assert not value.startswith("/") and ".." not in value.split("/"), f"{item.id}: {name}={value}"
 
 
-def test_a_solution_asks_for_no_tool_the_editor_lacks_but_the_known_gaps(scenarios):
-    # Playing is not served by the editor's MCP yet (a gap of the umbrella): those scenarios fail at the baseline on purpose; any other
-    # solution call the MCP lacks would make an unfair scenario.
+def test_a_solution_asks_for_no_tool_the_editor_lacks(scenarios):
+    # A solution call the editor's MCP does not serve would make an unfair scenario.
     tools = {tool["name"] for tool in json.loads(EDITOR_TOOLS.read_text(encoding="utf-8"))["tools"]}
     unserved = {call.method for item in scenarios for call in item.solution if call.method not in tools}
-    assert unserved <= {"play", "stop", "step"}, unserved
+    assert unserved == set(), unserved

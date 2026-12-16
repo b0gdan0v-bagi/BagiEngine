@@ -1,0 +1,452 @@
+#include "EditorCommandControl.h"
+
+#include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlService.h>
+#include <Generated/EditorCommandControl.gen.hpp>
+#include <Widgets/EditorLayout/CommandFilter.h>
+#include <Widgets/EditorLayout/EditorHost.h>
+#include <Widgets/EditorLayout/KeyChord.h>
+#include <Widgets/PanelAssets/PanelControl.h>
+#include <Widgets/PanelAssets/PanelRootControl.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kListMethod = "editor_commands";
+        constexpr StringView kRunMethod = "editor_command";
+
+        /// What both handlers read the rows through; shared, because each registered handler owns a copy of the pointer
+        struct CommandSource : RefCounted {
+            explicit CommandSource(EditorCommandProvider provider) : provider(std::move(provider)) {}
+
+            EditorCommandProvider provider;
+        };
+
+        using CommandSourcePtr = IntrusivePtr<CommandSource>;
+
+        const EditorCommand* FindRow(Span<const EditorCommand> rows, StringView id) {
+            for (const EditorCommand& row : rows) {
+                if (row.id.ToStringView() == id) {
+                    return &row;
+                }
+            }
+            return nullptr;
+        }
+
+        /// The panels that own the row as a button: the first open one, else the first of all
+        struct ButtonOwners {
+            IPanelControl* open = nullptr;
+            IPanelControl* first = nullptr;
+        };
+
+        ButtonOwners FindButtonOwners(StringView commandId) {
+            ButtonOwners owners;
+            for (IPanelControl* const panel : PanelControlRegistry::GetInstance().FindOwners(commandId)) {
+                if (panel->IsPanelOpen()) {
+                    owners.open = panel;
+                    break;
+                }
+                owners.first = owners.first != nullptr ? owners.first : panel;
+            }
+            return owners;
+        }
+
+        /// The panel the row opens, or else the first panel that owns the row as a button and is open (the first one when none is)
+        IPanelControl* FindPanelOf(StringView commandId) {
+            for (const PanelControlRegistry::Entry& entry : PanelControlRegistry::GetInstance().GetEntries()) {
+                if (StringView(entry.panel->GetOpenCommand()) == commandId) {
+                    return entry.panel;
+                }
+            }
+            const ButtonOwners owners = FindButtonOwners(commandId);
+            return owners.open != nullptr ? owners.open : owners.first;
+        }
+
+        /// The first panel that owns the row as a button when every such panel is closed (a button acts only while its panel is open); null when one is open or none owns it
+        IPanelControl* FindClosedOwner(StringView commandId) {
+            const ButtonOwners owners = FindButtonOwners(commandId);
+            return owners.open == nullptr ? owners.first : nullptr;
+        }
+
+        /// The controls of @p controls an agent sets before it runs @p commandId: those that name it first, then the rest in tree order, at most `kMaxCommandInputs`
+        Vector<const PanelControlInfo*> PickInputs(const Vector<PanelControlInfo>& controls, StringView commandId) {
+            Vector<const PanelControlInfo*> picked;
+            for (const bool namesRow : {true, false}) {
+                for (const PanelControlInfo& info : controls) {
+                    const bool names = StringView(info.submitCommand) == commandId || StringView(info.commitCommand) == commandId;
+                    if (picked.size() < kMaxCommandInputs && IsSettable(info) && names == namesRow) {
+                        picked.push_back(&info);
+                    }
+                }
+            }
+            return picked;
+        }
+
+        /// The rows a listing shows: the ones this host offers, minus those an agent may not run
+        Vector<const EditorCommand*> ListableRows(StringView query, Span<const EditorCommand> rows) {
+            Vector<const EditorCommand*> listed = FilterCommands(query, rows);
+            eastl::erase_if(listed, [](const EditorCommand* row) { return FindAgentRefusal(row->id.ToStringView()).has_value(); });
+            return listed;
+        }
+
+        void AnswerGroups(ControlCall& call, Span<const EditorCommand> rows) {
+            struct Counted {
+                StringView group;
+                uint64_t count = 0;
+            };
+            Vector<Counted> counted;
+            uint64_t total = 0;
+            for (const EditorCommand* const row : ListableRows({}, rows)) {
+                const StringView group = GetCommandGroup(row->id.ToStringView());
+                const auto at = std::ranges::find_if(counted, [group](const Counted& entry) { return entry.group == group; });
+                if (at == counted.end()) {
+                    counted.push_back({group, 1});
+                } else {
+                    ++at->count;
+                }
+                ++total;
+            }
+            EditorCommandGroupsAnswer answer;
+            answer.total = total;
+            for (const Counted& entry : counted) {
+                EditorCommandGroupAnswer group;
+                group.count = entry.count;
+                group.group = TextView(entry.group);
+                answer.groups.push_back(group);
+            }
+            call.ReplyObject(answer);
+        }
+
+        void AnswerRows(ControlCall& call, Span<const EditorCommand> rows, const Optional<String>& group, const Optional<String>& query) {
+            EditorCommandRowsAnswer answer;
+            bool truncated = false;
+            for (const EditorCommand* const row : ListableRows(query ? StringView(*query) : StringView(), rows)) {
+                const StringView id = row->id.ToStringView();
+                if (group && GetCommandGroup(id) != StringView(*group)) {
+                    continue;
+                }
+                if (answer.rows.size() == kMaxCommandRows) {
+                    truncated = true;
+                    break;
+                }
+                EditorCommandRowAnswer entry;
+                entry.id = TextView(id);
+                entry.label = TextView(row->title);
+                answer.rows.push_back(entry);
+            }
+            if (truncated) {
+                answer.truncated = true;
+            }
+            call.ReplyObject(answer);
+        }
+
+        void AnswerInfo(ControlCall& call, const EditorCommand& row) {
+            const StringView id = row.id.ToStringView();
+            const Optional<StringView> refusal = FindAgentRefusal(id);
+            const bool available = IsEditorCommandAvailable(id);
+            EditorCommandInfoAnswer answer;
+            answer.available = available;
+            answer.enabled = available && !refusal && FindClosedOwner(id) == nullptr;
+            answer.group = TextView(GetCommandGroup(id));
+            answer.id = TextView(id);
+            answer.label = TextView(row.title);
+            if (refusal) {
+                answer.denied = TextView(*refusal);
+            }
+            String chord;
+            if (row.defaultChord) {
+                chord = ToString(*row.defaultChord);
+                answer.chord = TextView(StringView(chord));
+            }
+            if (const EditorCommandArgument* const argument = FindCommandArgument(id)) {
+                EditorCommandArgumentAnswer described;
+                described.kind = argument->kind;
+                described.meaning = TextView(argument->meaning);
+                described.required = argument->required;
+                for (const StringView value : argument->values) {
+                    described.values.push_back(TextView(value));
+                }
+                answer.argument = std::move(described);
+            }
+            for (const EditorLongRow& longRow : GetLongCommands()) {
+                if (longRow.id == id) {
+                    ArenaVector<TextView> watched;
+                    for (const StringView bind : longRow.watch) {
+                        watched.push_back(TextView(bind));
+                    }
+                    answer.watch = std::move(watched);
+                    break;
+                }
+            }
+            Vector<PanelControlInfo> controls;
+            if (const IPanelControl* const panel = FindPanelOf(id)) {
+                controls = CollectAgentControls(*panel);
+                EditorCommandPanelAnswer described;
+                described.id = TextView(StringView(panel->GetPanelId()));
+                described.open = panel->IsPanelOpen();
+                described.openCommand = TextView(StringView(panel->GetOpenCommand()));
+                described.title = TextView(StringView(panel->GetPanelTitle()));
+                answer.panel = described;
+            }
+            // The views point into @p controls, which lives until the reply is written
+            const Vector<const PanelControlInfo*> inputs = PickInputs(controls, id);
+            if (!inputs.empty()) {
+                ArenaVector<EditorCommandInputAnswer> listed;
+                for (const PanelControlInfo* const info : inputs) {
+                    EditorCommandInputAnswer input;
+                    input.bind = TextView(StringView(info->bindText));
+                    if (!info->tooltip.empty()) {
+                        input.help = TextView(ClipAtCharacter(info->tooltip, kMaxInputHelpBytes));
+                    }
+                    input.kind = TextView(PanelKindName(info->kind));
+                    listed.push_back(input);
+                }
+                answer.inputs = std::move(listed);
+            }
+            call.ReplyObject(answer);
+        }
+
+        /// A string member that may be absent; a member of another type is the caller's mistake
+        std::expected<Optional<String>, ControlError> ReadOptionalString(JsonView params, StringView key) {
+            if (!FindParam(params, key)) {
+                return Optional<String>();
+            }
+            Optional<String> text = GetParamString(params, key);
+            if (!text) {
+                return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be a string", key)));
+            }
+            return text;
+        }
+
+        void HandleList(ControlCall& call, const CommandSource& source) {
+            const std::expected<Optional<String>, ControlError> group = ReadOptionalString(call.Params(), "group");
+            if (!group) {
+                call.Fail(group.error());
+                return;
+            }
+            const std::expected<Optional<String>, ControlError> query = ReadOptionalString(call.Params(), "query");
+            if (!query) {
+                call.Fail(query.error());
+                return;
+            }
+            const std::expected<Optional<String>, ControlError> id = ReadOptionalString(call.Params(), "id");
+            if (!id) {
+                call.Fail(id.error());
+                return;
+            }
+            const Span<const EditorCommand> rows = source.provider();
+            if (*id) {
+                if (*group || *query) {
+                    call.Fail(ControlErrors::kInvalidParams, "'id' reads one row: leave out 'group' and 'query'");
+                    return;
+                }
+                const EditorCommand* const row = FindRow(rows, **id);
+                if (row == nullptr) {
+                    call.Fail(EditorCommandControlErrors::kUnknownCommand, Format("no command '{}': editor_commands with a 'query' finds one", ShownClientText(**id)));
+                    return;
+                }
+                AnswerInfo(call, *row);
+                return;
+            }
+            if (*group || *query) {
+                AnswerRows(call, rows, *group, *query);
+                return;
+            }
+            AnswerGroups(call, rows);
+        }
+
+        /// The largest whole number a double holds exactly: an index or an id above it could not be told from its neighbour
+        constexpr double kMaxExactInteger = 9007199254740992.0;
+
+        bool IsWholeInRange(double number) {
+            return number >= 0.0 && number <= kMaxExactInteger && number == std::floor(number);
+        }
+
+        /// The whole number the text spells (`3`, `3.0`, `3e2`), or nothing for a fraction, a negative, a non-finite or an out-of-range one
+        Optional<int64_t> ParseWholeNumber(StringView text) {
+            const Optional<double> number = StringUtils::ParseNumber<double>(text);
+            if (!number || !IsWholeInRange(*number)) {
+                return std::nullopt;
+            }
+            return static_cast<int64_t>(*number);
+        }
+
+        /// The argument as the event carries it: a string, or a number written as text. Nothing when the call has none
+        std::expected<Optional<String>, ControlError> ReadArgument(JsonView params) {
+            const Optional<JsonView> member = FindParam(params, "argument");
+            if (!member) {
+                return Optional<String>();
+            }
+            if (Optional<String> text = GetParamString(params, "argument")) {
+                return text;
+            }
+            if (const Optional<double> number = GetParamNumber(params, "argument")) {
+                // A whole number as an integer, so an id never reaches the event in exponent form
+                if (IsWholeInRange(*number)) {
+                    return Optional<String>(Format("{}", static_cast<int64_t>(*number)));
+                }
+                return Optional<String>(Format("{}", *number));
+            }
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'argument' has to be a string or a number"));
+        }
+
+        /// What is wrong with @p argument for the row @p id, or nothing. A row that takes none refuses one: the editor would take it for the text of a field
+        Optional<String> CheckArgument(StringView id, const Optional<String>& argument) {
+            const EditorCommandArgument* const spec = FindCommandArgument(id);
+            if (spec == nullptr) {
+                return argument ? Optional<String>(Format("'{}' takes no argument", id)) : Optional<String>();
+            }
+            if (!argument || argument->empty()) {
+                return spec->required ? Optional<String>(Format("'{}' needs an 'argument': {}", id, spec->meaning)) : Optional<String>();
+            }
+            if (spec->kind == EditorArgumentKind::Number) {
+                const Optional<double> number = StringUtils::ParseNumber<double>(StringView(*argument));
+                if (!number || !std::isfinite(*number)) {
+                    return Format("'argument' of '{}' has to be a finite number: {}", id, spec->meaning);
+                }
+            }
+            if (spec->kind == EditorArgumentKind::Integer && !ParseWholeNumber(StringView(*argument))) {
+                return Format("'argument' of '{}' has to be a whole number from 0 to 2^53: {}", id, spec->meaning);
+            }
+            if (spec->kind == EditorArgumentKind::Literal && std::ranges::find(spec->values, StringView(*argument)) == spec->values.end()) {
+                String values;
+                for (const StringView value : spec->values) {
+                    if (!values.empty()) {
+                        values.append(", ");
+                    }
+                    values.append(value.data(), value.size());
+                }
+                return Format("'argument' of '{}' has to be one of: {}", id, values);
+            }
+            return std::nullopt;
+        }
+
+        /// The answer of a long row: the members of `EditorCommandRanAnswer` in its (alphabetical) order, then `started` and the watched values after the frame the command
+        /// ran in. @p panel is null when it went with the command, which leaves `panel` out and `watch` empty
+        void AnswerLongRan(ControlCall& done, StringView command, const Optional<String>& argument, const IPanelControl* panel, const EditorLongRow& longRow) {
+            done.Reply([&](JsonWriter& writer) {
+                writer.BeginObject();
+                if (argument) {
+                    writer.Member("argument", StringView(*argument));
+                }
+                writer.Member("command", command);
+                if (panel != nullptr) {
+                    writer.Key("panel");
+                    writer.BeginObject();
+                    writer.Member("id", StringView(panel->GetPanelId()));
+                    writer.Member("open", panel->IsPanelOpen());
+                    writer.Member("title", StringView(panel->GetPanelTitle()));
+                    writer.EndObject();
+                }
+                writer.Member("ran", true);
+                writer.Member("started", true);
+                writer.Key("watch");
+                if (panel != nullptr) {
+                    WriteBindValues(writer, *panel, longRow.watch);
+                } else {
+                    writer.BeginArray();
+                    writer.EndArray();
+                }
+                writer.EndObject();
+            });
+        }
+
+        void HandleRun(ControlCall& call, const CommandSource& source) {
+            const std::expected<String, ControlError> id = RequireParamString(call.Params(), "id");
+            if (!id) {
+                call.Fail(id.error());
+                return;
+            }
+            const std::expected<Optional<String>, ControlError> argument = ReadArgument(call.Params());
+            if (!argument) {
+                call.Fail(argument.error());
+                return;
+            }
+            const EditorCommand* const row = FindRow(source.provider(), *id);
+            if (row == nullptr) {
+                call.Fail(EditorCommandControlErrors::kUnknownCommand, Format("no command '{}': editor_commands with a 'query' finds one", ShownClientText(*id)));
+                return;
+            }
+            const StringView rowId = row->id.ToStringView();
+            if (const Optional<StringView> refusal = FindAgentRefusal(rowId)) {
+                call.Fail(EditorCommandControlErrors::kCommandDenied, *refusal);
+                return;
+            }
+            if (const Optional<String> problem = CheckArgument(rowId, *argument)) {
+                call.Fail(ControlErrors::kInvalidParams, *problem);
+                return;
+            }
+            // `3.0` and `3e0` reach the row as `3`, the text its subscriber reads as an index
+            Optional<String> text = *argument;
+            if (const EditorCommandArgument* const spec = FindCommandArgument(rowId); spec != nullptr && spec->kind == EditorArgumentKind::Integer && text) {
+                text = Format("{}", *ParseWholeNumber(StringView(*text)));
+            }
+            if (!IsEditorCommandAvailable(rowId)) {
+                call.Fail(EditorCommandControlErrors::kCommandUnavailable, Format("'{}' is not offered by this editor (a browser page or a program without the tool it needs)", rowId));
+                return;
+            }
+            if (const IPanelControl* const closed = FindClosedOwner(rowId)) {
+                const String& opener = closed->GetOpenCommand();
+                call.Fail(EditorCommandControlErrors::kPanelClosed,
+                          opener.empty() ? Format("'{}' is a button of the panel '{}', which is closed", rowId, closed->GetPanelTitle())
+                                         : Format("'{}' is a button of the panel '{}', which is closed: run '{}' to open it, then '{}' again", rowId, closed->GetPanelTitle(), opener, rowId));
+                return;
+            }
+            const String panelId = [&] {
+                const IPanelControl* const panel = FindPanelOf(rowId);
+                return panel != nullptr ? panel->GetPanelId() : String();
+            }();
+            const EditorLongRow* const longRow = FindLongCommand(rowId, text.value_or(String()));
+            // The row's own pool entry: the client's text never reaches the pool
+            EditorCommandEvent::Emit(row->id, text.value_or(String()));
+            call.DeferFrames(1, [command = row->id, argument = text, panelId, longRow](ControlCall& done) {
+                const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
+                if (longRow != nullptr) {
+                    AnswerLongRan(done, command.ToStringView(), argument, panel, *longRow);
+                    return;
+                }
+                EditorCommandRanAnswer answer;
+                answer.command = TextView(command.ToStringView());
+                if (argument) {
+                    answer.argument = TextView(StringView(*argument));
+                }
+                // The panel may have gone with the command: leave it out then
+                if (panel != nullptr) {
+                    EditorCommandRanPanelAnswer described;
+                    described.id = TextView(StringView(panel->GetPanelId()));
+                    described.open = panel->IsPanelOpen();
+                    described.title = TextView(StringView(panel->GetPanelTitle()));
+                    answer.panel = described;
+                }
+                done.ReplyObject(answer);
+            });
+        }
+
+    }  // namespace
+
+    void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider) {
+        const CommandSourcePtr source = New<CommandSource>(std::move(provider));
+        service.RegisterHandler(kListMethod, [source](ControlCall& call) { HandleList(call, *source); });
+        service.RegisterHandler(kRunMethod, [source](ControlCall& call) { HandleRun(call, *source); });
+        service.DescribeMethod(kListMethod, {"The commands of the editor's command table, which the menus, the toolbar and the palette run. No argument: the groups with their counts. 'group' or "
+                                             "'query' (the palette's search): the rows, at most 50. 'id': one row in full, with its argument, the panel it belongs to, the fields of that panel to set "
+                                             "first (inputs), whether it can run now and, for a long row, the panel values (watch) that show its progress",
+                                             {{"group", "string", false, "The text of an id before its first dot, such as view or export"},
+                                              {"query", "string", false, "Words of a title or an id, as typed in the command palette"},
+                                              {"id", "string", false, "One command's id, such as view.poolStrings"}},
+                                             /*quiet=*/true});
+        service.DescribeMethod(
+            kRunMethod, {"Runs a command of the table as a click on its menu item or button does, and answers after the frame it ran in. A button of a panel runs only while its panel "
+                         "is open: open it with its view.* command first. Rows an agent may not run are refused with the reason. A long row (export, generate) answers started with the "
+                         "panel values to watch: read them again with editor_panels",
+                         {{"id", "string", true, "The command's id, from editor_commands"}, {"argument", "string", false, "The argument the row takes, which editor_commands says with its id"}}});
+    }
+
+    void UnregisterEditorCommandControl(ControlService& service) {
+        service.UnregisterHandler(kListMethod);
+        service.UnregisterHandler(kRunMethod);
+    }
+
+}  // namespace BECore

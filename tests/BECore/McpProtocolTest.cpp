@@ -20,7 +20,10 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/SubscriptionHolder.h>
 #include <LuauHost/ScriptControl.h>
+#include <Widgets/EditorLayout/EditorCommandControl.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -260,6 +263,46 @@ namespace BECore::Tests {
         EXPECT_EQ(ContentOf(reply, "type"), "image");
         EXPECT_EQ(ContentOf(reply, "mimeType"), "image/png");
         EXPECT_EQ(ContentOf(reply, "data"), "QUJD");
+    }
+
+    namespace {
+
+        /// Hears the commands the way a panel does, so a test sees what `editor_command` emitted
+        class CommandListener : public SubscriptionHolder {
+        public:
+            CommandListener() {
+                Subscribe<EditorCommandEvent, &CommandListener::OnCommand>(this);
+            }
+
+            Vector<String> ids;
+
+        private:
+            void OnCommand(const EditorCommandEvent& event) {
+                ids.push_back(String(event.commandId.ToStringView()));
+            }
+        };
+
+    }  // namespace
+
+    TEST_F(McpProtocolTest, AnEditorCommandOverTheRealControlAnswersAfterItsFrameAndADeniedRowIsARefusedResult) {
+        RegisterEditorCommandControl(_service, [] { return GetEditorCommands(); });
+        CommandListener listener;
+
+        Send(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"editor_command","arguments":{"id":"edit.undo"}}})");
+        EXPECT_FALSE(_answered) << "the answer is the frame's, not the handler's";
+        _service.EndFrame();
+        ASSERT_TRUE(_answered);
+        const ControlReply ran(ContentOf(ControlReply(Require(_response)), "text"));
+        EXPECT_EQ(BoolOf(ran.View(), "ran"), true);
+        EXPECT_EQ(StringOf(ran.View(), "command"), "edit.undo");
+        ASSERT_EQ(listener.ids.size(), 1u);
+        EXPECT_EQ(listener.ids.front(), "edit.undo");
+
+        const ControlReply denied = CallTool("editor_command", R"({"id":"file.quit"})");
+        EXPECT_TRUE(IsToolError(denied));
+        EXPECT_TRUE(StringView(ContentOf(denied, "text")).starts_with("command_denied: ")) << ContentOf(denied, "text").c_str();
+        EXPECT_EQ(listener.ids.size(), 1u) << "a denied row reaches no subscriber";
+        UnregisterEditorCommandControl(_service);
     }
 
     TEST_F(McpProtocolTest, AnEditorThatShutsDownAnswersTheCallThatWaits) {

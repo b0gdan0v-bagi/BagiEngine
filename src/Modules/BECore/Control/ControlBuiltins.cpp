@@ -14,6 +14,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Time/Time.h>
+#include <BECore/Utils/EngineVersion.h>
 #include <BECore/Values/Explain/ValueExplainControl.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
@@ -105,6 +106,7 @@ namespace BECore {
             const GamePause* pause = service.GetPause();
             ControlStatusAnswer answer;
             static_cast<ControlClock&>(answer) = ControlClock::Read();
+            answer.engineVersion = TextView(kEngineVersion);
             answer.log.errors = service.Log().GetErrors();
             answer.log.warnings = service.Log().GetWarnings();
             answer.manualClock = service.IsManualClock();
@@ -484,7 +486,7 @@ namespace BECore {
                                                 /*quiet=*/true});
         service.DescribeMethod("ping", {"Answers pong and the protocol version", {}, /*quiet=*/true});
         service.DescribeMethod("status", {"The frame clock, whether the clock is manual, whether the game is paused, the totals of warnings and errors logged since the start, the window (size, "
-                                          "density, safe area, output, user scale) and the run mode that runs (Editor or Game)",
+                                          "density, safe area, output, user scale), the run mode that runs (Editor or Game), the play state and engineVersion",
                                           {},
                                           /*quiet=*/true});
         service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one",

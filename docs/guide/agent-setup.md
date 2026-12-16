@@ -226,6 +226,17 @@ A new project's `opencode.json` already has this entry, with the address and the
 
 The editor has to run when the agent works. The Activity panel shows what the agent does under the name `mcp`, and you undo its changes like your own.
 
+## What the agent can do in the editor
+
+Once it is connected to the editor, your agent can use the editor much as you do. It does not click pixels: it works with the same commands and panels you see.
+
+- **Commands.** It finds the rows of the menus, the toolbar and the command palette, and runs them. It can open a panel, add a sprite or a string key, or set the speed of the game.
+- **Panel fields.** It reads and sets the fields of the panels that are open, such as a text box or a check box, then presses the button that uses them. A panel that is closed stays closed until the agent runs the command that opens it. It never changes the layout on its own.
+- **Playing.** It starts the game, steps it, stops it and reads the log. It looks at the picture of the Viewport, at the window, and at what you have selected.
+- **Long jobs.** Export and Generate take a while. The agent starts one, gets back the values of the panel that show its progress, and reads them again until it is done. It cancels with the panel's own Cancel command.
+
+Some things are always yours. The agent never quits the editor, opens a project, or changes your key bindings. It does not start or stop its own server, issue a token, or touch the Terminal and the chat. It is refused any path outside the project, and any provider that charges money. If it needs one of these, it tells you and waits.
+
 ## What you did
 
 You built the player, told your agent where the server is, and saw it read the engine's guide. The agent can now make, change and test a game through tools.

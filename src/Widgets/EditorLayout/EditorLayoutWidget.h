@@ -127,6 +127,7 @@ namespace BECore {
         CommandPalette _palette;
         Optional<EditorBrowserInput> _browserInput;  // only in the browser host
         GameEditorCommands _gameCommands;            // the rows of the palette: the table and the active game's
+        bool _commandControlRegistered = false;      // `editor_commands` and `editor_command` are on the control service until the destructor
         GameCommandRunner _gameRunner;
         GameEditorPanels _gamePanels;
 
