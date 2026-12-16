@@ -1226,6 +1226,17 @@
             <component type="DirectionalLightComponent" castShadow="true" shadowRadius="14" shadowResolution="2048" shadowBias="0.03" />
           </components>
         </node>
+        <!-- The sky behind the field, the light every surface takes from it and a light fog (Scene/Spatial/CLAUDE.md, "The pass"). The picture is assets/textures/demo_sky.hdr, written by assets/make_sky.py with its sun
+             opposite to the light of the node Sun; demo_sky.hdr.env beside it is its cooked form (BagiTextureCook tools/demo), which the loader reads. A scene with an environment does not use the sun's flat ambient fields.
+             The fog is chosen for the camera's distances: the near edge of the field is 14 m from it and the far wall 22 m, so it starts at 14 m and takes a fifth of the far wall's colour (1 - e^(-0.028 * 8)); the ground
+             plane that fills the picture beyond fades further into the horizon's colour, which is fogColor (written out by make_sky.py) -->
+        <node name="Environment">
+          <components>
+            <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="1" yawDegrees="0" showSky="true" skyIntensity="1" fogEnabled="true" fogDensity="0.028" fogHeightFalloff="0" fogBaseHeight="0" fogStartDistance="14">
+              <fogColor r="206" g="223" b="246" a="255" />
+            </component>
+          </components>
+        </node>
         <!-- Two lamps next to the sun, which stays the one shadow: an orange point light low over the right of the field, and a cyan spot from the upper left aimed at the ramp the button pours at -->
         <node name="PointLamp3D">
           <components>

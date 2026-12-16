@@ -8,6 +8,9 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Environment/EnvironmentFile.h>
+#include <BECore/Renderer/Environment/HalfFloat.h>
+#include <BECore/Renderer/Render3D/EnvironmentShading.h>
 #include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Resource/IResourceLoader.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -17,6 +20,8 @@
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
+#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/EnvironmentComponent.h>
 #include <BECore/Scene/Spatial/PointLightComponent.h>
 #include <BECore/Scene/Spatial/SceneSpatialSystem.h>
 #include <BECore/Scene/Spatial/SpotLightComponent.h>
@@ -189,6 +194,23 @@ namespace BECore::Demo::Tests {
             return scene.substr(0, from) + scene.substr(to);
         }
 
+        /// The direction of the brightest texel of level 0 of the cooked sky, by the sum of its channels
+        Vec3 BrightestDirection(const EnvironmentData& sky) {
+            constexpr size_t kChannels = 4;  // RGBA half floats
+            float brightest = -1.0f;
+            size_t at = 0;
+            for (size_t texel = 0; texel < static_cast<size_t>(sky.width) * sky.height; ++texel) {
+                const size_t first = texel * kChannels;
+                const float sum = HalfToFloat(sky.texels[first]) + HalfToFloat(sky.texels[first + 1]) + HalfToFloat(sky.texels[first + 2]);
+                if (sum > brightest) {
+                    brightest = sum;
+                    at = texel;
+                }
+            }
+            const Vec2 uv{(static_cast<float>(at % sky.width) + 0.5f) / static_cast<float>(sky.width), (static_cast<float>(at / sky.width) + 0.5f) / static_cast<float>(sky.height)};
+            return EquirectDirection(uv);
+        }
+
         bool IsWhole(float value) {
             return value == std::floor(value);
         }
@@ -354,6 +376,66 @@ namespace BECore::Demo::Tests {
 
         Steps(1);
         Draw();
+        ExpectNothingLogged();
+    }
+
+    // The sky is the generated file of the demo, cooked and current: a changed generator or cook version fails here until BagiTextureCook ran again
+    TEST_F(DemoPhysics3DTest, TheEnvironmentNamesACookedSkyThatIsCurrent) {
+        Vector<IntrusivePtr<EnvironmentComponent>> environments;
+        CollectBelow(GetScene().GetRootNode(), environments);
+        ASSERT_EQ(environments.size(), 1u);
+        const EnvironmentComponent& environment = *environments.front();
+        EXPECT_TRUE(environment.IsEnabled());
+        ASSERT_FALSE(environment._environment.Empty());
+
+        const Path source = DemoRoot() / environment._environment.ToStringView();
+        ASSERT_TRUE(BECore::Tests::IsFile(source)) << source.CStr();
+        const String cookedName = CookedEnvironmentPath(environment._environment.ToStringView());
+        const Path cooked = DemoRoot() / StringView(cookedName);
+        ASSERT_TRUE(BECore::Tests::IsFile(cooked)) << cooked.CStr() << ": run BagiTextureCook tools/demo";
+
+        const Vector<uint8_t> sourceBytes = BECore::Tests::ReadFileBytes(source);
+        const Vector<uint8_t> cookedBytes = BECore::Tests::ReadFileBytes(cooked);
+        const Span<const uint8_t> sourceView{sourceBytes.data(), sourceBytes.size()};
+        const Optional<String> stored = ReadEnvironmentSourceKey({cookedBytes.data(), cookedBytes.size()});
+        ASSERT_TRUE(stored.has_value());
+        EXPECT_EQ(*stored, EnvironmentSourceKey({&sourceView, 1})) << "the cooked sky is not of the committed .hdr: run BagiTextureCook tools/demo";
+        const auto read = ReadEnvironmentFile({cookedBytes.data(), cookedBytes.size()});
+        EXPECT_TRUE(read.has_value()) << (read ? "" : read.error().c_str());
+    }
+
+    // The sun of the picture and the light that casts the shadow must be one: the sky's brightest texel looks where the node Sun's light comes from
+    TEST_F(DemoPhysics3DTest, TheSunOfTheSkyIsWhereTheShadowCastingLightComesFrom) {
+        Vector<IntrusivePtr<EnvironmentComponent>> environments;
+        CollectBelow(GetScene().GetRootNode(), environments);
+        ASSERT_EQ(environments.size(), 1u);
+        const String cookedName = CookedEnvironmentPath(environments.front()->_environment.ToStringView());
+        const Path cooked = DemoRoot() / StringView(cookedName);
+        const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(cooked);
+        const auto sky = ReadEnvironmentFile({bytes.data(), bytes.size()});
+        ASSERT_TRUE(sky.has_value()) << sky.error().c_str();
+
+        const auto sun = Node("Sun").GetComponent<DirectionalLightComponent>();
+        ASSERT_TRUE(sun);
+        const Vec3 towardTheSun = -sun->MakeLight().direction;
+        const Vec3 seen = BrightestDirection(*sky);
+        constexpr float kMostDegrees = 3.0f;  // a texel of the 256-wide sky is 1.4 degrees
+        const float angle = std::acos(std::clamp(Dot(seen, towardTheSun.Normalized()), -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>;
+        EXPECT_LT(angle, kMostDegrees) << "the sky's sun and the light differ: see SUN_AZIMUTH_DEGREES of assets/make_sky.py";
+    }
+
+    // A frame draws with the sky loaded from the file and the fog set, and logs nothing
+    TEST_F(DemoPhysics3DTest, AFrameDrawsWithTheSkyAndTheFog) {
+        Steps(1);
+        Draw();
+
+        const SceneSpatialSystem* const spatial = GetScene().FindSystem<SceneSpatialSystem>();
+        ASSERT_NE(spatial, nullptr);
+        const Scene3D& scene = spatial->GetFilledScene();
+        ASSERT_TRUE(scene.environment.has_value());
+        EXPECT_NE(scene.environment->specular, nullptr);
+        EXPECT_TRUE(scene.environment->showSky);
+        EXPECT_GT(scene.fog.density, 0.0f);
         ExpectNothingLogged();
     }
 
