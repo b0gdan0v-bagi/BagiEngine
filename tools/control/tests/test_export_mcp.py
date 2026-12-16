@@ -68,7 +68,7 @@ def test_the_table_has_no_title_key_and_no_null_default_in_a_schema():
         assert '"title"' not in text and '"default": null' not in text, tool["name"]
 
 
-def test_a_changed_docstring_makes_the_file_stale(monkeypatch):
+def test_a_changed_short_text_makes_the_file_stale(monkeypatch):
     monkeypatch.setitem(bagi_native_texts.TEXTS, "scene_save", bagi_native_texts.Text("Another description."))
     assert export_mcp.main(["--check"]) == export_mcp.EXIT_STALE
 

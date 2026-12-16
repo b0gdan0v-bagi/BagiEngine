@@ -75,6 +75,7 @@ def test_both_instructions_are_short_and_send_the_model_to_the_topic_tools():
     for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
         assert len(text.encode()) <= 1500
         assert 'guide("tools")' in text
+        assert "howto(query)" in text and "guide(topic, recipe)" in text
 
 
 def test_every_tool_the_instructions_name_is_served():

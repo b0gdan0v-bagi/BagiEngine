@@ -515,6 +515,35 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(McpProtocolTest, HowtoFindsTheRecipesOfTheCommittedTable) {
+        // The same list is GOLDEN_QUERIES of tools/control/tests/test_recipes.py, which holds the Python answer to it: change both together
+        struct Golden {
+            StringView query;
+            StringView topic;
+            StringView recipe;
+        };
+        const Golden cases[] = {
+            {"move a node under another", "tools", "scene_move_node"},      {"undo", "tools", "undo"},
+            {"set a field of a component", "tools", "scene_set"},           {"press a button of a panel", "panels", "setting-a-field-and-pressing-a-button"},
+            {"play the game and take a screenshot", "commands", "playing"}, {"write a luau script", "tools", "script_write"},
+            {"error code not_found", "errors", "codes-of-addresses"},       {"bind a button to a scene", "bindings", "what-can-be-called"},
+        };
+        ASSERT_FALSE(_table->GetRecipes().empty());
+        for (const Golden& golden : cases) {
+            const ControlReply reply = CallTool("howto", Format(R"({{"query":"{}"}})", golden.query));
+            ASSERT_FALSE(IsToolError(reply)) << golden.query.data();
+            const ControlReply answer(ContentOf(reply, "text"));
+            bool found = false;
+            for (const JsonView hit : MemberOf(answer.View(), "hits").Items()) {
+                found = true;
+                EXPECT_EQ(StringOf(hit, "topic"), golden.topic) << golden.query.data();
+                EXPECT_EQ(StringOf(hit, "recipe"), golden.recipe) << golden.query.data();
+                break;
+            }
+            EXPECT_TRUE(found) << golden.query.data();
+        }
+    }
+
     TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {
         ASSERT_FALSE(_table->GetScriptGuide().empty());
         const String head = "{}\n\n## This game's API\n"_format(_table->GetScriptGuide());

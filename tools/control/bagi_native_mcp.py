@@ -47,14 +47,14 @@ Scripts: script_guide first; a script file is on disk at once and no undo takes 
 # The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py)
 APP_INSTRUCTIONS = f"""\
 The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of your running BagiEngine editor, through its control API.
-Call guide() first; guide("tools") says what each tool takes and answers.
+Call guide() first; guide("tools") says what each tool takes and answers. Look for what to do with howto(query), then read the hit with guide(topic, recipe).
 {_APP_CLASSES}Each scene or doc write is its own step of the editor's history; undo takes one back.
 """
 
 # The editor's own chat over that server: a turn of the chat is one history step
 CHAT_INSTRUCTIONS = f"""\
 The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of the running BagiEngine editor, through its control API.
-Call guide() first; guide("tools") says what each tool takes and answers.
+Call guide() first; guide("tools") says what each tool takes and answers. Look for what to do with howto(query), then read the hit with guide(topic, recipe).
 {_APP_CLASSES}The scene and doc writes of a turn are one step of the editor's history: the server opens it at your first write and commits it when the turn ends or before undo, redo and the saves.
 """
 
