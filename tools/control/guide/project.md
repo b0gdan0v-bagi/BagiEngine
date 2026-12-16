@@ -19,7 +19,7 @@ project_new(folder, name, template=...) starts from a ready project instead, whi
 
 ## Rules
 
-The bindings document is the one content file you write yourself, with your own file tool: no tool of this server writes rules (doc_open answers `not_editable` for it). Write it before launch_game. This one sets the variable that a text of the screen shows, when a button emits the action `Greet`; guide("bindings") has the grammar.
+The bindings document holds the rules. Once the editor runs, doc_list_insert adds a rule (guide("bindings")); writing the file with your own file tool before launch_game is the other way. This one sets the variable that a text of the screen shows, when a button emits the action `Greet`; guide("bindings") has the grammar.
 
 <!-- include: tools/control/guide/project-bindings.xml -->
 
@@ -102,7 +102,7 @@ stop()
 
 - The simplest way to several screens is one scene with a node per screen: give each a `UICanvasComponent`, set `visible` of the hidden ones to false, and switch them with rules that call `ui.SetCanvasVisible`.
 - project_new(..., scenes=["Menu", "Level"]) makes several scenes; a rule with `call="game.ShowScene" args="'Level'"` switches them while the game plays.
-- The editor edits the start scene only. To edit another scene: quit(), set `startScene` in `project.xml` to it with your file tool, launch_game again, and set it back when done. This and the bindings document are all you edit as text.
+- The editor edits the start scene only. To edit another scene: quit(), set `startScene` in `project.xml` to it with your file tool, launch_game again, and set it back when done. This and, if you write the rules before launch_game, the bindings document are all you edit as text.
 
 ## Physics
 

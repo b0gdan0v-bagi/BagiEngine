@@ -47,9 +47,10 @@ namespace BECore::Tests {
             _demo = ReadShippedFile("tools/demo/config/DemoBindings.xml");
             // `ProjectGame`, the type of its context, is the player's and no reflected type of this program: the copy names `BindingUi`, the one thing that differs
             _sample = ReadShippedFile("tools/player/projects/sample/config/SampleBindings.xml");
-            const size_t at = _sample.find("ProjectGame");
+            constexpr StringView kPlayerType = "ProjectGame";
+            const size_t at = _sample.find(kPlayerType.data(), 0, kPlayerType.size());
             ASSERT_NE(at, String::npos);
-            _sample.replace(at, 11, "BindingUi");
+            _sample.replace(at, kPlayerType.size(), "BindingUi");
             ASSERT_FALSE(_demo.empty());
             ASSERT_FALSE(_sample.empty());
             WriteConfig(kDemoFile, _demo);

@@ -21,7 +21,7 @@ namespace BECore::Tests {
             StringView reason;
         };
 
-        /// Files a cook copies: no reflected type reads them, so there is no cooker
+        /// Files a cook copies: no cooker reads them (a reflected type of the editor may mirror one, but the run-time reader is hand-written, so a `.bin` would replace the XML)
         constexpr Array<ListedConfig, 39> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},

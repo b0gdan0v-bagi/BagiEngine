@@ -64,7 +64,7 @@ HINTS: dict[str, str] = {
     "unknown_document": "List the documents with doc_list and open one with doc_open.",
     "not_editable": "This kind takes no edit this way (put and list edits only a config and the sprite library take yet); the message says why. Configs of a flat list (text and string tables) and `project.xml` are not documents yet, a bindings document's `context` and `formulas` are file-only (guide topic bindings); a panel's read-out is changed by what it shows.",
     "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
-    "save_failed": "Nothing was written; the program's log says why.",
+    "save_failed": "Nothing was written; the message says why (a check of the document names what to fix; otherwise the program's log).",
     # Objects and methods
     "unknown_script": "No such script: list the script files again, and reload only a script that a ScriptComponent of a scene holds.",
     "write_failed": "Nothing was written; the message says why.",
