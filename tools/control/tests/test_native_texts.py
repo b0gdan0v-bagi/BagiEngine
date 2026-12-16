@@ -79,9 +79,9 @@ def sections(topic: str) -> list[str]:
     return re.findall(r"^## (\w+)$", bagi_guide.read(topic, bagi_guide.NATIVE), re.MULTILINE)
 
 
-def test_every_tool_with_a_row_but_the_guide_has_a_section_of_the_topic_tools():
-    assert set(TEXTS) - {"guide"} <= set(sections("tools"))
-    assert "guide" not in sections("tools")
+def test_every_tool_with_a_row_but_the_guide_and_howto_has_a_section_of_the_topic_tools():
+    assert set(TEXTS) - {"guide", "howto"} <= set(sections("tools"))
+    assert not {"guide", "howto"} & set(sections("tools"))
 
 
 def test_the_topic_tools_has_one_section_per_tool():

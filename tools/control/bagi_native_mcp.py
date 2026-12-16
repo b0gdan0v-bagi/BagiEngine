@@ -12,6 +12,7 @@ connection of their own, made at the first call (the editor may start later) and
 import base64
 import binascii
 import functools
+import json
 import threading
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -22,7 +23,7 @@ import bagi_hints
 import bagi_mcp
 import bagi_scripts
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError, HandshakeError
-from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 from bagi_session import GameSession, SessionError
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -346,14 +347,30 @@ def make_guide_tool(profile: str) -> Callable[..., str]:
     """The `guide` tool over the topics of one profile of bagi_guide.py."""
 
     @reports_refusals
-    def guide(topic: str = "start") -> str:
+    def guide(topic: str = "start", recipe: str = "") -> str:
         """How to use these tools; read it first. No topic: what the engine is, the workflow and the list of topics.
 
         topic: "content", "bindings" and the others the start topic lists.
+        recipe: one section of the topic, named as howto gives it; empty is the whole topic.
         """
-        return bagi_guide.read(topic, profile)
+        return bagi_guide.read(topic, profile, recipe or None)
 
     return guide
+
+
+def make_howto_tool(profile: str) -> Callable[..., str]:
+    """The `howto` tool over the recipes of one profile of bagi_guide.py: the editor's own server answers it in C++ from the table, this one is the definition
+    the table is exported from and the rule the C++ answer is held to."""
+
+    @reports_refusals
+    def howto(query: str) -> str:
+        """Searches the guide's recipes for what to do.
+
+        query: words of what you want to do.
+        """
+        return json.dumps(bagi_guide.howto(profile, query), sort_keys=True)
+
+    return howto
 
 
 def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra_tools: dict[str, Callable[..., Any]] | None = None) -> MCPServer:
@@ -370,9 +387,10 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra
         **(extra_tools or {}),
     }
     guide = make_guide_tool(profile.guide)
+    howto = make_howto_tool(profile.guide)
     for name in profile.tools:
-        if name in GUIDE_TOOLS:
-            server.add_tool(guide, name=name)  # not `served`: it reads no editor
+        if name in GUIDE_TOOLS or name in HOWTO_TOOLS:
+            server.add_tool(guide if name in GUIDE_TOOLS else howto, name=name)  # not `served`: they read no editor
             continue
         tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS else own_tools[name]
         server.add_tool(served(current_link, tool, name), name=name)

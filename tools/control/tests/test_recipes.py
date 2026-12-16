@@ -1,9 +1,12 @@
 """The recipes of the guide (bagi_guide.py): the sections of a topic, their keyword lines and the howto search over them."""
 
+import json
+
 import pytest
 
 import bagi_guide
 import bagi_hints
+import export_mcp
 from bagi_guide import EDITOR, GuideError, Topic
 
 ALPHA = """# Alpha
@@ -203,3 +206,28 @@ def test_the_groups_of_the_error_codes_hold_every_hint_once():
     grouped = [code for codes in bagi_hints.HINT_GROUPS.values() for code in codes]
 
     assert sorted(grouped) == sorted(bagi_hints.HINTS)
+
+
+# What an agent types and the recipe a search has to put first. McpProtocolTest's HowtoFindsTheRecipesOfTheCommittedTable carries the same list for the C++
+# answer: change both together
+GOLDEN_QUERIES = (
+    ("move a node under another", "tools", "scene_move_node"),
+    ("undo", "tools", "undo"),
+    ("set a field of a component", "tools", "scene_set"),
+    ("press a button of a panel", "panels", "setting-a-field-and-pressing-a-button"),
+    ("play the game and take a screenshot", "commands", "playing"),
+    ("write a luau script", "tools", "script_write"),
+    ("error code not_found", "errors", "codes-of-addresses"),
+    ("bind a button to a scene", "bindings", "what-can-be-called"),
+)
+
+
+def test_the_golden_queries_find_their_recipe_first():
+    for query, topic, recipe in GOLDEN_QUERIES:
+        first = bagi_guide.howto(bagi_guide.NATIVE, query)["hits"][0]
+        assert (first["topic"], first["recipe"]) == (topic, recipe), query
+
+
+def test_the_committed_table_holds_the_recipes_the_golden_queries_name():
+    committed = json.loads(export_mcp.OUTPUT.read_text(encoding="utf-8"))["recipes"]
+    assert {(item["topic"], item["recipe"]) for item in committed} >= {(topic, recipe) for _, topic, recipe in GOLDEN_QUERIES}

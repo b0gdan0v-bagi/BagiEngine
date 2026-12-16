@@ -180,7 +180,11 @@ TEXTS: dict[str, Text] = {
     ),
     "guide": Text(
         "How to use these tools; read it first. `guide(\"tools\")` says what a tool takes and answers.",
-        {"topic": "a topic of the start topic's list: content, tools, commands, ..."},
+        {"topic": "a topic of the start topic's list: content, tools, commands, ...", "recipe": "one section of the topic: its name as howto gives it"},
+    ),
+    "howto": Text(
+        "Searches the guide's recipes for what to do; answers up to 5 hits and where to read them.",
+        {"query": "words of what you want to do"},
     ),
 }
 

@@ -33,13 +33,13 @@ def test_the_committed_table_is_what_the_native_definitions_export():
     assert export_mcp.render(export_mcp.build()) == export_mcp.OUTPUT.read_text(encoding="utf-8")
 
 
-def test_the_sidecars_tool_lists_do_not_gain_the_commands_or_the_play():
+def test_the_sidecars_tool_lists_do_not_gain_the_commands_the_play_or_howto():
     pytest.importorskip("mcp")
     sys.path.insert(0, str(CONTROL.parent / "agentchat"))
     import agentchat_tools
-    from bagi_native_tools import COMMAND_TOOLS, EDITOR_RUN_TOOLS
+    from bagi_native_tools import COMMAND_TOOLS, EDITOR_RUN_TOOLS, HOWTO_TOOLS
 
-    new = set(COMMAND_TOOLS + EDITOR_RUN_TOOLS)
+    new = set(COMMAND_TOOLS + EDITOR_RUN_TOOLS + HOWTO_TOOLS)
     assert not new & (set(agentchat_tools.REMOTE_TOOLS) | set(agentchat_tools.ALLOWED_TOOLS) | {name.removeprefix(agentchat_tools.TOOL_PREFIX) for name in agentchat_tools.ALLOWED_TOOLS})
 
 
@@ -84,5 +84,26 @@ def test_every_tool_the_instructions_name_is_served():
 
     served = set(APP_TOOLS)
     for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
-        named = set(re.findall(r"\b((?:scene|doc|script|editor|log)_[a-z_]+|viewport_screenshot|content_validate|play|step|stop|status|guide)\b", text))
+        named = set(re.findall(r"\b((?:scene|doc|script|editor|log)_[a-z_]+|viewport_screenshot|content_validate|play|step|stop|status|guide|howto)\b", text))
         assert named <= served, sorted(named - served)
+
+
+def test_the_guide_and_howto_tools_answer_with_no_editor_and_howto_reads_what_the_guide_serves():
+    pytest.importorskip("mcp")
+    import bagi_native_mcp
+    import mcp
+
+    server = bagi_native_mcp.build_server(bagi_native_mcp.APP, lambda: None)
+
+    async def run():
+        async with mcp.Client(server) as client:
+            found = await client.call_tool("howto", {"query": "undo"})
+            first = json.loads(found.content[0].text)["hits"][0]
+            read = await client.call_tool("guide", {"topic": first["topic"], "recipe": first["recipe"]})
+            refused = await client.call_tool("howto", {"query": "a"})
+            return first, read, refused
+
+    first, read, refused = asyncio.run(run())
+    assert first["read"] == 'guide(topic="tools", recipe="undo")'
+    assert read.content[0].text.startswith("## undo")
+    assert refused.is_error

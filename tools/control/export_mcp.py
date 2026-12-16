@@ -21,9 +21,10 @@ sys.path.insert(0, str(CONTROL_DIR))
 
 OUTPUT = ENGINE_ROOT / "assets" / "mcp" / "editor.json"
 
-# `run` of a tool: the C++ server calls the control method of the tool's name, except for these three kinds
+# `run` of a tool: the C++ server calls the control method of the tool's name, except for these four kinds
 RUN_CALL = "call"
 RUN_GUIDE = "guide"  # answered from the file's guide topics, with no editor
+RUN_HOWTO = "howto"  # answered from the file's recipes, with no editor
 RUN_IMAGE = "image"  # the method's `png_base64` is answered as an image content
 RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the file's `scriptGuide` when the call named no type
 IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
@@ -72,12 +73,17 @@ def build() -> dict[str, Any]:
     import bagi_native_prompt
     import bagi_native_texts
     import bagi_scripts
-    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
     profile = bagi_native_mcp.APP
     server = bagi_native_mcp.build_server(profile, lambda: None)
-    runs = {**dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE), **dict.fromkeys(IMAGE_TOOLS, RUN_IMAGE), **dict.fromkeys(SCRIPT_GUIDE_TOOLS, RUN_SCRIPT_GUIDE)}
+    runs = {
+        **dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE),
+        **dict.fromkeys(HOWTO_TOOLS, RUN_HOWTO),
+        **dict.fromkeys(IMAGE_TOOLS, RUN_IMAGE),
+        **dict.fromkeys(SCRIPT_GUIDE_TOOLS, RUN_SCRIPT_GUIDE),
+    }
     tools = []
     for tool in asyncio.run(server.list_tools()):
         tools.append(
@@ -98,6 +104,10 @@ def build() -> dict[str, Any]:
         "chat": {"instructions": bagi_native_mcp.CHAT_INSTRUCTIONS, "systemPrompt": bagi_native_prompt.load(sidecar=False)},
         "tools": bagi_native_texts.apply(tools),
         "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
+        "recipes": [
+            {"topic": item.topic, "recipe": item.recipe, "title": item.title, "keywords": list(item.keywords), "text": item.text}
+            for item in bagi_guide.recipes(profile.guide)
+        ],
         "scriptGuide": bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip(),
         "hints": bagi_hints.HINTS,
         "deniedBuiltIns": list(DENIED_BUILT_INS),

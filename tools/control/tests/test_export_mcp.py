@@ -11,6 +11,7 @@ import export_mcp
 
 mcp = pytest.importorskip("mcp")
 
+import bagi_guide  # noqa: E402
 import bagi_native_mcp  # noqa: E402
 import bagi_native_texts  # noqa: E402
 from bagi_native_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
@@ -78,10 +79,19 @@ def test_the_file_serves_the_tools_of_the_editors_own_server():
 
 def test_the_file_lists_the_commands_and_the_play_between_the_context_tools_and_the_guide():
     names = [tool["name"] for tool in table()["tools"]]
-    assert names[-1] == "guide"
-    assert tuple(names[-1 - len(EDITOR_RUN_TOOLS) : -1]) == EDITOR_RUN_TOOLS
-    assert tuple(names[-1 - len(EDITOR_RUN_TOOLS) - len(COMMAND_TOOLS) : -1 - len(EDITOR_RUN_TOOLS)]) == COMMAND_TOOLS
+    assert names[-2:] == ["guide", "howto"]
+    assert tuple(names[-2 - len(EDITOR_RUN_TOOLS) : -2]) == EDITOR_RUN_TOOLS
+    assert tuple(names[-2 - len(EDITOR_RUN_TOOLS) - len(COMMAND_TOOLS) : -2 - len(EDITOR_RUN_TOOLS)]) == COMMAND_TOOLS
     assert names[names.index("viewport_screenshot") + 1] == COMMAND_TOOLS[0]
+
+
+def test_howto_is_answered_from_the_table_and_the_table_carries_the_recipes_of_the_guide():
+    content = table()
+    tool = next(tool for tool in content["tools"] if tool["name"] == "howto")
+    assert tool["run"] == export_mcp.RUN_HOWTO and tool["inputSchema"]["required"] == ["query"] and not tool["writes"] and not tool["endsGroup"]
+    recipes = bagi_guide.recipes(bagi_guide.NATIVE)
+    assert [(item["topic"], item["recipe"]) for item in content["recipes"]] == [(item.topic, item.recipe) for item in recipes]
+    assert all(set(item) == {"topic", "recipe", "title", "keywords", "text"} for item in content["recipes"])
 
 
 def test_the_window_screenshot_is_an_image_with_the_size_renamed():
@@ -136,7 +146,7 @@ def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
     async def run() -> None:
         async with mcp.Client(server) as client:
             for tool in table()["tools"]:
-                if tool["run"] == export_mcp.RUN_GUIDE:
+                if tool["run"] in (export_mcp.RUN_GUIDE, export_mcp.RUN_HOWTO):
                     continue
                 properties = tool["inputSchema"].get("properties", {})
                 required = tool["inputSchema"].get("required", [])
