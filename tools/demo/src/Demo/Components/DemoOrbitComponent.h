@@ -25,7 +25,7 @@ namespace BECore::Demo {
      * Not stopped by the Animate toggle: the showcase scene has no panel to switch it.
      */
     class DemoOrbitComponent : public IComponent {
-        BE_CLASS(DemoOrbitComponent, ICON = orbit)
+        BE_CLASS(DemoOrbitComponent, ICON = refresh - cw)
     public:
         DemoOrbitComponent() = default;
         ~DemoOrbitComponent() override = default;

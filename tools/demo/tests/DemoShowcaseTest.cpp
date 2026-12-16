@@ -61,9 +61,12 @@ namespace BECore::Demo::Tests {
         };
 
         constexpr ModelSize kModelSizes[] = {
-            {"showcase_island.glb", {14.0f, 2.05f, 14.0f}, -1.6f},                                                         // the top's middle is at y = 0, hills of 0.45 at most
-            {"showcase_pine.glb", {2.0f, 3.0f, 2.0f}, 0.0f},       {"showcase_hut.glb", {3.6f, 3.1f, 3.0f}, 0.0f},         // the roof included
-            {"showcase_lantern.glb", {0.34f, 2.37f, 0.34f}, 0.0f}, {"showcase_pedestal.glb", {1.24f, 0.9f, 1.24f}, 0.0f},  // the crystal stands on its top, 0.9 m up
+            {"showcase_island.glb", {14.0f, 2.05f, 14.0f}, -1.6f},  // the top's middle is at y = 0, hills of 0.45 at most
+            {"showcase_pine.glb", {2.0f, 3.0f, 2.0f}, 0.0f},
+            // the roof included
+            {"showcase_hut.glb", {3.6f, 3.1f, 3.0f}, 0.0f},
+            {"showcase_lantern.glb", {0.34f, 2.37f, 0.34f}, 0.0f},
+            {"showcase_pedestal.glb", {1.24f, 0.9f, 1.24f}, 0.0f},  // the crystal stands on its top, 0.9 m up
         };
 
         Path AssetsFolder() {

@@ -29,7 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -115,9 +115,9 @@ def temporary_editor_directory() -> Iterator[None]:
                 os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
-def start_editor(session: GameSession, exe: Path, content_overlay: str | None = None) -> dict[str, Any]:
+def start_editor(session: GameSession, exe: Path, content_overlay: str | None = None, extra: Sequence[str] = ()) -> dict[str, Any]:
     """The editor of the check; answers `{port, status, ...}`. `{}` when the build has no editor (`--editor` left it in the Game mode)."""
-    description = session.launch(str(exe), editor=True, content_overlay=content_overlay)
+    description = session.launch(str(exe), editor=True, content_overlay=content_overlay, extra=extra)
     status = description["status"]
     if status["runMode"] != RUN_MODE_EDITOR:
         return {}

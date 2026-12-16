@@ -51,6 +51,8 @@ DOCS_TOOL = "game_docs"
 TRANSFORM = "TransformComponent"
 LUA_BLOCK = re.compile(r"^```lua\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
+CATALOG_FLAG = "--catalog"
+
 # The button of the demo's panel (tools/demo/config/SceneConfig.xml)
 BUTTON = "Burst"
 CLICKS = 2
@@ -186,7 +188,8 @@ def editor(exe: Path) -> Iterator[tuple[GameSession, int, Path]]:
     session = GameSession()
     with headless.temporary_editor_directory(), tempfile.TemporaryDirectory() as folder:
         try:
-            description = headless.start_editor(session, exe, content_overlay=str(Path(folder) / "overlay"))
+            # BagiDemo opens on the showcase; the tasks are set on the scene of the components, the catalog
+            description = headless.start_editor(session, exe, content_overlay=str(Path(folder) / "overlay"), extra=[CATALOG_FLAG])
             if not description:
                 raise NoEditor()
             yield session, description["port"], Path(folder)
