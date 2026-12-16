@@ -263,6 +263,42 @@ namespace BECore::Tests {
         EXPECT_EQ(text.find(issued.token), String::npos);
     }
 
+    TEST_F(McpServerTest, TheCallsOfAnIssuedClientAreTalliedUnderItsNameWithNoJournalFolderAndNoToken) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto issued = server.IssueClient("agent");
+
+        Post(port, kPoke, issued.token);
+        Post(port, R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"no_such_tool"}})", issued.token);
+        Post(port, kPoke);
+
+        const Vector<McpClientStats> stats = server.GetClientStats();
+        ASSERT_EQ(stats.size(), 2u);
+        const McpClientStats& agent = At(stats, 0);
+        EXPECT_EQ(agent.client, "agent-1");
+        EXPECT_EQ(agent.calls, 2u);
+        EXPECT_EQ(agent.errors, 1u);
+        EXPECT_EQ(agent.lastTool, "no_such_tool");
+        EXPECT_FALSE(agent.lastError.empty());
+        EXPECT_EQ(At(stats, 1).client, "mcp");
+        EXPECT_EQ(agent.lastError.find(issued.token), String::npos);
+    }
+
+    TEST_F(McpServerTest, ARevokedClientsTallyIsDropped) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto issued = server.IssueClient("agent");
+        const auto other = server.IssueClient("agent");
+        Post(port, kPoke, issued.token);
+        Post(port, kPoke, other.token);
+
+        EXPECT_TRUE(server.RevokeClient(issued.name));
+
+        const Vector<McpClientStats> stats = server.GetClientStats();
+        ASSERT_EQ(stats.size(), 1u);
+        EXPECT_EQ(At(stats, 0).client, other.name);
+    }
+
     TEST_F(McpServerTest, ACallThatFailsIsOkFalseInTheJournal) {
         TestTempFolder folder("mcp_server_journal_failed");
         McpServerSettings settings = Settings();

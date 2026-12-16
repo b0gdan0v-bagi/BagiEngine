@@ -194,6 +194,7 @@ namespace BECore {
         }
         CommitGroup(found->group);
         _issued.erase(found);
+        _journal.ForgetClient(name);
         return true;
     }
 

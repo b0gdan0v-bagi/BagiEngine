@@ -110,6 +110,12 @@ namespace BECore {
         /// The names of the clients that hold a token, oldest first. Any thread
         [[nodiscard]] Vector<String> GetClientNames();
 
+        /// What each client that made a `tools/call` did in this run, the oldest last call first; no token is in it. The lasting token's client
+        /// `mcp` and a turn's are listed like the rest. RevokeClient() drops the entry of its client. Any thread
+        [[nodiscard]] Vector<McpClientStats> GetClientStats() {
+            return _journal.GetClientStats();
+        }
+
         /**
          * @brief Admits a new token, returned, until EndTurn() or the next BeginTurn(). Its calls are those of a new client named @p clientName,
          * and what they change is one step of the edit history named @p label (a label `edit_begin` takes). Main thread

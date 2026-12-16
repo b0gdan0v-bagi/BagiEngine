@@ -5,6 +5,7 @@
 #include <BECore/File/File.h>
 #include <BECore/Logger/LogHistory.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <RemoteControl/McpJournal.h>
@@ -46,6 +47,20 @@ namespace BECore::Tests {
 
         McpCallRecord Call(StringView text = "done") {
             return McpCallRecord{.client = "agent-1", .tool = "poke", .params = R"({"a":1})", .ok = true, .text = text, .durationMs = 7};
+        }
+
+        McpCallRecord CallOf(StringView client, StringView tool, bool ok = true, StringView text = "done") {
+            return McpCallRecord{.client = client, .tool = tool, .ok = ok, .text = text};
+        }
+
+        const McpClientStats& StatsOf(const Vector<McpClientStats>& stats, StringView client) {
+            for (const McpClientStats& entry : stats) {
+                if (entry.client == client) {
+                    return entry;
+                }
+            }
+            ADD_FAILURE() << "no tally of " << String(client).c_str();
+            return Require(static_cast<const McpClientStats*>(nullptr));
         }
 
         constexpr StringView kResult = R"({"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"hello"}]}})";
@@ -226,6 +241,134 @@ namespace BECore::Tests {
         journal.Record(Call());
 
         EXPECT_TRUE(JournalFiles(folder.PathOf("")).empty());
+    }
+
+    TEST(McpJournalStatsTest, CallsAndErrorsAreCountedPerClientAndTheLastToolStays) {
+        McpJournal journal({});
+
+        journal.Record(CallOf("agent-1", "poke"));
+        journal.Record(CallOf("agent-1", "put", false, "no such node"));
+        journal.Record(CallOf("agent-2", "poke"));
+
+        const Vector<McpClientStats> stats = journal.GetClientStats();
+        ASSERT_EQ(stats.size(), 2u);
+        const McpClientStats& first = StatsOf(stats, "agent-1");
+        EXPECT_EQ(first.calls, 2u);
+        EXPECT_EQ(first.errors, 1u);
+        EXPECT_EQ(first.lastTool, "put");
+        EXPECT_FALSE(first.lastOk);
+        EXPECT_EQ(first.lastError, "no such node");
+        const McpClientStats& second = StatsOf(stats, "agent-2");
+        EXPECT_EQ(second.calls, 1u);
+        EXPECT_EQ(second.errors, 0u);
+        EXPECT_TRUE(second.lastOk);
+        EXPECT_TRUE(second.lastError.empty());
+    }
+
+    TEST(McpJournalStatsTest, ASuccessClearsTheLastErrorButNotTheCount) {
+        McpJournal journal({});
+
+        journal.Record(CallOf("agent-1", "put", false, "refused"));
+        journal.Record(CallOf("agent-1", "poke"));
+
+        const Vector<McpClientStats> all = journal.GetClientStats();
+        const McpClientStats& stats = At(all, 0);
+        EXPECT_EQ(stats.errors, 1u);
+        EXPECT_TRUE(stats.lastOk);
+        EXPECT_TRUE(stats.lastError.empty());
+    }
+
+    TEST(McpJournalStatsTest, ALongErrorIsCutAtACharacter) {
+        McpJournal journal({});
+        String reason;
+        for (int i = 0; i < 100; ++i) {
+            reason += "\xE2\x82\xAC";
+        }
+
+        journal.Record(CallOf("agent-1", "put", false, reason));
+
+        const Vector<McpClientStats> all = journal.GetClientStats();
+        const String& kept = At(all, 0).lastError;
+        EXPECT_LE(kept.size(), McpJournal::kMaxStatsErrorBytes);
+        EXPECT_GT(kept.size(), McpJournal::kMaxStatsErrorBytes - 3);
+        EXPECT_EQ(kept.size() % 3, 0u);
+        EXPECT_EQ(reason.compare(0, kept.size(), kept), 0);
+    }
+
+    TEST(McpJournalStatsTest, TheLastCallIsTheTimeOfTheCallAndTheOldestClientComesFirst) {
+        McpJournal journal({});
+        const auto before = std::chrono::steady_clock::now();
+
+        journal.Record(CallOf("agent-1", "poke"));
+        journal.Record(CallOf("agent-2", "poke"));
+        journal.Record(CallOf("agent-1", "poke"));
+
+        const auto after = std::chrono::steady_clock::now();
+        const Vector<McpClientStats> stats = journal.GetClientStats();
+        ASSERT_EQ(stats.size(), 2u);
+        EXPECT_EQ(stats[0].client, "agent-2");
+        EXPECT_EQ(stats[1].client, "agent-1");
+        EXPECT_GE(stats[1].lastCall, before);
+        EXPECT_LE(stats[1].lastCall, after);
+    }
+
+    TEST(McpJournalStatsTest, ForgettingAClientDropsItsTallyAndAGroupOfOthersStays) {
+        McpJournal journal({});
+        journal.Record(CallOf("agent-1", "poke"));
+        journal.Record(CallOf("agent-2", "poke"));
+
+        journal.ForgetClient("agent-1");
+        journal.ForgetClient("never-called");
+
+        const Vector<McpClientStats> stats = journal.GetClientStats();
+        ASSERT_EQ(stats.size(), 1u);
+        EXPECT_EQ(stats[0].client, "agent-2");
+        journal.Record(CallOf("agent-1", "poke"));
+        EXPECT_EQ(StatsOf(journal.GetClientStats(), "agent-1").calls, 1u);
+    }
+
+    TEST(McpJournalStatsTest, TheTallyHoldsAtMostTheCapAndTheOldestLastCallGoesFirst) {
+        McpJournal journal({});
+        const size_t cap = McpJournal::kMaxTrackedClients;
+        for (size_t i = 0; i < cap; ++i) {
+            journal.Record(CallOf(Format("agent-{}", i), "poke"));
+        }
+        // agent-0 calls again, so agent-1 is the one with the oldest last call
+        journal.Record(CallOf("agent-0", "poke"));
+
+        journal.Record(CallOf("agent-new", "poke"));
+
+        const Vector<McpClientStats> stats = journal.GetClientStats();
+        EXPECT_EQ(stats.size(), cap);
+        bool hasFirst = false;
+        for (const McpClientStats& entry : stats) {
+            hasFirst = hasFirst || entry.client == "agent-1";
+        }
+        EXPECT_FALSE(hasFirst);
+        EXPECT_EQ(StatsOf(stats, "agent-0").calls, 2u);
+        EXPECT_EQ(StatsOf(stats, "agent-new").calls, 1u);
+    }
+
+    TEST(McpJournalStatsTest, TheTallyGoesOnAfterTheFileIsFull) {
+        TestTempFolder folder("mcp_journal_stats");
+        McpJournal journal({.folder = folder.PathOf("journal"), .maxFileBytes = 200});
+
+        for (int i = 0; i < 20; ++i) {
+            journal.Record(Call());
+        }
+
+        EXPECT_EQ(At(journal.GetClientStats(), 0).calls, 20u);
+    }
+
+    TEST(McpJournalStatsTest, TheTallyGoesOnWhenTheFolderCannotBeMade) {
+        TestTempFolder folder("mcp_journal_stats");
+        folder.Write("blocker", "a file where the folder should be");
+        McpJournal journal({.folder = folder.PathOf("blocker/journal")});
+
+        journal.Record(Call());
+        journal.Record(Call());
+
+        EXPECT_EQ(At(journal.GetClientStats(), 0).calls, 2u);
     }
 
 #ifndef _WIN32
