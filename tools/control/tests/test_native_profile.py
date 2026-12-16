@@ -66,3 +66,23 @@ def test_the_context_has_no_tool_of_its_own_and_is_read_with_the_tools_the_guide
         assert name not in APP_TOOLS and name not in committed, name
     for name in CONTEXT_TOOLS_SERVED:
         assert name in APP_TOOLS and name in committed, name
+
+
+def test_both_instructions_are_short_and_send_the_model_to_the_topic_tools():
+    pytest.importorskip("mcp")
+    import bagi_native_mcp
+
+    for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
+        assert len(text.encode()) <= 1500
+        assert 'guide("tools")' in text
+
+
+def test_every_tool_the_instructions_name_is_served():
+    pytest.importorskip("mcp")
+    import bagi_native_mcp
+    from bagi_native_tools import APP_TOOLS
+
+    served = set(APP_TOOLS)
+    for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
+        named = set(re.findall(r"\b((?:scene|doc|script|editor|log)_[a-z_]+|viewport_screenshot|content_validate|play|step|stop|status|guide)\b", text))
+        assert named <= served, sorted(named - served)

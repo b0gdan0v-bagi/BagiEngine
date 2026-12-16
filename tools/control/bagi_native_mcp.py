@@ -32,29 +32,29 @@ CLIENT_NAME = "agentchat"
 
 NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start the editor with --control, then try again"
 
-# The scripts of the editor's own server, which plays the game itself: both of its instructions say this
-_APP_SCRIPTS = "Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and not undone), script_reload, script_log. Try one with play, step and stop, then read script_log."
+# The call classes and the context, which both instructions of the editor's own server say alike; test_native_profile.py checks that every tool they
+# name is served
+_APP_CLASSES = """\
+Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
+Write: the scene_* tools that change the scene, doc_set, script_write; save (scene_save, doc_save) only when asked.
+Acts in the editor: editor_command, editor_panel_set, play, step, stop.
+Long: a row that answers started with watch (export, generate): read its values with editor_panels.
+Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
+Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the game's files.
+"""
 
 # The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py)
 APP_INSTRUCTIONS = f"""\
-Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
-Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
-{_APP_SCRIPTS}
-Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), log_since(0, "error") (recent errors), editor_state with editor_panels() and status (the editor's own state).
-Commands and play: editor_commands, editor_command (the rows the menus run), editor_panels, editor_panel_set (the fields of their panels), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
-A long row (export, generate) answers started with watch, the panel values to follow: read them with editor_panels (id, bind, or since).
-Not served: image generation, the game's files, edit groups.
+The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of your running BagiEngine editor, through its control API.
+Call guide() first; guide("tools") says what each tool takes and answers.
+{_APP_CLASSES}Each scene or doc write is its own step of the editor's history; undo takes one back.
 """
 
 # The editor's own chat over that server: a turn of the chat is one history step
 CHAT_INSTRUCTIONS = f"""\
-Edits the content of the running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
-Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
-{_APP_SCRIPTS}
-Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), log_since(0, "error") (recent errors), editor_state with editor_panels() and status (the editor's own state).
-Commands and play: editor_commands, editor_command (the rows the menus run), editor_panels, editor_panel_set (the fields of their panels), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
-A long row (export, generate) answers started with watch, the panel values to follow: read them with editor_panels (id, bind, or since).
-Not served: image generation, the game's files.
+The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of the running BagiEngine editor, through its control API.
+Call guide() first; guide("tools") says what each tool takes and answers.
+{_APP_CLASSES}The scene and doc writes of a turn are one step of the editor's history: the server opens it at your first write and commits it when the turn ends or before undo, redo and the saves.
 """
 
 
