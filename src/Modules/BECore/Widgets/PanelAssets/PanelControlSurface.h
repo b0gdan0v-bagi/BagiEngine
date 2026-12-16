@@ -20,7 +20,8 @@ namespace BECore {
               Number,   // `PanelNumber`: any number field
               Choice,   // `PanelCombo` (an enum, or a list of rows) and the `PanelRadio`s of one binding
               Table,    // `PanelTable`: the rows of a list, read only
-              Readout)  // `PanelText`, `PanelField` and `PanelProgress`: a value the panel shows and no control sets
+              Readout,  // `PanelText`, `PanelField` and `PanelProgress`: a value the panel shows and no control sets
+              State)    // a binding that a `visible`, `enableWhen` or popup `open` of the asset reads (`strings.dirty`): what the panel's buttons and sections depend on, read only
 
     /// One `visible` or `enableWhen` text of the element or of an ancestor, parsed once. A text that does not parse counts as @ref whenUnreadable, as it does when drawn
     struct PanelChainTerm {
@@ -83,7 +84,8 @@ namespace BECore {
      *
      * Walks the tree as the loader's validator does (a null child is skipped, the depth and the element count stop at `PanelAssetLimits`), so a
      * hostile asset costs a bounded walk. A binding that does not parse leaves its element out. The radios that bind one field are one `Choice`
-     * at the place of the first. Nothing here reads a source: the infos hold the asset's own texts.
+     * at the place of the first. The bindings of the asset's conditions follow the controls, each once, as `State`. Nothing here reads a source: the infos hold the
+     * asset's own texts.
      */
     [[nodiscard]] Vector<PanelControlInfo> CollectPanelControls(const PanelAsset& asset);
 
@@ -125,7 +127,7 @@ namespace BECore {
 
     /// Why a write was refused; the order is the order the checks run in
     CORE_ENUM(PanelWriteStatus, uint8_t, Ok,
-              NotWritable,  // a read-out or a table
+              NotWritable,  // a read-out, a table or a state
               NotShown,     // a `visible` condition of the element or an ancestor reads false, or a popup above it is closed
               NotEnabled,   // an `enableWhen` of the element, or of a dropdown or a menu above it, reads false
               WrongType,    // the value is not of the kind the control holds, or the field refuses the kind (a `PoolString`, a const source)

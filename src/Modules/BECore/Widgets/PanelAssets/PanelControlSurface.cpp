@@ -28,18 +28,46 @@ namespace BECore {
         public:
             Vector<PanelControlInfo> Run(const PanelAsset& asset) {
                 Walk(asset.elements, 1);
+                for (PanelControlInfo& state : _states) {
+                    _controls.push_back(std::move(state));
+                }
                 return std::move(_controls);
             }
 
         private:
+            /// The bindings a condition reads, each once, as read-only states
+            void AddStates(StringView text) {
+                auto condition = ParsePanelCondition(text);
+                if (!condition.has_value()) {
+                    return;
+                }
+                for (const Vector<PanelConditionTerm>& alternative : condition->alternatives) {
+                    for (const PanelConditionTerm& term : alternative) {
+                        String bindText = Format("{}.{}", term.binding.source, term.binding.path);
+                        auto parsed = ParseBinding(bindText);
+                        if (!parsed.has_value() || !_stateKeys.insert(bindText).second) {
+                            continue;
+                        }
+                        PanelControlInfo& info = _states.emplace_back();
+                        info.kind = PanelControlKind::State;
+                        info.id = bindText;
+                        info.label = bindText;
+                        info.bindText = std::move(bindText);
+                        info.bind = std::move(*parsed);
+                    }
+                }
+            }
+
             void PushVisible(StringView text, bool whenUnreadable) {
                 if (!text.empty()) {
+                    AddStates(text);
                     _visible.push_back(MakeTerm(text, whenUnreadable));
                 }
             }
 
             void PushEnable(StringView text) {
                 if (!text.empty()) {
+                    AddStates(text);
                     _enable.push_back(MakeTerm(text, true));
                 }
             }
@@ -63,6 +91,9 @@ namespace BECore {
                         PushVisible(popup->open, false);
                     }
                     Visit(*element);
+                    if (const PanelButton* button = element->Cast<PanelButton>()) {
+                        AddStates(button->enableWhen);
+                    }
                     if (const PanelDropdown* dropdown = element->Cast<PanelDropdown>()) {
                         PushEnable(dropdown->enableWhen);
                     } else if (const PanelMenu* menu = element->Cast<PanelMenu>()) {
@@ -202,6 +233,8 @@ namespace BECore {
             }
 
             Vector<PanelControlInfo> _controls;
+            Vector<PanelControlInfo> _states;
+            HashSet<String> _stateKeys;
             Vector<PanelChainTerm> _visible;
             Vector<PanelChainTerm> _enable;
             HashMap<String, size_t> _radioGroups;
@@ -406,6 +439,16 @@ namespace BECore {
                 return ReadChoice(info, sources);
             case PanelControlKind::Table:
                 return ReadRows(info, sources, maxRows);
+            case PanelControlKind::State: {
+                bool flag = false;
+                if (_reader.ReadBool(sources, info.bind, flag) == PanelReadStatus::Ok) {
+                    value.kind = PanelValueKind::Bool;
+                    value.flag = flag;
+                    return value;
+                }
+                // A compare term reads a number or an enum: its text
+                [[fallthrough]];
+            }
             case PanelControlKind::Text:
             case PanelControlKind::Readout: {
                 StringView text;
@@ -519,7 +562,7 @@ namespace BECore {
     }
 
     PanelWriteResult PanelControlSurface::Write(const PanelControlInfo& info, const PanelDataSources& sources, const PanelValue& value) {
-        if (info.kind == PanelControlKind::Readout || info.kind == PanelControlKind::Table) {
+        if (info.kind == PanelControlKind::Readout || info.kind == PanelControlKind::Table || info.kind == PanelControlKind::State) {
             return {PanelWriteStatus::NotWritable, PanelReadStatus::Ok};
         }
         if (!IsShown(info, sources)) {
@@ -560,6 +603,7 @@ namespace BECore {
                 return WriteChoice(info, sources, value.text);
             case PanelControlKind::Table:
             case PanelControlKind::Readout:
+            case PanelControlKind::State:
                 break;
         }
         return {PanelWriteStatus::NotWritable, PanelReadStatus::Ok};

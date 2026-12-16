@@ -30,6 +30,7 @@
 #include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
+#include <Widgets/PanelAssets/PanelRootControl.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -113,6 +114,7 @@ namespace BECore {
     EditorLayoutWidget::~EditorLayoutWidget() {
         if (_commandControlRegistered) {
             UnregisterEditorCommandControl(CoreManager::GetControlService());
+            UnregisterPanelRootControl(CoreManager::GetControlService());
         }
         // ImGuiWidget is created first, so it dies after this widget and the context is alive
         if (_workspaces && ImGui::GetCurrentContext() != nullptr) {
@@ -182,6 +184,7 @@ namespace BECore {
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &EditorLayoutWidget::OnImGuiNewFrame>(this);
         _gameRunner.Connect();
         RegisterEditorCommandControl(CoreManager::GetControlService(), [this] { return _gameCommands.GetCommands(); });
+        RegisterPanelRootControl(CoreManager::GetControlService());
         _commandControlRegistered = true;
         return true;
     }

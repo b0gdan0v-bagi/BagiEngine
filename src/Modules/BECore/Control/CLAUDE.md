@@ -99,9 +99,9 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 |-------|---------|
 | `BECore/Control/ControlBuiltins` | `client_hello` (`{name}` to `{id, name}`; `no_client`), `ping`, `status` (the clock, `manualClock`, `paused`, `log` totals, `runMode`, `playState`, `timeScale`, `window`, `engineVersion`), `step`, `pause` / `resume` (`{paused}`; see "Manual clock and `step`"), `list_methods`, `log_mark`, `log_since`, `log_subscribe`, `batch` (shapes, limits and traps: `.claude/rules/control-qa-api.md`), `quit` |
 | `BECore/Control/PlayControl` | `play`, `stop` (to `{playState}`; `not_editor` in the Game mode), `set_time_scale` (`{scale}` to `{timeScale}`; `manual_clock`); contract: `PlayControl.h` |
-| `BECore/Control/ControlWindow` | `set_window` (`{width, height, density?, userScale?, safeArea?}` on a headless window, answered after a frame; `not_headless` on a real one) and the `window` object of `status`; `.claude/rules/control-window-api.md` |
+| `BECore/Control/ControlWindow` | `set_window` (`{width, height, density?, userScale?, safeArea?}`; `not_headless` on a real window) and the `window` object of `status`; `.claude/rules/control-window-api.md` |
 | `SDL/CoreSDL/SDLScreenshot` | `screenshot` (`{maxSize}` to `{width, height, png_base64}`; `capture_failed` where the renderer cannot capture; `SDL/CLAUDE.md`) |
-| `BECore/UI/UIControl` | `ui_tree` (the active scene's canvases, rects, findings), `ui_click` (`{name, canvas?, at?}`: a real click; `at` sets a slider), `ui_type` (`{name?, canvas?, clear?, text?, keys?}`: into a text field); codes in the rule file (`.claude/rules/ui-control-api.md`) |
+| `BECore/UI/UIControl` | `ui_tree` (the active scene's canvases, rects, findings), `ui_click` (a real click; `at` sets a slider), `ui_type` (into a text field); params and codes (`.claude/rules/ui-control-api.md`) |
 | `BECore/Scene/Scene*Control` | `scene_*` (the active scene; `.claude/rules/control-scene-api.md`) |
 | `BECore/Input/InputControl` | `click_at` (`{x, y, space?, button?, which?}`; `Input/CLAUDE.md`), `wheel_at` (`{x, y, dx?, dy?, flipped?, which?}`: a wheel event at an output pixel to `{consumed, x, y}`) |
 | `BECore/Input/ImGuiInputControl` | `imgui_input` (`{events, space?}`: events into `ImGuiIO`), `imgui_find` (`{label?, id?, window?, kind?, ...}` to the matches with rects in output pixels; no filter lists the windows); `Input/CLAUDE.md`, `.claude/rules/control-imgui-api.md` |
@@ -123,6 +123,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | `BECore/Values/Explain/ValueExplainControl` | `explain_value` (`{root, path, context?}`; `Values/Explain/CLAUDE.md`) |
 | `Widgets/AgentChat/AgentChatSession` (editor) | `agentchat_poll`, `_delta`, `_tool`, `_done` (the sidecar's pull and reports), `agentchat_send`, `_stop`, `_clear`, `agentchat_state`; `Widgets/AgentChat/CLAUDE.md` |
 | `Widgets/EditorLayout/EditorCommandControl` | `editor_commands`, `editor_command`; `control-editor-api.md` |
+| `Widgets/PanelAssets/PanelRootControl` | `editor_panels`, `editor_panel_set`: a panel's model by its asset, no root; `control-editor-api.md` |
 | `Games/GameControl` | `list_games`, `switch_game`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay` (`Games/CLAUDE.md`; shape of `run_until`: `.claude/rules/control-qa-api.md`) |
 
 Game methods describe what `GameControl` reads; `perform_action` and `set_state` parameters are the game's.

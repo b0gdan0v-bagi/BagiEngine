@@ -64,8 +64,15 @@ namespace BECore::Tests {
             Span<const String> GetPanelCommands() const override {
                 return {_commands.data(), _commands.size()};
             }
+            const PanelAsset* GetPanelAsset() const override {
+                return nullptr;
+            }
+            const PanelDataSources& GetPanelSources() const override {
+                return _sources;
+            }
 
         private:
+            PanelDataSources _sources;
             String _id = "FakePanel";
             String _title = "Fake Panel";
             Vector<String> _commands;

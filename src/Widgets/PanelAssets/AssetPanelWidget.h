@@ -123,6 +123,15 @@ namespace BECore {
             return {_commands.data(), _commands.size()};
         }
 
+        /// Null until the asset joined the control registry, like the other `IPanelControl` answers
+        [[nodiscard]] const PanelAsset* GetPanelAsset() const override {
+            return _controlHandle ? _holder.Current().Get() : nullptr;
+        }
+
+        [[nodiscard]] const PanelDataSources& GetPanelSources() const override {
+            return _sources;
+        }
+
     private:
         /// A model and the registration of its object; the handle is declared last so it unregisters before the model dies
         struct ModelEntry {

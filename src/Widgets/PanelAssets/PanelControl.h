@@ -3,12 +3,13 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <BECore/Widgets/PanelAssets/PanelAsset.h>
+#include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <cstdint>
 
 namespace BECore {
 
-    /// A panel asset as the control API reads it: what it is called, whether it shows now and which commands its asset names. Reads only; running a command or
-    /// writing a field is not here
+    /// A panel asset as the control API reads it: what it is called, whether it shows now, which commands its asset names and the asset with the sources it binds
+    /// to, so a caller can read the fields it names (`PanelControlSurface`). Running a command is not here
     class IPanelControl {
     public:
         virtual ~IPanelControl() = default;
@@ -26,6 +27,12 @@ namespace BECore {
 
         /// Every command id the asset names, its open command among them (`CollectPanelCommands`)
         [[nodiscard]] virtual Span<const String> GetPanelCommands() const = 0;
+
+        /// The last asset that read with no issue; null before the panel has one. Valid until the next reload, so a caller does not keep it past the call
+        [[nodiscard]] virtual const PanelAsset* GetPanelAsset() const = 0;
+
+        /// The sources the asset's bindings are read from: the widget's own registry, behind which the global one stands
+        [[nodiscard]] virtual const PanelDataSources& GetPanelSources() const = 0;
     };
 
     class PanelControlRegistry;

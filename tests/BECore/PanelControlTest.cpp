@@ -134,6 +134,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(panel->IsPanelOpen());
         EXPECT_TRUE(Names(panel->GetPanelCommands(), kRescan));
         EXPECT_TRUE(Names(panel->GetPanelCommands(), kOpenCommand));
+        ASSERT_NE(panel->GetPanelAsset(), nullptr);
+        EXPECT_EQ(panel->GetPanelAsset()->title, "Control title");
+        EXPECT_TRUE(panel->GetPanelSources().Contains("a")) << "the sources its models registered, not the global ones";
+        EXPECT_FALSE(PanelDataSources::GetInstance().Contains("a"));
 
         _widget.Reset();
         EXPECT_EQ(Panel(), nullptr);

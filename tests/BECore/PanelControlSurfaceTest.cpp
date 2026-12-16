@@ -16,7 +16,7 @@ namespace BECore::Tests {
 
         constexpr int32_t kProbeCount = 3;
         constexpr double kProbeRatio = 0.5;
-        constexpr uint32_t kAllKinds = 0b111111;
+        constexpr uint32_t kAllKinds = 0b1111111;
         constexpr size_t kPastTheInputLimit = kPanelInputMaxBytes + 1;
 
         /// One control of every kind the surface lists, a condition-gated one, a closed popup and the three radios of one enum
@@ -176,6 +176,24 @@ namespace BECore::Tests {
         EXPECT_EQ(rows.kind, PanelControlKind::Table);
         ASSERT_EQ(rows.columns.size(), 2U) << "a button column with no field has no value";
         EXPECT_EQ(rows.columns[1].field, "size");
+    }
+
+    TEST_F(PanelControlSurfaceTest, TheBindingOfAConditionFollowsOnceAsAStateThatIsReadAndNeverWritten) {
+        size_t states = 0;
+        for (const PanelControlInfo& info : controls) {
+            states += info.kind == PanelControlKind::State && info.bindText == "p.flag" ? 1 : 0;
+        }
+        EXPECT_EQ(states, 1U) << "p.flag is read by several conditions and named once";
+        const PanelControlInfo& state = Control("p.flag");
+        EXPECT_EQ(state.kind, PanelControlKind::State);
+        EXPECT_EQ(controls.back().kind, PanelControlKind::State) << "the states come after the controls";
+
+        probe.flag = true;
+        const PanelValue value = surface.Read(state, sources);
+        EXPECT_EQ(value.kind, PanelValueKind::Bool);
+        EXPECT_TRUE(value.flag);
+        EXPECT_EQ(surface.Write(state, sources, PanelValue::OfBool(false)).status, PanelWriteStatus::NotWritable);
+        EXPECT_TRUE(probe.flag);
     }
 
     TEST_F(PanelControlSurfaceTest, ControlsComeInTreeOrder) {

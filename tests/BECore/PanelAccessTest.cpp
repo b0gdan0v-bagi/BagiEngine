@@ -35,10 +35,17 @@ namespace BECore::Tests {
             Span<const String> GetPanelCommands() const override {
                 return {};
             }
+            const PanelAsset* GetPanelAsset() const override {
+                return nullptr;
+            }
+            const PanelDataSources& GetPanelSources() const override {
+                return _sources;
+            }
 
         private:
             String _id;
             String _openCommand;
+            PanelDataSources _sources;
         };
 
         bool Mentions(Optional<StringView> reason, StringView word) {
@@ -75,7 +82,7 @@ namespace BECore::Tests {
         const PanelLoadResult loaded = LoadPanelAsset(ShippedAsset("PreferencesPanel"));
         ASSERT_TRUE(loaded.asset);
         for (const PanelControlInfo& info : CollectPanelControls(*loaded.asset)) {
-            if (info.kind == PanelControlKind::Readout || info.kind == PanelControlKind::Table) {
+            if (info.kind == PanelControlKind::Readout || info.kind == PanelControlKind::Table || info.kind == PanelControlKind::State) {
                 continue;
             }
             String lower = info.bindText;
