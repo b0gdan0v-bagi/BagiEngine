@@ -88,7 +88,7 @@ INSPECTED_CONFIG = "config/LoggerConfig.xml"
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 NO_EDITOR_WARNING = "this build has no editor"  # the one Warning a build without the editor logs for --editor
-GAME_PANEL_WINDOW = "Game"  # the window of "Game Panel" in the View menu: its title is `Game###GamePanel`
+GAME_PANEL_WINDOW = "Game"  # the window of "Game Panel" in the Game menu: its title is `Game###GamePanel`
 ACTION_FILTER = "##gameActionFilter"  # the InputText that narrows the action buttons of the Game panel
 FILTER_TEXT = "count"  # keeps `set_count ...` and drops `set_scene ...`
 CLICKED_ACTION_TYPE = "set_count"  # a listed action whose button is labelled `set_count count=N` (the Console's syntax); the listed counts depend on the current one
@@ -662,17 +662,17 @@ def check_game_panel_window(client: BagiControlClient, shown: bool, when: str) -
 
 
 def drive_editor_panels(client: BagiControlClient) -> None:
-    """The editor as a person uses it, through imgui_find and imgui_input: the View menu opens the Game panel, a chord closes and opens it, its filter takes text,
+    """The editor as a person uses it, through imgui_find and imgui_input: the Game menu opens the Game panel, a chord closes and opens it, its filter takes text,
     and a click on an action changes the game and the picture (.claude/rules/control-imgui-api.md)."""
     check(imgui_matches(client, label="No Such Item") == [], "a name that is not there is not an empty list")
     check_game_panel_window(client, False, "before anyone opened it")
     check(not imgui_matches(client, label="Game Panel"), "a menu item is listed while its menu is closed")
 
-    menu = imgui_click(client, "View")
-    check(menu["wantCaptureMouse"], "ImGui did not take the click on the View menu")
+    menu = imgui_click(client, "Game")
+    check(menu["wantCaptureMouse"], "ImGui did not take the click on the Game menu")
     imgui_click(client, "Game Panel")
-    check_game_panel_window(client, True, "after View, Game Panel")
-    check(not imgui_matches(client, label="Game Panel"), "the View menu is still open after its item was clicked")
+    check_game_panel_window(client, True, "after Game, Game Panel")
+    check(not imgui_matches(client, label="Game Panel"), "the Game menu is still open after its item was clicked")
 
     chord = [{"type": "key", "key": "G", "mods": ["ctrl", "shift"]}]
     client.call("imgui_input", {"events": chord})
