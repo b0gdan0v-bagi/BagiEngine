@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 
 namespace BECore::Tests {
