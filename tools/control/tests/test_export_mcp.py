@@ -94,6 +94,13 @@ def test_howto_is_answered_from_the_table_and_the_table_carries_the_recipes_of_t
     assert all(set(item) == {"topic", "recipe", "title", "keywords", "text"} for item in content["recipes"])
 
 
+def test_no_served_text_of_the_table_holds_a_keyword_line():
+    content = export_mcp.build()
+    served = [content["scriptGuide"], *content["guide"].values(), *(item["text"] for item in content["recipes"])]
+    assert all("keywords:" not in text for text in served)
+    assert "keywords:" not in table()["scriptGuide"]
+
+
 def test_the_window_screenshot_is_an_image_with_the_size_renamed():
     tool = next(tool for tool in table()["tools"] if tool["name"] == "screenshot")
     assert tool["run"] == export_mcp.RUN_IMAGE and tool["renames"] == {"max_size": "maxSize"}

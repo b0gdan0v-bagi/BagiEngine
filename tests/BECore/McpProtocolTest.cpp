@@ -389,6 +389,9 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsToolError(reply));
         EXPECT_EQ(ContentOf(reply, "text"), "## Undo\nUse scene_undo.\n");
         EXPECT_EQ(ContentOf(CallTool("guide", R"({"topic":"tools","recipe":null})"), "text"), "# Tools\n");
+        const ControlReply empty = CallTool("guide", R"({"topic":"tools","recipe":""})");
+        EXPECT_FALSE(IsToolError(empty));
+        EXPECT_EQ(ContentOf(empty, "text"), "# Tools\n");
     }
 
     TEST_F(McpProtocolTest, AGuideRecipeThatDoesNotExistListsTheTopicsRecipes) {

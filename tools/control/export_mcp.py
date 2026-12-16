@@ -108,7 +108,7 @@ def build() -> dict[str, Any]:
             {"topic": item.topic, "recipe": item.recipe, "title": item.title, "keywords": list(item.keywords), "text": item.text}
             for item in bagi_guide.recipes(profile.guide)
         ],
-        "scriptGuide": bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip(),
+        "scriptGuide": bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip()),
         "hints": bagi_hints.HINTS,
         "deniedBuiltIns": list(DENIED_BUILT_INS),
     }

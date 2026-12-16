@@ -153,7 +153,8 @@ namespace BECore {
                 if (!given->ReadText(recipe)) {
                     return MakeTextResult(id, "invalid_params: 'recipe' is a string", true);
                 }
-                hasRecipe = true;
+                // The exported schema defaults 'recipe' to "": empty is the whole topic, as for null
+                hasRecipe = !recipe.empty();
             }
             if (hasRecipe && !hasTopic) {
                 return MakeTextResult(id, "invalid_params: 'recipe' needs the 'topic' it belongs to", true);

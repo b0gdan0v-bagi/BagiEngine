@@ -1,6 +1,6 @@
 """What to do after a refusal, by the error code of the control API: the second line of the error a tool raises, and the guide topic `errors`.
 
-Every server shows the same sentence, so a tool that only some of them have is followed by where it exists (`tests/test_guide.py`).
+Every server shows the same sentence, so a tool that only some of them have is followed by where it exists (`tests/test_recipes.py`).
 """
 
 # What a sentence says after a tool that the chat and the remote gateway do not serve
@@ -84,7 +84,7 @@ HINTS: dict[str, str] = {
 
 
 # The codes of HINTS in the groups the guide topic `errors` has a section for each (a model reads one section, not the whole list); every code of HINTS
-# is in exactly one (`tests/test_guide.py`). At most seven, so that the keywords of a section can name them
+# is in exactly one (`tests/test_recipes.py`). At most seven, so that the keywords of a section can name them
 HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "the program and its mode": ("no_active_game", "not_controllable", "not_editor", "no_imgui", "not_headless", "no_object", "unknown_method"),
     "the picture of the game": ("not_screen_view", "viewport_not_shown", "capture_failed"),
@@ -98,6 +98,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "a script alone": ("stale_handle", "unknown_event", "not_dispatchable", "limit_exceeded", "unsupported_type"),
     "a game and its input": ("illegal_action", "game_over", "not_clickable", "not_text_field", "no_focus"),
 }
+
 
 def explain(error: Exception) -> str:
     """The text a model reads for a refusal: `error` as it is and, on a second line, what to do about its code."""
