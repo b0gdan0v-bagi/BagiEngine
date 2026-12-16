@@ -91,9 +91,21 @@ GUIDE_TOOLS = ("guide",)
 # The search over the guide's recipes: the editor's own server alone serves it, with no editor connected like `guide`
 HOWTO_TOOLS = ("howto",)
 
+# CONTENT_TOOLS the editor's own server leaves out: the whole reflection is 285 KB, so its `list_types` and `describe_type` answer in tiers and the
+# sidecar and the gateway keep `schema`
+NATIVE_OMITTED_TOOLS = ("schema",)
+
 # What the editor's own MCP server gets, for a program on the editor's machine: the scripts too, and the commands and the play of the editor itself (no
 # `script_run`: it plays for the sidecar), but no art or file tool, which the Python sidecar has to serve
-APP_TOOLS = CONTENT_TOOLS + ("script_guide",) + EDITOR_CONTEXT_TOOLS + COMMAND_TOOLS + EDITOR_RUN_TOOLS + GUIDE_TOOLS + HOWTO_TOOLS
+APP_TOOLS = (
+    tuple(name for name in CONTENT_TOOLS if name not in NATIVE_OMITTED_TOOLS)
+    + ("script_guide",)
+    + EDITOR_CONTEXT_TOOLS
+    + COMMAND_TOOLS
+    + EDITOR_RUN_TOOLS
+    + GUIDE_TOOLS
+    + HOWTO_TOOLS
+)
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

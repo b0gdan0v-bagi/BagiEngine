@@ -120,6 +120,13 @@ def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
     assert "required" not in tools["editor_panels"]["inputSchema"]
 
 
+def test_the_reflection_is_served_in_tiers_and_the_whole_of_it_is_not():
+    tools = {tool["name"]: tool for tool in table()["tools"]}
+    assert "schema" not in tools
+    assert {"base", "creatable", "recursive", "query", "limit", "fields"} == set(tools["list_types"]["inputSchema"]["properties"])
+    assert {"name", "fields"} == set(tools["describe_type"]["inputSchema"]["properties"])
+
+
 def test_the_tools_never_served_are_not_in_the_file():
     names = {tool["name"] for tool in table()["tools"]}
     assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "game_log", "log_subscribe", "script_run"}

@@ -108,3 +108,11 @@ def test_the_guide_and_howto_tools_answer_with_no_editor_and_howto_reads_what_th
     assert first["read"] == 'guide(topic="tools", recipe="undo")'
     assert read.content[0].text.startswith("## undo")
     assert refused.is_error
+
+
+def test_the_whole_reflection_is_a_content_tool_that_the_editors_own_server_leaves_out():
+    from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS, NATIVE_OMITTED_TOOLS
+
+    assert NATIVE_OMITTED_TOOLS == ("schema",)
+    assert "schema" in CONTENT_TOOLS and "schema" not in APP_TOOLS
+    assert {"list_types", "describe_type"} <= set(APP_TOOLS)

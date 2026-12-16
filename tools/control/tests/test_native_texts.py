@@ -7,7 +7,7 @@ import pytest
 import bagi_guide
 import bagi_native_texts as texts
 from bagi_native_texts import MAX_DESCRIPTION, MAX_NOTE, TEXTS, Text
-from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS
+from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS, NATIVE_OMITTED_TOOLS
 from test_guide import CALL, REPOSITORY_REFERENCE
 
 
@@ -55,7 +55,7 @@ def test_a_note_over_the_limit_fails():
 
 
 def test_the_content_tools_and_the_script_guide_have_a_row():
-    assert set(TEXTS) >= set(CONTENT_TOOLS) | {"script_guide"}
+    assert set(TEXTS) >= set(CONTENT_TOOLS) - set(NATIVE_OMITTED_TOOLS) | {"script_guide"}
 
 
 def test_every_tool_the_editor_serves_has_a_row():

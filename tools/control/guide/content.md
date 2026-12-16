@@ -12,7 +12,7 @@
 <!-- keywords: read first, scene_get, describe_type, before writing, field value -->
 
 - scene_tree() lists the nodes of the active scene with their components. scene_get(node, component) reads the fields of one component, scene_snapshot(node) a node and what is below it as JSON.
-- list_types(base="IComponent", creatable=True) lists the components that can be added; describe_type(name) gives a type's fields, their kinds and enum values. schema() is everything at once, and big.
+- list_types(base="IComponent", creatable=True) lists the components that can be added; describe_type(name) gives a type's fields, their kinds and enum values. With no argument list_types answers only the groups; ask with `base`.
 
 ## Write
 <!-- keywords: write, edit scene, set field, add node, remove node, move node, undo -->

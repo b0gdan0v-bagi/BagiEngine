@@ -212,24 +212,25 @@ Writes the edits of a document to its file (the overlay's under `content_overlay
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `save_failed`, `edit_open`.
 
 ## list_types
-<!-- keywords: list_types, types, type names, list types, base class, creatable -->
+<!-- keywords: list_types, types, type names, search types, find a component, base class, creatable -->
 
-Lists the reflected types, sorted by name: the type names a `scene_add_component` `type`, a `scene_list_insert` `type` or a snapshot `type` takes.
+Lists the reflected types in tiers: the type names a `scene_add_component` `type`, a `scene_list_insert` `type` or a snapshot `type` takes.
 
+- No `base` and no `query`: `{groups: [{base, count}], hint, total}`, the factory bases (`IComponent`, ...) and how many types each holds. Read on with `base`.
+- With `base` or `query`: `{total, truncated?, types: [{name}], hint?}`, sorted by name. `truncated` says `total` is above the rows: narrow with `query` or a more derived `base`, or raise `limit`.
 - `base`: only the types derived from that one (`recursive`, default true, false for the direct ones). `creatable`: only those a factory can make.
-- Errors: `unknown_type`, `invalid_params`.
+- `query`: a word (at most 64 bytes) in a type name, in the name of one of its fields or in a field's help; a row then also says `match` (`name`, `field` or `help`) and `field`. `limit`: 1 to 200, default 50.
+- `fields`: extra row members, any of `parent`, `purpose`, `icon`, `abstract`, `creatable`, `fields`, `methods` (the last two are counts).
+- Errors: `unknown_type`, `invalid_params` (an unknown argument too: the message lists the ones taken).
 
 ## describe_type
 <!-- keywords: describe_type, describe type, fields of a type, type name, field help -->
 
-Describes one reflected type: its fields (with range, read only, hidden), bases, derived types and events.
+Describes one reflected type: `{name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}`.
 
-- Errors: `unknown_type`, `invalid_params`.
-
-## schema
-<!-- keywords: schema, schema, all types, reflection -->
-
-The whole reflection as data: every type, event and root. Big; `list_types` and `describe_type` answer one part.
+- An `allFields` entry is `{name, type, owner, attributes}`: range, read only, hidden; the fields of the type itself are those whose `owner` is its name.
+- `fields`: extras to add, any of `methods`, `allEvents`, `derived` (the direct derived types) and `help` (the help text of the fields that have one).
+- Errors: `unknown_type`, `invalid_params` (an unknown argument too).
 
 ## editor_state
 <!-- keywords: editor_state, editor state, unsaved, dirty, documents -->

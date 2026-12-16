@@ -118,11 +118,20 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_save": Text("Writes the unsaved edits of a document to its file.", {"document": DOCUMENT}),
     "list_types": Text(
-        "Lists the reflected type names that scene_add_component, scene_list_insert and a snapshot take as `type`.",
-        {"base": "only types derived from this one", "creatable": "only types a factory can make", "recursive": "false: direct ones only; default true"},
+        "Lists reflected type names in tiers: groups and counts, or rows of the types that scene_add_component and snapshots take as `type`.",
+        {
+            "base": "only types derived from this one; with none and no query: groups and counts",
+            "creatable": "only types a factory can make",
+            "recursive": "false: direct ones only; default true",
+            "query": "words in a type, field or help text",
+            "limit": "rows to return, 1 to 200",
+            "fields": "extra members: parent, purpose, icon, abstract, creatable, fields, methods",
+        },
     ),
-    "describe_type": Text("Describes one reflected type: fields, ranges, bases, derived types and events.", {"name": "a type name, from list_types"}),
-    "schema": Text("The whole reflection as data; big, so list_types and describe_type are the cheaper reads."),
+    "describe_type": Text(
+        "Describes one reflected type: bases, the fields with their ranges and owners; more by `fields`.",
+        {"name": "a type name, from list_types", "fields": "extra members: methods, allEvents, derived, help"},
+    ),
     "editor_state": Text("Lists the editor's documents and whether each has unsaved changes."),
     "script_list": Text("Lists the Luau script files under assets/."),
     "script_read": Text("Reads the text of a Luau script file.", {"path": "assets/...luau, as script_list gives it"}),
@@ -183,7 +192,7 @@ TEXTS: dict[str, Text] = {
         {"topic": "a topic of the start topic's list: content, tools, commands, ...", "recipe": "one section of the topic: its name as howto gives it"},
     ),
     "howto": Text(
-        "Searches the guide's recipes for what to do; answers up to 5 hits and where to read them.",
+        "Searches the guide's recipes, editor commands and types for what to do; answers up to 5 hits and where to read them.",
         {"query": "words of what you want to do"},
     ),
 }

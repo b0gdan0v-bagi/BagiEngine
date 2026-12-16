@@ -811,20 +811,34 @@ def call_method(root: str, method: str, arguments: dict[str, Any] | None = None)
 
 @server.tool()
 @reports_errors
-def list_types(base: str | None = None, recursive: bool | None = None, creatable: bool | None = None) -> dict[str, Any]:
-    """Lists the reflected types, sorted by name: the type names a scene_add_component `type`, a scene_list_insert `type` or a snapshot `type` takes.
+def list_types(
+    base: str | None = None,
+    recursive: bool | None = None,
+    creatable: bool | None = None,
+    query: str | None = None,
+    limit: int | None = None,
+    fields: list[str] | None = None,
+) -> dict[str, Any]:
+    """Lists the reflected types in tiers: the type names a scene_add_component `type`, a scene_list_insert `type` or a snapshot `type` takes.
 
-    base: only the types derived from that one (recursive, default true, false for the direct ones). creatable: only those a factory can make. Errors:
-    unknown_type, invalid_params.
+    With no base and no query: {groups: [{base, count}], hint, total}, the factory bases and how many types each holds. With base or query: {total,
+    truncated?, types: [{name}], hint?}, sorted by name. base: only the types derived from that one (recursive, default true, false for the direct
+    ones). creatable: only those a factory can make. query: a word in a type name, in the name of one of its own fields or in a field's help; a row then
+    says match (name, field or help) and field. limit: rows, 1 to 200, default 50. fields: extra row members, any of parent, purpose, icon, abstract,
+    creatable, fields, methods. Errors: unknown_type, invalid_params (an unknown argument too).
     """
-    return session.call("list_types", given(base=base, recursive=recursive, creatable=creatable))
+    return session.call("list_types", given(base=base, recursive=recursive, creatable=creatable, query=query, limit=limit, fields=fields))
 
 
 @server.tool()
 @reports_errors
-def describe_type(name: str) -> dict[str, Any]:
-    """Describes one reflected type: its fields (with range, read only, hidden), bases, derived types and events. Errors: unknown_type, invalid_params."""
-    return session.call("describe_type", {"name": name})
+def describe_type(name: str, fields: list[str] | None = None) -> dict[str, Any]:
+    """Describes one reflected type: {name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}.
+
+    An allFields entry is {name, type, owner, attributes}: range, read only, hidden. fields adds members: methods, allEvents, derived (the direct derived
+    types) and help (the help text of the fields that have one). Errors: unknown_type, invalid_params (an unknown argument too).
+    """
+    return session.call("describe_type", given(name=name, fields=fields))
 
 
 @server.tool()
