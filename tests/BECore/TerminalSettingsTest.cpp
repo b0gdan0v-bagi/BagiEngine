@@ -63,7 +63,15 @@ namespace BECore::Tests {
         settings.launcher = TerminalLauncherKind::Claude;
         ASSERT_TRUE(WriteTerminalSettings(file, settings));
         EXPECT_TRUE(GetFileInfo(Path(folder.PathOf("terminal.json.bad"))));
+        EXPECT_FALSE(settings.unreadable);
         EXPECT_EQ(LoadTerminalSettings(file).launcher, TerminalLauncherKind::Claude);
+
+        settings.launcher = TerminalLauncherKind::Gemini;
+        ASSERT_TRUE(WriteTerminalSettings(file, settings));
+        EXPECT_EQ(LoadTerminalSettings(file).launcher, TerminalLauncherKind::Gemini);
+        const std::expected<String, String> kept = ReadTextFile(folder.PathOf("terminal.json.bad"));
+        ASSERT_TRUE(kept);
+        EXPECT_EQ(*kept, "{not json");
     }
 
 }  // namespace BECore::Tests

@@ -52,14 +52,13 @@ namespace BECore {
         return settings;
     }
 
-    std::expected<void, String> WriteTerminalSettings(const Path& file, const TerminalSettings& settings) {
+    std::expected<void, String> WriteTerminalSettings(const Path& file, TerminalSettings& settings) {
         if (file.Empty()) {
             return std::unexpected(String("There is no folder for the editor settings"));
         }
         JsonMemberMap content = settings.extra;
         content.SetWith(kLauncherKey, [&settings](JsonWriter& writer) { writer.Value(GetTerminalLauncherKey(settings.launcher)); });
-        bool unreadable = settings.unreadable;
-        return WriteEditorJsonFile(file, content, unreadable);
+        return WriteEditorJsonFile(file, content, settings.unreadable);
     }
 
 }  // namespace BECore

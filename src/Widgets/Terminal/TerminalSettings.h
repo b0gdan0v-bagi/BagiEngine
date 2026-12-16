@@ -26,7 +26,8 @@ namespace BECore {
     /// The settings of @p file; the defaults when there is no file, @p file is empty or its text is bad (an unreadable file is one warning). Never writes
     [[nodiscard]] TerminalSettings LoadTerminalSettings(const Path& file);
 
-    /// Writes @p settings to @p file atomically with the unknown keys back; the error is a sentence for the log
-    [[nodiscard]] std::expected<void, String> WriteTerminalSettings(const Path& file, const TerminalSettings& settings);
+    /// Writes @p settings to @p file atomically with the unknown keys back; the error is a sentence for the log. A moved-aside unreadable file clears
+    /// `settings.unreadable`, so a later write does not move the person's new file over `.bad`
+    [[nodiscard]] std::expected<void, String> WriteTerminalSettings(const Path& file, TerminalSettings& settings);
 
 }  // namespace BECore
