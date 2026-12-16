@@ -1,6 +1,7 @@
 // A `.material.xml` edited as data, over a content root and a shader library of the test's own, so no shader tool runs.
 
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Renderer/Material/MaterialDocument.h>
@@ -111,6 +112,14 @@ namespace BECore::Tests {
             return written ? json : written.error().code;
         }
 
+        /// `changed` or `same` for a put that was taken, or the code of the refusal
+        String Put(StringView path, StringView json) {
+            JsonTape tape;
+            EXPECT_TRUE(tape.Parse(json).has_value()) << String(json).c_str();
+            const std::expected<bool, ControlError> changed = _document->Put(At(path), JsonView(tape, 0));
+            return changed ? String(*changed ? "changed" : "same") : String(changed.error().code);
+        }
+
         String Saved() {
             const auto notes = _document->Save();
             EXPECT_TRUE(notes.has_value()) << (notes ? "" : notes.error().message.c_str());
@@ -200,6 +209,101 @@ namespace BECore::Tests {
         EXPECT_EQ(removed.find("foam"), String::npos) << removed.c_str();
         EXPECT_EQ(Get("parameters.speed"), "3.0");
         EXPECT_EQ(Get("parameters.ghost"), "not_found");
+    }
+
+    TEST_F(MaterialDocumentTest, APutReplacesAnItemAndWhatItDoesNotNameGoesBackToTheDefault) {
+        ASSERT_EQ(Put("parameters.tint", R"({"x":1,"w":0.25})"), "changed");
+        EXPECT_EQ(Snapshot("parameters.tint"), R"({"color":true,"components":4,"set":true,"x":1.0,"y":0.0,"z":0.0,"w":0.25})");
+
+        ASSERT_EQ(Put("parameters.speed", "7"), "changed");
+        EXPECT_EQ(Get("parameters.speed"), "7.0");
+        ASSERT_EQ(Put("parameters.tint", R"({"r":0.5,"g":0.5,"b":0.5,"a":1})"), "changed");
+        EXPECT_EQ(Get("parameters.tint.b"), "0.5");
+
+        ASSERT_EQ(Put("textures.baseColor", R"({"texturePath":"assets/water.png"})"), "changed");
+        EXPECT_EQ(Get("textures.baseColor.texturePath"), R"("assets/water.png")");
+        ASSERT_EQ(Put("textures.foam", R"({"texturePath":"assets/foam.png"})"), "changed");
+        EXPECT_EQ(Get("textures.foam.spriteId"), R"("")");
+        EXPECT_EQ(Get("textures.foam.texturePath"), R"("assets/foam.png")");
+    }
+
+    TEST_F(MaterialDocumentTest, APutOfNullTakesAnItemOut) {
+        ASSERT_EQ(Put("parameters.ghost", "null"), "changed");
+        ASSERT_EQ(Put("parameters.tint", "null"), "changed");
+        ASSERT_EQ(Put("textures.foam", "null"), "changed");
+        EXPECT_EQ(Get("parameters.ghost"), "not_found");
+        EXPECT_EQ(Get("parameters.tint.x"), "0.0");
+        EXPECT_EQ(Get("textures.foam.spriteId"), R"("")");
+        const String saved = Saved();
+        EXPECT_EQ(saved.find("ghost"), String::npos) << saved.c_str();
+        EXPECT_EQ(saved.find("foam"), String::npos) << saved.c_str();
+        EXPECT_EQ(saved.find("tint"), String::npos) << saved.c_str();
+        EXPECT_EQ(Put("parameters.nothing", "null"), "not_found");
+    }
+
+    TEST_F(MaterialDocumentTest, APutOfTheWholeListReplacesItAndTakesOutWhatItDoesNotName) {
+        ASSERT_EQ(Put("parameters", R"({"speed":2,"tint":{"x":1}})"), "changed");
+        EXPECT_EQ(Get("parameters.speed"), "2.0");
+        EXPECT_EQ(Get("parameters.tint.x"), "1.0");
+        EXPECT_EQ(Get("parameters.ghost"), "not_found");
+        ASSERT_EQ(Put("textures", R"({"baseColor":{"spriteId":"Base"}})"), "changed");
+        EXPECT_EQ(Get("textures.baseColor.spriteId"), R"("Base")");
+        EXPECT_EQ(Get("textures.foam.spriteId"), R"("")");
+        EXPECT_EQ(Put("parameters", "{}"), "changed");
+        EXPECT_EQ(Get("parameters.speed"), "3.0");
+    }
+
+    TEST_F(MaterialDocumentTest, ARefusedPutChangesNothing) {
+        const String before = Snapshot();
+        EXPECT_EQ(Put("parameters", R"({"speed":2,"tint":{"q":1}})"), "not_found");
+        EXPECT_EQ(Put("parameters", R"({"speed":2,"nothing":1})"), "not_found");
+        EXPECT_EQ(Put("parameters.tint", "5"), "not_a_value");
+        EXPECT_EQ(Put("parameters.tint", R"({"x":"high"})"), "type_mismatch");
+        EXPECT_EQ(Put("parameters.tint", R"({"x":1,"r":2})"), "invalid_params");
+        EXPECT_EQ(Put("parameters.speed", R"({"y":1})"), "not_found");
+        EXPECT_EQ(Put("parameters.speed", R"("")"), "type_mismatch");
+        EXPECT_EQ(Put("parameters", "[1]"), "type_mismatch");
+        EXPECT_EQ(Put("textures.foam", R"({"colour":"x"})"), "not_found");
+        EXPECT_EQ(Put("textures.shadowMap", R"({"spriteId":"x"})"), "not_found");
+        EXPECT_EQ(Put("textures.foam", "3"), "type_mismatch");
+        EXPECT_EQ(Put("shader", R"({"a":1})"), "type_mismatch");
+        EXPECT_EQ(Put("shader", R"("NoSuchShader")"), "out_of_range");
+        EXPECT_EQ(Put("nothing", "1"), "not_found");
+        EXPECT_EQ(Snapshot(), before);
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
+    }
+
+    TEST_F(MaterialDocumentTest, AnEqualPutIsNoStepAndALeafPutIsASet) {
+        EXPECT_EQ(Put("parameters.tint", R"({"x":0.25,"y":0.5,"z":0.75,"w":0.5})"), "same");
+        EXPECT_EQ(Put("textures.foam", R"({"spriteId":"Foam"})"), "same");
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 0u);
+
+        ASSERT_EQ(Put("cull", R"("Front")"), "changed");
+        ASSERT_EQ(Put("parameters.tint.y", "0.125"), "changed");
+        EXPECT_EQ(Get("parameters.tint.y"), "0.125");
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 2u);
+    }
+
+    TEST_F(MaterialDocumentTest, APutIsOneStepThatUndoTakesBack) {
+        const String first = Snapshot();
+        ASSERT_EQ(Put("parameters", R"({"speed":2})"), "changed");
+        EXPECT_EQ(_document->PeekHistory().GetStepCount(), 1u);
+
+        ASSERT_TRUE(_document->Undo().has_value());
+        EXPECT_EQ(Snapshot(), first);
+        ASSERT_TRUE(_document->Redo().has_value());
+        EXPECT_EQ(Get("parameters.speed"), "2.0");
+    }
+
+    TEST_F(MaterialDocumentTest, AMaterialHasNoListToInsertIntoOrRemoveFrom) {
+        const std::expected<ListEditResult, ControlError> inserted = _document->ListInsert(At("parameters"), std::nullopt, {}, std::nullopt);
+        const std::expected<ListEditResult, ControlError> removed = _document->ListRemove(At("parameters"), 0);
+        ASSERT_FALSE(inserted.has_value());
+        ASSERT_FALSE(removed.has_value());
+        EXPECT_EQ(inserted.error().code, "not_editable");
+        EXPECT_EQ(removed.error().code, "not_editable");
+        EXPECT_NE(inserted.error().message.find("no list"), String::npos) << inserted.error().message.c_str();
     }
 
     TEST_F(MaterialDocumentTest, ASaveKeepsTheCommentsAndTheOrderOfTheFile) {

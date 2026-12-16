@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/ControlTypes.h>
+#include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
@@ -61,6 +62,16 @@ namespace BECore::MaterialEdits {
      * source goes, since a reader refuses it. @p shaderNames are the values `shader` takes besides `""`.
      */
     [[nodiscard]] std::expected<void, ControlError> Set(MaterialAsset& asset, const ShaderReflection* shader, Span<const ShaderId> shaderNames, StringView path, const PropertyValue& value);
+
+    /**
+     * @brief Replaces what @p path names by @p value, all or nothing: a refused put changes nothing
+     *
+     * `parameters.<name>` takes a number (a one-component parameter), an object of its components (`x y z w` or `r g b a`) or `null`; `textures.<name>` an object
+     * `{texturePath?, spriteId?}` or `null`. What an item does not name goes back to the shader's default, and `null` takes the item out. `parameters` and
+     * `textures` take an object of such items, the items it does not name are taken out. Every name and value is judged as Set() judges it. Any other
+     * path is a leaf: a scalar value is Set(), any other value is `type_mismatch`.
+     */
+    [[nodiscard]] std::expected<void, ControlError> Put(MaterialAsset& asset, const ShaderReflection* shader, Span<const ShaderId> shaderNames, StringView path, JsonView value);
 
     /**
      * @brief Writes what @p path names as one JSON value, the whole material with the interface of its shader for an empty one

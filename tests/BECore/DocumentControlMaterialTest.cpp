@@ -204,6 +204,28 @@ namespace BECore::Tests {
         EXPECT_TRUE(_panels.Collect().empty());
     }
 
+    TEST_F(DocumentControlMaterialTest, DocPutTakesTheItemsOfAMaterialAndTheListMethodsSayItHasNoList) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+
+        const ControlReply put = Call("doc_put", R"({"document":"material:assets/materials/water.material.xml","path":"parameters.tint","value":{"x":1}})");
+
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(put.Result(), "changed"), Optional<bool>(true));
+        EXPECT_EQ(BoolOf(put.Result(), "dirty"), Optional<bool>(true));
+        EXPECT_EQ(Value("doc_get", R"({"document":"material:assets/materials/water.material.xml","path":"parameters.tint.y"})"), "1.0");
+        const ControlReply same = Call("doc_put", R"({"document":"material:assets/materials/water.material.xml","path":"parameters.tint","value":{"x":1,"y":1,"z":1,"w":1}})");
+        EXPECT_EQ(BoolOf(same.Result(), "changed"), Optional<bool>(false));
+        EXPECT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(1));
+        EXPECT_EQ(Value("doc_put", R"({"document":"material:assets/materials/water.material.xml","path":"parameters.tint","value":{"q":1}})"), "not_found");
+
+        const ControlReply insert = Call("doc_list_insert", R"({"document":"material:assets/materials/water.material.xml","path":"parameters","value":{"x":1}})");
+        const ControlReply remove = Call("doc_list_remove", R"({"document":"material:assets/materials/water.material.xml","path":"parameters","at":0})");
+        EXPECT_EQ(String(insert.ErrorCode()), "not_editable");
+        EXPECT_EQ(String(remove.ErrorCode()), "not_editable");
+        EXPECT_NE(String(insert.ErrorMessage()).find("no list"), String::npos) << insert.ErrorMessage().c_str();
+    }
+
     TEST_F(DocumentControlMaterialTest, UndoRedoAndHistoryFollowTheWritesOfAClient) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
