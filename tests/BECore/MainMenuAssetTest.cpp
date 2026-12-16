@@ -13,6 +13,7 @@
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/PanelTreeHelpers.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
@@ -77,16 +78,6 @@ namespace BECore::Tests {
             {EditorCommandCategory::Assets, "assets"}, {EditorCommandCategory::Game, "game"},   {EditorCommandCategory::Agents, "agents"},
             {EditorCommandCategory::Build, "build"},   {EditorCommandCategory::Tools, "tools"}, {EditorCommandCategory::View, "view"},
         };
-
-        /// The commands the explicit `PanelMenuItem`s of the tree name, at any depth
-        void CollectExplicitCommands(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<String>& out) {
-            for (const IntrusivePtr<PanelElement>& element : elements) {
-                if (const PanelMenuItem* item = element->Cast<PanelMenuItem>()) {
-                    out.push_back(item->command);
-                }
-                CollectExplicitCommands(element->elements, out);
-            }
-        }
 
         Path ShippedFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "MainMenuPanel.xml";

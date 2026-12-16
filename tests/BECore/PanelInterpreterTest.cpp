@@ -401,6 +401,18 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        constexpr const char* kBuildMenus = R"(
+<PanelAsset id="BuildMenus" title="Build menus" window="Bar" open="true">
+  <elements>
+    <element type="PanelMenu" id="build" title="Build" category="Build"/>
+    <element type="PanelMenu" id="buildExplicit" title="Build too" category="Build">
+      <elements>
+        <element type="PanelMenuItem" id="only" text="Only" command="probe.open"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
         constexpr const char* kMenuOutsideABar = R"(
 <PanelAsset id="Loose" title="Loose">
   <elements>
@@ -1890,6 +1902,33 @@ namespace BECore::Tests {
             }
         }
         EXPECT_GT(hidden, 0u) << "the browser must drop some Agents row, or the case checks nothing";
+    }
+
+    TEST_F(PanelInterpreterTest, ACategoryMenuWithNothingToListIsNotDrawnInTheBrowser) {
+        menuBar = true;
+        const ScopedEditorHost host(EditorHostKind::Browser);
+        ASSERT_FALSE(IsEditorCommandAvailable("view.export")) << "the browser must drop the Build rows, or the case checks nothing";
+        Load(kBuildMenus);
+        EXPECT_FALSE(RecordOf(MenuId("build", "Build")).has_value());
+        EXPECT_TRUE(RecordOf(MenuId("buildExplicit", "Build too")).has_value());
+    }
+
+    TEST_F(PanelInterpreterTest, ACategoryMenuIsDrawnOnTheDesktopAndListsItsRows) {
+        menuBar = true;
+        Load(kBuildMenus);
+        ASSERT_TRUE(RecordOf(MenuId("build", "Build")).has_value());
+        OpenMenu("build", "Build");
+        const ImGuiWindow* popup = MenuPopup();
+        ASSERT_NE(popup, nullptr);
+
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        for (size_t i = 0; i < commands.size(); ++i) {
+            if (commands[i].id.ToStringView() == "view.export") {
+                EXPECT_TRUE(RecordOf(CategoryRowId(*popup, commands[i], i, "build")).has_value());
+                return;
+            }
+        }
+        FAIL() << "no view.export row";
     }
 
     TEST_F(PanelInterpreterTest, AClickOnACategoryRowNotesItsCommandWithNoArgument) {

@@ -819,6 +819,10 @@ namespace BECore {
             return;
         }
         const PanelMenu& menu = *prepared.element->Cast<PanelMenu>();
+        // A category the host offers nothing of (the browser's Build) would be an empty popup
+        if (!menu.category.empty() && prepared.children.empty() && prepared.categoryRows.empty()) {
+            return;
+        }
         _label.assign(menu.title.c_str(), menu.title.size());
         _label.append(kStableIdSuffix);
         _label.append(menu.id);

@@ -1,5 +1,6 @@
 #include <BECore/Cook/ContentCook.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
+#include <Common/PanelTreeHelpers.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -20,22 +21,8 @@ namespace BECore::Tests {
         /// The toggle rows of C++ windows: no panel asset has their command
         constexpr StringView kWindowsWithoutAsset[] = {"view.viewport", "view.sceneEditor"};
 
-        bool IsKnownCategory(StringView name) {
-            return IsKnownPanelCategory(name);
-        }
-
         bool IsKnownCommand(StringView name) {
             return FindEditorCommand(name) != nullptr;
-        }
-
-        /// The commands the explicit `PanelMenuItem`s of the tree name, at any depth
-        void CollectExplicitCommands(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<String>& out) {
-            for (const IntrusivePtr<PanelElement>& element : elements) {
-                if (const PanelMenuItem* item = element->Cast<PanelMenuItem>()) {
-                    out.push_back(item->command);
-                }
-                CollectExplicitCommands(element->elements, out);
-            }
         }
 
         /// The first element of the tree that the interpreter does not draw, or null
@@ -62,7 +49,7 @@ namespace BECore::Tests {
 
         const FunctionRef<bool(StringView)> knownCommand(IsKnownCommand);
         const FunctionRef<bool(StringView)> knownModel(IsKnownPanelModel);
-        const FunctionRef<bool(StringView)> knownCategory(IsKnownCategory);
+        const FunctionRef<bool(StringView)> knownCategory(IsKnownPanelCategory);
         PanelValidationContext context;
         context.isKnownCommand = knownCommand;
         context.isKnownModel = knownModel;
