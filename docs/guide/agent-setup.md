@@ -233,7 +233,7 @@ Once it is connected to the editor, your agent can use the editor much as you do
 - **Commands.** It finds the rows of the menus, the toolbar and the command palette, and runs them. It can open a panel, add a sprite or a string key, or set the speed of the game.
 - **Panel fields.** It reads and sets the fields of the panels that are open, such as a text box or a check box, then presses the button that uses them. A panel that is closed stays closed until the agent runs the command that opens it. It never changes the layout on its own.
 - **Playing.** It starts the game, steps it, stops it and reads the log. It looks at the picture of the Viewport, at the window, and at what you have selected.
-- **Long jobs.** Export and Generate take a while. The agent starts one, gets back the values of the panel that show its progress, and reads them again until it is done. It cancels with the panel's own Cancel command.
+- **Long jobs.** Export and Generate take a while. The agent starts one and gets a job it follows: it asks for the job's progress and waits up to 30 seconds for the end, then reads the result. You see the same run in the Export or Generate window, and you can press Cancel there while the agent waits. The agent can cancel it too. A run you start yourself with the button is not a job of the agent.
 
 Some things are always yours. The agent never quits the editor, opens a project, or changes your key bindings. It does not start or stop its own server, issue a token, or touch the Terminal and the chat. It is refused any path outside the project, and any provider that charges money. If it needs one of these, it tells you and waits.
 
