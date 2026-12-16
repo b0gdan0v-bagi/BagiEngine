@@ -8,6 +8,7 @@
 #include <Common/LogRecorder.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
+#include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
@@ -67,6 +68,14 @@ namespace BECore::Tests {
             Scene3D scene;
             Renderer3D renderer3D;
         };
+
+        bool IsSky(const RecordedDraw& draw) {
+            return draw.pipeline->GetDesc().shader == ShaderIds::sky;
+        }
+
+        size_t CountSkyDraws(const RecordingGpuDevice& device) {
+            return static_cast<size_t>(std::count_if(device.draws.begin(), device.draws.end(), IsSky));
+        }
 
         void ExpectNear(const Vec4& actual, const Vec4& expected) {
             EXPECT_NEAR(actual.x, expected.x, kTolerance);
@@ -145,7 +154,7 @@ namespace BECore::Tests {
                 const Vector<const RecordedDraw*> lit = [&] {
                     Vector<const RecordedDraw*> draws;
                     for (const RecordedDraw& draw : f.device->draws) {
-                        if (draw.pipeline->GetDesc().colorAttachment) {
+                        if (draw.pipeline->GetDesc().colorAttachment && !IsSky(draw)) {
                             draws.push_back(&draw);
                         }
                     }
@@ -197,6 +206,144 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->draws.back().textures[kPlainSlot], f.device->draws.back().textures[0]);
         LogEvent::Flush();
         EXPECT_EQ(log.Count(LogLevel::Warning, {"Renderer3D", "environment"}), 0u);
+    }
+
+    TEST(Renderer3DEnvironmentTest, TheSkyIsTheFirstDrawOfThePassAndReadsTheEnvironmentTextureAtSlotZero) {
+        EnvironmentFixture f;
+        f.scene.environment = f.MakeEnvironment();
+        f.scene.environment->skyIntensity = 2.5f;
+        f.scene.environment->yawRadians = kQuarterTurn;
+        f.scene.camera.position = Vec3{1.0f, 2.0f, 6.0f};
+        f.scene.camera.target = Vec3{0.0f, 1.0f, 0.0f};
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        const RecordedDraw& sky = f.device->draws[0];
+        ASSERT_TRUE(IsSky(sky));
+        EXPECT_FALSE(IsSky(f.device->draws[1]));
+        EXPECT_EQ(sky.textures[0], f.texture.Get());
+        EXPECT_EQ(sky.constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(SkyConstants));
+        const SkyConstants constants = sky.ConstantsAs<SkyConstants>(ConstantsSlot::Frame);
+        const SkyConstants expected = Renderer3D::MakeSkyConstants(f.scene, static_cast<float>(kOutputWidth) / kOutputHeight);
+        ExpectNear(constants.right, expected.right);
+        ExpectNear(constants.up, expected.up);
+        ExpectNear(constants.forward, expected.forward);
+        ExpectNear(constants.sky, Vec4(2.5f, std::cos(kQuarterTurn), std::sin(kQuarterTurn), 0.0f));
+        // The lit draw after it has its own pipeline and block
+        EXPECT_EQ(f.device->draws[1].constants[static_cast<size_t>(ConstantsSlot::Frame)].size(), sizeof(LitFrameConstants));
+    }
+
+    TEST(Renderer3DEnvironmentTest, TheSkyBlockHoldsTheCameraBasisScaledToTheViewForTheAspectOfTheTarget) {
+        Scene3D scene;
+        scene.camera.position = Vec3{0.0f, 0.0f, 5.0f};
+        scene.camera.target = Vec3{0.0f, 0.0f, 0.0f};
+        scene.camera.fovYRadians = kQuarterTurn;
+        const SkyConstants constants = Renderer3D::MakeSkyConstants(scene, 2.0f);
+
+        // Looking along -Z with Y up: right +X, a half height of tan(45 degrees) = 1 and a half width of 2
+        ExpectNear(constants.forward, Vec4(0.0f, 0.0f, -1.0f, 0.0f));
+        ExpectNear(constants.right, Vec4(2.0f, 0.0f, 0.0f, 0.0f));
+        ExpectNear(constants.up, Vec4(0.0f, 1.0f, 0.0f, 0.0f));
+        ExpectNear(constants.sky, Vec4(0.0f, 0.0f, 0.0f, 0.0f));
+    }
+
+    TEST(Renderer3DEnvironmentTest, TheSkyPassesTheChecksOfTheLightingAndNeedsNothingMore) {
+        const float notANumber = std::numeric_limits<float>::quiet_NaN();
+        struct Case {
+            const char* name;
+            void (*change)(Environment3D&, float);
+            bool drawn;
+        };
+        const Array<Case, 11> cases{Case{"as it is", [](Environment3D&, float) {}, true},
+                                    Case{"showSky off", [](Environment3D& e, float) { e.showSky = false; }, false},
+                                    Case{"sky intensity 0", [](Environment3D& e, float) { e.skyIntensity = 0.0f; }, false},
+                                    Case{"sky intensity below 0", [](Environment3D& e, float) { e.skyIntensity = -1.0f; }, false},
+                                    Case{"sky intensity NaN", [](Environment3D& e, float nan) { e.skyIntensity = nan; }, false},
+                                    Case{"sky intensity infinite", [](Environment3D& e, float) { e.skyIntensity = std::numeric_limits<float>::infinity(); }, false},
+                                    Case{"no texture", [](Environment3D& e, float) { e.specular = {}; }, false},
+                                    Case{"level count 0", [](Environment3D& e, float) { e.levelCount = 0; }, false},
+                                    Case{"too many levels", [](Environment3D& e, float) { e.levelCount = kEnvironmentLevels + 1; }, false},
+                                    Case{"yaw NaN", [](Environment3D& e, float nan) { e.yawRadians = nan; }, false},
+                                    Case{"lighting intensity 0", [](Environment3D& e, float) { e.intensity = 0.0f; }, true}};
+        for (const Case& item : cases) {
+            SCOPED_TRACE(item.name);
+            EnvironmentFixture f;
+            f.scene.environment = f.MakeEnvironment();
+            item.change(*f.scene.environment, notANumber);
+            f.Render();
+            EXPECT_EQ(CountSkyDraws(*f.device), item.drawn ? 1u : 0u);
+        }
+        EnvironmentFixture none;
+        none.Render();
+        EXPECT_EQ(CountSkyDraws(*none.device), 0u);
+    }
+
+    TEST(Renderer3DEnvironmentTest, AnEnvironmentOfNoLightStillShowsTheSkyAndLightsTheInstanceWithTheFlatAmbient) {
+        EnvironmentFixture f;
+        LogRecorder log;
+        f.scene.environment = f.MakeEnvironment();
+        f.scene.environment->intensity = 0.0f;
+        f.Render();
+
+        ASSERT_EQ(CountSkyDraws(*f.device), 1u);
+        EXPECT_EQ(f.Frame().environment.x, 0.0f);
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Renderer3D"}), 0u);
+    }
+
+    TEST(Renderer3DEnvironmentTest, TheSkyIsTheFirstColourDrawAlsoBehindAShadowMapAndBindsNoShadowTexture) {
+        EnvironmentFixture f;
+        f.scene.environment = f.MakeEnvironment();
+        f.scene.light.shadow = DirectionalShadow{};
+        f.Render();
+
+        const auto firstColour = std::find_if(f.device->draws.begin(), f.device->draws.end(), [](const RecordedDraw& draw) { return draw.pipeline->GetDesc().colorAttachment; });
+        ASSERT_NE(firstColour, f.device->draws.end());
+        EXPECT_TRUE(IsSky(*firstColour));
+        EXPECT_EQ(firstColour->depthTextures[1], nullptr);
+    }
+
+    TEST(Renderer3DEnvironmentTest, TheSkyIsDrawnWhenEveryInstanceIsCulledAndNoPassOpensWithoutAnInstance) {
+        EnvironmentFixture f;
+        f.scene.environment = f.MakeEnvironment();
+        f.scene.instances[0].model = Mat4::Translation(Vec3{0.0f, 0.0f, 50.0f});  // behind a camera at +Z that looks to -Z
+        f.Render();
+        EXPECT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(CountSkyDraws(*f.device), 1u);
+
+        f.scene.instances.clear();
+        f.device->commands.clear();
+        f.Render();
+        EXPECT_TRUE(f.device->commands.empty());
+    }
+
+    TEST(Renderer3DEnvironmentTest, TheSkyPipelineIsMadeForTheFormatOfThePass) {
+        EnvironmentFixture f;
+        f.scene.environment = f.MakeEnvironment();
+        f.Render();
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().colorFormat, ColorFormat::Output);
+
+        f.scene.post = PostSettings{Tonemap::Aces, 1.0f};
+        f.Render();
+        ASSERT_TRUE(IsSky(f.device->draws[0]));
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().colorFormat, ColorFormat::Rgba16Float);
+        EXPECT_EQ(f.device->draws[0].pipeline->GetDesc().depthFormat, DepthFormat::Depth32Float);
+        EXPECT_FALSE(f.device->draws[0].pipeline->GetDesc().depthTest);
+        EXPECT_FALSE(f.device->draws[0].pipeline->GetDesc().depthWrite);
+    }
+
+    TEST(Renderer3DEnvironmentTest, ARefusedSkyPipelineLeavesTheClearColourAndOneWarning) {
+        EnvironmentFixture f;
+        LogRecorder log;
+        f.device->refusePipeline = [](const PipelineDesc& desc) { return desc.shader == ShaderIds::sky; };
+        f.scene.environment = f.MakeEnvironment();
+        f.Render();
+        f.Render();
+
+        EXPECT_EQ(CountSkyDraws(*f.device), 0u);
+        EXPECT_EQ(f.device->draws.size(), 1u) << "the instance is drawn";
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Renderer3D", "sky"}), 1u);
     }
 
 }  // namespace BECore::Tests

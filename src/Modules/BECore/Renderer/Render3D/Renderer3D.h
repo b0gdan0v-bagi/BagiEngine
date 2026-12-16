@@ -36,7 +36,9 @@ namespace BECore {
      *
      * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines alone (the plain, surface and skinned ones; not a material's own
      * shader and not the single-draw ones): the environment texture is bound to the last slot of each, the white texture standing in when
-     * the scene has none.
+     * the scene has none. Its sky (Environment3D::showSky) is the first draw of the lit pass, a full-screen triangle that every instance then
+     * covers or blends over; a scene with no instance has no pass, so its sky is the clear colour. The sky is never fogged, and does not need
+     * the environment's light (an intensity of 0).
      *
      * With Scene3D::post asking for a tonemap, and a device that has ColorFormat::Rgba16Float, the lit pass draws into a float target of the
      * output's size instead (its pipelines are made for that format) and the PostChain draws the tonemapped picture over the whole output after
@@ -93,6 +95,14 @@ namespace BECore {
 
         /// The frame constants of @p scene for a target of @p aspect (width over height)
         [[nodiscard]] static FrameConstants MakeFrameConstants(const Scene3D& scene, float aspect);
+
+        /// The Frame block of the sky pass for a target of @p aspect: the camera's basis scaled to the view, and the environment's sky intensity
+        /// and yaw (0 and 0 when @p scene has no environment)
+        [[nodiscard]] static SkyConstants MakeSkyConstants(const Scene3D& scene, float aspect);
+
+        /// The description of the pipeline of the sky pass (the shader `Sky`, drawn into a target of @p format; no depth test or write, though
+        /// the pass has a depth attachment)
+        [[nodiscard]] static PipelineDesc MakeSkyPipelineDesc(ColorFormat format);
 
         /// Writes the environment and the fog into the tail of @p frame: @p environment (null: none, `environment.x` 0; otherwise one with an
         /// intensity above 0 and `levelCount` at least 1) and @p fog as the contract of `LitFrameConstants` says. A density below 0 or not finite, or a non-finite parameter of the fog, is no fog
@@ -154,6 +164,13 @@ namespace BECore {
         /// when it has a texture of none or with fewer levels than it says, an intensity that is not a number or below 0 or a yaw that is
         /// not finite (one warning says why, until the next scene with a usable environment or none)
         const Environment3D* FindUsableEnvironment(const Scene3D& scene);
+        /// The environment of @p scene whose sky the lit pass draws, or null for none: it shows its sky, at a sky intensity above 0 and finite, and
+        /// passes the checks of FindUsableEnvironment (the same one warning, shared) but needs no lighting intensity above 0
+        const Environment3D* FindSkyEnvironment(const Scene3D& scene);
+        /// The scene's environment when it passes the checks of the lit pass, else null with the one warning
+        const Environment3D* FindWellFormedEnvironment(const Scene3D& scene);
+        /// The sky pipeline for @p format, made when missing; null with one warning when the device refuses it, and the pass goes on without a sky
+        IGpuPipeline* PrepareSky(IGpuDevice& device, ColorFormat format);
         /// Whether the lit pass draws into the HDR target: asks the chain to make it, and says once why it cannot
         bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
@@ -166,6 +183,7 @@ namespace BECore {
         static constexpr size_t kColorFormatCount = 2;                                                          ///< Output and Rgba16Float
         Array<Array<Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>, 2>, kColorFormatCount> _litPipelines;  ///< by colour format, shadowed, then variant
         Array<IntrusivePtr<IGpuPipeline>, kShadowVariantCount> _shadowDepthPipelines;
+        Array<IntrusivePtr<IGpuPipeline>, kColorFormatCount> _skyPipelines;  ///< by colour format
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
@@ -174,6 +192,7 @@ namespace BECore {
         PostChain _post;
         bool _postFailureReported = false;         ///< until the chain runs again
         bool _environmentFailureReported = false;  ///< until a scene has a usable environment or none
+        bool _skyFailureReported = false;          ///< until the sky pipeline is made
         Vector<LitBinding> _litBindings;           ///< per InstanceBatches::LitDraws()
         Vector<uint8_t> _visibility;               ///< per instance of the scene, for InstanceBatches::Build()
         Vector<Optional<Aabb>> _bounds;            ///< per instance of the scene, as Cull() measured them

@@ -51,6 +51,13 @@ namespace BECore {
         return {flat * std::sin(azimuth), std::sin(elevation), -flat * std::cos(azimuth)};
     }
 
+    /// The unit direction that a pixel of the picture looks along, where @p clipX and @p clipY (-1 to 1, Y up) are its place in clip space. The
+    /// three vectors are the camera's: @p forward unit, and @p right and @p up (perpendicular to it) already scaled by the half height of the view
+    /// at distance 1, `up` by `tan(fovY / 2)` and `right` by that times the aspect (`SkyConstants`). The sky shader computes the same.
+    [[nodiscard]] inline Vec3 SkyDirection(float clipX, float clipY, const Vec3& right, const Vec3& up, const Vec3& forward) {
+        return (forward + right * clipX + up * clipY).Normalized();
+    }
+
     /// The vector turned about +Y by the angle whose cosine and sine are given: the right-handed turn, +X goes toward -Z. The environment's yaw
     /// is turned about Y in the frame block as a cosine and a sine; the caller names which way it turns the lookup.
     [[nodiscard]] constexpr Vec3 RotateAboutY(const Vec3& v, float cosine, float sine) {

@@ -67,6 +67,18 @@ namespace BECore {
                       std::is_trivially_copyable_v<BloomSampleConstants>,
                   "the bytes are copied to the device");
 
+    /// ConstantsSlot::Frame of the pipeline `Sky`, drawn first in the lit pass: the camera as `SkyDirection` of `EnvironmentShading.h` takes it
+    struct SkyConstants {
+        Vec4 right;    ///< xyz: the camera's right, unit, times `tan(fovY / 2) * aspect`
+        Vec4 up;       ///< xyz: the camera's up, unit, times `tan(fovY / 2)`
+        Vec4 forward;  ///< xyz: unit, the way the camera looks
+        /// x: the sky's intensity; y, z: the cosine and the sine of the environment's yaw as `LitFrameConstants::environment` carries them
+        /// (the shader turns the direction by the opposite); w is not read
+        Vec4 sky;
+    };
+    static_assert(sizeof(SkyConstants) == 64 && offsetof(SkyConstants, forward) == 32 && offsetof(SkyConstants, sky) == 48, "the layout of the Sky shader's Frame block");
+    static_assert(sizeof(SkyConstants) % kConstantsAlignment == 0 && std::is_standard_layout_v<SkyConstants> && std::is_trivially_copyable_v<SkyConstants>, "the bytes are copied to the device");
+
     /// ConstantsSlot::Frame of the pipeline `Fxaa`: one row
     struct FxaaConstants {
         Vec2 texelSize;  ///< one texel of the picture in UV

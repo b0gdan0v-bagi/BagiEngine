@@ -132,11 +132,11 @@ namespace BECore::Tests {
                 EXPECT_TRUE(device->errors.empty()) << (device->errors.empty() ? "" : device->errors.front().c_str());
             }
 
-            /// The draws of the lit pass, in order
+            /// The draws of the lit pass, in order, without its sky
             [[nodiscard]] Vector<const RecordedDraw*> Lit() const {
                 Vector<const RecordedDraw*> lit;
                 for (const RecordedDraw& draw : device->draws) {
-                    if (draw.pipeline->GetDesc().colorAttachment) {
+                    if (draw.pipeline->GetDesc().colorAttachment && draw.pipeline->GetDesc().shader != ShaderIds::sky) {
                         lit.push_back(&draw);
                     }
                 }
@@ -400,7 +400,7 @@ namespace BECore::Tests {
         f.Add(f.SurfaceOf(MakeState(CullMode::Front, BlendMode::Add)));
         f.AddSkinned(f.SurfaceOf(water));
         f.CastShadows();
-        // The environment and the fog are part of a warm frame
+        // The environment, its sky (on by default) and the fog are part of a warm frame
         const Vector<uint16_t> texels(2 * kHdrImageComponents, 0);
         Environment3D environment;
         environment.specular = f.renderer.CreateHdrTexture({2, 1, 1, texels});

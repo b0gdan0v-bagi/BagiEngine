@@ -142,6 +142,36 @@ namespace BECore::Tests {
         EXPECT_NEAR(turned.Length(), original.Length(), kNear);
     }
 
+    TEST(EnvironmentShadingTest, SkyDirectionLooksAlongTheCameraAtTheCentreAndAlongTheFrustumEdgesAtTheBorder) {
+        // A camera that looks along -Z with Y up: right +X, up +Y. A fov of 90 degrees has a half height of 1; an aspect of 2 a half width of 2
+        const Vec3 right{2.0f, 0.0f, 0.0f};
+        const Vec3 up{0.0f, 1.0f, 0.0f};
+        const Vec3 forward{0.0f, 0.0f, -1.0f};
+        ExpectNear(SkyDirection(0.0f, 0.0f, right, up, forward), forward, kNear);
+
+        const float diagonal = std::sqrt(0.5f);
+        ExpectNear(SkyDirection(0.0f, 1.0f, right, up, forward), Vec3{0.0f, diagonal, -diagonal}, kNear);
+        ExpectNear(SkyDirection(0.0f, -1.0f, right, up, forward), Vec3{0.0f, -diagonal, -diagonal}, kNear);
+        ExpectNear(SkyDirection(1.0f, 0.0f, right, up, forward), Vec3{2.0f, 0.0f, -1.0f}.Normalized(), kNear);
+        ExpectNear(SkyDirection(-1.0f, 0.0f, right, up, forward), Vec3{-2.0f, 0.0f, -1.0f}.Normalized(), kNear);
+        EXPECT_NEAR(SkyDirection(0.7f, -0.3f, right, up, forward).Length(), 1.0f, kNear);
+    }
+
+    TEST(EnvironmentShadingTest, SkyDirectionOfTheCentreLandsAtTheCentreOfTheImageAndTheUpEdgeAboveIt) {
+        const Vec3 forward{0.0f, 0.0f, -1.0f};
+        const Vec2 centre = EquirectUv(SkyDirection(0.0f, 0.0f, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, forward));
+        EXPECT_NEAR(centre.x, 0.5f, kNear);
+        EXPECT_NEAR(centre.y, 0.5f, kNear);
+        const Vec2 top = EquirectUv(SkyDirection(0.0f, 1.0f, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, forward));
+        EXPECT_LT(top.y, centre.y) << "row 0 of the image is up";
+    }
+
+    TEST(EnvironmentShadingTest, ASkyTurnedByAQuarterShowsItsPlusXAlongMinusZ) {
+        // The lit shaders look up `RotateAboutY(direction, cos(yaw), -sin(yaw))`: the sky itself turns by the yaw, its +X toward -Z
+        const float quarter = std::numbers::pi_v<float> / 2.0f;
+        ExpectNear(RotateAboutY(Vec3{0.0f, 0.0f, -1.0f}, std::cos(quarter), -std::sin(quarter)), Vec3{1.0f, 0.0f, 0.0f}, kNear);
+    }
+
     TEST(EnvironmentShadingTest, ShBasisIsOrthonormalOverTheSphere) {
         double gram[kShCoefficients][kShCoefficients] = {};
         ForEachSphereSample([&](const Vec3& direction, double solidAngle) {

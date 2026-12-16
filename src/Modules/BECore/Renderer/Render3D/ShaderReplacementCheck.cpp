@@ -26,6 +26,9 @@ namespace BECore {
             if (id == PoolString(ShaderIds::tonemapAces) || id == PoolString(ShaderIds::tonemapAgx)) {
                 return PostChain::MakeTonemapPipelineDesc(id == PoolString(ShaderIds::tonemapAgx) ? Tonemap::Agx : Tonemap::Aces);
             }
+            if (id == PoolString(ShaderIds::sky)) {
+                return Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output);
+            }
             if (id == PoolString(ShaderIds::bloomThreshold)) {
                 return BloomChain::MakePipelineDesc(BloomStep::Threshold);
             }
