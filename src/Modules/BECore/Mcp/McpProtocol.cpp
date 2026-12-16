@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Mcp/McpHowtoLive.h>
 #include <BECore/Utils/EngineVersion.h>
 
 namespace BECore {
@@ -194,30 +195,8 @@ namespace BECore {
         constexpr uint8_t kUtf8ContinuationMask = 0xC0;
         constexpr uint8_t kUtf8ContinuationBits = 0x80;
 
-        /// ASCII only, so that the answer does not depend on a locale and matches the Python server
-        char AsciiLower(char c) {
-            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-        }
-
         bool IsWordByte(char c) {
             return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
-        }
-
-        /// Whether @p haystack holds @p word, which is already lower case, ignoring the case of the haystack
-        bool ContainsLowered(StringView haystack, StringView word) {
-            if (word.size() > haystack.size()) {
-                return false;
-            }
-            for (size_t start = 0; start + word.size() <= haystack.size(); ++start) {
-                size_t length = 0;
-                while (length < word.size() && AsciiLower(haystack[start + length]) == word[length]) {
-                    ++length;
-                }
-                if (length == word.size()) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         /// The words of @p query that `howto` looks for: lower case, of at least `kHowtoMinWordBytes`, each once, the first `kHowtoMaxWords`
@@ -284,34 +263,36 @@ namespace BECore {
             return {};
         }
 
-        String AnswerHowto(const McpTable& table, StringView id, JsonView arguments) {
+        /// The words of the query of a `howto` call, or in @p refusal the result that refuses it
+        Vector<String> ReadHowtoWords(StringView id, JsonView arguments, String& refusal) {
             String query;
             const Optional<JsonView> given = FindParam(arguments, kQueryMember);
             if (!given || !given->ReadText(query)) {
-                return MakeTextResult(id, "invalid_params: 'query' is a required string, the words of what you want to do", true);
+                refusal = MakeTextResult(id, "invalid_params: 'query' is a required string, the words of what you want to do", true);
+                return {};
             }
-            const Vector<String> words = QueryWords(query);
+            Vector<String> words = QueryWords(query);
             if (words.empty()) {
-                return MakeTextResult(id, "invalid_params: 'query' needs a word of at least 3 letters or digits, such as \"move a node\"", true);
+                refusal = MakeTextResult(id, "invalid_params: 'query' needs a word of at least 3 letters or digits, such as \"move a node\"", true);
             }
+            return words;
+        }
 
+        /// The recipes `howto` answers for a query: the table's indexes of the best, and the number of recipes that scored
+        struct HowtoHits {
+            Vector<size_t> best;
+            size_t total = 0;
+        };
+
+        HowtoHits FindHowtoHits(const McpTable& table, const Vector<String>& words) {
             const Vector<McpRecipe>& recipes = table.GetRecipes();
             Vector<int> scores;
-            size_t total = 0;
+            HowtoHits hits;
             for (const McpRecipe& recipe : recipes) {
                 scores.push_back(ScoreRecipe(recipe, words));
-                total += scores.back() > 0 ? 1 : 0;
+                hits.total += scores.back() > 0 ? 1 : 0;
             }
-
-            String text;
-            JsonWriter writer(text);
-            writer.BeginObject();
-            if (total == 0) {
-                writer.Member("hint", "nothing matches: try other words, or guide() lists the topics");
-            }
-            writer.Key("hits");
-            writer.BeginArray();
-            for (size_t taken = 0; taken < std::min(total, kHowtoMaxHits); ++taken) {
+            while (hits.best.size() < std::min(hits.total, kHowtoMaxHits)) {
                 // The first of equal scores wins, which keeps the order of the table
                 size_t best = 0;
                 for (size_t index = 1; index < scores.size(); ++index) {
@@ -320,7 +301,36 @@ namespace BECore {
                     }
                 }
                 scores[best] = 0;
-                const McpRecipe& hit = recipes[best];
+                hits.best.push_back(best);
+            }
+            return hits;
+        }
+
+        /// The answer of `howto`: the guide's hits and, when the editor was asked and found something, its commands and types. `hint` and `topics` only when nothing was found anywhere
+        String AnswerHowto(const McpTable& table, StringView id, const HowtoHits& hits, const McpHowtoLive& live) {
+            const bool foundNothing = hits.total == 0 && live.commands.empty() && live.types.empty();
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            if (!live.commands.empty()) {
+                writer.Key("commands");
+                writer.BeginArray();
+                for (const McpHowtoCommand& command : live.commands) {
+                    writer.BeginObject();
+                    writer.Member("id", StringView(command.id));
+                    writer.Member("label", StringView(command.label));
+                    writer.Member("read", StringView(command.read));
+                    writer.EndObject();
+                }
+                writer.EndArray();
+            }
+            if (foundNothing) {
+                writer.Member("hint", "nothing matches: try other words, or guide() lists the topics");
+            }
+            writer.Key("hits");
+            writer.BeginArray();
+            for (const size_t index : hits.best) {
+                const McpRecipe& hit = table.GetRecipes()[index];
                 writer.BeginObject();
                 writer.Member("read", Format("guide(topic=\"{}\", recipe=\"{}\")", hit.topic, hit.recipe));
                 writer.Member("recipe", StringView(hit.recipe));
@@ -330,18 +340,30 @@ namespace BECore {
                 writer.EndObject();
             }
             writer.EndArray();
-            if (total == 0) {
+            if (foundNothing) {
                 writer.Key("topics");
                 writer.BeginArray();
-                StringView names(table.GetTopicNames());
-                while (!names.empty()) {
-                    const size_t separator = names.find(", ");
-                    writer.Value(names.substr(0, separator));
-                    names = separator == StringView::npos ? StringView() : names.substr(separator + 2);
+                for (const String& topic : table.GetTopics()) {
+                    writer.Value(StringView(topic));
                 }
                 writer.EndArray();
             }
-            writer.Member("total", static_cast<int64_t>(total));
+            writer.Member("total", static_cast<int64_t>(hits.total));
+            if (!live.types.empty()) {
+                writer.Key("types");
+                writer.BeginArray();
+                for (const McpHowtoType& type : live.types) {
+                    writer.BeginObject();
+                    if (!type.field.empty()) {
+                        writer.Member("field", StringView(type.field));
+                    }
+                    writer.Member("match", StringView(type.match));
+                    writer.Member("name", StringView(type.name));
+                    writer.Member("read", StringView(type.read));
+                    writer.EndObject();
+                }
+                writer.EndArray();
+            }
             writer.EndObject();
             return MakeTextResult(id, text, false);
         }
@@ -371,6 +393,36 @@ namespace BECore {
             return text;
         }
 
+        /// `howto`: the guide's hits from the table, and what the editor says of the words. The live part never fails the call: a guard that refuses it,
+        /// a service that is shut down, a Game run with no `editor_commands` or an unreadable reply give the guide's answer alone
+        void CallHowto(const IntrusivePtr<McpTable>& table, StringView id, JsonView arguments, const McpTool& tool, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done,
+                       McpCallGuard& guard) {
+            String refusal;
+            Vector<String> words = ReadHowtoWords(id, arguments, refusal);
+            if (!refusal.empty()) {
+                done(std::move(refusal));
+                return;
+            }
+            HowtoHits hits = FindHowtoHits(*table, words);
+            bool posted = false;
+            const auto post = [&] {
+                posted = true;
+                // The table stays with the reply, as for any tool: the service may answer after the server that asked is gone
+                service.Post(
+                    MakeHowtoLiveRequest(words),
+                    [table, id = String(id), words, hits = std::move(hits), done = std::move(done)](const String& reply) mutable { done(AnswerHowto(*table, id, hits, ReadHowtoLive(reply, words))); },
+                    client);
+            };
+            if (guard) {
+                guard(tool, post);
+            } else {
+                post();
+            }
+            if (!posted) {
+                done(AnswerHowto(*table, id, hits, McpHowtoLive()));
+            }
+        }
+
         void CallTool(const IntrusivePtr<McpTable>& table, StringView id, JsonView params, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done, McpCallGuard& guard) {
             const Optional<String> name = GetParamString(params, "name");
             if (!name) {
@@ -395,7 +447,7 @@ namespace BECore {
                 return;
             }
             if (tool->run == McpToolRun::Howto) {
-                done(AnswerHowto(*table, id, arguments));
+                CallHowto(table, id, arguments, *tool, service, client, std::move(done), guard);
                 return;
             }
             // A `type` that is absent, `null` or empty asks for the index; one that is no string is the method's to refuse

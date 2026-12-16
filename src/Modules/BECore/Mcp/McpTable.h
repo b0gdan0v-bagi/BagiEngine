@@ -125,6 +125,11 @@ namespace BECore {
             return _topicNames;
         }
 
+        /// The names of the topics, in the order of the table
+        [[nodiscard]] const Vector<String>& GetTopics() const {
+            return _topics;
+        }
+
         /// What to do after a refusal with @p code, null for a code with no hint
         [[nodiscard]] const String* FindHint(StringView code) const;
 
@@ -139,6 +144,7 @@ namespace BECore {
         Vector<Text> _hints;
         Vector<McpRecipe> _recipes;
         Vector<String> _deniedBuiltIns;
+        Vector<String> _topics;
         String _toolsList;
         String _topicNames;
         String _serverName;

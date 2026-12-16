@@ -6,6 +6,7 @@ What an agent's MCP client says, answered over the control service, with no sock
 |------|---------|
 | `McpTable` | `assets/mcp/editor.json` read once: tools, guide topics, recipes (the sections of the topics), hints, instructions, the chat's prompt and denied built-ins. Immutable, ref-counted, any thread |
 | `McpProtocol` | `HandleMcpMessage()`: one JSON-RPC message to one answer, or none |
+| `McpHowtoLive` | the editor's part of `howto`: the one `batch` request and the reader of its reply, pure over text |
 
 ## The table is the allowlist
 
@@ -21,7 +22,8 @@ What an agent's MCP client says, answered over the control service, with no sock
 - `tools/call` passes `arguments` on as the params of the method, with the table's renames; a `null` argument is left out unless the schema requires it (`scene_move_node.parent`: the scene root). The method judges the values.
 - A row's `run` says how a call is answered: the method's result as JSON, a guide topic of the table, the method's picture, or (`script_guide`) the method's text as it is, after the table's `scriptGuide` when the call named no type; `howto` answers from the table's recipes.
 - `guide(topic, recipe)` answers one recipe's text; an unknown recipe lists the topic's slugs, `recipe` with no `topic` is `invalid_params`. A table without `recipes` still parses.
-- `howto(query)` needs no editor, like `guide`: the best 5 recipes `{topic, recipe, title, snippet, read}` and `total`, ranked by the rule of `tools/control/CLAUDE.md` ("The editor's own MCP server"), which `AnswerHowto` repeats with the Python one (ASCII lower-casing). Nothing found is no error (`hits: []`, `topics`, `hint`); a query with no word of 3 bytes is `invalid_params`.
+- `howto(query)` answers from the table's recipes without an editor: the best 5 recipes `{topic, recipe, title, snippet, read}` and `total` (recipes alone), ranked by the rule of `tools/control/CLAUDE.md` ("The editor's own MCP server"), which `AnswerHowto` repeats with the Python one (ASCII lower-casing). A query with no word of 3 bytes is `invalid_params`.
+- **`howto` also asks the editor** (`McpHowtoLive`): one `batch` (`continueOnError`) of `editor_commands` and `list_types` per each of the first 3 words, posted through the guard as a call of the tool `howto`. It adds `commands` (a word in the `id` or `label`) and `types`, at most 3 each, ranked by how many words found a row. The live part never fails the call: no editor (Game mode), a shut-down service, a guard that does not post and an unreadable reply give the guide's answer alone. `hint` and `topics` come only when no recipe, command or type was found. The Python `howto` is guide-only.
 - A transport may stand round the post of a call (`McpCallGuard`): post calls of its own around it, or refuse it by not running the post, which the protocol answers as a refused result.
 - A call answers when the control service does, after frames for a deferred one, on the main thread; a destroyed service never answers, so the transport bounds its wait.
 

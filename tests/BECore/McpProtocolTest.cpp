@@ -126,15 +126,46 @@ namespace BECore::Tests {
             }
 
             /// Sends @p message and runs the main-thread side; `_answered` says whether the protocol has called back
-            void Send(StringView message) {
+            void Send(StringView message, McpCallGuard guard = {}) {
                 _answered = false;
                 _response.reset();
-                HandleMcpMessage(_table, message, _service, _client, [this](Optional<String> response) {
-                    EXPECT_FALSE(_answered);
-                    _answered = true;
-                    _response = std::move(response);
-                });
+                HandleMcpMessage(
+                    _table, message, _service, _client,
+                    [this](Optional<String> response) {
+                        EXPECT_FALSE(_answered);
+                        _answered = true;
+                        _response = std::move(response);
+                    },
+                    std::move(guard));
                 _service.Drain();
+            }
+
+            /// The text of the answer of `howto(query)` with the guard @p guard round its post; the result is no error
+            ControlReply HowtoAnswer(StringView query, McpCallGuard guard = {}) {
+                Send(Format(R"({{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{{"name":"howto","arguments":{{"query":"{}"}}}}}})", query), std::move(guard));
+                const ControlReply reply(Require(_response));
+                EXPECT_FALSE(IsToolError(reply)) << ContentOf(reply, "text").c_str();
+                return ControlReply(ContentOf(reply, "text"));
+            }
+
+            /// An `editor_commands` that answers the same @p rows (the JSON of the array) to every query, as the editor does for a palette that matches
+            void RegisterCommandRows(StringView rows) {
+                _service.RegisterHandler("editor_commands", [rows = String(rows)](ControlCall& call) {
+                    call.Reply([&rows](JsonWriter& writer) {
+                        writer.BeginObject();
+                        writer.Key("rows");
+                        writer.Raw(rows);
+                        writer.EndObject();
+                    });
+                });
+            }
+
+            static Vector<String> MembersOf(const ControlReply& answer, StringView member, StringView key) {
+                Vector<String> names;
+                for (const JsonView row : MemberOf(answer.View(), member).Items()) {
+                    names.push_back(StringOf(row, key));
+                }
+                return names;
             }
 
             /// The answer of the request @p method with @p params (JSON text, empty for none)
@@ -507,6 +538,87 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(topics, (Vector<String>{"start", "tools", "content", "errors"}));
         EXPECT_NE(StringOf(answer.View(), "hint").find("guide()"), String::npos);
+    }
+
+    TEST_F(McpProtocolTest, HowtoAlsoNamesTheCommandsAndTheTypesOfTheEditorAfterItsHits) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        RegisterCommandRows(R"([{"id":"scene.node.add","label":"Add"},{"id":"view.dock","label":"Open the dock editor"}])");
+        const ControlReply answer = HowtoAnswer("rcbox node");
+        EXPECT_EQ(MembersOf(answer, "hits", "recipe").size(), 5u);
+        EXPECT_EQ(IntOf(answer.View(), "total"), 6) << "the number of recipes alone";
+        // The palette's second row holds no word of the query
+        EXPECT_EQ(MembersOf(answer, "commands", "id"), (Vector<String>{"scene.node.add"}));
+        EXPECT_EQ(MembersOf(answer, "commands", "read"), (Vector<String>{R"(editor_commands(id="scene.node.add"))"}));
+        const Vector<String> types = MembersOf(answer, "types", "name");
+        EXPECT_NE(std::find(types.begin(), types.end(), String("RcBox")), types.end());
+        EXPECT_LE(types.size(), 3u);
+        for (const String& read : MembersOf(answer, "types", "read")) {
+            EXPECT_TRUE(StringView(read).starts_with("describe_type(name=\"")) << read.c_str();
+        }
+        const StringView text = answer.Text();
+        EXPECT_LT(text.find("\"commands\""), text.find("\"hits\""));
+        EXPECT_LT(text.find("\"hits\""), text.find("\"total\""));
+        EXPECT_LT(text.find("\"total\""), text.find("\"types\""));
+        EXPECT_EQ(text.find("\"hint\""), StringView::npos);
+    }
+
+    TEST_F(McpProtocolTest, HowtoThatFindsATypeButNoRecipeKeepsNeitherTheHintNorTheTopics) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        const ControlReply answer = HowtoAnswer("rcbox");
+        EXPECT_EQ(RawOf(answer.View(), "hits"), "[]");
+        EXPECT_EQ(IntOf(answer.View(), "total"), 0);
+        EXPECT_TRUE(MemberOf(answer.View(), "types").IsArray());
+        EXPECT_FALSE(MemberOf(answer.View(), "hint").IsValid());
+        EXPECT_FALSE(MemberOf(answer.View(), "topics").IsValid());
+
+        RegisterCommandRows(R"([{"id":"zebra.add","label":"Add"}])");
+        const ControlReply byCommand = HowtoAnswer("zebra");
+        EXPECT_EQ(MembersOf(byCommand, "commands", "id"), (Vector<String>{"zebra.add"}));
+        EXPECT_FALSE(MemberOf(byCommand.View(), "hint").IsValid());
+        EXPECT_FALSE(MemberOf(byCommand.View(), "topics").IsValid());
+    }
+
+    TEST_F(McpProtocolTest, HowtoWithNoEditorCommandsAnswersTheTypesAlone) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        // A Game run has no `editor_commands`: the batch answers `unknown_method` for those calls and goes on
+        const ControlReply answer = HowtoAnswer("rcbox undo");
+        EXPECT_FALSE(MemberOf(answer.View(), "commands").IsValid());
+        EXPECT_EQ(MembersOf(answer, "hits", "recipe"), (Vector<String>{"undo"}));
+        const Vector<String> types = MembersOf(answer, "types", "name");
+        EXPECT_NE(std::find(types.begin(), types.end(), String("RcBox")), types.end());
+    }
+
+    TEST_F(McpProtocolTest, HowtoOfAShutDownEditorIsTheGuidesAnswerAlone) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        RegisterCommandRows(R"([{"id":"undo.last","label":"Undo"}])");
+        _service.Shutdown();
+        const ControlReply answer = HowtoAnswer("undo");
+        EXPECT_EQ(MembersOf(answer, "hits", "recipe"), (Vector<String>{"undo"}));
+        EXPECT_FALSE(MemberOf(answer.View(), "commands").IsValid());
+        EXPECT_FALSE(MemberOf(answer.View(), "types").IsValid());
+    }
+
+    TEST_F(McpProtocolTest, HowtoWhoseLivePartTheGuardRefusesIsTheGuidesAnswerAndNoError) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        RegisterCommandRows(R"([{"id":"undo.last","label":"Undo"}])");
+        bool asked = false;
+        const ControlReply answer = HowtoAnswer("undo", [&asked](const McpTool&, FunctionRef<void()>) { asked = true; });
+        EXPECT_TRUE(asked);
+        EXPECT_EQ(MembersOf(answer, "hits", "recipe"), (Vector<String>{"undo"}));
+        EXPECT_FALSE(MemberOf(answer.View(), "commands").IsValid());
+    }
+
+    TEST_F(McpProtocolTest, TheLivePartOfHowtoPassesTheGuardAsACallOfTheToolHowto) {
+        ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
+        RegisterCommandRows(R"([{"id":"undo.last","label":"Undo"}])");
+        Vector<String> seen;
+        const ControlReply answer = HowtoAnswer("undo", [&seen](const McpTool& tool, FunctionRef<void()> post) {
+            seen.push_back(tool.name);
+            EXPECT_FALSE(tool.writes);
+            post();
+        });
+        EXPECT_EQ(seen, (Vector<String>{"howto"}));
+        EXPECT_EQ(MembersOf(answer, "commands", "id"), (Vector<String>{"undo.last"}));
     }
 
     TEST_F(McpProtocolTest, HowtoWithoutAUsableQueryIsAnInvalidParamsResult) {

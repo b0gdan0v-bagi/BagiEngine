@@ -196,6 +196,7 @@ namespace BECore {
                 table->_topicNames.append(", ");
             }
             table->_topicNames.append(topic.key);
+            table->_topics.push_back(topic.key);
         }
         if (!readTexts(Keys::kHints, table->_hints)) {
             return wrong(Keys::kHints);
