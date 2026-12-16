@@ -9,7 +9,7 @@ What an agent's MCP client says, answered over the control service, with no sock
 
 ## The table is the allowlist
 
-`tools/list` and `tools/call` know the tools of the table and nothing else, so the control methods it does not name (`quit`, `call_method`, `set_property`, `batch`, `doc_*` beyond those listed, a game's own) cannot be reached over MCP. The file is generated from the Python definitions (`tools/control/CLAUDE.md`, "The editor's own MCP server").
+`tools/list` and `tools/call` know the tools of the table and nothing else, so the control methods it does not name (`quit`, `call_method`, `set_property`, `batch`, `doc_*` beyond those listed, a game's own) cannot be reached over MCP. The file is generated from the Python definitions and the short texts of `bagi_native_texts.py`, not from the tools' docstrings (`tools/control/CLAUDE.md`, "The editor's own MCP server"), and `McpBudgetTest` holds its size.
 
 `McpTable::LoadEngine()` reads it from the **engine's** layer of `assets` only, never a game's, a project's or a content overlay's: a downloaded project must not add tools or rewrite the guide an agent follows.
 
@@ -23,4 +23,4 @@ What an agent's MCP client says, answered over the control service, with no sock
 - A transport may stand round the post of a call (`McpCallGuard`): post calls of its own around it, or refuse it by not running the post, which the protocol answers as a refused result.
 - A call answers when the control service does, after frames for a deferred one, on the main thread; a destroyed service never answers, so the transport bounds its wait.
 
-Tests: `McpProtocolTest`, `McpToolMethodsTest` (every tool is a registered method; apart because two methods come from editor widgets).
+Tests: `McpProtocolTest`, `McpToolMethodsTest` (every tool is a registered method; apart because two methods come from editor widgets). `McpBudgetTest`: the bytes of `tools/list` and `instructions` of the engine's table.
