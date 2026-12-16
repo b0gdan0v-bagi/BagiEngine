@@ -12,7 +12,7 @@ import pytest
 import bagi_guide
 from bagi_control_client import ControlError
 from bagi_guide import APP, EDITOR, LOCAL, NATIVE, GuideError
-from bagi_hints import HINTS, LOCAL_ONLY, NATIVE_ONLY, explain
+from bagi_hints import HINTS, LOCAL_ONLY, NATIVE_HINTS, NATIVE_ONLY, PLAYING_ONLY, explain, hints_for
 from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
@@ -271,10 +271,31 @@ def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_mode
         assert "launch_game" not in HINTS[code] or LOCAL_ONLY in HINTS[code], code
 
 
-def test_the_errors_topic_is_the_table_of_hints():
-    text = bagi_guide.read("errors", EDITOR)
+def test_the_errors_topic_is_the_table_of_hints_of_its_server():
+    for profile in (LOCAL, APP, EDITOR, NATIVE):
+        text = bagi_guide.read("errors", profile)
+        assert all(f"- `{code}`: {hint}" in text for code, hint in hints_for(profile == NATIVE).items()), profile
+    assert "launch_game" in bagi_guide.read("errors", EDITOR)
+    assert "launch_game" not in bagi_guide.read("errors", NATIVE)
 
-    assert all(f"- `{code}`: {hint}" in text for code, hint in HINTS.items())
+
+def test_the_native_hints_are_the_shared_codes_and_name_no_tool_the_native_server_lacks(served):
+    others = set().union(*(set(tools) for name, tools in served.items() if name != "app"))
+    lacking = others - set(served["app"])
+    assert {"launch_game", "ui_click", "edit_begin", "reset", "schema", "list_actions"} <= lacking
+
+    assert NATIVE_HINTS.keys() <= HINTS.keys()
+    assert hints_for(False) is HINTS and hints_for(True).keys() == HINTS.keys()
+    for code, hint in hints_for(True).items():
+        assert not lacking & set(re.findall(r"[A-Za-z_]+", hint)), f"{code}: {sorted(lacking & set(re.findall(r'[A-Za-z_]+', hint)))}"
+        assert LOCAL_ONLY not in hint and NATIVE_ONLY not in hint and PLAYING_ONLY not in hint, code
+
+
+def test_a_native_hint_replaces_every_shared_one_that_the_local_server_alone_serves():
+    shared = {code for code, hint in HINTS.items() if LOCAL_ONLY in hint and PLAYING_ONLY not in hint}
+
+    assert shared <= NATIVE_HINTS.keys(), sorted(shared - NATIVE_HINTS.keys())
+    assert all(hints_for(True)[code] == HINTS[code].replace(f" ({PLAYING_ONLY})", "").replace(f" ({NATIVE_ONLY})", "") for code in HINTS.keys() - NATIVE_HINTS.keys())
 
 
 # Script codes whose message says all there is to do

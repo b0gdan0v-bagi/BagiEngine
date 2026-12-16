@@ -109,7 +109,7 @@ def build() -> dict[str, Any]:
             for item in bagi_guide.recipes(profile.guide)
         ],
         "scriptGuide": bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip()),
-        "hints": bagi_hints.HINTS,
+        "hints": bagi_hints.hints_for(True),
         "deniedBuiltIns": list(DENIED_BUILT_INS),
     }
 

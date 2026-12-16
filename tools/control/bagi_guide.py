@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from bagi_hints import HINT_GROUPS, HINTS
+from bagi_hints import HINT_GROUPS, hints_for
 
 GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
@@ -154,7 +154,7 @@ def _compose(topic: str, profile: str) -> str:
         endings = endings[:1]
     parts.extend(_load(path) for path in endings)
     if topic == "errors":
-        parts.append(_hint_list())
+        parts.append(_hint_list(profile))
     if topic == "start":
         parts.append(_topic_list(served))
         if profile == LOCAL:
@@ -250,11 +250,12 @@ def _topic_list(served: list[str]) -> str:
     return "\n".join(["## Topics", "<!-- keywords: topics, list, guide, what to read -->", "Read one with guide(topic):", *lines])
 
 
-def _hint_list() -> str:
-    """The codes of bagi_hints.HINTS, one recipe per group, each with its codes among its keywords."""
+def _hint_list(profile: str) -> str:
+    """The codes of the hints of the profile's server, one recipe per group, each with its codes among its keywords."""
+    hints = hints_for(profile == NATIVE)
     sections = []
     for title, codes in HINT_GROUPS.items():
-        lines = [f"- `{code}`: {HINTS[code]}" for code in codes]
+        lines = [f"- `{code}`: {hints[code]}" for code in codes]
         sections.append("\n".join([f"## Codes of {title}", f"<!-- keywords: error codes, {', '.join(codes)} -->", "", *lines]))
     return "\n\n".join(sections)
 

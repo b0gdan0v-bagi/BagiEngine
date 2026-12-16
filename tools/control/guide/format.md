@@ -50,6 +50,5 @@ A newer `engineVersion` alone is only a warning in the log.
 A new project starts empty or from a template, a ready project folder the program ships: an empty one with one scene, and a few small games made of data and scripts. Making one copies the files of the template into a new or empty folder and writes a manifest with your name for the game, the template's start scene and the current versions.
 
 - A person makes one in the editor of `BagiPlayer`: File, New game...
-- Where this server has the tool project_new, it makes one too; its description lists the templates.
 
 Content is changed with the content tools, never by writing its XML by hand. guide("content") has how.

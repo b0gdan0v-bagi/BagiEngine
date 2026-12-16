@@ -1,7 +1,10 @@
 """What to do after a refusal, by the error code of the control API: the second line of the error a tool raises, and the guide topic `errors`.
 
-Every server shows the same sentence, so a tool that only some of them have is followed by where it exists (`tests/test_recipes.py`).
+The local server, the chat and the remote gateway show the same sentence, so a tool that only some of them have is followed by where it exists
+(`tests/test_recipes.py`). The editor's own server has a table of its own (`hints_for(True)`): it names only tools it serves.
 """
+
+import re
 
 # What a sentence says after a tool that the chat and the remote gateway do not serve
 LOCAL_ONLY = "only in the server that starts games"
@@ -81,6 +84,37 @@ HINTS: dict[str, str] = {
     "not_text_field": f"ui_tree shows which elements are text fields ({PLAYING_ONLY}).",
     "no_focus": f"Name the field to type into with ui_type ({LOCAL_ONLY}).",
 }
+
+
+# What the editor's own server says where the shared sentence names a tool it lacks (it cannot start a game, click or type into one, or open an edit
+# group) or is qualified by LOCAL_ONLY. A code of HINTS whose sentence needs no change is not here: its qualifiers are taken out by `hints_for`
+NATIVE_HINTS: dict[str, str] = {
+    "not_controllable": "This game has no state or actions of its own: read its screen with ui_tree, and tell the person what you cannot press, because this server cannot click or type into a game.",
+    "not_editor": "The editor is not in its editing mode: status says runMode and playState, stop() ends a play, and in the Game run mode nothing here can do this, so tell the person.",
+    "no_imgui": "The program shows no editor UI, so its panels and commands are out of reach: status says runMode, and the person has to run the editor.",
+    "not_headless": "Only a headless window can be changed, and the window of this editor is the person's: leave it.",
+    "not_screen_view": "Only a running game outside the editor can be picked this way: while the game plays here, look at it with screenshot() or ui_tree().",
+    "interning": "A new name is taken only while the editor is in its editing mode (status says runMode): use a name the game already has, or tell the person which new name is needed.",
+    "edit_open": "An edit group is open and belongs to the editor or the chat: wait until its owner ends it, or ask the person to.",
+    "no_edit": "No edit group is open: this server has no tool to open one, the editor or the chat does, so wait and repeat the call, or ask the person.",
+    "unknown_root": "No such root: the root `game` is the running game and exists only while it plays; for anything else name the reflected type with describe_type(name) or say it is out of reach.",
+    "unknown_event": "No event has that name: describe_type(name, fields=[\"allEvents\"]) lists the events of a type; if it has none to name, say the event is out of reach.",
+    "not_dispatchable": "That type cannot be subscribed to by name: take an event that describe_type(name, fields=[\"allEvents\"]) lists, or say it is out of reach.",
+    "illegal_action": "The game does not take that action now: this server plays only with play, step and stop, so tell the person which action is needed.",
+    "game_over": "The game is over: stop() ends the play and play() starts it again from the scenes being edited.",
+    "not_clickable": "Nothing there can be clicked: ui_tree shows what the game shows, and this server cannot click it, so tell the person what to press.",
+    "no_focus": "No field has the focus: this server cannot type into a game, so tell the person what to type.",
+}
+
+_QUALIFIER = re.compile(f" \\((?:{re.escape(PLAYING_ONLY)}|{re.escape(NATIVE_ONLY)})\\)")
+
+
+def hints_for(native: bool) -> dict[str, str]:
+    """The sentence of each code for a server: `HINTS` for the local server, the chat and the gateway, and for the editor's own server (`native`) the
+    shared sentences without the qualifiers that say where a tool exists, since all of its tools are there, with `NATIVE_HINTS` laid over them."""
+    if not native:
+        return HINTS
+    return {**{code: _QUALIFIER.sub("", hint) for code, hint in HINTS.items()}, **NATIVE_HINTS}
 
 
 # The codes of HINTS in the groups the guide topic `errors` has a section for each (a model reads one section, not the whole list); every code of HINTS
