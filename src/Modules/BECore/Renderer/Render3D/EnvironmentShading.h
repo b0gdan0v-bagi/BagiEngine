@@ -119,12 +119,21 @@ namespace BECore {
         }
         const float slope = (pointHeight - cameraHeight) / distance;
         const float heightAtStart = cameraHeight + slope * startDistance;
-        const float densityAtStart = density * std::exp(-heightFalloff * (heightAtStart - baseHeight));
         // The density along the ray is `densityAtStart * exp(-x * t / length)`, `x` the falloff times the rise over the counted length; its
         // integral is `densityAtStart * length * (1 - exp(-x)) / x`, whose limit at x = 0 is 1.
         const float exponent = heightFalloff * slope * length;
-        const float shape = std::abs(exponent) < kSeriesLimit ? 1.0f - kHalf * exponent + kSeriesSecond * exponent * exponent : (1.0f - std::exp(-exponent)) / exponent;
-        return densityAtStart * length * shape;
+        if (std::abs(exponent) < kSeriesLimit) {
+            const float densityAtStart = density * std::exp(-heightFalloff * (heightAtStart - baseHeight));
+            return densityAtStart * length * (1.0f - kHalf * exponent + kSeriesSecond * exponent * exponent);
+        }
+        if (exponent > 0.0f) {
+            const float densityAtStart = density * std::exp(-heightFalloff * (heightAtStart - baseHeight));
+            return densityAtStart * length * ((1.0f - std::exp(-exponent)) / exponent);
+        }
+        // Descending, the shape overflows where the density at the start underflows: the same integral from the denser end is `densityAtPoint *
+        // length * (1 - exp(x)) / -x`, whose factors are never 0 times infinity
+        const float densityAtPoint = density * std::exp(-heightFalloff * (pointHeight - baseHeight));
+        return densityAtPoint * length * ((1.0f - std::exp(exponent)) / -exponent);
     }
 
     /// The colour seen through the fog: `fogColour + (colour - fogColour) * exp(-opticalDepth)`; depth 0 leaves the colour, a large one the fog's

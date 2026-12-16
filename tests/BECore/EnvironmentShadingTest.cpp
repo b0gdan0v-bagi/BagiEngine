@@ -289,6 +289,17 @@ namespace BECore::Tests {
         EXPECT_GT(decaying, 0.0f);
     }
 
+    TEST(EnvironmentShadingTest, OpticalDepthOfAFogSeenFromFarAboveIsNeverNan) {
+        // The density at the camera underflows to 0 while the fall of the ray makes the shape overflow: the ray is thick at its point
+        const float seen = FogOpticalDepth(0.05f, 1.0f, 0.0f, 110.0f, -10.0f, 150.0f, 0.0f);
+        EXPECT_FALSE(std::isnan(seen));
+        ExpectDepth(0.05f, 1.0f, 0.0f, 110.0f, -10.0f, 150.0f, 0.0f);
+
+        // Deep below the base height both ends overflow: an opaque fog, which is infinity and no number
+        EXPECT_FALSE(std::isnan(FogOpticalDepth(0.05f, 1.0f, 0.0f, -100.0f, -110.0f, 10.0f, 0.0f)));
+        EXPECT_FALSE(std::isnan(FogOpticalDepth(0.05f, 1.0f, 0.0f, -100.0f, -100.0f, 10.0f, 0.0f)));
+    }
+
     TEST(EnvironmentShadingTest, FogApplyKeepsTheColourAtDepthZeroAndTheFogColourFarOff) {
         const Vec3 colour{0.2f, 0.5f, 0.9f};
         const Vec3 fog{0.7f, 0.7f, 0.8f};

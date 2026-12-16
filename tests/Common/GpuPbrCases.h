@@ -648,7 +648,7 @@ namespace BECore::Tests::GpuPbr {
         backend.WaitIdle();
     }
 
-    /// Every map on the shadowed shaders (six slots) and on a skinned instance, with a shadow falling on part of the plane: the maps and the
+    /// Every map on the shadowed shaders (seven slots) and on a skinned instance, with a shadow falling on part of the plane: the maps and the
     /// shadow map do not shift each other's slots. Each map is one value, so a map read from the wrong slot gives a wrong colour.
     inline void ExpectEveryMapToWorkBesideTheShadowMapAndOnASkinnedInstance(IRenderer& backend) {
         IGpuDevice* device = backend.GetGpuDevice();

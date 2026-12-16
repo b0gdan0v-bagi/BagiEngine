@@ -59,10 +59,18 @@ float FogOpticalDepth(float density, float heightFalloff, float baseHeight, floa
     }
     const float slope = (pointHeight - cameraHeight) / distance;
     const float heightAtStart = cameraHeight + slope * startDistance;
-    const float densityAtStart = density * exp(-heightFalloff * (heightAtStart - baseHeight));
     const float exponent = heightFalloff * slope * length;
-    const float shape = abs(exponent) < kFogSeriesLimit ? 1.0 - 0.5 * exponent + kFogSeriesSecond * exponent * exponent : (1.0 - exp(-exponent)) / exponent;
-    return densityAtStart * length * shape;
+    if (abs(exponent) < kFogSeriesLimit) {
+        const float densityAtStart = density * exp(-heightFalloff * (heightAtStart - baseHeight));
+        return densityAtStart * length * (1.0 - 0.5 * exponent + kFogSeriesSecond * exponent * exponent);
+    }
+    if (exponent > 0.0) {
+        const float densityAtStart = density * exp(-heightFalloff * (heightAtStart - baseHeight));
+        return densityAtStart * length * ((1.0 - exp(-exponent)) / exponent);
+    }
+    // Descending: the integral from the denser end, so the factors are never 0 times infinity
+    const float densityAtPoint = density * exp(-heightFalloff * (pointHeight - baseHeight));
+    return densityAtPoint * length * ((1.0 - exp(exponent)) / -exponent);
 }
 
 // The colour seen through the fog
