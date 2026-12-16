@@ -119,6 +119,30 @@ namespace BECore::Tests {
             return bar != nullptr && tab != nullptr ? String(ImGui::TabBarGetTabName(bar, tab)) : String();
         }
 
+        /// The tab the bar itself shows as selected
+        String BarSelection() const {
+            ImGuiWindow* const window = ImGui::FindWindowByName("TerminalTabsTest");
+            ImGuiTabBar* const bar = window != nullptr ? ImGui::GetCurrentContext()->TabBars.GetByKey(window->GetID(kBarId)) : nullptr;
+            ImGuiTabItem* const tab = bar != nullptr ? ImGui::TabBarFindTabByID(bar, bar->SelectedTabId) : nullptr;
+            return tab != nullptr ? String(ImGui::TabBarGetTabName(bar, tab)) : String();
+        }
+
+        /// The click on the X of a tab: the close button sits at the right end of the tab, inside its width
+        void ClickCloseOfTab(TerminalTabId id) {
+            ImGuiTabItem* const tab = FindTabItem(Format("###tab{}", id));
+            ASSERT_NE(tab, nullptr);
+            ImGuiWindow* const window = ImGui::FindWindowByName("TerminalTabsTest");
+            ImGuiTabBar* const bar = ImGui::GetCurrentContext()->TabBars.GetByKey(window->GetID(kBarId));
+            const float closeSize = ImGui::GetFontSize() * 0.5f;
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(bar->BarRect.Min.x + tab->Offset + tab->Width - ImGui::GetStyle().FramePadding.x - closeSize, (bar->BarRect.Min.y + bar->BarRect.Max.y) * 0.5f);
+            Frame();
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMouseButtonEvent(0, false);
+            Settle();
+        }
+
         void ClickTabItem(StringView ident, int button = 0) {
             ImGuiTabItem* const tab = FindTabItem(ident);
             ASSERT_NE(tab, nullptr) << String(ident).c_str();
@@ -223,6 +247,30 @@ namespace BECore::Tests {
         ASSERT_TRUE(_tabs.Select(second));
         Settle();
         EXPECT_EQ(_tabs.GetActive(), second) << "the bar must follow the list, not overwrite it";
+    }
+
+    TEST_F(TerminalTabsSlotTest, KeepingATabWhoseCloseWasAskedLeavesTheBarOnIt) {
+        AddShell();
+        const TerminalTabId second = AddShell();
+        ASSERT_EQ(_tabs.GetActive(), second);
+
+        ASSERT_NO_FATAL_FAILURE(ClickCloseOfTab(second));
+        ASSERT_EQ(_tabs.GetPendingClose(), second) << "the program runs: the close waits for an answer";
+        _tabs.CancelClose();
+        Settle();
+        EXPECT_EQ(_tabs.GetActive(), second);
+        EXPECT_EQ(BarSelection(), TabLabel("sh", second));
+        EXPECT_EQ(_tabs.GetCount(), 2u);
+    }
+
+    TEST_F(TerminalTabsSlotTest, ARightClickOnAnotherTabLeavesTheBarAndTheListOnTheSameTab) {
+        const TerminalTabId first = AddShell();
+        const TerminalTabId second = AddShell();
+        ASSERT_EQ(_tabs.GetActive(), second);
+
+        ASSERT_NO_FATAL_FAILURE(ClickTab(first, 1));
+        ASSERT_TRUE(_tabs.GetActive());
+        EXPECT_EQ(BarSelection(), TabLabel("sh", *_tabs.GetActive()));
     }
 
     TEST_F(TerminalTabsSlotTest, ThePlusStartsATabOfTheLastChoice) {

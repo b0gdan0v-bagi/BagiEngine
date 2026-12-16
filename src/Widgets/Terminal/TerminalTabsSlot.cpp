@@ -46,7 +46,8 @@ namespace BECore {
 
     void TerminalTabsSlot::DrawTab(size_t index, bool activeChanged, Optional<TerminalTabId> active) {
         const TerminalTabId id = _tabs.GetView(index).id;
-        ImGuiTabItemFlags flags = ImGuiTabItemFlags_None;
+        // A close of a running tab is only a request: without this ImGui drops the tab from the bar at once and selects another
+        ImGuiTabItemFlags flags = ImGuiTabItemFlags_NoAssumedClosure;
         if (activeChanged && active == id) {
             flags |= ImGuiTabItemFlags_SetSelected;
         }
@@ -54,7 +55,8 @@ namespace BECore {
         const bool selected = ImGui::BeginTabItem(LabelOf(index).c_str(), &open, flags);
         if (!open) {
             _tabs.RequestClose(id);
-        } else if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+        } else if (selected && !activeChanged && active != id) {
+            // The bar moves its selection by itself (a click, a right click, a close it was asked for); the list follows it
             _tabs.Select(id);
         }
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {

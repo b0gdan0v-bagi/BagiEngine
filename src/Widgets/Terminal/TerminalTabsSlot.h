@@ -14,8 +14,9 @@ namespace BECore {
      * outlive it. The slot only changes the list through `TerminalTabs`, and never destroys a session while it draws (the screen slot draws after it
      * in the same frame): a close is a request that the next `TerminalTabs::Update` settles.
      *
-     * - A click selects a tab; a change of the active tab made in code is shown with `SetSelected` on the frame it is seen only, or the bar and the
-     *   tabs would fight over which is selected.
+     * - The list follows the bar: a tab the bar shows that is not the active one becomes active (a click, a right click, a close that was asked
+     *   for). A change of the active tab made in code is shown with `SetSelected` on the frame it is seen only, and the bar is not followed that
+     *   frame, or the bar and the tabs would fight over which is selected. Tabs have `NoAssumedClosure`: a close is a request, so the tab stays.
      * - The label is `<title>###tab<id>` (an ended or failed program says so), so the ImGui id is the tab's whatever the title. It is rebuilt only
      *   when the title or the phase changed, not each frame.
      * - "+" starts a tab of the last choice, "v" lists the launchers (the last choice marked, one whose program was not found disabled with the
