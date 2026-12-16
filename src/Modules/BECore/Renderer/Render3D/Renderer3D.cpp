@@ -15,8 +15,10 @@ namespace BECore {
 
         constexpr uint32_t kLitTextureSlot = 0;
         constexpr uint32_t kShadowTextureSlot = 1;
-        constexpr uint32_t kNormalMapSlot = 1;
-        constexpr uint32_t kShadowedNormalMapSlot = 2;
+        // The slots of a surface shader's maps, in the order of `Lit3D.slang`: the normal map, then the metallic-roughness, occlusion and
+        // emissive maps; the shadow map, when there is one, takes the slot before them
+        constexpr uint32_t kFirstMapSlot = 1;
+        constexpr uint32_t kShadowedFirstMapSlot = 2;
         // The places of the lit variants (Renderer3D::kLitVariantCount)
         constexpr size_t kPlainVariant = 0;
         constexpr size_t kSurfaceVariant = 1;
@@ -472,11 +474,17 @@ namespace BECore {
                 device.SetDepthTexture(slot, *_shadowMap);
                 continue;
             }
-            // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a normal map
-            // lying elsewhere than the colour: that one is never fetched from the material here
+            // The instance's maps are the material's where it has none of its own (MaterialResource::Apply()), which leaves off a map lying
+            // elsewhere than the colour: such a map is never fetched from the material here
             ITexture* texture = nullptr;
             if (name == SurfaceTextureNames::normalMap) {
                 texture = draw.normalMap;
+            } else if (name == SurfaceTextureNames::metallicRoughnessMap) {
+                texture = draw.metallicRoughnessMap;
+            } else if (name == SurfaceTextureNames::occlusionMap) {
+                texture = draw.occlusionMap;
+            } else if (name == SurfaceTextureNames::emissiveMap) {
+                texture = draw.emissiveMap;
             } else if (name == SurfaceTextureNames::baseColor && draw.texture != nullptr) {
                 texture = draw.texture;
             } else {
@@ -554,6 +562,7 @@ namespace BECore {
         }
         ShadowedFrameConstants& shadowed = frame.shadowed;
         shadowed.lit = MakeFrameConstants(scene, width / height);
+        frame.cameraPosition = Vec4(scene.camera.position, 1.0f);
         if (shadow) {
             shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
             shadowed.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
@@ -572,7 +581,7 @@ namespace BECore {
         if (shadow) {
             gpu.SetDepthTexture(kShadowTextureSlot, *_shadowMap);
         }
-        const uint32_t normalMapSlot = shadow ? kShadowedNormalMapSlot : kNormalMapSlot;
+        const uint32_t firstMapSlot = shadow ? kShadowedFirstMapSlot : kFirstMapSlot;
         const Span<const InstanceBatch> draws = _batches.LitDraws();
         PassPipeline pipeline(gpu, BytesOf(frame));
         bool shadowSlotTaken = false;  // a material's shader may put a texture of its own where the surface shaders read the shadow map
@@ -590,7 +599,11 @@ namespace BECore {
             }
             gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
             if (draw.surface) {
-                gpu.SetTexture(normalMapSlot, draw.normalMap != nullptr ? *draw.normalMap : *_white);
+                const Array<ITexture*, 4> maps{draw.normalMap, draw.metallicRoughnessMap, draw.occlusionMap, draw.emissiveMap};
+                uint32_t slot = firstMapSlot;
+                for (ITexture* map : maps) {
+                    gpu.SetTexture(slot++, map != nullptr ? *map : *_white);
+                }
             }
         });
         gpu.EndPass();

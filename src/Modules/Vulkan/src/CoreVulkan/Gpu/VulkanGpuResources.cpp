@@ -66,6 +66,9 @@ namespace BECore {
 
         _pipelineContext.device = device;
         _pipelineContext.colorFormat = setup.colorFormat;
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(setup.device->GetPhysicalDevice(), &properties);
+        _pipelineContext.maxBoundDescriptorSets = properties.limits.maxBoundDescriptorSets;
         _pipelineContext.textureSetLayout = setup.texturePipeline->GetDescriptorSetLayout();
         _pipelineContext.frameSetLayout = CreateFrameSetLayout(device, 1);
         _pipelineContext.emptySetLayout = CreateFrameSetLayout(device, 0);

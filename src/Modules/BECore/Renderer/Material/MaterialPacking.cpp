@@ -26,6 +26,7 @@ namespace BECore {
             constexpr uint32_t kMetallicOffset = 24;
             constexpr uint32_t kRoughnessOffset = 28;
             constexpr uint32_t kEmissiveOffset = 32;
+            constexpr uint32_t kOcclusionStrengthOffset = 44;
             constexpr uint32_t kBlockBytes = 48;
 
             ShaderReflection lit;
@@ -37,8 +38,10 @@ namespace BECore {
                 {.name = String(kMetallicFactorParameter), .offset = kMetallicOffset, .components = 1},
                 {.name = String(kRoughnessFactorParameter), .offset = kRoughnessOffset, .components = 1, .defaultValue = {1.0f}},
                 {.name = String(kEmissiveFactorParameter), .offset = kEmissiveOffset, .components = 3},
+                {.name = String(kOcclusionStrengthParameter), .offset = kOcclusionStrengthOffset, .components = 1, .defaultValue = {1.0f}},
             };
-            lit.textureNames = {String(SurfaceTextureNames::baseColor.View()), String(SurfaceTextureNames::normalMap.View())};
+            lit.textureNames = {String(SurfaceTextureNames::baseColor.View()), String(SurfaceTextureNames::normalMap.View()), String(SurfaceTextureNames::metallicRoughnessMap.View()),
+                                String(SurfaceTextureNames::occlusionMap.View()), String(SurfaceTextureNames::emissiveMap.View())};
             lit.textureSlots = static_cast<uint32_t>(lit.textureNames.size());
             return lit;
         }

@@ -50,7 +50,7 @@ namespace BECore::Tests {
                 ExpectPixel(back, 4, 4, kBackground);
                 ExpectPixel(back, kWidth / 2, kHeight / 2, kBackground);
                 const PixelBuffer drawn = ReadSdlGpuTarget(backend, *target);
-                ExpectPixel(drawn, kTargetWidth / 2, kTargetHeight / 2, kPurple);
+                ExpectPixel(drawn, kTargetWidth / 2, kTargetHeight / 2, cube.ShownAt(kTargetWidth, kTargetHeight, kTargetWidth / 2, kTargetHeight / 2));
                 ExpectPixel(drawn, 2, 2, kGreen);
             }
 
@@ -116,7 +116,7 @@ namespace BECore::Tests {
             const Painter oldPainter(backend);
             ASSERT_TRUE(oldDepth && oldTarget && oldPainter.pipeline && oldPainter.white);
             Renderer3D renderer3D;
-            ExpectPixel(CaptureFrame(backend, kBackground, [&] { oldCube.Render(backend, renderer3D); }), kWidth / 2, kHeight / 2, kPurple);
+            ExpectPixel(CaptureFrame(backend, kBackground, [&] { oldCube.Render(backend, renderer3D); }), kWidth / 2, kHeight / 2, oldCube.ShownAt(kWidth, kHeight, kWidth / 2, kHeight / 2));
 
             // In the middle of a frame, with a target bound and a pass open on it
             backend.BeginFrame(kBackground);
@@ -158,7 +158,7 @@ namespace BECore::Tests {
             });
             ExpectPixel(stale, kWidth / 2, kHeight / 2, kBackground);
             const PixelBuffer image = CaptureFrame(backend, kBackground, [&] { newCube.Render(backend, renderer3D); });
-            ExpectPixel(image, kWidth / 2, kHeight / 2, kOrange);
+            ExpectPixel(image, kWidth / 2, kHeight / 2, newCube.ShownAt(kWidth, kHeight, kWidth / 2, kHeight / 2));
             renderer3D.Reset();
             // The locals are released while the backend is started again: those of the earlier start must not reach its device
         });

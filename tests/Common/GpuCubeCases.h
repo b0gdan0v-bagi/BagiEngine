@@ -10,6 +10,7 @@
 #include <BECore/Renderer/Render3D/Scene3D.h>
 #include <BECore/Types/Types.h>
 #include <Common/FrameCapture.h>
+#include <Common/GpuLook.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -117,15 +118,22 @@ namespace BECore::Tests::GpuCube {
         return {static_cast<uint32_t>(x), static_cast<uint32_t>(y)};
     }
 
-    /// What the lit shader should give a texel on a surface with the normal @p normal, worked out in linear light and encoded to sRGB
-    inline Color Lit(const Scene3D& scene, const Vec3& normal, const Color& texel, const Color& tint) {
-        const float lambert = LambertTerm(normal, -scene.light.direction.Normalized());
+    /// What the lit shader should give a texel at @p point on a surface with the normal @p normal, worked out in linear light and encoded to
+    /// sRGB: Lambert's term and the faint highlight and ambient specular of the default material (`GpuLook.h`), seen by the scene's camera
+    inline Color Lit(const Scene3D& scene, const Vec3& normal, const Vec3& point, const Color& texel, const Color& tint) {
+        const Vec3 toLight = -scene.light.direction.Normalized();
+        const Vec3 toViewer = (scene.camera.position - point).Normalized();
+        const float lambert = LambertTerm(normal, toLight);
+        const float lightSpecular = GpuLook::LightSpecular(normal, toViewer, toLight);
+        const float ambientSpecular = GpuLook::AmbientSpecular(normal, toViewer);
         const Vec4 surface = ColorToLinear(texel);
         const Vec4 tinted = ColorToLinear(tint);
         const Vec4 light = ColorToLinear(scene.light.color);
         const Vec4 ambient = ColorToLinear(scene.ambient.color);
         const auto channel = [&](float surfaceValue, float tintValue, float lightValue, float ambientValue) {
-            const float linear = surfaceValue * tintValue * (ambientValue * scene.ambient.intensity + lightValue * scene.light.intensity * lambert);
+            const float sun = lightValue * scene.light.intensity;
+            const float around = ambientValue * scene.ambient.intensity;
+            const float linear = surfaceValue * tintValue * (around + sun * lambert) + around * ambientSpecular + sun * lightSpecular;
             return static_cast<uint8_t>(std::lround(ExpectedSrgb(linear) * 255.0f));
         };
         return {channel(surface.x, tinted.x, light.x, ambient.x), channel(surface.y, tinted.y, light.y, ambient.y), channel(surface.z, tinted.z, light.z, ambient.z), 255};
@@ -138,8 +146,9 @@ namespace BECore::Tests::GpuCube {
         for (const Vec3& normal : kShownFaces) {
             for (size_t quadrant = 0; quadrant < kQuadrants; ++quadrant) {
                 SCOPED_TRACE(::testing::Message() << "face " << normal.x << " " << normal.y << " " << normal.z << ", quadrant " << quadrant);
-                const Pixel at = Project(cube.scene.camera, model.TransformPoint(FacePoint(cube.data, normal, kQuadrantUvs[quadrant])));
-                ExpectPixel(image, at.x, at.y, Lit(cube.scene, model.TransformDirection(normal).Normalized(), kTexels[quadrant], tint));
+                const Vec3 point = model.TransformPoint(FacePoint(cube.data, normal, kQuadrantUvs[quadrant]));
+                const Pixel at = Project(cube.scene.camera, point);
+                ExpectPixel(image, at.x, at.y, Lit(cube.scene, model.TransformDirection(normal).Normalized(), point, kTexels[quadrant], tint));
             }
         }
     }
@@ -203,7 +212,7 @@ namespace BECore::Tests::GpuCube {
         ExpectLitCube(image, cube, kWhiteTint);
         // Beside the cube, on the wall: white texture, its tint under the light of its face
         const Pixel beside = Project(cube.scene.camera, Vec3{-1.4f, 0.3f, wallCentre.z + 0.1f});
-        ExpectPixel(image, beside.x, beside.y, Lit(cube.scene, Vec3{0.0f, 0.0f, 1.0f}, kWhiteTint, wallTint));
+        ExpectPixel(image, beside.x, beside.y, Lit(cube.scene, Vec3{0.0f, 0.0f, 1.0f}, Vec3{-1.4f, 0.3f, wallCentre.z + 0.1f}, kWhiteTint, wallTint));
     }
 
     /// @p framesInFlight is that of the backend
@@ -234,14 +243,15 @@ namespace BECore::Tests::GpuCube {
         CubeScene cube(backend);
         const Vec3 front{0.0f, 0.0f, 1.0f};
         const Pixel covered = Project(cube.scene.camera, FacePoint(cube.data, front, kQuadrantUvs[0]));
-        const Pixel open = Project(cube.scene.camera, FacePoint(cube.data, front, kQuadrantUvs[3]));
+        const Vec3 openPoint = FacePoint(cube.data, front, kQuadrantUvs[3]);
+        const Pixel open = Project(cube.scene.camera, openPoint);
         const PixelBuffer image = CaptureFrame(backend, kBackground, [&] {
             cube.Render(backend);
             backend.DrawFilledRect(static_cast<float>(covered.x) - 2.0f, static_cast<float>(covered.y) - 2.0f, 5.0f, 5.0f, kRect);
             backend.DrawFilledRect(4.0f, 4.0f, 8.0f, 8.0f, kRect);
         });
         ExpectPixel(image, covered.x, covered.y, kRect);
-        ExpectPixel(image, open.x, open.y, Lit(cube.scene, front, kTexels[3], kWhiteTint));
+        ExpectPixel(image, open.x, open.y, Lit(cube.scene, front, openPoint, kTexels[3], kWhiteTint));
         ExpectPixel(image, 8, 8, kRect);
         ExpectPixel(image, kWidth - 3, kHeight - 3, kBackground);
     }

@@ -25,6 +25,7 @@ namespace BECore::Tests {
         constexpr StringView kPlain = "R3dPlain";
         constexpr StringView kOdd = "R3dOdd";
         constexpr StringView kLamps = "R3dLamps";
+        constexpr StringView kLampsNoCamera = "R3dLampsNoCamera";
 
         /// The interface a surface shader declares, as its reflection would say it: a colour and a float in the material's block
         void AddShader(StringView name, bool shadowed, bool skinned, Vector<String> textures, uint32_t frameBytes = 0) {
@@ -54,6 +55,7 @@ namespace BECore::Tests {
             AddShader(kPlain, false, false, {"baseColor"});
             AddShader(kOdd, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(ShadowedFrameConstants)));
             AddShader(kLamps, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
+            AddShader(kLampsNoCamera, false, false, {"baseColor"}, kLitFrameBytesWithoutCamera);
         }
 
         IntrusivePtr<MaterialResource> MakeMaterial(StringView shader, float speed = 1.0f) {
@@ -213,6 +215,16 @@ namespace BECore::Tests {
         EXPECT_EQ(f.Lit()[0]->constants[0].size(), sizeof(FrameConstants));
         EXPECT_EQ(ShaderOf(*f.Lit()[1]), kLamps);
         EXPECT_EQ(f.Lit()[1]->constants[0].size(), sizeof(LitFrameConstants));
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderThatDeclaresTheBlockAsItWasBeforeTheCameraStillDrawsWithTheLocalLights) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kLampsNoCamera)));
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kLampsNoCamera);
+        EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutCamera);
     }
 
     TEST(Renderer3DMaterialTest, AShadowedSceneTakesTheShadowedMemberAndGivesItTheShadowMapByName) {
@@ -400,6 +412,32 @@ namespace BECore::Tests {
 
         ASSERT_EQ(f.Lit().size(), 1u);
         EXPECT_NE(f.Lit()[0]->textures[1], bumps.Get());
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderOfItsOwnGetsTheMapsByTheirNamesAndOneThatAsksForNoneStillDraws) {
+        MaterialFixture f;
+        AddShader("R3dMapped", false, false, {"emissiveMap", "baseColor", "occlusionMap", "metallicRoughnessMap"});
+        const IntrusivePtr<MaterialResource> mapped = MakeMaterial("R3dMapped");
+        const IntrusivePtr<ITexture> emissive = New<RecordedTexture>(Vector<uint8_t>(4, 1), 1u, 1u);
+        const IntrusivePtr<ITexture> occlusion = New<RecordedTexture>(Vector<uint8_t>(4, 2), 1u, 1u);
+        const IntrusivePtr<ITexture> metallicRoughness = New<RecordedTexture>(Vector<uint8_t>(4, 3), 1u, 1u);
+        Material surface = f.SurfaceOf(mapped);
+        surface.emissiveMap = emissive;
+        surface.occlusionMap = occlusion;
+        surface.metallicRoughnessMap = metallicRoughness;
+        f.Add(surface);
+        // A shader that declares only the colour is drawn, whatever maps the instance has
+        const IntrusivePtr<MaterialResource> plain = MakeMaterial(kPlain);
+        Material other = f.SurfaceOf(plain);
+        other.occlusionMap = occlusion;
+        f.Add(other);
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(f.Lit()[0]->textures[0], emissive.Get());
+        EXPECT_EQ(f.Lit()[0]->textures[2], occlusion.Get());
+        EXPECT_EQ(f.Lit()[0]->textures[3], metallicRoughness.Get());
+        EXPECT_NE(f.Lit()[1]->textures[0], nullptr);
     }
 
     TEST(InstanceBatchesMaterialTest, AMaterialWithItsOwnPipelineIsADrawOfItsOwnAndTheShadowPassTakesNoNotice) {

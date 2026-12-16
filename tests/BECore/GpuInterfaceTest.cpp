@@ -1,3 +1,4 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
@@ -6,6 +7,7 @@
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingGpuDevice.h>
@@ -333,6 +335,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(device.CreatePipeline(shared).has_value());
     }
 
+    TEST(GpuInterfacePipelineTest, TheEnginesInstanceLayoutFitsTheLimitAndHoldsTheFactorsBehindTheLights) {
+        const VertexLayout layout = MakeInstanceDataLayout();
+
+        EXPECT_EQ(layout.attributeCount, kMaxVertexAttributes);
+        EXPECT_EQ(layout.stride, sizeof(InstanceData));
+        ASSERT_NE(layout.FindAttribute(kInstancePbrLocation), nullptr);
+        ASSERT_NE(layout.FindAttribute(kInstanceEmissiveLocation), nullptr);
+        EXPECT_EQ(layout.FindAttribute(kInstancePbrLocation)->offset, offsetof(InstanceData, pbr));
+        EXPECT_EQ(layout.FindAttribute(kInstanceEmissiveLocation)->offset, offsetof(InstanceData, emissive));
+        EXPECT_NE(layout.FindAttribute(kInstanceLightsLocation), nullptr);
+    }
+
     TEST(GpuInterfacePipelineTest, AShaderInputMayComeFromEitherLayout) {
         BAGI_SKIP_WITHOUT_SHADER_TOOLS();
         EngineEnvironment::EnsureCoreServices();
@@ -597,6 +611,42 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device.draws[0].textures[2], nullptr);
         EXPECT_EQ(f.device.draws[1].targetTextures[2], nullptr);
         EXPECT_EQ(f.device.draws[1].textures[2], texture.Get());
+    }
+
+    TEST(GpuInterfaceDrawTest, TheLastSlotTakesATextureADepthTextureAndATarget) {
+        Fixture f;
+        constexpr uint32_t kLast = kMaxTextureSlots - 1;
+        const IntrusivePtr<IGpuDepthTexture> shadow = f.device.CreateDepthTexture(kTargetSize, kTargetSize);
+        const IntrusivePtr<RecordedRenderTarget> hdr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const Vector<uint8_t> pixels(4, 255);
+        const IntrusivePtr<RecordedTexture> texture = New<RecordedTexture>(pixels, 1, 1);
+        const Vector<std::byte> frame = MakeBytes(kFrameBytes, 3);
+        const Vector<std::byte> draw = MakeBytes(kDrawBytes, 4);
+        PassDesc writeDepth;
+        writeDepth.colorAttachment = false;
+        writeDepth.depth = PassDepth{shadow.Get(), PassLoadOp::Clear, 1.0f};
+        f.device.BeginPass(writeDepth);
+        f.device.EndPass();
+        PassDesc writeTarget;
+        writeTarget.target = hdr.Get();
+        f.device.BeginPass(writeTarget);
+        f.device.EndPass();
+        f.BeginBound();
+        f.device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
+        f.device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
+
+        f.device.SetTexture(kLast, *texture);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetDepthTexture(kLast, *shadow);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetTargetTexture(kLast, *hdr);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 3u);
+        EXPECT_EQ(f.device.draws[0].textures[kLast], texture.Get());
+        EXPECT_EQ(f.device.draws[1].depthTextures[kLast], shadow.Get());
+        EXPECT_EQ(f.device.draws[2].targetTextures[kLast], hdr.Get());
     }
 
     TEST(GpuInterfaceDrawTest, ATargetNothingWroteTheOpenPassTargetAndABadSlotCannotBeSampled) {
@@ -1123,6 +1173,34 @@ namespace BECore::Tests {
             EXPECT_TRUE(ValidatePipelineDesc(desc)) << desc.shader.CStr();
             const GpuValidation valid = ValidatePipelineShader(desc, *declared);
             EXPECT_TRUE(valid.has_value()) << desc.shader.CStr() << ": " << (valid ? "" : valid.error().c_str());
+        }
+    }
+
+    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowInTheOrderOfTheSlots) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        EngineEnvironment::EnsureCoreServices();
+        const Vector<String> maps{"normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"};
+        struct Case {
+            ShaderId shader;
+            bool shadowed;
+            bool surface;
+        };
+        const Array<Case, 6> cases{Case{ShaderIds::lit3DInstanced, false, false},       Case{ShaderIds::lit3DShadowedInstanced, true, false},
+                                   Case{ShaderIds::lit3DSurfaceInstanced, false, true}, Case{ShaderIds::lit3DSurfaceShadowedInstanced, true, true},
+                                   Case{ShaderIds::lit3DSkinned, false, true},          Case{ShaderIds::lit3DSkinnedShadowed, true, true}};
+        for (const Case& test : cases) {
+            SCOPED_TRACE(test.shader.CStr());
+            const CompiledShader* compiled = CoreManager::GetShaderLibrary().Resolve(test.shader);
+            ASSERT_NE(compiled, nullptr);
+            Vector<String> wanted{"baseColor"};
+            if (test.shadowed) {
+                wanted.push_back("shadowMap");
+            }
+            if (test.surface) {
+                wanted.insert(wanted.end(), maps.begin(), maps.end());
+            }
+            EXPECT_EQ(compiled->reflection.textureNames, wanted);
+            EXPECT_EQ(compiled->reflection.textureSlots, wanted.size());
         }
     }
 

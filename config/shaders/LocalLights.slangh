@@ -18,17 +18,24 @@ uint LocalLightIndex(float4 indices, uint slot) {
     return slot % 2 == 0 ? pair % kLightIndexBase : pair / kLightIndexBase;
 }
 
-// What one light gives a point at `world` with the unit normal `normal`
-float3 LocalLightShare(LocalLightData light, float3 world, float3 normal) {
+// What one light gives a point at `world`: its colour times the falloff and the cone, and the unit direction to it in `direction`
+float3 LocalLightRadiance(LocalLightData light, float3 world, out float3 direction) {
     const float3 toLight = light.positionRange.xyz - world;
     const float distanceSquared = dot(toLight, toLight);
     const float nearest = kLightMinDistance * kLightMinDistance;
-    const float3 direction = toLight * rsqrt(max(distanceSquared, nearest));
+    direction = toLight * rsqrt(max(distanceSquared, nearest));
     const float ratio = distanceSquared * light.positionRange.w;
     const float window = saturate(1.0 - ratio * ratio);
     const float falloff = window * window / max(distanceSquared, nearest);
     const float cone = saturate(-dot(light.axisScale.xyz, direction) * light.axisScale.w + light.colorOffset.w);
-    return light.colorOffset.rgb * (max(0.0, dot(normal, direction)) * falloff * cone * cone);
+    return light.colorOffset.rgb * (falloff * cone * cone);
+}
+
+// What one light gives a point with the unit normal `normal`, as Lambert
+float3 LocalLightShare(LocalLightData light, float3 world, float3 normal) {
+    float3 direction;
+    const float3 radiance = LocalLightRadiance(light, world, direction);
+    return radiance * max(0.0, dot(normal, direction));
 }
 
 // Adds to `total` what the `count` lights of an instance give. `lights` is the array of the Frame block: a macro, since an array handed to a
@@ -36,4 +43,13 @@ float3 LocalLightShare(LocalLightData light, float3 world, float3 normal) {
 #define BAGI_ADD_LOCAL_LIGHTS(total, lights, indices, count, world, normal) \
     for (uint slot = 0; slot < uint(count); ++slot) { \
         total += LocalLightShare(lights[LocalLightIndex(indices, slot)], world, normal); \
+    }
+
+// The same with the model of Pbr.slangh, which the shader includes before it uses this: `surface` is a PbrSurface, `toViewer` the unit vector
+// to the camera. The cone and the falloff multiply the radiance, the response of the surface comes after
+#define BAGI_ADD_LOCAL_LIGHTS_PBR(total, lights, indices, count, world, surface, toViewer, normal) \
+    for (uint slot = 0; slot < uint(count); ++slot) { \
+        float3 lightDirection; \
+        const float3 radiance = LocalLightRadiance(lights[LocalLightIndex(indices, slot)], world, lightDirection); \
+        total += PbrLightResponse(surface, normal, toViewer, lightDirection) * radiance; \
     }

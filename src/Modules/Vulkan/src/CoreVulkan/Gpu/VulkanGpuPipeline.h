@@ -16,9 +16,18 @@ namespace BECore {
     inline constexpr uint32_t kVulkanVertexBinding = 0;
     inline constexpr uint32_t kVulkanInstanceBinding = 1;
 
+    /// The bound descriptor sets every Vulkan device has (`maxBoundDescriptorSets` is at least this)
+    inline constexpr uint32_t kVulkanGuaranteedBoundSets = 4;
+
+    /// Whether a pipeline of @p textureSlots slots can be bound on a device with @p maxBoundDescriptorSets: set 0 and one set per slot
+    [[nodiscard]] constexpr bool VulkanTextureSlotsFit(uint32_t textureSlots, uint32_t maxBoundDescriptorSets) {
+        return textureSlots < maxBoundDescriptorSets;
+    }
+
     /// What the pipelines of one owner share
     struct VulkanGpuPipelineContext {
         VkDevice device = VK_NULL_HANDLE;
+        uint32_t maxBoundDescriptorSets = kVulkanGuaranteedBoundSets;  ///< of the physical device, read once when the context is made
         VkFormat colorFormat = VK_FORMAT_UNDEFINED;               ///< of ColorFormat::Output: the back buffer and the targets of CreateRenderTarget()
         VkDescriptorSetLayout frameSetLayout = VK_NULL_HANDLE;    ///< set 0 of a shader with a Frame block: one dynamic uniform buffer at binding 0
         VkDescriptorSetLayout emptySetLayout = VK_NULL_HANDLE;    ///< set 0 of a shader without one, so that the texture sets keep their numbers
@@ -35,7 +44,8 @@ namespace BECore {
             : _desc(desc), _textureSlots(textureSlots), _handles(queue, handles) {}
 
         /// A pipeline of @p desc, or why not: ValidatePipelineDesc() refuses it, the library has no such shader, a constants size differs from
-        /// the shader's, neither layout has a location the shader reads, or Vulkan fails
+        /// the shader's, it declares more texture slots than the device has bound sets for (`VulkanTextureSlotsFit()`), neither layout has a
+        /// location the shader reads, or Vulkan fails
         [[nodiscard]] static std::expected<IntrusivePtr<VulkanGpuPipeline>, String> Create(const VulkanGpuPipelineContext& context, VulkanGpuRenderPasses& renderPasses, VulkanRetireQueue& queue,
                                                                                            const PipelineDesc& desc);
 
