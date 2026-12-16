@@ -71,7 +71,19 @@ With scene_set the members of an element have longer paths: `elements[0].style.a
 ## Other documents
 <!-- keywords: doc_open, node file, ui.xml, config, sprite library, other documents -->
 
-doc_list() names what can be edited besides the active scene: node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. Only existing files are edited: no tool creates a scene, a node file or a screen. A bindings document is not edited this way (topic `bindings`).
+doc_list() names what can be edited besides the active scene (the product's content; `scope="editor"` lists the editor's own panel configs): node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. Only existing files are edited: no tool creates a scene, a node file or a screen. A bindings document is not edited this way (topic `bindings`).
+
+Which tool changes what: doc_set one leaf; doc_put replaces a leaf, an object, a list or an element by JSON, all or nothing; doc_list_insert and doc_list_remove add and take out a list element. A config (its objects and lists, and the elements of a factory list such as `sinks`) and the sprite library take all of them; node files, screens and materials take doc_set only for now (`not_editable` says so), and the scene has its own scene_put and scene_list_insert.
+
+## Add a sprite to the library
+<!-- keywords: sprite, add sprite, sprite library, library:sprites, doc_list_insert -->
+
+doc_list_insert(document="library:sprites", path="sprites", value={"name": "badge", "texturePath": "assets/ui/badge.png", "srcRect": {"x": 0, "y": 0, "w": 32, "h": 32}}) adds the entry at the end (`at` puts it elsewhere). The `name` is required and unused, else `out_of_range`; the library is open with no doc_open. doc_list_remove(document="library:sprites", path="sprites", at=2) takes one out, `undo(document="library:sprites")` brings it back, doc_save writes the library. A put of `sprites[i]` or of its `srcRect` changes an entry.
+
+## Add a logger sink
+<!-- keywords: logger, sink, add sink, LoggerConfig, factory list, type -->
+
+doc_open(path="config/LoggerConfig.xml"), then doc_list_insert(document="config:LoggerConfig", path="sinks", type="FileSink", value={"filename": "game.log", "minLevel": "Warning"}) adds a sink; `type` is a name of the list's factory (list_types(base="ILogSink", creatable=True) lists the classes), an unknown one is `unknown_type`. A `value` leaves the fields it does not name at their defaults. doc_list_remove(path="sinks", at=i) takes one out; doc_save keeps every other element, comment and attribute of the file as written.
 
 ## Check and save
 <!-- keywords: validate, content_validate, save, scene_save, edit group -->
