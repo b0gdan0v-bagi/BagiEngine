@@ -613,6 +613,12 @@ class SitePublishTest(PublishTestCase):
         self.assertEqual(done.alltests.runs, [(self.head, "engine")])
         self.assertEqual([call["sha256"] for call in self.uploads], [hashlib.sha256(tar.read_bytes()).hexdigest()])
 
+    def test_a_missing_bagi_ci_is_refused_before_the_gate(self):
+        alltests = FakeAlltests()
+        done = self.publish(SITE_TARGET, self.tar(), which=lambda _: None, alltests=alltests)
+        self.assert_refused(done, "bagi-ci drive login")
+        self.assertEqual((alltests.asked, alltests.runs), (0, []))
+
     def test_a_refusal_of_the_site_is_the_error_and_nothing_says_published(self):
         def upload(*_, **__):
             raise site_upload.UploadError("the site refused the upload (422): the access differs")
@@ -658,7 +664,8 @@ class PreviewPublishTest(PublishTestCase):
         self.assertEqual(done.code, 0, done.err)
         self.assertIn("the test gate is not asked", done.out)
         self.assertIn("refuses: todo/x", done.out)
-        self.assertIn("PUT https://site.test/api/v1/builds/game-preview, access owner", done.out)
+        self.assertIn("POST https://site.test/api/v1/builds/game-preview/drive via Drive, access owner", done.out)
+        self.assertIn("bagi-ci would be looked for on PATH", done.out)
         self.assertEqual((done.alltests.asked, self.uploads), (0, []))
 
 
@@ -726,7 +733,7 @@ class ReleasePublishTest(PublishTestCase):
             with self.subTest(word):
                 self.assertEqual(done.code, 0, done.err)
                 self.assertIn(word, done.out)
-        self.assertNotIn("PUT ", skipped.out)
+        self.assertNotIn("POST ", skipped.out)
         self.assertEqual(self.uploads, [])
 
     def test_skip_unreleased_belongs_to_a_publish(self):
@@ -792,7 +799,8 @@ class PublishDryRunTest(PublishTestCase):
     def test_it_names_the_destination_without_a_tar_reading_no_secret_and_writing_nothing(self):
         self.environment(SITE=SITE_TOKEN, RAILWAY=RAILWAY_TOKEN)
         expected = {
-            SITE_TARGET: ["PUT https://site.test/api/v1/builds/game, access approved", site_upload.ENV_VARIABLE,
+            SITE_TARGET: ["POST https://site.test/api/v1/builds/game/drive via Drive, access approved", "bagi-ci drive put game",
+                          site_upload.ENV_VARIABLE,
                           "published: https://site.test/game/"],
             PLACED_TARGET: ["bagi-game, game.test", "RAILWAY_TOKEN", "--path-as-root --no-gitignore --service bagi-game --detach",
                             f"--project {PROJECT} --environment production", "published: https://game.test/"],

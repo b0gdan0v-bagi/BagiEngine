@@ -351,7 +351,7 @@ def railway_access(root: Path, target: deploy_targets.Target, env_dir: Path, env
 
 def upload_page(target: deploy_targets.Target, tar: Path, sha256: str, token: str, upload: Callable[..., dict]) -> None:
     print(f"package: {tar.stat().st_size} bytes, sha256 {sha256}", flush=True)
-    print(f"PUT https://{target.site}{site_upload.BUILDS_PATH}{target.page}, access {target.access}", flush=True)
+    print(f"POST https://{target.site}{site_upload.BUILDS_PATH}{target.page}/drive via Drive, access {target.access}", flush=True)
     build_and_deploy.report_answer(upload(target.site, target.page, tar, sha256, token, access=target.access))
 
 
@@ -406,6 +406,7 @@ def publish(root: Path, engine: Path, target: deploy_targets.Target, tar: Path |
     token = railway = None
     if target.kind == deploy_targets.KIND_SITE:
         token = site_upload.read_token(env_dir, environ)
+        site_upload.find_bagi_ci(which)
     else:
         railway = railway_access(root, target, env_dir, environ, which, runner)
     if is_preview(target):
@@ -449,7 +450,9 @@ def publish_dry_run(root: Path, target: deploy_targets.Target, tar: Path | None,
         print(f"dry run: as things stand the gate {said} (a publish first runs the tests of a commit that has no result)", flush=True)
     env_file = site_upload.main_checkout(root) / site_upload.ENV_FILE
     if target.kind == deploy_targets.KIND_SITE:
-        print(f"dry run: PUT https://{target.site}{site_upload.BUILDS_PATH}{target.page}, access {target.access}", flush=True)
+        print(f"dry run: POST https://{target.site}{site_upload.BUILDS_PATH}{target.page}/drive via Drive, access {target.access}", flush=True)
+        print(f"dry run: {site_upload.BAGI_CI} would be looked for on PATH and run as `{site_upload.BAGI_CI} drive put {target.page} <tar>`",
+              flush=True)
         print(f"dry run: the token would be read from {site_upload.ENV_VARIABLE} of the environment or of {env_file}", flush=True)
     else:
         variable = build_and_deploy.RAILWAY_TOKEN_VARIABLE
