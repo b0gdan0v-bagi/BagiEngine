@@ -114,7 +114,7 @@ namespace BECore::Fuzz {
                     return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "the value does not read as the object"));
                 }
             } else {
-                const Optional<PropertyValue> leaf = ReadLeaf(value);
+                const Optional<PropertyValue> leaf = ScalarPropertyValue(value);
                 if (!leaf) {
                     return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "the value is no leaf"));
                 }
@@ -135,7 +135,7 @@ namespace BECore::Fuzz {
             const std::expected<ListEditResult, PropertyError> edit = InsertListElement(root, StringView(address.path), at, type);
             if (edit && element) {
                 for (const JsonMember member : element->Members()) {
-                    const Optional<PropertyValue> leaf = ReadLeaf(member.value);
+                    const Optional<PropertyValue> leaf = ScalarPropertyValue(member.value);
                     const String path = Format("{}[{}].{}", address.path, edit->at, member.key.Text().value_or(StringView()));
                     if (!leaf || !SetClientProperty(root, StringView(path), *leaf, /*authoring=*/false)) {
                         RestoreRoot(before);
@@ -226,31 +226,6 @@ namespace BECore::Fuzz {
             reader.Load(StringView(text));
             root.type->deserialize(root.object, reader);
             return !reader.HasErrors();
-        }
-
-        [[nodiscard]] static Optional<PropertyValue> ReadLeaf(JsonView value) {
-            if (value.IsBool()) {
-                return PropertyValue(*value.AsBool());
-            }
-            if (value.IsInteger()) {
-                if (const Optional<int64_t> integer = value.AsInt64()) {
-                    return PropertyValue(*integer);
-                }
-                if (const Optional<uint64_t> unsignedValue = value.AsUint64()) {
-                    return PropertyValue(*unsignedValue);
-                }
-                return std::nullopt;
-            }
-            if (value.IsNumber()) {
-                const Optional<double> number = value.AsDouble();
-                return number ? Optional<PropertyValue>(PropertyValue(*number)) : std::nullopt;
-            }
-            if (value.IsString()) {
-                String text;
-                value.ReadText(text);
-                return PropertyValue(std::move(text));
-            }
-            return std::nullopt;
         }
 
         /// Whether the write changed the root; a step is pushed for that, or for any list edit

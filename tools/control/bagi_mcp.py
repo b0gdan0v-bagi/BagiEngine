@@ -763,7 +763,7 @@ def doc_put(document: str, path: str, value: Any) -> dict[str, Any]:
 
     The address as in doc_get (a config and the sprite library take `path` alone); `value` is read as scene_put reads a snapshot, so it must hold exactly the
     types the field has (doc_get or doc_snapshot shows them). changed false: the value was held already, no step. The scene has scene_put, other kinds
-    answer not_editable for now. Errors: those of doc_set and bad_snapshot, unknown_type, not_editable.
+    answer not_editable for now. Errors: those of doc_set and invalid_params (a value the field does not read), not_editable.
     """
     return session.call("doc_put", {"document": document, "path": path, "value": value})
 
@@ -773,7 +773,7 @@ def doc_put(document: str, path: str, value: Any) -> dict[str, Any]:
 def doc_list_insert(document: str, path: str, at: int | None = None, type: str | None = None, value: dict[str, Any] | None = None) -> dict[str, Any]:
     """Adds an element to a list of a document as one history step: `path` ends at the list (`sprites`, `sinks`). Answers {at, dirty, document, path, size}.
 
-    at: the position from 0 (none: the end). type: a class of the list's factory (a logger `sinks` row), none for other lists. value: the new element as a
+    at: the position from 0 (none: the end). type: a class of the list's factory (a logger `sinks` row; with a value that names none of its own, or the same), none for other lists. value: the new element as a
     file holds it, e.g. a sprite {name, texturePath, srcRect}; none: a default element, which a sprite cannot be (its name is required). The sprite library and
     configs take it. Errors: those of doc_put and not_a_list, out_of_range, unknown_type.
     """

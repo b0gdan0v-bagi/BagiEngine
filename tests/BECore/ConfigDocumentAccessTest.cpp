@@ -490,7 +490,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Insert(logger, "sinks", {}, {}, R"({"type":3})"), "invalid_params");
         EXPECT_EQ(Insert(logger, "sinks", {}, {}, R"({"type":"FileSink","loud":true})"), "invalid_params") << "an unknown key";
         EXPECT_EQ(Insert(logger, "sinks", {}, {}, R"({"type":"FileSink","priority":"first"})"), "invalid_params");
-        EXPECT_EQ(Insert(logger, "sinks", {}, "FileSink", R"({"type":"FileSink"})"), "invalid_params") << "the class is said once";
+        EXPECT_EQ(Insert(logger, "sinks", {}, "ConsoleSink", R"({"type":"FileSink"})"), "invalid_params") << "two classes are no choice";
         EXPECT_EQ(Remove(logger, "sinks", 4), "out_of_range");
         EXPECT_EQ(Remove(logger, "sinks[0]", 0), "not_a_list");
 

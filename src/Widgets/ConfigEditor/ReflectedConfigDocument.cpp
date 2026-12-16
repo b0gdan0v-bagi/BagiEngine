@@ -642,7 +642,7 @@ namespace BECore {
 
     void ReflectedConfigDocument::UpdateDirty() {
         _dirty = (_root && DiffersFromLoad(*_root)) || eastl::any_of(_lists.begin(), _lists.end(), [](const List& list) {
-                     // A new element has no node, so it differs from what a load of the DOM gives
+                     // A taken-out element's node is still in the DOM until Save, so a list with one differs; a new element differs through IsChanged (it was never written)
                      return !list.detached.empty() || eastl::any_of(list.elements.begin(), list.elements.end(), &IsChanged);
                  });
     }

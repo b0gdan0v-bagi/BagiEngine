@@ -263,6 +263,22 @@ namespace BECore::Tests {
         EXPECT_TRUE(DirtyRows().empty());
     }
 
+    TEST_F(ConfigDocumentControlTest, ASinkTakesTheClassInTypeAndItsFieldsInValue) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        const ControlReply added = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"FileSink","value":{"filename":"game.log","minLevel":"Warning"}})");
+        ASSERT_TRUE(added.IsOk()) << added.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(added.Result(), "at"), "4");
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].type"})"), "\"FileSink\"");
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].filename"})"), "\"game.log\"");
+
+        const ControlReply same = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"FileSink","value":{"type":"FileSink","filename":"b.log"}})");
+        EXPECT_TRUE(same.IsOk()) << same.ErrorMessage().c_str();
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"ConsoleSink","value":{"type":"FileSink","filename":"c.log"}})").ErrorCode(), "invalid_params")
+            << "two classes are no choice";
+    }
+
     TEST_F(ConfigDocumentControlTest, AConfigTakesNoNodeInAnAddress) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());

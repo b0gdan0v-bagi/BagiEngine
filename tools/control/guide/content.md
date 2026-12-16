@@ -78,7 +78,7 @@ Which tool changes what: doc_set one leaf; doc_put replaces a leaf, an object, a
 ## Add a sprite to the library
 <!-- keywords: sprite, add sprite, sprite library, library:sprites, doc_list_insert -->
 
-doc_list_insert(document="library:sprites", path="sprites", value={"name": "badge", "texturePath": "assets/ui/badge.png", "srcRect": {"x": 0, "y": 0, "w": 32, "h": 32}}) adds the entry at the end (`at` puts it elsewhere). The `name` is required and unused, else `out_of_range`; the library is open with no doc_open. doc_list_remove(document="library:sprites", path="sprites", at=2) takes one out, `undo(document="library:sprites")` brings it back, doc_save writes the library. A put of `sprites[i]` or of its `srcRect` changes an entry.
+doc_list_insert(document="library:sprites", path="sprites", value={"name": "badge", "texturePath": "assets/skeleton/puppet.png", "srcRect": {"x": 0, "y": 0, "w": 32, "h": 32}}) adds the entry at the end (`at` puts it elsewhere). The `name` is required and unused, else `out_of_range`; the library is open with no doc_open. doc_list_remove(document="library:sprites", path="sprites", at=2) takes one out, `undo(document="library:sprites")` brings it back, doc_save writes the library. A put of `sprites[i]` or of its `srcRect` changes an entry.
 
 ## Add a logger sink
 <!-- keywords: logger, sink, add sink, LoggerConfig, factory list, type -->

@@ -8,20 +8,20 @@ namespace BECore {
 
     namespace {
 
+        CORE_ENUM(SpriteEditKind, uint8_t, Replaced, Inserted, Removed)
+
         /// A client's write: the entry on both sides, found again by its name; for a list edit the entry that came or went and where
         class SpriteEditCommand final : public IEditCommand {
         public:
-            enum class Kind : uint8_t { Replaced, Inserted, Removed };
-
             explicit SpriteEditCommand(SpriteChange written) : change(std::move(written)) {}
 
-            SpriteEditCommand(Kind listKind, SpriteEntry entry, size_t position) : kind(listKind), at(position) {
+            SpriteEditCommand(SpriteEditKind listKind, SpriteEntry entry, size_t position) : kind(listKind), at(position) {
                 // The entry is the one side the step has: the other is none
-                (listKind == Kind::Inserted ? change.after : change.before) = std::move(entry);
+                (listKind == SpriteEditKind::Inserted ? change.after : change.before) = std::move(entry);
             }
 
             SpriteChange change;
-            Kind kind = Kind::Replaced;
+            SpriteEditKind kind = SpriteEditKind::Replaced;
             size_t at = 0;
         };
 
@@ -94,7 +94,7 @@ namespace BECore {
         const ListEditResult result{inserted->at, inserted->size};
         EditStep step;
         step.label = Format("Add sprite {}", inserted->entry.name.ToStringView());
-        step.commands.push_back(MakeUnique<SpriteEditCommand>(SpriteEditCommand::Kind::Inserted, std::move(inserted->entry), result.at));
+        step.commands.push_back(MakeUnique<SpriteEditCommand>(SpriteEditKind::Inserted, std::move(inserted->entry), result.at));
         _history.Push(std::move(step));
         return result;
     }
@@ -111,7 +111,7 @@ namespace BECore {
         const ListEditResult result{removed->at, removed->size};
         EditStep step;
         step.label = Format("Remove sprite {}", removed->entry.name.ToStringView());
-        step.commands.push_back(MakeUnique<SpriteEditCommand>(SpriteEditCommand::Kind::Removed, std::move(removed->entry), result.at));
+        step.commands.push_back(MakeUnique<SpriteEditCommand>(SpriteEditKind::Removed, std::move(removed->entry), result.at));
         _history.Push(std::move(step));
         return result;
     }
@@ -137,8 +137,8 @@ namespace BECore {
     bool SpriteLibraryDocument::Apply(IEditCommand& command, EditSide side) {
         // Every command of this history is made by this document
         const SpriteEditCommand& edit = static_cast<SpriteEditCommand&>(command);
-        if (edit.kind != SpriteEditCommand::Kind::Replaced) {
-            return ApplyListEdit(edit.kind == SpriteEditCommand::Kind::Inserted, edit.kind == SpriteEditCommand::Kind::Inserted ? edit.change.after : edit.change.before, edit.at, side);
+        if (edit.kind != SpriteEditKind::Replaced) {
+            return ApplyListEdit(edit.kind == SpriteEditKind::Inserted, edit.kind == SpriteEditKind::Inserted ? edit.change.after : edit.change.before, edit.at, side);
         }
         const SpriteChange& change = edit.change;
         const SpriteEntry& from = side == EditSide::Before ? change.after : change.before;

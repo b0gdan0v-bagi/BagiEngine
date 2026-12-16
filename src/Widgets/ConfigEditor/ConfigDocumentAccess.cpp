@@ -318,7 +318,12 @@ namespace BECore {
                     if (member->Kind() != JsonKind::String) {
                         return RefuseParams("'type' of the element is the name of a class");
                     }
-                    member->ReadText(name);
+                    String own;
+                    member->ReadText(own);
+                    if (!name.empty() && name != own) {
+                        return RefuseParams(Format("'type' is '{}' but the 'type' of the value is '{}': give one class", name, own));
+                    }
+                    name = own;
                 }
             }
             if (name.empty()) {
@@ -429,12 +434,12 @@ namespace BECore {
         if (!target) {
             return std::unexpected(target.error());
         }
-        if (element && !type.empty()) {
-            return RefuseParams("'type' and 'value' are one choice: an element of a list of classes names its class in its own 'type'");
-        }
         CommandHistory& history = session.GetHistory();
         if (target->object == nullptr) {
             return InsertFactoryElement(**document, *target, history, at, type, element);
+        }
+        if (element && !type.empty()) {
+            return RefuseParams("'type' goes with 'value' on a list of classes only: this list holds plain values");
         }
         if (const auto inner = RequireInnerList(*target); !inner) {
             return std::unexpected(inner.error());

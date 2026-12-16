@@ -204,14 +204,14 @@ Replaces what `path` names (a leaf, an object, a whole list, an element) by JSON
 
 - The address as in `doc_get`. `value` is read as `scene_put` reads a snapshot: every member has the JSON type the field has (`doc_snapshot` shows them), a refused call changes nothing.
 - A config and the sprite library take it; the scene has `scene_put`, other kinds answer `not_editable` for now.
-- Errors: those of `doc_set`, and `bad_snapshot`, `unknown_type`, `not_editable`.
+- Errors: those of `doc_set`, and `invalid_params` (a value the field does not read), `not_editable`.
 
 ## doc_list_insert
 <!-- keywords: doc_list_insert, add to document list, add sprite, add sink, list element -->
 
 Adds an element to a list of a document as one step and answers `{at, dirty, document, path, size}`; an `undo` with the document id takes it back.
 
-- `path` ends at the list (`sprites`, `sinks`, a list inside a config object). `at` is the position from 0 (none: the end). `type` is a class of the list's factory (a logger sink), none for every other list.
+- `path` ends at the list (`sprites`, `sinks`, a list inside a config object). `at` is the position from 0 (none: the end). `type` is a class of the list's factory (a logger sink; `value` may carry its own `type` instead, or the same one), none for every other list.
 - `value` is the new element as a file holds it (`{name, texturePath, srcRect}` for a sprite); none gives a default element, which a sprite cannot be, since its name is required.
 - Errors: those of `doc_put`, and `not_a_list`, `out_of_range`, `unknown_type`.
 
