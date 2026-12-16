@@ -1,6 +1,7 @@
 // Every tool of the MCP table is a method the editor registers. A file of its own: two of them come from editor widgets.
 
 #include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/PlayControl.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -69,6 +70,7 @@ namespace BECore::Tests {
         RegisterScreenshotControl(service);
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
         RegisterPanelRootControl(service);
+        RegisterJobsControl(service);
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {

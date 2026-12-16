@@ -17,7 +17,7 @@ mcp = pytest.importorskip("mcp")
 import bagi_guide  # noqa: E402
 import bagi_native_mcp  # noqa: E402
 import bagi_native_texts  # noqa: E402
-from bagi_native_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SIDECAR_ONLY_TOOLS  # noqa: E402
+from bagi_native_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SIDECAR_ONLY_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
 
@@ -84,7 +84,9 @@ def test_the_file_lists_the_commands_and_the_play_between_the_context_tools_and_
     names = [tool["name"] for tool in table()["tools"]]
     assert names[-2:] == ["guide", "howto"]
     assert tuple(names[-2 - len(EDITOR_RUN_TOOLS) : -2]) == EDITOR_RUN_TOOLS
-    assert tuple(names[-2 - len(EDITOR_RUN_TOOLS) - len(COMMAND_TOOLS) : -2 - len(EDITOR_RUN_TOOLS)]) == COMMAND_TOOLS
+    jobs_end = -2 - len(EDITOR_RUN_TOOLS)
+    assert tuple(names[jobs_end - len(JOB_TOOLS) : jobs_end]) == JOB_TOOLS
+    assert tuple(names[jobs_end - len(JOB_TOOLS) - len(COMMAND_TOOLS) : jobs_end - len(JOB_TOOLS)]) == COMMAND_TOOLS
     assert names[names.index("viewport_screenshot") + 1] == COMMAND_TOOLS[0]
 
 
@@ -121,6 +123,16 @@ def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
         assert name in COMMAND_TOOLS and tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and not tools[name]["endsGroup"], name
     assert tools["editor_panel_set"]["inputSchema"]["required"] == ["id", "bind", "value"]
     assert "required" not in tools["editor_panels"]["inputSchema"]
+
+
+def test_the_job_tools_are_in_the_table_edit_no_scene_and_bound_the_wait_below_the_call_timeout():
+    tools = {tool["name"]: tool for tool in table()["tools"]}
+    for name in JOB_TOOLS:
+        assert tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and not tools[name]["endsGroup"], name
+    assert tools["job_status"]["inputSchema"]["required"] == ["id"]
+    assert tools["job_status"]["inputSchema"]["properties"]["wait"]["maximum"] == 30
+    assert tools["job_cancel"]["inputSchema"]["required"] == ["id"]
+    assert "required" not in tools["job_list"]["inputSchema"]
 
 
 def test_the_reflection_is_served_in_tiers_and_the_whole_of_it_is_not():

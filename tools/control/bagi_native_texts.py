@@ -172,9 +172,9 @@ TEXTS: dict[str, Text] = {
         {"group": "a group of the no-argument list: its rows", "query": "words of a row's label: the rows that match", "id": "one row, read in full"},
     ),
     "editor_command": Text(
-        "Runs a command row as a click does; `ran` means sent, not changed. A long row also answers `started` and `watch`.",
+        "Runs a command row as a click does; `ran` means sent, not changed. A long row also answers `started`, `watch`, `job`.",
         {"id": "a row id from editor_commands", "argument": "a string, or a number for a number row; none for most rows"},
-        next="Poll `watch` with editor_panels(id, bind); `since` waits frames.",
+        next="`job`: job_status(id, wait=30), never without wait. No `job`: `watch` says why.",
         next_when="started",
     ),
     "editor_panels": Text(
@@ -189,6 +189,12 @@ TEXTS: dict[str, Text] = {
         "Sets one field of an open panel as typing in it does and reads the value back.",
         {"id": "a panel id from editor_panels", "bind": "the field, from the controls of editor_panels", "value": "text or choice: string; check box: boolean; number: number"},
     ),
+    "job_status": Text(
+        "Reads a job that editor_command started: state, progress, lines, result. `wait` waits for the end.",
+        {"id": "the `job` of editor_command", "wait": "seconds, 0 to 30; never loop without it", "since": "a `logNext` read before"},
+    ),
+    "job_cancel": Text("Asks a job to cancel, as the panel's Cancel does; answers its state.", {"id": "a job id"}),
+    "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
         "Starts the game from the scenes being edited; the scene cannot be saved until stop.",
         next="step runs frames, status reads the clock, stop brings the scenes back.",
