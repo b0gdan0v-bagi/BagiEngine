@@ -85,6 +85,7 @@ namespace BECore::Tests {
                     AddIfSet(uses.texts, text->bind);
                 } else if (const PanelTab* tab = element->Cast<PanelTab>()) {
                     AddIfSet(uses.bools, tab->selectedBind);
+                    AddIfSet(uses.bools, tab->selectRequestBind);
                 } else if (const PanelInput* input = element->Cast<PanelInput>()) {
                     AddIfSet(uses.texts, input->bind);
                     AddIfSet(uses.conditions, input->enableWhen);
@@ -114,6 +115,18 @@ namespace BECore::Tests {
                 }
                 Collect(element->elements, uses);
             }
+        }
+
+        const PanelElement* FindElement(const Vector<IntrusivePtr<PanelElement>>& elements, StringView id) {
+            for (const IntrusivePtr<PanelElement>& element : elements) {
+                if (element->id == id) {
+                    return element.Get();
+                }
+                if (const PanelElement* inner = FindElement(element->elements, id)) {
+                    return inner;
+                }
+            }
+            return nullptr;
         }
 
         /// A panel whose view the shipped asset reads: signed in, areas known and one entry waiting, so every row field exists
@@ -355,7 +368,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(_loaded.asset);
         const IntrusivePtr<TodoPanelModel> form = MakeModel();
         const IntrusivePtr<TodoEntriesModel> entries = MakeEntriesModel();
-        for (const StringView command : {StringView("todo.entries.select"), StringView("todo.entries.clearFilters"), StringView("todo.entries.openDashboard")}) {
+        for (const StringView command : {StringView("todo.entries.select"), StringView("todo.entries.clearFilters"), StringView("todo.entries.openDashboard"), StringView("todo.entries.startAgent")}) {
             EXPECT_NE(FindEditorCommand(command), nullptr) << command.data();
             EXPECT_FALSE(form->RunCommand(command, {})) << command.data();
             EXPECT_TRUE(entries->RunCommand(command, {})) << command.data();
@@ -394,6 +407,24 @@ namespace BECore::Tests {
         EXPECT_EQ(tabs[0]->id, "newEntry");
         EXPECT_EQ(tabs[1]->id, "entriesTab");
         EXPECT_EQ(tabs[2]->id, "workersTab");
+    }
+
+    TEST_F(TodoPanelAssetTest, StartAgentIsAButtonOfTheCardAndOnlyTheNewEntryTabAsksToBeSelected) {
+        ASSERT_TRUE(_loaded.asset);
+        const PanelButton* button = [&]() -> const PanelButton* {
+            const PanelElement* element = FindElement(_loaded.asset->elements, "eStartAgent");
+            return element != nullptr ? element->Cast<PanelButton>() : nullptr;
+        }();
+        ASSERT_NE(button, nullptr);
+        EXPECT_EQ(button->command, "todo.entries.startAgent");
+        EXPECT_TRUE(button->argument.empty()) << "the command acts on the selected entry";
+        EXPECT_EQ(button->visible, "entries.hasCard");
+
+        const Vector<IntrusivePtr<PanelElement>>& tabs = _loaded.asset->elements[0]->elements;
+        ASSERT_EQ(tabs.size(), 3U);
+        EXPECT_EQ(tabs[0]->Cast<PanelTab>()->selectRequestBind, "todo.selectNewEntryTab");
+        EXPECT_TRUE(tabs[1]->Cast<PanelTab>()->selectRequestBind.empty());
+        EXPECT_TRUE(tabs[2]->Cast<PanelTab>()->selectRequestBind.empty());
     }
 
     TEST_F(TodoPanelAssetTest, TheWorkersTabIsHiddenWithoutAScriptAndOnlyItWritesTheShownFlag) {

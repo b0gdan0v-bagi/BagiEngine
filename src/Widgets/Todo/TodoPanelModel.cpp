@@ -7,11 +7,14 @@
 #include <Generated/TodoPanelModel.gen.hpp>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Todo/TodoChangeSignal.h>
 #include <Widgets/Todo/TodoContext.h>
 #include <Widgets/Todo/TodoContextControl.h>
+#include <Widgets/Todo/TodoEvents.h>
 #include <Widgets/Todo/TodoForm.h>
 #include <Widgets/Todo/TodoOpenUrl.h>
 #include <Widgets/Todo/TodoText.h>
@@ -119,6 +122,7 @@ namespace BECore {
         Subscribe<SceneNodeSelectedEvent, &TodoPanelModel::OnNodeSelected>(this);
         Subscribe<SceneSelectionChangedEvent, &TodoPanelModel::OnSelectionChanged>(this);
         Subscribe<AssetSelectedEvent, &TodoPanelModel::OnAssetSelected>(this);
+        Subscribe<TodoNewEntryRequestEvent, &TodoPanelModel::OnNewEntryRequest>(this);
         // The model is made with its panel whether the tab is open or not, so the method answers with the tab closed
         _registeredOn = _control != nullptr ? _control : &CoreManager::GetControlService();
         RegisterTodoContextControl(*_registeredOn, _source);
@@ -192,6 +196,18 @@ namespace BECore {
         _contextStale = true;
     }
 
+    // Answers with the panel closed too: the body is seeded now and the closed panel shows it when it opens
+    void TodoPanelModel::OnNewEntryRequest(const TodoNewEntryRequestEvent& event) {
+        IEditorPanel* const panel = EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kTodo);
+        if (panel == nullptr) {
+            return;
+        }
+        panel->SetOpen(true);
+        _view.selectNewEntryTab = true;
+        const String line = Format("From the Terminal tab \"{}\" ({}).", event.tabTitle, event.program);
+        _view.body = _view.body.empty() ? line : Format("{}\n\n{}", _view.body, line);
+    }
+
     // A reload drops the request in flight as Offline, though the store may have answered a submit already: the entry would go again and the
     // store, which refuses a used id, would turn it into a refusal
     void TodoPanelModel::ReloadSignInUnlessBusy() {
@@ -206,6 +222,8 @@ namespace BECore {
         if (!open) {
             // Nothing polls while the tab is not shown; the address stays in the field
             TodoSession::GetInstance().CancelSignIn();
+            // A tab that is not drawn clears nothing, so a request left true would select the tab on a later opening
+            _view.selectNewEntryTab = false;
             _dirty = true;
             return;
         }
