@@ -26,6 +26,8 @@ namespace BECore::Tests {
         constexpr uint32_t kScrollbackLines = 500;
         constexpr uint32_t kShortGraceMs = 300;
         constexpr StringView kSlotName = "terminalScreen";
+        constexpr float kReservedEm = 7.0f;
+        constexpr float kHugeReserveEm = 1000.0f;
 
         String ScreenText(const TerminalView& view) {
             String text;
@@ -144,6 +146,25 @@ namespace BECore::Tests {
         ImVec2 _windowSize = kWindowSize;
         int _hotkeyPresses = 0;
     };
+
+    TEST_F(TerminalSlotsTest, ARoomReservedUnderTheScreenMakesTheGridShorterButNeverEmpty) {
+        Start("exec cat");
+        const uint16_t full = _session.GetView().GetRowCount();
+        ASSERT_GT(full, 4);
+
+        _slots.SetBottomReserveEm(kReservedEm);
+        Settle();
+        const uint16_t reserved = _session.GetView().GetRowCount();
+        EXPECT_LT(reserved, full);
+
+        _slots.SetBottomReserveEm(kHugeReserveEm);
+        Settle();
+        EXPECT_GT(_session.GetView().GetRowCount(), 1);
+
+        _slots.SetBottomReserveEm(0.0f);
+        Settle();
+        EXPECT_EQ(_session.GetView().GetRowCount(), full);
+    }
 
     TEST_F(TerminalSlotsTest, TextAndEnterReachTheProgramOnlyWhileTheSlotHasTheFocus) {
         Start("read line; echo got:$line");

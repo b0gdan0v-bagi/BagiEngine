@@ -3,6 +3,7 @@
 #include <BECore/SceneEditorHostProbe.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
+#include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
@@ -20,6 +21,7 @@
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/TerminalCompose.h>
 #include <Widgets/Terminal/TerminalPanelModel.h>
+#include <Widgets/Terminal/TerminalSlots.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -646,6 +648,67 @@ namespace BECore::Tests {
         EXPECT_EQ(View().composeText, full);
         ASSERT_EQ(recorder.toasts.size(), 2u);
         EXPECT_TRUE(Contains(recorder.toasts[0], "2047")) << recorder.toasts[0].c_str();
+    }
+
+    TEST_F(TerminalPanelAssetTest, TheComposeFieldsCapIsTheSharedInputBufferAndTheBlockIsAsHighAsTheSlotReserves) {
+        EXPECT_EQ(PanelInterpreter::kInputBufferSize - 1, kTerminalComposeMaxBytes);
+        const PanelChild* compose = nullptr;
+        for (const IntrusivePtr<PanelElement>& element : _asset->elements) {
+            if (element->id == "compose") {
+                compose = element->Cast<PanelChild>();
+            }
+        }
+        ASSERT_NE(compose, nullptr);
+        EXPECT_EQ(compose->height, kTerminalComposeHeightEm);
+    }
+
+    TEST_F(TerminalPanelAssetTest, TheComposeBlockIsUnderTheScreenAndInsideTheWindow) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+
+        const ImGuiItemRecord* send = Find("Send");
+        ASSERT_NE(send, nullptr);
+        const ImGuiWindow* screen = nullptr;
+        const ImGuiWindow* compose = nullptr;
+        for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+            if (window->ParentWindow != nullptr && Contains(window->Name, "##terminal")) {
+                screen = window;
+            }
+            if (window->ParentWindow != nullptr && Contains(window->Name, "##compose") && !Contains(window->Name, "##composeText")) {
+                compose = window;
+            }
+        }
+        ASSERT_NE(screen, nullptr);
+        ASSERT_NE(compose, nullptr);
+        EXPECT_LE(send->maxY, compose->Pos.y + compose->Size.y);
+        EXPECT_FALSE(compose->ScrollbarY) << "the block is high enough for the field and the buttons";
+        EXPECT_LE(screen->Pos.y + screen->Size.y, send->minY);
+        EXPECT_LE(send->maxY, kWindowSize.y);
+        EXPECT_LE(send->maxX, kWindowSize.x);
+        EXPECT_NE(Find("Node path"), nullptr);
+        EXPECT_NE(Find("Asset path"), nullptr);
+        EXPECT_NE(Find("Editor context"), nullptr);
+    }
+
+    TEST_F(TerminalPanelAssetTest, ClickingSendPastesTheFieldIntoTheProgramAndClearsIt) {
+        ASSERT_NO_FATAL_FAILURE(Open(kEchoProgram, true));
+        TerminalSession* const session = _model->GetTabs().GetSession(*_model->GetTabs().GetActive());
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(*session, "ready"); }));
+        SetCompose("typed in the field");
+        ASSERT_TRUE(View().canSend);
+
+        ASSERT_NO_FATAL_FAILURE(Click("Send"));
+
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(*session, "typed in the field"); })) << ScreenText(session->GetView()).c_str();
+        EXPECT_TRUE(View().composeText.empty());
+    }
+
+    TEST_F(TerminalPanelAssetTest, ClickingAnInsertButtonPutsTheSelectionIntoTheField) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        SelectNode("Root/Ball");
+
+        ASSERT_NO_FATAL_FAILURE(Click("Node path"));
+
+        EXPECT_EQ(View().composeText, "Root/Ball");
     }
 
 }  // namespace BECore::Tests

@@ -42,6 +42,7 @@ namespace BECore {
         _tabs.SetLauncherChoice(_settings.launcher);
         _tabsSlot.Register();
         _slots.Register();
+        _slots.SetBottomReserveEm(kTerminalComposeHeightEm);
         Subscribe<AssetSelectedEvent, &TerminalPanelModel::OnAssetSelected>(this);
     }
 

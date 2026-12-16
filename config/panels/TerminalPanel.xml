@@ -22,6 +22,19 @@
       </elements>
     </element>
     <element type="PanelSlot" id="screen" name="terminalScreen" visible="terminal.hasTabs"/>
+    <element type="PanelChild" id="compose" height="7" visible="terminal.hasTabs">
+      <elements>
+        <element type="PanelInput" id="composeText" bind="terminal.composeText" lines="4" hint="Write to the program; Send pastes it"/>
+        <element type="PanelRow" id="composeButtons">
+          <elements>
+            <element type="PanelButton" id="insertNode" icon="box" text="Node path" command="terminal.insertNode" tooltip="Put the path of the selected scene node into the field"/>
+            <element type="PanelButton" id="insertAsset" icon="image" text="Asset path" command="terminal.insertAsset" tooltip="Put the path of the selected asset into the field"/>
+            <element type="PanelButton" id="insertContext" icon="info" text="Editor context" command="terminal.insertContext" tooltip="Put the editor's context (the selected node, asset and scene, the git branch) into the field"/>
+            <element type="PanelButton" id="send" icon="send" text="Send" command="terminal.send" enableWhen="terminal.canSend" tooltip="Paste the text into this tab's program; it does not press Enter"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
     <element type="PanelEmptyState" id="noTab" icon="terminal" text="No tab" visible="terminal.showEmpty"/>
     <element type="PanelButton" id="newTab" icon="plus" text="New tab" command="terminal.newTab" tooltip="Start a tab of the last choice" visible="terminal.showEmpty"/>
     <element type="PanelPopup" id="closeTab" title="Close tab" open="terminal.confirmClose" closeCommand="terminal.closeCancel">

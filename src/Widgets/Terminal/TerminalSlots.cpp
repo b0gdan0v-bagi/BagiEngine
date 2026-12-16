@@ -16,6 +16,8 @@ namespace BECore {
 
         /// The widest the grid is allowed to grow, so a huge panel cannot ask libvterm for a size that does not fit a `uint16_t`
         constexpr float kMaxGridSide = 1000.0f;
+        /// A panel too short for the block under the screen keeps this many rows of it, and the window scrolls
+        constexpr float kMinScreenRows = 3.0f;
         constexpr float kWheelLinesPerNotch = 3.0f;
         constexpr float kCursorBlinkSeconds = 1.06f;
         constexpr float kCursorOnFraction = 0.5f;
@@ -70,6 +72,10 @@ namespace BECore {
         _slot = PanelSlots::GetInstance().Register(kSlotName, [this] { DrawTerminal(); });
     }
 
+    void TerminalSlots::SetBottomReserveEm(float em) {
+        _bottomReserveEm = em;
+    }
+
     void TerminalSlots::SetSession(TerminalSession* session) {
         if (session != _session) {
             _session = session;
@@ -81,13 +87,16 @@ namespace BECore {
         if (_session == nullptr) {
             return;
         }
+        // The block under the screen is sized in em of the panel's own font, so the reserve is read before the mono font is pushed
+        const float reserve = _bottomReserveEm > 0.0f ? _bottomReserveEm * ImGui::GetFontSize() + ImGui::GetStyle().ItemSpacing.y : 0.0f;
         const ScopedMonoFont monoFont;
-        const ImVec2 available = ImGui::GetContentRegionAvail();
+        ImVec2 available = ImGui::GetContentRegionAvail();
         const float cellWidth = std::max(ImGui::GetFontBaked()->GetCharAdvance(kMeasuredCharacter), 1.0f);
         const float cellHeight = std::max(ImGui::GetTextLineHeight(), 1.0f);
         if (available.x < cellWidth || available.y < cellHeight) {
             return;
         }
+        available.y = std::max(available.y - reserve, kMinScreenRows * cellHeight);
 
         if (_focusRequested) {
             _focusRequested = false;
