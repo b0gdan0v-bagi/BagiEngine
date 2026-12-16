@@ -30,7 +30,7 @@
     </element>
     <element type="PanelSection" id="external" title="External agent" defaultOpen="false" visible="mcp.supported">
       <elements>
-        <element type="PanelText" id="externalNote" text="Only for an agent you start in a terminal of your own. A chat of the editor (+ Chat) connects by itself: nothing here is needed for it." style="Disabled" wrap="true"/>
+        <element type="PanelText" id="externalNote" text="Only for an agent you start in a terminal of your own. A chat of the editor (New chat) connects by itself: nothing here is needed for it." style="Disabled" wrap="true"/>
         <element type="PanelCombo" id="agent" bind="mcp.agent" items="mcp.agentItems" width="14" tooltip="The program to write the setup for"/>
         <element type="PanelText" id="preview" bind="mcp.setupPreview" style="Disabled" wrap="true"/>
         <element type="PanelButton" id="copySetup" icon="copy" text="Copy setup" command="mcpConnect.copySetup" enableWhen="mcp.canCopySetup" tooltip="Make a client agent-N and copy this text with its token to the clipboard (the token is shown nowhere else)"/>

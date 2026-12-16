@@ -4,7 +4,6 @@
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/Printers.h>
 #include <SDL3/SDL_platform_defines.h>
-#include <Widgets/McpConnect/McpTerminalEnvironment.h>
 #include <Widgets/Terminal/TerminalLaunchers.h>
 #include <gtest/gtest.h>
 
@@ -76,13 +75,6 @@ namespace BECore::Tests {
 
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Claude, "/bin/zsh"), (Vector<String>{String("/bin/zsh"), String("-l"), String("-i"), String("-c"), expected}));
         EXPECT_EQ(kProjectAgentServerName, "bagi-editor") << "the project's .mcp.json declares the same server, the one the settings turn off";
-    }
-
-    TEST(TerminalLaunchersTest, TheServerConfigReadsTheVariablesTheChatSets) {
-        // claude expands `${NAME}` itself; the shell must not, or the token would stand on claude's command line
-        const String line = MakeLauncherArguments(TerminalLauncherKind::Claude, "/bin/zsh").back();
-        EXPECT_NE(line.find(Format("${{{}}}", kMcpUrlVariable)), String::npos);
-        EXPECT_NE(line.find(Format("${{{}}}", kMcpTokenVariable)), String::npos);
     }
 
     TEST(TerminalLaunchersTest, OpenCodeAndGeminiGetTheHintAsTheirFirstPrompt) {

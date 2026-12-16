@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/ChildProcess.h>
@@ -16,7 +17,15 @@ namespace BECore {
         /// What an outer IDE leaves in the editor's environment when the editor was started from its terminal. A chat's program must not see it:
         /// claude would attach to that IDE (`CLAUDE_CODE_SSE_PORT`) and take the file open there as its context, or think it runs nested in claude
         constexpr StringView kOuterIdeVariables[] = {
-            "CLAUDE_CODE_SSE_PORT=", "ENABLE_IDE_INTEGRATION=", "CLAUDECODE=", "CLAUDE_CODE_ENTRYPOINT=", "VSCODE_", "TERM_PROGRAM=", "TERM_PROGRAM_VERSION=",
+            "CLAUDE_CODE_SSE_PORT=",
+            "ENABLE_IDE_INTEGRATION=",
+            "CLAUDECODE=",
+            "CLAUDE_CODE_ENTRYPOINT=",
+            "VSCODE_",
+            "TERM_PROGRAM=",
+            "TERM_PROGRAM_VERSION=",
+            // VS Code's helper script calls `$VSCODE_GIT_ASKPASS_NODE`, dropped above: without it git asks in the chat itself
+            "GIT_ASKPASS=",
         };
         constexpr unsigned char kFirstPrintable = 0x20;
         constexpr unsigned char kDelete = 0x7F;
@@ -337,19 +346,36 @@ namespace BECore {
         }
     }
 
+    String ChooseTerminalChatFolder(const Path& project, const Vector<Path>& contentRoots, bool sealedPackage, StringView home) {
+        if (!project.Empty()) {
+            return String(project.View().data(), project.View().size());
+        }
+        if (sealedPackage || contentRoots.empty()) {
+            return String(home);
+        }
+        const Path* outermost = &contentRoots.back();
+        for (const Path& root : contentRoots) {
+            if (!root.Empty() && outermost->IsUnder(root)) {
+                outermost = &root;
+            }
+        }
+        return String(outermost->View().data(), outermost->View().size());
+    }
+
     String TerminalChats::WorkingDirectory() const {
         if (!_workingDirectory.empty()) {
             return _workingDirectory;
         }
-        // The open project, else the game's own content root (the engine's checkout for the demo): an agent there finds the game's files and docs
+        const char* const homeFolder = SDL_GetUserFolder(SDL_FOLDER_HOME);
+        const String home = homeFolder != nullptr ? String(homeFolder) : String();
         const FileSystem& fileSystem = CoreManager::GetFileSystem();
-        const Path& project = fileSystem.GetProjectFolder();
-        const Path& root = project.Empty() ? fileSystem.GetRootPath() : project;
-        if (const auto info = root.Empty() ? Optional<FileInfo>() : GetFileInfo(root.View()); info && info->kind == FileKind::Directory) {
-            return String(root.View().data(), root.View().size());
+        const Optional<PackagedContentRoots> packaged = FindPackagedContentRoots(ExecutableDirectory());
+        const bool sealed = packaged && (packaged->editor || packaged->app);
+        const String folder = ChooseTerminalChatFolder(fileSystem.GetProjectFolder(), fileSystem.GetContentRoots(), sealed, home);
+        if (const auto info = GetFileInfo(folder); info && info->kind == FileKind::Directory) {
+            return folder;
         }
-        const char* const home = SDL_GetUserFolder(SDL_FOLDER_HOME);
-        return home != nullptr ? String(home) : String();
+        return home;
     }
 
 }  // namespace BECore

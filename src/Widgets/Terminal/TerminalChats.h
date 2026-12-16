@@ -25,6 +25,15 @@ namespace BECore {
     /// `kMaxTerminalChatTitleBytes` at a character boundary
     [[nodiscard]] String CleanTerminalChatTitle(StringView text);
 
+    /**
+     * @brief The folder a chat starts in, chosen from what is known without touching the disk.
+     *
+     * @p project when one is open. Else, unless the content comes from a package of the editor or an app bundle (@p sealedPackage: it takes no
+     * writes, and an agent writes where it starts), the outermost of @p contentRoots that holds the top one: the demo's root lies inside the
+     * engine's checkout, so the agent sees the whole checkout and its docs, while a game repository is a root of its own. Else @p home.
+     */
+    [[nodiscard]] String ChooseTerminalChatFolder(const Path& project, const Vector<Path>& contentRoots, bool sealedPackage, StringView home);
+
     /// What a chat shows, and nothing the program must not see: the token is in the session's environment only
     struct TerminalChatView {
         TerminalChatId id = 0;

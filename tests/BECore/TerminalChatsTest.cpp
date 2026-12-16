@@ -3,6 +3,7 @@
 #include <Common/Printers.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
+#include <SDL3/SDL_stdinc.h>
 #include <Widgets/Terminal/TerminalChats.h>
 #include <gtest/gtest.h>
 
@@ -154,6 +155,19 @@ namespace BECore::Tests {
             EXPECT_TRUE(Contains(ViewText(_chats.GetSession(first)->GetView()), "URL=http://127.0.0.1:1234/mcp"));
             EXPECT_FALSE(Contains(ViewText(_chats.GetSession(second)->GetView()), "token-1"));
             EXPECT_TRUE(_revoked.empty());
+        }
+
+        TEST_F(TerminalChatsTest, AnOuterIdesVariablesDoNotReachTheChat) {
+            // As when the editor was started from VS Code's terminal: with them claude would attach to VS Code
+            ASSERT_EQ(SDL_setenv_unsafe("CLAUDE_CODE_SSE_PORT", "1", 1), 0);
+            ASSERT_EQ(SDL_setenv_unsafe("VSCODE_BAGI_TEST", "1", 1), 0);
+            ASSERT_EQ(SDL_setenv_unsafe("TERM_PROGRAM", "vscode", 1), 0);
+            _chats.SetProgram(Script("echo \"IDE=${CLAUDE_CODE_SSE_PORT-none}:${VSCODE_BAGI_TEST-none}:${TERM_PROGRAM-none} URL=$BAGI_MCP_URL\"; read x"));
+            const TerminalChatId id = AddBegunShell();
+            SDL_unsetenv_unsafe("CLAUDE_CODE_SSE_PORT");
+            SDL_unsetenv_unsafe("VSCODE_BAGI_TEST");
+            SDL_unsetenv_unsafe("TERM_PROGRAM");
+            EXPECT_TRUE(WaitForText(id, "IDE=none:none:none URL=http://127.0.0.1:1234/mcp"));
         }
 
         TEST_F(TerminalChatsTest, AChatNeverShowsTheToken) {
@@ -462,3 +476,25 @@ namespace BECore::Tests {
 }  // namespace BECore::Tests
 
 #endif
+
+namespace BECore::Tests {
+
+    TEST(TerminalChatFolderTest, AnOpenProjectIsTheFolder) {
+        EXPECT_EQ(ChooseTerminalChatFolder(Path("/p"), {Path("/e"), Path("/g")}, false, "/home"), "/p");
+    }
+
+    TEST(TerminalChatFolderTest, AGameRootInsideTheEnginesCheckoutGivesTheCheckout) {
+        EXPECT_EQ(ChooseTerminalChatFolder(Path(), {Path("/e"), Path("/e/tools/demo")}, false, "/home"), "/e");
+    }
+
+    TEST(TerminalChatFolderTest, AGameRepositoryOfItsOwnIsTheFolder) {
+        EXPECT_EQ(ChooseTerminalChatFolder(Path(), {Path("/g/engine"), Path("/g")}, false, "/home"), "/g");
+        EXPECT_EQ(ChooseTerminalChatFolder(Path(), {Path("/e"), Path("/elsewhere/g")}, false, "/home"), "/elsewhere/g");
+    }
+
+    TEST(TerminalChatFolderTest, ASealedPackageOrNoRootsGivesHome) {
+        EXPECT_EQ(ChooseTerminalChatFolder(Path(), {Path("/App/content/engine"), Path("/App/content/game")}, true, "/home"), "/home");
+        EXPECT_EQ(ChooseTerminalChatFolder(Path(), {}, false, "/home"), "/home");
+    }
+
+}  // namespace BECore::Tests
