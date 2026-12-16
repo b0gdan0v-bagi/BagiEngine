@@ -11,6 +11,7 @@
 #include <BECore/Widgets/ContentReferences.h>
 #include <BECore/Widgets/ContentSnapshot.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/XmlListPatch.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -102,24 +103,82 @@ namespace BECore {
             return enabled;
         }
 
-        void PatchElements(pugi::xml_node list, pugi::xml_node current, pugi::xml_node base);
+        /// The elements of a factory list a form holds, as the nodes and as the texts two forms are compared by
+        struct FormList {
+            Vector<pugi::xml_node> nodes;
+            Vector<String> texts;
+        };
 
-        /// Patches the components of an element by type: an element holds one of each, the first of the file that is switched on
-        void PatchComponents(pugi::xml_node list, pugi::xml_node current, pugi::xml_node base) {
-            pugi::xml_node was = base.child(kComponentName);
-            for (pugi::xml_node now = current.child(kComponentName); now && was; now = now.next_sibling(kComponentName), was = was.next_sibling(kComponentName)) {
-                const StringView type = now.attribute(kTypeName).value();
-                const pugi::xml_node element =
-                    list.find_child([type](pugi::xml_node child) { return StringView(child.name()) == kComponentName && StringView(child.attribute(kTypeName).value()) == type && IsLoaded(child); });
-                if (element) {
-                    XmlFieldDiff::PatchChangedFields(now, was, element);
+        FormList ReadFormList(pugi::xml_node wrapper, const char* elementName) {
+            FormList list;
+            for (pugi::xml_node child = wrapper.child(elementName); child; child = child.next_sibling(elementName)) {
+                list.nodes.push_back(child);
+                list.texts.push_back(XmlFieldDiff::CompactText(child));
+            }
+            return list;
+        }
+
+        bool SameType(pugi::xml_node a, pugi::xml_node b) {
+            return StringView(a.attribute(kTypeName).value()) == StringView(b.attribute(kTypeName).value());
+        }
+
+        void PatchElement(pugi::xml_node element, pugi::xml_node current, pugi::xml_node base);
+
+        /**
+         * @brief Patches the list `<wrapper><element/>...</wrapper>` of @p owner, an element of the file, from the lists of the two forms
+         *
+         * An element of a form is the one of the file that loads, so the file's elements that do not (`enabled="false"`) are no part of the
+         * list and stay where they are. @p byType: an element holds one component of each class (the first of the file that loads), so the
+         * file's element of a form component is found by its `type`, not by its place.
+         */
+        void PatchFactoryList(pugi::xml_node owner, const char* wrapperName, const char* elementName, pugi::xml_node current, pugi::xml_node base, bool byType) {
+            const FormList now = ReadFormList(current, elementName);
+            const FormList was = ReadFormList(base, elementName);
+            if (now.texts == was.texts) {
+                return;
+            }
+            const pugi::xml_node holder = owner.child(wrapperName);
+            Vector<pugi::xml_node> files;
+            if (byType) {
+                for (const pugi::xml_node& form : was.nodes) {
+                    const StringView type = form.attribute(kTypeName).value();
+                    files.push_back(
+                        holder.find_child([&](pugi::xml_node child) { return StringView(child.name()) == elementName && StringView(child.attribute(kTypeName).value()) == type && IsLoaded(child); }));
+                }
+                // A form component the file does not have is not the file this form was read from: the check of the save finds that
+                if (eastl::any_of(files.begin(), files.end(), [](pugi::xml_node file) { return !file; })) {
+                    return;
+                }
+            } else {
+                for (pugi::xml_node child = holder.child(elementName); child; child = child.next_sibling(elementName)) {
+                    if (IsLoaded(child)) {
+                        files.push_back(child);
+                    }
                 }
             }
+            PatchListRuns(
+                {now.texts, was.texts, files}, holder, [&] { return owner.append_child(wrapperName); },
+                [&](size_t wasIndex, size_t nowIndex) {
+                    const pugi::xml_node file = files[wasIndex];
+                    const pugi::xml_node after = now.nodes[nowIndex];
+                    const pugi::xml_node before = was.nodes[wasIndex];
+                    if (!SameType(after, before)) {
+                        // What the new class leaves out would load as its own defaults, not as the old class's values: made anew
+                        pugi::xml_node parent = file.parent();
+                        parent.insert_copy_before(after, file);
+                        parent.remove_child(file);
+                    } else if (byType) {
+                        XmlFieldDiff::PatchChangedFields(after, before, file);
+                    } else {
+                        PatchElement(file, after, before);
+                    }
+                },
+                [&](pugi::xml_node piece, size_t nowIndex) { piece.append_copy(now.nodes[nowIndex]); });
         }
 
         /// Edits @p element, an element of the file, by what differs between its two forms
         void PatchElement(pugi::xml_node element, pugi::xml_node current, pugi::xml_node base) {
-            // Its own fields: the two lists are walked here, because a list patched whole would drop what the file holds and does not load
+            // Its own fields: the two lists are patched below, because a list patched whole would drop what the file holds and does not load
             pugi::xml_document currentCopy;
             pugi::xml_document baseCopy;
             pugi::xml_node currentFields = currentCopy.append_copy(current);
@@ -129,24 +188,8 @@ namespace BECore {
                 baseFields.remove_child(list);
             }
             XmlFieldDiff::PatchChangedFields(currentFields, baseFields, element);
-            PatchElements(element.child(kChildrenName), current.child(kChildrenName), base.child(kChildrenName));
-            PatchComponents(element.child(kComponentsName), current.child(kComponentsName), base.child(kComponentsName));
-        }
-
-        /// Patches a list of elements: the forms hold the elements of the file that load, in its order
-        void PatchElements(pugi::xml_node list, pugi::xml_node current, pugi::xml_node base) {
-            pugi::xml_node element = list.child(kElementName);
-            pugi::xml_node was = base.child(kElementName);
-            for (pugi::xml_node now = current.child(kElementName); now && was; now = now.next_sibling(kElementName), was = was.next_sibling(kElementName)) {
-                while (element && !IsLoaded(element)) {
-                    element = element.next_sibling(kElementName);
-                }
-                if (!element) {
-                    return;
-                }
-                PatchElement(element, now, was);
-                element = element.next_sibling(kElementName);
-            }
+            PatchFactoryList(element, kChildrenName, kElementName, current.child(kChildrenName), base.child(kChildrenName), /*byType=*/false);
+            PatchFactoryList(element, kComponentsName, kComponentName, current.child(kComponentsName), base.child(kComponentsName), /*byType=*/true);
         }
 
     }  // namespace
@@ -200,13 +243,19 @@ namespace BECore {
         return FormOf(content);
     }
 
-    void UIFileDocument::PatchRoot(pugi::xml_node root, StringView current, StringView base) {
+    void PatchScreenForms(pugi::xml_node root, StringView current, StringView base) {
         pugi::xml_document currentForm;
         pugi::xml_document baseForm;
-        ParseForm(currentForm, current);
-        ParseForm(baseForm, base);
+        // Forms are what a serializer wrote, so they parse
+        [[maybe_unused]] const pugi::xml_parse_result currentParsed = currentForm.load_buffer(current.data(), current.size(), pugi::parse_default, pugi::encoding_utf8);
+        [[maybe_unused]] const pugi::xml_parse_result baseParsed = baseForm.load_buffer(base.data(), base.size(), pugi::parse_default, pugi::encoding_utf8);
+        ASSERT(currentParsed && baseParsed);
         // The variants take no write, so the elements alone can differ
-        PatchElements(root.child(kElementsName), currentForm.document_element().child(kElementsName), baseForm.document_element().child(kElementsName));
+        PatchFactoryList(root, kElementsName, kElementName, currentForm.document_element().child(kElementsName), baseForm.document_element().child(kElementsName), /*byType=*/false);
+    }
+
+    void UIFileDocument::PatchRoot(pugi::xml_node root, StringView current, StringView base) {
+        PatchScreenForms(root, current, base);
     }
 
     Optional<String> UIFileDocument::RewriteRoot(pugi::xml_node /*root*/, StringView /*form*/) {
@@ -215,7 +264,7 @@ namespace BECore {
     }
 
     String UIFileDocument::TakeInChange(pugi::xml_node /*root*/, StringView /*current*/, StringView /*base*/, const String& loaded) {
-        // No merge: the forms pair elements by their place, which the change may have moved
+        // No merge: the patch of a list is against the elements of the file the forms were read from, which the change may have moved
         constexpr StringView kDroppedNote = "the file changed on disk while the document had unsaved edits: they were dropped";
         LOG_WARNING("{}: {}", LogName(), kDroppedNote);
         NoteForNextSave(kDroppedNote);

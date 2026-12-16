@@ -27,6 +27,16 @@ namespace BECore {
     void FindScreenFaults(StringView text, const ContentReferenceSources& references, ScreenFaultFn report);
 
     /**
+     * @brief Edits @p root, the root element of a `.ui.xml` file that loads as the form @p base, so that it loads as the form @p current
+     *
+     * Both are the normal forms of `UIScreenContent`. An element or a component added to or taken out of a list is added to or taken out of the file
+     * at its place (`PatchListRuns`, which says what is kept), a field that differs is patched in its element, and everything the forms do not say
+     * (comments, the order of attributes, an element switched off, a second component of a class, the variants) stays. A list or an element of the
+     * file that is not the one @p base was read from changes nothing: the check of a save finds that the file does not load as the document.
+     */
+    void PatchScreenForms(pugi::xml_node root, StringView current, StringView base);
+
+    /**
      * @brief A `.ui.xml` screen edited as data, as a document of the `doc_*` methods: no canvas holds it and none follows its edits
      *
      * An address is a property path alone, into the screen (`elements[0].children[1].style.x.value`). What a save keeps and what a change of the file

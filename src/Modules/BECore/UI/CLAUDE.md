@@ -105,16 +105,16 @@ The "UI elements" section of `SceneEditorWidget` (`UIRectInspector`, only with t
 
 `UIRectEdit`, `UIAnchorPresets`, `UIPreview*`, `UIElementDrag` and `UIElementShapes` are editor-only (`src/Widgets`); `UICanvasLayout::PickElement` and `UIPreviewOverlay::CanvasBounds` also serve `ScenePick` (`scene_pick`, every build). No `BE_WITH_EDITOR` gate: they are pure and tested from `BagiEngineTests`.
 
-The viewport edits the same rect (`ViewportUIGizmos`, `widgets-module.md`, "UI elements"). The pure part is `UIElementDrag`. The wanted rect becomes a spec with `UIRectEdit::SpecForRect`; a petal drag goes through `UIAnchorPresets::SetAnchors`.
+The viewport edits the same rect (`ViewportUIGizmos`, `widgets-module.md`, "UI elements"). The wanted rect becomes a spec with `UIRectEdit::SpecForRect`; a petal drag goes through `UIAnchorPresets::SetAnchors`.
 
 ## Screen documents
 
 `UIFileDocument` (an `XmlFileDocument`, `BECore/Widgets/`): a `.ui.xml` edited by property path, with no canvas (`control-document-api.md`).
 
-- A save patches only the changed fields of the file's elements: comments, attribute order, explicit defaults, unknown attributes and what does not load (`enabled="false"`, a second component of a type) stay, and the layout where `XmlLayoutMerge` can carry it.
+- A save patches what changed: fields, and elements and components added or taken out (`PatchListRuns`). Comments, attribute order, explicit defaults, unknown attributes and what does not load (`enabled="false"`, a second component of a type) stay, and the layout where `XmlLayoutMerge` can carry it.
 - It is never rewritten whole, which would lose those: a patch that does not load as the document is `save_failed`.
 - A file that loads with an error is `not_editable`: no patch of it could be checked.
-- A file changed on disk drops the unsaved edits, and the next save notes it: no merge, because elements are paired by place.
+- A file changed on disk drops the unsaved edits, and the next save notes it (no merge).
 
 ## Not done
 
