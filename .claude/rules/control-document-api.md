@@ -164,6 +164,33 @@ A **row** is `{dirty, file, id, kind, name, open, path, scope}`: a row of `edito
 - **`editor_state`** has a row for a document with unsaved edits.
 - **`doc_save`** patches the edited fields and items into the file, the items by name, and keeps the rest of it with its comments and order (`save_failed` rather than a rewrite when that does not load as the document); with nothing unsaved it writes nothing.
 
+## Which way each file is
+
+The audit of the entry `editor-mcp-doc-writes`: each row was made a call on a headless `BagiDemo` (`BagiPlayer` with a project for `project.xml`) under `--content-overlay`, saved and read back. A **reflected** type is `CookableConfig<T>` or `EditableConfig<T>` (`Cook/CLAUDE.md`, "Editable configs"); a **shape** is `XmlShape`; a file with **none** answers `doc_open` with `not_editable` (a config edited as text) or `unknown_document` (no source lists it).
+
+| File | Document id | Way | `doc_put`, `doc_list_insert`, `doc_list_remove` |
+|------|-------------|-----|---------------------------------------------------|
+| `ApplicationConfig`, `AssertHandlersConfig`, `AudioConfig`, `LoggerConfig`, `TestsConfig`, `GamesConfig`, `GameWidgetsConfig` (scope `editor`) | `config:<stem>` | reflected, `CookableConfig<T>` | a whole top-level field; the root's lists where it has them (`sinks`, `handlers`, `tests`, `widgets`: `type` names the class) |
+| `SDLWindowConfig` | `config:SDLWindowConfig` | reflected, `EditableConfig<SDLWindowFile>` | `window` (an object) or a leaf; no list (`not_a_list`) |
+| `ParticlePresets`, `GameParticlePresets` (a game's own) | `config:<stem>` | reflected, `EditableConfig<ParticlePresetsFile>` | `presets` insert, remove, put |
+| A bindings document (`DemoBindings`, `GameBindings`) | `config:<stem>` | reflected, `EditableConfig<BindingsDocument>` by root element | `bindings` and `machines`; the link check runs at `doc_save` (`save_failed` for a rule that calls with the wrong arguments) |
+| A tutorial library (`DemoTutorial`) | `config:<stem>` | reflected, `CookableConfig<TutorialLibrary>` of the game | the lists of the library |
+| `TextConfig`, `UIStrings`, `project.xml` | `config:TextConfig`, `config:UIStrings`, `config:project` | shape (`XmlShapeRegistry`) | an attribute, an element or a list; `engineVersion` and `contentVersion` are `read_only` |
+| `TextureLibrary` | `library:sprites` | the sprite library's document | `sprites` insert, remove, put |
+| `SceneConfig` | `scene:<name>` | the active scene | none: `scene_put`, `scene_list_insert`, `scene_list_remove` (`not_editable` names them) |
+| A node file (`config/nodes/*.xml`) | `nodeFile:<ref>` | node file document | a field of a component, `components` and `children` of a node |
+| A screen `.ui.xml` | `uiDocument:<path>` | screen document | anything but `variants`; `elements`, `children`, `components` |
+| `.material.xml` | `material:<path>` | material document | `parameters.<name>`, `textures.<name>`, the two objects; no list (`not_editable` says so) |
+| `UIConfig` | none (`not_editable`) | read by hand (`UISettings::FromConfig`); its four attributes are decimals and `XmlAttributeKind` has no float kind | none: a `Float` kind of `XmlAttributeKind`, or a reflected `UISettings`, would open it |
+| `UIThemes` | none (`unknown_document`) | a game's file (the engine ships none) of colours by token; the Theme Editor writes it | none: a shape would need a colour kind |
+| `EditorConfig`, `FieldHelpConfig`, `WidgetsConfig`, `config/panels/*.xml` | none (`not_editable`), scope `editor` | the editor's own, read by its panels and widgets; no content of a game | none |
+| `*.bin` (cooked), `.ui.html`, `config/shaders/`, `imgui.ini` | none (`unknown_document`) | built or not content | none |
+
+- A game's own `UIStrings.xml` and `GameParticlePresets.xml` are documents only when the file exists: `doc_open` makes no file.
+- **`doc_list`:** `scope` is `all` by default; on `BagiDemo` 69 rows, 33 `game` and 36 `editor` (the panels' configs and `EditorConfig`, `FieldHelpConfig`, `GameWidgetsConfig`, `WidgetsConfig`); `kind` and `scope` combine (`config` and `editor` is 36, `material` and `editor` none); any other `scope` word is `invalid_params`.
+- A save of `SDLWindowConfig` or another reflected file writes the edited element again, without the comments and layout of the file (`Configs`); the shapes, screens, node files and materials keep them.
+- `doc_list_insert` of a scene with a `value` that is no object is `invalid_params`, before the kind says `not_editable`; the answer without one names `scene_list_insert`.
+
 ## A new kind of document
 
 A `ContentDocumentSource` (`BECore/Widgets/ContentDocuments.h`) registered with `CoreManager::GetContentDocuments().Add(...)`, its handle a member declared after it. Its ids are those of `editor_state` (`<kind>:<name>`, read back by `DocumentIdName` of `EditorDocumentRows.h`), so a row and its document are one; where no panel reports the unsaved documents, `CoreManager::GetEditorDocuments()` gets their rows too. `Open` answers null for a file that is not the source's, so the next one is asked, and an error for one it knows and refuses. Names and paths are client text: compare them, never intern them. `ContentDocument::Validate` is the kind's check for `content_validate` (`control-validate-api.md`): the document with its unsaved edits, no file written; a kind that does not override it is `unsupported_kind` there. A kind that takes more than a leaf overrides `Put`, `ListInsert` and `ListRemove` (each defaults to `not_editable`; a write there is one history step with the author left empty for `StampAuthor`). A kind that takes a path alone refuses the rest of a `ContentAddress` with `RequirePathAddress`; a snapshot of a part that is more than a leaf is `WriteSnapshotPart` (`ContentSnapshot.h`).
