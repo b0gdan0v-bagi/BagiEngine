@@ -202,6 +202,21 @@ namespace BECore::Tests {
         EXPECT_EQ(_host->settings->GetPreferences().fontScale, kNewFontScale);
     }
 
+    TEST_F(PreferencesPanelModelTest, AnAutostartChosenElsewhereIsShownAndNotWrittenBackByAnotherEdit) {
+        EditorPreferences chosen = _host->settings->GetPreferences();
+        chosen.autostartMcp = true;
+        _host->settings->SetPreferences(chosen);
+
+        _model->Update();
+        EXPECT_TRUE(View().autostartMcp);
+
+        // A stale checkbox would put false back with the next field the user edits
+        View().fontScale = kNewFontScale;
+        _model->Update();
+        EXPECT_TRUE(_host->settings->GetPreferences().autostartMcp);
+        EXPECT_EQ(_host->settings->GetPreferences().fontScale, kNewFontScale);
+    }
+
     TEST_F(PreferencesPanelModelTest, ANumberOutsideTheRangeIsClampedAndShownClamped) {
         View().fontScale = kFontScaleOutOfRange;
         View().viewportGridStep = 0;

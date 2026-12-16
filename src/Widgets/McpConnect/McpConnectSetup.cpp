@@ -1,7 +1,9 @@
 #include "McpConnectSetup.h"
 
 #include <BECore/FileSystem/ProjectAgentConfig.h>
+#if BE_WITH_REMOTE_CONTROL
 #include <RemoteControl/McpServer.h>
+#endif
 
 namespace BECore {
 
@@ -82,7 +84,11 @@ namespace BECore {
     String MakeMcpConnectSetup(McpConnectAgent agent, uint16_t port, StringView token) {
         switch (agent) {
             case McpConnectAgent::ClaudeCode:
+#if BE_WITH_REMOTE_CONTROL
                 return MakeMcpSetupText(port, token);
+#else
+                return String();  // no server in this build, so no panel asks
+#endif
             case McpConnectAgent::OpenCode:
                 return MakeFileSetup(port, token, "opencode.json", kOpenCodeJson);
             case McpConnectAgent::GeminiCli:
