@@ -94,11 +94,12 @@ namespace BECore {
     [[nodiscard]] Path ResolveTodoCliLoginPath(FunctionRef<StringView(StringView)> variable);
 
     /**
-     * @brief The sign-in `todo.py login` saved (the same `url`, `token` and `name`), for the caller to store with WriteTodoLogin.
+     * @brief The sign-in `todo.py login` saved (the same `url`, `token` and `name`), for the caller to store with WriteTodoLogin: none when
+     * there is no file, an error sentence for a file that is unusable (the caller tells the two apart).
      *
      * @p overridePath names the file (a test); empty looks where ResolveTodoCliLoginPath says, in the process environment. It never writes, and
      * never reads a checkout's `.env`: that token belongs to the checkout and its areas, not to the person.
      */
-    [[nodiscard]] std::expected<TodoLogin, String> ImportTodoCliLogin(const Path& overridePath);
+    [[nodiscard]] std::expected<Optional<TodoLogin>, String> ImportTodoCliLogin(const Path& overridePath);
 
 }  // namespace BECore

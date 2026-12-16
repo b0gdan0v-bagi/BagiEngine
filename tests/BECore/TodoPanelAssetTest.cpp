@@ -395,6 +395,39 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(TodoPanelAssetTest, SigningInIsOneButtonAndTheAddressIsInAClosedAdvancedSectionOfBothTabs) {
+        ASSERT_TRUE(_loaded.asset);
+        AssetUses uses;
+        Collect(_loaded.asset->elements, uses);
+        for (const String& used : uses.commands) {
+            EXPECT_NE(used, "todo.importLogin");
+        }
+        EXPECT_EQ(FindElement(_loaded.asset->elements, "importLogin"), nullptr);
+        EXPECT_EQ(FindElement(_loaded.asset->elements, "eImportLogin"), nullptr);
+
+        const auto expectAdvanced = [&](StringView section, StringView input) {
+            const PanelElement* element = FindElement(_loaded.asset->elements, section);
+            ASSERT_NE(element, nullptr) << section.data();
+            const PanelSection* advanced = element->Cast<PanelSection>();
+            ASSERT_NE(advanced, nullptr) << section.data();
+            EXPECT_EQ(advanced->title, "Advanced");
+            EXPECT_FALSE(advanced->defaultOpen);
+            EXPECT_EQ(advanced->visible, "todo.showSignIn");
+            ASSERT_EQ(advanced->elements.size(), 1U);
+            EXPECT_EQ(advanced->elements[0]->id, input) << "the address is the section's content, and a lone field outside it would be a second way in";
+            EXPECT_NE(advanced->elements[0]->Cast<PanelInput>(), nullptr);
+        };
+        expectAdvanced("advanced", "loginAddress");
+        expectAdvanced("eAdvanced", "eLoginAddress");
+    }
+
+    TEST_F(TodoPanelAssetTest, TheDashboardButtonIsDrawnOnlyWhileSignedIn) {
+        ASSERT_TRUE(_loaded.asset);
+        const PanelElement* element = FindElement(_loaded.asset->elements, "eDashboard");
+        ASSERT_NE(element, nullptr);
+        EXPECT_EQ(element->visible, "!todo.showSignIn");
+    }
+
     TEST_F(TodoPanelAssetTest, TheTabsFollowTheirSourcesAndTheFormsModelComesFirst) {
         ASSERT_TRUE(_loaded.asset);
         ASSERT_EQ(_loaded.asset->sources.size(), 3U);

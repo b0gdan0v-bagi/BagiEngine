@@ -239,11 +239,11 @@ The Todo window (the **Todo** button of the toolbar or `Agents` menu, `Todo`; hi
 
 **Signing in.** The tab needs your own sign-in, and the editor does it itself, so you need no Python:
 
-1. The person who runs the store gives you its address, for example `https://todo.example.org`. Type it into the field of the tab and press **Sign in**.
+1. Press **Sign in**. If you already used `todo.py login` on this machine, that sign-in is taken at once and you are done. Otherwise the person who runs the store gives you its address, for example `https://todo.example.org`: open **Advanced** and type it into the field (the editor fills it in when it knows the store), then press **Sign in**.
 2. The tab shows a short code and the address of a page, and opens the page in your browser when it is the store's own. Check that the code on the page is the one in the tab, and allow it there.
-3. The tab notices the allowance within a few seconds and says `Signed in as <your name>`. **Cancel** stops the wait; so does closing the window. A code that is not allowed in time expires, and you press **Sign in** again.
+3. The tab notices the allowance within a few seconds and says `Signed in as <your name>`. **Cancel** stops the wait; so does closing the window. The **Open dashboard** button of the Entries tab appears once you are signed in. A code that is not allowed in time expires, and you press **Sign in** again.
 
-The token the store gives is kept in the file `todo-login.json` in the editor's folder, which only you can read; the tab never shows it. Delete the file to sign out. If you already used `todo.py login` on this machine, **Sign in with the CLI's login** takes that sign-in instead.
+The token the store gives is kept in the file `todo-login.json` in the editor's folder, which only you can read; the tab never shows it. Delete the file to sign out.
 
 The writer could not try this against a real store: the steps are written from the code and the notes of the folder (`src/Widgets/Todo/CLAUDE.md`), and are not observed. The Todo window is not in the editor in a browser yet.
 

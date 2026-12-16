@@ -93,7 +93,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasSignInText = false;
         /// `Normal` while it runs, `Error` after a failure, `Disabled` with no text (the asset draws a line for `Normal` and one for `Error`)
         BE_REFLECT_FIELD PanelTextStyle signInStyle = PanelTextStyle::Disabled;
-        /// An address is typed and nothing runs
+        /// Signed out and nothing runs
         BE_REFLECT_FIELD bool canSignIn = false;
         BE_REFLECT_FIELD bool canSend = false;
         BE_REFLECT_FIELD bool showPending = false;
@@ -114,13 +114,15 @@ namespace BECore {
      * and never calls `ReadSelection()`, which copies.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `todo.send`, `todo.sendNow`, `todo.edit` and `todo.discard` (the last three
-     * take an entry's id), `todo.importLogin`, `todo.refresh`, `todo.clearForm`, `todo.signIn` and `todo.signInCancel`.
+     * take an entry's id), `todo.refresh`, `todo.clearForm`, `todo.signIn` and `todo.signInCancel`.
      *
      * A `TodoNewEntryRequestEvent` (a chat window's File button) is answered with the panel open or closed and never opens it: the model asks for its
      * New entry tab (taken when the panel is open) and adds one line naming the chat to the body, after what the person typed there. The title and the context switch are left alone.
      *
-     * The sign-in of the editor is `TodoSession`'s flow, commanded from here: `todo.signIn` starts it with `loginAddress`, `Update` shows its code
-     * and page and opens the page once (only when the flow says it is the store's own), and a panel that closes cancels a flow that runs.
+     * `todo.signIn` is the one way in: it takes the sign-in of `todo.py` (stored in the user folder, no request) when there is one and the address
+     * field is empty or names its store, else starts `TodoSession`'s flow with `loginAddress`; with neither it says what to do. The field is filled for
+     * the person (never over typed text) when the panel opens signed out and when the sign-in goes away. `Update` shows the flow's code and page and
+     * opens the page once (only when the flow says it is the store's own), and a panel that closes cancels a flow that runs.
      */
     class TodoPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(TodoPanelModel)
@@ -141,6 +143,9 @@ namespace BECore {
         /// Opens a page of the sign-in; the default is OpenTodoUrl. A test sets its own, which must outlive the model
         using UrlOpener = String (*)(StringView url);
         void SetUrlOpener(UrlOpener opener);
+
+        /// The file of `todo.py login` that `todo.signIn` looks at; empty (the default) is the process environment's, as `ImportTodoCliLogin` says. A test sets its own
+        void SetCliLoginPath(Path file);
 
         /// The folder of `todo-login.json` and `todo-outbox.json`; `EditorUserDirectory()` unless a test sets another before Initialize
         void SetUserDirectory(Path directory);
@@ -176,7 +181,9 @@ namespace BECore {
         void SendNow(StringView id);
         void Edit(StringView id);
         void Discard(StringView id);
-        void ImportLogin();
+        void UseCliLogin(const TodoLogin& login);
+        /// Puts the CLI login's store, else the last one this editor run had, into an empty address field
+        void FillLoginAddress();
         void SignIn();
         void OpenSignInPage();
         void RebuildSignIn();
@@ -211,6 +218,9 @@ namespace BECore {
         /// Why the page could not be opened, shown under the flow's sentence while it runs
         String _pageNote;
         String _seenLoginAddress;
+        Path _cliLoginPath;
+        /// The store the session was last signed in to in this run, for the address field after the sign-in is gone
+        String _lastStoreAddress;
         uint32_t _seenSignInVersion = 0;
         /// False when the outbox file could not be read: nothing is queued, so nothing overwrites it
         bool _outboxUsable = true;

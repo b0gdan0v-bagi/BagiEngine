@@ -241,11 +241,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kTodoSendNow, "todo.sendNow", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoEdit, "todo.edit", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoDiscard, "todo.discard", CATEGORY = Agents);
-        BE_EDITOR_COMMAND(kTodoImportLogin, "todo.importLogin", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoRefresh, "todo.refresh", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoClearForm, "todo.clearForm", CATEGORY = Agents);
-        /// Sign in from the tab: signIn starts the device code flow for the store address typed into the field, signInCancel ends a flow that runs. Both are
-        /// TodoPanelModel's and take no argument
+        /// Sign in from the tab: signIn takes the sign-in of todo.py when there is one, else starts the device code flow for the store address in the field,
+        /// signInCancel ends a flow that runs. Both are TodoPanelModel's and take no argument
         BE_EDITOR_COMMAND(kTodoSignIn, "todo.signIn", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTodoSignInCancel, "todo.signInCancel", CATEGORY = Agents);
         /// The Todo panel's Entries tab. TodoEntriesModel owns them and runs them only while its panel is open. select takes the id of an entry of the list and does
