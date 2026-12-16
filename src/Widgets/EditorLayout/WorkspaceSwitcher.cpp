@@ -1,5 +1,6 @@
 #include "WorkspaceSwitcher.h"
 
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/WorkspaceLayouts.h>
 #include <imgui_internal.h>
@@ -31,6 +32,18 @@ namespace BECore {
                     entry.panel->SetOpen(found->second);
                 }
             }
+        }
+
+        /// The dock node a registered chat window is in or was just docked to, 0 when it floats or ImGui knows nothing of it yet
+        ImGuiID DockedNodeOf(const String& windowId) {
+            const ImGuiID id = ImHashStr(windowId.c_str());
+            ImGuiID node = 0;
+            if (const ImGuiWindow* const window = ImGui::FindWindowByID(id)) {
+                node = window->DockNode != nullptr ? window->DockNode->ID : window->DockId;
+            } else if (const ImGuiWindowSettings* const settings = ImGui::FindWindowSettingsByID(id)) {
+                node = settings->DockId;
+            }
+            return ImGui::DockBuilderGetNode(node) != nullptr ? node : 0;
         }
 
     }  // namespace
@@ -127,8 +140,11 @@ namespace BECore {
     void WorkspaceSwitcher::Update(ImGuiID dockspaceId, ImVec2 size) {
         if (!_started) {
             Start(dockspaceId, size);
+            SyncChatWindows(dockspaceId, false);
             return;
         }
+        // Only a layout that stays as it is takes a new chat window in: every other branch docks the registered ones itself or keeps what a loaded text says
+        bool dockNewChats = false;
         if (_buildReady) {
             _buildReady = false;
             BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
@@ -139,8 +155,47 @@ namespace BECore {
             if (ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
                 BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
             }
+        } else {
+            dockNewChats = !_paged && _model.GetActive() == EditorWorkspace::Chat;
         }
+        SyncChatWindows(dockspaceId, dockNewChats);
         NoteOpenFlags();
+    }
+
+    void WorkspaceSwitcher::SyncChatWindows(ImGuiID dockspaceId, bool dockNew) {
+        const Span<const String> ids = EditorChatWindows::GetInstance().GetIds();
+        _knownChats.erase(eastl::remove_if(_knownChats.begin(), _knownChats.end(), [ids](const String& known) { return eastl::find(ids.begin(), ids.end(), known) == ids.end(); }), _knownChats.end());
+        for (const String& id : ids) {
+            if (eastl::find(_knownChats.begin(), _knownChats.end(), id) != _knownChats.end()) {
+                continue;
+            }
+            // Known first, so it is never docked twice and never taken for the chat it should join
+            _knownChats.push_back(id);
+            if (dockNew) {
+                DockNewChat(dockspaceId, id);
+            }
+        }
+    }
+
+    void WorkspaceSwitcher::DockNewChat(ImGuiID dockspaceId, const String& windowId) {
+        for (const String& other : _knownChats) {
+            if (other == windowId) {
+                continue;
+            }
+            if (const ImGuiID node = DockedNodeOf(other); node != 0) {
+                ImGui::DockBuilderDockWindow(windowId.c_str(), node);
+                return;
+            }
+        }
+        const ImGuiDockNode* const root = ImGui::DockBuilderGetNode(dockspaceId);
+        // A split tree is the user's own arrangement; the window floats there
+        if (root == nullptr || !root->IsLeafNode()) {
+            return;
+        }
+        ImGuiID column = 0;
+        ImGui::DockBuilderSplitNode(dockspaceId, ImGuiDir_Left, GetReadyWorkspace(EditorWorkspace::Chat).leftWidth, &column, nullptr);
+        ImGui::DockBuilderDockWindow(windowId.c_str(), column);
+        ImGui::DockBuilderFinish(dockspaceId);
     }
 
     void WorkspaceSwitcher::Start(ImGuiID dockspaceId, ImVec2 size) {
