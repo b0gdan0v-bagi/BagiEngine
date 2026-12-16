@@ -35,6 +35,38 @@ def test_the_committed_file_is_fresh():
     assert export_mcp.main(["--check"]) == export_mcp.EXIT_FRESH
 
 
+def test_slim_schema_drops_the_generated_titles_but_not_a_property_called_title():
+    slim = export_mcp.slim_schema({"title": "tArguments", "type": "object", "properties": {"title": {"title": "Title", "type": "string"}}, "required": ["title"]})
+    assert slim == {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}
+
+
+def test_slim_schema_keeps_the_null_of_a_required_property():
+    prop = {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Parent"}
+    slim = export_mcp.slim_schema({"type": "object", "properties": {"parent": prop}, "required": ["parent"]})
+    assert slim["properties"]["parent"] == {"anyOf": [{"type": "string"}, {"type": "null"}]}
+
+
+def test_slim_schema_lists_an_optional_property_with_its_own_type_alone():
+    prop = {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Limit"}
+    assert export_mcp.slim_schema({"type": "object", "properties": {"limit": prop}})["properties"]["limit"] == {"type": "integer"}
+
+
+def test_slim_schema_keeps_the_other_alternatives_of_an_optional_property():
+    prop = {"anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "null"}], "default": None}
+    assert export_mcp.slim_schema({"type": "object", "properties": {"node": prop}})["properties"]["node"] == {"anyOf": [{"type": "string"}, {"type": "integer"}]}
+
+
+def test_slim_schema_keeps_a_default_that_is_not_null():
+    prop = {"default": 1024, "title": "Max Size", "type": "integer"}
+    assert export_mcp.slim_schema({"type": "object", "properties": {"max_size": prop}})["properties"]["max_size"] == {"default": 1024, "type": "integer"}
+
+
+def test_the_table_has_no_title_key_and_no_null_default_in_a_schema():
+    for tool in table()["tools"]:
+        text = json.dumps(tool["inputSchema"])
+        assert '"title"' not in text and '"default": null' not in text, tool["name"]
+
+
 def test_a_changed_docstring_makes_the_file_stale(monkeypatch):
     monkeypatch.setattr(bagi_mcp.scene_save, "__doc__", "Another description.")
     assert export_mcp.main(["--check"]) == export_mcp.EXIT_STALE

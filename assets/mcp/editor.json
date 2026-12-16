@@ -103,16 +103,7 @@
       "inputSchema": {
         "properties": {
           "limit": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Limit"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -121,16 +112,10 @@
               },
               {
                 "type": "integer"
-              },
-              {
-                "type": "null"
               }
-            ],
-            "default": null,
-            "title": "Node"
+            ]
           }
         },
-        "title": "scene_treeArguments",
         "type": "object"
       },
       "name": "scene_tree",
@@ -144,20 +129,10 @@
       "inputSchema": {
         "properties": {
           "component": {
-            "title": "Component",
             "type": "string"
           },
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -167,27 +142,16 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           },
           "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Path"
+            "type": "string"
           }
         },
         "required": [
           "node",
           "component"
         ],
-        "title": "scene_getArguments",
         "type": "object"
       },
       "name": "scene_get",
@@ -201,20 +165,10 @@
       "inputSchema": {
         "properties": {
           "component": {
-            "title": "Component",
             "type": "string"
           },
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -224,11 +178,9 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           },
           "path": {
-            "title": "Path",
             "type": "string"
           },
           "value": {
@@ -245,8 +197,7 @@
               {
                 "type": "string"
               }
-            ],
-            "title": "Value"
+            ]
           }
         },
         "required": [
@@ -255,7 +206,6 @@
           "path",
           "value"
         ],
-        "title": "scene_setArguments",
         "type": "object"
       },
       "name": "scene_set",
@@ -269,7 +219,6 @@
       "inputSchema": {
         "properties": {
           "layer": {
-            "title": "Layer",
             "type": "integer"
           },
           "node": {
@@ -280,15 +229,13 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           }
         },
         "required": [
           "node",
           "layer"
         ],
-        "title": "scene_set_nodeArguments",
         "type": "object"
       },
       "name": "scene_set_node",
@@ -302,19 +249,9 @@
       "inputSchema": {
         "properties": {
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "name": {
-            "title": "Name",
             "type": "string"
           },
           "parent": {
@@ -324,19 +261,13 @@
               },
               {
                 "type": "integer"
-              },
-              {
-                "type": "null"
               }
-            ],
-            "default": null,
-            "title": "Parent"
+            ]
           }
         },
         "required": [
           "name"
         ],
-        "title": "scene_add_nodeArguments",
         "type": "object"
       },
       "name": "scene_add_node",
@@ -357,14 +288,12 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           }
         },
         "required": [
           "node"
         ],
-        "title": "scene_remove_nodeArguments",
         "type": "object"
       },
       "name": "scene_remove_node",
@@ -378,16 +307,7 @@
       "inputSchema": {
         "properties": {
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -397,8 +317,7 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           },
           "parent": {
             "anyOf": [
@@ -411,15 +330,13 @@
               {
                 "type": "null"
               }
-            ],
-            "title": "Parent"
+            ]
           }
         },
         "required": [
           "node",
           "parent"
         ],
-        "title": "scene_move_nodeArguments",
         "type": "object"
       },
       "name": "scene_move_node",
@@ -433,7 +350,6 @@
       "inputSchema": {
         "properties": {
           "name": {
-            "title": "Name",
             "type": "string"
           },
           "node": {
@@ -444,15 +360,13 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           }
         },
         "required": [
           "node",
           "name"
         ],
-        "title": "scene_rename_nodeArguments",
         "type": "object"
       },
       "name": "scene_rename_node",
@@ -473,11 +387,9 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           },
           "type": {
-            "title": "Type",
             "type": "string"
           }
         },
@@ -485,7 +397,6 @@
           "node",
           "type"
         ],
-        "title": "scene_add_componentArguments",
         "type": "object"
       },
       "name": "scene_add_component",
@@ -499,20 +410,10 @@
       "inputSchema": {
         "properties": {
           "component": {
-            "title": "Component",
             "type": "string"
           },
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -522,15 +423,13 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           }
         },
         "required": [
           "node",
           "component"
         ],
-        "title": "scene_remove_componentArguments",
         "type": "object"
       },
       "name": "scene_remove_component",
@@ -544,32 +443,13 @@
       "inputSchema": {
         "properties": {
           "at": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "At"
+            "type": "integer"
           },
           "component": {
-            "title": "Component",
             "type": "string"
           },
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -579,24 +459,13 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           },
           "path": {
-            "title": "Path",
             "type": "string"
           },
           "type": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Type"
+            "type": "string"
           }
         },
         "required": [
@@ -604,7 +473,6 @@
           "component",
           "path"
         ],
-        "title": "scene_list_insertArguments",
         "type": "object"
       },
       "name": "scene_list_insert",
@@ -618,24 +486,13 @@
       "inputSchema": {
         "properties": {
           "at": {
-            "title": "At",
             "type": "integer"
           },
           "component": {
-            "title": "Component",
             "type": "string"
           },
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -645,11 +502,9 @@
               {
                 "type": "integer"
               }
-            ],
-            "title": "Node"
+            ]
           },
           "path": {
-            "title": "Path",
             "type": "string"
           }
         },
@@ -659,7 +514,6 @@
           "path",
           "at"
         ],
-        "title": "scene_list_removeArguments",
         "type": "object"
       },
       "name": "scene_list_remove",
@@ -673,16 +527,7 @@
       "inputSchema": {
         "properties": {
           "depth": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Depth"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -691,16 +536,10 @@
               },
               {
                 "type": "integer"
-              },
-              {
-                "type": "null"
               }
-            ],
-            "default": null,
-            "title": "Node"
+            ]
           }
         },
-        "title": "scene_snapshotArguments",
         "type": "object"
       },
       "name": "scene_snapshot",
@@ -724,12 +563,10 @@
               {
                 "type": "null"
               }
-            ],
-            "title": "Node"
+            ]
           },
           "snapshot": {
             "additionalProperties": true,
-            "title": "Snapshot",
             "type": "object"
           }
         },
@@ -737,7 +574,6 @@
           "node",
           "snapshot"
         ],
-        "title": "scene_putArguments",
         "type": "object"
       },
       "name": "scene_put",
@@ -751,31 +587,12 @@
       "inputSchema": {
         "properties": {
           "document": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Document"
+            "type": "string"
           },
           "steps": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Steps"
+            "type": "integer"
           }
         },
-        "title": "undoArguments",
         "type": "object"
       },
       "name": "undo",
@@ -789,31 +606,12 @@
       "inputSchema": {
         "properties": {
           "document": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Document"
+            "type": "string"
           },
           "steps": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Steps"
+            "type": "integer"
           }
         },
-        "title": "redoArguments",
         "type": "object"
       },
       "name": "redo",
@@ -827,31 +625,12 @@
       "inputSchema": {
         "properties": {
           "document": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Document"
+            "type": "string"
           },
           "limit": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Limit"
+            "type": "integer"
           }
         },
-        "title": "historyArguments",
         "type": "object"
       },
       "name": "history",
@@ -864,7 +643,6 @@
       "endsGroup": true,
       "inputSchema": {
         "properties": {},
-        "title": "scene_saveArguments",
         "type": "object"
       },
       "name": "scene_save",
@@ -878,31 +656,12 @@
       "inputSchema": {
         "properties": {
           "cook": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Cook"
+            "type": "boolean"
           },
           "document": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Document"
+            "type": "string"
           }
         },
-        "title": "content_validateArguments",
         "type": "object"
       },
       "name": "content_validate",
@@ -916,19 +675,9 @@
       "inputSchema": {
         "properties": {
           "kind": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Kind"
+            "type": "string"
           }
         },
-        "title": "doc_listArguments",
         "type": "object"
       },
       "name": "doc_list",
@@ -942,14 +691,12 @@
       "inputSchema": {
         "properties": {
           "path": {
-            "title": "Path",
             "type": "string"
           }
         },
         "required": [
           "path"
         ],
-        "title": "doc_openArguments",
         "type": "object"
       },
       "name": "doc_open",
@@ -963,32 +710,13 @@
       "inputSchema": {
         "properties": {
           "component": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Component"
+            "type": "string"
           },
           "document": {
-            "title": "Document",
             "type": "string"
           },
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -997,16 +725,10 @@
               },
               {
                 "type": "integer"
-              },
-              {
-                "type": "null"
               }
-            ],
-            "default": null,
-            "title": "Node"
+            ]
           },
           "path": {
-            "title": "Path",
             "type": "string"
           }
         },
@@ -1014,7 +736,6 @@
           "document",
           "path"
         ],
-        "title": "doc_getArguments",
         "type": "object"
       },
       "name": "doc_get",
@@ -1028,32 +749,13 @@
       "inputSchema": {
         "properties": {
           "component": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Component"
+            "type": "string"
           },
           "document": {
-            "title": "Document",
             "type": "string"
           },
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -1062,16 +764,10 @@
               },
               {
                 "type": "integer"
-              },
-              {
-                "type": "null"
               }
-            ],
-            "default": null,
-            "title": "Node"
+            ]
           },
           "path": {
-            "title": "Path",
             "type": "string"
           },
           "value": {
@@ -1088,8 +784,7 @@
               {
                 "type": "string"
               }
-            ],
-            "title": "Value"
+            ]
           }
         },
         "required": [
@@ -1097,7 +792,6 @@
           "path",
           "value"
         ],
-        "title": "doc_setArguments",
         "type": "object"
       },
       "name": "doc_set",
@@ -1111,32 +805,13 @@
       "inputSchema": {
         "properties": {
           "component": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Component"
+            "type": "string"
           },
           "document": {
-            "title": "Document",
             "type": "string"
           },
           "index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Index"
+            "type": "integer"
           },
           "node": {
             "anyOf": [
@@ -1145,31 +820,16 @@
               },
               {
                 "type": "integer"
-              },
-              {
-                "type": "null"
               }
-            ],
-            "default": null,
-            "title": "Node"
+            ]
           },
           "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Path"
+            "type": "string"
           }
         },
         "required": [
           "document"
         ],
-        "title": "doc_snapshotArguments",
         "type": "object"
       },
       "name": "doc_snapshot",
@@ -1183,14 +843,12 @@
       "inputSchema": {
         "properties": {
           "document": {
-            "title": "Document",
             "type": "string"
           }
         },
         "required": [
           "document"
         ],
-        "title": "doc_saveArguments",
         "type": "object"
       },
       "name": "doc_save",
@@ -1204,43 +862,15 @@
       "inputSchema": {
         "properties": {
           "base": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Base"
+            "type": "string"
           },
           "creatable": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Creatable"
+            "type": "boolean"
           },
           "recursive": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recursive"
+            "type": "boolean"
           }
         },
-        "title": "list_typesArguments",
         "type": "object"
       },
       "name": "list_types",
@@ -1254,14 +884,12 @@
       "inputSchema": {
         "properties": {
           "name": {
-            "title": "Name",
             "type": "string"
           }
         },
         "required": [
           "name"
         ],
-        "title": "describe_typeArguments",
         "type": "object"
       },
       "name": "describe_type",
@@ -1274,7 +902,6 @@
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
-        "title": "schemaArguments",
         "type": "object"
       },
       "name": "schema",
@@ -1287,7 +914,6 @@
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
-        "title": "editor_stateArguments",
         "type": "object"
       },
       "name": "editor_state",
@@ -1300,7 +926,6 @@
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
-        "title": "script_listArguments",
         "type": "object"
       },
       "name": "script_list",
@@ -1314,14 +939,12 @@
       "inputSchema": {
         "properties": {
           "path": {
-            "title": "Path",
             "type": "string"
           }
         },
         "required": [
           "path"
         ],
-        "title": "script_readArguments",
         "type": "object"
       },
       "name": "script_read",
@@ -1335,11 +958,9 @@
       "inputSchema": {
         "properties": {
           "path": {
-            "title": "Path",
             "type": "string"
           },
           "text": {
-            "title": "Text",
             "type": "string"
           }
         },
@@ -1347,7 +968,6 @@
           "path",
           "text"
         ],
-        "title": "script_writeArguments",
         "type": "object"
       },
       "name": "script_write",
@@ -1361,19 +981,9 @@
       "inputSchema": {
         "properties": {
           "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Path"
+            "type": "string"
           }
         },
-        "title": "script_reloadArguments",
         "type": "object"
       },
       "name": "script_reload",
@@ -1387,19 +997,9 @@
       "inputSchema": {
         "properties": {
           "mark": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Mark"
+            "type": "integer"
           }
         },
-        "title": "script_logArguments",
         "type": "object"
       },
       "name": "script_log",
@@ -1414,11 +1014,9 @@
         "properties": {
           "type": {
             "default": "",
-            "title": "Type",
             "type": "string"
           }
         },
-        "title": "script_guideArguments",
         "type": "object"
       },
       "name": "script_guide",
@@ -1431,7 +1029,6 @@
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
-        "title": "editor_selectionArguments",
         "type": "object"
       },
       "name": "editor_selection",
@@ -1446,11 +1043,9 @@
         "properties": {
           "max_size": {
             "default": 1024,
-            "title": "Max Size",
             "type": "integer"
           }
         },
-        "title": "viewport_screenshotArguments",
         "type": "object"
       },
       "name": "viewport_screenshot",
@@ -1466,43 +1061,15 @@
       "inputSchema": {
         "properties": {
           "group": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Group"
+            "type": "string"
           },
           "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Id"
+            "type": "string"
           },
           "query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Query"
+            "type": "string"
           }
         },
-        "title": "editor_commandsArguments",
         "type": "object"
       },
       "name": "editor_commands",
@@ -1525,23 +1092,16 @@
               },
               {
                 "type": "number"
-              },
-              {
-                "type": "null"
               }
-            ],
-            "default": null,
-            "title": "Argument"
+            ]
           },
           "id": {
-            "title": "Id",
             "type": "string"
           }
         },
         "required": [
           "id"
         ],
-        "title": "editor_commandArguments",
         "type": "object"
       },
       "name": "editor_command",
@@ -1555,43 +1115,15 @@
       "inputSchema": {
         "properties": {
           "bind": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Bind"
+            "type": "string"
           },
           "id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Id"
+            "type": "string"
           },
           "since": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Since"
+            "type": "string"
           }
         },
-        "title": "editor_panelsArguments",
         "type": "object"
       },
       "name": "editor_panels",
@@ -1605,11 +1137,9 @@
       "inputSchema": {
         "properties": {
           "bind": {
-            "title": "Bind",
             "type": "string"
           },
           "id": {
-            "title": "Id",
             "type": "string"
           },
           "value": {
@@ -1626,8 +1156,7 @@
               {
                 "type": "number"
               }
-            ],
-            "title": "Value"
+            ]
           }
         },
         "required": [
@@ -1635,7 +1164,6 @@
           "bind",
           "value"
         ],
-        "title": "editor_panel_setArguments",
         "type": "object"
       },
       "name": "editor_panel_set",
@@ -1648,7 +1176,6 @@
       "endsGroup": true,
       "inputSchema": {
         "properties": {},
-        "title": "playArguments",
         "type": "object"
       },
       "name": "play",
@@ -1661,7 +1188,6 @@
       "endsGroup": true,
       "inputSchema": {
         "properties": {},
-        "title": "stopArguments",
         "type": "object"
       },
       "name": "stop",
@@ -1675,24 +1201,13 @@
       "inputSchema": {
         "properties": {
           "dt": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Dt"
+            "type": "number"
           },
           "frames": {
             "default": 1,
-            "title": "Frames",
             "type": "integer"
           }
         },
-        "title": "stepArguments",
         "type": "object"
       },
       "name": "step",
@@ -1705,7 +1220,6 @@
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
-        "title": "statusArguments",
         "type": "object"
       },
       "name": "status",
@@ -1719,19 +1233,9 @@
       "inputSchema": {
         "properties": {
           "max_size": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Max Size"
+            "type": "integer"
           }
         },
-        "title": "screenshotArguments",
         "type": "object"
       },
       "name": "screenshot",
@@ -1746,7 +1250,6 @@
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
-        "title": "ui_treeArguments",
         "type": "object"
       },
       "name": "ui_tree",
@@ -1759,7 +1262,6 @@
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
-        "title": "log_markArguments",
         "type": "object"
       },
       "name": "log_mark",
@@ -1774,18 +1276,15 @@
         "properties": {
           "level": {
             "default": "warning",
-            "title": "Level",
             "type": "string"
           },
           "mark": {
-            "title": "Mark",
             "type": "integer"
           }
         },
         "required": [
           "mark"
         ],
-        "title": "log_sinceArguments",
         "type": "object"
       },
       "name": "log_since",
@@ -1800,11 +1299,9 @@
         "properties": {
           "topic": {
             "default": "start",
-            "title": "Topic",
             "type": "string"
           }
         },
-        "title": "guideArguments",
         "type": "object"
       },
       "name": "guide",

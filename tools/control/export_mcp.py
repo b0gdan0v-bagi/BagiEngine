@@ -36,6 +36,34 @@ EXIT_STALE = 1
 EXIT_SKIPPED = 77
 
 
+def slim_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """The schema without what a model reads at every connection and the C++ server ignores: the generated `title` keys, and for an optional
+    property the `null` alternative and `default: null` (an argument left out is the same call). A required property keeps its `null`
+    (`scene_move_node.parent`: null is the scene root)."""
+    required = set(schema.get("required", []))
+    slim = {key: value for key, value in schema.items() if key not in ("title", "properties")}
+    if "properties" in schema:
+        slim["properties"] = {name: _slim_property(prop, name in required) for name, prop in schema["properties"].items()}
+    return slim
+
+
+def _slim_property(prop: dict[str, Any], required: bool) -> dict[str, Any]:
+    slim = {key: value for key, value in prop.items() if key != "title"}
+    if required:
+        return slim
+    alternatives = slim.get("anyOf")
+    if alternatives and any(option == {"type": "null"} for option in alternatives):
+        kept = [option for option in alternatives if option != {"type": "null"}]
+        del slim["anyOf"]
+        if len(kept) == 1:
+            slim.update(kept[0])
+        else:
+            slim["anyOf"] = kept
+    if "default" in slim and slim["default"] is None:
+        del slim["default"]
+    return slim
+
+
 def build() -> dict[str, Any]:
     """The content of the file. Imports `mcp`, so the caller can tell an interpreter without it from a failure."""
     import bagi_guide
@@ -56,7 +84,7 @@ def build() -> dict[str, Any]:
                 "name": tool.name,
                 # Python 3.13 strips a docstring's indentation and older ones keep it: the file must not depend on who wrote it
                 "description": inspect.cleandoc(tool.description or ""),
-                "inputSchema": tool.model_dump(mode="json", by_alias=True)["inputSchema"],
+                "inputSchema": slim_schema(tool.model_dump(mode="json", by_alias=True)["inputSchema"]),
                 "run": runs.get(tool.name, RUN_CALL),
                 "renames": RENAMES.get(tool.name, {}),
                 "writes": tool.name in SCENE_WRITE_TOOLS,
