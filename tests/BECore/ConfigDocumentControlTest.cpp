@@ -31,6 +31,8 @@ namespace BECore::Tests {
         constexpr StringView kSetLevel = R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","value":"Warning"})";
         constexpr StringView kGetLevel = R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel"})";
         constexpr StringView kSaveLogger = R"({"document":"config:LoggerConfig"})";
+        constexpr StringView kOpenAudio = R"({"path":"config/AudioConfig.xml"})";
+        constexpr StringView kPutMusic = R"({"document":"config:AudioConfig","path":"music","value":{"volume":0.5,"muted":true}})";
 
     }  // namespace
 
@@ -48,6 +50,7 @@ namespace BECore::Tests {
             _overlay = _base / "overlay";
             WriteFile(_root / "config" / "LoggerConfig.xml", ReadShippedConfig("LoggerConfig.xml"));
             WriteFile(_root / "config" / "DocTextConfig.xml", kTextText);
+            WriteFile(_root / "config" / "AudioConfig.xml", ReadShippedConfig("AudioConfig.xml"));
             WriteFile(_root / "config" / "TextureLibrary.xml", "<TextureLibrary>\n  <sprites />\n</TextureLibrary>\n");
             WriteFile(_root / "config" / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"/>\n", kContentVersion));
             WriteFile(_root / "config" / "nodes" / "DocNode.xml", Format("<node name=\"DocNode\" contentVersion=\"{}\"/>\n", kContentVersion));
@@ -134,7 +137,8 @@ namespace BECore::Tests {
         for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
             rows.push_back(Format("{} {} {}", StringOf(item, "id"), StringOf(item, "path"), BoolOf(item, "open").value_or(true)));
         }
-        EXPECT_EQ(rows, (Vector<String>{"config:DocTextConfig config/DocTextConfig.xml false", "config:LoggerConfig config/LoggerConfig.xml false"}));
+        EXPECT_EQ(rows,
+                  (Vector<String>{"config:AudioConfig config/AudioConfig.xml false", "config:DocTextConfig config/DocTextConfig.xml false", "config:LoggerConfig config/LoggerConfig.xml false"}));
         EXPECT_EQ(Call("doc_open", R"({"path":"config/DocWater.material.xml"})").ErrorCode(), "unknown_document");
     }
 
@@ -164,6 +168,36 @@ namespace BECore::Tests {
         const Vector<String> changed = ChangedLines(before, ReadFile(LoggerFile()));
         ASSERT_EQ(changed.size(), 1u);
         EXPECT_NE(changed[0].find("minLevel=\"Warning\""), String::npos) << changed[0].c_str();
+    }
+
+    TEST_F(ConfigDocumentControlTest, APutOfAnObjectIsOneStepThatTheDocumentsUndoTakesBackAndASaveWrites) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const Path audioFile = _root / "config" / "AudioConfig.xml";
+        const String before = ReadFile(audioFile);
+        ASSERT_TRUE(Call("doc_open", kOpenAudio).IsOk());
+
+        const ControlReply put = Call("doc_put", kPutMusic);
+
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(put.Result(), "changed"), true);
+        EXPECT_EQ(BoolOf(put.Result(), "dirty"), true);
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:AudioConfig"}));
+        EXPECT_EQ(RawOf(MemberOf(Call("doc_snapshot", R"({"document":"config:AudioConfig","path":"music"})").Result(), "value"), "volume"), "0.5");
+        EXPECT_EQ(BoolOf(Call("doc_put", kPutMusic).Result(), "changed"), false) << "the value held is no step";
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:AudioConfig","path":"music","value":{"volume":9}})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:AudioConfig","path":"music"})").ErrorCode(), "invalid_params") << "'value' is required";
+
+        ASSERT_TRUE(Call("doc_save", R"({"document":"config:AudioConfig"})").IsOk());
+
+        const Vector<String> changed = ChangedLines(before, ReadFile(audioFile));
+        ASSERT_EQ(changed.size(), 1u);
+        EXPECT_NE(changed[0].find("volume=\"0.5\""), String::npos) << changed[0].c_str();
+        EXPECT_NE(changed[0].find("muted=\"true\""), String::npos) << changed[0].c_str();
+        EXPECT_TRUE(DirtyRows().empty());
+
+        ASSERT_TRUE(Call("undo", R"({"document":"config:AudioConfig"})").IsOk());
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:AudioConfig"})) << "the step is back and the file is as it was saved";
+        EXPECT_EQ(Get(R"({"document":"config:AudioConfig","path":"music.volume"})"), "1.0");
     }
 
     TEST_F(ConfigDocumentControlTest, AConfigTakesNoNodeInAnAddress) {

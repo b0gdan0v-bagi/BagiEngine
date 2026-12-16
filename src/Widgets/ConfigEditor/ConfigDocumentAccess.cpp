@@ -1,7 +1,11 @@
 #include "ConfigDocumentAccess.h"
 
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Edit/ReflectedEditState.h>
+#include <BECore/Scene/SceneControlPutRules.h>
 #include <BECore/Widgets/ContentFindings.h>
 #include <BECore/Widgets/ContentReferences.h>
 #include <BECore/Widgets/ContentSnapshot.h>
@@ -163,6 +167,141 @@ namespace BECore {
             return WriteSnapshotPart(text, *target.object->type, target.inner, path, writer);
         }
 
+        std::unexpected<ControlError> RefuseParams(String message) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
+        }
+
+        /// The path of a list inside the object of @p target, as `InsertListElement` takes it
+        String InnerPathOf(const ConfigTarget& target) {
+            return FormatPropertyPath(target.inner.segments, target.inner.segments.size());
+        }
+
+        /// What `FieldDesc::save` and `load` of @p field take: the part of @p object that declares the field
+        void* OwnerOf(const TypedRef& object, const FieldRef& field) {
+            return static_cast<char*>(object.object) + field.offset - field.field->offset;
+        }
+
+        std::expected<FieldRef, ControlError> FindField(const ConfigTarget& target, StringView name) {
+            for (const FieldRef& candidate : TypeRegistry::GetInstance().AllFields(*target.object->type)) {
+                if (candidate.field->name == name && candidate.field->save != nullptr && candidate.field->load != nullptr) {
+                    return candidate;
+                }
+            }
+            return RefuseInner(target, {PropertyErrorCode::not_found, Format("no field '{}'", name)});
+        }
+
+        /// What names the object in a refusal: the element, or the config for the root's own object
+        String LabelOf(const ConfigTarget& target) {
+            return target.element ? Format("{}[{}]", target.list->name, *target.element) : String("the config");
+        }
+
+        /// Whether a list inside an object is what the path names: not the root's factory lists and not an element
+        std::expected<void, ControlError> RequireInnerList(const ConfigTarget& target) {
+            if (target.object == nullptr) {
+                return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("the elements of the list '{}' are not added or removed by path", target.list->name)));
+            }
+            if (target.inner.segments.empty()) {
+                return Refuse(PropertyErrorCode::not_a_list, "the path names an element, not a list");
+            }
+            return {};
+        }
+
+        /// Records what a write of the object changed as one step that joins no other
+        void NoteWritten(ReflectedConfigDocument& document, CommandHistory& history) {
+            history.Seal();
+            document.NoteChange();
+            history.Seal();
+        }
+
+        /// Replaces the field the path names, whole, by @p value: read into a new object first, so a value that is refused changes nothing
+        std::expected<bool, ControlError> PutField(ReflectedConfigDocument& document, const ConfigTarget& target, CommandHistory& history, JsonView value) {
+            if (target.inner.segments.size() != 1 || target.inner.segments.front().kind != PathSegmentKind::Field) {
+                return RefuseInner(target,
+                                   {PropertyErrorCode::type_mismatch, "an object or a list is put at a field of the config or of an element: put that field whole, or write the leaves below it"});
+            }
+            const StringView name(target.inner.segments.front().text);
+            if (target.Names(kTypeKey) || (target.Names(kEnabledKey) && !target.Element().hasEnabledField)) {
+                return RefuseInner(target, {PropertyErrorCode::type_mismatch, Format("'{}' takes a single value", name)});
+            }
+            const std::expected<FieldRef, ControlError> field = FindField(target, name);
+            if (!field) {
+                return std::unexpected(field.error());
+            }
+            OwnedObject made = document.MakeLike(*target.object);
+            if (!made) {
+                return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("{} cannot be put: its type cannot be made again", LabelOf(target))));
+            }
+            const TypedRef fresh{made.Get(), target.object->type};
+
+            const String wrapped = Format(R"({{"{}":{}}})", name, value.Raw());
+            JsonDeserializer reader;
+            reader.SetDiagnostics(DiagnosticsMode::Error);
+            reader.Load(StringView(wrapped));
+            field->field->load(OwnerOf(fresh, *field), reader);
+            reader.FinishLoad();
+            if (reader.HasErrors()) {
+                const DeserializeError& first = reader.GetErrors().front();
+                return RefuseParams(Format("{}.{}: the value does not read: {}: {}", LabelOf(target), name, first.path, first.errorMessage));
+            }
+            if (const auto writable = RequireWritable(*field->field, target.Ref(), fresh, LabelOf(target)); !writable) {
+                return std::unexpected(writable.error());
+            }
+            const String wanted = SaveReflectedField(fresh, *field);
+            if (wanted == SaveReflectedField(target.Ref(), *field)) {
+                return false;
+            }
+            const uint64_t version = history.Version();
+            history.Seal();
+            if (!document.LoadField(*target.object, *field->field, wanted)) {
+                return RefuseParams(Format("{}.{}: the value cannot be written", LabelOf(target), name));
+            }
+            NoteWritten(document, history);
+            return history.Version() != version;
+        }
+
+        /**
+         * An element made of data goes in as a put of the whole list with the element spliced in: the list is read as a file holds it, so a refused element
+         * changes nothing and the protection rules are those of a put
+         */
+        std::expected<ListEditResult, ControlError> InsertElementOfData(ConfigDocumentSession& session, ReflectedConfigDocument& document, const ConfigTarget& target, StringView path,
+                                                                        CommandHistory& history, Optional<size_t> at, JsonView element) {
+            String current;
+            JsonWriter writer(current);
+            if (const auto written = WriteConfigSnapshot(session, path, writer); !written) {
+                return std::unexpected(written.error());
+            }
+            JsonTape held;
+            if (!held.Parse(current)) {
+                return RefuseParams("the list cannot be read as JSON");
+            }
+            Vector<StringView> items;
+            for (const JsonView item : JsonView(held, 0).Items()) {
+                items.push_back(item.Raw());
+            }
+            if (at && *at > items.size()) {
+                return Refuse(PropertyErrorCode::out_of_range, Format("the list takes a position up to {}", items.size()));
+            }
+            const size_t position = at.value_or(items.size());
+            items.insert(items.begin() + position, element.Raw());
+            String spliced("[");
+            for (size_t i = 0; i < items.size(); ++i) {
+                if (i != 0) {
+                    spliced += ",";
+                }
+                spliced.append(items[i].data(), items[i].size());
+            }
+            spliced += "]";
+            JsonTape joined;
+            if (!joined.Parse(spliced)) {
+                return RefuseParams("the element is no JSON value");
+            }
+            const std::expected<bool, ControlError> put = PutField(document, target, history, JsonView(joined, 0));
+            if (!put) {
+                return std::unexpected(put.error());
+            }
+            return ListEditResult{position, items.size()};
+        }
+
     }  // namespace
 
     std::expected<PropertyValue, ControlError> ReadConfigValue(ConfigDocumentSession& session, StringView path) {
@@ -211,6 +350,79 @@ namespace BECore {
         (*document)->NoteChange();
         history.Seal();
         return {};
+    }
+
+    std::expected<bool, ControlError> PutConfigValue(ConfigDocumentSession& session, StringView path, JsonView value) {
+        const auto document = RequireDocument(session);
+        if (!document) {
+            return std::unexpected(document.error());
+        }
+        const auto target = Resolve(**document, path);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (target->object == nullptr || target->inner.segments.empty()) {
+            return std::unexpected(
+                MakeControlError(ControlErrors::kNotEditable, Format("'{}' is a list or an element: put a field of it, or add and remove elements with doc_list_insert and doc_list_remove", path)));
+        }
+        CommandHistory& history = session.GetHistory();
+        if (const Optional<PropertyValue> leaf = ScalarPropertyValue(value)) {
+            const uint64_t version = history.Version();
+            if (const auto written = WriteConfigValue(session, path, *leaf); !written) {
+                return std::unexpected(written.error());
+            }
+            return history.Version() != version;
+        }
+        return PutField(**document, *target, history, value);
+    }
+
+    std::expected<ListEditResult, ControlError> InsertConfigListElement(ConfigDocumentSession& session, StringView path, Optional<size_t> at, StringView type, Optional<JsonView> element) {
+        const auto document = RequireDocument(session);
+        if (!document) {
+            return std::unexpected(document.error());
+        }
+        const auto target = Resolve(**document, path);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (const auto inner = RequireInnerList(*target); !inner) {
+            return std::unexpected(inner.error());
+        }
+        if (element && !type.empty()) {
+            return RefuseParams("'type' and 'value' are one choice: an element of a list of classes names its class in its own 'type'");
+        }
+        CommandHistory& history = session.GetHistory();
+        if (element) {
+            return InsertElementOfData(session, **document, *target, path, history, at, *element);
+        }
+        const std::expected<ListEditResult, PropertyError> inserted = InsertListElement(target->Ref(), InnerPathOf(*target), at, type);
+        if (!inserted) {
+            return RefuseInner(*target, inserted.error());
+        }
+        NoteWritten(**document, history);
+        return *inserted;
+    }
+
+    std::expected<ListEditResult, ControlError> RemoveConfigListElement(ConfigDocumentSession& session, StringView path, size_t at) {
+        const auto document = RequireDocument(session);
+        if (!document) {
+            return std::unexpected(document.error());
+        }
+        const auto target = Resolve(**document, path);
+        if (!target) {
+            return std::unexpected(target.error());
+        }
+        if (const auto inner = RequireInnerList(*target); !inner) {
+            return std::unexpected(inner.error());
+        }
+        CommandHistory& history = session.GetHistory();
+        history.Seal();
+        const std::expected<ListEditResult, PropertyError> removed = RemoveListElement(target->Ref(), InnerPathOf(*target), at);
+        if (!removed) {
+            return RefuseInner(*target, removed.error());
+        }
+        NoteWritten(**document, history);
+        return *removed;
     }
 
     std::expected<void, ControlError> WriteConfigSnapshot(ConfigDocumentSession& session, StringView path, JsonWriter& writer) {

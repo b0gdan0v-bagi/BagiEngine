@@ -27,39 +27,49 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<PropertyValue, ControlError> ReadPropertyValue(JsonView params) {
-        const Optional<JsonView> value = FindParam(params, "value");
-        if (!value) {
-            return InvalidValue("'value' is missing");
-        }
-        switch (value->Kind()) {
+    Optional<PropertyValue> ScalarPropertyValue(JsonView value) {
+        switch (value.Kind()) {
             case JsonKind::Bool:
-                return PropertyValue(std::in_place_type<bool>, *value->AsBool());
+                return PropertyValue(std::in_place_type<bool>, *value.AsBool());
             case JsonKind::Integer: {
-                if (const Optional<int64_t> number = value->AsInt64()) {
+                if (const Optional<int64_t> number = value.AsInt64()) {
                     return PropertyValue(std::in_place_type<int64_t>, *number);
                 }
-                if (const Optional<uint64_t> number = value->AsUint64()) {
+                if (const Optional<uint64_t> number = value.AsUint64()) {
                     return PropertyValue(std::in_place_type<uint64_t>, *number);
                 }
                 [[fallthrough]];
             }
             case JsonKind::Number: {
-                const Optional<double> number = value->AsDouble();
+                const Optional<double> number = value.AsDouble();
                 if (!number || !std::isfinite(*number)) {
-                    return InvalidValue("'value' has to be a finite number");
+                    return std::nullopt;
                 }
                 return PropertyValue(std::in_place_type<double>, *number);
             }
             case JsonKind::String: {
                 String text;
-                value->ReadText(text);
+                value.ReadText(text);
                 return PropertyValue(std::in_place_type<String>, std::move(text));
             }
             case JsonKind::Null:
             case JsonKind::Array:
             case JsonKind::Object:
                 break;
+        }
+        return std::nullopt;
+    }
+
+    std::expected<PropertyValue, ControlError> ReadPropertyValue(JsonView params) {
+        const Optional<JsonView> value = FindParam(params, "value");
+        if (!value) {
+            return InvalidValue("'value' is missing");
+        }
+        if (Optional<PropertyValue> scalar = ScalarPropertyValue(*value)) {
+            return std::move(*scalar);
+        }
+        if (value->Kind() == JsonKind::Integer || value->Kind() == JsonKind::Number) {
+            return InvalidValue("'value' has to be a finite number");
         }
         return InvalidValue("'value' has to be a boolean, a number or a string");
     }

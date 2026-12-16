@@ -111,6 +111,16 @@ namespace BECore {
          */
         std::expected<void, String> ChangeType(size_t list, size_t element, const TypeInfo& type);
 
+        /// A new object of the type of @p object (a root or an element of this document) with every field at its default: a place to read a value into before the object itself is touched
+        [[nodiscard]] OwnedObject MakeLike(const Object& object) const;
+
+        /**
+         * @brief Replaces @p field of @p object by what @p text, written by the `save` of that field, holds, as an undo does: under the document's link scope
+         *
+         * False, with the field as it was, when the text is refused. Records nothing: `NoteChange` after it makes the step.
+         */
+        [[nodiscard]] bool LoadField(const Object& object, const FieldDesc& field, const String& text);
+
         /// Records the edit and compares every object with its load again: after an edit, not once a frame (it serializes them all)
         void NoteChange();
 

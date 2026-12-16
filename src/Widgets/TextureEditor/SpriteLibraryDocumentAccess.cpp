@@ -7,7 +7,6 @@
 #include <BECore/Widgets/ContentSnapshot.h>
 #include <Widgets/ArtGen/ArtGenAccept.h>
 #include <Widgets/TextureEditor/SpriteAtlas.h>
-#include <cmath>
 
 namespace BECore {
 
@@ -119,36 +118,6 @@ namespace BECore {
 
         std::unexpected<ControlError> RefuseParams(String message) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
-        }
-
-        /// A JSON scalar as the value of a leaf, as `doc_set` reads its `value`
-        Optional<PropertyValue> ScalarValue(JsonView value) {
-            switch (value.Kind()) {
-                case JsonKind::Bool:
-                    return PropertyValue(std::in_place_type<bool>, *value.AsBool());
-                case JsonKind::Integer:
-                    if (const Optional<int64_t> number = value.AsInt64()) {
-                        return PropertyValue(std::in_place_type<int64_t>, *number);
-                    }
-                    if (const Optional<uint64_t> number = value.AsUint64()) {
-                        return PropertyValue(std::in_place_type<uint64_t>, *number);
-                    }
-                    [[fallthrough]];
-                case JsonKind::Number: {
-                    const Optional<double> number = value.AsDouble();
-                    if (!number || !std::isfinite(*number)) {
-                        return std::nullopt;
-                    }
-                    return PropertyValue(std::in_place_type<double>, *number);
-                }
-                case JsonKind::String: {
-                    String text;
-                    value.ReadText(text);
-                    return PropertyValue(std::in_place_type<String>, std::move(text));
-                }
-                default:
-                    return std::nullopt;
-            }
         }
 
         /// The reader of a put: strict, so an unknown key or a wrong type is an error and nothing is half read
@@ -377,7 +346,7 @@ namespace BECore {
                 return std::unexpected(read.error());
             }
             change.after = std::move(*read);
-        } else if (const Optional<PropertyValue> leaf = ScalarValue(value)) {
+        } else if (const Optional<PropertyValue> leaf = ScalarPropertyValue(value)) {
             return WriteSpriteValue(library, path, *leaf);
         } else {
             if (const auto writable = RequireWritable(change.before, *target); !writable) {

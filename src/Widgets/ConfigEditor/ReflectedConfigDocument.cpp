@@ -460,6 +460,19 @@ namespace BECore {
         return applied;
     }
 
+    OwnedObject ReflectedConfigDocument::MakeLike(const Object& object) const {
+        return _root && &*_root == &object ? _makeRoot() : TypeRegistry::GetInstance().Create(*object.type);
+    }
+
+    bool ReflectedConfigDocument::LoadField(const Object& object, const FieldDesc& field, const String& text) {
+        const ValueLinkScope scope(_stem);
+        if (const auto declared = DeclareContext(); !declared) {
+            LOG_WARNING("[ReflectedConfigDocument] The root of '{}' cannot be read again: {}", _stem, declared.error());
+            return false;
+        }
+        return LoadReflectedField(RefOf(object), field, text);
+    }
+
     void ReflectedConfigDocument::NoteChange() {
         RecordFields();
         UpdateDirty();

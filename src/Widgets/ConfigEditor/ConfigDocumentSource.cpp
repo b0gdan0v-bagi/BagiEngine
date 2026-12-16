@@ -53,6 +53,39 @@ namespace BECore {
             return written;
         }
 
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            std::expected<bool, ControlError> changed = PutConfigValue(Session(), address.path, value);
+            if (changed && *changed) {
+                _written();
+            }
+            return changed;
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            std::expected<ListEditResult, ControlError> inserted = InsertConfigListElement(Session(), address.path, at, type, element);
+            if (inserted) {
+                _written();
+            }
+            return inserted;
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            std::expected<ListEditResult, ControlError> removed = RemoveConfigListElement(Session(), address.path, at);
+            if (removed) {
+                _written();
+            }
+            return removed;
+        }
+
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
             if (auto taken = RequirePathAddress(address); !taken) {
                 return taken;

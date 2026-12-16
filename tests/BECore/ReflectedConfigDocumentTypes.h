@@ -76,4 +76,32 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD Vector<IntrusivePtr<ProbeDocumentItem>> items;
     };
 
+    /// A part of a config whose fields are protected in different ways
+    struct ProbeDocumentPart {
+        BE_CLASS(ProbeDocumentPart)
+
+        BE_REFLECT_FIELD int32_t shown = 1;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) int32_t fixed = 2;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) int32_t secret = 3;
+    };
+
+    /// A part with nothing protected, for a list of data
+    struct ProbeDocumentSize {
+        BE_CLASS(ProbeDocumentSize)
+
+        BE_REFLECT_FIELD int32_t width = 1;
+        BE_REFLECT_FIELD int32_t height = 2;
+    };
+
+    /// A root with no factory list: a protected field, an object that holds protected ones and lists of values and of objects
+    struct ProbeDocumentGuarded {
+        BE_CLASS(ProbeDocumentGuarded)
+
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) int32_t locked = 1;
+        BE_REFLECT_FIELD ProbeDocumentPart part;
+        BE_REFLECT_FIELD Vector<ProbeDocumentPart> parts;
+        BE_REFLECT_FIELD Vector<int32_t> marks;
+        BE_REFLECT_FIELD Vector<ProbeDocumentSize> sizes;
+    };
+
 }  // namespace BECore::Tests

@@ -19,6 +19,9 @@ namespace BECore {
     /// a finite number or a string; `invalid_params` for an absent or any other value
     [[nodiscard]] std::expected<PropertyValue, ControlError> ReadPropertyValue(JsonView params);
 
+    /// @p value as the value of a field when it is a boolean, an integer, a finite number or a string; empty for any other kind
+    [[nodiscard]] Optional<PropertyValue> ScalarPropertyValue(JsonView value);
+
     /// @p value as the writer writes it: the bare scalar
     void WritePropertyValue(JsonWriter& writer, const PropertyValue& value);
 

@@ -4,6 +4,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonDeserializer.h>
+#include <BECore/Control/JsonTape.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/ReflectedConfigDocumentTypes.h>
@@ -26,8 +27,12 @@ namespace BECore::Tests {
         const PoolString kAudioConfig = "AudioConfig"_intern;
         const PoolString kProbeConfig = "AccessProbeConfig"_intern;
         const PoolString kTextConfig = "AccessTextConfig"_intern;
+        const PoolString kGuardedConfig = "AccessGuardedConfig"_intern;
         constexpr StringView kProbeText =
             "<root limit=\"5\"><items><item type=\"ProbeDocumentBag\"><marks><item value=\"3\"/><item value=\"1\"/></marks><scores><entry key=\"a\" value=\"2\"/></scores></item></items></root>";
+
+        constexpr StringView kGuardedText =
+            "<root locked=\"1\"><part shown=\"1\" fixed=\"2\" secret=\"3\"/><parts><item shown=\"9\" fixed=\"8\" secret=\"7\"/></parts><marks><item value=\"3\"/></marks></root>";
 
         PropertyValue Integer(int64_t value) {
             return PropertyValue(std::in_place_type<int64_t>, value);
@@ -73,6 +78,7 @@ namespace BECore::Tests {
             }
             WriteFile(FileOf(kProbeConfig), kProbeText);
             WriteFile(FileOf(kTextConfig), "<AccessTextConfig value=\"one\"/>\n");
+            WriteFile(FileOf(kGuardedConfig), kGuardedText);
             ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
             _manager.Initialize();
         }
@@ -111,6 +117,34 @@ namespace BECore::Tests {
             return written ? String("ok") : written.error().code;
         }
 
+        /// "changed" or "same" for a put that was accepted, else the code of the refusal
+        static String Put(ConfigDocumentSession& session, StringView path, StringView json) {
+            JsonTape tape;
+            EXPECT_TRUE(tape.Parse(json).has_value()) << String(json).c_str();
+            const std::expected<bool, ControlError> changed = PutConfigValue(session, path, JsonView(tape, 0));
+            if (!changed) {
+                return changed.error().code;
+            }
+            return *changed ? "changed" : "same";
+        }
+
+        /// "<at>/<size>" of an accepted list edit, else the code of the refusal
+        static String Insert(ConfigDocumentSession& session, StringView path, Optional<size_t> at = {}, StringView type = {}, StringView element = {}) {
+            JsonTape tape;
+            Optional<JsonView> given;
+            if (!element.empty()) {
+                EXPECT_TRUE(tape.Parse(element).has_value()) << String(element).c_str();
+                given = JsonView(tape, 0);
+            }
+            const std::expected<ListEditResult, ControlError> inserted = InsertConfigListElement(session, path, at, type, given);
+            return inserted ? Format("{}/{}", inserted->at, inserted->size) : inserted.error().code;
+        }
+
+        static String Remove(ConfigDocumentSession& session, StringView path, size_t at) {
+            const std::expected<ListEditResult, ControlError> removed = RemoveConfigListElement(session, path, at);
+            return removed ? Format("{}/{}", removed->at, removed->size) : removed.error().code;
+        }
+
         static void StepBack(ConfigDocumentSession& session) {
             EXPECT_EQ(session.Undo([](StringView) {}), EditResult::Applied);
         }
@@ -120,6 +154,7 @@ namespace BECore::Tests {
         ConfigManager _manager{_fileSystem};
         ContentCookRegistry _probes;
         const CookableConfig<ProbeDocumentRoot> _cookable{"AccessProbeConfig", false, _probes};
+        const CookableConfig<ProbeDocumentGuarded> _guarded{"AccessGuardedConfig", false, _probes};
     };
 
     TEST_F(ConfigDocumentAccessTest, APathNamesALeafOfAnElementOrOfTheRoot) {
@@ -296,6 +331,188 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Read(logger, "sinks[7]"), "not_found");
         EXPECT_EQ(Read(audio, "master.nothing"), "not_found");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, APutOfAStructOrAListIsOneStepThatUndoAndRedoWalk) {
+        ConfigDocumentSession audio(_manager, kAudioConfig);
+        ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
+
+        EXPECT_EQ(Put(audio, "music", R"({"volume":0.5,"muted":true})"), "changed");
+        EXPECT_EQ(Put(audio, "music", R"({"volume":0.5,"muted":true})"), "same");
+        EXPECT_EQ(Put(audio, "voices", "4"), "changed") << "a leaf is a write of it";
+        EXPECT_EQ(Put(audio, "voices", "4"), "same");
+        EXPECT_EQ(Put(probe, "items[0].marks", "[7,8,9]"), "changed");
+        EXPECT_EQ(Put(probe, "items[0].scores", R"([{"key":"b","value":4}])"), "changed");
+
+        EXPECT_EQ(Read(audio, "music"), R"({"volume":0.5,"muted":true})");
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[7,8,9]");
+        EXPECT_EQ(Read(probe, "items[0].scores"), R"([{"key":"b","value":4}])");
+        EXPECT_EQ(audio.GetHistory().GetStepCount(), 2u) << "a value held already is no step";
+        EXPECT_EQ(probe.GetHistory().GetStepCount(), 2u);
+
+        StepBack(probe);
+        EXPECT_EQ(Read(probe, "items[0].scores"), R"([{"key":"a","value":2}])");
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[7,8,9]");
+        StepBack(probe);
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[3,1]");
+        EXPECT_FALSE(probe.HasUnsavedEdits());
+        EXPECT_EQ(probe.Redo([](StringView) {}), EditResult::Applied);
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[7,8,9]");
+        StepBack(audio);
+        StepBack(audio);
+        EXPECT_EQ(Read(audio, "music"), R"({"volume":1.0,"muted":false})");
+        EXPECT_FALSE(audio.HasUnsavedEdits());
+    }
+
+    TEST_F(ConfigDocumentAccessTest, APutOfAKeyLeftOutIsTheDefaultNotWhatTheFieldHeld) {
+        ConfigDocumentSession audio(_manager, kAudioConfig);
+        ASSERT_EQ(Put(audio, "music", R"({"volume":0.5,"muted":true})"), "changed");
+
+        EXPECT_EQ(Put(audio, "music", R"({"muted":true})"), "changed");
+
+        EXPECT_EQ(Read(audio, "music"), R"({"volume":1.0,"muted":true})");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, ARefusedPutChangesNothingAndLeavesNoStep) {
+        ConfigDocumentSession audio(_manager, kAudioConfig);
+        ConfigDocumentSession logger(_manager, kLoggerConfig);
+        ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
+        const String before = Read(audio, "");
+
+        EXPECT_EQ(Put(audio, "music", R"({"volume":0.5,"loud":true})"), "invalid_params") << "an unknown key";
+        EXPECT_EQ(Put(audio, "music", R"({"volume":"loud"})"), "invalid_params");
+        EXPECT_EQ(Put(audio, "music", R"({"volume":2.0})"), "invalid_params") << "out of the range of the field";
+        EXPECT_EQ(Put(audio, "music", "[1]"), "invalid_params");
+        EXPECT_EQ(Put(audio, "master.volume", "[1]"), "type_mismatch") << "an object or a list goes at a field, whole";
+        EXPECT_EQ(Put(audio, "nothing", R"({"a":1})"), "not_found");
+        EXPECT_EQ(Put(audio, "master.volume", "2.0"), "out_of_range");
+        EXPECT_EQ(Put(logger, "sinks", "[]"), "not_editable");
+        EXPECT_EQ(Put(logger, "sinks[0]", R"({"priority":1})"), "not_editable");
+        EXPECT_EQ(Put(logger, "sinks[0].type", R"({"a":1})"), "type_mismatch");
+        EXPECT_EQ(Put(logger, "sinks[0].type", "\"ConsoleSink\""), "read_only");
+        EXPECT_EQ(Put(logger, "sinks[9].priority", "1"), "not_found");
+        EXPECT_EQ(Put(probe, "items[0].marks", R"([1,"x"])"), "invalid_params");
+
+        EXPECT_EQ(Read(audio, ""), before);
+        for (ConfigDocumentSession* session : {&audio, &logger, &probe}) {
+            EXPECT_FALSE(session->HasUnsavedEdits());
+            EXPECT_EQ(session->GetHistory().GetStepCount(), 0u);
+        }
+    }
+
+    TEST_F(ConfigDocumentAccessTest, APutRefusesWhatIsReadOnlyOrHiddenAtAnyDepth) {
+        ConfigDocumentSession guarded(_manager, kGuardedConfig, _probes);
+        ASSERT_NE(guarded.GetDocument(), nullptr) << guarded.GetTextModeNote().c_str();
+
+        EXPECT_EQ(Put(guarded, "locked", "5"), "read_only");
+        EXPECT_EQ(Put(guarded, "part", R"({"shown":4,"fixed":2,"secret":3})"), "changed") << "protected values left as they are";
+        EXPECT_EQ(Put(guarded, "part", R"({"shown":4,"fixed":9,"secret":3})"), "read_only");
+        EXPECT_EQ(Put(guarded, "part", R"({"shown":4,"fixed":2,"secret":9})"), "hidden");
+        EXPECT_EQ(Put(guarded, "parts", R"([{"shown":9}])"), "hidden") << "a key left out is the default, which differs";
+        EXPECT_EQ(Put(guarded, "parts", R"([{"shown":9,"fixed":1,"secret":7}])"), "read_only");
+        EXPECT_EQ(Put(guarded, "parts", R"([{"shown":9,"fixed":8,"secret":7},{"shown":1}])"), "hidden") << "a new element holds protected values";
+        EXPECT_EQ(Put(guarded, "parts", R"([{"shown":1,"fixed":8,"secret":7}])"), "changed");
+
+        EXPECT_EQ(Read(guarded, "part"), R"({"shown":4,"fixed":2,"secret":3})");
+        EXPECT_EQ(guarded.GetHistory().GetStepCount(), 2u);
+    }
+
+    TEST_F(ConfigDocumentAccessTest, ASaveWritesAPutFieldIntoTheFileAndKeepsTheRest) {
+        ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
+        ASSERT_EQ(Put(probe, "items[0].marks", "[7,8,9]"), "changed");
+
+        ASSERT_TRUE(probe.Save());
+
+        const String file = ReadFile(FileOf(kProbeConfig));
+        EXPECT_NE(file.find("<item value=\"9\" />"), String::npos) << file.c_str();
+        EXPECT_NE(file.find("<entry key=\"a\" value=\"2\" />"), String::npos) << file.c_str();
+        EXPECT_NE(file.find("limit=\"5\""), String::npos);
+        ConfigDocumentSession again(_manager, kProbeConfig, _probes);
+        EXPECT_EQ(Read(again, "items[0].marks"), "[7,8,9]");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, AnElementIsInsertedIntoAListInsideAnObjectAndTakenOut) {
+        ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
+        ConfigDocumentSession guarded(_manager, kGuardedConfig, _probes);
+
+        EXPECT_EQ(Insert(probe, "items[0].marks"), "2/3") << "the end, a default element";
+        EXPECT_EQ(Insert(probe, "items[0].marks", 0), "0/4");
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[0,3,1,0]");
+        EXPECT_EQ(Remove(probe, "items[0].marks", 1), "1/3");
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[0,1,0]");
+        EXPECT_EQ(Insert(probe, "items[0].marks", 1, {}, R"({"value":9})"), "1/4") << "a value of a list is an element of data as a file holds it";
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[0,9,1,0]");
+        EXPECT_EQ(probe.GetHistory().GetStepCount(), 4u);
+
+        EXPECT_EQ(Insert(guarded, "sizes", {}, {}, R"({"width":5})"), "0/1") << "an element as a file holds it: a key left out is the default";
+        EXPECT_EQ(Insert(guarded, "sizes", 0, {}, R"({"width":7,"height":8})"), "0/2");
+        EXPECT_EQ(Read(guarded, "sizes"), R"([{"width":7,"height":8},{"width":5,"height":2}])");
+        EXPECT_EQ(Insert(guarded, "parts", 0), "0/2") << "a default element, though it holds protected values";
+        EXPECT_EQ(Read(guarded, "parts[0]"), R"({"shown":1,"fixed":2,"secret":3})");
+
+        StepBack(guarded);
+        StepBack(guarded);
+        EXPECT_EQ(Read(guarded, "sizes"), R"([{"width":5,"height":2}])");
+        StepBack(guarded);
+        EXPECT_EQ(Read(guarded, "sizes"), "[]");
+        EXPECT_FALSE(guarded.HasUnsavedEdits());
+        EXPECT_EQ(guarded.Redo([](StringView) {}), EditResult::Applied);
+        EXPECT_EQ(Read(guarded, "sizes"), R"([{"width":5,"height":2}])");
+        StepBack(probe);
+        StepBack(probe);
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[0,3,1,0]");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, AListEditThatIsRefusedChangesNothingAndLeavesNoStep) {
+        ConfigDocumentSession probe(_manager, kProbeConfig, _probes);
+        ConfigDocumentSession guarded(_manager, kGuardedConfig, _probes);
+        ConfigDocumentSession logger(_manager, kLoggerConfig);
+
+        EXPECT_EQ(Insert(probe, "items[0].marks", 3), "out_of_range");
+        EXPECT_EQ(Insert(probe, "items[0].marks", {}, "Thing"), "type_mismatch") << "a list of values has no classes";
+        EXPECT_EQ(Insert(probe, "items[0].marks", {}, {}, R"({"stray":1})"), "invalid_params") << "an element that does not read";
+        EXPECT_EQ(Insert(probe, "limit"), "not_a_list");
+        EXPECT_EQ(Insert(probe, "items[0]"), "not_a_list");
+        EXPECT_EQ(Insert(probe, "items[0].nothing"), "not_found");
+        EXPECT_EQ(Insert(probe, "items[5].marks"), "not_found");
+        EXPECT_EQ(Remove(probe, "items[0].marks", 2), "out_of_range");
+        EXPECT_EQ(Remove(probe, "items[0].scores", 0), "not_a_list");
+        EXPECT_EQ(Insert(guarded, "sizes", {}, {}, R"({"width":5,"loud":1})"), "invalid_params") << "an unknown key";
+        EXPECT_EQ(Insert(guarded, "sizes", {}, {}, R"({"width":"five"})"), "invalid_params");
+        EXPECT_EQ(Insert(guarded, "sizes", 1, {}, R"({"width":5})"), "out_of_range");
+        EXPECT_EQ(Insert(guarded, "sizes", {}, "Thing", R"({"width":5})"), "invalid_params");
+        EXPECT_EQ(Insert(guarded, "parts", {}, {}, R"({"shown":5})"), "hidden") << "protected values are not written by a client";
+        EXPECT_EQ(Insert(logger, "sinks"), "not_editable");
+        EXPECT_EQ(Remove(logger, "sinks", 0), "not_editable");
+
+        EXPECT_EQ(Read(probe, "items[0].marks"), "[3,1]");
+        EXPECT_EQ(Read(guarded, "parts"), R"([{"shown":9,"fixed":8,"secret":7}])");
+        EXPECT_EQ(Read(guarded, "sizes"), "[]");
+        for (ConfigDocumentSession* session : {&probe, &guarded, &logger}) {
+            EXPECT_FALSE(session->HasUnsavedEdits());
+            EXPECT_EQ(session->GetHistory().GetStepCount(), 0u);
+        }
+    }
+
+    TEST_F(ConfigDocumentAccessTest, ASaveWritesTheListAfterAnInsertAndARemove) {
+        ConfigDocumentSession guarded(_manager, kGuardedConfig, _probes);
+        ASSERT_EQ(Insert(guarded, "sizes", {}, {}, R"({"width":5})"), "0/1");
+        ASSERT_EQ(Insert(guarded, "parts"), "1/2");
+        ASSERT_EQ(Remove(guarded, "parts", 0), "0/1");
+
+        ASSERT_TRUE(guarded.Save());
+
+        ConfigDocumentSession again(_manager, kGuardedConfig, _probes);
+        EXPECT_EQ(Read(again, "sizes"), R"([{"width":5,"height":2}])");
+        EXPECT_EQ(Read(again, "parts"), R"([{"shown":1,"fixed":2,"secret":3}])");
+    }
+
+    TEST_F(ConfigDocumentAccessTest, ATextConfigTakesNoPutAndNoListEdit) {
+        ConfigDocumentSession text(_manager, kTextConfig);
+
+        EXPECT_EQ(Put(text, "value", "\"two\""), "not_editable");
+        EXPECT_EQ(Insert(text, "value"), "not_editable");
+        EXPECT_EQ(Remove(text, "value", 0), "not_editable");
     }
 
     TEST_F(ConfigDocumentAccessTest, AConfigEditedAsTextTakesNoAccessAndSaysWhy) {
