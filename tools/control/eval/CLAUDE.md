@@ -39,8 +39,8 @@ Exit codes: 0 no regression; 3 a regression (a scenario that passed now fails, o
 ## What is measured, and from where
 
 - **The journal** (`<BAGI_EDITOR_DIR>/journal/mcp-*.jsonl`, written by the editor): `calls`, failed calls, calls per tool. The journal cuts long answers, so it cannot say what the model received.
-- **The agent's stream** (`claude -p --output-format stream-json`): `answerBytes` (what the model received), `turns`, `costUsd`, tokens, and `couldNot`: the lines `CANNOT: <what>` the runner asks the agent to end with when it could not do the task. A new event shape that `parse_stream` does not know reads as 0.
-- **`tools/list` over HTTP**, once per run: `toolsListBytes`, what every session pays before its first call.
+- **The agent's stream** (`claude -p --output-format stream-json`): `answerBytes` (what the model received, the `next` member a table row adds included), `turns`, `costUsd`, tokens, and `couldNot`: the lines `CANNOT: <what>` the runner asks the agent to end with when it could not do the task. A new event shape that `parse_stream` does not know reads as 0.
+- **`tools/list` over HTTP**, once per run: `toolsListBytes`, the compact `tools` array of the answer, what every session pays before its first call.
 - **The checks**: `passed`. A call count above `budget` shows `OVER` and is never a verdict.
 
 ## Baseline

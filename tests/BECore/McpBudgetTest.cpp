@@ -1,0 +1,42 @@
+// The text an agent reads at every connection: `tools/list` and `instructions` of the editor's MCP table stay within a byte budget.
+
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Mcp/McpTable.h>
+#include <Common/EngineEnvironment.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        // Bytes of the answer to `tools/list` and of `instructions`; raising one needs a reason, see the message below
+        constexpr size_t kToolsListBudget = 18750;
+        constexpr size_t kInstructionsBudget = 1250;
+        constexpr size_t kTotalBudget = 20000;
+
+        constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
+                                          "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "
+                                          "tools/control/export_mcp.py.";
+
+    }  // namespace
+
+    class McpBudgetTest : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            EngineEnvironment::EnsureCoreServices();
+        }
+    };
+
+    TEST_F(McpBudgetTest, ToolsListAndInstructionsStayWithinTheirBudget) {
+        auto table = McpTable::LoadEngine(CoreManager::GetFileSystem());
+        ASSERT_TRUE(table.has_value()) << table.error().c_str();
+
+        const size_t toolsList = (*table)->GetToolsListResult().size();
+        const size_t instructions = (*table)->GetInstructions().size();
+
+        EXPECT_LE(toolsList, kToolsListBudget) << "tools/list is " << toolsList << " bytes, budget " << kToolsListBudget << ". " << kHowToCut;
+        EXPECT_LE(instructions, kInstructionsBudget) << "instructions are " << instructions << " bytes, budget " << kInstructionsBudget << ". " << kHowToCut;
+        EXPECT_LE(toolsList + instructions, kTotalBudget) << "tools/list and instructions are " << toolsList + instructions << " bytes, budget " << kTotalBudget << ". " << kHowToCut;
+    }
+
+}  // namespace BECore::Tests

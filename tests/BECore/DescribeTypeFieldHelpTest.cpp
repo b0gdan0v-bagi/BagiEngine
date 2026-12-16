@@ -1,4 +1,4 @@
-// `help` on the fields of `describe_type` (ControlService::SetFieldHelp, RegisterFieldHelpControl): present only while a lookup is set, never in `schema` or `list_types`.
+// `help` on the fields of `describe_type` (ControlService::SetFieldHelp, RegisterFieldHelpControl): present only on `fields: ["help"]` while a lookup is set, never in `schema` or `list_types`.
 
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlService.h>
@@ -62,8 +62,9 @@ namespace BECore::Tests {
                 return CallControlText(service, ++nextId, method, paramsText);
             }
 
-            ControlReply Describe(StringView type) {
-                return Ask("describe_type", Format(R"({{"name":"{}"}})", type));
+            /// The minimal answer; `withHelp` asks for the extra `help`
+            ControlReply Describe(StringView type, bool withHelp = true) {
+                return Ask("describe_type", withHelp ? Format(R"({{"name":"{}","fields":["help"]}})", type) : Format(R"({{"name":"{}"}})", type));
             }
 
             void UseLookup() {
@@ -111,19 +112,17 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(DescribeTypeFieldHelpTest, ALookupGivesHelpToTheFieldsOfFieldsAndAllFieldsThatItKnows) {
+    TEST_F(DescribeTypeFieldHelpTest, ALookupGivesHelpToTheFieldsOfAllFieldsThatItKnows) {
         UseLookup();
 
         const ControlReply reply = Describe(kProbe);
 
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-        const JsonView own = MemberOf(reply.Result(), "fields");
         const JsonView all = MemberOf(reply.Result(), "allFields");
-        EXPECT_EQ(HelpOf(own, "count"), kCountHelp);
-        EXPECT_TRUE(HasField(own, "title"));
-        EXPECT_EQ(HelpOf(own, "title"), "");
         EXPECT_EQ(HelpOf(all, "count"), kCountHelp);
         EXPECT_EQ(HelpOf(all, "speed"), kSpeedHelp) << "the field of a parent is asked with the described class";
+        EXPECT_TRUE(HasField(all, "title"));
+        EXPECT_EQ(HelpOf(all, "title"), "");
         EXPECT_TRUE(HasField(all, "active"));
         EXPECT_EQ(HelpOf(all, "active"), "");
     }
@@ -139,28 +138,52 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(DescribeTypeFieldHelpTest, WithNoLookupTheAnswerIsTheOneItWasBeforeTheHelp) {
+    TEST_F(DescribeTypeFieldHelpTest, TheHelpComesOnlyWithTheExtraAndALookup) {
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         const TypeInfo* info = registry.Find(kProbe);
         ASSERT_NE(info, nullptr);
 
-        const ControlReply reply = Describe(kProbe);
+        const ControlReply noLookup = Describe(kProbe);
+        EXPECT_EQ(String(noLookup.Result().Raw()), WrittenText(DescribeTypeBrief(*info, registry, {})));
+        EXPECT_EQ(String(noLookup.Result().Raw()).find("\"help\""), String::npos) << "the extra with no lookup adds nothing";
 
-        EXPECT_EQ(String(reply.Result().Raw()), WrittenText(DescribeTypeSchema(*info, registry)));
-        EXPECT_EQ(String(reply.Result().Raw()).find("\"help\""), String::npos);
+        UseLookup();
+        const ControlReply plain = Describe(kProbe, false);
+        EXPECT_EQ(String(plain.Result().Raw()).find("\"help\""), String::npos) << "a lookup alone adds nothing";
+        EXPECT_EQ(String(plain.Result().Raw()), WrittenText(DescribeTypeBrief(*info, registry, {})));
     }
 
-    TEST_F(DescribeTypeFieldHelpTest, SchemaAndListTypesNeverCarryTheHelp) {
+    TEST_F(DescribeTypeFieldHelpTest, SchemaAndListTypesNeverCarryTheHelpText) {
         UseLookup();
 
         const ControlReply schema = Ask("schema");
-        const ControlReply listed = Ask("list_types");
+        const ControlReply summary = Ask("list_types");
+        const ControlReply found = Ask("list_types", R"({"query":"probes","fields":["fields"],"limit":200})");
         EXPECT_EQ(String(schema.View().Raw()).find(kCountHelp.data()), String::npos);
-        EXPECT_EQ(String(listed.View().Raw()).find(kCountHelp.data()), String::npos);
+        EXPECT_EQ(String(summary.View().Raw()).find(kCountHelp.data()), String::npos);
+        EXPECT_EQ(String(found.View().Raw()).find(kCountHelp.data()), String::npos) << "a row says where the query was found, not the text";
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         const TypeInfo* info = registry.Find(kProbe);
         ASSERT_NE(info, nullptr);
         EXPECT_EQ(WrittenText(MakeTypeSchemaEntry(*info, registry)).find(kCountHelp.data()), String::npos);
+    }
+
+    TEST_F(DescribeTypeFieldHelpTest, AQueryFindsATypeByTheHelpOfItsOwnField) {
+        UseLookup();
+
+        const ControlReply found = Ask("list_types", R"({"query":"HOW MANY PROBES","limit":200})");
+
+        ASSERT_TRUE(found.IsOk()) << found.ErrorMessage().c_str();
+        const JsonView types = MemberOf(found.Result(), "types");
+        ASSERT_TRUE(types.IsArray());
+        ASSERT_EQ(types.Size(), 1U);
+        const JsonView row = ItemAt(types, 0);
+        EXPECT_EQ(StringOf(row, "name"), kProbe);
+        EXPECT_EQ(StringOf(row, "match"), "help");
+        EXPECT_EQ(StringOf(row, "field"), "count");
+
+        service.SetFieldHelp({});
+        EXPECT_EQ(MemberOf(Ask("list_types", R"({"query":"HOW MANY PROBES"})").Result(), "types").Size(), 0U) << "no lookup, no help to search";
     }
 
     TEST_F(DescribeTypeFieldHelpTest, AClearedLookupStopsGivingTheHelp) {

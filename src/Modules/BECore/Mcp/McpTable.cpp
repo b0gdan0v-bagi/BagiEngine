@@ -29,15 +29,24 @@ namespace BECore {
             constexpr StringView kRenames = "renames";
             constexpr StringView kWrites = "writes";
             constexpr StringView kEndsGroup = "endsGroup";
+            constexpr StringView kNext = "next";
+            constexpr StringView kNextWhen = "nextWhen";
             constexpr StringView kGuide = "guide";
             constexpr StringView kScriptGuide = "scriptGuide";
             constexpr StringView kHints = "hints";
+            constexpr StringView kRecipes = "recipes";
+            constexpr StringView kTopic = "topic";
+            constexpr StringView kRecipe = "recipe";
+            constexpr StringView kTitle = "title";
+            constexpr StringView kKeywords = "keywords";
+            constexpr StringView kText = "text";
             constexpr StringView kDeniedBuiltIns = "deniedBuiltIns";
         }  // namespace Keys
 
         namespace RunNames {
             constexpr StringView kCall = "call";
             constexpr StringView kGuide = "guide";
+            constexpr StringView kHowto = "howto";
             constexpr StringView kImage = "image";
             constexpr StringView kScriptGuide = "scriptGuide";
         }  // namespace RunNames
@@ -52,6 +61,12 @@ namespace BECore {
             const Optional<bool> value = member ? member->AsBool() : std::nullopt;
             out = value.value_or(false);
             return value.has_value();
+        }
+
+        /// An optional text: absent is empty, a member of another type is wrong
+        bool ReadOptionalText(JsonView object, StringView key, String& out) {
+            const Optional<JsonView> member = object.Find(key);
+            return !member || member->ReadText(out);
         }
 
         bool ReadStrings(JsonView array, Vector<String>& out) {
@@ -73,6 +88,9 @@ namespace BECore {
             if (name == RunNames::kGuide) {
                 return McpToolRun::Guide;
             }
+            if (name == RunNames::kHowto) {
+                return McpToolRun::Howto;
+            }
             if (name == RunNames::kImage) {
                 return McpToolRun::Image;
             }
@@ -80,6 +98,12 @@ namespace BECore {
                 return McpToolRun::ScriptGuide;
             }
             return std::nullopt;
+        }
+
+        bool ReadRecipe(JsonView item, McpRecipe& recipe) {
+            const Optional<JsonView> keywords = item.Find(Keys::kKeywords);
+            return ReadMember(item, Keys::kTopic, recipe.topic) && ReadMember(item, Keys::kRecipe, recipe.recipe) && ReadMember(item, Keys::kTitle, recipe.title) && keywords &&
+                   ReadStrings(*keywords, recipe.keywords) && ReadMember(item, Keys::kText, recipe.text);
         }
 
         /// Reads one item of `tools` into @p tool and appends what `tools/list` says of it to @p list
@@ -97,6 +121,9 @@ namespace BECore {
                 return false;
             }
             tool.run = *parsedRun;
+            if (!ReadOptionalText(item, Keys::kNext, tool.next) || !ReadOptionalText(item, Keys::kNextWhen, tool.nextWhen) || (tool.next.empty() && !tool.nextWhen.empty())) {
+                return false;
+            }
             for (const JsonMember member : renames->Members()) {
                 McpRename& rename = tool.renames.emplace_back();
                 if (!member.key.ReadText(rename.argument) || !member.value.ReadText(rename.param)) {
@@ -180,9 +207,21 @@ namespace BECore {
                 table->_topicNames.append(", ");
             }
             table->_topicNames.append(topic.key);
+            table->_topics.push_back(topic.key);
         }
         if (!readTexts(Keys::kHints, table->_hints)) {
             return wrong(Keys::kHints);
+        }
+        // Optional: without recipes the guide is served whole only
+        if (const Optional<JsonView> recipes = root.Find(Keys::kRecipes)) {
+            if (!recipes->IsArray()) {
+                return wrong(Keys::kRecipes);
+            }
+            for (const JsonView item : recipes->Items()) {
+                if (!ReadRecipe(item, table->_recipes.emplace_back())) {
+                    return wrong(Keys::kRecipes);
+                }
+            }
         }
         const Optional<JsonView> denied = root.Find(Keys::kDeniedBuiltIns);
         if (!denied || !ReadStrings(*denied, table->_deniedBuiltIns)) {
@@ -217,6 +256,15 @@ namespace BECore {
         for (const Text& entry : _guide) {
             if (StringView(entry.key) == topic) {
                 return &entry.value;
+            }
+        }
+        return nullptr;
+    }
+
+    const McpRecipe* McpTable::FindRecipe(StringView topic, StringView recipe) const {
+        for (const McpRecipe& entry : _recipes) {
+            if (StringView(entry.topic) == topic && StringView(entry.recipe) == recipe) {
+                return &entry;
             }
         }
         return nullptr;

@@ -21,9 +21,10 @@ sys.path.insert(0, str(CONTROL_DIR))
 
 OUTPUT = ENGINE_ROOT / "assets" / "mcp" / "editor.json"
 
-# `run` of a tool: the C++ server calls the control method of the tool's name, except for these three kinds
+# `run` of a tool: the C++ server calls the control method of the tool's name, except for these four kinds
 RUN_CALL = "call"
 RUN_GUIDE = "guide"  # answered from the file's guide topics, with no editor
+RUN_HOWTO = "howto"  # answered from the file's recipes, with no editor
 RUN_IMAGE = "image"  # the method's `png_base64` is answered as an image content
 RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the file's `scriptGuide` when the call named no type
 IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
@@ -36,19 +37,53 @@ EXIT_STALE = 1
 EXIT_SKIPPED = 77
 
 
+def slim_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """The schema without what a model reads at every connection and the C++ server ignores: the generated `title` keys, and for an optional
+    property the `null` alternative and `default: null` (an argument left out is the same call). A required property keeps its `null`
+    (`scene_move_node.parent`: null is the scene root)."""
+    required = set(schema.get("required", []))
+    slim = {key: value for key, value in schema.items() if key not in ("title", "properties")}
+    if "properties" in schema:
+        slim["properties"] = {name: _slim_property(prop, name in required) for name, prop in schema["properties"].items()}
+    return slim
+
+
+def _slim_property(prop: dict[str, Any], required: bool) -> dict[str, Any]:
+    slim = {key: value for key, value in prop.items() if key != "title"}
+    if required:
+        return slim
+    alternatives = slim.get("anyOf")
+    if alternatives and any(option == {"type": "null"} for option in alternatives):
+        kept = [option for option in alternatives if option != {"type": "null"}]
+        del slim["anyOf"]
+        if len(kept) == 1:
+            slim.update(kept[0])
+        else:
+            slim["anyOf"] = kept
+    if "default" in slim and slim["default"] is None:
+        del slim["default"]
+    return slim
+
+
 def build() -> dict[str, Any]:
     """The content of the file. Imports `mcp`, so the caller can tell an interpreter without it from a failure."""
     import bagi_guide
     import bagi_hints
     import bagi_native_mcp
     import bagi_native_prompt
+    import bagi_native_texts
     import bagi_scripts
-    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
     profile = bagi_native_mcp.APP
     server = bagi_native_mcp.build_server(profile, lambda: None)
-    runs = {**dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE), **dict.fromkeys(IMAGE_TOOLS, RUN_IMAGE), **dict.fromkeys(SCRIPT_GUIDE_TOOLS, RUN_SCRIPT_GUIDE)}
+    runs = {
+        **dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE),
+        **dict.fromkeys(HOWTO_TOOLS, RUN_HOWTO),
+        **dict.fromkeys(IMAGE_TOOLS, RUN_IMAGE),
+        **dict.fromkeys(SCRIPT_GUIDE_TOOLS, RUN_SCRIPT_GUIDE),
+    }
     tools = []
     for tool in asyncio.run(server.list_tools()):
         tools.append(
@@ -56,7 +91,7 @@ def build() -> dict[str, Any]:
                 "name": tool.name,
                 # Python 3.13 strips a docstring's indentation and older ones keep it: the file must not depend on who wrote it
                 "description": inspect.cleandoc(tool.description or ""),
-                "inputSchema": tool.model_dump(mode="json", by_alias=True)["inputSchema"],
+                "inputSchema": slim_schema(tool.model_dump(mode="json", by_alias=True)["inputSchema"]),
                 "run": runs.get(tool.name, RUN_CALL),
                 "renames": RENAMES.get(tool.name, {}),
                 "writes": tool.name in SCENE_WRITE_TOOLS,
@@ -67,9 +102,13 @@ def build() -> dict[str, Any]:
         "server": SERVER_NAME,
         "instructions": profile.instructions,
         "chat": {"instructions": bagi_native_mcp.CHAT_INSTRUCTIONS, "systemPrompt": bagi_native_prompt.load(sidecar=False)},
-        "tools": tools,
+        "tools": bagi_native_texts.apply(tools),
         "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
-        "scriptGuide": bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip(),
+        "recipes": [
+            {"topic": item.topic, "recipe": item.recipe, "title": item.title, "keywords": list(item.keywords), "text": item.text}
+            for item in bagi_guide.recipes(profile.guide)
+        ],
+        "scriptGuide": bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip()),
         "hints": bagi_hints.HINTS,
         "deniedBuiltIns": list(DENIED_BUILT_INS),
     }

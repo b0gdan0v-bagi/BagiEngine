@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import re
 
 import pytest
 from fake_control_server import FakeControlServer
@@ -11,8 +12,9 @@ import export_mcp
 
 mcp = pytest.importorskip("mcp")
 
-import bagi_mcp  # noqa: E402
+import bagi_guide  # noqa: E402
 import bagi_native_mcp  # noqa: E402
+import bagi_native_texts  # noqa: E402
 from bagi_native_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
@@ -35,8 +37,40 @@ def test_the_committed_file_is_fresh():
     assert export_mcp.main(["--check"]) == export_mcp.EXIT_FRESH
 
 
-def test_a_changed_docstring_makes_the_file_stale(monkeypatch):
-    monkeypatch.setattr(bagi_mcp.scene_save, "__doc__", "Another description.")
+def test_slim_schema_drops_the_generated_titles_but_not_a_property_called_title():
+    slim = export_mcp.slim_schema({"title": "tArguments", "type": "object", "properties": {"title": {"title": "Title", "type": "string"}}, "required": ["title"]})
+    assert slim == {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}
+
+
+def test_slim_schema_keeps_the_null_of_a_required_property():
+    prop = {"anyOf": [{"type": "string"}, {"type": "null"}], "title": "Parent"}
+    slim = export_mcp.slim_schema({"type": "object", "properties": {"parent": prop}, "required": ["parent"]})
+    assert slim["properties"]["parent"] == {"anyOf": [{"type": "string"}, {"type": "null"}]}
+
+
+def test_slim_schema_lists_an_optional_property_with_its_own_type_alone():
+    prop = {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": None, "title": "Limit"}
+    assert export_mcp.slim_schema({"type": "object", "properties": {"limit": prop}})["properties"]["limit"] == {"type": "integer"}
+
+
+def test_slim_schema_keeps_the_other_alternatives_of_an_optional_property():
+    prop = {"anyOf": [{"type": "string"}, {"type": "integer"}, {"type": "null"}], "default": None}
+    assert export_mcp.slim_schema({"type": "object", "properties": {"node": prop}})["properties"]["node"] == {"anyOf": [{"type": "string"}, {"type": "integer"}]}
+
+
+def test_slim_schema_keeps_a_default_that_is_not_null():
+    prop = {"default": 1024, "title": "Max Size", "type": "integer"}
+    assert export_mcp.slim_schema({"type": "object", "properties": {"max_size": prop}})["properties"]["max_size"] == {"default": 1024, "type": "integer"}
+
+
+def test_the_table_has_no_title_key_and_no_null_default_in_a_schema():
+    for tool in table()["tools"]:
+        text = json.dumps(tool["inputSchema"])
+        assert '"title"' not in text and '"default": null' not in text, tool["name"]
+
+
+def test_a_changed_short_text_makes_the_file_stale(monkeypatch):
+    monkeypatch.setitem(bagi_native_texts.TEXTS, "scene_save", bagi_native_texts.Text("Another description."))
     assert export_mcp.main(["--check"]) == export_mcp.EXIT_STALE
 
 
@@ -46,10 +80,26 @@ def test_the_file_serves_the_tools_of_the_editors_own_server():
 
 def test_the_file_lists_the_commands_and_the_play_between_the_context_tools_and_the_guide():
     names = [tool["name"] for tool in table()["tools"]]
-    assert names[-1] == "guide"
-    assert tuple(names[-1 - len(EDITOR_RUN_TOOLS) : -1]) == EDITOR_RUN_TOOLS
-    assert tuple(names[-1 - len(EDITOR_RUN_TOOLS) - len(COMMAND_TOOLS) : -1 - len(EDITOR_RUN_TOOLS)]) == COMMAND_TOOLS
+    assert names[-2:] == ["guide", "howto"]
+    assert tuple(names[-2 - len(EDITOR_RUN_TOOLS) : -2]) == EDITOR_RUN_TOOLS
+    assert tuple(names[-2 - len(EDITOR_RUN_TOOLS) - len(COMMAND_TOOLS) : -2 - len(EDITOR_RUN_TOOLS)]) == COMMAND_TOOLS
     assert names[names.index("viewport_screenshot") + 1] == COMMAND_TOOLS[0]
+
+
+def test_howto_is_answered_from_the_table_and_the_table_carries_the_recipes_of_the_guide():
+    content = table()
+    tool = next(tool for tool in content["tools"] if tool["name"] == "howto")
+    assert tool["run"] == export_mcp.RUN_HOWTO and tool["inputSchema"]["required"] == ["query"] and not tool["writes"] and not tool["endsGroup"]
+    recipes = bagi_guide.recipes(bagi_guide.NATIVE)
+    assert [(item["topic"], item["recipe"]) for item in content["recipes"]] == [(item.topic, item.recipe) for item in recipes]
+    assert all(set(item) == {"topic", "recipe", "title", "keywords", "text"} for item in content["recipes"])
+
+
+def test_no_served_text_of_the_table_holds_a_keyword_line():
+    content = export_mcp.build()
+    served = [content["scriptGuide"], *content["guide"].values(), *(item["text"] for item in content["recipes"])]
+    assert all("keywords:" not in text for text in served)
+    assert "keywords:" not in table()["scriptGuide"]
 
 
 def test_the_window_screenshot_is_an_image_with_the_size_renamed():
@@ -71,17 +121,46 @@ def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
     assert "required" not in tools["editor_panels"]["inputSchema"]
 
 
+def test_the_reflection_is_served_in_tiers_and_the_whole_of_it_is_not():
+    tools = {tool["name"]: tool for tool in table()["tools"]}
+    assert "schema" not in tools
+    assert {"base", "creatable", "recursive", "query", "limit", "fields"} == set(tools["list_types"]["inputSchema"]["properties"])
+    assert {"name", "fields"} == set(tools["describe_type"]["inputSchema"]["properties"])
+
+
 def test_the_tools_never_served_are_not_in_the_file():
     names = {tool["name"] for tool in table()["tools"]}
     assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "game_log", "log_subscribe", "script_run"}
     assert not [name for name in names if name.startswith("record_")]
 
 
-def test_every_description_of_a_command_or_run_tool_is_short():
+def test_every_description_is_short():
     """The descriptions of the table are read by a model at each connection; the long text is the guide's."""
     for tool in table()["tools"]:
-        if tool["name"] in COMMAND_TOOLS + EDITOR_RUN_TOOLS:
-            assert len(tool["description"]) <= 400, (tool["name"], len(tool["description"]))
+        assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
+
+
+NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "doc_open"}
+
+
+def test_only_the_five_rows_carry_a_next_and_the_next_when_is_the_started_of_a_command():
+    tools = {tool["name"]: tool for tool in table()["tools"]}
+    assert {name for name, tool in tools.items() if "next" in tool} == NEXT_ROWS
+    assert {name for name, tool in tools.items() if "nextWhen" in tool} == {"editor_command"}
+    assert tools["editor_command"]["nextWhen"] == "started"
+    for name in NEXT_ROWS:
+        assert 0 < len(tools[name]["next"]) <= bagi_native_texts.MAX_NEXT, name
+
+
+def test_every_tool_a_next_names_is_served_and_tools_list_does_not_hold_a_next():
+    tools = table()["tools"]
+    served = {tool["name"] for tool in tools}
+    for tool in tools:
+        if "next" in tool:
+            named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", tool["next"]))
+            assert named <= served, (tool["name"], sorted(named - served))
+        served_text = tool["description"] + json.dumps(tool["inputSchema"])
+        assert "next" not in served_text.replace("`next`", ""), tool["name"]
 
 
 def test_the_guide_of_the_table_has_the_commands_topic_and_the_scripts_of_a_chat_that_plays():
@@ -105,7 +184,7 @@ def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
     async def run() -> None:
         async with mcp.Client(server) as client:
             for tool in table()["tools"]:
-                if tool["run"] == export_mcp.RUN_GUIDE:
+                if tool["run"] in (export_mcp.RUN_GUIDE, export_mcp.RUN_HOWTO):
                     continue
                 properties = tool["inputSchema"].get("properties", {})
                 required = tool["inputSchema"].get("required", [])

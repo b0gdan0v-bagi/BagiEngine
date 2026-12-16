@@ -117,7 +117,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 ## Components (`scene_add_component`, `scene_remove_component`)
 
 - The history, the event, the refusals that leave no trace, the editor's flags and `generated_node` are as in "Editing the node tree".
-- `type` is a name of the component factory (`list_types` with `creatable`), looked up and never interned; else `unknown_type`. The component comes with its default fields, which `scene_set` then writes.
+- `type` is a name of the component factory (`list_types` with `base` `IComponent` and `creatable`), looked up and never interned; else `unknown_type`. The component comes with its default fields, which `scene_set` then writes.
 - A node that holds the type already is `component_exists`: the history would replace the component, and an add destroys nothing.
 - `component` and `index` name a component as in `scene_get`, but only the first of a type is removed (a node and the undo address it by type): an `index` that names a later one is `invalid_params`.
 

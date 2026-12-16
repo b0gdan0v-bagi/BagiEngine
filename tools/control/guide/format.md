@@ -3,6 +3,7 @@
 A data-only game is a project folder that the program `BagiPlayer` opens. This is what the folder holds and what happens to it when it is opened.
 
 ## The folder
+<!-- keywords: project folder, project.xml, config, assets, files of a project -->
 
 - `project.xml`: the manifest. A folder without one is no project and is not opened.
 - `config/SceneConfig.xml`: the scenes. It takes the place of the program's own scene file as a whole.
@@ -14,6 +15,7 @@ A data-only game is a project folder that the program `BagiPlayer` opens. This i
 A project holds content and no settings of the program. A file of the folder takes the place of the program's file of the same path, so put no program config there (application, window, renderer, editor panels).
 
 ## The manifest
+<!-- keywords: manifest, project.xml, game name, startScene, attributes -->
 
 ```xml
 <project name="My Game" startScene="Main" description="One line about it." engineVersion="0.1.0" contentVersion="1"/>
@@ -32,6 +34,7 @@ The numbers of the example are only examples. You may edit `name`, `startScene` 
 Never write `engineVersion` or `contentVersion` yourself. Both are written when the project is made and by every save of its content through the tools (a script write included); the update of an older project writes `contentVersion`. Playing writes nothing.
 
 ## Versions
+<!-- keywords: version, contentVersion, older project, .bagi-backup, newer project -->
 
 Content files carry `contentVersion` too. Before a program opens a project it reads the number of the manifest and of each content file:
 
@@ -42,6 +45,7 @@ Content files carry `contentVersion` too. Before a program opens a project it re
 A newer `engineVersion` alone is only a warning in the log.
 
 ## Templates
+<!-- keywords: template, new project, starter, copy a project -->
 
 A new project starts empty or from a template, a ready project folder the program ships: an empty one with one scene, and a few small games made of data and scripts. Making one copies the files of the template into a new or empty folder and writes a manifest with your name for the game, the template's start scene and the current versions.
 

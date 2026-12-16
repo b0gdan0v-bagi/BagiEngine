@@ -350,13 +350,12 @@ def test_the_commands_topic_tells_the_long_rows_and_where_the_context_is():
     assert 'level="error"' in text
 
 
-def test_the_instructions_of_the_editor_server_stay_small_and_name_the_long_rows_and_the_context():
+def test_the_instructions_of_the_editor_server_name_the_long_rows_and_the_context():
     pytest.importorskip("mcp")
     import bagi_native_mcp
 
-    # The tool text is always in the agent's context: the discovery entry replaces this cap with its own budget.
+    # The tool text is always in the agent's context; McpBudgetTest holds the byte budget of the committed table.
     for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
-        assert len(text) <= 1700
         assert "started" in text and "watch" in text and 'log_since(0, "error")' in text
 
 

@@ -1,6 +1,6 @@
 """What to do after a refusal, by the error code of the control API: the second line of the error a tool raises, and the guide topic `errors`.
 
-Every server shows the same sentence, so a tool that only some of them have is followed by where it exists (`tests/test_guide.py`).
+Every server shows the same sentence, so a tool that only some of them have is followed by where it exists (`tests/test_recipes.py`).
 """
 
 # What a sentence says after a tool that the chat and the remote gateway do not serve
@@ -63,15 +63,15 @@ HINTS: dict[str, str] = {
     # Objects and methods
     "unknown_script": "No such script: list the script files again, and reload only a script that a ScriptComponent of a scene holds.",
     "write_failed": "Nothing was written; the message says why.",
-    "unknown_root": "The root `game` is the running game; schema lists the roots.",
-    "unknown_function": "describe_type lists the methods of a type.",
-    "not_callable": "describe_type lists the methods of a type and which can be called.",
+    "unknown_root": f"The root `game` is the running game; schema lists the roots ({LOCAL_ONLY}).",
+    "unknown_function": "describe_type(name, fields=[\"methods\"]) lists the methods of a type.",
+    "not_callable": "describe_type(name, fields=[\"methods\"]) lists the methods of a type and which can be called.",
     "const_object": "The object is read only, so only a method that changes nothing can be called on it.",
-    "bad_arguments": "Match the parameters describe_type lists: a tool passes them by name in an object, a script in order, calling the method with `:` on its object.",
+    "bad_arguments": "Match the parameters describe_type(name, fields=[\"methods\"]) lists: a tool passes them by name in an object, a script in order, calling the method with `:` on its object.",
     # A script alone
     "stale_handle": "The object was removed or detached: ask for it again where you use it, with self:find or self:component, rather than keeping it.",
-    "unknown_event": "No event has that name: schema lists the global events, describe_type the events of a type.",
-    "not_dispatchable": "That type cannot be subscribed to by name: take an event that schema lists.",
+    "unknown_event": f"No event has that name: schema lists the global events ({LOCAL_ONLY}), describe_type(name, fields=[\"allEvents\"]) the events of a type.",
+    "not_dispatchable": f"That type cannot be subscribed to by name: take an event that schema lists ({LOCAL_ONLY}).",
     "limit_exceeded": "The scripts hold too many subscriptions or new names: subscribe once in start, and do not make a new text for a name field on every frame.",
     "unsupported_type": "A script carries booleans, numbers, texts, enum names and math values: write one of these, or reach an object or a list element by its path.",
     # A game and its input
@@ -80,6 +80,23 @@ HINTS: dict[str, str] = {
     "not_clickable": f"Run a frame with the tool step, then click something that is shown and not covered ({LOCAL_ONLY}).",
     "not_text_field": f"ui_tree shows which elements are text fields ({PLAYING_ONLY}).",
     "no_focus": f"Name the field to type into with ui_type ({LOCAL_ONLY}).",
+}
+
+
+# The codes of HINTS in the groups the guide topic `errors` has a section for each (a model reads one section, not the whole list); every code of HINTS
+# is in exactly one (`tests/test_recipes.py`). At most seven, so that the keywords of a section can name them
+HINT_GROUPS: dict[str, tuple[str, ...]] = {
+    "the program and its mode": ("no_active_game", "not_controllable", "not_editor", "no_imgui", "not_headless", "no_object", "unknown_method"),
+    "the picture of the game": ("not_screen_view", "viewport_not_shown", "capture_failed"),
+    "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed"),
+    "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),
+    "addresses": ("no_scene", "node_not_found", "component_not_found", "invalid_path", "not_found", "not_a_value", "not_a_list"),
+    "types and values": ("unknown_type", "type_mismatch", "out_of_range", "read_only", "hidden", "component_exists"),
+    "writes to a scene": ("interning", "generated_node", "bad_snapshot", "snapshot_too_large"),
+    "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),
+    "objects and methods": ("unknown_script", "write_failed", "unknown_root", "unknown_function", "not_callable", "const_object", "bad_arguments"),
+    "a script alone": ("stale_handle", "unknown_event", "not_dispatchable", "limit_exceeded", "unsupported_type"),
+    "a game and its input": ("illegal_action", "game_over", "not_clickable", "not_text_field", "no_focus"),
 }
 
 

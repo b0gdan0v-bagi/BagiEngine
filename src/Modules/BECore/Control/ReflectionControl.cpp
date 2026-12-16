@@ -241,8 +241,98 @@ namespace BECore {
             return info;
         }
 
-        void HandleListTypes(ControlCall& call) {
+        constexpr size_t kDefaultListTypesLimit = 50;
+        constexpr int64_t kMaxListTypesLimit = 200;
+        constexpr size_t kMaxQueryBytes = 64;
+
+        constexpr Array<StringView, 6> kListTypesMembers = {{"base", "recursive", "creatable", "query", "limit", "fields"}};
+        constexpr Array<StringView, 7> kListTypesColumnNames = {{"parent", "purpose", "icon", "abstract", "creatable", "fields", "methods"}};
+        constexpr Array<StringView, 2> kDescribeTypeMembers = {{"name", "fields"}};
+        constexpr Array<StringView, 4> kDescribeTypeSectionNames = {{"methods", "allEvents", "derived", "help"}};
+
+        template <size_t N>
+        String JoinNames(const Array<StringView, N>& names) {
+            String joined;
+            for (const StringView name : names) {
+                if (!joined.empty()) {
+                    joined.append(", ");
+                }
+                joined.append(name.data(), name.size());
+            }
+            return joined;
+        }
+
+        /// A member of @p params that is none of @p allowed is refused with the names the method takes, so a client that misspelled one learns it at once instead of getting the default
+        template <size_t N>
+        std::expected<void, ControlError> RefuseUnknownMembers(JsonView params, StringView method, const Array<StringView, N>& allowed) {
+            for (const JsonMember member : params.Members()) {
+                const auto known = [&member](StringView name) { return member.key.TextEquals(name); };
+                if (eastl::find_if(allowed.begin(), allowed.end(), known) == allowed.end()) {
+                    String key;
+                    member.key.ReadText(key);
+                    return InvalidParams(Format("'{}' is not an argument of {}; it takes: {}", ShownClientText(key), method, JoinNames(allowed)));
+                }
+            }
+            return {};
+        }
+
+        /// The `fields` array: strings that are all in @p allowed, as their positions there; absent and `[]` are no name
+        template <size_t N>
+        std::expected<Vector<size_t>, ControlError> ReadFieldNames(JsonView params, const Array<StringView, N>& allowed) {
+            Vector<size_t> positions;
+            const Optional<JsonView> fields = FindParam(params, "fields");
+            if (!fields) {
+                return positions;
+            }
+            if (!fields->IsArray()) {
+                return InvalidParams(Format("'fields' has to be an array of names: {}", JoinNames(allowed)));
+            }
+            for (const JsonView item : fields->Items()) {
+                String name;
+                if (!item.IsString() || !item.ReadText(name)) {
+                    return InvalidParams(Format("'fields' has to hold names only: {}", JoinNames(allowed)));
+                }
+                const auto found = eastl::find_if(allowed.begin(), allowed.end(), [&name](StringView known) { return name == known; });
+                if (found == allowed.end()) {
+                    return InvalidParams(Format("'{}' is not a name of 'fields'; it takes: {}", ShownClientText(name), JoinNames(allowed)));
+                }
+                positions.push_back(static_cast<size_t>(found - allowed.begin()));
+            }
+            return positions;
+        }
+
+        /// `query`: absent or `""` is no query, else a string of 1 to `kMaxQueryBytes` bytes
+        std::expected<String, ControlError> ReadQuery(JsonView params) {
+            if (!FindParam(params, "query")) {
+                return String();
+            }
+            auto query = GetParamString(params, "query");
+            if (!query) {
+                return InvalidParams("'query' has to be a string");
+            }
+            if (query->size() > kMaxQueryBytes) {
+                return InvalidParams(Format("'query' has to be at most {} bytes", kMaxQueryBytes));
+            }
+            return std::move(*query);
+        }
+
+        std::expected<size_t, ControlError> ReadLimit(JsonView params) {
+            if (!FindParam(params, "limit")) {
+                return kDefaultListTypesLimit;
+            }
+            const Optional<int64_t> limit = GetParamInt(params, "limit");
+            if (!limit || *limit < 1 || *limit > kMaxListTypesLimit) {
+                return InvalidParams(Format("'limit' has to be an integer from 1 to {}", kMaxListTypesLimit));
+            }
+            return static_cast<size_t>(*limit);
+        }
+
+        void HandleListTypes(ControlCall& call, const ControlService& service) {
             const JsonView params = call.Params();
+            if (const auto refused = RefuseUnknownMembers(params, "list_types", kListTypesMembers); !refused) {
+                call.Fail(refused.error());
+                return;
+            }
             const TypeRegistry& registry = TypeRegistry::GetInstance();
             ListTypesFilter filter;
             if (FindParam(params, "base")) {
@@ -268,15 +358,49 @@ namespace BECore {
                 call.Fail(creatable.error());
                 return;
             }
+            const auto query = ReadQuery(params);
+            if (!query) {
+                call.Fail(query.error());
+                return;
+            }
+            const auto limit = ReadLimit(params);
+            if (!limit) {
+                call.Fail(limit.error());
+                return;
+            }
+            const auto positions = ReadFieldNames(params, kListTypesColumnNames);
+            if (!positions) {
+                call.Fail(positions.error());
+                return;
+            }
             filter.recursive = *recursive;
             filter.creatableOnly = *creatable;
-            call.ReplyObject(MakeListTypesAnswer(registry, filter));
+            if (filter.base == nullptr && query->empty()) {
+                call.ReplyObject(MakeListTypesSummary(registry, filter));
+                return;
+            }
+            ListTypesColumns columns;
+            const Array<bool*, kListTypesColumnNames.size()> slots = {{&columns.parent, &columns.purpose, &columns.icon, &columns.abstract, &columns.creatable, &columns.fields, &columns.methods}};
+            for (const size_t position : *positions) {
+                *slots[position] = true;
+            }
+            call.ReplyObject(MakeListTypesRows(registry, filter, *query, *limit, columns, service.GetFieldHelp()));
         }
 
         void HandleDescribeType(ControlCall& call, const ControlService& service) {
-            const auto name = RequireParamString(call.Params(), "name");
+            const JsonView params = call.Params();
+            if (const auto refused = RefuseUnknownMembers(params, "describe_type", kDescribeTypeMembers); !refused) {
+                call.Fail(refused.error());
+                return;
+            }
+            const auto name = RequireParamString(params, "name");
             if (!name) {
                 call.Fail(name.error());
+                return;
+            }
+            const auto positions = ReadFieldNames(params, kDescribeTypeSectionNames);
+            if (!positions) {
+                call.Fail(positions.error());
                 return;
             }
             const TypeRegistry& registry = TypeRegistry::GetInstance();
@@ -285,7 +409,12 @@ namespace BECore {
                 call.Fail(info.error());
                 return;
             }
-            call.ReplyObject(DescribeTypeSchema(**info, registry, service.GetFieldHelp()));
+            DescribeTypeSections sections;
+            const Array<bool*, kDescribeTypeSectionNames.size()> slots = {{&sections.methods, &sections.allEvents, &sections.derived, &sections.help}};
+            for (const size_t position : *positions) {
+                *slots[position] = true;
+            }
+            call.ReplyObject(DescribeTypeBrief(**info, registry, sections, service.GetFieldHelp()));
         }
 
         void HandleSchema(ControlCall& call, const ControlService& service) {
@@ -341,7 +470,7 @@ namespace BECore {
         service.RegisterHandler("get_property", [&service](ControlCall& call) { HandleGetProperty(call, service); });
         service.RegisterHandler("set_property", [&service](ControlCall& call) { HandleSetProperty(call, service); });
         service.RegisterHandler("call_method", [&service](ControlCall& call) { HandleCallMethod(call, service); });
-        service.RegisterHandler("list_types", [](ControlCall& call) { HandleListTypes(call); });
+        service.RegisterHandler("list_types", [&service](ControlCall& call) { HandleListTypes(call, service); });
         service.RegisterHandler("describe_type", [&service](ControlCall& call) { HandleDescribeType(call, service); });
         service.RegisterHandler("schema", [&service](ControlCall& call) { HandleSchema(call, service); });
         RegisterEventControl(service);
@@ -352,12 +481,17 @@ namespace BECore {
         service.DescribeMethod("set_property", {"Writes a reflected property of a root by its path", {root, path, {"value", "any", true, "A boolean, a number or a string"}}});
         service.DescribeMethod("call_method",
                                {"Calls a reflected method of a root", {root, {"method", "string", true, "The name of the method"}, {"arguments", "object", false, "The arguments by parameter name"}}});
-        service.DescribeMethod("list_types", {"Lists the reflected types",
+        service.DescribeMethod("list_types", {"Lists the reflected types: with no base and no query the groups (a factory base and its number of types), else rows",
                                               {{"base", "string", false, "Only the types derived from this one"},
                                                {"recursive", "boolean", false, "With base: the whole subtree (default true), else only the direct children"},
-                                               {"creatable", "boolean", false, "Only the types a client can make by name (default false)"}},
+                                               {"creatable", "boolean", false, "Only the types a client can make by name (default false)"},
+                                               {"query", "string", false, "Types whose name, a field's name or a field's help holds this text, any case (1 to 64 bytes)"},
+                                               {"limit", "integer", false, "Rows to return, 1 to 200 (default 50)"},
+                                               {"fields", "array", false, "Extra members of a row: parent, purpose, icon, abstract, creatable, fields, methods"}},
                                               /*quiet=*/true});
-        service.DescribeMethod("describe_type", {"The fields and methods of a reflected type", {{"name", "string", true, "The name of the type"}}, /*quiet=*/true});
+        service.DescribeMethod("describe_type", {"A reflected type: its flags, bases and every field with its owner; the extras come with fields",
+                                                 {{"name", "string", true, "The name of the type"}, {"fields", "array", false, "Extras to add: methods, allEvents, derived, help"}},
+                                                 /*quiet=*/true});
         service.DescribeMethod("schema", {"Every reflected type, the factories and the roots (with the type each holds now), as JSON", {}, /*quiet=*/true});
     }
 

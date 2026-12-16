@@ -633,7 +633,10 @@ namespace BECore::Fuzz {
             add("memory-stats.bin", Request("61", "memory_stats", R"({"sort":"count","frames":5,"reset":false})"));
             add("list-types.bin", Request("22", "list_types", R"({"base":"IWidget","recursive":false,"creatable":true})"));
             add("list-types-bad-flag.bin", Request("23", "list_types", R"({"base":5,"recursive":"yes"})"));
+            add("list-types-query.bin", Request("98", "list_types", R"({"query":"widget","limit":5,"fields":["icon","fields"]})"));
+            add("list-types-bad-limit.bin", Request("99", "list_types", R"({"base":"IWidget","limit":0,"extra":1})"));
             add("describe-type.bin", Request("24", "describe_type", R"({"name":"ProbeState"})"));
+            add("describe-type-fields.bin", Request("100", "describe_type", R"({"name":"ProbeState","fields":["methods","help"]})"));
             add("describe-type-unknown.bin", Request("25", "describe_type", R"({"name":"NoSuchType"})"));
             add("schema.bin", Request("26", "schema"));
             add("get-property.bin", Request("27", "get_property", R"({"root":"state","path":"leaves[0].label"})"));
