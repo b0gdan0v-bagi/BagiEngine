@@ -28,6 +28,9 @@ namespace BECore {
         constexpr float kLeftWidthBesideWide = 0.275f;
         constexpr float kBottomHeight = 0.3f;
         constexpr float kRightBottomHeight = 0.4f;
+        // The Terminal needs the room of a shell; the Todo card needs about a third of what the Terminal leaves
+        constexpr float kAgentsRightWidth = 0.42f;
+        constexpr float kAgentsLeftWidth = 0.3f;
 
         template <typename T>
         void SetValue(JsonMemberMap& map, StringView key, T value) {
@@ -109,11 +112,17 @@ namespace BECore {
             {kConsole, Slot::CenterBottom},
             {kProfiler, Slot::Right},
         }};
+        static const Array<WorkspaceDock, 3> agents = {{
+            {kTodo, Slot::Left},
+            {kViewport, Slot::Center},
+            {kTerminal, Slot::Right},
+        }};
         static const Array<ReadyWorkspace, EnumUtils<EditorWorkspace>::Count()> ready = {{
             {kSideWidth, kLeftWidth, kBottomHeight, 0.0f, 0.0f, {scene.data(), scene.size()}},
             {kSideWidth, kLeftWidth, 0.0f, kBottomHeight, kRightBottomHeight, {ui.data(), ui.size()}},
             {kSideWidth, kLeftWidth, 0.0f, kBottomHeight, 0.0f, {animation.data(), animation.size()}},
             {kWideSideWidth, kLeftWidthBesideWide, 0.0f, kBottomHeight, 0.0f, {profiling.data(), profiling.size()}},
+            {kAgentsRightWidth, kAgentsLeftWidth, 0.0f, 0.0f, 0.0f, {agents.data(), agents.size()}},
         }};
         return ready[static_cast<size_t>(workspace)];
     }

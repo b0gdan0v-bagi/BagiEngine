@@ -69,6 +69,9 @@ namespace BECore {
             if (id == kWorkspaceProfiling) {
                 return EditorWorkspace::Profiling;
             }
+            if (id == kWorkspaceAgents) {
+                return EditorWorkspace::Agents;
+            }
             return std::nullopt;
         }
 

@@ -78,6 +78,7 @@ namespace BECore {
         inline constexpr auto kWorkspaceUI = "workspace.ui"_intern;
         inline constexpr auto kWorkspaceAnimation = "workspace.animation"_intern;
         inline constexpr auto kWorkspaceProfiling = "workspace.profiling"_intern;
+        inline constexpr auto kWorkspaceAgents = "workspace.agents"_intern;
         inline constexpr auto kSceneSave = "scene.save"_intern;
         /// The inspector's Add Component button: `SceneEditorWidget` asks for the Add Component dialog of the selected node (a locked one gets none)
         inline constexpr auto kSceneEditorAddComponent = "sceneEditor.addComponent"_intern;

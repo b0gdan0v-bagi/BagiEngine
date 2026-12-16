@@ -13,7 +13,7 @@ build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-scratch
 
 The editor is the same engine with panels drawn over the scene. A panel is a window: drag its tab to dock it in another place or to pull it out as a floating window. The engine remembers the layout between runs, in a folder of your own (not in the repository), so what you move stays moved.
 
-At the top of the window, next to the menus, four buttons switch **workspaces**: `Scene`, `UI`, `Animation` and `Profiling`. A workspace is a ready arrangement of panels, so you do not have to dock them by hand. `Scene`, the one you start in, holds the Scene Editor, the Config Editor, the Viewport and the Sprite Library. The `View` menu lists every panel, and `View > Reset to Defaults` brings the ready arrangement of the workspace back. `View > Save Layout As...` keeps your own under a name.
+At the top of the window, next to the menus, buttons switch **workspaces**: `Scene`, `UI`, `Animation`, `Profiling` and, on a desktop, `Agents`. A workspace is a ready arrangement of panels, so you do not have to dock them by hand. `Agents` puts the Todo, Viewport and Terminal panels side by side for working with an agent; a browser has no Terminal, so it shows the other four. `Scene`, the one you start in, holds the Scene Editor, the Config Editor, the Viewport and the Sprite Library. The `View` menu lists every panel, and `View > Reset to Defaults` brings the ready arrangement of the workspace back. `View > Save Layout As...` keeps your own under a name.
 
 ## 2. A tour of the panels
 
