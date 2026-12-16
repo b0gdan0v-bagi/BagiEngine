@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/ProjectManifestShape.h>
 #include <BECore/Text/TextConfigShape.h>
 #include <BECore/UI/UIStringsShape.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
@@ -20,6 +21,7 @@ namespace BECore {
         void AddBuiltInShapes(XmlShapeRegistry& registry) {
             AddTextConfigShape(registry);
             AddUIStringsShape(registry);
+            AddProjectManifestShape(registry);
         }
 
         [[nodiscard]] String ConfigPathOf(const XmlShapedConfigEntry& entry) {
