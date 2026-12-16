@@ -6,7 +6,7 @@ the bad values, screenshots that are not flat, `set_language` rewording the `ui`
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
 `wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no 3D error and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
-`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Game mode's of the same game; after `play` a `scene_save` is `save_failed`, the View menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `GameSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
+`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Game mode's of the same game; after `play` a `scene_save` is `save_failed`, the Game menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `GameSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `GameProcess`, because the check of the game's log needs the log's
 path and `smoke.play` keeps it to itself. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
@@ -88,7 +88,7 @@ INSPECTED_CONFIG = "config/LoggerConfig.xml"
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 NO_EDITOR_WARNING = "this build has no editor"  # the one Warning a build without the editor logs for --editor
-GAME_PANEL_WINDOW = "Game"  # the window of "Game Panel" in the View menu: its title is `Game###GamePanel`
+GAME_PANEL_WINDOW = "Game"  # the window of "Game Panel" in the Game menu: its title is `Game###GamePanel`
 ACTION_FILTER = "##gameActionFilter"  # the InputText that narrows the action buttons of the Game panel
 FILTER_TEXT = "count"  # keeps `set_count ...` and drops `set_scene ...`
 CLICKED_ACTION_TYPE = "set_count"  # a listed action whose button is labelled `set_count count=N` (the Console's syntax); the listed counts depend on the current one
@@ -662,17 +662,17 @@ def check_game_panel_window(client: BagiControlClient, shown: bool, when: str) -
 
 
 def drive_editor_panels(client: BagiControlClient) -> None:
-    """The editor as a person uses it, through imgui_find and imgui_input: the View menu opens the Game panel, a chord closes and opens it, its filter takes text,
+    """The editor as a person uses it, through imgui_find and imgui_input: the Game menu opens the Game panel, a chord closes and opens it, its filter takes text,
     and a click on an action changes the game and the picture (.claude/rules/control-imgui-api.md)."""
     check(imgui_matches(client, label="No Such Item") == [], "a name that is not there is not an empty list")
     check_game_panel_window(client, False, "before anyone opened it")
     check(not imgui_matches(client, label="Game Panel"), "a menu item is listed while its menu is closed")
 
-    menu = imgui_click(client, "View")
-    check(menu["wantCaptureMouse"], "ImGui did not take the click on the View menu")
+    menu = imgui_click(client, "Game")
+    check(menu["wantCaptureMouse"], "ImGui did not take the click on the Game menu")
     imgui_click(client, "Game Panel")
-    check_game_panel_window(client, True, "after View, Game Panel")
-    check(not imgui_matches(client, label="Game Panel"), "the View menu is still open after its item was clicked")
+    check_game_panel_window(client, True, "after Game, Game Panel")
+    check(not imgui_matches(client, label="Game Panel"), "the Game menu is still open after its item was clicked")
 
     chord = [{"type": "key", "key": "G", "mods": ["ctrl", "shift"]}]
     client.call("imgui_input", {"events": chord})

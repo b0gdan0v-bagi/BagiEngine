@@ -10,7 +10,7 @@ session's and `tools/qa/bagi_qa_scene_file.py`'s):
   layer and the name through the inspector, see the unsaved-changes marker, Save, see it go, and compare the saved `SceneConfig.xml` with the one before
   (the edits are there, nothing else of the scene changed: the findings `editor.*`). Then **reload**: the game is started again on the same overlay,
   so it reads the saved copy, and the hierarchy must show the renamed node. Sessions `<out>/edit` and `<out>/reload`.
-- **panels**: open every panel of the View menu, a rebindable chord closes and opens the Game panel, the command palette opens, filters and closes, the
+- **panels**: open every panel this module knows from the menu of its category, a rebindable chord closes and opens the Game panel, the command palette opens, filters and closes, the
   `ui` scene is shown in the editor by a `play`, a `reset` and a `stop`, switch through the four workspaces (a panel of one that is not open is the finding
   `editor.workspace_panel_missing`) and end on `Scene` after "Reset to Defaults", so the next run starts at the default layout; a picture of each.
   Nothing is saved, so a write of the content file is the finding `editor.content_file_written`.
@@ -205,17 +205,17 @@ def play_reload(exe: Path, out: Path, overlay: Path) -> Played:
 
 
 def play_panels(exe: Path, out: Path) -> Played:
-    """Every panel of the View menu, a chord, the palette and its filter, the workspaces: a picture of each, and the content file never written."""
+    """Every known panel from the menu of its category, a chord, the palette and its filter, the workspaces: a picture of each, and the content file never written."""
     session = QaSession(out / SESSION_PANELS, PANELS_TEXT, INVARIANTS, ui_every=0)
     launch(session, exe, EDIT_FLAGS)
     try:
         known, unknown = editor.view_panels(session)
         if unknown:
-            session.note(f"the View menu lists items this charter does not know: {unknown}")
+            session.note(f"the menus list items this charter does not know: {unknown}")
         for title in known:
             editor.open_panel(session, title)
             session.shot(f"panel-{title}", EDITOR_SHOT_SIZE)
-        session.note(f"opened {len(known)} panels from the View menu: {known}")
+        session.note(f"opened {len(known)} panels from their category menus: {known}")
         chord(session)
         palette(session)
         ui_scene(session)

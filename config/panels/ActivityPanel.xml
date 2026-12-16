@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Activity" title="Activity" command="view.activity" open="false" width="720" height="360">
+<PanelAsset id="Activity" title="Activity" command="view.activity" category="Agents" open="false" width="720" height="360">
   <sources>
     <item name="activity" model="ActivityPanelModel"/>
   </sources>

@@ -3,6 +3,7 @@
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLimits.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/IconTable.h>
@@ -294,6 +295,23 @@ namespace BECore {
         }
     }
 
+    void PanelInterpreter::PrepareCategoryRows(const String& categoryName, Vector<uint32_t>& out) {
+        if (categoryName.empty()) {
+            return;
+        }
+        const Optional<EditorCommandCategory> category = FindEditorCommandCategory(categoryName);
+        if (!category) {
+            return;
+        }
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        for (size_t index = 0; index < commands.size(); ++index) {
+            const EditorCommand& command = commands[index];
+            if (command.inMenu && command.category == *category && IsEditorCommandAvailable(command.id.ToStringView())) {
+                out.push_back(static_cast<uint32_t>(index));
+            }
+        }
+    }
+
     void PanelInterpreter::PrepareElements(const Vector<IntrusivePtr<PanelElement>>& elements, Vector<PreparedElement>& out) {
         out.reserve(elements.size());
         for (const IntrusivePtr<PanelElement>& element : elements) {
@@ -327,6 +345,7 @@ namespace BECore {
                     break;
                 case PreparedKind::Menu:
                     prepared.enableWhen = PrepareCondition(element->Cast<PanelMenu>()->enableWhen);
+                    PrepareCategoryRows(element->Cast<PanelMenu>()->category, prepared.categoryRows);
                     PrepareElements(element->elements, prepared.children);
                     break;
                 case PreparedKind::MenuItem: {
@@ -800,6 +819,10 @@ namespace BECore {
             return;
         }
         const PanelMenu& menu = *prepared.element->Cast<PanelMenu>();
+        // A category the host offers nothing of (the browser's Build) would be an empty popup
+        if (!menu.category.empty() && prepared.children.empty() && prepared.categoryRows.empty()) {
+            return;
+        }
         _label.assign(menu.title.c_str(), menu.title.size());
         _label.append(kStableIdSuffix);
         _label.append(menu.id);
@@ -810,7 +833,26 @@ namespace BECore {
             NoteClick(menu.openCommand, StringView{});
         }
         DrawElements(prepared.children);
+        DrawCategoryRows(prepared);
         ImGui::EndMenu();
+    }
+
+    void PanelInterpreter::DrawCategoryRows(const PreparedElement& prepared) {
+        if (prepared.categoryRows.empty()) {
+            return;
+        }
+        const PanelMenu& menu = *prepared.element->Cast<PanelMenu>();
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        for (const uint32_t index : prepared.categoryRows) {
+            const EditorCommand& command = commands[index];
+            const ScopedId rowId(static_cast<int>(index));
+            _label.assign(command.title.data(), command.title.size());
+            _label.append(kStableIdSuffix);
+            _label.append(menu.id);
+            if (ImGui::MenuItem(_label.c_str(), ChordOf(command.id.ToStringView()))) {
+                NoteClick(command.id.ToStringView(), StringView{});
+            }
+        }
     }
 
     void PanelInterpreter::DrawMenuItem(const PreparedElement& prepared) {

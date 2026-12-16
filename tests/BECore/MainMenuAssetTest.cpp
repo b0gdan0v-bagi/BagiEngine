@@ -10,8 +10,10 @@
 #include <BECore/ReleaseServicesProbe.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorHost.h>
+#include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/PanelTreeHelpers.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
@@ -22,6 +24,7 @@
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/AssetPanelWidget.h>
+#include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/PanelAssets/PanelBars.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -62,6 +65,18 @@ namespace BECore::Tests {
             void OnCommand(const EditorCommandEvent& event) {
                 events.push_back(event);
             }
+        };
+
+        /// The menu of each command category: its element id in the shipped asset
+        struct CategoryMenu {
+            EditorCommandCategory category;
+            StringView id;
+        };
+
+        constexpr CategoryMenu kCategoryMenus[] = {
+            {EditorCommandCategory::File, "file"},     {EditorCommandCategory::Edit, "edit"},   {EditorCommandCategory::Scene, "scene"},
+            {EditorCommandCategory::Assets, "assets"}, {EditorCommandCategory::Game, "game"},   {EditorCommandCategory::Agents, "agents"},
+            {EditorCommandCategory::Build, "build"},   {EditorCommandCategory::Tools, "tools"}, {EditorCommandCategory::View, "view"},
         };
 
         Path ShippedFile() {
@@ -220,8 +235,9 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         EXPECT_NE(Find("file"), nullptr);
         EXPECT_NE(Find("edit"), nullptr);
-        EXPECT_NE(Find("game"), nullptr);
-        EXPECT_NE(Find("view"), nullptr);
+        for (const CategoryMenu& menu : kCategoryMenus) {
+            EXPECT_NE(Find(menu.id), nullptr) << String(menu.id.data(), menu.id.size()).c_str();
+        }
         EXPECT_EQ(Find("quit"), nullptr) << "a closed menu draws no items";
 
         ASSERT_NO_FATAL_FAILURE(Click("file"));
@@ -282,17 +298,77 @@ namespace BECore::Tests {
         EXPECT_EQ(services.opened.size(), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, TheViewMenuListsThePanelsInTheOrderOfTheOldMenu) {
+    TEST_F(MainMenuAssetTest, ACategoryMenuListsItsExplicitItemsAndThenTheRowsOfTheTableInTheOrderOfTheTable) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        for (const CategoryMenu& menu : kCategoryMenus) {
+            ASSERT_NO_FATAL_FAILURE(Click(menu.id));
+            float previous = -1.0f;
+            size_t listed = 0;
+            for (const EditorCommand& command : GetEditorCommands()) {
+                if (!command.inMenu || command.category != menu.category) {
+                    continue;
+                }
+                const ImGuiItemRecord* row = FindRow(command.title);
+                ASSERT_NE(row, nullptr) << String(command.title).c_str();
+                EXPECT_GT(row->minY, previous) << String(command.title).c_str() << " is out of the table's order";
+                previous = row->minY;
+                ++listed;
+            }
+            if (menu.category == EditorCommandCategory::Game) {
+                const ImGuiItemRecord* step = Find("step");
+                ASSERT_NE(step, nullptr);
+                EXPECT_LT(step->minY, previous) << "the explicit items come before the rows of the table";
+            }
+            if (menu.category == EditorCommandCategory::Scene) {
+                EXPECT_GT(listed, 0u);
+            }
+            ASSERT_NO_FATAL_FAILURE(Click(menu.id));
+        }
+    }
+
+    TEST_F(MainMenuAssetTest, EveryRowOfTheTableThatBelongsInAMenuIsInTheMenuOfItsCategoryAndInNoOther) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        for (const CategoryMenu& menu : kCategoryMenus) {
+            ASSERT_NO_FATAL_FAILURE(Click(menu.id));
+            for (const EditorCommand& command : GetEditorCommands()) {
+                if (!command.inMenu) {
+                    continue;
+                }
+                const bool expected = command.category == menu.category && IsEditorCommandAvailable(command.id.ToStringView());
+                EXPECT_EQ(FindRow(command.title) != nullptr, expected) << String(command.title).c_str() << " in the menu " << String(menu.id.data(), menu.id.size()).c_str();
+            }
+            ASSERT_NO_FATAL_FAILURE(Click(menu.id));
+        }
+    }
+
+    TEST_F(MainMenuAssetTest, NoRowThatTheMenusListByThemselvesIsAlsoAnExplicitItemOfTheAsset) {
+        const PanelLoadResult loaded = LoadPanelAsset(ReadFile(ShippedFile()));
+        ASSERT_TRUE(loaded.asset);
+        Vector<String> explicitCommands;
+        CollectExplicitCommands(loaded.asset->elements, explicitCommands);
+        ASSERT_FALSE(explicitCommands.empty());
+        for (const EditorCommand& command : GetEditorCommands()) {
+            if (command.inMenu) {
+                EXPECT_TRUE(std::ranges::find(explicitCommands, String(command.id.ToStringView())) == explicitCommands.end()) << command.id.CStr() << " would be in its menu twice";
+            }
+        }
+    }
+
+    TEST_F(MainMenuAssetTest, TheViewMenuHoldsThePaletteAndThePreferencesAndTheLayoutItemsInThatOrderAndNoPanel) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("view"));
 
         float previous = -1.0f;
-        for (const StringView id : {"commandPalette", "preferences", "viewport", "sceneEditor", "configEditor", "fileChanges", "todo",    "shaders",    "spriteLibrary", "assetBrowser", "gamePanel",
-                                    "console",        "generate",    "profiler", "export",      "activity",     "fieldHelp",   "layouts", "saveLayout", "deleteLayout",  "resetLayout"}) {
+        for (const StringView id : {"commandPalette", "preferences", "layouts", "saveLayout", "deleteLayout", "resetLayout", "layoutKind"}) {
             const ImGuiItemRecord* item = Find(id);
             ASSERT_NE(item, nullptr) << String(id.data(), id.size()).c_str();
             EXPECT_GT(item->minY, previous) << String(id.data(), id.size()).c_str();
             previous = item->minY;
+        }
+        for (const EditorCommand& command : GetEditorCommands()) {
+            if (command.inMenu) {
+                EXPECT_EQ(FindRow(command.title), nullptr) << String(command.title).c_str() << " is not a View item";
+            }
         }
     }
 
@@ -331,7 +407,7 @@ namespace BECore::Tests {
     TEST_F(MainMenuAssetTest, TheGameMenuOpensTheAttachPanel) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("game"));
-        ASSERT_NO_FATAL_FAILURE(Click("attach"));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(FindRow("Attach to a Running Game")));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewAttach), 1u);
     }
 
@@ -440,10 +516,10 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("view"), nullptr);
     }
 
-    TEST_F(MainMenuAssetTest, ASteadyFrameWithTheViewMenuOpenAllocatesNothing) {
+    TEST_F(MainMenuAssetTest, ASteadyFrameWithACategoryMenuOpenAllocatesNothing) {
         EditorChordText chords;
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("view"));
+        ASSERT_NO_FATAL_FAILURE(Click("assets"));
         // The index keeps a record per item and is not what is measured
         _index.Disarm();
         Settle();

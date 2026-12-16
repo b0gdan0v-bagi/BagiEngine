@@ -91,11 +91,12 @@ namespace BECore {
 
     /// A menu of a `Bar` asset: `title` is its label. Its `elements` are menus (submenus), `PanelMenuItem`s, `PanelMenuItems`, separators and texts, and the loader reports any other
     /// child. `enableWhen` is a condition that disables the whole menu while false; `openCommand` is the editor command that runs once when the menu opens (a model refreshes what the
-    /// menu lists there)
+    /// menu lists there). `category` (a name of the editor's command categories) makes the host list, after the explicit children, the commands of that category that belong in a menu
     class PanelMenu : public PanelElement {
         BE_CLASS(PanelMenu)
     public:
         BE_REFLECT_FIELD String title;
+        BE_REFLECT_FIELD String category;
         BE_REFLECT_FIELD String enableWhen;  ///< a condition like `visible`; `enabled` is the factory's own attribute of every element
         BE_REFLECT_FIELD String openCommand;
     };

@@ -57,4 +57,4 @@ On the manual clock `io.DeltaTime` is the frame's `dt` (`ImGuiFrameSeconds`, at 
 
 ## Recording and the editor
 
-`GameSession` and the MCP tools (`imgui_find`, `imgui_click`, `imgui_type`, `imgui_key`; `tools/control/CLAUDE.md`) record the calls as any other. A scenario that holds them has `--editor` in its header (`launch(editor=True)`) and replays in the editor only: in Game mode the first line answers `no_imgui`. The smoke of the editor (`tools/stress/tests/stress_smoke.py`, scenario `editor`) is the worked example: View menu, `Game Panel`, a chord, the filter field, an action button.
+`GameSession` and the MCP tools (`imgui_find`, `imgui_click`, `imgui_type`, `imgui_key`; `tools/control/CLAUDE.md`) record the calls as any other. A scenario that holds them has `--editor` in its header (`launch(editor=True)`) and replays in the editor only: in Game mode the first line answers `no_imgui`. The smoke of the editor (`tools/stress/tests/stress_smoke.py`, scenario `editor`) is the worked example: the Game menu, `Game Panel`, a chord, the filter field, an action button.

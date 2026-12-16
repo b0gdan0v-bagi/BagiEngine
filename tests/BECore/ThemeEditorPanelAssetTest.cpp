@@ -226,7 +226,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Model().GetView().failingCount, 1);
     }
 
-    TEST_F(ThemeEditorAssetTest, ThePanelIsHiddenUntilItsCommandAndTheViewMenuHasTheCommand) {
+    TEST_F(ThemeEditorAssetTest, ThePanelIsHiddenUntilItsCommand) {
         _widget = New<AssetPanelWidget>();
         _widget->SetConfigManager(_manager);
         _widget->SetAsset(kPanelConfigName);
@@ -240,8 +240,6 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_NE(Find(kSaveButton), nullptr);
-        const String menu = ReadFile(ShippedFile("MainMenuPanel.xml"));
-        EXPECT_NE(menu.find("command=\"view.themeEditor\""), String::npos);
     }
 
     TEST_F(ThemeEditorAssetTest, ThePanelSlotIsRegisteredByItsName) {

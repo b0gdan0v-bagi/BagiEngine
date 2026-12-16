@@ -43,7 +43,7 @@ Start the editor on the same folder:
 build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-model --editor
 ```
 
-Open the **Asset Browser** from the `View` menu and double click `figure.glb` in `assets/models`. A window about the file opens. Make it larger to see all of it:
+Open the **Asset Browser** from the `Assets` menu and double click `figure.glb` in `assets/models`. A window about the file opens. Make it larger to see all of it:
 
 - how many meshes, joints, images and clips the file has;
 - the warnings of the import, when there are any;
