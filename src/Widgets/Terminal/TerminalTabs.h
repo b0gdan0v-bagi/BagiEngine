@@ -139,7 +139,6 @@ namespace BECore {
             TerminalTabView view;
             /// What `Rename` with no text goes back to
             String programTitle;
-            bool renamed = false;
             bool tokenHeld = false;
             UniquePtr<TerminalSession> session;
         };

@@ -21,7 +21,8 @@ namespace BECore {
      *   when the title or the phase changed, not each frame.
      * - "+" starts a tab of the last choice, "v" lists the launchers (the last choice marked, one whose program was not found disabled with the
      *   reason as its tooltip); both are disabled at `kMaxTerminalTabs`. A choice from the list is remembered through `SetLauncherChoice`.
-     * - A double click on a tab and its context menu (Rename, Restart, Close) start the flows the panel's model shows as popups.
+     * - A double click on a tab and its context menu (Rename, Restart, Show calls, Revert, Close) start the flows the panel's model shows as popups;
+     *   the last two run the panel's commands on the active tab, which the right click made the one clicked.
      */
     class TerminalTabsSlot {
     public:
@@ -29,6 +30,11 @@ namespace BECore {
 
         /// Registers the slot in the global `PanelSlots`; the handle ends with this object
         void Register();
+
+        /// Brings the Console window to the front in the next draw of the strip: the model has no ImGui, and the Console it just opened is a window of its own
+        void RequestConsoleFocus() {
+            _focusConsole = true;
+        }
 
     private:
         struct TabLabel {
@@ -50,6 +56,8 @@ namespace BECore {
         Optional<TerminalTabId> _shownActive;
         Vector<TabLabel> _labels;
         ImVec2 _listPosition;
+        Vector<TerminalLauncherInfo> _launchers;
+        bool _focusConsole = false;
     };
 
 }  // namespace BECore

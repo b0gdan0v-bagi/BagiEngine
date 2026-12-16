@@ -4,7 +4,9 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Wait.h>
+#include <Events/SubscriptionHolder.h>
 #include <SDL3/SDL_platform_defines.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
@@ -63,7 +65,10 @@ namespace BECore::Tests {
                 return AgentChatTerminalEnvironment{"http://127.0.0.1:1/mcp", "token", Format("terminal-{}", _issued)};
             });
             _tabs.SetRevokeSink([](StringView) {});
-            _tabs.SetProgramFinder([this](StringView name) -> Optional<String> { return name == "claude" && !_claudeMissing ? Optional<String>("/usr/bin/claude") : std::nullopt; });
+            _tabs.SetProgramFinder([this](StringView name) -> Optional<String> {
+                ++_described;
+                return name == "claude" && !_claudeMissing ? Optional<String>("/usr/bin/claude") : std::nullopt;
+            });
             _slot.Register();
         }
 
@@ -208,6 +213,7 @@ namespace BECore::Tests {
         ImGuiFonts _fonts;
         ImGuiItemIndex _index;
         int _issued = 0;
+        int _described = 0;
         bool _claudeMissing = false;
         TerminalTabs _tabs;
         TerminalTabsSlot _slot{_tabs};
@@ -344,6 +350,44 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("Close"));
         EXPECT_EQ(_tabs.GetPendingClose(), id) << "the program still runs: the close waits for an answer";
         EXPECT_EQ(_tabs.GetCount(), 1u);
+    }
+
+    TEST_F(TerminalTabsSlotTest, TheLauncherListIsDescribedOncePerOpeningNotPerFrame) {
+        AddShell();
+        const int before = _described;
+
+        ASSERT_NO_FATAL_FAILURE(OpenList());
+        const int opened = _described;
+        EXPECT_GT(opened, before) << "the press on \"v\" looks the programs up";
+        ASSERT_NE(Find("Claude"), nullptr);
+
+        for (int i = 0; i < 10; ++i) {
+            Frame();
+        }
+        EXPECT_EQ(_described, opened) << "the open list reads what was described, and looks nothing up";
+    }
+
+    TEST_F(TerminalTabsSlotTest, TheContextMenuOffersShowCallsAndRevertAndRunsTheCommands) {
+        class Commands : public SubscriptionHolder {
+        public:
+            Commands() {
+                Subscribe<EditorCommandEvent, &Commands::OnCommand>(this);
+            }
+
+            void OnCommand(const EditorCommandEvent& event) {
+                ids.push_back(String(event.commandId.ToStringView()));
+            }
+
+            Vector<String> ids;
+        } commands;
+        const TerminalTabId id = AddShell();
+
+        ASSERT_NO_FATAL_FAILURE(ClickTab(id, 1));
+        ASSERT_NO_FATAL_FAILURE(Click("Show calls"));
+        ASSERT_NO_FATAL_FAILURE(ClickTab(id, 1));
+        ASSERT_NO_FATAL_FAILURE(Click("Revert"));
+
+        EXPECT_EQ(commands.ids, (Vector<String>{"terminal.showCalls", "terminal.revertTab"}));
     }
 
 }  // namespace BECore::Tests

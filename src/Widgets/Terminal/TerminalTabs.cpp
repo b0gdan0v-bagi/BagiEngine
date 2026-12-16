@@ -167,8 +167,7 @@ namespace BECore {
         }
         Tab& tab = *_tabs[index];
         String clean = CleanTitle(title, kMaxTerminalTabTitleBytes);
-        tab.renamed = !clean.empty();
-        tab.view.title = tab.renamed ? std::move(clean) : tab.programTitle;
+        tab.view.title = !clean.empty() ? std::move(clean) : tab.programTitle;
         return true;
     }
 

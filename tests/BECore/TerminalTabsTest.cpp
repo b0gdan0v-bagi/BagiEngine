@@ -281,6 +281,20 @@ namespace BECore::Tests {
             EXPECT_FALSE(_tabs.Rename(9999, "x"));
         }
 
+        TEST_F(TerminalTabsTest, AnEmptyNameAfterANameGoesBackToTheProgramsAndARestartKeepsWhicheverIsSet) {
+            const TerminalTabId id = AddShell();
+            const String programName = _tabs.FindView(id)->title;
+
+            ASSERT_TRUE(_tabs.Rename(id, "mine"));
+            ASSERT_TRUE(_tabs.Restart(id));
+            EXPECT_EQ(_tabs.FindView(id)->title, "mine");
+
+            ASSERT_TRUE(_tabs.Rename(id, ""));
+            EXPECT_EQ(_tabs.FindView(id)->title, programName);
+            ASSERT_TRUE(_tabs.Restart(id));
+            EXPECT_EQ(_tabs.FindView(id)->title, programName);
+        }
+
         TEST_F(TerminalTabsTest, AnInactiveTabKeepsDrainingAndItsEndIsSeen) {
             _tabs.SetProgram(Script(kEndsAtOnce));
             const TerminalTabId first = AddShell();

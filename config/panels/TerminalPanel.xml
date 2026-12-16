@@ -6,6 +6,13 @@
   <elements>
     <element type="PanelEmptyState" id="unsupported" icon="circle-alert" text="No terminal on this platform: the Terminal needs macOS or Linux" visible="!terminal.supported"/>
     <element type="PanelSlot" id="tabs" name="terminalTabs" visible="terminal.hasTabs"/>
+    <element type="PanelRow" id="agent" visible="terminal.hasClient">
+      <elements>
+        <element type="PanelText" id="client" bind="terminal.clientText" style="Disabled"/>
+        <element type="PanelButton" id="showCalls" icon="list" text="Show calls" command="terminal.showCalls" tooltip="Open the Console on the Agent category with this tab's calls"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="terminal.revertTab" enableWhen="terminal.canRevert" tooltip="Take back what this tab's agent changed, if nothing else was done after it"/>
+      </elements>
+    </element>
     <element type="PanelText" id="mcpOff" icon="plug" text="MCP is off: the editor set no BAGI_MCP_URL and BAGI_MCP_TOKEN for this program. Start MCP in the Chat panel, then restart" style="Warning" wrap="true" visible="terminal.mcpOff"/>
     <element type="PanelRow" id="controls" visible="terminal.canRestart">
       <elements>

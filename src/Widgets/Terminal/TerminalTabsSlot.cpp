@@ -1,5 +1,6 @@
 #include "TerminalTabsSlot.h"
 
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore {
@@ -11,6 +12,7 @@ namespace BECore {
         constexpr const char* kListId = "##terminalLaunchers";
         constexpr const char* kAddLabel = "+";
         constexpr const char* kListLabel = "v";
+        constexpr const char* kConsoleWindow = "Console###Console";
         constexpr StringView kEndedMark = " (ended)";
         constexpr StringView kFailedMark = " (failed)";
 
@@ -31,6 +33,10 @@ namespace BECore {
     }
 
     void TerminalTabsSlot::DrawStrip() {
+        if (_focusConsole) {
+            _focusConsole = false;
+            ImGui::SetWindowFocus(kConsoleWindow);
+        }
         if (!ImGui::BeginTabBar(kBarId, ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_NoTabListScrollingButtons)) {
             return;
         }
@@ -69,6 +75,16 @@ namespace BECore {
             if (ImGui::MenuItem("Restart")) {
                 _tabs.Restart(id);
             }
+            const TerminalTabView& view = _tabs.GetView(index);
+            ImGui::Separator();
+            // A right click selected the tab, so the commands act on it
+            if (ImGui::MenuItem("Show calls", nullptr, false, !view.clientName.empty())) {
+                EditorCommandEvent::Emit(EditorCommandIds::kTerminalShowCalls);
+            }
+            if (ImGui::MenuItem("Revert", nullptr, false, !view.clientName.empty())) {
+                EditorCommandEvent::Emit(EditorCommandIds::kTerminalRevertTab);
+            }
+            ImGui::Separator();
             if (ImGui::MenuItem("Close")) {
                 _tabs.RequestClose(id);
             }
@@ -92,6 +108,8 @@ namespace BECore {
         const bool list = ImGui::TabItemButton(kListLabel, buttonFlags);
         if (list) {
             _listPosition = ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y);
+            // Described once per opening: a lookup touches the file system and makes a list
+            _launchers = _tabs.DescribeLaunchers();
             ImGui::OpenPopup(kListId);
         }
         ImGui::EndDisabled();
@@ -106,8 +124,7 @@ namespace BECore {
         if (!ImGui::BeginPopup(kListId)) {
             return;
         }
-        // The list is read only while it is open: looking a program up touches the file system
-        for (const TerminalLauncherInfo& info : _tabs.DescribeLaunchers()) {
+        for (const TerminalLauncherInfo& info : _launchers) {
             const bool last = info.kind == _tabs.GetLauncherChoice();
             const bool chosen = ImGui::MenuItem(GetTerminalLauncherLabel(info.kind).data(), nullptr, last, info.available);
             if (!info.available && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {

@@ -40,6 +40,11 @@ namespace BECore {
         /// The rename popup is open; `renameText` is the field it edits
         BE_REFLECT_FIELD bool renaming = false;
         BE_REFLECT_FIELD String renameText;
+        /// The active tab has an MCP client (`terminal-<n>`), so its calls and its changes can be shown and taken back; `clientText` is its name
+        BE_REFLECT_FIELD bool hasClient = false;
+        BE_REFLECT_FIELD String clientText;
+        /// Revert would take back at least one step now
+        BE_REFLECT_FIELD bool canRevert = false;
     };
 
     /**
@@ -54,7 +59,8 @@ namespace BECore {
      * tab strip is the slot `terminalTabs` (`TerminalTabsSlot`), owned here; a choice from its list is written to `terminal.json`. Commands
      * (`EditorCommandIds`, only while the panel is open): `terminal.restart` starts the active tab's program again with a new token, `newTab` adds
      * a tab of the last choice, `closeTab` asks to close the active one (a running program asks first: `closeConfirm` / `closeCancel`), and
-     * `renameApply` / `renameCancel` end the rename popup.
+     * `renameApply` / `renameCancel` end the rename popup, `showCalls` opens the Console on the active tab's client and `revertTab` takes back the
+     * steps of the edit history it authored (`TerminalRevert`).
      */
     class TerminalPanelModel : public IPanelModel {
         BE_CLASS(TerminalPanelModel)
@@ -94,6 +100,9 @@ namespace BECore {
         void SyncState();
         void SyncFlows();
         void PersistChoice();
+        void ShowCalls();
+        void RevertTab();
+        void SyncClient(const TerminalTabView* tab);
 
         TerminalPanelView _view;
         TerminalTabs _tabs;

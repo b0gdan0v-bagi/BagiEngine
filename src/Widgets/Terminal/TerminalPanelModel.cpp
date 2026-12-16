@@ -1,14 +1,22 @@
 #include "TerminalPanelModel.h"
 
+#include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/SceneManager.h>
 #include <Generated/TerminalPanelModel.gen.hpp>
+#include <Widgets/Console/ConsolePanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Terminal/PtyProcess.h>
+#include <Widgets/Terminal/TerminalRevert.h>
 
 namespace BECore {
 
     namespace {
+
+        constexpr StringView kNoClientText = "This tab has no MCP client (the editor's MCP server was off when it started), so it made no calls";
+        constexpr StringView kNothingToRevertText = "Nothing to revert now: the newest step of the open scene's history is not this tab's agent's (use Undo or the History panel)";
 
         String ExitText(int code) {
             if (code < 0) {
@@ -85,6 +93,8 @@ namespace BECore {
         const PoolString closeCancel = EditorCommandIds::kTerminalCloseCancel;
         const PoolString renameApply = EditorCommandIds::kTerminalRenameApply;
         const PoolString renameCancel = EditorCommandIds::kTerminalRenameCancel;
+        const PoolString showCalls = EditorCommandIds::kTerminalShowCalls;
+        const PoolString revertTab = EditorCommandIds::kTerminalRevertTab;
         if (id == restart.ToStringView()) {
             Restart();
         } else if (id == newTab.ToStringView()) {
@@ -106,6 +116,10 @@ namespace BECore {
             _tabs.EndRename();
         } else if (id == renameCancel.ToStringView()) {
             _tabs.EndRename();
+        } else if (id == showCalls.ToStringView()) {
+            ShowCalls();
+        } else if (id == revertTab.ToStringView()) {
+            RevertTab();
         } else {
             return false;
         }
@@ -120,6 +134,27 @@ namespace BECore {
         _tabs.Restart(*active);
         SyncState();
         _slots.RequestFocus();
+    }
+
+    void TerminalPanelModel::ShowCalls() {
+        if (_view.clientText.empty()) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNoClientText);
+            return;
+        }
+        ShowConsoleOnClient(_view.clientText);
+        _tabsSlot.RequestConsoleFocus();
+    }
+
+    void TerminalPanelModel::RevertTab() {
+        const SceneManager* const scenes = CoreManager::FindSceneManager();
+        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        const size_t count = FindRevertableSteps(history, scene, _view.clientText);
+        if (count == 0 || !RevertClientSteps(history, *scene, count)) {
+            EditorToastEvent::Emit(ToastLevel::Warning, kNothingToRevertText);
+            return;
+        }
+        EditorToastEvent::Emit(ToastLevel::Info, Format("Reverted what {} did: {} step(s)", _view.clientText, count));
     }
 
     void TerminalPanelModel::AddTab() {
@@ -143,6 +178,7 @@ namespace BECore {
         SyncFlows();
 
         const TerminalTabView* const tab = active ? _tabs.FindView(*active) : nullptr;
+        SyncClient(tab);
         const TerminalSessionPhase phase = tab != nullptr ? tab->phase : TerminalSessionPhase::NotStarted;
         const int exitCode = tab != nullptr ? tab->exitCode : 0;
         const bool mcpOff = tab != nullptr && tab->mcpOff;
@@ -166,6 +202,20 @@ namespace BECore {
         } else {
             _view.statusText.clear();
         }
+    }
+
+    void TerminalPanelModel::SyncClient(const TerminalTabView* tab) {
+        // A name is compared every frame and copied only when it differs, so a steady frame allocates nothing
+        const StringView client = tab != nullptr ? StringView(tab->clientName) : StringView();
+        if (_view.clientText != client) {
+            _view.clientText = String(client);
+            _view.hasClient = !client.empty();
+        }
+        // The rule reads the newest steps by reference and allocates nothing, so it is asked each frame: the history's position, an open group, a scene
+        // switch and a person's step on top each change the answer, and none of them has a signal of its own
+        const SceneManager* const scenes = CoreManager::FindSceneManager();
+        Scene* const scene = scenes != nullptr ? scenes->GetActiveScene() : nullptr;
+        _view.canRevert = FindRevertableSteps(CoreManager::GetSceneEditHistory(), scene, client) > 0;
     }
 
     void TerminalPanelModel::SyncFlows() {

@@ -132,8 +132,8 @@ namespace BECore {
         /// Argument: a control client's name. Filters the Console to the `Agent` category and that client's journal lines; ShowConsoleOnClient (Widgets/Console) opens the panel and sends it
         inline constexpr auto kConsoleShowClient = "console.showClient"_intern;
         /// Shows and hides the Terminal panel (programs in pseudo-terminals, one per tab): the `command` of config/panels/TerminalPanel.xml. The `terminal.*`
-        /// rows are its buttons and popups: TerminalPanelModel runs them only while its panel is open, and none takes an argument. `restart` and `closeTab` act on
-        /// the active tab; `closeTab` asks first while the program runs (`closeConfirm` / `closeCancel` answer), `renameApply` / `renameCancel` end the rename popup
+        /// rows are its buttons and popups: TerminalPanelModel runs them only while its panel is open, and none takes an argument. `restart`, `closeTab`, `showCalls` and
+        /// `revertTab` act on the active tab; `closeTab` asks first while the program runs (`closeConfirm` / `closeCancel` answer), `renameApply` / `renameCancel` end the rename popup
         inline constexpr auto kViewTerminal = "view.terminal"_intern;
         inline constexpr auto kTerminalRestart = "terminal.restart"_intern;
         inline constexpr auto kTerminalNewTab = "terminal.newTab"_intern;
@@ -142,6 +142,9 @@ namespace BECore {
         inline constexpr auto kTerminalCloseCancel = "terminal.closeCancel"_intern;
         inline constexpr auto kTerminalRenameApply = "terminal.renameApply"_intern;
         inline constexpr auto kTerminalRenameCancel = "terminal.renameCancel"_intern;
+        /// The active tab's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
+        inline constexpr auto kTerminalShowCalls = "terminal.showCalls"_intern;
+        inline constexpr auto kTerminalRevertTab = "terminal.revertTab"_intern;
         /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
         inline constexpr auto kViewGame = "view.game"_intern;
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml

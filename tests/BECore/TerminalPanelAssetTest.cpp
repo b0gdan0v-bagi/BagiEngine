@@ -1,3 +1,4 @@
+#include <BECore/AgentChatTestScene.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
@@ -6,8 +7,11 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
+#include <Events/SubscriptionHolder.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
@@ -54,6 +58,41 @@ namespace BECore::Tests {
             }
             return text;
         }
+
+        class FakePanel : public IEditorPanel {
+        public:
+            [[nodiscard]] bool IsOpen() const override {
+                return isOpen;
+            }
+
+            void SetOpen(bool open) override {
+                isOpen = open;
+            }
+
+            bool isOpen = false;
+        };
+
+        /// The commands and toasts the panel's buttons and commands send
+        class Recorder : public SubscriptionHolder {
+        public:
+            Recorder() {
+                Subscribe<EditorCommandEvent, &Recorder::OnCommand>(this);
+                Subscribe<EditorToastEvent, &Recorder::OnToast>(this);
+            }
+
+            void OnCommand(const EditorCommandEvent& event) {
+                commands.push_back(String(event.commandId.ToStringView()));
+                arguments.push_back(event.argument);
+            }
+
+            void OnToast(const EditorToastEvent& event) {
+                toasts.push_back(event.text);
+            }
+
+            Vector<String> commands;
+            Vector<String> arguments;
+            Vector<String> toasts;
+        };
 
         Vector<String> Script(StringView script) {
             return {"/bin/sh", "-c", String(script)};
@@ -363,6 +402,90 @@ namespace BECore::Tests {
         EXPECT_TRUE(_model->RunCommand("terminal.restart", ""));
         EXPECT_EQ(_revoked, Vector<String>{"terminal-2"}) << "the active tab's token goes, the other tab keeps its own";
         EXPECT_EQ(_environmentAsked, 3);
+    }
+
+    TEST_F(TerminalPanelAssetTest, ATabWithAClientShowsItsNameAndTheTwoButtons) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+
+        EXPECT_TRUE(View().hasClient);
+        EXPECT_EQ(View().clientText, "terminal-1");
+        EXPECT_NE(Find("Show calls"), nullptr);
+        EXPECT_NE(Find("Revert"), nullptr);
+    }
+
+    TEST_F(TerminalPanelAssetTest, ShowCallsOpensTheConsoleAndSendsTheTabsClientName) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        FakePanel console;
+        EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
+        Recorder recorder;
+
+        ASSERT_NO_FATAL_FAILURE(Click("Show calls"));
+
+        EXPECT_TRUE(console.isOpen);
+        ASSERT_EQ(recorder.commands.size(), 1u);
+        EXPECT_EQ(recorder.commands[0], "console.showClient");
+        EXPECT_EQ(recorder.arguments[0], "terminal-1");
+    }
+
+    TEST_F(TerminalPanelAssetTest, ATabWithMcpOffHasNoButtonsAndShowCallsSaysWhy) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", false));
+        FakePanel console;
+        EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
+        Recorder recorder;
+
+        EXPECT_FALSE(View().hasClient);
+        EXPECT_EQ(Find("Show calls"), nullptr);
+        EXPECT_EQ(Find("Revert"), nullptr);
+
+        EXPECT_TRUE(_model->RunCommand("terminal.showCalls", ""));
+        EXPECT_FALSE(console.isOpen);
+        EXPECT_TRUE(recorder.commands.empty());
+        ASSERT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "no MCP client")) << recorder.toasts[0].c_str();
+    }
+
+    TEST_F(TerminalPanelAssetTest, RevertTakesBackTheClientsStepsAndLeavesThemInRedo) {
+        AgentChatTestScene scene;
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        EXPECT_FALSE(View().canRevert) << "nothing was done yet";
+
+        ASSERT_NO_FATAL_FAILURE(scene.AddStep("A", "terminal-1"));
+        ASSERT_NO_FATAL_FAILURE(scene.AddStep("B", "terminal-1"));
+        Settle();
+        EXPECT_TRUE(View().canRevert);
+
+        Recorder recorder;
+        ASSERT_NO_FATAL_FAILURE(Click("Revert"));
+
+        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 0u);
+        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetStepCount(), 2u) << "the steps stay in redo";
+        EXPECT_EQ(scene.Find("A"), nullptr);
+        ASSERT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "Reverted what terminal-1 did: 2 step")) << recorder.toasts[0].c_str();
+        EXPECT_FALSE(View().canRevert);
+
+        EXPECT_EQ(AgentChatTestScene::History().Redo(scene.GetScene()), EditResult::Applied);
+        Settle();
+        EXPECT_TRUE(View().canRevert) << "a redone step is the newest applied one again";
+    }
+
+    TEST_F(TerminalPanelAssetTest, RevertDoesNothingWhileAPersonsStepIsOnTop) {
+        AgentChatTestScene scene;
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        ASSERT_NO_FATAL_FAILURE(scene.AddStep("A", "terminal-1"));
+        ASSERT_NO_FATAL_FAILURE(scene.AddStep("Mine", "editor"));
+        Settle();
+        EXPECT_FALSE(View().canRevert);
+
+        Recorder recorder;
+        ASSERT_NO_FATAL_FAILURE(Click("Revert"));
+        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 2u);
+        EXPECT_TRUE(recorder.toasts.empty()) << "a disabled button runs no command";
+
+        EXPECT_TRUE(_model->RunCommand("terminal.revertTab", ""));
+        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 2u);
+        ASSERT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "Nothing to revert now")) << recorder.toasts[0].c_str();
     }
 
 }  // namespace BECore::Tests

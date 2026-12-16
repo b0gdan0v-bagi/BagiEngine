@@ -88,6 +88,8 @@ namespace BECore {
                 {kTerminalCloseCancel, "Terminal: Keep The Running Tab", std::nullopt, false},
                 {kTerminalRenameApply, "Terminal: Apply The Tab Name", std::nullopt, false},
                 {kTerminalRenameCancel, "Terminal: Cancel Renaming", std::nullopt, false},
+                {kTerminalShowCalls, "Terminal: Show The Tab's Calls In The Console", std::nullopt, false},
+                {kTerminalRevertTab, "Terminal: Revert What The Tab's Agent Changed", std::nullopt, false},
                 {kViewGame, "Game Panel", kCtrlShiftG, true},
                 {kViewSceneEditor, "Scene Editor", std::nullopt, true},
                 {kViewConfigEditor, "Config Editor", std::nullopt, true},
