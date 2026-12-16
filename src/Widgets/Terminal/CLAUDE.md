@@ -23,17 +23,12 @@ A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal,
 
 ## TerminalLaunchers and TerminalSettings
 
-- **Arguments.** The Shell is `<shell> -l`; an agent is `<shell> -l -i -c "exec <program>"`: the program gets the `PATH` a login profile sets (an editor started from the Finder has a minimal one) and is one fixed argument, so nothing is word-split here. Availability is `FindProgram` (the editor's `PATH` and the usual home folders), so a program the profile's `PATH` lacks fails inside the tab with the shell's own message.
-- **`terminal.json`** (the editor's user folder, `widgets-module.md`, "Per-user files") holds `launcher`: `shell`, `claude`, `opencode` or `gemini`, the last choice from the "+" list. A bad or wrong-typed value is the Shell; an unknown key is kept and written back, an unreadable file is moved to `.bad` by the first write, loading never writes.
+- **Arguments.** The Shell is `<shell> -l`; an agent is `<shell> -l -i -c "exec <program> <flags>"` (the login shell gives the program the `PATH` of a login profile; the one argument after `-c` is fixed text, every part through `QuoteForShell`). The flags carry `kEditorAgentHint` (it runs inside the editor, `bagi-editor` is connected, prefer its tools): Claude gets `--append-system-prompt` and `--settings '{"enabledMcpjsonServers":["bagi-editor"]}'`, which approves the project's `.mcp.json` server for this start with no prompt and no file written (checked with `claude mcp get`: pending without the flag, connecting with it); OpenCode `--prompt`, Gemini `-i` (the hint is their first prompt, one model turn; not run here). Availability is `FindProgram`, so a program the profile's `PATH` lacks fails inside the window with the shell's own message.
+- **`terminal.json`** (the editor's user folder, `widgets-module.md`, "Per-user files") holds `launcher` (`shell`, `claude`, `opencode`, `gemini`: the last pick of the New chat dialog), `chats` (a list of `{id, kind, title}`, what `TerminalChats::Restore` takes) and `nextChatId`. A bad or wrong-typed value is the default, a chat entry of the wrong type is dropped alone, a title is cleaned and cut; an unknown key is kept and written back, an unreadable file is moved to `.bad` by the first write, loading never writes.
 
 ## TerminalTabs
 
-Still the panel's list until the chat windows replace it (`TerminalChats`, below, has the same mechanics and the gate).
-
-- **Ids and cap.** A tab id is a counter, never reused; at most `kMaxTerminalTabs` (8), for the reason `TerminalChats` gives. `Add` refuses at the cap and for a launcher whose program is missing, with a sentence, and issues no client.
-- **One client per tab, revoked once.** `Add` and `Restart` take a new client `terminal-<n>`; its token is revoked when the tab closes or restarts, its program did not start or ended (seen in `Update`, also for an inactive tab), and at the destructor. The view keeps the name (`clientName`) and never the token.
-- **Active tab.** A new tab becomes active; closing the active one activates the right neighbour, else the left, else none. `Rename` drops control characters, cuts at 64 bytes on a character boundary, and an empty result restores the program's name; a restart keeps the person's title.
-- **Close and rename are requests.** `RequestClose` destroys nothing (the screen slot draws after the strip in the same frame): the next `Update` closes an ended tab or makes a running one `GetPendingClose` until `ConfirmClose` / `CancelClose`.
+Still the panel's list until the chat windows replace it (`TerminalChats`, below, has the same mechanics and the gate): one client `terminal-<n>` per tab, revoked once when the tab closes, restarts, fails or ends; the active tab, `Rename` (control characters dropped, 64 bytes) and close requests settled by the next `Update`; at most `kMaxTerminalTabs` (8).
 
 ## TerminalChats
 
@@ -49,9 +44,8 @@ Still the panel's list until the chat windows replace it (`TerminalChats`, below
 
 ## TerminalTabsSlot and the popups
 
-- **The strip** is a slot because the asset's own tabs are static. A tab is `<title>###tab<id>` (rebuilt only when the title or phase changes), so the ImGui id is the tab's whatever the title; tabs are `NoAssumedClosure` (a close is a request).
-- **"+" and "v".** "+" adds a tab of `GetLauncherChoice`; "v" lists the launchers, described once when pressed (a lookup touches the file system), one whose program is missing disabled with its `whyNot` as the tooltip. A choice is remembered in `terminal.json`; both are disabled at the cap; a refused `Add` is a warning toast.
-- **Popups** of `TerminalPanel.xml`: Close (`confirmClose`, `confirmText`) and Rename (`renaming`, `renameText`), with the commands `terminal.closeConfirm|closeCancel|renameApply|renameCancel`; `terminal.newTab` and `terminal.closeTab` complete the table. With no tab the asset shows "No tab" and a "New tab" button.
+- **The strip** is a slot because the asset's own tabs are static: a tab is `<title>###tab<id>`, so the ImGui id is the tab's whatever the title. "+" adds a tab of `GetLauncherChoice`, "v" lists the launchers (described once when pressed), a missing program disabled with its `whyNot`.
+- **Popups** of `TerminalPanel.xml`: Close (`confirmClose`, `confirmText`) and Rename, with the commands `terminal.closeConfirm|closeCancel|renameApply|renameCancel`; `terminal.newTab` and `terminal.closeTab` complete the table.
 
 ## TerminalScreen
 
