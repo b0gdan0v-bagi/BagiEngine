@@ -56,6 +56,18 @@ namespace BECore::Tests {
         constexpr const char* kHowtoLastRecipes = R"( tail node\n"},
   {"topic":"tools","recipe":"select","title":"Selecting","keywords":["select"],"text":"## Selecting\nPick a node\n"}])";
 
+        /// The head of a table of rows that carry `next`; the tool rows of a case follow, then the closing of the table
+        constexpr const char* kNextTableHead = R"({
+  "server":"t","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"scriptGuide":"s",
+  "tools":[)";
+        constexpr const char* kNextTableTail = R"(],
+  "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{"boom":"Try again."},"deniedBuiltIns":[]})";
+
+        /// A tool row of `run` with the extra members @p extra (JSON members with their leading comma, empty for none)
+        String ToolRow(StringView name, StringView run, StringView extra) {
+            return Format(R"({{"name":"{}","description":"d","run":"{}","inputSchema":{{"type":"object"}},"renames":{{}},"writes":false,"endsGroup":false{}}})", name, run, extra);
+        }
+
         class McpProtocolTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -146,6 +158,26 @@ namespace BECore::Tests {
                 const ControlReply reply(Require(_response));
                 EXPECT_FALSE(IsToolError(reply)) << ContentOf(reply, "text").c_str();
                 return ControlReply(ContentOf(reply, "text"));
+            }
+
+            /// Serves the rows @p rows (JSON, comma separated) instead of the engine's table
+            void UseNextTable(StringView rows) {
+                String json(kNextTableHead);
+                json.append(rows.data(), rows.size());
+                json.append(kNextTableTail);
+                const auto table = McpTable::Parse(json);
+                ASSERT_TRUE(table.has_value()) << table.error().c_str();
+                _table = *table;
+            }
+
+            /// Makes the method @p name answer @p result (JSON text) as it is
+            void Answers(StringView name, StringView result) {
+                _service.RegisterHandler(name, [result = String(result)](ControlCall& call) { call.Reply([&result](JsonWriter& writer) { writer.Raw(result); }); });
+            }
+
+            /// The text of the answer of the call of @p name
+            String AnswerOf(StringView name) {
+                return ContentOf(CallTool(name), "text");
             }
 
             /// An `editor_commands` that answers the same @p rows (the JSON of the array) to every query, as the editor does for a palette that matches
@@ -329,6 +361,83 @@ namespace BECore::Tests {
         const String text = ContentOf(reply, "text");
         EXPECT_TRUE(StringView(text).starts_with("node_not_found: ")) << text.c_str();
         EXPECT_NE(text.find(Require(_table->FindHint("node_not_found"))), String::npos) << text.c_str();
+    }
+
+    TEST_F(McpProtocolTest, ARowWithNextAnswersItsObjectAsItIsAndNextLast) {
+        const String row = ToolRow("probe", "call", R"(,"next":"read it with `probe_get`")");
+        ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
+        Answers("probe", R"({"b":[1,{"c":"é\n"}],"a":null,"z":2})");
+        EXPECT_EQ(AnswerOf("probe"), R"({"b":[1,{"c":"é\n"}],"a":null,"z":2,"next":"read it with `probe_get`"})");
+
+        Answers("probe", "{}");
+        EXPECT_EQ(AnswerOf("probe"), R"({"next":"read it with `probe_get`"})");
+    }
+
+    TEST_F(McpProtocolTest, ARowWithoutNextAnswersExactlyWhatTheMethodWrote) {
+        const String row = ToolRow("probe", "call", "");
+        ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
+        Answers("probe", R"({"a":1})");
+        EXPECT_EQ(AnswerOf("probe"), R"({"a":1})");
+    }
+
+    TEST_F(McpProtocolTest, NextWhenAddsNextOnlyWhenTheMemberIsThereAndNeitherNullNorFalse) {
+        const String row = ToolRow("probe", "call", R"(,"next":"n","nextWhen":"started")");
+        ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
+        for (const StringView with : {StringView(R"({"started":true})"), StringView(R"({"started":"job"})"), StringView(R"({"started":0})")}) {
+            Answers("probe", with);
+            EXPECT_NE(AnswerOf("probe").find(R"("next":"n")"), String::npos) << with.data();
+        }
+        for (const StringView without : {StringView(R"({"id":1})"), StringView(R"({"started":false})"), StringView(R"({"started":null})")}) {
+            Answers("probe", without);
+            EXPECT_EQ(AnswerOf("probe"), String(without)) << without.data();
+        }
+    }
+
+    TEST_F(McpProtocolTest, NextIsNotAddedToWhatIsNoObjectNorToARefusalNorToAnObjectThatHasOne) {
+        const String row = ToolRow("probe", "call", R"(,"next":"n")");
+        ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
+        for (const StringView result : {StringView("[1,2]"), StringView(R"("text")"), StringView("7"), StringView("null")}) {
+            Answers("probe", result);
+            EXPECT_EQ(AnswerOf("probe"), String(result)) << result.data();
+        }
+
+        Answers("probe", R"({"a":1,"next":"its own"})");
+        EXPECT_EQ(AnswerOf("probe"), R"({"a":1,"next":"its own"})");
+
+        _service.RegisterHandler("probe", [](ControlCall& call) { call.Fail("boom", "it broke"); });
+        const ControlReply refused = CallTool("probe");
+        EXPECT_TRUE(IsToolError(refused));
+        EXPECT_EQ(ContentOf(refused, "text"), "boom: it broke\nTry again.");
+    }
+
+    TEST_F(McpProtocolTest, TheGuideAndHowtoRowsAddNoNextEvenWhenTheTableGivesOne) {
+        const String guide = ToolRow("guide", "guide", R"(,"next":"n")");
+        const String howto = ToolRow("howto", "howto", R"(,"next":"n")");
+        ASSERT_NO_FATAL_FAILURE(UseNextTable(guide + "," + howto));
+        EXPECT_EQ(ContentOf(CallTool("guide", R"({"topic":"tools"})"), "text"), "# Tools\n");
+        const String answer = ContentOf(CallTool("howto", R"({"query":"anything"})"), "text");
+        EXPECT_EQ(answer.find("\"next\""), String::npos) << answer.c_str();
+    }
+
+    TEST_F(McpProtocolTest, ATableRefusesANextThatIsNoTextAndANextWhenWithoutNext) {
+        for (const StringView extra : {StringView(R"(,"next":1)"), StringView(R"(,"next":"n","nextWhen":2)"), StringView(R"(,"nextWhen":"started")"), StringView(R"(,"next":null)")}) {
+            String json(kNextTableHead);
+            json.append(ToolRow("probe", "call", extra));
+            json.append(kNextTableTail);
+            const auto table = McpTable::Parse(json);
+            ASSERT_FALSE(table.has_value()) << extra.data();
+            EXPECT_NE(table.error().find("'tools'"), String::npos) << table.error().c_str();
+        }
+    }
+
+    TEST_F(McpProtocolTest, ATableWithNeitherNextNorNextWhenParsesAndStaysOutOfToolsList) {
+        const String plain = ToolRow("probe", "call", "");
+        EXPECT_TRUE(McpTable::Parse(String(kNextTableHead) + plain + kNextTableTail).has_value());
+
+        const String row = ToolRow("probe", "call", R"(,"next":"the secret next","nextWhen":"started")");
+        ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
+        EXPECT_EQ(_table->GetToolsListResult().find("secret"), String::npos);
+        EXPECT_EQ(_table->GetToolsListResult().find("nextWhen"), String::npos);
     }
 
     TEST_F(McpProtocolTest, ADeferredCallAnswersWhenItsFramesHavePassedAndAPictureIsAnImage) {

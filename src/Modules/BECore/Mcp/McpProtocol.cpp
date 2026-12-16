@@ -36,6 +36,7 @@ namespace BECore {
         constexpr StringView kImageMember = "png_base64";
         constexpr StringView kTextMember = "text";
         constexpr StringView kQueryMember = "query";
+        constexpr StringView kNextMember = "next";
         /// The id of the request posted to the control service: the reply goes to its own function, so one does for all
         constexpr int64_t kControlRequestId = 1;
 
@@ -102,8 +103,37 @@ namespace BECore {
             });
         }
 
+        /// Whether the row's `next` goes into the answer @p value: only into an object that has no `next` of its own, and, for a row with `nextWhen`, that has the member
+        bool WantsNext(const McpTool& tool, JsonView value) {
+            if (tool.next.empty() || !value.IsObject() || value.Find(kNextMember)) {
+                return false;
+            }
+            if (tool.nextWhen.empty()) {
+                return true;
+            }
+            const Optional<JsonView> when = value.Find(tool.nextWhen);
+            return when && !when->IsNull() && when->AsBool() != false;
+        }
+
+        /// The members of @p object as they are, then `next`
+        String AddNext(JsonView object, const String& next) {
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            String key;
+            for (const JsonMember member : object.Members()) {
+                member.key.ReadText(key);
+                writer.Key(StringView(key));
+                writer.Raw(member.value.Raw());
+            }
+            writer.Member(kNextMember, StringView(next));
+            writer.EndObject();
+            return text;
+        }
+
         /// What the control service answered, as the result of the tool; @p withScriptGuide puts the table's script guide in front of a `ScriptGuide` text
-        String MakeToolResult(const McpTable& table, StringView id, McpToolRun run, bool withScriptGuide, StringView reply) {
+        String MakeToolResult(const McpTable& table, StringView id, const McpTool& tool, bool withScriptGuide, StringView reply) {
+            const McpToolRun run = tool.run;
             JsonTape tape;
             const bool parsed = tape.Parse(reply).has_value();
             const JsonView root(tape, 0);
@@ -135,6 +165,9 @@ namespace BECore {
                     return MakeTextResult(id, "the guide of the editor could not be read", true);
                 }
                 return MakeTextResult(id, withScriptGuide ? "{}\n\n{}"_format(table.GetScriptGuide(), *text) : *text, false);
+            }
+            if (run == McpToolRun::Call && WantsNext(tool, value)) {
+                return MakeTextResult(id, AddNext(value, tool.next), false);
             }
             return MakeTextResult(id, value.Raw(), false);
         }
@@ -458,8 +491,7 @@ namespace BECore {
                 // The table stays with the reply: the service may answer after the server that asked is gone
                 service.Post(
                     MakeControlRequest(*tool, arguments),
-                    [table, id = String(id), run = tool->run, withScriptGuide, done = std::move(done)](const String& reply) mutable { done(MakeToolResult(*table, id, run, withScriptGuide, reply)); },
-                    client);
+                    [table, id = String(id), tool, withScriptGuide, done = std::move(done)](const String& reply) mutable { done(MakeToolResult(*table, id, *tool, withScriptGuide, reply)); }, client);
             };
             if (guard) {
                 guard(*tool, post);

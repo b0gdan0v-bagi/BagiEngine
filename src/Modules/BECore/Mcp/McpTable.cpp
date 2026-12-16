@@ -29,6 +29,8 @@ namespace BECore {
             constexpr StringView kRenames = "renames";
             constexpr StringView kWrites = "writes";
             constexpr StringView kEndsGroup = "endsGroup";
+            constexpr StringView kNext = "next";
+            constexpr StringView kNextWhen = "nextWhen";
             constexpr StringView kGuide = "guide";
             constexpr StringView kScriptGuide = "scriptGuide";
             constexpr StringView kHints = "hints";
@@ -59,6 +61,12 @@ namespace BECore {
             const Optional<bool> value = member ? member->AsBool() : std::nullopt;
             out = value.value_or(false);
             return value.has_value();
+        }
+
+        /// An optional text: absent is empty, a member of another type is wrong
+        bool ReadOptionalText(JsonView object, StringView key, String& out) {
+            const Optional<JsonView> member = object.Find(key);
+            return !member || member->ReadText(out);
         }
 
         bool ReadStrings(JsonView array, Vector<String>& out) {
@@ -113,6 +121,9 @@ namespace BECore {
                 return false;
             }
             tool.run = *parsedRun;
+            if (!ReadOptionalText(item, Keys::kNext, tool.next) || !ReadOptionalText(item, Keys::kNextWhen, tool.nextWhen) || (tool.next.empty() && !tool.nextWhen.empty())) {
+                return false;
+            }
             for (const JsonMember member : renames->Members()) {
                 McpRename& rename = tool.renames.emplace_back();
                 if (!member.key.ReadText(rename.argument) || !member.value.ReadText(rename.param)) {

@@ -36,6 +36,10 @@ namespace BECore {
         bool writes = false;
         /// Splits the history of a chat turn: the group is committed before it
         bool endsGroup = false;
+        /// The call that likely follows; a successful object answer of a `Call` row carries it as its member `next`. Not listed
+        String next;
+        /// The member of the answer that must be there, neither `null` nor `false`, for `next` to be added; empty: every success
+        String nextWhen;
     };
 
     /// One `## ` section of a guide topic: what an agent searches for (`howto`) and reads (`guide(topic, recipe)`)
