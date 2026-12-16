@@ -14,7 +14,7 @@ import eval_scenarios
 
 SCENARIO_FOLDER = Path(__file__).resolve().parents[1] / "scenarios"
 EDITOR_TOOLS = Path(__file__).resolve().parents[4] / "assets" / "mcp" / "editor.json"
-GROUPS = {"scenes-ui", "assets", "gameplay-play", "navigation", "project-config"}
+GROUPS = {"scenes-ui", "assets", "gameplay-play", "navigation", "project-config", "editor-commands"}
 MIN_PER_GROUP = 4
 MIN_BUDGET_CALLS = 4
 PATH_PARAMS = ("path", "script")  # params that name a file, and the overlay is where a write may go
@@ -25,7 +25,7 @@ def scenarios() -> list[eval_scenarios.EvalScenario]:
     return eval_scenarios.load_all(SCENARIO_FOLDER)
 
 
-def test_five_groups_with_enough_scenarios_each(scenarios):
+def test_six_groups_with_enough_scenarios_each(scenarios):
     per_group: dict[str, int] = {}
     for item in scenarios:
         per_group[item.group] = per_group.get(item.group, 0) + 1

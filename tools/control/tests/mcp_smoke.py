@@ -60,6 +60,7 @@ KEY_ADD_COMMAND = "stringTable.addKey"
 KEY_NAME = "mcp.smoke.key"
 DENIED_PANEL = "AgentChatPanel"
 DENIED_COMMAND = "file.quit"
+LONG_COMMAND = "export.start"  # read, never run
 STEP_FRAMES = 3
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CALL_TIMEOUT = 120.0  # generous: ctest runs several tests at a time
@@ -211,6 +212,26 @@ async def check_commands(agent, call) -> None:
     check((await answer("stop"))["playState"] == "Edit", "stop did not bring the editor back to Edit")
 
 
+async def check_context(call) -> None:
+    """The editor's context is read with tools that exist already: the selection, the errors, the panels and the state; a long row names its watch (none is run: a build is a real process)."""
+
+    async def answer(name: str, arguments: dict | None = None) -> dict:
+        return json.loads(texts_of(await call(name, arguments)))
+
+    check("count" in await answer("editor_selection"), "editor_selection answers no count")
+    errors = await answer("log_since", {"mark": 0, "level": "error"})
+    check("errors" in errors and "next" in errors, f"log_since of level error answers {errors}")
+    panels = await answer("editor_panels")
+    check(panels["panels"], f"editor_panels lists no panel: {panels}")
+    check("playState" in await answer("status"), "status answers no playState")
+
+    row = await answer("editor_commands", {"id": LONG_COMMAND})
+    if row["available"]:
+        check(row.get("watch"), f"{LONG_COMMAND} is a long row and lists no watch: {row}")
+    else:
+        print(f"note: this editor does not offer {LONG_COMMAND}, its watch is not checked")
+
+
 async def check_panels(agent, call) -> None:
     """A panel's model over MCP: the String Table's key field is set, its Add button run, and the flag the button raises is read; the chat panel is denied."""
 
@@ -241,7 +262,7 @@ async def check_panels(agent, call) -> None:
 
 
 JOURNAL_FOLDER = "journal"
-JOURNALED_TOOLS = ("scene_add_node", "scene_tree", "history", "undo", "viewport_screenshot", "editor_command", "play", "step", "stop")
+JOURNALED_TOOLS = ("scene_add_node", "scene_tree", "history", "undo", "viewport_screenshot", "editor_command", "editor_selection", "log_since", "editor_panels", "play", "step", "stop")
 
 
 def check_journal(folder: Path, token: str) -> None:
@@ -289,6 +310,7 @@ async def check_server(url: str, token: str, overlay: Path) -> None:
             check(base64.b64decode(images[0].data).startswith(PNG_SIGNATURE), "the image is no PNG")
 
             await check_commands(agent, call)
+            await check_context(call)
             await check_scripts(call, overlay)
 
 
