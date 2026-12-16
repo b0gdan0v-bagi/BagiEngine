@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from bagi_hints import HINT_GROUPS, HINTS
+from bagi_hints import HINT_GROUPS, hints_for
 
 GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
@@ -70,9 +70,14 @@ TOPICS = {
     "content": Topic("addresses, reading and editing scenes, UI and physics, checking and saving"),
     "bindings": Topic("events that call methods, written as data: buttons, scene switching, state machines"),
     "scripts": Topic("Luau scripts that compute rules: how one runs, what it can call, how to test it", APP),
+    "animation": Topic("a clip on a node: tracks and keys that move, fade or turn a field over time"),
+    "particles": Topic("a burst of particles on a click, and the look of the effect"),
+    "audio": Topic("a sound that plays on an action"),
     "commands": Topic("the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop", NATIVE),
     "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
+    "limits": Topic("what this server cannot do (a new scene, an import, clicking the game, hearing, C++), and what to tell the person", NATIVE),
+    "calls": Topic("which calls answer at once, which after a frame or two, and which start long work", NATIVE),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),
 }
@@ -154,7 +159,7 @@ def _compose(topic: str, profile: str) -> str:
         endings = endings[:1]
     parts.extend(_load(path) for path in endings)
     if topic == "errors":
-        parts.append(_hint_list())
+        parts.append(_hint_list(profile))
     if topic == "start":
         parts.append(_topic_list(served))
         if profile == LOCAL:
@@ -246,15 +251,16 @@ def _include(match: re.Match[str]) -> str:
 
 
 def _topic_list(served: list[str]) -> str:
-    lines = [f"- `{name}`: {TOPICS[name].summary}" for name in served if name != "start"]
+    lines = [f"- `{name}`: {TOPICS[name].summary}" for name in served]
     return "\n".join(["## Topics", "<!-- keywords: topics, list, guide, what to read -->", "Read one with guide(topic):", *lines])
 
 
-def _hint_list() -> str:
-    """The codes of bagi_hints.HINTS, one recipe per group, each with its codes among its keywords."""
+def _hint_list(profile: str) -> str:
+    """The codes of the hints of the profile's server, one recipe per group, each with its codes among its keywords."""
+    hints = hints_for(profile == NATIVE)
     sections = []
     for title, codes in HINT_GROUPS.items():
-        lines = [f"- `{code}`: {HINTS[code]}" for code in codes]
+        lines = [f"- `{code}`: {hints[code]}" for code in codes]
         sections.append("\n".join([f"## Codes of {title}", f"<!-- keywords: error codes, {', '.join(codes)} -->", "", *lines]))
     return "\n\n".join(sections)
 

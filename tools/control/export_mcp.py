@@ -4,14 +4,17 @@
 
     .venv/bin/python tools/control/export_mcp.py [--check]
 
-`--check` writes nothing: exit 0 when the file is what would be written, 1 when it is not, 77 without `mcp`.
+`--check` writes nothing: exit 0 when the file is what would be written, 1 when it is not, 77 without `mcp`. Exit 3 when a text names a tool the
+server lacks (`check_names`); nothing is written then.
 """
 
 import argparse
 import asyncio
 import inspect
 import json
+import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +38,11 @@ RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_s
 EXIT_FRESH = 0
 EXIT_STALE = 1
 EXIT_SKIPPED = 77
+EXIT_BAD_TEXT = 3
+
+
+class ExportError(Exception):
+    """A served text that the editor's own server must not carry."""
 
 
 def slim_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -98,7 +106,7 @@ def build() -> dict[str, Any]:
                 "endsGroup": tool.name in GROUP_ENDING_TOOLS + NATIVE_GROUP_ENDING_TOOLS,
             }
         )
-    return {
+    content = {
         "server": SERVER_NAME,
         "instructions": profile.instructions,
         "chat": {"instructions": bagi_native_mcp.CHAT_INSTRUCTIONS, "systemPrompt": bagi_native_prompt.load(sidecar=False)},
@@ -109,9 +117,65 @@ def build() -> dict[str, Any]:
             for item in bagi_guide.recipes(profile.guide)
         ],
         "scriptGuide": bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip()),
-        "hints": bagi_hints.HINTS,
+        "hints": bagi_hints.hints_for(True),
         "deniedBuiltIns": list(DENIED_BUILT_INS),
     }
+    check_names(content)
+    return content
+
+
+def served_texts(content: dict[str, Any]) -> Iterator[tuple[str, str]]:
+    """Every text of the file a model reads, with where it is: the guide, the hints, the tools' descriptions, notes of arguments and `next`, the instructions
+    and the chat's two texts and the script guide. The recipes repeat the guide and are left out."""
+    for topic, text in content["guide"].items():
+        yield f"guide topic {topic}", text
+    for code, text in content["hints"].items():
+        yield f"hint {code}", text
+    for tool in content["tools"]:
+        yield f"description of tool {tool['name']}", tool["description"]
+        yield from ((f"{place} of tool {tool['name']}", text) for place, text in _schema_descriptions(tool["inputSchema"]))
+        if "next" in tool:
+            yield f"next of tool {tool['name']}", tool["next"]
+    yield "instructions", content["instructions"]
+    yield "chat instructions", content["chat"]["instructions"]
+    yield "chat system prompt", content["chat"]["systemPrompt"]
+    yield "script guide", content["scriptGuide"]
+
+
+def _schema_descriptions(schema: Any) -> Iterator[tuple[str, str]]:
+    if isinstance(schema, dict):
+        for key, value in schema.items():
+            if key == "description" and isinstance(value, str):
+                yield "argument note", value
+            else:
+                yield from _schema_descriptions(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            yield from _schema_descriptions(item)
+
+
+def tools_of_other_servers() -> set[str]:
+    """The tools that the local server, the sidecar and the gateway serve and the editor's own server does not."""
+    import bagi_mcp
+    from bagi_native_tools import APP_TOOLS, SIDECAR_ONLY_TOOLS
+
+    local = {tool.name for tool in asyncio.run(bagi_mcp.server.list_tools())}
+    return (local | set(SIDECAR_ONLY_TOOLS)) - set(APP_TOOLS)
+
+
+def check_names(content: dict[str, Any]) -> None:
+    """Raises ExportError when a served text names a tool that another server has and this one lacks: its model would call what is not there.
+
+    A name with an underscore is a word of its own. A name that is an ordinary word (`batch`, `reset`, `schema`) is a tool only as `name(`, in backticks
+    or after the word `tool`, since the text says "in a batch" otherwise; a hint is one imperative sentence, so there every name counts as a word."""
+    for name in sorted(tools_of_other_servers()):
+        word = re.compile(rf"(?<![\w.]){name}(?!\w)")
+        call = re.compile(rf"(?<![\w.]){name}\(|`{name}`|\btool\s+{name}\b")
+        for place, text in served_texts(content):
+            found = (word if "_" in name or place.startswith("hint ") else call).search(text)
+            if found:
+                around = text[max(0, found.start() - 40) : found.end() + 40].replace("\n", " ")
+                raise ExportError(f"{place} names `{name}`, a tool the editor's own server does not have: ...{around}...")
 
 
 def render(content: dict[str, Any]) -> str:
@@ -129,6 +193,9 @@ def main(argv: list[str] | None = None) -> int:
             raise
         print(f"skipped: {error} (install tools/control/requirements.txt)", file=sys.stderr)
         return EXIT_SKIPPED
+    except ExportError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return EXIT_BAD_TEXT
     if not arguments.check:
         OUTPUT.parent.mkdir(parents=True, exist_ok=True)
         OUTPUT.write_text(text, encoding="utf-8", newline="\n")

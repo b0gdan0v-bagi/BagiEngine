@@ -2,8 +2,10 @@
 
 import asyncio
 import base64
+import copy
 import json
 import re
+import sys
 
 import pytest
 from fake_control_server import FakeControlServer
@@ -15,7 +17,7 @@ mcp = pytest.importorskip("mcp")
 import bagi_guide  # noqa: E402
 import bagi_native_mcp  # noqa: E402
 import bagi_native_texts  # noqa: E402
-from bagi_native_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
+from bagi_native_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SIDECAR_ONLY_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
 
@@ -203,3 +205,70 @@ def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
     finally:
         link.close()
         fake.stop()
+
+
+def planted(place: str, text: str) -> dict:
+    """The committed table with `text` added to one served text."""
+    content = copy.deepcopy(table())
+    tool = next(tool for tool in content["tools"] if tool["name"] == "scene_get")
+    where = {
+        "topic": lambda: content["guide"].__setitem__("tools", content["guide"]["tools"] + text),
+        "hint": lambda: content["hints"].__setitem__("no_scene", content["hints"]["no_scene"] + text),
+        "description": lambda: tool.__setitem__("description", tool["description"] + text),
+        "argument": lambda: next(iter(tool["inputSchema"]["properties"].values())).__setitem__("description", text),
+        "next": lambda: tool.__setitem__("next", text),
+        "instructions": lambda: content.__setitem__("instructions", content["instructions"] + text),
+        "chat": lambda: content["chat"].__setitem__("systemPrompt", content["chat"]["systemPrompt"] + text),
+        "script guide": lambda: content.__setitem__("scriptGuide", content["scriptGuide"] + text),
+    }
+    where[place]()
+    return content
+
+
+def test_the_committed_table_names_no_tool_the_editors_own_server_lacks():
+    export_mcp.check_names(table())
+
+
+@pytest.mark.parametrize("place", ["topic", "hint", "description", "argument", "next", "instructions", "chat", "script guide"])
+def test_a_text_that_names_a_tool_of_another_server_refuses_the_export_with_the_place_and_the_name(place):
+    with pytest.raises(export_mcp.ExportError) as refused:
+        export_mcp.check_names(planted(place, " Then call launch_game(editor=True)."))
+
+    assert "`launch_game`" in str(refused.value) and "launch_game(editor=True)" in str(refused.value)
+
+
+def test_a_tool_of_the_sidecar_alone_is_refused_too():
+    with pytest.raises(export_mcp.ExportError, match="script_run"):
+        export_mcp.check_names(planted("topic", "\n\nRun it with script_run."))
+
+
+def test_a_name_that_is_an_ordinary_word_is_a_tool_only_as_a_call_in_backticks_or_after_tool():
+    export_mcp.check_names(planted("topic", " In a batch of nodes, reset the connection and quit when the schema allows."))
+    for text in (" batch([])", " Use `batch`.", " The tool batch runs many."):
+        with pytest.raises(export_mcp.ExportError, match="batch"):
+            export_mcp.check_names(planted("topic", text))
+
+
+def test_in_a_hint_every_name_counts_as_a_word():
+    with pytest.raises(export_mcp.ExportError, match="`reset`"):
+        export_mcp.check_names(planted("hint", " Start over with reset."))
+
+
+def test_main_exits_with_the_bad_text_code_and_writes_nothing(monkeypatch, tmp_path, capsys):
+    content = planted("topic", " launch_game(x)")
+    monkeypatch.setattr(export_mcp, "OUTPUT", tmp_path / "editor.json")
+    monkeypatch.setattr(export_mcp, "build", lambda: export_mcp.check_names(content))
+
+    assert export_mcp.main([]) == export_mcp.EXIT_BAD_TEXT
+    assert "launch_game" in capsys.readouterr().err and not (tmp_path / "editor.json").exists()
+
+
+def test_every_tool_the_sidecar_serves_is_one_of_the_names_the_check_knows():
+    sys.path.insert(0, str(export_mcp.ENGINE_ROOT / "tools" / "agentchat"))
+    import agentchat_mcp
+
+    known = export_mcp.tools_of_other_servers() | set(APP_TOOLS)
+    for profile in (agentchat_mcp.STDIO, agentchat_mcp.REMOTE):
+        served = {tool.name for tool in asyncio.run(agentchat_mcp.build_server(profile, lambda: None).list_tools())}
+        assert served <= known, sorted(served - known)
+    assert not set(SIDECAR_ONLY_TOOLS) & set(APP_TOOLS)

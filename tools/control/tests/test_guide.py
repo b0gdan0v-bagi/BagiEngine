@@ -12,7 +12,7 @@ import pytest
 import bagi_guide
 from bagi_control_client import ControlError
 from bagi_guide import APP, EDITOR, LOCAL, NATIVE, GuideError
-from bagi_hints import HINTS, LOCAL_ONLY, NATIVE_ONLY, explain
+from bagi_hints import HINTS, LOCAL_ONLY, NATIVE_HINTS, NATIVE_ONLY, PLAYING_ONLY, explain, hints_for
 from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
@@ -271,10 +271,31 @@ def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_mode
         assert "launch_game" not in HINTS[code] or LOCAL_ONLY in HINTS[code], code
 
 
-def test_the_errors_topic_is_the_table_of_hints():
-    text = bagi_guide.read("errors", EDITOR)
+def test_the_errors_topic_is_the_table_of_hints_of_its_server():
+    for profile in (LOCAL, APP, EDITOR, NATIVE):
+        text = bagi_guide.read("errors", profile)
+        assert all(f"- `{code}`: {hint}" in text for code, hint in hints_for(profile == NATIVE).items()), profile
+    assert "launch_game" in bagi_guide.read("errors", EDITOR)
+    assert "launch_game" not in bagi_guide.read("errors", NATIVE)
 
-    assert all(f"- `{code}`: {hint}" in text for code, hint in HINTS.items())
+
+def test_the_native_hints_are_the_shared_codes_and_name_no_tool_the_native_server_lacks(served):
+    others = set().union(*(set(tools) for name, tools in served.items() if name != "app"))
+    lacking = others - set(served["app"])
+    assert {"launch_game", "ui_click", "edit_begin", "reset", "schema", "list_actions"} <= lacking
+
+    assert NATIVE_HINTS.keys() <= HINTS.keys()
+    assert hints_for(False) is HINTS and hints_for(True).keys() == HINTS.keys()
+    for code, hint in hints_for(True).items():
+        assert not lacking & set(re.findall(r"[A-Za-z_]+", hint)), f"{code}: {sorted(lacking & set(re.findall(r'[A-Za-z_]+', hint)))}"
+        assert LOCAL_ONLY not in hint and NATIVE_ONLY not in hint and PLAYING_ONLY not in hint, code
+
+
+def test_a_native_hint_replaces_every_shared_one_that_the_local_server_alone_serves():
+    shared = {code for code, hint in HINTS.items() if LOCAL_ONLY in hint and PLAYING_ONLY not in hint}
+
+    assert shared <= NATIVE_HINTS.keys(), sorted(shared - NATIVE_HINTS.keys())
+    assert all(hints_for(True)[code] == HINTS[code].replace(f" ({PLAYING_ONLY})", "").replace(f" ({NATIVE_ONLY})", "") for code in HINTS.keys() - NATIVE_HINTS.keys())
 
 
 # Script codes whose message says all there is to do
@@ -370,6 +391,73 @@ def test_the_native_profile_serves_the_panels_topic_and_no_other_profile_does():
     assert "topic `panels`" in bagi_guide.read("commands", NATIVE)
     with pytest.raises(GuideError):
         bagi_guide.read("panels", APP)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_content_topics_of_animation_particles_and_audio_are_served_by_every_server(profile):
+    topics = bagi_guide.topics(profile)
+
+    assert {"animation", "particles", "audio"} <= set(topics)
+    for topic in ("commands", "panels"):
+        assert (topic in topics) == (profile == NATIVE), (topic, profile)
+    assert "- `audio`:" in bagi_guide.read("start", profile)
+
+
+def test_only_the_native_ending_of_the_animation_topic_tells_how_to_watch_a_clip():
+    assert "play()" in bagi_guide.read("animation", NATIVE)
+    for profile in (LOCAL, APP, EDITOR):
+        assert "play()" not in bagi_guide.read("animation", profile), profile
+
+
+def test_the_native_recipes_of_the_new_topics_have_the_words_the_entry_needs():
+    keywords = {topic: {word for item in bagi_guide.recipes(NATIVE) if item.topic == topic for word in item.keywords} for topic in ("animation", "particles", "audio")}
+
+    assert {"track", "loop"} <= keywords["animation"]
+    assert {"burst", "click"} <= keywords["particles"]
+    assert "sound" in keywords["audio"]
+
+
+def test_limits_and_calls_are_served_by_the_native_profile_alone():
+    for topic in ("limits", "calls"):
+        assert topic in bagi_guide.topics(NATIVE)
+        assert f"- `{topic}`:" in bagi_guide.read("start", NATIVE)
+        for profile in (LOCAL, APP, EDITOR):
+            assert topic not in bagi_guide.topics(profile), (topic, profile)
+            with pytest.raises(GuideError):
+                bagi_guide.read(topic, profile)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_topic_list_of_start_holds_start_itself(profile):
+    assert "- `start`:" in bagi_guide.read("start", profile)
+
+
+def test_the_calls_topic_tells_the_three_classes_without_jobs():
+    text = bagi_guide.read("calls", NATIVE)
+
+    for word in ("started", "watch", "editor_panels", "step", "scene_*"):
+        assert word in text, word
+    assert "job" not in text.lower()
+
+
+def test_the_native_start_tells_how_to_tell_the_kind_of_game():
+    text = bagi_guide.read("start", NATIVE)
+
+    assert "gameType" in text and "ProjectGame" in text and "C++ game" in text
+    assert "gameType" in bagi_guide.read("tools", NATIVE)
+
+
+def test_the_colour_example_and_the_empty_selection_are_in_the_tools_and_content_topics():
+    tools, content = bagi_guide.read("tools", NATIVE), bagi_guide.read("content", EDITOR)
+
+    assert "color.r" in tools and "color.r" in content and '"r": 200' in content
+    assert "scene_tree" in tools.split("## editor_selection", 1)[1].split("##", 1)[0]
+
+
+def test_the_bindings_topic_says_who_sets_a_text_variable_and_for_which_game():
+    text = bagi_guide.read("bindings", EDITOR)
+
+    assert "{score}" in text and "C++ game" in text and "data-only game" in text and "ProjectGame" in text
 
 
 def test_the_hints_of_the_panel_tools_say_what_to_do():
