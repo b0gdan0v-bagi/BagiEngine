@@ -50,7 +50,6 @@
 #include <RemoteControl/WebSocketServer.h>
 #endif
 #if BE_WITH_EDITOR
-#include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 #include <Widgets/McpConnect/McpConnectHost.h>
@@ -354,10 +353,8 @@ namespace BECore {
 #endif
 
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        // Before every kind of iteration, idle ones too: the chat's agent is a program beside this one, and its server is the only thing it needs.
-        // A terminal agent's edit group ends here, once it has gone quiet
+        // Before every kind of iteration, idle ones too: a terminal agent is a program beside this one, and its edit group ends here, once it has gone quiet
         if (_mcpServer) {
-            AgentChatRunner::GetInstance().Update();
             _mcpServer->CommitIdleGroups(std::chrono::steady_clock::now());
         }
 #endif
@@ -537,7 +534,6 @@ namespace BECore {
             return false;
         }
         _mcpServer = std::move(server);
-        AgentChatRunner::GetInstance().SetServer(_mcpServer.get());
         McpConnectHost::GetInstance().SetServer(_mcpServer.get());
         CoreManager::GetControlService().SetMcpStatus({.listening = true, .port = *started});
         LOG_INFO("MCP: listening on http://127.0.0.1:{}/mcp", *started);
@@ -559,8 +555,6 @@ namespace BECore {
         if (!_mcpServer) {
             return;
         }
-        // The chat's turn first: its program is ended and its group committed while the server is there
-        AgentChatRunner::GetInstance().SetServer(nullptr);
         McpConnectHost::GetInstance().SetServer(nullptr);
         _mcpServer.reset();
         CoreManager::GetControlService().SetMcpStatus({});

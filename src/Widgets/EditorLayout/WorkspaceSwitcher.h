@@ -18,8 +18,8 @@ namespace BECore {
      */
     class WorkspaceSwitcher {
     public:
-        /// Reads `workspaces.json` of @p userDirectory; empty keeps everything in memory
-        explicit WorkspaceSwitcher(Path userDirectory);
+        /// Reads `workspaces.json` of @p userDirectory; empty keeps everything in memory. @p firstStart is the workspace shown when the file gives none (Workspaces::Load)
+        explicit WorkspaceSwitcher(Path userDirectory, EditorWorkspace firstStart = EditorWorkspace::Scene);
 
         [[nodiscard]] EditorWorkspace GetActive() const {
             return _model.GetActive();
@@ -45,7 +45,7 @@ namespace BECore {
         void Update(ImGuiID dockspaceId, ImVec2 size);
 
         /**
-         * @brief Tells that a paged layout is in force (IsPagedLayout: Phone, Chat) or is over: it places its windows itself and has no dock space
+         * @brief Tells that a paged layout is in force (IsPagedLayout: Phone) or is over: it places its windows itself and has no dock space
          *
          * The change comes between frames, before ApplyPending. On the way into a paged layout the layout text and the open flags on screen are stored first, as for a
          * switch of the workspace. While it lasts nothing of the screen is stored (no layout text, no open flag, not at Shutdown) and ImGui gets no file name for

@@ -23,7 +23,7 @@ namespace BECore {
 
         /// The client of the token in the file `mcp-token`, which an agent may have in its profile: no button of this panel ends it
         constexpr StringView kLastingClient = "mcp";
-        /// The prefix of a client made for a setup text; the chat's `IssueSetup` uses the same
+        /// The prefix of a client made for a setup text
         constexpr StringView kSetupClientPrefix = "agent";
         constexpr double kPollSeconds = 1.0;
 

@@ -25,7 +25,7 @@ namespace BECore::Tests {
 
         constexpr StringView kServerToken = "0123456789abcdef";
 
-        constexpr const char* kTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
+        constexpr const char* kTable = R"({"server":"test","instructions":"",
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
             {"name":"put","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":true,"endsGroup":false},
             {"name":"save","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":true}],

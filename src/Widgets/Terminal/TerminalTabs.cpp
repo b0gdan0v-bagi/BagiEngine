@@ -255,7 +255,7 @@ namespace BECore {
         options.arguments = _program.empty() ? MakeLauncherArguments(tab.view.kind, ShellPath()) : _program;
         options.workingDirectory = WorkingDirectory();
         options.killGraceMs = _killGraceMs;
-        const Optional<AgentChatTerminalEnvironment> mcp = _environmentSource ? _environmentSource() : AgentChatRunner::GetInstance().IssueTerminalEnvironment();
+        const Optional<McpTerminalEnvironment> mcp = _environmentSource ? _environmentSource() : IssueMcpTerminalEnvironment();
         tab.view.mcpOff = !mcp;
         tab.view.clientName.clear();
         if (mcp) {
@@ -280,8 +280,8 @@ namespace BECore {
         tab.tokenHeld = false;
         if (_revokeSink) {
             _revokeSink(tab.view.clientName);
-        } else if (AgentChatRunner::IsInstanceCreated()) {
-            AgentChatRunner::GetInstance().RevokeTerminalClient(tab.view.clientName);
+        } else {
+            RevokeMcpTerminalClient(tab.view.clientName);
         }
     }
 

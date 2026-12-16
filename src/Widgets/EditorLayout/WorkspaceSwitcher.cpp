@@ -35,8 +35,8 @@ namespace BECore {
 
     }  // namespace
 
-    WorkspaceSwitcher::WorkspaceSwitcher(Path userDirectory) : _model(std::move(userDirectory)) {
-        _model.Load();
+    WorkspaceSwitcher::WorkspaceSwitcher(Path userDirectory, EditorWorkspace firstStart) : _model(std::move(userDirectory)) {
+        _model.Load(firstStart);
     }
 
     void WorkspaceSwitcher::SwitchTo(EditorWorkspace target) {
@@ -148,6 +148,9 @@ namespace BECore {
         const WorkspaceState* const stored = _model.FindStored(_model.GetActive());
         if (stored != nullptr) {
             ApplyOpenFlags(stored->open);
+        } else if (_model.GetActive() != EditorWorkspace::Scene) {
+            // A first start in another workspace (EditorConfig::workspace): the panel assets open as the Scene workspace has them, not as this one needs
+            ApplyOpenFlags(MakeReadyState(_model.GetActive()).open);
         }
         // A change asked before the first frame comes at the next; else the tree of imgui.ini is what the last session showed
         if (_pending || ImGui::DockBuilderGetNode(dockspaceId) != nullptr) {

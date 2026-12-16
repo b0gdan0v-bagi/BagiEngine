@@ -18,9 +18,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agentchat"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
-from agentchat_tools import SERVER_NAME  # noqa: E402
+from bagi_mcp_tools import SERVER_NAME  # noqa: E402
 from agentremote_tokens import MAX_PORT, StoreError, TokenStore  # noqa: E402
 
 # The one address `serve` listens on: opening the gateway to a network is the owner's step, not an option

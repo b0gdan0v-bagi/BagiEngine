@@ -331,6 +331,13 @@ namespace BECore::Tests {
         EXPECT_EQ((*table)->GetTools().size(), _table->GetTools().size());
     }
 
+    TEST_F(McpProtocolTest, AKeyThatAnOlderTableHadIsIgnored) {
+        const auto table =
+            McpTable::Parse(R"({"server":"test","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"tools":[],"guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})");
+        ASSERT_TRUE(table.has_value()) << table.error().c_str();
+        EXPECT_EQ((*table)->GetInstructions(), "i");
+    }
+
     TEST_F(McpProtocolTest, ATableThatIsNotWholeIsRefusedWithTheWrongPart) {
         const auto empty = McpTable::Parse("{}");
         ASSERT_FALSE(empty.has_value());

@@ -218,6 +218,23 @@ namespace BECore::Tests {
         EXPECT_EQ(Flag(*agents, kTerminal), true);
     }
 
+    TEST_F(WorkspacesTest, AFirstStartShowsTheWorkspaceTheProductAsksForAndAStoredChoiceWins) {
+        Workspaces fresh(_directory);
+        fresh.Load(EditorWorkspace::Agents);
+        EXPECT_EQ(fresh.GetActive(), EditorWorkspace::Agents) << "no file";
+        EXPECT_FALSE(PathExists(File())) << "Load never writes";
+
+        WriteFile(File(), R"({"workspaces": {"Scene": {"open": {"Console": true}}}})");
+        Workspaces noActive(_directory);
+        noActive.Load(EditorWorkspace::Agents);
+        EXPECT_EQ(noActive.GetActive(), EditorWorkspace::Agents) << "a file with no active";
+
+        WriteFile(File(), R"({"active": "Profiling"})");
+        Workspaces stored(_directory);
+        stored.Load(EditorWorkspace::Agents);
+        EXPECT_EQ(stored.GetActive(), EditorWorkspace::Profiling);
+    }
+
     TEST_F(WorkspacesTest, WhatThisBuildDoesNotKnowSurvivesASaveAndAReset) {
         WriteFile(File(), R"({"active": "Scene", "later": [1, 2], "workspaces": {
             "Scene": {"open": {"Plugin": true}, "pinned": "yes"},

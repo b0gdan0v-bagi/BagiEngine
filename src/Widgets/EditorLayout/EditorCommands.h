@@ -68,9 +68,6 @@ namespace BECore {
         inline constexpr auto kViewLayoutAuto = "view.layoutAuto"_intern;
         inline constexpr auto kViewLayoutDesktop = "view.layoutDesktop"_intern;
         inline constexpr auto kViewLayoutPhone = "view.layoutPhone"_intern;
-        inline constexpr auto kViewLayoutChat = "view.layoutChat"_intern;
-        /// Leaves the Chat layout for the whole editor: Phone in a window taller than wide, Desktop otherwise. EditorLayoutWidget owns it, and it does nothing elsewhere
-        inline constexpr auto kViewOpenEditor = "view.openEditor"_intern;
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
         inline constexpr auto kPhoneOpen = "phone.open"_intern;
         /// Each shows one workspace (Workspaces.h)
@@ -250,21 +247,6 @@ namespace BECore {
         inline constexpr auto kActivityClear = "activity.clear"_intern;
         /// The button of a row of the Activity panel: ActivityPanelModel selects the node the argument names (its runtime id), only while its panel is open
         inline constexpr auto kActivitySelectNode = "activity.selectNode"_intern;
-        /// Show and hide the Agent Chat panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewAgentChat = "view.agentChat"_intern;
-        /// The buttons of the Agent Chat panel (and Enter in its input): AgentChatPanelModel sends the typed message, stops the turn in work and forgets the
-        /// conversation, starts or stops the sidecar (the literal `argument`s of `AgentChatPanelArgs`) and appends the Scene Editor's selection to the typed
-        /// message, only while its panel is open
-        inline constexpr auto kAgentChatSend = "agentChat.send"_intern;
-        inline constexpr auto kAgentChatStop = "agentChat.stop"_intern;
-        inline constexpr auto kAgentChatClear = "agentChat.clear"_intern;
-        inline constexpr auto kAgentChatService = "agentChat.service"_intern;
-        inline constexpr auto kAgentChatAttachSelection = "agentChat.attachSelection"_intern;
-        inline constexpr auto kAgentChatDropCitation = "agentChat.dropCitation"_intern;
-        /// The Agent Chat panel's Revert turn: AgentChatPanelModel undoes the agent's newest step of the scene's history, only while its panel is open
-        inline constexpr auto kAgentChatRevert = "agentChat.revert"_intern;
-        /// The Agent Chat panel's Copy setup: the lines that connect the person's own agent to the editor's MCP server, with a token of a new client, to the clipboard
-        inline constexpr auto kAgentChatCopySetup = "agentChat.copySetup"_intern;
         /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
         inline constexpr auto kViewHistory = "view.history"_intern;
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open

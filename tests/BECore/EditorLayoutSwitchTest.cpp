@@ -9,12 +9,14 @@
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/LayoutStore.h>
@@ -194,6 +196,46 @@ namespace BECore::Tests {
         Frame();
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
         EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Auto);
+    }
+
+    TEST_F(EditorLayoutSwitchTest, AnOldChatChoiceInThePreferencesGivesTheBuildsLayoutAndASwitchAfterItWorks) {
+        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
+        SetDefaultEditorLayout(EditorLayoutKind::Desktop);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
+        EXPECT_EQ(_widget->GetSettings()->GetPreferences().layout, EditorLayoutChoice::Auto);
+
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
+        Frame();
+        Frame();
+        EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Phone);
+        EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutDesktop);
+        Frame();
+        Frame();
+        EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
+        EXPECT_TRUE(HasDockSpace());
+        EXPECT_TRUE(HasMenuBar());
+    }
+
+    TEST_F(EditorLayoutSwitchTest, AFirstStartOpensTheWorkspaceOfTheProductsEditorConfigWithItsPanels) {
+        const Path product = TestTempDirectory("EditorLayoutSwitchProduct");
+        MakeEmptyDirectory(product);
+        WriteFile(product / "EditorConfig.xml", R"(<?xml version="1.0"?><root workspace="Agents" />)");
+        FlagPanel todo(EditorPanelIds::kTodo, false);
+        FlagPanel terminal(EditorPanelIds::kTerminal, false);
+        FlagPanel console(EditorPanelIds::kConsole, true);
+        {
+            const ScopedShippedConfig config(product);
+            ASSERT_NO_FATAL_FAILURE(Start());
+        }
+        RemoveDirectory(product);
+        Frame();
+
+        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Agents);
+        EXPECT_TRUE(todo.IsOpen());
+        EXPECT_TRUE(terminal.IsOpen());
+        EXPECT_FALSE(console.IsOpen()) << "the ready layout of the workspace closes the panels it does not dock";
     }
 
     TEST_F(EditorLayoutSwitchTest, TheSizeProfileOfTheThemeFollowsTheLayoutAndTheDestructorGivesItBack) {

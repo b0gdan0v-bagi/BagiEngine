@@ -58,7 +58,7 @@ namespace BECore {
 
     Span<const WorkspacePanel> GetWorkspacePanels() {
         using namespace EditorPanelIds;
-        static const Array<WorkspacePanel, 21> panels = {{
+        static const Array<WorkspacePanel, 20> panels = {{
             {kViewport, "Viewport"},
             {kSceneEditor, "Scene Editor"},
             {kConfigEditor, "Config Editor###ConfigEditor"},
@@ -75,7 +75,6 @@ namespace BECore {
             {kThemeEditor, "Theme Editor###ThemeEditor"},
             {kActivity, "Activity###Activity"},
             {kParticleEditor, "Particle Editor###ParticleEditor"},
-            {kAgentChat, "Chat###AgentChat"},
             {kShaders, "Shaders###Shaders"},
             {kTerminal, "Terminal###Terminal"},
             {kMcpConnect, "MCP###McpConnect"},
@@ -140,11 +139,11 @@ namespace BECore {
 
     Workspaces::Workspaces(Path userDirectory) : _directory(std::move(userDirectory)) {}
 
-    void Workspaces::Load() {
+    void Workspaces::Load(EditorWorkspace firstStart) {
         _records = {};
         _extra.Clear();
         _extraWorkspaces.Clear();
-        _active = EditorWorkspace::Scene;
+        _active = firstStart;
         _pending = false;
         _unreadable = false;
         if (_directory.Empty()) {

@@ -2,7 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Widgets/AgentChat/AgentChatRunner.h>
+#include <Widgets/McpConnect/McpTerminalEnvironment.h>
 #include <Widgets/Terminal/PtyProcess.h>
 #include <Widgets/Terminal/TerminalLaunchers.h>
 #include <Widgets/Terminal/TerminalSession.h>
@@ -15,7 +15,7 @@ namespace BECore {
     /// A tab's number: counted up from 1 and never reused, so an ImGui id built from it stays the tab's for the whole run
     using TerminalTabId = uint32_t;
 
-    /// At most this many tabs: `McpServer::kMaxIssuedClients` is 16 and shared with the chat's and the setup line's tokens, and a token the server
+    /// At most this many tabs: `McpServer::kMaxIssuedClients` is 16 and shared with the tokens of the setup texts, and a token the server
     /// evicts would cut a live tab off without a word
     inline constexpr size_t kMaxTerminalTabs = 8;
 
@@ -46,7 +46,7 @@ namespace BECore {
      */
     class TerminalTabs {
     public:
-        using EnvironmentSource = MoveOnlyFunction<Optional<AgentChatTerminalEnvironment>()>;
+        using EnvironmentSource = MoveOnlyFunction<Optional<McpTerminalEnvironment>()>;
         using RevokeSink = MoveOnlyFunction<void(StringView)>;
         using ProgramFinder = MoveOnlyFunction<Optional<String>(StringView)>;
 
@@ -55,9 +55,9 @@ namespace BECore {
         TerminalTabs(const TerminalTabs&) = delete;
         TerminalTabs& operator=(const TerminalTabs&) = delete;
 
-        /// Asks @p source for the MCP address and a token of a new client at each start; the default is the editor's `AgentChatRunner`
+        /// Asks @p source for the MCP address and a token of a new client at each start; the default is `IssueMcpTerminalEnvironment`
         void SetEnvironmentSource(EnvironmentSource source);
-        /// Called with the name of a client whose token ends; the default is `AgentChatRunner::RevokeTerminalClient`
+        /// Called with the name of a client whose token ends; the default is `RevokeMcpTerminalClient`
         void SetRevokeSink(RevokeSink sink);
         /// Looks a program up for the launchers list; the default is `FindProgram`
         void SetProgramFinder(ProgramFinder finder);

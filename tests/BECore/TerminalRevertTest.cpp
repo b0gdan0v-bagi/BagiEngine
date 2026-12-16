@@ -1,4 +1,4 @@
-#include <BECore/AgentChatTestScene.h>
+#include <BECore/AgentEditTestScene.h>
 #include <BECore/FakeControlEndpoint.h>
 #include <Common/EngineEnvironment.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
@@ -25,10 +25,10 @@ namespace BECore::Tests {
         }
 
         size_t Find(StringView client = kTab) {
-            return FindRevertableSteps(AgentChatTestScene::History(), &_scene.GetScene(), client);
+            return FindRevertableSteps(AgentEditTestScene::History(), &_scene.GetScene(), client);
         }
 
-        AgentChatTestScene _scene;
+        AgentEditTestScene _scene;
     };
 
     TEST_F(TerminalRevertTest, OneStepOfTheClientIsOneAndTwoInARowAreTwo) {
@@ -59,33 +59,33 @@ namespace BECore::Tests {
     TEST_F(TerminalRevertTest, AnUndoneStepIsNotCounted) {
         _scene.AddStep("A", kTab);
         _scene.AddStep("B", kTab);
-        ASSERT_EQ(AgentChatTestScene::History().Undo(_scene.GetScene()), EditResult::Applied);
+        ASSERT_EQ(AgentEditTestScene::History().Undo(_scene.GetScene()), EditResult::Applied);
         EXPECT_EQ(Find(), 1u);
-        ASSERT_EQ(AgentChatTestScene::History().Undo(_scene.GetScene()), EditResult::Applied);
+        ASSERT_EQ(AgentEditTestScene::History().Undo(_scene.GetScene()), EditResult::Applied);
         EXPECT_EQ(Find(), 0u);
     }
 
     TEST_F(TerminalRevertTest, AnOpenGroupIsZero) {
         _scene.AddStep("A", kTab);
         ASSERT_EQ(Find(), 1u);
-        AgentChatTestScene::History().BeginGroup(_scene.GetScene(), "Agent terminal-1");
+        AgentEditTestScene::History().BeginGroup(_scene.GetScene(), "Agent terminal-1");
         EXPECT_EQ(Find(), 0u);
-        AgentChatTestScene::History().EndGroup();
+        AgentEditTestScene::History().EndGroup();
         EXPECT_EQ(Find(), 1u);
     }
 
     TEST_F(TerminalRevertTest, AHistoryBoundToAnotherSceneIsZero) {
         _scene.AddStep("A", kTab);
         ASSERT_EQ(Find(), 1u);
-        AgentChatTestScene other;  // clears the history and takes the author source: bind it to its scene with a step of its own
+        AgentEditTestScene other;  // clears the history and takes the author source: bind it to its scene with a step of its own
         other.AddStep("B", kTab);
-        EXPECT_EQ(FindRevertableSteps(AgentChatTestScene::History(), &_scene.GetScene(), kTab), 0u);
-        EXPECT_EQ(FindRevertableSteps(AgentChatTestScene::History(), &other.GetScene(), kTab), 1u);
+        EXPECT_EQ(FindRevertableSteps(AgentEditTestScene::History(), &_scene.GetScene(), kTab), 0u);
+        EXPECT_EQ(FindRevertableSteps(AgentEditTestScene::History(), &other.GetScene(), kTab), 1u);
     }
 
     TEST_F(TerminalRevertTest, NoSceneAndNoClientNameAreZero) {
         _scene.AddStep("A", kTab);
-        EXPECT_EQ(FindRevertableSteps(AgentChatTestScene::History(), nullptr, kTab), 0u);
+        EXPECT_EQ(FindRevertableSteps(AgentEditTestScene::History(), nullptr, kTab), 0u);
         EXPECT_EQ(Find(""), 0u);
     }
 
@@ -108,23 +108,23 @@ namespace BECore::Tests {
         const size_t count = Find();
         ASSERT_EQ(count, 2u);
 
-        EXPECT_TRUE(RevertClientSteps(AgentChatTestScene::History(), _scene.GetScene(), count));
+        EXPECT_TRUE(RevertClientSteps(AgentEditTestScene::History(), _scene.GetScene(), count));
 
         EXPECT_EQ(_scene.Find("A"), nullptr);
         EXPECT_EQ(_scene.Find("B"), nullptr);
         EXPECT_NE(_scene.Find("Mine"), nullptr) << "the person's step below the run stays";
-        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 1u);
+        EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 1u);
         EXPECT_EQ(Find(), 0u);
 
-        ASSERT_EQ(AgentChatTestScene::History().JumpTo(_scene.GetScene(), 3), EditResult::Applied);
+        ASSERT_EQ(AgentEditTestScene::History().JumpTo(_scene.GetScene(), 3), EditResult::Applied);
         EXPECT_NE(_scene.Find("A"), nullptr);
         EXPECT_NE(_scene.Find("B"), nullptr);
     }
 
     TEST_F(TerminalRevertTest, RevertOfNothingOrOfMoreThanTheHistoryHoldsDoesNothing) {
         _scene.AddStep("A", kTab);
-        EXPECT_FALSE(RevertClientSteps(AgentChatTestScene::History(), _scene.GetScene(), 0));
-        EXPECT_FALSE(RevertClientSteps(AgentChatTestScene::History(), _scene.GetScene(), 2));
+        EXPECT_FALSE(RevertClientSteps(AgentEditTestScene::History(), _scene.GetScene(), 0));
+        EXPECT_FALSE(RevertClientSteps(AgentEditTestScene::History(), _scene.GetScene(), 2));
         EXPECT_NE(_scene.Find("A"), nullptr);
     }
 

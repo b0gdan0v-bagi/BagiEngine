@@ -16,7 +16,7 @@ GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 
 # The profile of a server: LOCAL starts games, EDITOR edits the content of an editor that already runs, APP does that and writes its scripts (the
-# editor's own server and the sidecar's chat, never the gateway)
+# editor's own server, never the gateway)
 LOCAL = "local"
 EDITOR = "editor"
 APP = "app"

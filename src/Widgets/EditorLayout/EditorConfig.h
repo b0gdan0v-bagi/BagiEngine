@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/Workspaces.h>
 
 namespace BECore {
 
@@ -12,8 +13,9 @@ namespace BECore {
         /// What the preference `Auto` stands for in this product; `Auto` here leaves it to the build (DefaultEditorLayout)
         BE_REFLECT_FIELD EditorLayoutChoice layout = EditorLayoutChoice::Auto;
 
-        /// Ignored: nothing connects at start. Kept one merge so a game's file that still says it loads; remove after the next merge
-        BE_REFLECT_FIELD bool agentAutoConnect = false;
+        /// The workspace a first start shows, when the user has no `workspaces.json` yet (or one with no `active`); a stored choice wins. `Agents` is not offered in a browser,
+        /// which starts in Scene then
+        BE_REFLECT_FIELD EditorWorkspace workspace = EditorWorkspace::Scene;
     };
 
     /// The product's `EditorConfig.xml` through the config layers; the defaults when the file is missing. The one reader, the layout widget

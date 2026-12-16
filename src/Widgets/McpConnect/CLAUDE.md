@@ -1,11 +1,12 @@
 # MCP panel
 
-The person's screen for connecting an agent to the editor's MCP server (`RemoteControl/CLAUDE.md`, "The editor's MCP server"): the server's state, the token holders and the setup text per agent. Editor only (`BE_EDITOR_WIDGET_FOLDERS`, `.claude/rules/widgets-module.md`). It stands apart from the Chat panel and its runner, which go away with `editor-agent-chat-remove`.
+The person's screen for connecting an agent to the editor's MCP server (`RemoteControl/CLAUDE.md`, "The editor's MCP server"): the server's state, the token holders and the setup text per agent. Editor only (`BE_EDITOR_WIDGET_FOLDERS`, `.claude/rules/widgets-module.md`).
 
 | File | Role |
 |------|------|
 | `McpConnectSetup.{h,cpp}` | `McpConnectAgent` (key, label), `MakeMcpConnectSetup` (the text per agent), `kMcpConnectProjectNote`, `FormatMcpCallAge`; no ImGui, no server |
 | `McpConnectHost.h` | `McpConnectHost`, the `McpServer*` that `Application` sets in `StartMcpServer` and clears in `StopMcpServer` |
+| `McpTerminalEnvironment.{h,cpp}` | what a Terminal tab gets from the host's server: `IssueMcpTerminalEnvironment` (the URL and the token of a new client `terminal-<n>`) and `RevokeMcpTerminalClient`, which refuses any other prefix; no ImGui |
 | `McpConnectPanelModel.{h,cpp}` | the model of the panel (source `mcp`, view `McpConnectPanelView`, rows `McpConnectClientRow`) and its test seam `McpConnectPanelServices`; no ImGui |
 | `McpConnectSlots.{h,cpp}` | the slot `mcpConnectFocus` (ImGui): draws nothing, brings the Console window to the front once when asked |
 | `config/panels/McpConnectPanel.xml` | the asset: window `MCP###McpConnect`, command `view.mcpConnect`, hidden at start, not in a browser (`EditorHost.cpp`) or a Phone page (`Hidden`) |
@@ -21,9 +22,9 @@ The token is in the text that goes to the clipboard and nowhere else: never in a
 
 ## McpConnectHost and McpConnectPanelModel
 
-- **The host, not the runner.** The panel reads the server through `McpConnectHost` and never through `AgentChatRunner`, so `editor-agent-chat-remove` deletes the runner without touching this folder. A browser editor page has no server: `supported` is false there and in a build without remote control.
+- **The host.** The panel and the Terminal's environment read the server through `McpConnectHost`. A browser editor page has no server: `supported` is false there and in a build without remote control.
 - **Rows.** The lasting client `mcp` first (`canRevoke` false: its token is the file `mcp-token`, read again at the next start), then `GetClientNames()` joined to `GetClientStats()` by name; a turn's client (`agentchat`) is in the stats and not listed. The server is asked once a second (injected clock), when it starts or stops, when the panel opens and after a command that changes the clients; the cells are written only where they differ, so a frame between polls allocates nothing. Not listening: no rows.
-- **Commands** (`McpConnectPanelModel::GetCommands()`, one prefix `mcpConnect.`, only while the panel is open, none rebindable): `start` / `stop` emit the events the Chat's buttons emit; `copySetup` issues `agent-<n>` once per press, builds the text for the combo's agent and copies it, and revokes the client again when the copy fails; `revoke` (argument: a name) refuses `mcp` and a name the server does not know, both with a toast, and may end a tab's `terminal-<n>` (the Terminal's own later revoke is a no-op); `showCalls` (argument: a name) is `ShowConsoleOnClient` plus the slot's focus request. An agent must never run these: they start and stop its own server and issue or revoke tokens.
+- **Commands** (`McpConnectPanelModel::GetCommands()`, one prefix `mcpConnect.`, only while the panel is open, none rebindable): `start` / `stop` emit `StartMcpServerRequestEvent` and `StopMcpServerRequestEvent`; `copySetup` issues `agent-<n>` once per press, builds the text for the combo's agent and copies it, and revokes the client again when the copy fails; `revoke` (argument: a name) refuses `mcp` and a name the server does not know, both with a toast, and may end a tab's `terminal-<n>` (the Terminal's own later revoke is a no-op); `showCalls` (argument: a name) is `ShowConsoleOnClient` plus the slot's focus request. An agent must never run these: they start and stop its own server and issue or revoke tokens.
 - **Autostart.** The checkbox writes `autostart`; the model saves it into the preferences like `PreferencesPanelModel::ApplyView` (host settings, `NotifyPreferencesChanged`, `SavePreferences`, a failed save is `error`) and follows a change made elsewhere. `PreferencesPanelModel::FollowSettings` does the same for its copy, or an open Preferences window would write the old value back.
 
 ## The asset
