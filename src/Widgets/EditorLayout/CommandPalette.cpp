@@ -16,6 +16,7 @@ namespace BECore {
         // Longer titles are cut in the list: EditorCommand::title is not null-terminated, ImGui needs a C string
         constexpr size_t kMaxTitleLength = 127;
         constexpr StringView kFixedSuffix = " (fixed)";
+        constexpr float kCategoryGapSpacings = 2.0f;  // item spacings between the category tag and the chord
 
         // Up and Down in a single-line field would otherwise move ImGui's navigation out of it
         int OnQueryKey(ImGuiInputTextCallbackData* data) {
@@ -115,12 +116,20 @@ namespace BECore {
                     ImGui::SetScrollHereY();
                 }
 
+                // Right-aligned: the chord at the edge, the category tag left of it (at the edge when there is no chord)
                 const String& chordText = _chordTexts[static_cast<size_t>(row)];
+                const ImGuiStyle& style = ImGui::GetStyle();
+                const ImU32 mutedColor = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+                float rightEdge = rowStart.x + rowWidth - style.ItemSpacing.x;
                 if (!chordText.empty()) {
                     const float textWidth = ImGui::CalcTextSize(chordText.c_str()).x;
-                    const ImVec2 textPos(rowStart.x + rowWidth - textWidth - ImGui::GetStyle().ItemSpacing.x, rowStart.y);
-                    ImGui::GetWindowDrawList()->AddText(textPos, ImGui::GetColorU32(ImGuiCol_TextDisabled), chordText.c_str());
+                    ImGui::GetWindowDrawList()->AddText(ImVec2(rightEdge - textWidth, rowStart.y), mutedColor, chordText.c_str());
+                    rightEdge -= textWidth + style.ItemSpacing.x * kCategoryGapSpacings;
                 }
+                const StringView category = EditorCommandCategoryTitle(command.category);
+                const char* categoryEnd = category.data() + category.size();
+                const float categoryWidth = ImGui::CalcTextSize(category.data(), categoryEnd).x;
+                ImGui::GetWindowDrawList()->AddText(ImVec2(rightEdge - categoryWidth, rowStart.y), mutedColor, category.data(), categoryEnd);
             }
         }
         ImGui::EndChild();
