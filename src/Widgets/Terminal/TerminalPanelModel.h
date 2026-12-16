@@ -9,6 +9,7 @@
 #include <Widgets/Terminal/TerminalSettings.h>
 #include <Widgets/Terminal/TerminalSlots.h>
 #include <Widgets/Terminal/TerminalTabs.h>
+#include <Widgets/Terminal/TerminalTabsSlot.h>
 #include <cstdint>
 
 namespace BECore {
@@ -30,6 +31,15 @@ namespace BECore {
         /// What `exited` or `failed` says; empty while the program runs
         BE_REFLECT_FIELD String statusText;
         BE_REFLECT_FIELD bool canRestart = false;
+        /// At least one tab: the tab strip and the screen show; without one the asset shows `showEmpty` instead
+        BE_REFLECT_FIELD bool hasTabs = false;
+        BE_REFLECT_FIELD bool showEmpty = false;
+        /// A tab whose program still runs is being closed: the popup asks first, `confirmText` says which tab
+        BE_REFLECT_FIELD bool confirmClose = false;
+        BE_REFLECT_FIELD String confirmText;
+        /// The rename popup is open; `renameText` is the field it edits
+        BE_REFLECT_FIELD bool renaming = false;
+        BE_REFLECT_FIELD String renameText;
     };
 
     /**
@@ -40,8 +50,11 @@ namespace BECore {
      * shows the active tab's session; the view mirrors the active tab.
      *
      * The first open with no tab starts a Shell (`$SHELL -l`, the project folder; never the remembered agent, which must not start unasked). Each
-     * tab's program gets `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` of a client of its own while the editor's MCP server listens (`TerminalTabs`). Commands
-     * (`EditorCommandIds`, only while the panel is open): `terminal.restart` starts the active tab's program again with a new token.
+     * tab's program gets `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` of a client of its own while the editor's MCP server listens (`TerminalTabs`). The
+     * tab strip is the slot `terminalTabs` (`TerminalTabsSlot`), owned here; a choice from its list is written to `terminal.json`. Commands
+     * (`EditorCommandIds`, only while the panel is open): `terminal.restart` starts the active tab's program again with a new token, `newTab` adds
+     * a tab of the last choice, `closeTab` asks to close the active one (a running program asks first: `closeConfirm` / `closeCancel`), and
+     * `renameApply` / `renameCancel` end the rename popup.
      */
     class TerminalPanelModel : public IPanelModel {
         BE_CLASS(TerminalPanelModel)
@@ -77,10 +90,14 @@ namespace BECore {
 
     private:
         void Restart();
+        void AddTab();
         void SyncState();
+        void SyncFlows();
+        void PersistChoice();
 
         TerminalPanelView _view;
         TerminalTabs _tabs;
+        TerminalTabsSlot _tabsSlot{_tabs};
         TerminalSession _idleSession;
         TerminalSlots _slots;
         Path _settingsFile;
@@ -91,6 +108,9 @@ namespace BECore {
         TerminalSessionPhase _shownPhase = TerminalSessionPhase::NotStarted;
         int _shownExitCode = 0;
         bool _shownMcpOff = false;
+        String _shownMessage;
+        Optional<TerminalTabId> _shownPendingClose;
+        Optional<TerminalTabId> _shownRenaming;
     };
 
 }  // namespace BECore

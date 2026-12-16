@@ -29,6 +29,7 @@ namespace BECore::Tests {
         constexpr StringView kUrl = "http://127.0.0.1:1234/mcp";
         constexpr StringView kToken = "secret-token";
         constexpr StringView kRestart = "Restart";
+        constexpr ImGuiKey kEdits[] = {ImGuiKey_Backspace, ImGuiKey_Delete};
 
         Path TerminalPanelFile() {
             return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "TerminalPanel.xml";
@@ -156,7 +157,8 @@ namespace BECore::Tests {
 
         const ImGuiItemRecord* Find(StringView part) {
             for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && Contains(item.label, part)) {
+                // A popup is a window whose name holds its title too: only what is drawn inside a window is meant
+                if (item.visible && item.label != item.window && Contains(item.label, part)) {
                     return &item;
                 }
             }
@@ -263,6 +265,104 @@ namespace BECore::Tests {
 
         ASSERT_EQ(_model->GetTabs().GetCount(), 1U);
         EXPECT_EQ(_model->GetTabs().GetView(0).kind, TerminalLauncherKind::Shell);
+    }
+
+    TEST_F(TerminalPanelAssetTest, ClosingARunningTabAsksFirstAndKeepLeavesItAlone) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        ASSERT_TRUE(View().hasTabs);
+
+        EXPECT_TRUE(_model->RunCommand("terminal.closeTab", ""));
+        Settle();
+        EXPECT_TRUE(View().confirmClose);
+        EXPECT_TRUE(Contains(View().confirmText, "still running")) << View().confirmText.c_str();
+        ASSERT_NE(Find("Keep"), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Click("Keep"));
+        EXPECT_FALSE(View().confirmClose);
+        EXPECT_EQ(_model->GetTabs().GetCount(), 1u);
+        EXPECT_TRUE(_revoked.empty());
+    }
+
+    TEST_F(TerminalPanelAssetTest, ConfirmingTheCloseEndsTheProgramRevokesItsTokenAndShowsTheEmptyState) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        EXPECT_FALSE(View().showEmpty);
+
+        EXPECT_TRUE(_model->RunCommand("terminal.closeTab", ""));
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("Close tab"));
+
+        EXPECT_EQ(_model->GetTabs().GetCount(), 0u);
+        EXPECT_FALSE(View().hasTabs);
+        EXPECT_EQ(_revoked, Vector<String>{"terminal-1"});
+        EXPECT_TRUE(View().showEmpty);
+        ASSERT_NE(Find("New tab"), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(Click("New tab"));
+        EXPECT_EQ(_model->GetTabs().GetCount(), 1u);
+        EXPECT_FALSE(View().showEmpty);
+        EXPECT_EQ(_model->GetSession().GetState().phase, TerminalSessionPhase::Running) << "the new tab's session is the one the screen shows";
+    }
+
+    TEST_F(TerminalPanelAssetTest, ATabWhoseProgramHasEndedClosesAtOnce) {
+        ASSERT_NO_FATAL_FAILURE(Open("exit 0", true));
+        ASSERT_TRUE(FramesUntil([&] { return _model->GetSession().GetState().phase == TerminalSessionPhase::Exited; }));
+
+        EXPECT_TRUE(_model->RunCommand("terminal.closeTab", ""));
+        Settle();
+        EXPECT_FALSE(View().confirmClose);
+        EXPECT_EQ(_model->GetTabs().GetCount(), 0u);
+    }
+
+    TEST_F(TerminalPanelAssetTest, RenamingThroughThePopupSetsTheTitleAndAnEmptyNameRestoresTheProgramsOwn) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        const TerminalTabId id = *_model->GetTabs().GetActive();
+        const String programName = _model->GetTabs().FindView(id)->title;
+
+        _model->GetTabs().BeginRename(id);
+        Settle();
+        ASSERT_TRUE(View().renaming);
+        EXPECT_EQ(View().renameText, programName) << "the field starts from the tab's title";
+        ImGui::GetIO().AddInputCharactersUTF8("Zed");
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("Rename"));
+        EXPECT_FALSE(View().renaming);
+        EXPECT_NE(_model->GetTabs().FindView(id)->title.find("Zed"), String::npos) << _model->GetTabs().FindView(id)->title.c_str();
+
+        _model->GetTabs().BeginRename(id);
+        Settle();
+        ImGuiIO& io = ImGui::GetIO();
+        for (int i = 0; i < 16; ++i) {
+            for (const ImGuiKey key : kEdits) {
+                io.AddKeyEvent(key, true);
+                Frame();
+                io.AddKeyEvent(key, false);
+                Frame();
+            }
+        }
+        EXPECT_TRUE(View().renameText.empty()) << View().renameText.c_str();
+        ASSERT_NO_FATAL_FAILURE(Click("Rename"));
+        EXPECT_EQ(_model->GetTabs().FindView(id)->title, programName);
+    }
+
+    TEST_F(TerminalPanelAssetTest, CancellingTheRenameLeavesTheTitleAndRestartActsOnTheActiveTab) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+        const TerminalTabId first = *_model->GetTabs().GetActive();
+        const String title = _model->GetTabs().FindView(first)->title;
+        _model->GetTabs().BeginRename(first);
+        Settle();
+        ImGui::GetIO().AddInputCharactersUTF8("Q");
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("Cancel"));
+        EXPECT_FALSE(View().renaming);
+        EXPECT_EQ(_model->GetTabs().FindView(first)->title, title);
+
+        EXPECT_TRUE(_model->RunCommand("terminal.newTab", ""));
+        Settle();
+        ASSERT_EQ(_model->GetTabs().GetCount(), 2u);
+        ASSERT_NE(_model->GetTabs().GetActive(), first);
+        EXPECT_TRUE(_model->RunCommand("terminal.restart", ""));
+        EXPECT_EQ(_revoked, Vector<String>{"terminal-2"}) << "the active tab's token goes, the other tab keeps its own";
+        EXPECT_EQ(_environmentAsked, 3);
     }
 
 }  // namespace BECore::Tests

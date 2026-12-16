@@ -5,6 +5,7 @@
   </sources>
   <elements>
     <element type="PanelEmptyState" id="unsupported" icon="circle-alert" text="No terminal on this platform: the Terminal needs macOS or Linux" visible="!terminal.supported"/>
+    <element type="PanelSlot" id="tabs" name="terminalTabs" visible="terminal.hasTabs"/>
     <element type="PanelText" id="mcpOff" icon="plug" text="MCP is off: the editor set no BAGI_MCP_URL and BAGI_MCP_TOKEN for this program. Start MCP in the Chat panel, then restart" style="Warning" wrap="true" visible="terminal.mcpOff"/>
     <element type="PanelRow" id="controls" visible="terminal.canRestart">
       <elements>
@@ -13,6 +14,30 @@
         <element type="PanelButton" id="restart" icon="rotate-cw" text="Restart" command="terminal.restart" tooltip="Start the program again, with the MCP variables if the server is on now"/>
       </elements>
     </element>
-    <element type="PanelSlot" id="screen" name="terminalScreen" visible="terminal.supported"/>
+    <element type="PanelSlot" id="screen" name="terminalScreen" visible="terminal.hasTabs"/>
+    <element type="PanelEmptyState" id="noTab" icon="terminal" text="No tab" visible="terminal.showEmpty"/>
+    <element type="PanelButton" id="newTab" icon="plus" text="New tab" command="terminal.newTab" tooltip="Start a tab of the last choice" visible="terminal.showEmpty"/>
+    <element type="PanelPopup" id="closeTab" title="Close tab" open="terminal.confirmClose" closeCommand="terminal.closeCancel">
+      <elements>
+        <element type="PanelText" id="closeText" bind="terminal.confirmText" wrap="true"/>
+        <element type="PanelRow" id="closeButtons">
+          <elements>
+            <element type="PanelButton" id="closeConfirm" icon="x" text="Close tab" command="terminal.closeConfirm"/>
+            <element type="PanelButton" id="closeKeep" text="Keep" command="terminal.closeCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+    <element type="PanelPopup" id="renameTab" title="Rename tab" open="terminal.renaming" closeCommand="terminal.renameCancel">
+      <elements>
+        <element type="PanelInput" id="renameName" bind="terminal.renameText" width="20" focus="true" hint="Name" submitCommand="terminal.renameApply" tooltip="An empty name goes back to the program's"/>
+        <element type="PanelRow" id="renameButtons">
+          <elements>
+            <element type="PanelButton" id="renameApply" icon="pencil" text="Rename" command="terminal.renameApply"/>
+            <element type="PanelButton" id="renameCancel" text="Cancel" command="terminal.renameCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>

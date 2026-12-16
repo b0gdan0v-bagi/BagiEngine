@@ -129,10 +129,17 @@ namespace BECore {
         inline constexpr auto kConsolePause = "console.pause"_intern;
         inline constexpr auto kConsoleClear = "console.clear"_intern;
         inline constexpr auto kConsoleClearOutput = "console.clearOutput"_intern;
-        /// Shows and hides the Terminal panel (a shell in a pseudo-terminal): the `command` of config/panels/TerminalPanel.xml. `terminal.restart` is its
-        /// Restart button: TerminalPanelModel runs it only while its panel is open, and it takes no argument
+        /// Shows and hides the Terminal panel (programs in pseudo-terminals, one per tab): the `command` of config/panels/TerminalPanel.xml. The `terminal.*`
+        /// rows are its buttons and popups: TerminalPanelModel runs them only while its panel is open, and none takes an argument. `restart` and `closeTab` act on
+        /// the active tab; `closeTab` asks first while the program runs (`closeConfirm` / `closeCancel` answer), `renameApply` / `renameCancel` end the rename popup
         inline constexpr auto kViewTerminal = "view.terminal"_intern;
         inline constexpr auto kTerminalRestart = "terminal.restart"_intern;
+        inline constexpr auto kTerminalNewTab = "terminal.newTab"_intern;
+        inline constexpr auto kTerminalCloseTab = "terminal.closeTab"_intern;
+        inline constexpr auto kTerminalCloseConfirm = "terminal.closeConfirm"_intern;
+        inline constexpr auto kTerminalCloseCancel = "terminal.closeCancel"_intern;
+        inline constexpr auto kTerminalRenameApply = "terminal.renameApply"_intern;
+        inline constexpr auto kTerminalRenameCancel = "terminal.renameCancel"_intern;
         /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
         inline constexpr auto kViewGame = "view.game"_intern;
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml

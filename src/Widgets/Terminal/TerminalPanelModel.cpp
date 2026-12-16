@@ -3,6 +3,7 @@
 #include <Generated/TerminalPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Terminal/PtyProcess.h>
 
 namespace BECore {
@@ -25,6 +26,8 @@ namespace BECore {
             _settingsFile = folder.Empty() ? Path() : folder / kTerminalSettingsFile;
         }
         _settings = LoadTerminalSettings(_settingsFile);
+        _tabs.SetLauncherChoice(_settings.launcher);
+        _tabsSlot.Register();
         _slots.Register();
     }
 
@@ -71,15 +74,42 @@ namespace BECore {
     void TerminalPanelModel::Update() {
         _tabs.Update();
         SyncState();
+        PersistChoice();
     }
 
     bool TerminalPanelModel::RunCommand(StringView id, StringView /*argument*/) {
         const PoolString restart = EditorCommandIds::kTerminalRestart;
+        const PoolString newTab = EditorCommandIds::kTerminalNewTab;
+        const PoolString closeTab = EditorCommandIds::kTerminalCloseTab;
+        const PoolString closeConfirm = EditorCommandIds::kTerminalCloseConfirm;
+        const PoolString closeCancel = EditorCommandIds::kTerminalCloseCancel;
+        const PoolString renameApply = EditorCommandIds::kTerminalRenameApply;
+        const PoolString renameCancel = EditorCommandIds::kTerminalRenameCancel;
         if (id == restart.ToStringView()) {
             Restart();
-            return true;
+        } else if (id == newTab.ToStringView()) {
+            AddTab();
+        } else if (id == closeTab.ToStringView()) {
+            if (const Optional<TerminalTabId> active = _tabs.GetActive()) {
+                _tabs.RequestClose(*active);
+            }
+        } else if (id == closeConfirm.ToStringView()) {
+            _tabs.ConfirmClose();
+            // The closed tab's session is gone: the slot must not draw it again before the next `Update`
+            SyncState();
+        } else if (id == closeCancel.ToStringView()) {
+            _tabs.CancelClose();
+        } else if (id == renameApply.ToStringView()) {
+            if (const Optional<TerminalTabId> renaming = _tabs.GetRenaming()) {
+                _tabs.Rename(*renaming, _view.renameText);
+            }
+            _tabs.EndRename();
+        } else if (id == renameCancel.ToStringView()) {
+            _tabs.EndRename();
+        } else {
+            return false;
         }
-        return false;
+        return true;
     }
 
     void TerminalPanelModel::Restart() {
@@ -88,9 +118,17 @@ namespace BECore {
             return;
         }
         _tabs.Restart(*active);
-        _shownTab.reset();
         SyncState();
         _slots.RequestFocus();
+    }
+
+    void TerminalPanelModel::AddTab() {
+        if (!_view.supported) {
+            return;
+        }
+        if (const auto added = _tabs.Add(_tabs.GetLauncherChoice()); !added) {
+            EditorToastEvent::Emit(ToastLevel::Warning, added.error());
+        }
     }
 
     void TerminalPanelModel::SyncState() {
@@ -100,17 +138,23 @@ namespace BECore {
             _slots.SetSession(session);
             _slots.RequestFocus();
         }
+        _view.hasTabs = _tabs.GetCount() > 0;
+        _view.showEmpty = _view.supported && !_view.hasTabs;
+        SyncFlows();
+
         const TerminalTabView* const tab = active ? _tabs.FindView(*active) : nullptr;
         const TerminalSessionPhase phase = tab != nullptr ? tab->phase : TerminalSessionPhase::NotStarted;
         const int exitCode = tab != nullptr ? tab->exitCode : 0;
         const bool mcpOff = tab != nullptr && tab->mcpOff;
-        if (active == _shownTab && phase == _shownPhase && exitCode == _shownExitCode && mcpOff == _shownMcpOff) {
+        const bool sameMessage = tab == nullptr ? _shownMessage.empty() : tab->message == _shownMessage;
+        if (active == _shownTab && phase == _shownPhase && exitCode == _shownExitCode && mcpOff == _shownMcpOff && sameMessage) {
             return;
         }
         _shownTab = active;
         _shownPhase = phase;
         _shownExitCode = exitCode;
         _shownMcpOff = mcpOff;
+        _shownMessage = tab != nullptr ? tab->message : String();
         _view.mcpOff = mcpOff;
         _view.exited = phase == TerminalSessionPhase::Exited;
         _view.failed = phase == TerminalSessionPhase::Failed;
@@ -118,9 +162,36 @@ namespace BECore {
         if (_view.exited) {
             _view.statusText = ExitText(exitCode);
         } else if (_view.failed) {
-            _view.statusText = Format("The program did not start: {}", tab->message);
+            _view.statusText = Format("The program did not start: {}", _shownMessage);
         } else {
             _view.statusText.clear();
+        }
+    }
+
+    void TerminalPanelModel::SyncFlows() {
+        const Optional<TerminalTabId> pending = _tabs.GetPendingClose();
+        if (pending != _shownPendingClose) {
+            _shownPendingClose = pending;
+            _view.confirmClose = pending.has_value();
+            const TerminalTabView* const tab = pending ? _tabs.FindView(*pending) : nullptr;
+            _view.confirmText = tab != nullptr ? Format("The program of \"{}\" is still running. Close the tab and end it?", tab->title) : String();
+        }
+        const Optional<TerminalTabId> renaming = _tabs.GetRenaming();
+        if (renaming != _shownRenaming) {
+            _shownRenaming = renaming;
+            _view.renaming = renaming.has_value();
+            const TerminalTabView* const tab = renaming ? _tabs.FindView(*renaming) : nullptr;
+            _view.renameText = tab != nullptr ? tab->title : String();
+        }
+    }
+
+    void TerminalPanelModel::PersistChoice() {
+        if (_tabs.GetLauncherChoice() == _settings.launcher) {
+            return;
+        }
+        _settings.launcher = _tabs.GetLauncherChoice();
+        if (const auto written = WriteTerminalSettings(_settingsFile, _settings); !written) {
+            LOG_WARNING("Terminal: the last choice was not remembered: {}", written.error());
         }
     }
 

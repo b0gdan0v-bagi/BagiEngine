@@ -295,6 +295,51 @@ namespace BECore::Tests {
             EXPECT_TRUE(Contains(ViewText(_tabs.GetSession(first)->GetView()), "gone"));
         }
 
+        TEST_F(TerminalTabsTest, ACloseRequestOfARunningTabWaitsForAnAnswerAndAnEndedTabClosesAtOnce) {
+            const TerminalTabId running = AddShell();
+            _tabs.SetProgram(Script(kEndsAtOnce));
+            const TerminalTabId ended = AddShell();
+            ASSERT_TRUE(WaitForPhase(ended, TerminalSessionPhase::Exited));
+
+            _tabs.RequestClose(ended);
+            EXPECT_EQ(_tabs.GetCount(), 2u) << "nothing is destroyed inside the call: a draw may still hold the session";
+            _tabs.Update();
+            EXPECT_EQ(_tabs.GetCount(), 1u);
+            EXPECT_FALSE(_tabs.GetPendingClose());
+
+            _tabs.RequestClose(running);
+            _tabs.Update();
+            EXPECT_EQ(_tabs.GetPendingClose(), running);
+            EXPECT_EQ(_tabs.GetCount(), 1u);
+            EXPECT_EQ(RevokedCount("terminal-1"), 0u);
+
+            _tabs.CancelClose();
+            EXPECT_FALSE(_tabs.GetPendingClose());
+            EXPECT_EQ(_tabs.GetCount(), 1u);
+
+            _tabs.RequestClose(running);
+            _tabs.Update();
+            EXPECT_TRUE(_tabs.ConfirmClose());
+            EXPECT_EQ(_tabs.GetCount(), 0u);
+            EXPECT_EQ(RevokedCount("terminal-1"), 1u);
+            EXPECT_FALSE(_tabs.ConfirmClose());
+        }
+
+        TEST_F(TerminalTabsTest, ClosingATabEndsTheFlowsThatNamedIt) {
+            const TerminalTabId id = AddShell();
+            _tabs.BeginRename(id);
+            _tabs.RequestClose(id);
+            _tabs.Update();
+            ASSERT_EQ(_tabs.GetPendingClose(), id);
+            ASSERT_EQ(_tabs.GetRenaming(), id);
+
+            ASSERT_TRUE(_tabs.Close(id));
+            EXPECT_FALSE(_tabs.GetPendingClose());
+            EXPECT_FALSE(_tabs.GetRenaming());
+            _tabs.BeginRename(id);
+            EXPECT_FALSE(_tabs.GetRenaming()) << "a tab that is gone cannot be renamed";
+        }
+
     }  // namespace
 
 }  // namespace BECore::Tests

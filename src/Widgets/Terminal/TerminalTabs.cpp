@@ -133,6 +133,11 @@ namespace BECore {
         }
         Revoke(*_tabs[index]);
         _tabs.erase(_tabs.begin() + static_cast<std::ptrdiff_t>(index));
+        for (Optional<TerminalTabId>* flow : {&_closeRequest, &_pendingClose, &_renaming}) {
+            if (*flow == id) {
+                flow->reset();
+            }
+        }
         if (_active == id) {
             if (_tabs.empty()) {
                 _active.reset();
@@ -167,6 +172,33 @@ namespace BECore {
         return true;
     }
 
+    void TerminalTabs::RequestClose(TerminalTabId id) {
+        if (IndexOf(id) != _tabs.size()) {
+            _closeRequest = id;
+        }
+    }
+
+    bool TerminalTabs::ConfirmClose() {
+        if (!_pendingClose) {
+            return false;
+        }
+        return Close(*_pendingClose);
+    }
+
+    void TerminalTabs::CancelClose() {
+        _pendingClose.reset();
+    }
+
+    void TerminalTabs::BeginRename(TerminalTabId id) {
+        if (IndexOf(id) != _tabs.size()) {
+            _renaming = id;
+        }
+    }
+
+    void TerminalTabs::EndRename() {
+        _renaming.reset();
+    }
+
     void TerminalTabs::Update() {
         for (const UniquePtr<Tab>& tab : _tabs) {
             tab->session->Update();
@@ -174,6 +206,19 @@ namespace BECore {
             const TerminalSessionPhase phase = tab->view.phase;
             if (phase == TerminalSessionPhase::Exited || phase == TerminalSessionPhase::Failed) {
                 Revoke(*tab);
+            }
+        }
+        if (_closeRequest) {
+            const TerminalTabId id = *_closeRequest;
+            _closeRequest.reset();
+            const TerminalTabView* const view = FindView(id);
+            if (view != nullptr) {
+                // A program that is still running asks first
+                if (view->phase == TerminalSessionPhase::Running) {
+                    _pendingClose = id;
+                } else {
+                    Close(id);
+                }
             }
         }
     }
