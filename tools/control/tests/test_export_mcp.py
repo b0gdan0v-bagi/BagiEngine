@@ -27,7 +27,9 @@ def table() -> dict:
 
 
 def sample(schema: dict):
-    """A value of the first type the parameter takes that is not null."""
+    """A value of the first type the parameter takes that is not null; a schema with no type takes any JSON (`doc_put.value`)."""
+    if "type" not in schema and "anyOf" not in schema:
+        return {"a": 1}
     return SAMPLES[next(option["type"] for option in schema.get("anyOf", [schema]) if option["type"] != "null")]
 
 
@@ -203,8 +205,10 @@ def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
                 properties = tool["inputSchema"].get("properties", {})
                 required = tool["inputSchema"].get("required", [])
                 minimal = {name: None if nullable(properties[name]) else sample(properties[name]) for name in required}
-                # A default of the Python tool is sent by it; the C++ server leaves it to the engine, whose default is the same
+                # A default of the Python tool is sent by it; the C++ server leaves it to the engine, whose default is the same, except for the
+                # `defaults` of the row, which the C++ server adds itself
                 defaults = {name: schema["default"] for name, schema in properties.items() if schema.get("default") is not None}
+                defaults.update(tool.get("defaults", {}))
                 every = {name: sample(schema) for name, schema in properties.items()}
                 for arguments, sent in ((minimal, {**defaults, **minimal}), (every, every)):
                     result = await client.call_tool(tool["name"], arguments)

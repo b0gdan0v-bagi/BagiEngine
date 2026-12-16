@@ -11,9 +11,10 @@ namespace BECore::Tests {
 
         // Bytes of the answer to `tools/list` and of `instructions`; raising one needs a reason, see the message below.
         // The jobs' three tools (job_status, job_cancel, job_list) took 850 bytes of the first and 800 of the total.
-        constexpr size_t kToolsListBudget = 19600;
+        // The document tools doc_put, doc_list_insert and doc_list_remove and the `scope` of doc_list took 1340 bytes of the first and of the total.
+        constexpr size_t kToolsListBudget = 20900;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 20800;
+        constexpr size_t kTotalBudget = 22150;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

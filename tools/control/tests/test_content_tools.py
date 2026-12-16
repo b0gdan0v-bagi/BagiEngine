@@ -67,8 +67,8 @@ ROWS = [
     ("content_validate", {"document": "nodeFile:Tile", "cook": True}, "content_validate", {"document": "nodeFile:Tile", "cook": True}),
     # a given False is sent: only an omitted member is left out
     ("content_validate", {"cook": False}, "content_validate", {"cook": False}),
-    ("doc_list", {}, "doc_list", {}),
-    ("doc_list", {"kind": "uiDocument"}, "doc_list", {"kind": "uiDocument"}),
+    ("doc_list", {}, "doc_list", {"scope": "game"}),
+    ("doc_list", {"kind": "uiDocument", "scope": "all"}, "doc_list", {"kind": "uiDocument", "scope": "all"}),
     ("doc_open", {"path": "config/nodes/Tile.xml"}, "doc_open", {"path": "config/nodes/Tile.xml"}),
     ("doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}, "doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}),
     (
@@ -85,6 +85,25 @@ ROWS = [
         {"document": "nodeFile:Tile", "path": "x", "value": 2.5, "node": "Child", "component": "TransformComponent", "index": 1},
     ),
     ("doc_set", {"document": "config:Foo", "path": "flag", "value": False}, "doc_set", {"document": "config:Foo", "path": "flag", "value": False}),
+    (
+        "doc_put",
+        {"document": "config:Foo", "path": "clearColor", "value": {"r": 1, "g": 0, "b": 0, "a": 1}},
+        "doc_put",
+        {"document": "config:Foo", "path": "clearColor", "value": {"r": 1, "g": 0, "b": 0, "a": 1}},
+    ),
+    (
+        "doc_list_insert",
+        {"document": "library:sprites", "path": "sprites", "at": 0, "value": {"name": "a"}},
+        "doc_list_insert",
+        {"document": "library:sprites", "path": "sprites", "at": 0, "value": {"name": "a"}},
+    ),
+    (
+        "doc_list_insert",
+        {"document": "config:LoggerConfig", "path": "sinks", "type": "FileSink"},
+        "doc_list_insert",
+        {"document": "config:LoggerConfig", "path": "sinks", "type": "FileSink"},
+    ),
+    ("doc_list_remove", {"document": "library:sprites", "path": "sprites", "at": 2}, "doc_list_remove", {"document": "library:sprites", "path": "sprites", "at": 2}),
     ("doc_snapshot", {"document": "library:sprites"}, "doc_snapshot", {"document": "library:sprites"}),
     (
         "doc_snapshot",

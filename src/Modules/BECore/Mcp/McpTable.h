@@ -25,11 +25,18 @@ namespace BECore {
         String param;
     };
 
+    /// A text argument the call carries when the client gave none or `null`; its name is the same for the client and the control method (no rename)
+    struct McpDefault {
+        String param;
+        String text;
+    };
+
     /// What a call of one tool needs; its name, description and schema are only listed
     struct McpTool {
         String name;
         McpToolRun run = McpToolRun::Call;
         Vector<McpRename> renames;
+        Vector<McpDefault> defaults;
         /// The arguments the schema requires: a `null` one of them is sent, any other `null` argument is left out
         Vector<String> required;
         /// Changes content, so a chat turn opens its edit group before it

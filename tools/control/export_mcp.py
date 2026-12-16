@@ -34,6 +34,8 @@ IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
 RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}}
+# The text arguments the C++ server adds when the client gave none; bagi_mcp.py sends the same ones from its own code
+DEFAULTS = {"doc_list": {"scope": "game"}}
 
 EXIT_FRESH = 0
 EXIT_STALE = 1
@@ -94,9 +96,11 @@ def build() -> dict[str, Any]:
     }
     tools = []
     for tool in asyncio.run(server.list_tools()):
+        defaults = DEFAULTS.get(tool.name)
         tools.append(
             {
                 "name": tool.name,
+                **({"defaults": defaults} if defaults else {}),
                 # Python 3.13 strips a docstring's indentation and older ones keep it: the file must not depend on who wrote it
                 "description": inspect.cleandoc(tool.description or ""),
                 "inputSchema": slim_schema(tool.model_dump(mode="json", by_alias=True)["inputSchema"]),

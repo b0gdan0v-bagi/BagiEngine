@@ -168,9 +168,9 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 ## doc_list
 <!-- keywords: doc_list, documents, list documents, node file, config, screens -->
 
-Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path}]}` sorted by id.
+Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path, scope}]}` sorted by id.
 
-- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). Editor run mode only.
+- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). `scope` keeps `game` (the product's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open
@@ -196,6 +196,32 @@ Writes one value of a document as one step of its history (`undo` with the docum
 
 - The address as in `doc_get`. The edit stays in memory until `doc_save`.
 - Errors: those of `doc_get` and of `scene_set` (`type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`), and `edit_open` for a scene document while another client's edit group is open.
+
+## doc_put
+<!-- keywords: doc_put, put document value, replace subtree, replace list, edit config object -->
+
+Replaces what `path` names (a leaf, an object, a whole list, an element) by JSON as one step of the document's history, all or nothing, and answers `{changed, dirty, document, path}`; `changed` false is no step. It does not answer the new value: `doc_get` or `doc_snapshot` reads it.
+
+- The address as in `doc_get`. `value` is read as `scene_put` reads a snapshot: every member has the JSON type the field has (`doc_snapshot` shows them), a refused call changes nothing.
+- A config and the sprite library take it; the scene has `scene_put`, other kinds answer `not_editable` for now.
+- Errors: those of `doc_set`, and `bad_snapshot`, `unknown_type`, `not_editable`.
+
+## doc_list_insert
+<!-- keywords: doc_list_insert, add to document list, add sprite, add sink, list element -->
+
+Adds an element to a list of a document as one step and answers `{at, dirty, document, path, size}`; an `undo` with the document id takes it back.
+
+- `path` ends at the list (`sprites`, `sinks`, a list inside a config object). `at` is the position from 0 (none: the end). `type` is a class of the list's factory (a logger sink), none for every other list.
+- `value` is the new element as a file holds it (`{name, texturePath, srcRect}` for a sprite); none gives a default element, which a sprite cannot be, since its name is required.
+- Errors: those of `doc_put`, and `not_a_list`, `out_of_range`, `unknown_type`.
+
+## doc_list_remove
+<!-- keywords: doc_list_remove, remove from document list, remove sprite, remove sink -->
+
+Removes the element at position `at` (required) of a list of a document as one step and answers `{at, dirty, document, path, size}`; an `undo` with the document id brings it back.
+
+- `path` as in `doc_list_insert`.
+- Errors: those of `doc_list_insert` but `unknown_type`.
 
 ## doc_snapshot
 <!-- keywords: doc_snapshot, document snapshot, document json, whole document -->
