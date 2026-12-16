@@ -4,6 +4,7 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Text/TextConfigShape.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/XmlShapeDocument.h>
 #include <EASTL/algorithm.h>
@@ -15,7 +16,9 @@ namespace BECore {
         constexpr StringView kXmlExtension = ".xml";
 
         /// Adds the shapes of the engine's own configs to @p registry; each is one line of a later work package
-        void AddBuiltInShapes(XmlShapeRegistry& /*registry*/) {}
+        void AddBuiltInShapes(XmlShapeRegistry& registry) {
+            AddTextConfigShape(registry);
+        }
 
         [[nodiscard]] String ConfigPathOf(const XmlShapedConfigEntry& entry) {
             return Format("{}/{}{}", PoolString(MountPoints::config).ToStringView(), entry.stem, kXmlExtension);

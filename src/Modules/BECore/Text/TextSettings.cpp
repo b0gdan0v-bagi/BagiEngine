@@ -7,11 +7,8 @@ namespace BECore {
 
     namespace {
 
-        constexpr uint32_t kMaxPageSize = 8192;
-
         constexpr int kMinWeight = 100;
         constexpr int kMaxWeight = 900;
-        constexpr int kMaxFaceWeight = 1000;
         constexpr int kRegularWeight = 400;
         constexpr int kMediumWeight = 500;
         constexpr int kRankStride = 1024;  // above any weight distance: the group of a face outranks its distance
@@ -58,7 +55,7 @@ namespace BECore {
             for (XmlNode face : node.Children()) {
                 const auto weight = face.ParseAttribute<int>("weight");
                 const auto path = face.ParseAttribute<StringView>("path");
-                if (!weight || *weight < 1 || *weight > kMaxFaceWeight || !path || path->empty()) {
+                if (!weight || *weight < TextSettingsLimits::kMinFaceWeight || *weight > TextSettingsLimits::kMaxFaceWeight || !path || path->empty()) {
                     LOG_WARNING("TextConfig: a face of the family '{}' needs a weight of 1..1000 and a path, ignoring it", *name);
                     continue;
                 }
@@ -116,7 +113,7 @@ namespace BECore {
             settings.defaultFamily = PoolString::Intern(*family);
         }
         if (auto pageSize = node.ParseAttribute<uint32_t>("pageSize")) {
-            settings.pageSize = std::clamp(*pageSize, FontAtlas::kMinPageSize, kMaxPageSize);
+            settings.pageSize = std::clamp(*pageSize, FontAtlas::kMinPageSize, TextSettingsLimits::kMaxPageSize);
         }
         if (XmlNode families = node.GetChild("families")) {
             for (XmlNode child : families.Children()) {
