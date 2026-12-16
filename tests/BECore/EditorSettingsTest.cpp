@@ -538,13 +538,44 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorSettingsTest, AnUnknownLayoutGivesAutoAndTheOtherFieldsStay) {
-        for (const char* text : {R"("tablet")", R"("")", "3", "true", R"("Phone")", R"("chat")"}) {
+        for (const char* text : {R"("tablet")", R"("")", "3", "true", R"("Phone")", R"("Chat")"}) {
             WriteFile("preferences.json", Format(R"({{"version":1,"fontScale":1.5,"layout":{}}})", text));
             EditorSettings settings(_directory);
             settings.Load();
             EXPECT_EQ(settings.GetPreferences().layout, EditorLayoutChoice::Auto) << text;
             EXPECT_EQ(settings.GetPreferences().fontScale, 1.5f) << text;
         }
+    }
+
+    TEST_F(EditorSettingsTest, TheLayoutChatOfAnOlderBuildReadsAutoWithNoWarningAndIsTakenOnce) {
+        WriteFile("preferences.json", R"({"version":1,"fontScale":1.5,"layout":"chat"})");
+        const LogRecorder log;
+        EditorSettings settings(_directory);
+        settings.Load();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Editor settings"}), 0u);
+        EXPECT_EQ(settings.GetPreferences().layout, EditorLayoutChoice::Auto);
+        EXPECT_EQ(settings.GetPreferences().fontScale, 1.5f);
+        EXPECT_TRUE(settings.TakeLegacyChatLayout());
+        EXPECT_FALSE(settings.TakeLegacyChatLayout());
+
+        ASSERT_TRUE(settings.SavePreferences());
+        EXPECT_EQ(TextUnder(ReadJsonFile("preferences.json"), {"layout"}), "auto") << "the removed name is not written back";
+        EditorSettings again(_directory);
+        again.Load();
+        EXPECT_FALSE(again.TakeLegacyChatLayout());
+    }
+
+    TEST_F(EditorSettingsTest, OtherUnknownLayoutsStillWarnAndAreNoLegacyChat) {
+        WriteFile("preferences.json", R"({"version":1,"layout":"tablet"})");
+        const LogRecorder log;
+        EditorSettings settings(_directory);
+        settings.Load();
+        LogEvent::Flush();
+
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Editor settings"}), 1u);
+        EXPECT_FALSE(settings.TakeLegacyChatLayout());
     }
 
     TEST_F(EditorSettingsTest, AnUnknownKeyBesideTheLayoutSurvivesASave) {

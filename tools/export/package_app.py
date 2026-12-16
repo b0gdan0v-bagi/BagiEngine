@@ -55,7 +55,7 @@ RELEASE_SCHEMES = ("https://", "file://")
 # The product's switch of the editor's layout and of the agent (src/Widgets/EditorLayout/CLAUDE.md, "The choice"); the platform layer
 # replaces the engine's file of this name
 EDITOR_CONFIG_NAME = "EditorConfig.xml"
-EDITOR_CONFIG_TEXT = '<?xml version="1.0"?>\n<root workspace="Agents"/>\n'
+EDITOR_CONFIG_TEXT = '<?xml version="1.0"?>\n<root workspace="Chat"/>\n'
 # What every Mac has; every other library of the program travels in the bundle
 SYSTEM_PREFIXES = ("/usr/lib/", "/System/Library/")
 # Paths the loader resolves from the file that asks
@@ -260,7 +260,7 @@ def release_config_text(url: str) -> str:
 
 def write_platform(content: Path, overlay: Path, release_url: str | None, chat: bool = False) -> None:
     """Makes the platform layer of the packaged `content`: the files of `overlay`, with an address the release config and with `chat`
-    the editor config that opens the Agents workspace."""
+    the editor config that opens the Chat workspace."""
     config = content / PLATFORM_FOLDER / "config"
     shutil.copytree(overlay, config, copy_function=shutil.copyfile)
     if release_url is not None:
@@ -276,7 +276,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
 
     Without `game` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `game` it
     is the app of the game, named after its executable, and `release` ships cooked config. `chat` (the editor's app only) has the editor
-    open the Agents workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
+    open the Chat workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
     `otool` reads the binaries, `checkpoint` raises to give the export up. Whatever fails or raises, a package that was in
     `out_dir` stays as it was."""
     if release_url is not None:

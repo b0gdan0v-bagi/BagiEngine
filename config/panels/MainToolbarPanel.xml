@@ -11,7 +11,8 @@
         <element type="PanelButton" id="workspaceAnimation" text="Animation" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Animation" command="workspace.animation" tooltip="The Animation workspace: its own layout and panels"/>
         <element type="PanelButton" id="workspaceProfiling" text="Profiling" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Profiling" command="workspace.profiling" tooltip="The Profiling workspace: its own layout and panels"/>
         <element type="PanelButton" id="workspaceAgents" text="Agents" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Agents" command="workspace.agents" tooltip="The Agents workspace: the Todo panel and the Viewport; chats open as windows"/>
-        <element type="PanelButton" id="newChat" icon="plus" text="Chat" command="terminal.newChat" tooltip="Start a chat with an agent in its own window"/>
+        <element type="PanelButton" id="workspaceChat" text="Chat" enableWhen="play.hasWorkspace" fill="Muted" fillWhen="play.hasWorkspace and play.workspace == Chat" command="workspace.chat" tooltip="The Chat workspace: the chat windows and the Viewport"/>
+        <element type="PanelButton" id="newChat" icon="plus" text="New chat" command="terminal.newChat" tooltip="Start a chat with an agent in its own window"/>
         <element type="PanelButton" id="play" icon="play" visible="play.stopped" fill="Accent" command="game.play" tooltip="Play: run the game on the edited scenes"/>
         <element type="PanelButton" id="stop" icon="square" visible="!play.stopped" command="game.play" tooltip="Stop: end the game and bring the scenes back as they were at Play"/>
         <element type="PanelButton" id="pause" icon="pause" enableWhen="play.canPause" fill="Muted" fillWhen="play.paused" command="game.pause" tooltip="Pause or resume the game"/>

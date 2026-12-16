@@ -14,6 +14,7 @@
 #include <Events/SubscriptionHolder.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
@@ -343,6 +344,29 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ClickButton("###chat3", "Begin"));
         EXPECT_EQ(Chat(3).phase, TerminalSessionPhase::Running);
         EXPECT_EQ(Chat(5).phase, TerminalSessionPhase::NotStarted);
+    }
+
+    TEST_F(TerminalChatWindowTest, EveryWindowIsRegisteredForTheChatWorkspaceUnderItsIdForAsLongAsItLives) {
+        TerminalSettings saved;
+        saved.chats = {{3, TerminalLauncherKind::Shell, "Shell 3"}};
+        saved.nextChatId = 4;
+        ASSERT_TRUE(WriteTerminalSettings(_file, saved));
+        ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
+        Settle();
+        const Vector<String> restored{"###chat3"};
+        const auto Ids = [] {
+            const Span<const String> ids = EditorChatWindows::GetInstance().GetIds();
+            return Vector<String>(ids.begin(), ids.end());
+        };
+        EXPECT_EQ(Ids(), restored) << "a restored window too";
+
+        const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        EXPECT_EQ(Ids(), (Vector<String>{"###chat3", Format("###chat{}", id)}));
+
+        Model(id).RequestClose();
+        Settle();
+        ASSERT_EQ(_widget->FindWindow(id), nullptr);
+        EXPECT_EQ(Ids(), restored);
     }
 
     TEST_F(TerminalChatWindowTest, TheSettingsAreWrittenOnAddAndCloseAndNotByTheDestructor) {

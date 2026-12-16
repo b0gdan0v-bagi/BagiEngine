@@ -4,6 +4,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetHolder.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
+#include <Widgets/EditorLayout/EditorChatWindows.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 #include <Widgets/PanelAssets/PanelSlots.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
@@ -21,8 +22,9 @@ namespace BECore {
      * prepared again here when its version moves. The list and the holder outlive the window.
      *
      * A window runs a clicked command on its own model, since the command bus cannot say which window clicked; a command its model does not own goes out as
-     * `EditorCommandEvent`. The widget calls `Update` (the model, the focus requests) and then `Draw` each frame. Nothing is drawn in a paged layout (the
-     * Terminal is hidden on a phone) or once the chat is gone; the widget erases a window whose `IsClosed()` is true, never inside a draw.
+     * `EditorCommandEvent`. A window is registered in `EditorChatWindows` for as long as it lives (the Chat workspace docks the registered windows). The widget calls `Update` (the model, the focus
+     * requests) and then `Draw` each frame. Nothing is drawn in a paged layout (the Terminal is hidden on a phone) or once the chat is gone; the widget erases a window whose `IsClosed()` is true,
+     * never inside a draw.
      */
     class TerminalChatWindow {
     public:
@@ -73,6 +75,7 @@ namespace BECore {
         TerminalSlots _screen;
         PanelSourceHandle _handle;
         String _windowName;
+        EditorChatWindowHandle _layoutHandle;  // the Chat workspace's layout finds the window by `###chat<id>`
         String _shownTitle;
         TerminalSessionPhase _shownPhase = TerminalSessionPhase::NotStarted;
         uint32_t _preparedVersion = 0;

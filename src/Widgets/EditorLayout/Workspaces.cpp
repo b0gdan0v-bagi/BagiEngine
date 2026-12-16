@@ -30,6 +30,8 @@ namespace BECore {
         constexpr float kRightBottomHeight = 0.4f;
         // Agents has no right column, so this is a share of the whole dock space: the Todo card beside the Viewport
         constexpr float kAgentsLeftWidth = 0.3f;
+        // Chat has no right column either, so this is a share of the whole dock space: the chat windows beside the Viewport
+        constexpr float kChatLeftWidth = 0.4f;
 
         template <typename T>
         void SetValue(JsonMemberMap& map, StringView key, T value) {
@@ -113,12 +115,16 @@ namespace BECore {
             {kTodo, Slot::Left},
             {kViewport, Slot::Center},
         }};
+        static const Array<WorkspaceDock, 1> chat = {{
+            {kViewport, Slot::Center},
+        }};
         static const Array<ReadyWorkspace, EnumUtils<EditorWorkspace>::Count()> ready = {{
             {kSideWidth, kLeftWidth, kBottomHeight, 0.0f, 0.0f, {scene.data(), scene.size()}},
             {kSideWidth, kLeftWidth, 0.0f, kBottomHeight, kRightBottomHeight, {ui.data(), ui.size()}},
             {kSideWidth, kLeftWidth, 0.0f, kBottomHeight, 0.0f, {animation.data(), animation.size()}},
             {kWideSideWidth, kLeftWidthBesideWide, 0.0f, kBottomHeight, 0.0f, {profiling.data(), profiling.size()}},
             {0.0f, kAgentsLeftWidth, 0.0f, 0.0f, 0.0f, {agents.data(), agents.size()}},
+            {0.0f, kChatLeftWidth, 0.0f, 0.0f, 0.0f, {chat.data(), chat.size()}, Slot::Left},
         }};
         return ready[static_cast<size_t>(workspace)];
     }

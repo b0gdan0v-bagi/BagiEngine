@@ -20,6 +20,7 @@ namespace BECore {
 
     TerminalChatWindow::TerminalChatWindow(TerminalChats& chats, TerminalChatId id, const PanelAssetHolder& asset, bool begin)
         : _chats(chats), _id(id), _asset(asset), _model(New<TerminalChatModel>()), _beginOnUpdate(begin) {
+        _layoutHandle = EditorChatWindows::GetInstance().Register(Format("###chat{}", id));
         _model->SetChat(chats, id);
         _model->Initialize();
         _sources.SetParent(&PanelDataSources::GetInstance());
