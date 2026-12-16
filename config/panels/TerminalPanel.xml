@@ -13,7 +13,8 @@
         <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="terminal.revertTab" enableWhen="terminal.canRevert" tooltip="Take back what this tab's agent changed, if nothing else was done after it"/>
       </elements>
     </element>
-    <element type="PanelText" id="mcpOff" icon="plug" text="MCP is off: the editor set no BAGI_MCP_URL and BAGI_MCP_TOKEN for this program. Start MCP in the Chat panel, then restart" style="Warning" wrap="true" visible="terminal.mcpOff"/>
+    <element type="PanelText" id="mcpOff" icon="plug" text="MCP is off: the editor set no BAGI_MCP_URL and BAGI_MCP_TOKEN for this program. Open the MCP panel, press Start MCP, then restart" style="Warning" wrap="true" visible="terminal.mcpOff"/>
+    <element type="PanelButton" id="openMcp" icon="plug" text="MCP panel" command="view.mcpConnect" tooltip="Open the MCP panel: Start MCP is there" visible="terminal.mcpOff"/>
     <element type="PanelRow" id="controls" visible="terminal.canRestart">
       <elements>
         <element type="PanelText" id="failed" bind="terminal.statusText" style="Error" wrap="true" visible="terminal.failed"/>

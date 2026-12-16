@@ -83,6 +83,9 @@
       asset="TerminalPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="McpConnectPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="FileChangesPanel" />
     <widget
       type="AssetPanelWidget"

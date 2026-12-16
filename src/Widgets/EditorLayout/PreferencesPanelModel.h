@@ -112,8 +112,8 @@ namespace BECore {
         /// The host when it holds settings; sets `noFolder` either way
         [[nodiscard]] IEditorLayoutHost* FindHost();
         void LoadFromSettings(const EditorPreferences& preferences);
-        /// Takes over a layout choice the settings got from elsewhere, when the combo has not been touched
-        void FollowLayoutOfSettings(const EditorPreferences& preferences);
+        /// Takes over a layout choice or an Autostart MCP choice the settings got from elsewhere (a command, the MCP panel), when its control has not been touched
+        void FollowSettings(const EditorPreferences& preferences);
         /// Gives a changed view to the settings; saves at once when the grid check changed
         void ApplyView(IEditorLayoutHost& host);
         void Save(EditorSettings& settings);

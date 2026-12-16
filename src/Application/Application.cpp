@@ -53,6 +53,7 @@
 #include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
+#include <Widgets/McpConnect/McpConnectHost.h>
 #endif
 
 namespace BECore {
@@ -537,6 +538,7 @@ namespace BECore {
         }
         _mcpServer = std::move(server);
         AgentChatRunner::GetInstance().SetServer(_mcpServer.get());
+        McpConnectHost::GetInstance().SetServer(_mcpServer.get());
         CoreManager::GetControlService().SetMcpStatus({.listening = true, .port = *started});
         LOG_INFO("MCP: listening on http://127.0.0.1:{}/mcp", *started);
         return true;
@@ -559,6 +561,7 @@ namespace BECore {
         }
         // The chat's turn first: its program is ended and its group committed while the server is there
         AgentChatRunner::GetInstance().SetServer(nullptr);
+        McpConnectHost::GetInstance().SetServer(nullptr);
         _mcpServer.reset();
         CoreManager::GetControlService().SetMcpStatus({});
     }

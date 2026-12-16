@@ -151,6 +151,15 @@ namespace BECore {
         inline constexpr auto kTerminalInsertNode = "terminal.insertNode"_intern;
         inline constexpr auto kTerminalInsertAsset = "terminal.insertAsset"_intern;
         inline constexpr auto kTerminalInsertContext = "terminal.insertContext"_intern;
+        /// Shows and hides the MCP panel (the server, its token holders and the setup text per agent): the `command` of config/panels/McpConnectPanel.xml
+        inline constexpr auto kViewMcpConnect = "view.mcpConnect"_intern;
+        /// The MCP panel's buttons (config/panels/McpConnectPanel.xml names them). McpConnectPanelModel owns them and runs them only while its panel is open; none is rebindable.
+        /// One prefix, so the list of commands an agent may not run names them with one line. `revoke` and `showCalls` take a client's name as the argument
+        inline constexpr auto kMcpConnectStart = "mcpConnect.start"_intern;
+        inline constexpr auto kMcpConnectStop = "mcpConnect.stop"_intern;
+        inline constexpr auto kMcpConnectCopySetup = "mcpConnect.copySetup"_intern;
+        inline constexpr auto kMcpConnectRevoke = "mcpConnect.revoke"_intern;
+        inline constexpr auto kMcpConnectShowCalls = "mcpConnect.showCalls"_intern;
         /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
         inline constexpr auto kViewGame = "view.game"_intern;
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml

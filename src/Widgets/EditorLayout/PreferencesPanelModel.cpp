@@ -91,7 +91,7 @@ namespace BECore {
             LoadHotkeys(*host->GetSettings());
             return;
         }
-        FollowLayoutOfSettings(host->GetSettings()->GetPreferences());
+        FollowSettings(host->GetSettings()->GetPreferences());
         ApplyView(*host);
         UpdateCapture(*host->GetSettings());
     }
@@ -130,11 +130,16 @@ namespace BECore {
         SyncHotkeyView();
     }
 
-    void PreferencesPanelModel::FollowLayoutOfSettings(const EditorPreferences& preferences) {
+    void PreferencesPanelModel::FollowSettings(const EditorPreferences& preferences) {
         // A command (the View menu, the palette) changed the choice behind the panel's back; the combo shows it, and the next ApplyView must not write the old one back
         if (_view.layout == _applied.layout && preferences.layout != _applied.layout) {
             _view.layout = preferences.layout;
             _applied.layout = preferences.layout;
+        }
+        // The MCP panel has the same checkbox: an old value written back from here would undo its choice
+        if (_view.autostartMcp == _applied.autostartMcp && preferences.autostartMcp != _applied.autostartMcp) {
+            _view.autostartMcp = preferences.autostartMcp;
+            _applied.autostartMcp = preferences.autostartMcp;
         }
     }
 
