@@ -11,8 +11,8 @@ import export_mcp
 
 mcp = pytest.importorskip("mcp")
 
-import bagi_mcp  # noqa: E402
 import bagi_native_mcp  # noqa: E402
+import bagi_native_texts  # noqa: E402
 from bagi_native_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
@@ -68,7 +68,7 @@ def test_the_table_has_no_title_key_and_no_null_default_in_a_schema():
 
 
 def test_a_changed_docstring_makes_the_file_stale(monkeypatch):
-    monkeypatch.setattr(bagi_mcp.scene_save, "__doc__", "Another description.")
+    monkeypatch.setitem(bagi_native_texts.TEXTS, "scene_save", bagi_native_texts.Text("Another description."))
     assert export_mcp.main(["--check"]) == export_mcp.EXIT_STALE
 
 

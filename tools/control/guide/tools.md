@@ -1,0 +1,255 @@
+# What each tool takes and answers
+
+One section per tool: the answer, the rules of its arguments and the errors it can refuse with (`errors` says what to do about a code). Addresses and the order of work are in `content`; scripts in `scripts`. A refused call changes nothing unless the section says otherwise.
+
+## scene_tree
+
+Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}`, depth first.
+
+- A path names a place, not an object: after a node was added, removed or renamed it may name another node, so list the tree again.
+- An id names one node and stays through adds, removes, moves and renames; the id of a removed node is `node_not_found` and goes to no other node. Ids are not saved and belong to this run of the game, so a recording that must replay uses paths.
+- Pass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.
+- `node`: list only that node and what is below it. `limit`: the most nodes, 1 to 5000, default 500; `truncated` says some are left out.
+- Errors: `no_scene`, `node_not_found`, `invalid_params` (a bad path, id or limit).
+
+## scene_get
+
+Reads a component of a node of the active scene: `{node, id, component, path, value}` with `path`, else `{node, id, component, fields}` with every saved field.
+
+- The answer has both the path and the id, and `node` is the node's path now when you gave the id.
+- `component` is a type name of the node's components ("TransformComponent"); `index` picks one of several of that type, from 0; `path` is one field ("x", "color.r").
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`, `too_long`.
+
+## scene_set
+
+Writes one field of a component of a node, as an edit in the editor's inspector does, and answers `{node, id, component, path, value}`: what the field holds now.
+
+- `node`, `component`, `index` and `path` as in `scene_get`. The editor shows the user the node you changed, and the scene is unsaved until it is saved there.
+- No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).
+- A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Game mode only a text the game already knows, or "". A refused text is the error `interning`.
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `too_long`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
+
+## scene_set_node
+
+Sets the draw layer of a node (an int32) through `SceneNode::SetLayer`, as one step of the scene edit history. Answers `{id, layer, node}`.
+
+- A node's name is `scene_rename_node`'s.
+- Errors: `no_scene`, `node_not_found`, `invalid_params`.
+
+## scene_add_node
+
+Adds an empty node named `name` below `parent` at `index`. Answers `{id, node}`.
+
+- `parent` is a path or id (none: the scene root); `index` counts among all its children (none: the last).
+- One step of the scene edit history; `undo` takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.
+
+## scene_remove_node
+
+Removes a node and what is below it. Answers `{id, node}`: the node as the request named it.
+
+- One step of the scene edit history.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `invalid_params`.
+
+## scene_move_node
+
+Moves a node below `parent` at `index`. Answers `{id, node}`: the node's path now.
+
+- `index` is counted after the node left its old place (none: the last).
+- `parent` is required: pass null for the scene root. The member is never left out, so a forgotten parent is not a move to the top level. Into the node itself or below it is `invalid_params`.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `invalid_params`.
+
+## scene_rename_node
+
+Renames a node and answers `{id, node}`: the path after the change.
+
+- `name` is not empty, not all spaces, with no control character; namesakes are allowed.
+- Paths that went through the old name may name another node now: list the tree again.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.
+
+## scene_add_component
+
+Adds a component of a factory type (`list_types` with `creatable`) with its default fields; `scene_set` then writes them. Answers `{component, id, node}`.
+
+- A node that holds the type already is `component_exists`.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `unknown_type`, `component_exists`, `invalid_params`.
+
+## scene_remove_component
+
+Removes the first component of a type from a node. Answers `{component, id, node}`.
+
+- An `index` that names a later one of the type is `invalid_params`.
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `invalid_params`.
+
+## scene_list_insert
+
+Inserts a default element into a list of a component and answers `{at, component, id, node, path, size}`.
+
+- `path` ends at the list (`elements`, `elements[0].children`, `variants`). `at` is the position from 0 (none: the end).
+- `type` is a class of the list's factory, for a list of objects of several classes (a canvas: a UI element, or a UI component for `components`); none for every other list. `scene_set` fills the new element.
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `out_of_range`, `unknown_type`, `type_mismatch`, `component_exists`, `invalid_params`.
+
+## scene_list_remove
+
+Removes the element at position `at` (required) of a list of a component. Answers `{at, component, id, node, path, size}`.
+
+- `node`, `component`, `index` and `path` as in `scene_list_insert`. An `undo` brings the element back.
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `out_of_range`, `invalid_params`.
+
+## scene_snapshot
+
+A node and what is below it as exact JSON, what a save would keep, with runtime ids. Answers `{id, node, scene, snapshot, truncated}`.
+
+- `node` none is the scene root. `depth` counts node levels below the node (0: that node alone; none: all).
+- What it answers `scene_put` takes back.
+- Errors: `no_scene`, `node_not_found`, `snapshot_too_large` (pass `depth` or a deeper node), `invalid_params`.
+
+## scene_put
+
+Makes a node and what is below it match a snapshot entry (read with `scene_snapshot`, edit, put back), all or nothing, as one history step.
+
+- A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default. `content` shows the shape.
+- `node` is required: pass null for the scene root.
+- Answers `{added, changed, id, node, scene}`; `changed` false is no step.
+- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `read_only`, `hidden`, `unknown_type`, `component_exists`, `bad_snapshot`, `invalid_params`.
+
+## undo
+
+Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (`doc_list`). Nothing to apply is applied: 0, no error.
+
+- Refused with `edit_open` while an edit group is open (end it first).
+- Errors: `no_scene`, `edit_open`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.
+
+## redo
+
+The reverse of `undo`, with the same params, answer and errors.
+
+## history
+
+The newest `limit` (default 50) steps of the scene's edit history, oldest first, with the open edit group (`{group}`), or of a document's history. Reads and changes nothing.
+
+- Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.
+
+## scene_save
+
+Writes the active scene to its SceneConfig file (the overlay's when the game runs with `content_overlay`). Answers `{file, notes, persistent, scene}`.
+
+- Writes no node file and no screen (`doc_save` does). Refused with `edit_open` while an edit group is open.
+- Errors: `no_scene`, `edit_open`, `save_failed`.
+
+## content_validate
+
+Checks content as a whole and writes nothing: the active scene, or the open document with that id (`doc_list`), unsaved edits included.
+
+- Answers `{document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.
+- `cook` adds what the cook finds (use it before a save).
+- Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`.
+
+## doc_list
+
+Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path}]}` sorted by id.
+
+- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). Editor run mode only.
+- Errors: `not_editor`, `invalid_params`.
+
+## doc_open
+
+Opens an existing content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools.
+
+- A file that does not exist is not made by this tool. Opening an open document keeps its edits.
+- Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`.
+
+## doc_get
+
+Reads one value of a document: `{document, path, value}`.
+
+- The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as `scene_get` does (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone.
+- Errors: `not_editor`, `unknown_document`, `not_editable`, `invalid_params`, `not_found`, `not_a_value`, `node_not_found`, `component_not_found`, `invalid_path`.
+
+## doc_set
+
+Writes one value of a document as one step of its history (`undo` with the document id takes it back) and answers `{dirty, document, path, value}`: what it holds now.
+
+- The address as in `doc_get`. The edit stays in memory until `doc_save`.
+- Errors: those of `doc_get` and of `scene_set` (`type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`), and `edit_open` for a scene document while another client's edit group is open.
+
+## doc_snapshot
+
+A document as JSON: `{document, value}`: the whole document, or what the address names (`path`, `node`, `component`, `index` as in `doc_get`).
+
+- Errors: those of `doc_get`.
+
+## doc_save
+
+Writes the edits of a document to its file (the overlay's under `content_overlay`) and answers `{document, file, notes, persistent}`; with nothing unsaved it writes nothing.
+
+- A scene or node file is refused with `edit_open` while an edit group is open: commit or roll back first.
+- Errors: `not_editor`, `unknown_document`, `not_editable`, `save_failed`, `edit_open`.
+
+## list_types
+
+Lists the reflected types, sorted by name: the type names a `scene_add_component` `type`, a `scene_list_insert` `type` or a snapshot `type` takes.
+
+- `base`: only the types derived from that one (`recursive`, default true, false for the direct ones). `creatable`: only those a factory can make.
+- Errors: `unknown_type`, `invalid_params`.
+
+## describe_type
+
+Describes one reflected type: its fields (with range, read only, hidden), bases, derived types and events.
+
+- Errors: `unknown_type`, `invalid_params`.
+
+## schema
+
+The whole reflection as data: every type, event and root. Big; `list_types` and `describe_type` answer one part.
+
+## editor_state
+
+The unsaved changes of the editor panels: `{anyDirty, documents}` sorted by `id`.
+
+- A document is `{id, kind, name, dirty, path, file}`: `kind` is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or `doc_save`, for a document no panel holds) would write; `path` is the virtual path (`config/SceneConfig.xml`) and `file` the real file a save writes (the copy in the `content_overlay`, when one was given).
+- A game in the Game run mode is an error.
+
+## script_list
+
+The Luau script files under assets/: `{scripts: [virtual path]}`, sorted.
+
+## script_read
+
+The text of a script file: `{path, text}`.
+
+- `path` is its virtual path, `assets/...luau`, as `script_list` gives it; nothing else is read.
+- Errors: `invalid_params` (not such a path), `unknown_script` (no such file).
+
+## script_write
+
+Writes a whole Luau script file, new or over the old one, and answers `{path, file, created, swapped, error?}`. Read `script_guide` first.
+
+- `path` is `assets/...luau` (folders are made). `text` is the whole file, at most 64 KiB; `script_read` first when the file exists.
+- The file is on disk at once: it is no edit of the scene, so no undo takes it back.
+- `created`: there was no such file. `swapped`: a running or loaded script took the new code. `error`: why the text does not compile or cannot replace the running code ("path:line: message"); the file is written all the same, so fix it and write again.
+- A script runs only when a ScriptComponent's field `script` names it (`scene_add_component`, `scene_set`) and the scene plays.
+- Errors: `invalid_params` (the path or the size; nothing is written), `write_failed`.
+
+## script_reload
+
+Reads the changed script files again and replaces the running code: `{scripts: [{path, swapped, error?}]}`.
+
+- Only the scripts that a ScriptComponent has started, or failed to start, are listed; a new component reads the file anyway, and `script_write` has reloaded what it wrote.
+- `path`: that one script only. `swapped`: the call replaced the code.
+- Errors: `invalid_params`, `unknown_script` (no scene holds that path).
+
+## script_log
+
+What scripts printed and their errors (with file and line): `{lines: [{sequence, level, message}], next, dropped}`.
+
+- The lines of `print`, which the program's log of warnings and errors leaves out, are here.
+- `mark` is the `next` of an earlier answer, for the lines since then; without it every kept line. `dropped`: how many lines since the mark are no longer kept.
+- Errors: `invalid_params`.
+
+## script_guide
+
+The guide of the Luau script API of this game; read it before you write a script.
+
+- With no `type`: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+- `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.

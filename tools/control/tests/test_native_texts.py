@@ -1,0 +1,70 @@
+"""The short texts of the editor's own MCP server (bagi_native_texts.py) and the guide topic `tools` that carries what they leave out."""
+
+import re
+
+import pytest
+
+import bagi_guide
+import bagi_native_texts as texts
+from bagi_native_texts import MAX_DESCRIPTION, MAX_NOTE, TEXTS, Text
+from bagi_native_tools import CONTENT_TOOLS
+
+
+def tool(name: str, **properties: dict) -> dict:
+    return {"name": name, "description": "the docstring", "inputSchema": {"type": "object", "properties": properties}}
+
+
+def test_apply_replaces_the_description_and_adds_the_note_of_an_argument(monkeypatch):
+    monkeypatch.setattr(texts, "TEXTS", {"scene_get": Text("Short.", {"path": "one field"})})
+
+    [result] = texts.apply([tool("scene_get", node={"type": "string"}, path={"type": "string"})])
+
+    assert result["description"] == "Short."
+    assert result["inputSchema"]["properties"] == {"node": {"type": "string"}, "path": {"type": "string", "description": "one field"}}
+
+
+def test_a_tool_without_a_row_keeps_its_own_text(monkeypatch):
+    monkeypatch.setattr(texts, "TEXTS", {})
+
+    assert texts.apply([tool("guide")]) == [tool("guide")]
+
+
+def test_a_note_for_an_argument_the_tool_lacks_is_an_error(monkeypatch):
+    monkeypatch.setattr(texts, "TEXTS", {"scene_get": Text("Short.", {"nothing": "x"})})
+
+    with pytest.raises(ValueError, match="no argument nothing"):
+        texts.apply([tool("scene_get", node={"type": "string"})])
+
+
+def test_a_row_for_a_tool_that_is_not_served_is_an_error(monkeypatch):
+    monkeypatch.setattr(texts, "TEXTS", {"gone": Text("Short.")})
+
+    with pytest.raises(ValueError, match="not served: gone"):
+        texts.apply([tool("scene_get")])
+
+
+def test_a_description_over_the_limit_fails():
+    with pytest.raises(ValueError, match="description"):
+        Text("x" * (MAX_DESCRIPTION + 1))
+
+
+def test_a_note_over_the_limit_fails():
+    with pytest.raises(ValueError, match="note"):
+        Text("Short.", {"path": "x" * (MAX_NOTE + 1)})
+
+
+def test_the_content_tools_and_the_script_guide_have_a_row():
+    assert set(TEXTS) >= set(CONTENT_TOOLS) | {"script_guide"}
+
+
+def sections(topic: str) -> list[str]:
+    return re.findall(r"^## (\w+)$", bagi_guide.read(topic, bagi_guide.NATIVE), re.MULTILINE)
+
+
+def test_every_tool_with_a_row_has_a_section_of_the_topic_tools():
+    assert set(TEXTS) <= set(sections("tools"))
+
+
+def test_the_topic_tools_has_one_section_per_tool():
+    found = sections("tools")
+    assert len(found) == len(set(found))

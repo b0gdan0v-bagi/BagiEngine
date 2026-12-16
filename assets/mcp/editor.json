@@ -29,7 +29,8 @@
     "format": "# The format of a project\n\nA data-only game is a project folder that the program `BagiPlayer` opens. This is what the folder holds and what happens to it when it is opened.\n\n## The folder\n\n- `project.xml`: the manifest. A folder without one is no project and is not opened.\n- `config/SceneConfig.xml`: the scenes. It takes the place of the program's own scene file as a whole.\n- `config/`: beside it, node files (`config/nodes/<name>.xml`, one node with its components), bindings documents and the other configs of the content.\n- `assets/`: pictures, sounds, screens (`<name>.ui.xml`) and scripts (`assets/scripts/<name>.luau`).\n- `.mcp.json`, `opencode.json`, `.gemini/settings.json`: they connect a terminal agent to the editor's MCP server through the environment and hold no token. Leave them be.\n- `.bagi-backup/`: the originals that an update of the format kept (below). No part of the game.\n\nA project holds content and no settings of the program. A file of the folder takes the place of the program's file of the same path, so put no program config there (application, window, renderer, editor panels).\n\n## The manifest\n\n```xml\n<project name=\"My Game\" startScene=\"Main\" description=\"One line about it.\" engineVersion=\"0.1.0\" contentVersion=\"1\"/>\n```\n\n| Attribute | What it says | |\n|-----------|--------------|-|\n| `name` | the name of the game | required |\n| `startScene` | the scene the game starts with and the editor edits | required |\n| `description` | one line about the game | optional |\n| `engineVersion` | the engine that wrote the project last | written for you |\n| `contentVersion` | the version of the content format the project was written in last | written for you |\n\nThe numbers of the example are only examples. You may edit `name`, `startScene` and `description` with your own file tool while the program does not run.\n\nNever write `engineVersion` or `contentVersion` yourself. Both are written when the project is made and by every save of its content through the tools (a script write included); the update of an older project writes `contentVersion`. Playing writes nothing.\n\n## Versions\n\nContent files carry `contentVersion` too. Before a program opens a project it reads the number of the manifest and of each content file:\n\n- Newer than the program reads: the project is refused and nothing in it changes. Say to the person to update the editor; do not lower the number.\n- Older: the files are rewritten to the current format on open, and the originals go to `.bagi-backup/content-<N>/`, where N is the oldest number found. A dry run goes first, and when it finds a file it cannot bring up to date nothing is written and the open fails with its reasons.\n- Older, but the program cannot do the update (a packaged build or a web page has no migration tool, or a content overlay is set): the project is refused with a line that says what to run.\n\nA newer `engineVersion` alone is only a warning in the log.\n\n## Templates\n\nA new project starts empty or from a template, a ready project folder the program ships: an empty one with one scene, and a few small games made of data and scripts. Making one copies the files of the template into a new or empty folder and writes a manifest with your name for the game, the template's start scene and the current versions.\n\n- A person makes one in the editor of `BagiPlayer`: File, New game...\n- Where this server has the tool project_new, it makes one too; its description lists the templates.\n\nContent is changed with the content tools, never by writing its XML by hand. guide(\"content\") has how.\n",
     "panels": "# The fields of the editor's panels\n\nA panel holds fields a person types into, and buttons. `editor_commands(id=...)` of a button row lists its panel's `inputs`, and the buttons run with `editor_command` (topic `commands`).\n\n1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel that is the person's alone (the chat, the terminal, the project dialogs, the program's address) is not listed, nor is one that names no field.\n2. `editor_panels(id=\"StringTablePanel\")` reads one: `controls` (`bind`, `kind`: text, bool, number or choice, `value`, `enabled`, `shown`, `help`, `min`, `max`, `values`), `readouts` (what it shows), `state` (the flags its buttons depend on, such as `strings.canSave`), `tables` and a `version`. `editor_panels(id=..., bind=\"strings.dirty\")` reads one binding, a table's first rows too.\n3. `editor_panel_set(id, bind, value)` sets a control as typing in it does: a string for a text or a choice (its text, never an index), a boolean for a check box, a number for a number (clamped to `min` and `max`). The answer is the value read back and the new `version`.\n4. A button runs with `editor_command`. The panel has to be open, or it is `panel_closed`; the editor never opens one for you.\n\nA field that is `enabled: false` or `shown: false` refuses the write (`control_disabled`, `control_hidden`): the message names the state to change first. `editor_panels(id=..., since=<version>)` answers at once when the version differs, else waits a few frames and answers `{changed: false}`: use it after a button whose effect comes later, such as a long row (topic `commands`, \"Long rows\").\n\nOut of reach: a table's cells, and what a panel draws by hand (the string table's rows, the Config Editor's tree, the sprite list). Read those with `editor_state`, `doc_open`, `doc_snapshot` and the scene tools. The scene inspector's name and layer fields are refused (`panel_denied`): a node's name and layer are set with the scene tools, inside an edit group.\n\nAdding a string key: `editor_command(id=\"view.stringTable\")` if the panel is closed, `editor_panel_set(id=\"StringTablePanel\", bind=\"strings.keyInput\", value=\"menu.play\")`, `editor_command(id=\"stringTable.addKey\")`, then `editor_panels(id=\"StringTablePanel\", bind=\"strings.dirty\")` reads true. Save it with `editor_command(id=\"stringTable.save\")` only when asked.\n",
     "scripts": "# Scripts of this engine (Luau)\n\nA script is a `.luau` file under `assets/` that returns a table, the class:\n\n```lua\nlocal Spin = { speed = 90 }   -- the class: defaults\nfunction Spin:start() end\nfunction Spin:update(dt) end\nreturn Spin\n```\n\nThe component `ScriptComponent` runs it on its node: its field `script` is the file's path, its field `error` (read only) the last error. A node holds one `ScriptComponent`, so one script per node: put everything that node does into it. Each component has its own instance, a table that reads the class: a write to `self` stays in the instance.\n\n## When the engine calls what\n\nAll are optional.\n\n- `start()`: at the first update of a playing scene. Nothing runs when a script is attached, so editing runs no script.\n- `fixedUpdate(dt)`, then `update(dt)`: every frame after that, `dt` in seconds. Not while the component is disabled or its scene inactive. Which of the two the class has is asked once, after `start`.\n- `stop()`: when a started instance leaves (the component is detached, `script` is written). It must not add, remove or move nodes. Quitting calls no `stop`.\n- `save()` and `restore(state)`: keep state when the file is changed while it runs. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, the new code just starts.\n\n## Its own node and others\n\n```lua\nlocal Look = {}\n\nfunction Look:start()\n    local mine = self:component(\"TransformComponent\")          -- of its node; nil when there is none\n    local other = self:find(\"Board/Door\", \"TransformComponent\") -- another node, by its path from the scene's root\n    if mine and other then\n        mine.x = other.x\n    end\nend\n\nreturn Look\n```\n\nA component is an object: read and write its fields, call its methods with `:`. Keep it in `self` in `start` rather than asking every frame.\n\n## Events\n\n`self:on(name, handler)` calls `handler(self, event)` on each global event of that name; `self:on(object, member, handler)` on an event member of an object. `event` is a new table of the event's fields. Subscribe in `start`. A handler is called while the component is enabled and its scene active; an event that comes otherwise is lost.\n\nA button sends `ActionEvent`, and `event.action` is the action name the button was given (read it from the button's canvas with `scene_get`; do not guess it).\n\nA script hears no key, swipe or gamepad: a game's controls are buttons (`UIInputClicker`) or nodes with a `ClickableComponent`, which send that event when pressed.\n\n## A worked mechanic\n\nThe node slides to the right all the time, and each press of the button whose action is `\"Jump\"` lifts it by a step:\n\n```lua\nlocal Slider = { speed = 40, step = 16, jumps = 0 }\n\nfunction Slider:start()\n    self.place = self:component(\"TransformComponent\")\n    self:on(\"ActionEvent\", self.onAction)\n    print(\"slider: started at x\", self.place.x)\nend\n\nfunction Slider:update(dt)\n    self.place.x += self.speed * dt   -- per second, whatever the frame rate\nend\n\nfunction Slider:onAction(event)\n    if event.action == \"Jump\" then\n        self.jumps += 1\n        self.place.y -= self.step\n        print(\"slider: jump\", self.jumps)\n    end\nend\n\nfunction Slider:save()\n    return { jumps = self.jumps }\nend\n\nfunction Slider:restore(state)\n    self.jumps = state.jumps\nend\n\nreturn Slider\n```\n\n## Values\n\n- Numbers, booleans and texts are Luau's own; an enum is its name as a string.\n- `Vec2`, `Vec3`, `IVec2` are a `vector` (`vector.create(x, y, z)`; `z` 0 for the two-component ones).\n- `Vec4`, `Quat`, `Rect`, `Color` are a table with every field by name, such as `{ r = 255, g = 0, b = 0, a = 255 }`.\n- A math value you read is a copy: assign the whole value back to change it.\n\n## The roots, paths and lists\n\n```lua\nlocal game = bagi.root(\"game\")                    -- a root of the control API\nlocal first = bagi.get(game, \"items[1].name\")     -- a path with indexes and keys\nbagi.set(game, \"slots[0]\", 3)\n```\n\nThe block shows the form only: the roots and their fields differ from game to game, and `script_guide` with no type lists the ones this game has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, \"elements[0].components[0].text\", \"Score 3\")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle`.\n\n## Errors\n\n- A text that does not compile reads `path:line: message`.\n- An error while running is one error line with path and line, is kept in the component's `error`, and stops that instance: no more calls until `script` is written, the file changes or the component is attached anew. Other scripts go on.\n- An engine refusal inside it reads `path:line: code: message`; `pcall` catches it.\n- `print` writes to the log, which `script_log` gives back.\n\n## Limits\n\n- A script reaches no file, network or process. The builtins, their tables and `_G` are read-only: `_G.x = v` is an error, a plain `x = v` or a field of `self` is the way to keep a value.\n- A call that runs too long, and scripts that hold too much memory, end in the error `path:line: script limit: ...`, which `pcall` does not stop. It stops the instance as any error does; after a memory error its `self` is dropped too. Never wait in a loop: do a little each `update`.\n- The scripts of one frame share a budget. Once it is spent, the other `update`s and handlers of that frame are not called, and their events are lost.\n- Refused: a search (`string.find`, `match`, `gsub`, `split`, ...) of a long pattern in a long text, `table.sort` of long strings without a comparator, a library function given to `table.sort`.\n- `print` writes a limited number of lines a frame and cuts a long one.\n- An instance holds a limited number of `self:on` subscriptions, and the scripts may write a limited amount of new text into name fields (`PoolString`): past either the error is `limit_exceeded`.\n\n## Working on a script\n\nThe roots, global events and components differ from game to game: `script_guide()` answers the text above followed by the index of this game's API, and `script_guide(type=\"TransformComponent\")` the fields and the methods of one type and of its ancestors. Do not guess a name.\n\n1. `script_write` the file under `assets/` and read `error` of the answer. `script_list` and `script_read` show what is there: read a file before you overwrite it.\n2. Attach it: `scene_add_component` a `ScriptComponent` on the node (a node holds one), then `scene_set` its field `script` to the path.\n3. A written file is on disk at once and `undo` does not take it back. The component and its field are edits of the scene like any other: save them only when the person asks.\n4. To try it, play it: `play()`, then `step(frames=60)`, and read what it did before you `stop()`, which brings the scenes back as they were (the component's `error` goes with it).\n5. `script_log()` has what the script printed and its errors; `scene_get` gives the field `error` of the component. Correct the text and write it again; `script_reload` reads a file that changed without you. When `status()` says `Play` before you start, the person is playing: leave it.\n\nA refused engine call reads `path:line: code: message`, with the codes of the control API (guide(\"errors\") lists them). `not_found` on a member means the type has no such member: ask `script_guide` for its names.\n",
-    "start": "# BagiEngine\n\nBagiEngine is a C++ game engine built on a scene graph. You work on a game through the tools of this server, which talk to the running program over its control API. You need no file of the engine's source.\n\n## The model\n\n- A game has scenes. A scene is a tree of nodes; a node has a name, a draw layer, child nodes and components.\n- A component is a typed set of fields that gives its node a position, a size, a picture, a UI canvas, a physics body, a sound, an animation. list_types(base=\"IComponent\", creatable=True) names them, describe_type(name) says what one holds.\n- Scenes, node files, screens, configs and the sprite library are content files of the game. Change them with the content tools, never by writing their XML by hand; a bindings document alone is written as a file (topic `bindings`).\n\n## Two kinds of game\n\n- A data-only game is a project folder (a manifest, scenes, bindings, pictures, sounds) that the generic program `BagiPlayer` runs: no C++.\n- A C++ game is its own program with its own components, rules, state and actions.\n\nWhat data has: the components and their fields, UI, physics, animation and sound, and bindings that call methods when events happen. It cannot add a component type, or actions and state for a client. Rules that compute something (a score earned in play, turns, an opponent) are Luau scripts that a `ScriptComponent` runs: write them only where this server has the script tools (their names start with `script_`), else say so to the person.\n\n## How to work\n\n1. Look at what is there: scene_tree() for the nodes of the scene.\n2. Read the type of what you are about to write: describe_type(name). Do not guess a type, a field or a value.\n3. Change it, check it with content_validate, then save (scene_save, doc_save). Nothing is on disk before the save.\n4. A refused call answers `code: message` and changes nothing. Read the message and correct the call; guide(\"errors\") lists the codes.\n\n## This session\n\nThe editor is already running with the person's game open. Work on what is open: editor_state() says what is unsaved, scene_tree() shows the active scene, editor_selection() what the person means by \"this\". You can run the editor's own commands and play the game: read the topic `commands`. Save only when the person asks.\n\n## Topics\nRead one with guide(topic):\n- `format`: what a project folder and its manifest hold, and what happens to one of another version\n- `content`: addresses, reading and editing scenes, UI and physics, checking and saving\n- `bindings`: events that call methods, written as data: buttons, scene switching, state machines\n- `scripts`: Luau scripts that compute rules: how one runs, what it can call, how to test it\n- `commands`: the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop\n- `panels`: a panel's fields: read them, set one, then run the panel's button\n- `errors`: what a refused call means and what to do next\n"
+    "start": "# BagiEngine\n\nBagiEngine is a C++ game engine built on a scene graph. You work on a game through the tools of this server, which talk to the running program over its control API. You need no file of the engine's source.\n\n## The model\n\n- A game has scenes. A scene is a tree of nodes; a node has a name, a draw layer, child nodes and components.\n- A component is a typed set of fields that gives its node a position, a size, a picture, a UI canvas, a physics body, a sound, an animation. list_types(base=\"IComponent\", creatable=True) names them, describe_type(name) says what one holds.\n- Scenes, node files, screens, configs and the sprite library are content files of the game. Change them with the content tools, never by writing their XML by hand; a bindings document alone is written as a file (topic `bindings`).\n\n## Two kinds of game\n\n- A data-only game is a project folder (a manifest, scenes, bindings, pictures, sounds) that the generic program `BagiPlayer` runs: no C++.\n- A C++ game is its own program with its own components, rules, state and actions.\n\nWhat data has: the components and their fields, UI, physics, animation and sound, and bindings that call methods when events happen. It cannot add a component type, or actions and state for a client. Rules that compute something (a score earned in play, turns, an opponent) are Luau scripts that a `ScriptComponent` runs: write them only where this server has the script tools (their names start with `script_`), else say so to the person.\n\n## How to work\n\n1. Look at what is there: scene_tree() for the nodes of the scene.\n2. Read the type of what you are about to write: describe_type(name). Do not guess a type, a field or a value.\n3. Change it, check it with content_validate, then save (scene_save, doc_save). Nothing is on disk before the save.\n4. A refused call answers `code: message` and changes nothing. Read the message and correct the call; guide(\"errors\") lists the codes.\n\n## This session\n\nThe editor is already running with the person's game open. Work on what is open: editor_state() says what is unsaved, scene_tree() shows the active scene, editor_selection() what the person means by \"this\". You can run the editor's own commands and play the game: read the topic `commands`. Save only when the person asks.\n\n## Topics\nRead one with guide(topic):\n- `format`: what a project folder and its manifest hold, and what happens to one of another version\n- `content`: addresses, reading and editing scenes, UI and physics, checking and saving\n- `bindings`: events that call methods, written as data: buttons, scene switching, state machines\n- `scripts`: Luau scripts that compute rules: how one runs, what it can call, how to test it\n- `commands`: the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop\n- `panels`: a panel's fields: read them, set one, then run the panel's button\n- `tools`: what each tool takes and answers: path syntax, value rules, errors\n- `errors`: what a refused call means and what to do next\n",
+    "tools": "# What each tool takes and answers\n\nOne section per tool: the answer, the rules of its arguments and the errors it can refuse with (`errors` says what to do about a code). Addresses and the order of work are in `content`; scripts in `scripts`. A refused call changes nothing unless the section says otherwise.\n\n## scene_tree\n\nAnswers `{scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}`, depth first.\n\n- A path names a place, not an object: after a node was added, removed or renamed it may name another node, so list the tree again.\n- An id names one node and stays through adds, removes, moves and renames; the id of a removed node is `node_not_found` and goes to no other node. Ids are not saved and belong to this run of the game, so a recording that must replay uses paths.\n- Pass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.\n- `node`: list only that node and what is below it. `limit`: the most nodes, 1 to 5000, default 500; `truncated` says some are left out.\n- Errors: `no_scene`, `node_not_found`, `invalid_params` (a bad path, id or limit).\n\n## scene_get\n\nReads a component of a node of the active scene: `{node, id, component, path, value}` with `path`, else `{node, id, component, fields}` with every saved field.\n\n- The answer has both the path and the id, and `node` is the node's path now when you gave the id.\n- `component` is a type name of the node's components (\"TransformComponent\"); `index` picks one of several of that type, from 0; `path` is one field (\"x\", \"color.r\").\n- Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`, `too_long`.\n\n## scene_set\n\nWrites one field of a component of a node, as an edit in the editor's inspector does, and answers `{node, id, component, path, value}`: what the field holds now.\n\n- `node`, `component`, `index` and `path` as in `scene_get`. The editor shows the user the node you changed, and the scene is unsaved until it is saved there.\n- No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).\n- A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` \"Editor\"); in the Game mode only a text the game already knows, or \"\". A refused text is the error `interning`.\n- Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `too_long`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.\n\n## scene_set_node\n\nSets the draw layer of a node (an int32) through `SceneNode::SetLayer`, as one step of the scene edit history. Answers `{id, layer, node}`.\n\n- A node's name is `scene_rename_node`'s.\n- Errors: `no_scene`, `node_not_found`, `invalid_params`.\n\n## scene_add_node\n\nAdds an empty node named `name` below `parent` at `index`. Answers `{id, node}`.\n\n- `parent` is a path or id (none: the scene root); `index` counts among all its children (none: the last).\n- One step of the scene edit history; `undo` takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.\n- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.\n\n## scene_remove_node\n\nRemoves a node and what is below it. Answers `{id, node}`: the node as the request named it.\n\n- One step of the scene edit history.\n- Errors: `no_scene`, `node_not_found`, `generated_node`, `invalid_params`.\n\n## scene_move_node\n\nMoves a node below `parent` at `index`. Answers `{id, node}`: the node's path now.\n\n- `index` is counted after the node left its old place (none: the last).\n- `parent` is required: pass null for the scene root. The member is never left out, so a forgotten parent is not a move to the top level. Into the node itself or below it is `invalid_params`.\n- Errors: `no_scene`, `node_not_found`, `generated_node`, `invalid_params`.\n\n## scene_rename_node\n\nRenames a node and answers `{id, node}`: the path after the change.\n\n- `name` is not empty, not all spaces, with no control character; namesakes are allowed.\n- Paths that went through the old name may name another node now: list the tree again.\n- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.\n\n## scene_add_component\n\nAdds a component of a factory type (`list_types` with `creatable`) with its default fields; `scene_set` then writes them. Answers `{component, id, node}`.\n\n- A node that holds the type already is `component_exists`.\n- Errors: `no_scene`, `node_not_found`, `generated_node`, `unknown_type`, `component_exists`, `invalid_params`.\n\n## scene_remove_component\n\nRemoves the first component of a type from a node. Answers `{component, id, node}`.\n\n- An `index` that names a later one of the type is `invalid_params`.\n- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `invalid_params`.\n\n## scene_list_insert\n\nInserts a default element into a list of a component and answers `{at, component, id, node, path, size}`.\n\n- `path` ends at the list (`elements`, `elements[0].children`, `variants`). `at` is the position from 0 (none: the end).\n- `type` is a class of the list's factory, for a list of objects of several classes (a canvas: a UI element, or a UI component for `components`); none for every other list. `scene_set` fills the new element.\n- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `out_of_range`, `unknown_type`, `type_mismatch`, `component_exists`, `invalid_params`.\n\n## scene_list_remove\n\nRemoves the element at position `at` (required) of a list of a component. Answers `{at, component, id, node, path, size}`.\n\n- `node`, `component`, `index` and `path` as in `scene_list_insert`. An `undo` brings the element back.\n- Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `out_of_range`, `invalid_params`.\n\n## scene_snapshot\n\nA node and what is below it as exact JSON, what a save would keep, with runtime ids. Answers `{id, node, scene, snapshot, truncated}`.\n\n- `node` none is the scene root. `depth` counts node levels below the node (0: that node alone; none: all).\n- What it answers `scene_put` takes back.\n- Errors: `no_scene`, `node_not_found`, `snapshot_too_large` (pass `depth` or a deeper node), `invalid_params`.\n\n## scene_put\n\nMakes a node and what is below it match a snapshot entry (read with `scene_snapshot`, edit, put back), all or nothing, as one history step.\n\n- A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default. `content` shows the shape.\n- `node` is required: pass null for the scene root.\n- Answers `{added, changed, id, node, scene}`; `changed` false is no step.\n- Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `read_only`, `hidden`, `unknown_type`, `component_exists`, `bad_snapshot`, `invalid_params`.\n\n## undo\n\nTakes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (`doc_list`). Nothing to apply is applied: 0, no error.\n\n- Refused with `edit_open` while an edit group is open (end it first).\n- Errors: `no_scene`, `edit_open`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.\n\n## redo\n\nThe reverse of `undo`, with the same params, answer and errors.\n\n## history\n\nThe newest `limit` (default 50) steps of the scene's edit history, oldest first, with the open edit group (`{group}`), or of a document's history. Reads and changes nothing.\n\n- Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.\n\n## scene_save\n\nWrites the active scene to its SceneConfig file (the overlay's when the game runs with `content_overlay`). Answers `{file, notes, persistent, scene}`.\n\n- Writes no node file and no screen (`doc_save` does). Refused with `edit_open` while an edit group is open.\n- Errors: `no_scene`, `edit_open`, `save_failed`.\n\n## content_validate\n\nChecks content as a whole and writes nothing: the active scene, or the open document with that id (`doc_list`), unsaved edits included.\n\n- Answers `{document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.\n- `cook` adds what the cook finds (use it before a save).\n- Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`.\n\n## doc_list\n\nLists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path}]}` sorted by id.\n\n- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). Editor run mode only.\n- Errors: `not_editor`, `invalid_params`.\n\n## doc_open\n\nOpens an existing content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools.\n\n- A file that does not exist is not made by this tool. Opening an open document keeps its edits.\n- Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`.\n\n## doc_get\n\nReads one value of a document: `{document, path, value}`.\n\n- The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as `scene_get` does (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone.\n- Errors: `not_editor`, `unknown_document`, `not_editable`, `invalid_params`, `not_found`, `not_a_value`, `node_not_found`, `component_not_found`, `invalid_path`.\n\n## doc_set\n\nWrites one value of a document as one step of its history (`undo` with the document id takes it back) and answers `{dirty, document, path, value}`: what it holds now.\n\n- The address as in `doc_get`. The edit stays in memory until `doc_save`.\n- Errors: those of `doc_get` and of `scene_set` (`type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`), and `edit_open` for a scene document while another client's edit group is open.\n\n## doc_snapshot\n\nA document as JSON: `{document, value}`: the whole document, or what the address names (`path`, `node`, `component`, `index` as in `doc_get`).\n\n- Errors: those of `doc_get`.\n\n## doc_save\n\nWrites the edits of a document to its file (the overlay's under `content_overlay`) and answers `{document, file, notes, persistent}`; with nothing unsaved it writes nothing.\n\n- A scene or node file is refused with `edit_open` while an edit group is open: commit or roll back first.\n- Errors: `not_editor`, `unknown_document`, `not_editable`, `save_failed`, `edit_open`.\n\n## list_types\n\nLists the reflected types, sorted by name: the type names a `scene_add_component` `type`, a `scene_list_insert` `type` or a snapshot `type` takes.\n\n- `base`: only the types derived from that one (`recursive`, default true, false for the direct ones). `creatable`: only those a factory can make.\n- Errors: `unknown_type`, `invalid_params`.\n\n## describe_type\n\nDescribes one reflected type: its fields (with range, read only, hidden), bases, derived types and events.\n\n- Errors: `unknown_type`, `invalid_params`.\n\n## schema\n\nThe whole reflection as data: every type, event and root. Big; `list_types` and `describe_type` answer one part.\n\n## editor_state\n\nThe unsaved changes of the editor panels: `{anyDirty, documents}` sorted by `id`.\n\n- A document is `{id, kind, name, dirty, path, file}`: `kind` is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or `doc_save`, for a document no panel holds) would write; `path` is the virtual path (`config/SceneConfig.xml`) and `file` the real file a save writes (the copy in the `content_overlay`, when one was given).\n- A game in the Game run mode is an error.\n\n## script_list\n\nThe Luau script files under assets/: `{scripts: [virtual path]}`, sorted.\n\n## script_read\n\nThe text of a script file: `{path, text}`.\n\n- `path` is its virtual path, `assets/...luau`, as `script_list` gives it; nothing else is read.\n- Errors: `invalid_params` (not such a path), `unknown_script` (no such file).\n\n## script_write\n\nWrites a whole Luau script file, new or over the old one, and answers `{path, file, created, swapped, error?}`. Read `script_guide` first.\n\n- `path` is `assets/...luau` (folders are made). `text` is the whole file, at most 64 KiB; `script_read` first when the file exists.\n- The file is on disk at once: it is no edit of the scene, so no undo takes it back.\n- `created`: there was no such file. `swapped`: a running or loaded script took the new code. `error`: why the text does not compile or cannot replace the running code (\"path:line: message\"); the file is written all the same, so fix it and write again.\n- A script runs only when a ScriptComponent's field `script` names it (`scene_add_component`, `scene_set`) and the scene plays.\n- Errors: `invalid_params` (the path or the size; nothing is written), `write_failed`.\n\n## script_reload\n\nReads the changed script files again and replaces the running code: `{scripts: [{path, swapped, error?}]}`.\n\n- Only the scripts that a ScriptComponent has started, or failed to start, are listed; a new component reads the file anyway, and `script_write` has reloaded what it wrote.\n- `path`: that one script only. `swapped`: the call replaced the code.\n- Errors: `invalid_params`, `unknown_script` (no scene holds that path).\n\n## script_log\n\nWhat scripts printed and their errors (with file and line): `{lines: [{sequence, level, message}], next, dropped}`.\n\n- The lines of `print`, which the program's log of warnings and errors leaves out, are here.\n- `mark` is the `next` of an earlier answer, for the lines since then; without it every kept line. `dropped`: how many lines since the mark are no longer kept.\n- Errors: `invalid_params`.\n\n## script_guide\n\nThe guide of the Luau script API of this game; read it before you write a script.\n\n- With no `type`: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.\n- `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.\n"
   },
   "hints": {
     "bad_arguments": "Match the parameters describe_type lists: a tool passes them by name in an object, a script in order, calling the method with `:` on its object.",
@@ -98,11 +99,12 @@
   "server": "bagi",
   "tools": [
     {
-      "description": "The nodes of the active scene, depth first: {scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}.\n\nA path is the names from below the scene root joined by '/' (\"Board/Cell[2]\"): a segment that ends in [n] is the n-th (from 0) child of that name, without\nit the first; inside a name write \\/, \\[ and \\\\ for the character. A path names a place, not an object: after a node was added, removed or renamed it\nmay name another node, so list the tree again.\nAn id is a number that names one node: it stays through adds, removes, moves and renames. The id of a removed node is node_not_found and goes to no\nother node. Ids are not saved and belong to this run of the game, so a recording that must replay uses paths.\nPass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.\nnode: list only that node and what is below it. limit: the most nodes to list (1 to 5000, default 500); truncated says some are left out.\nErrors: no_scene, node_not_found, invalid_params (a bad path, id or limit).",
+      "description": "Lists the nodes of the active scene depth first: path, id, layer, name and component types.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "limit": {
+            "description": "most nodes, 1 to 5000, default 500",
             "type": "integer"
           },
           "node": {
@@ -113,7 +115,8 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "list only this node and what is below it"
           }
         },
         "type": "object"
@@ -124,14 +127,16 @@
       "writes": false
     },
     {
-      "description": "Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.\n\nnode: a node path (a string: '/' between names, [n] for a later namesake) or a node id (a number), as scene_tree lists them; the answer has both, and\n`node` is the node's path now when you gave the id. component: a type name of the node's components\n(\"TransformComponent\"); index: which of several of that type, from 0. path: one field (\"x\", \"color.r\").\nErrors: no_scene, node_not_found, component_not_found, invalid_params, and for path invalid_path, not_found, not_a_value, too_long.",
+      "description": "Reads a component of a node, or one field of it with `path`.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "component": {
+            "description": "a type name, e.g. TransformComponent",
             "type": "string"
           },
           "index": {
+            "description": "which of several of that type, from 0",
             "type": "integer"
           },
           "node": {
@@ -142,9 +147,11 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           },
           "path": {
+            "description": "one field: x, color.r; none: every saved field",
             "type": "string"
           }
         },
@@ -160,14 +167,16 @@
       "writes": false
     },
     {
-      "description": "Writes one field of a component of a node, as an edit in the editor's inspector does, and answers {node, id, component, path, value}: what the field\nholds now.\n\nnode, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,\ncomponent or list element is added or removed, and a node's name and layer cannot be written.\nA name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode \"Editor\"); in the\nGame mode only a text the game already knows, or \"\". A refused text is the error interning.\nErrors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, too_long, type_mismatch,\nout_of_range, read_only, hidden, interning. A refused write changes nothing.",
+      "description": "Writes one field of a component as the inspector does; the scene stays unsaved until it is saved.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "component": {
+            "description": "a type name, e.g. TransformComponent",
             "type": "string"
           },
           "index": {
+            "description": "which of several of that type, from 0",
             "type": "integer"
           },
           "node": {
@@ -178,9 +187,11 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           },
           "path": {
+            "description": "the field: x, color.r, elements[0].text",
             "type": "string"
           },
           "value": {
@@ -197,7 +208,8 @@
               {
                 "type": "string"
               }
-            ]
+            ],
+            "description": "the new value"
           }
         },
         "required": [
@@ -214,7 +226,7 @@
       "writes": true
     },
     {
-      "description": "Sets the draw layer of a node (an int32) through SceneNode::SetLayer, as one step of the scene edit history. Answers {id, layer, node}.\n\nnode as in scene_get. A node's name is scene_rename_node's. Errors: no_scene, node_not_found, invalid_params.",
+      "description": "Sets the draw layer of a node (a higher one is drawn above); one history step.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
@@ -229,7 +241,8 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           }
         },
         "required": [
@@ -244,11 +257,12 @@
       "writes": true
     },
     {
-      "description": "Adds an empty node named `name` below `parent` (a path or id; none: the scene root) at `index` (among all its children; none: the last). Answers {id, node}.\n\nOne step of the scene edit history; undo takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.\nErrors: no_scene, node_not_found, generated_node, interning, invalid_params.",
+      "description": "Adds an empty node below a parent; one history step.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "index": {
+            "description": "place among its children; none: the last",
             "type": "integer"
           },
           "name": {
@@ -262,7 +276,8 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path or id; none: the scene root"
           }
         },
         "required": [
@@ -276,7 +291,7 @@
       "writes": true
     },
     {
-      "description": "Removes a node and what is below it. Answers {id, node}: the node as the request named it.\n\nOne step of the scene edit history. Errors: no_scene, node_not_found, generated_node, invalid_params.",
+      "description": "Removes a node and what is below it; one history step.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
@@ -288,7 +303,8 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           }
         },
         "required": [
@@ -302,11 +318,12 @@
       "writes": true
     },
     {
-      "description": "Moves a node below `parent` at `index` (counted after the node left its old place; none: the last). Answers {id, node}: the node's path now.\n\n`parent` is required: pass null for the scene root; the member is never left out, so a forgotten parent is not a move to the top level. Into the node itself or\nbelow it is invalid_params. Errors: no_scene, node_not_found, generated_node, invalid_params.",
+      "description": "Moves a node below another; `parent` is required and null is the scene root; one history step.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "index": {
+            "description": "place among its children; none: the last",
             "type": "integer"
           },
           "node": {
@@ -317,7 +334,8 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           },
           "parent": {
             "anyOf": [
@@ -330,7 +348,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "a node path or id; null is the scene root"
           }
         },
         "required": [
@@ -345,7 +364,7 @@
       "writes": true
     },
     {
-      "description": "Renames a node; `name` is not empty, not all spaces, with no control character, and namesakes are allowed. Answers {id, node}: the path after the change.\n\nPaths that went through the old name may name another node now: list the tree again. Errors: no_scene, node_not_found, generated_node, interning, invalid_params.",
+      "description": "Renames a node; paths through the old name may name another node after.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
@@ -360,7 +379,8 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           }
         },
         "required": [
@@ -375,7 +395,7 @@
       "writes": true
     },
     {
-      "description": "Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, node}.\n\nA node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.",
+      "description": "Adds a component of a creatable type with its default fields; scene_set then writes them.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
@@ -387,9 +407,11 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           },
           "type": {
+            "description": "a creatable type, from list_types",
             "type": "string"
           }
         },
@@ -405,14 +427,16 @@
       "writes": true
     },
     {
-      "description": "Removes the first component of a type from a node. Answers {component, id, node}.\n\nAn `index` that names a later one of the type is invalid_params. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.",
+      "description": "Removes a component of a node by its type; one history step.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "component": {
+            "description": "a type name",
             "type": "string"
           },
           "index": {
+            "description": "which of several of that type, from 0",
             "type": "integer"
           },
           "node": {
@@ -423,7 +447,8 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           }
         },
         "required": [
@@ -438,17 +463,20 @@
       "writes": true
     },
     {
-      "description": "Inserts a default element into a list of a component: `path` ends at the list (`elements`, `elements[0].children`, `variants`). Answers {at, component, id, node, path, size}.\n\nat: the position from 0 (none: the end). type: a class of the list's factory, for a list of objects of several classes (a canvas: a UI element, or a UI\ncomponent for `components`), none for every other list. scene_set fills the new element. Errors: no_scene, node_not_found, component_not_found,\ngenerated_node, not_a_list, invalid_path, out_of_range, unknown_type, type_mismatch, component_exists, invalid_params.",
+      "description": "Inserts a default element into a list of a component, e.g. the `elements` of a canvas.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "at": {
+            "description": "position from 0; none: the end",
             "type": "integer"
           },
           "component": {
+            "description": "a type name",
             "type": "string"
           },
           "index": {
+            "description": "which of several of that type, from 0",
             "type": "integer"
           },
           "node": {
@@ -459,12 +487,15 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           },
           "path": {
+            "description": "path that ends at the list: elements, elements[0].children",
             "type": "string"
           },
           "type": {
+            "description": "a class of the list's factory, for mixed lists; else none",
             "type": "string"
           }
         },
@@ -481,17 +512,20 @@
       "writes": true
     },
     {
-      "description": "Removes the element at position `at` (required) of a list of a component. Answers {at, component, id, node, path, size}.\n\nnode, component, index and path as in scene_list_insert. An undo brings the element back. Errors: no_scene, node_not_found, component_not_found,\ngenerated_node, not_a_list, invalid_path, out_of_range, invalid_params.",
+      "description": "Removes the element at a position of a list of a component.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "at": {
+            "description": "position from 0",
             "type": "integer"
           },
           "component": {
+            "description": "a type name",
             "type": "string"
           },
           "index": {
+            "description": "which of several of that type, from 0",
             "type": "integer"
           },
           "node": {
@@ -502,9 +536,11 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path (string) or id (number), as scene_tree lists them"
           },
           "path": {
+            "description": "path that ends at the list: elements, elements[0].children",
             "type": "string"
           }
         },
@@ -522,11 +558,12 @@
       "writes": true
     },
     {
-      "description": "A node and what is below it as exact JSON, what a save would keep, with runtime ids: {id, node, scene, snapshot, truncated}.\n\nnode: none is the scene root. depth: node levels below the node (0: that node alone; none: all). What it answers scene_put takes back. Errors: no_scene,\nnode_not_found, snapshot_too_large (pass depth or a deeper node), invalid_params.",
+      "description": "Reads a node and what is below it as exact JSON, to edit and give to scene_put.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "depth": {
+            "description": "levels below the node; 0: that node alone; none: all",
             "type": "integer"
           },
           "node": {
@@ -537,7 +574,8 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "a node path or id; none: the scene root"
           }
         },
         "type": "object"
@@ -548,7 +586,7 @@
       "writes": false
     },
     {
-      "description": "Makes a node and what is below it match a snapshot entry (read with scene_snapshot, edit, put back), all or nothing, as one history step.\n\nA member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default.\nguide(\"content\") shows the shape.\n`node` is required: pass null for the scene root. Answers {added, changed, id, node, scene}; changed false is no step. Errors: no_scene, node_not_found,\ngenerated_node, interning, read_only, hidden, unknown_type, component_exists, bad_snapshot, invalid_params.",
+      "description": "Makes a node and what is below it match an edited snapshot, all or nothing; one history step.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
@@ -563,10 +601,12 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "a node path or id; null is the scene root"
           },
           "snapshot": {
             "additionalProperties": true,
+            "description": "an entry of a scene_snapshot answer",
             "type": "object"
           }
         },
@@ -582,14 +622,16 @@
       "writes": true
     },
     {
-      "description": "Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (doc_list). Nothing to apply is applied: 0, no error.\n\nRefused with edit_open while an edit group is open (end it first). Errors: no_scene, edit_open, invalid_params, and for a document not_editor,\nunknown_document, unsupported_kind, not_editable.",
+      "description": "Takes back steps of the scene's edit history, or of one document's.",
       "endsGroup": true,
       "inputSchema": {
         "properties": {
           "document": {
+            "description": "id of a document, from doc_list; none: the scene",
             "type": "string"
           },
           "steps": {
+            "description": "how many, default 1",
             "type": "integer"
           }
         },
@@ -601,14 +643,16 @@
       "writes": false
     },
     {
-      "description": "The reverse of undo, with the same params, answer and errors.",
+      "description": "Re-applies undone steps of the scene's edit history, or of one document's.",
       "endsGroup": true,
       "inputSchema": {
         "properties": {
           "document": {
+            "description": "id of a document, from doc_list; none: the scene",
             "type": "string"
           },
           "steps": {
+            "description": "how many, default 1",
             "type": "integer"
           }
         },
@@ -620,14 +664,16 @@
       "writes": false
     },
     {
-      "description": "The newest `limit` (default 50) steps of the scene's edit history, oldest first, with the open edit group ({group}), or of a document's history.\n\nReads and changes nothing. Errors: no_scene, invalid_params, and for a document not_editor, unknown_document, unsupported_kind, not_editable.",
+      "description": "Lists the newest steps of the scene's edit history, oldest first, or of one document's.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "document": {
+            "description": "id of a document, from doc_list; none: the scene",
             "type": "string"
           },
           "limit": {
+            "description": "most steps, default 50",
             "type": "integer"
           }
         },
@@ -639,7 +685,7 @@
       "writes": false
     },
     {
-      "description": "Writes the active scene to its SceneConfig file (the overlay's when the game runs with content_overlay): {file, notes, persistent, scene}.\n\nWrites no node file and no screen (doc_save does). Refused with edit_open while an edit group is open. Errors: no_scene, edit_open, save_failed.",
+      "description": "Writes the active scene to its file; refused while an edit group is open.",
       "endsGroup": true,
       "inputSchema": {
         "properties": {},
@@ -651,14 +697,16 @@
       "writes": false
     },
     {
-      "description": "Checks content as a whole and writes nothing: the active scene, or the open document with that id (doc_list), unsaved edits included.\n\nAnswers {document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}; ok is errors == 0. cook adds what the\ncook finds (use it before a save). Errors: no_scene, invalid_params, and for a document not_editor,\nunknown_document, not_editable, unsupported_kind.",
+      "description": "Checks the active scene or a document as a whole, unsaved edits included; writes nothing.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "cook": {
+            "description": "also run the cook; use it before a save",
             "type": "boolean"
           },
           "document": {
+            "description": "id of a document, from doc_list; none: the scene",
             "type": "string"
           }
         },
@@ -670,11 +718,12 @@
       "writes": false
     },
     {
-      "description": "Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path}]} sorted by id.\n\nkind keeps one kind (scene, nodeFile, config, library, uiDocument, material). Editor run mode only. Errors: not_editor,\ninvalid_params.",
+      "description": "Lists the content documents the editor can edit: id, kind, path and whether unsaved.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "kind": {
+            "description": "scene, nodeFile, config, library, uiDocument or material",
             "type": "string"
           }
         },
@@ -686,11 +735,12 @@
       "writes": false
     },
     {
-      "description": "Opens an existing content file by its virtual path (the `path` of a doc_list row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc_* tools.\n\nA file that does not exist is not made by this method. Opening an open document keeps its edits. Errors: not_editor, unknown_document, not_editable,\nunsupported_kind, invalid_params.",
+      "description": "Opens an existing content file and answers its row; the row's id is the `document` of the other doc tools.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "path": {
+            "description": "virtual path of a doc_list row",
             "type": "string"
           }
         },
@@ -705,17 +755,20 @@
       "writes": false
     },
     {
-      "description": "Reads one value of a document: {document, path, value}.\n\nThe address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as scene_get\ndoes (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone. Errors: not_editor, unknown_document,\nnot_editable, invalid_params, not_found, not_a_value, node_not_found, component_not_found, invalid_path.",
+      "description": "Reads one value of a document by its address.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "component": {
+            "description": "scene or node file only",
             "type": "string"
           },
           "document": {
+            "description": "id of a document, from doc_list",
             "type": "string"
           },
           "index": {
+            "description": "which of several of that type, from 0",
             "type": "integer"
           },
           "node": {
@@ -726,9 +779,11 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "scene or node file: a node path or id, as scene_tree lists them"
           },
           "path": {
+            "description": "address: field names joined by dots, [i] for a list element",
             "type": "string"
           }
         },
@@ -744,17 +799,20 @@
       "writes": false
     },
     {
-      "description": "Writes one value of a document as one step of its history (undo with the document id takes it back) and answers {dirty, document, path, value}: what it holds now.\n\nThe address as in doc_get. The edit stays in memory until doc_save. Errors: those of doc_get and of scene_set (type_mismatch, out_of_range, read_only,\nhidden, interning), and edit_open for a scene document while another client's edit group is open.",
+      "description": "Writes one value of a document as one history step; it stays in memory until doc_save.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "component": {
+            "description": "scene or node file only",
             "type": "string"
           },
           "document": {
+            "description": "id of a document, from doc_list",
             "type": "string"
           },
           "index": {
+            "description": "which of several of that type, from 0",
             "type": "integer"
           },
           "node": {
@@ -765,9 +823,11 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "scene or node file: a node path or id, as scene_tree lists them"
           },
           "path": {
+            "description": "address: field names joined by dots, [i] for a list element",
             "type": "string"
           },
           "value": {
@@ -784,7 +844,8 @@
               {
                 "type": "string"
               }
-            ]
+            ],
+            "description": "the new value"
           }
         },
         "required": [
@@ -800,17 +861,20 @@
       "writes": true
     },
     {
-      "description": "A document as JSON: {document, value}: the whole document, or what the address names (path, node, component, index as in doc_get).\n\nErrors: those of doc_get.",
+      "description": "Reads a document, or what an address names, as JSON.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "component": {
+            "description": "scene or node file only",
             "type": "string"
           },
           "document": {
+            "description": "id of a document, from doc_list",
             "type": "string"
           },
           "index": {
+            "description": "which of several of that type, from 0",
             "type": "integer"
           },
           "node": {
@@ -821,9 +885,11 @@
               {
                 "type": "integer"
               }
-            ]
+            ],
+            "description": "scene or node file: a node path or id, as scene_tree lists them"
           },
           "path": {
+            "description": "address: field names joined by dots, [i] for a list element",
             "type": "string"
           }
         },
@@ -838,11 +904,12 @@
       "writes": false
     },
     {
-      "description": "Writes the edits of a document to its file (the overlay's under content_overlay) and answers {document, file, notes, persistent}; with nothing unsaved it writes nothing.\n\nA scene or node file is refused with edit_open while an edit group is open: commit or roll back first. Errors: not_editor, unknown_document, not_editable,\nsave_failed, edit_open.",
+      "description": "Writes the unsaved edits of a document to its file.",
       "endsGroup": true,
       "inputSchema": {
         "properties": {
           "document": {
+            "description": "id of a document, from doc_list",
             "type": "string"
           }
         },
@@ -857,17 +924,20 @@
       "writes": false
     },
     {
-      "description": "Lists the reflected types, sorted by name: the type names a scene_add_component `type`, a scene_list_insert `type` or a snapshot `type` takes.\n\nbase: only the types derived from that one (recursive, default true, false for the direct ones). creatable: only those a factory can make. Errors:\nunknown_type, invalid_params.",
+      "description": "Lists the reflected type names that scene_add_component, scene_list_insert and a snapshot take as `type`.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "base": {
+            "description": "only types derived from this one",
             "type": "string"
           },
           "creatable": {
+            "description": "only types a factory can make",
             "type": "boolean"
           },
           "recursive": {
+            "description": "false: direct ones only; default true",
             "type": "boolean"
           }
         },
@@ -879,11 +949,12 @@
       "writes": false
     },
     {
-      "description": "Describes one reflected type: its fields (with range, read only, hidden), bases, derived types and events. Errors: unknown_type, invalid_params.",
+      "description": "Describes one reflected type: fields, ranges, bases, derived types and events.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "name": {
+            "description": "a type name, from list_types",
             "type": "string"
           }
         },
@@ -898,7 +969,7 @@
       "writes": false
     },
     {
-      "description": "The whole reflection as data: every type, event and root. Big; list_types and describe_type answer one part.",
+      "description": "The whole reflection as data; big, so list_types and describe_type are the cheaper reads.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
@@ -910,7 +981,7 @@
       "writes": false
     },
     {
-      "description": "The unsaved changes of the editor panels (a game launched with editor=True): {anyDirty, documents} sorted by `id`.\n\nA document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or\nthe doc_save method, for a document no panel holds) would write; `path` is the virtual path (config/SceneConfig.xml) and `file` the real file a save\nwrites (the copy in the content_overlay of launch_game, when one was given). A game in the Game run mode is an error that says to launch with\neditor=True.",
+      "description": "Lists the editor's documents and whether each has unsaved changes.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
@@ -922,7 +993,7 @@
       "writes": false
     },
     {
-      "description": "The Luau script files under assets/: {scripts: [virtual path]}, sorted.",
+      "description": "Lists the Luau script files under assets/.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {},
@@ -934,11 +1005,12 @@
       "writes": false
     },
     {
-      "description": "The text of a script file: {path, text}.\n\npath: its virtual path, assets/...luau, as script_list gives it; nothing else is read. Errors: invalid_params (not such a path), unknown_script (no such file).",
+      "description": "Reads the text of a Luau script file.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "path": {
+            "description": "assets/...luau, as script_list gives it",
             "type": "string"
           }
         },
@@ -953,14 +1025,16 @@
       "writes": false
     },
     {
-      "description": "Writes a whole Luau script file, new or over the old one, and answers {path, file, created, swapped, error?}. Read script_guide first.\n\npath: assets/...luau (folders are made). text: the whole file, at most 64 KiB; script_read first when the file exists. The file is on disk at once:\nit is no edit of the scene, so no undo takes it back. created: there was no such file. swapped: a running or loaded script took\nthe new code. error: why the text does not compile or cannot replace the running code (\"path:line: message\"); the file is written all the same, so\nfix it and write again. A script runs only when a ScriptComponent's field `script` names it (scene_add_component, scene_set) and the scene plays.\nErrors: invalid_params (the path or the size; nothing is written), write_failed.",
+      "description": "Writes a whole Luau script file, new or over the old one, with no undo; read script_guide first.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "path": {
+            "description": "assets/...luau",
             "type": "string"
           },
           "text": {
+            "description": "the whole file, at most 64 KiB",
             "type": "string"
           }
         },
@@ -976,11 +1050,12 @@
       "writes": false
     },
     {
-      "description": "Reads the changed script files again and replaces the running code: {scripts: [{path, swapped, error?}]}.\n\nOnly the scripts that a ScriptComponent has started, or failed to start, are listed; a new component reads the file anyway, and script_write has\nreloaded what it wrote. path: that one script only. swapped: the call replaced the code. Errors: invalid_params, unknown_script (no scene holds that path).",
+      "description": "Reads changed script files again and replaces the running code.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "path": {
+            "description": "reload only this script",
             "type": "string"
           }
         },
@@ -992,11 +1067,12 @@
       "writes": false
     },
     {
-      "description": "What scripts printed and their errors (with file and line): {lines: [{sequence, level, message}], next, dropped}.\n\nThe lines of print, which the program's log of warnings and errors leaves out, are here. mark: the `next` of an earlier answer, for the lines since then; without it every kept\nline. dropped: how many lines since the mark are no longer kept. Errors: invalid_params.",
+      "description": "Reads what scripts printed and their errors, with file and line.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "mark": {
+            "description": "the `next` of an earlier answer; none: every kept line",
             "type": "integer"
           }
         },
@@ -1008,12 +1084,13 @@
       "writes": false
     },
     {
-      "description": "The guide of the Luau script API of this game; read it before you write a script.\n\nWith no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.\ntype: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.",
+      "description": "The guide of the Luau script API of this game; read it before you write a script.",
       "endsGroup": false,
       "inputSchema": {
         "properties": {
           "type": {
             "default": "",
+            "description": "one type, for its fields and methods; none: the overview",
             "type": "string"
           }
         },

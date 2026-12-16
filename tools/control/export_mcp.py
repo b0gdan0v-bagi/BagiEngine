@@ -70,6 +70,7 @@ def build() -> dict[str, Any]:
     import bagi_hints
     import bagi_native_mcp
     import bagi_native_prompt
+    import bagi_native_texts
     import bagi_scripts
     from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
@@ -95,7 +96,7 @@ def build() -> dict[str, Any]:
         "server": SERVER_NAME,
         "instructions": profile.instructions,
         "chat": {"instructions": bagi_native_mcp.CHAT_INSTRUCTIONS, "systemPrompt": bagi_native_prompt.load(sidecar=False)},
-        "tools": tools,
+        "tools": bagi_native_texts.apply(tools),
         "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
         "scriptGuide": bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip(),
         "hints": bagi_hints.HINTS,
