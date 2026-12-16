@@ -20,6 +20,7 @@ namespace BECore {
     struct SceneNodeSelectedEvent;
     struct SceneSelectionChangedEvent;
     struct AssetSelectedEvent;
+    struct TodoNewEntryRequestEvent;
 
     /// The seconds between two tries to send while the store does not answer
     inline constexpr double kTodoRetrySeconds = 30.0;
@@ -58,6 +59,8 @@ namespace BECore {
         /// The id of an area; the model sets the default until the person chooses one
         BE_REFLECT_FIELD String area;
         BE_REFLECT_FIELD bool attachContext = true;
+        /// A request to select the New entry tab: set by the model, cleared by the tab (`PanelTab::selectRequestBind`) in the frame it selects
+        BE_REFLECT_FIELD bool selectNewEntryTab = false;
 
         /// The ids of the areas, those that are stopped last; `areaHints[i]` is `stopped` for them, else empty
         BE_REFLECT_FIELD Vector<String> areaItems;
@@ -113,6 +116,9 @@ namespace BECore {
      * Commands (`EditorCommandIds`, run only while the panel is open): `todo.send`, `todo.sendNow`, `todo.edit` and `todo.discard` (the last three
      * take an entry's id), `todo.importLogin`, `todo.refresh`, `todo.clearForm`, `todo.signIn` and `todo.signInCancel`.
      *
+     * A `TodoNewEntryRequestEvent` (the Terminal's File button) is answered with the panel open or closed: the model opens the panel, asks for its
+     * New entry tab and adds one line naming the Terminal tab to the body, after what the person typed there. The title and the context switch are left alone.
+     *
      * The sign-in of the editor is `TodoSession`'s flow, commanded from here: `todo.signIn` starts it with `loginAddress`, `Update` shows its code
      * and page and opens the page once (only when the flow says it is the store's own), and a panel that closes cancels a flow that runs.
      */
@@ -157,6 +163,7 @@ namespace BECore {
         void OnNodeSelected(const SceneNodeSelectedEvent& event);
         void OnSelectionChanged(const SceneSelectionChangedEvent& event);
         void OnAssetSelected(const AssetSelectedEvent& event);
+        void OnNewEntryRequest(const TodoNewEntryRequestEvent& event);
 
         [[nodiscard]] double Now() const;
 

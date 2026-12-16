@@ -123,7 +123,7 @@ Its custom inspector draws the sprite, the texture and the source rect; the othe
 
 ## Reading the selection
 
-`ISceneEditorHost::ReadSelection()` returns the selection as copies (`SceneSelectionRead`: the scene name, the nodes in selection order with id, name, `scene_tree` path and component types, the primary last, and the selected canvas element), pruned against the active scene at the call and empty in remote mode. It is a read and not `SceneSelectionChangedEvent` because that event's pointers are valid for the frame of the event, and a caller that asks later (`editor_selection`, the Chat panel's Attach button) must neither keep a node nor see a dead one. A model asks `SceneEditorHostRegistry` per call, as for the inspected node. The method is `editor_selection` (`.claude/rules/control-editor-api.md`), registered by the widget in `Initialize`.
+`ISceneEditorHost::ReadSelection()` returns the selection as copies (`SceneSelectionRead`: the scene name, the nodes in selection order with id, name, `scene_tree` path and component types, the primary last, and the selected canvas element), pruned against the active scene at the call and empty in remote mode. It is a read and not `SceneSelectionChangedEvent` because that event's pointers are valid for the frame of the event, and a caller that asks later (`editor_selection`) must neither keep a node nor see a dead one. A model asks `SceneEditorHostRegistry` per call, as for the inspected node. The method is `editor_selection` (`.claude/rules/control-editor-api.md`), registered by the widget in `Initialize`.
 
 ## Breadcrumbs
 

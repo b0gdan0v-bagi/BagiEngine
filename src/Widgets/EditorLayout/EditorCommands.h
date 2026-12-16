@@ -68,9 +68,6 @@ namespace BECore {
         inline constexpr auto kViewLayoutAuto = "view.layoutAuto"_intern;
         inline constexpr auto kViewLayoutDesktop = "view.layoutDesktop"_intern;
         inline constexpr auto kViewLayoutPhone = "view.layoutPhone"_intern;
-        inline constexpr auto kViewLayoutChat = "view.layoutChat"_intern;
-        /// Leaves the Chat layout for the whole editor: Phone in a window taller than wide, Desktop otherwise. EditorLayoutWidget owns it, and it does nothing elsewhere
-        inline constexpr auto kViewOpenEditor = "view.openEditor"_intern;
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
         inline constexpr auto kPhoneOpen = "phone.open"_intern;
         /// Each shows one workspace (Workspaces.h)
@@ -78,6 +75,7 @@ namespace BECore {
         inline constexpr auto kWorkspaceUI = "workspace.ui"_intern;
         inline constexpr auto kWorkspaceAnimation = "workspace.animation"_intern;
         inline constexpr auto kWorkspaceProfiling = "workspace.profiling"_intern;
+        inline constexpr auto kWorkspaceAgents = "workspace.agents"_intern;
         inline constexpr auto kSceneSave = "scene.save"_intern;
         /// The inspector's Add Component button: `SceneEditorWidget` asks for the Add Component dialog of the selected node (a locked one gets none)
         inline constexpr auto kSceneEditorAddComponent = "sceneEditor.addComponent"_intern;
@@ -125,14 +123,43 @@ namespace BECore {
         inline constexpr auto kProfilerResetZoneAllocs = "profiler.resetZoneAllocs"_intern;
         /// Shows and hides the Console panel (the log). The asset's `command` (config/panels/ConsolePanel.xml) owns the action
         inline constexpr auto kViewConsole = "view.console"_intern;
-        /// The Console panel's buttons (config/panels/ConsolePanel.xml names them). ConsolePanelModel owns them and runs them only while its panel is open; none takes an argument
+        /// The Console panel's buttons (config/panels/ConsolePanel.xml names them). ConsolePanelModel owns them and runs them only while its panel is open; all but showClient take no argument
         inline constexpr auto kConsolePause = "console.pause"_intern;
         inline constexpr auto kConsoleClear = "console.clear"_intern;
         inline constexpr auto kConsoleClearOutput = "console.clearOutput"_intern;
-        /// Shows and hides the Terminal panel (a shell in a pseudo-terminal): the `command` of config/panels/TerminalPanel.xml. `terminal.restart` is its
-        /// Restart button: TerminalPanelModel runs it only while its panel is open, and it takes no argument
+        /// Argument: a control client's name. Filters the Console to the `Agent` category and that client's journal lines; ShowConsoleOnClient (Widgets/Console) opens the panel and sends it
+        inline constexpr auto kConsoleShowClient = "console.showClient"_intern;
+        /// Shows and hides the Terminal panel (programs in pseudo-terminals, one per tab): the `command` of config/panels/TerminalPanel.xml. The `terminal.*`
+        /// rows are its buttons and popups: TerminalPanelModel runs them only while its panel is open, and none takes an argument. `restart`, `closeTab`, `showCalls`,
+        /// `revertTab` and `send` act on the active tab; `closeTab` asks first while the program runs (`closeConfirm` / `closeCancel` answer), `renameApply` / `renameCancel` end the rename popup.
+        /// The compose field's: `send` pastes its text into the program, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor
+        /// context to it
         inline constexpr auto kViewTerminal = "view.terminal"_intern;
         inline constexpr auto kTerminalRestart = "terminal.restart"_intern;
+        inline constexpr auto kTerminalNewTab = "terminal.newTab"_intern;
+        inline constexpr auto kTerminalCloseTab = "terminal.closeTab"_intern;
+        inline constexpr auto kTerminalCloseConfirm = "terminal.closeConfirm"_intern;
+        inline constexpr auto kTerminalCloseCancel = "terminal.closeCancel"_intern;
+        inline constexpr auto kTerminalRenameApply = "terminal.renameApply"_intern;
+        inline constexpr auto kTerminalRenameCancel = "terminal.renameCancel"_intern;
+        /// The active tab's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
+        inline constexpr auto kTerminalShowCalls = "terminal.showCalls"_intern;
+        inline constexpr auto kTerminalRevertTab = "terminal.revertTab"_intern;
+        inline constexpr auto kTerminalSend = "terminal.send"_intern;
+        inline constexpr auto kTerminalInsertNode = "terminal.insertNode"_intern;
+        inline constexpr auto kTerminalInsertAsset = "terminal.insertAsset"_intern;
+        inline constexpr auto kTerminalInsertContext = "terminal.insertContext"_intern;
+        /// The active tab's context to the Todo panel: emits TodoNewEntryRequestEvent with the tab's title and program (no argument)
+        inline constexpr auto kTerminalFileTodo = "terminal.fileTodo"_intern;
+        /// Shows and hides the MCP panel (the server, its token holders and the setup text per agent): the `command` of config/panels/McpConnectPanel.xml
+        inline constexpr auto kViewMcpConnect = "view.mcpConnect"_intern;
+        /// The MCP panel's buttons (config/panels/McpConnectPanel.xml names them). McpConnectPanelModel owns them and runs them only while its panel is open; none is rebindable.
+        /// One prefix, so the list of commands an agent may not run names them with one line. `revoke` and `showCalls` take a client's name as the argument
+        inline constexpr auto kMcpConnectStart = "mcpConnect.start"_intern;
+        inline constexpr auto kMcpConnectStop = "mcpConnect.stop"_intern;
+        inline constexpr auto kMcpConnectCopySetup = "mcpConnect.copySetup"_intern;
+        inline constexpr auto kMcpConnectRevoke = "mcpConnect.revoke"_intern;
+        inline constexpr auto kMcpConnectShowCalls = "mcpConnect.showCalls"_intern;
         /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
         inline constexpr auto kViewGame = "view.game"_intern;
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml
@@ -191,6 +218,8 @@ namespace BECore {
         inline constexpr auto kTodoEntriesSelect = "todo.entries.select"_intern;
         inline constexpr auto kTodoEntriesClearFilters = "todo.entries.clearFilters"_intern;
         inline constexpr auto kTodoEntriesOpenDashboard = "todo.entries.openDashboard"_intern;
+        /// Acts on the selected entry, takes no argument: emits TodoStartAgentRequestEvent, which the Terminal answers with a new tab
+        inline constexpr auto kTodoEntriesStartAgent = "todo.entries.startAgent"_intern;
         /// The Todo panel's Workers tab. TodoWorkersModel runs it only while its panel is open: it reads the workers again at once (never two reads at the same
         /// time) and takes no argument. The tab is read-only; nothing here pauses, stops or queues a worker
         inline constexpr auto kTodoWorkersRefresh = "todo.workers.refresh"_intern;
@@ -218,21 +247,6 @@ namespace BECore {
         inline constexpr auto kActivityClear = "activity.clear"_intern;
         /// The button of a row of the Activity panel: ActivityPanelModel selects the node the argument names (its runtime id), only while its panel is open
         inline constexpr auto kActivitySelectNode = "activity.selectNode"_intern;
-        /// Show and hide the Agent Chat panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewAgentChat = "view.agentChat"_intern;
-        /// The buttons of the Agent Chat panel (and Enter in its input): AgentChatPanelModel sends the typed message, stops the turn in work and forgets the
-        /// conversation, starts or stops the sidecar (the literal `argument`s of `AgentChatPanelArgs`) and appends the Scene Editor's selection to the typed
-        /// message, only while its panel is open
-        inline constexpr auto kAgentChatSend = "agentChat.send"_intern;
-        inline constexpr auto kAgentChatStop = "agentChat.stop"_intern;
-        inline constexpr auto kAgentChatClear = "agentChat.clear"_intern;
-        inline constexpr auto kAgentChatService = "agentChat.service"_intern;
-        inline constexpr auto kAgentChatAttachSelection = "agentChat.attachSelection"_intern;
-        inline constexpr auto kAgentChatDropCitation = "agentChat.dropCitation"_intern;
-        /// The Agent Chat panel's Revert turn: AgentChatPanelModel undoes the agent's newest step of the scene's history, only while its panel is open
-        inline constexpr auto kAgentChatRevert = "agentChat.revert"_intern;
-        /// The Agent Chat panel's Copy setup: the lines that connect the person's own agent to the editor's MCP server, with a token of a new client, to the clipboard
-        inline constexpr auto kAgentChatCopySetup = "agentChat.copySetup"_intern;
         /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
         inline constexpr auto kViewHistory = "view.history"_intern;
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open

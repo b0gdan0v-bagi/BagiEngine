@@ -1,0 +1,34 @@
+# MCP panel
+
+The person's screen for connecting an agent to the editor's MCP server (`RemoteControl/CLAUDE.md`, "The editor's MCP server"): the server's state, the token holders and the setup text per agent. Editor only (`BE_EDITOR_WIDGET_FOLDERS`, `.claude/rules/widgets-module.md`).
+
+| File | Role |
+|------|------|
+| `McpConnectSetup.{h,cpp}` | `McpConnectAgent` (key, label), `MakeMcpConnectSetup` (the text per agent), `kMcpConnectProjectNote`, `FormatMcpCallAge`; no ImGui, no server |
+| `McpConnectHost.h` | `McpConnectHost`, the `McpServer*` that `Application` sets in `StartMcpServer` and clears in `StopMcpServer` |
+| `McpTerminalEnvironment.{h,cpp}` | what a Terminal tab gets from the host's server: `IssueMcpTerminalEnvironment` (the URL and the token of a new client `terminal-<n>`) and `RevokeMcpTerminalClient`, which refuses any other prefix; no ImGui |
+| `McpConnectPanelModel.{h,cpp}` | the model of the panel (source `mcp`, view `McpConnectPanelView`, rows `McpConnectClientRow`) and its test seam `McpConnectPanelServices`; no ImGui |
+| `McpConnectSlots.{h,cpp}` | the slot `mcpConnectFocus` (ImGui): draws nothing, brings the Console window to the front once when asked |
+| `config/panels/McpConnectPanel.xml` | the asset: window `MCP###McpConnect`, command `view.mcpConnect`, hidden at start, not in a browser (`EditorHost.cpp`) or a Phone page (`Hidden`) |
+
+## The secret rule
+
+The token is in the text that goes to the clipboard and nowhere else: never in a view, a log line, a toast or a transcript. What the panel shows is the same text made with `kMcpConnectTokenPlaceholder`.
+
+## McpConnectSetup
+
+- **Every line is shell-safe.** The text is pasted into a terminal: the `export` lines run, and the file block of OpenCode and Gemini CLI is in `# ` comment lines (the person strips the marks when saving it as `opencode.json` or `.gemini/settings.json`), so a whole paste cannot break the shell. The blocks are the texts of `ProjectAgentConfig.h`, not a CLI command invented for an agent whose documentation was not run here; Claude Code's is `MakeMcpSetupText`, the one line proved on a machine.
+- **Call age** is whole units of the largest size (`s`, `min`, `h`, `d`); none is "never".
+
+## McpConnectHost and McpConnectPanelModel
+
+- **The host.** The panel and the Terminal's environment read the server through `McpConnectHost`. A browser editor page has no server: `supported` is false there and in a build without remote control.
+- **Rows.** The lasting client `mcp` first (`canRevoke` false: its token is the file `mcp-token`, read again at the next start), then `GetClientNames()` joined to `GetClientStats()` by name; a turn's client (`agentchat`) is in the stats and not listed. The server is asked once a second (injected clock), when it starts or stops, when the panel opens and after a command that changes the clients; the cells are written only where they differ, so a frame between polls allocates nothing. Not listening: no rows.
+- **Commands** (`McpConnectPanelModel::GetCommands()`, one prefix `mcpConnect.`, only while the panel is open, none rebindable): `start` / `stop` emit `StartMcpServerRequestEvent` and `StopMcpServerRequestEvent`; `copySetup` issues `agent-<n>` once per press, builds the text for the combo's agent and copies it, and revokes the client again when the copy fails; `revoke` (argument: a name) refuses `mcp` and a name the server does not know, both with a toast, and may end a tab's `terminal-<n>` (the Terminal's own later revoke is a no-op); `showCalls` (argument: a name) is `ShowConsoleOnClient` plus the slot's focus request. An agent must never run these: they start and stop its own server and issue or revoke tokens.
+- **Autostart.** The checkbox writes `autostart`; the model saves it into the preferences like `PreferencesPanelModel::ApplyView` (host settings, `NotifyPreferencesChanged`, `SavePreferences`, a failed save is `error`) and follows a change made elsewhere. `PreferencesPanelModel::FollowSettings` does the same for its copy, or an open Preferences window would write the old value back.
+
+## The asset
+
+- **Layout.** From the top: the MCP line (status, address, Start / Stop, Autostart), the clients table (Show calls, name, last call, tool, errors, Revoke; the error text is the errors cell's tooltip, the name's tooltip says why `mcp` has no Revoke), the empty state while no server runs, then "Connect another agent": the combo, the preview, Copy setup, the project note. The slot `mcpConnectFocus` sits after the MCP line and draws nothing. A table colours a cell only through a row field (`errorStyle`).
+- **Tests** (`McpConnectPanelAssetTest`) read every binding of the shipped file over the model and click its buttons; they say nothing of the look (colours, the table at a narrow dock, the wrapped preview), which is checked by eye.
+- **The Terminal's `mcpOff` line** is followed by a button with the command `view.mcpConnect`, so the person goes there to press Start MCP.

@@ -127,7 +127,8 @@ namespace BECore {
      * selection of a row. A settled frame calls no request and allocates nothing.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `todo.entries.select` (the entry's id; an unknown id does nothing),
-     * `todo.entries.clearFilters`, `todo.entries.openDashboard`. The tab's refresh button is `todo.refresh`, which `TodoPanelModel` answers.
+     * `todo.entries.clearFilters`, `todo.entries.openDashboard` and `todo.entries.startAgent` (no argument: it emits `TodoStartAgentRequestEvent` for the
+     * selected entry, only while the card shows one; the Terminal answers it, and the tab still writes nothing). The tab's refresh button is `todo.refresh`, which `TodoPanelModel` answers.
      */
     class TodoEntriesModel : public IPanelModel {
         BE_CLASS(TodoEntriesModel)
@@ -176,6 +177,7 @@ namespace BECore {
         void Select(StringView id);
         void ClearFilters();
         void OpenDashboard();
+        void StartAgent();
 
         TodoEntriesView _view;
         TodoSelectionWatch _watch;

@@ -1,0 +1,275 @@
+"""The tool profiles (bagi_mcp_profiles.py), in process against the fake control server of this folder: what `APP` and `REMOTE` serve and how a call
+reaches the editor."""
+
+import asyncio
+import base64
+import contextvars
+import json
+import threading
+import time
+
+import pytest
+from fake_control_server import FakeControlServer, FakeError
+
+from bagi_mcp_tools import APP_TOOLS, CONTENT_TOOLS, GUIDE_TOOLS, REMOTE_TOOLS
+
+mcp = pytest.importorskip("mcp")
+
+import bagi_mcp  # noqa: E402
+import bagi_mcp_profiles  # noqa: E402
+import png_ops  # noqa: E402
+from png_reader import PngImage  # noqa: E402
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PICTURE = png_ops.encode_png(PngImage(8, 8, 3, [bytes([10, 20, 30]) * 8] * 8))
+HANDSHAKE_METHODS = ("status", "list_games", "client_hello")
+JOIN_WAIT_S = 120.0
+
+
+def game(method: str, params: dict | None):
+    if method == "status":
+        return {"frame": 1, "manualClock": True}
+    if method == "list_games":
+        return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+    if method == "scene_remove_node" and (params or {}).get("node") == "Nothing":
+        raise FakeError("node_not_found", "no node at 'Nothing'")
+    if method == "editor_selection":
+        return {"scene": "Main", "count": 1, "truncated": False, "primary": "Board/Tile", "nodes": [{"id": 7, "path": "Board/Tile", "name": "Tile", "components": ["Sprite"]}]}
+    if method == "viewport_screenshot":
+        if (params or {}).get("maxSize") == 16:
+            raise FakeError("viewport_not_shown", "the Viewport is closed")
+        return {"width": 8, "height": 8, "png_base64": base64.b64encode(PICTURE).decode()}
+    return {}
+
+
+def after_connect(fake: FakeControlServer) -> list[tuple[str, dict | None]]:
+    return [request for request in fake.requests if request[0] not in HANDSHAKE_METHODS]
+
+
+@pytest.fixture(autouse=True)
+def keep_the_session_of_bagi_mcp(monkeypatch):
+    """build_server rebinds `bagi_mcp.session`; other tests of the process use the module's own."""
+    monkeypatch.setattr(bagi_mcp, "session", bagi_mcp.session)
+
+
+def server_of(profile, link_of_the_call: contextvars.ContextVar):
+    return bagi_mcp_profiles.build_server(profile, link_of_the_call.get)
+
+
+def listed(profile) -> list:
+    return asyncio.run(bagi_mcp_profiles.build_server(profile, lambda: None).list_tools())
+
+
+def call(server, name: str, arguments: dict):
+    """The result of a call, or a ToolError for a refusal."""
+    return asyncio.run(server.call_tool(name, arguments))
+
+
+def call_text(server, name: str, arguments: dict) -> str:
+    """The text of the answer, or of the refusal."""
+    try:
+        return call(server, name, arguments).content[0].text
+    except bagi_mcp_profiles.ToolError as error:
+        return str(error)
+
+
+def link_of(fake: FakeControlServer, profile, port: int | None = None):
+    return bagi_mcp_profiles.EditorLink("127.0.0.1", fake.start() if port is None else port, profile=profile)
+
+
+def test_a_profile_serves_the_tools_it_names_and_each_content_tool_is_a_tool_of_bagi_mcp():
+    for profile, names in ((bagi_mcp_profiles.REMOTE, REMOTE_TOOLS), (bagi_mcp_profiles.APP, APP_TOOLS)):
+        served = [tool.name for tool in listed(profile)]
+
+        assert sorted(served) == sorted(names)
+        assert not {"edit_begin", "edit_commit", "edit_rollback"} & set(served), "a client has no edit group tool"
+    for name in CONTENT_TOOLS:
+        assert callable(getattr(bagi_mcp, name, None)), name
+    assert set(GUIDE_TOOLS) <= set(REMOTE_TOOLS) & set(APP_TOOLS)
+
+
+def test_the_schema_of_a_tool_is_the_one_of_bagi_mcp():
+    schema = next(tool.input_schema for tool in listed(bagi_mcp_profiles.APP) if tool.name == "scene_add_node")
+
+    assert set(schema["properties"]) == {"name", "parent", "index"}
+    assert schema["required"] == ["name"]
+
+
+def test_a_tool_reaches_the_editor_by_its_client_name_and_a_refusal_comes_back_as_code_and_message():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(game)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+
+    try:
+        call(server, "scene_snapshot", {"node": "Board", "depth": 0})
+        missing = call_text(server, "scene_remove_node", {"node": "Nothing"})
+    finally:
+        fake.stop()
+
+    assert fake.requests[0] == ("client_hello", {"name": "agentchat"})
+    assert after_connect(fake)[0] == ("scene_snapshot", {"node": "Board", "depth": 0})
+    assert "node_not_found" in missing
+
+
+def test_the_context_tools_reach_the_editor_and_a_picture_comes_back_as_an_image_block():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(game)
+    link_of_the_call.set(link_of(fake, bagi_mcp_profiles.APP))
+
+    try:
+        selection = call(server, "editor_selection", {})
+        viewport = call(server, "viewport_screenshot", {"max_size": 64})
+        closed = call_text(server, "viewport_screenshot", {"max_size": 16})
+    finally:
+        fake.stop()
+
+    assert json.loads(selection.content[0].text)["primary"] == "Board/Tile"
+    assert ("viewport_screenshot", {"maxSize": 64}) in after_connect(fake)
+    images = [block for block in viewport.content if block.type == "image"]
+    assert len(images) == 1 and base64.b64decode(images[0].data).startswith(PNG_SIGNATURE)
+    assert closed.splitlines()[0].endswith("viewport_not_shown: the Viewport is closed")
+
+
+def test_tool_calls_of_one_link_run_one_after_the_other():
+    running = []
+    overlapped = []
+
+    def slow(method: str, params: dict | None):
+        if method in ("scene_tree", "history"):
+            running.append(method)
+            if len(running) > 1:
+                overlapped.append(method)
+            time.sleep(0.2)
+            running.remove(method)
+        return game(method, params)
+
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    fake = FakeControlServer(slow)
+    link = link_of(fake, bagi_mcp_profiles.APP)
+    outcomes: list[str] = []
+
+    def use(name: str) -> None:
+        link_of_the_call.set(link)
+        outcomes.append(call_text(server, name, {}))
+
+    try:
+        threads = [threading.Thread(target=use, args=(name,)) for name in ("scene_tree", "history")]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(JOIN_WAIT_S)
+    finally:
+        fake.stop()
+
+    assert not overlapped
+    assert sorted(method for method, _ in after_connect(fake)) == ["history", "scene_tree"]
+    assert len(outcomes) == 2
+
+
+def test_the_connection_follows_the_editor_in_and_out():
+    probe = FakeControlServer(game)
+    port = probe.start()
+    probe.stop()
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.APP, link_of_the_call)
+    link_of_the_call.set(link_of(probe, bagi_mcp_profiles.APP, port))
+    running = []
+
+    def start_editor() -> None:
+        editor = FakeControlServer(game)
+        editor.start(port)
+        running.append(editor)
+
+    def stop_editor() -> None:
+        running.pop().stop()
+
+    absent = call_text(server, "scene_tree", {})
+    start_editor()
+    present = call_text(server, "scene_tree", {})
+    stop_editor()
+    lost = call_text(server, "scene_tree", {})
+    start_editor()
+    again = call_text(server, "scene_tree", {})
+    stop_editor()
+
+    assert "not reachable" in absent and "--control" in absent
+    assert "not reachable" not in present
+    assert "not reachable" in lost
+    assert "not reachable" not in again
+
+
+def test_two_links_of_one_server_reach_their_own_editors_while_both_run():
+    meet = threading.Barrier(2)
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.REMOTE, link_of_the_call)
+    calls = [("scene_tree", {}), ("editor_state", {}), ("editor_selection", {})]
+
+    def editor(owner: str) -> FakeControlServer:
+        return FakeControlServer(lambda method, params: game(method, params) if method in HANDSHAKE_METHODS else {"editor": owner})
+
+    editors = {owner: editor(owner) for owner in ("alice", "bob")}
+    answers: dict[str, list[str]] = {}
+
+    def use(owner: str, link) -> None:
+        link_of_the_call.set(link)
+        answers[owner] = [call_text(server, name, arguments) for name, arguments in calls]
+
+    try:
+        threads = []
+        for owner, fake in editors.items():
+            link = link_of(fake, bagi_mcp_profiles.REMOTE)
+
+            def connect_and_meet(connect=link.ensure_connected) -> None:
+                """Both calls are on their link before either reaches its tool."""
+                connect()
+                meet.wait(30)
+
+            link.ensure_connected = connect_and_meet
+            threads.append(threading.Thread(target=use, args=(owner, link)))
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(JOIN_WAIT_S)
+    finally:
+        for fake in editors.values():
+            fake.stop()
+
+    for owner, fake in editors.items():
+        assert [json.loads(answer) for answer in answers[owner]] == [{"editor": owner}] * len(calls), answers
+        assert [method for method, _ in after_connect(fake)] == [name for name, _ in calls]
+
+
+def test_the_remote_profile_opens_no_group_and_names_no_address_when_the_editor_is_gone():
+    link_of_the_call = contextvars.ContextVar("link_of_the_call")
+    server = server_of(bagi_mcp_profiles.REMOTE, link_of_the_call)
+    fake = FakeControlServer(game)
+    link = link_of(fake, bagi_mcp_profiles.REMOTE)
+    port = link.port
+    link_of_the_call.set(link)
+
+    try:
+        for name, arguments in (("scene_add_node", {"name": "A"}), ("scene_save", {}), ("undo", {})):
+            call_text(server, name, arguments)
+        requests = [method for method, _ in after_connect(fake)]
+    finally:
+        fake.stop()
+    lost = call_text(server, "scene_tree", {})
+    absent = call_text(server, "editor_selection", {})
+
+    assert requests == ["scene_add_node", "scene_save", "undo"], "no edit_begin, commit or look at the history"
+    for refusal in (lost, absent):
+        assert refusal.endswith(bagi_mcp_profiles.REMOTE_NOT_REACHABLE), refusal
+        assert "127.0.0.1" not in refusal and str(port) not in refusal
+
+
+def test_the_guide_answers_with_no_editor_and_serves_no_topic_of_a_server_that_starts_games():
+    server = bagi_mcp_profiles.build_server(bagi_mcp_profiles.APP, lambda: None)
+
+    start, content, testing = (call_text(server, "guide", arguments) for arguments in ({}, {"topic": "content"}, {"topic": "testing"}))
+
+    assert "## Topics" in start and "## Built on this machine" not in start
+    assert "scene_put" in content
+    assert "content, bindings" in testing

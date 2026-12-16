@@ -91,7 +91,7 @@ namespace BECore {
         bool StartMcpServer(Optional<uint16_t> port);
         /// StartMcpServerRequestEvent
         void OnStartMcpServerRequest();
-        /// Ends the MCP server and its status; the chat runner lets go of it first. Nothing when it is off
+        /// Ends the MCP server and its status. Nothing when it is off
         void StopMcpServer();
         /// StopMcpServerRequestEvent
         void OnStopMcpServerRequest();
@@ -115,7 +115,7 @@ namespace BECore {
         UniquePtr<WebSocketServer> _controlServer;
 #endif
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        UniquePtr<McpServer> _mcpServer;  // the editor's (`--mcp`, the Chat panel's Start MCP or the preference)
+        UniquePtr<McpServer> _mcpServer;  // the editor's (`--mcp`, the MCP panel's Start MCP or the preference)
 #endif
 #if BE_CONTROL_LINK
         UniquePtr<ControlLink> _controlLink;  // a web Debug page that was asked to dial the bridge

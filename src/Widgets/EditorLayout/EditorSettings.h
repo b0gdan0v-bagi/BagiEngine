@@ -33,7 +33,7 @@ namespace BECore {
         String externalEditor;
         /// The commands typed in the Console, oldest first
         Vector<String> consoleHistory;
-        /// Start the editor's MCP server when an editor run starts (the Chat panel's Start MCP does it by hand)
+        /// Start the editor's MCP server when an editor run starts (the MCP panel's Start MCP does it by hand)
         bool autostartMcp = false;
         /// The layout of the editor's windows; stored as "auto", "desktop" or "phone"
         EditorLayoutChoice layout = EditorLayoutChoice::Auto;

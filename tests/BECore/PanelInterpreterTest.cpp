@@ -269,6 +269,19 @@ namespace BECore::Tests {
   </elements>
 </PanelAsset>)";
 
+        constexpr const char* kRequestedTab = R"(
+<PanelAsset id="RequestedTab" title="RequestedTab">
+  <elements>
+    <element type="PanelTabs" id="bar">
+      <elements>
+        <element type="PanelTab" id="first" title="First"><elements/></element>
+        <element type="PanelTab" id="second" title="Second" selectedBind="probe.flag" selectRequestBind="{}" visible="!probe.hidden"><elements/></element>
+        <element type="PanelTab" id="third" title="Third"><elements/></element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
         constexpr const char* kTabOutsideABar = R"(
 <PanelAsset id="Loose" title="Loose">
   <elements>
@@ -1604,6 +1617,46 @@ namespace BECore::Tests {
         Settle();
         EXPECT_FALSE(probe.flag) << "a field the model sets does not select the tab; the next frame writes the truth back";
         EXPECT_FALSE(probe.hidden);
+    }
+
+    TEST_F(PanelInterpreterTest, ATabSelectsWhileItsRequestReadsTrueAndClearsTheRequest) {
+        Load(Format(kRequestedTab, "probe.dialog"));
+        ASSERT_FALSE(probe.flag) << "the first tab is the selected one at the start";
+
+        probe.dialog = true;
+        Settle();
+        EXPECT_TRUE(probe.flag);
+        EXPECT_FALSE(probe.dialog);
+
+        const ImGuiTabBar* bar = ImGui::GetCurrentContext()->TabBars.GetByKey(Chain(HostId(), {"bar", "##bar"}));
+        ASSERT_NE(bar, nullptr);
+        ASSERT_EQ(bar->Tabs.Size, 3);
+        ClickAt(Locate(bar->Tabs[2].ID));
+        Settle();
+        ASSERT_FALSE(probe.flag);
+        Settle();
+        EXPECT_FALSE(probe.flag) << "a false request leaves the selection where the person put it";
+    }
+
+    TEST_F(PanelInterpreterTest, ATabNotDrawnKeepsItsRequestUntilItIsDrawn) {
+        Load(Format(kRequestedTab, "probe.dialog"));
+        probe.hidden = true;
+        probe.dialog = true;
+        Settle();
+        EXPECT_TRUE(probe.dialog);
+
+        probe.hidden = false;
+        Settle();
+        EXPECT_FALSE(probe.dialog);
+        EXPECT_TRUE(probe.flag);
+    }
+
+    TEST_F(PanelInterpreterTest, ATabWhoseRequestCannotBeReadIsNotSelected) {
+        Load(Format(kRequestedTab, "nothing.flag"));
+        probe.dialog = true;
+        Settle();
+        EXPECT_FALSE(probe.flag);
+        EXPECT_TRUE(probe.dialog) << "a field of another binding is left alone";
     }
 
     TEST_F(PanelInterpreterTest, ATabOutsideABarAndAStrayChildOfABarDrawNoImGuiTabAndCrashNothing) {

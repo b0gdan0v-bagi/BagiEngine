@@ -538,7 +538,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorSettingsTest, AnUnknownLayoutGivesAutoAndTheOtherFieldsStay) {
-        for (const char* text : {R"("tablet")", R"("")", "3", "true", R"("Phone")"}) {
+        for (const char* text : {R"("tablet")", R"("")", "3", "true", R"("Phone")", R"("chat")"}) {
             WriteFile("preferences.json", Format(R"({{"version":1,"fontScale":1.5,"layout":{}}})", text));
             EditorSettings settings(_directory);
             settings.Load();

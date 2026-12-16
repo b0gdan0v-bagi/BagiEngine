@@ -17,7 +17,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-from agentchat_tools import REMOTE_TOOLS
+from bagi_mcp_tools import REMOTE_TOOLS
 from agentremote_fuzz import (
     CORPUS_DIR, EXIT_FINDING, MAX_INPUT_BYTES, REGRESSION_PREFIX, REQUEST_LIMIT_S, SHOWN_BYTES, TOKEN_PLACEHOLDER, UNLIMITED, Finding, LogWatch,
     drive, mutate_bytes, read_request, replace_member, report,

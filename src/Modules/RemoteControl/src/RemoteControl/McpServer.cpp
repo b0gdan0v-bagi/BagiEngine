@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/File/File.h>
+#include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Utils/AsciiText.h>
 #include <random>
 
@@ -74,6 +75,13 @@ namespace BECore {
         Stop();
     }
 
+    void McpServer::Stop() {
+        _http.Stop();
+        // No connection thread runs now. A commit posted after ControlService::Shutdown() is answered with shutting_down: nothing blocks
+        const LockGuard lock(_groupsMutex);
+        CommitIssuedGroups(nullptr);
+    }
+
     std::expected<uint16_t, ControlError> McpServer::Start(uint16_t port) {
         if (!IsRunning()) {
             // No thread of the server runs, so the flag of the last Stop() can go
@@ -96,7 +104,6 @@ namespace BECore {
         const StringView token = GetBearerToken(request);
         IntrusivePtr<ControlClient> client = _client;
         String clientName(kClientName.data(), kClientName.size());
-        McpCallGuard guard;
         if (!IsSameSecret(token, _token)) {
             client = FindIssuedClient(token, &clientName);
             if (!client) {
@@ -104,9 +111,10 @@ namespace BECore {
                 if (!client) {
                     return MakeErrorResponse({HttpStatus::kUnauthorized, "this token is not valid, or its turn or client has ended"});
                 }
-                guard = [this, token](const McpTool& tool, FunctionRef<void()> post) { PostInTurn(token, tool, post); };
             }
         }
+        // The lasting token has a guard too: its writes must not meet the open group of an issued client
+        McpCallGuard guard = [this, token](const McpTool& tool, FunctionRef<void()> post) { PostGuarded(token, tool, post); };
 
         const Optional<McpToolCall> toolCall = ReadMcpToolCall(request.body);
         const IntrusivePtr<Call> call = New<Call>();
@@ -159,31 +167,39 @@ namespace BECore {
     }
 
     McpServer::IssuedClient McpServer::IssueClient(StringView prefix) {
-        const LockGuard lock(_clientsMutex);
+        const LockGuard lock(_groupsMutex);
         if (_issued.size() >= kMaxIssuedClients) {
+            CommitGroup(_issued.front().group);
             _issued.erase(_issued.begin());
         }
         IssuedEntry entry;
         entry.name = Format("{}-{}", prefix, ++_lastIssued);
         entry.token = MakeToken();
-        entry.client = _service.OpenLocalClient(entry.name);
+        entry.group.client = _service.OpenLocalClient(entry.name);
+        entry.group.label = Format("Agent {}", entry.name);
+        // The prefix is the caller's: a long one must not make edit_begin refuse the label
+        if (entry.group.label.size() > SceneControlLimits::kMaxEditLabelBytes) {
+            entry.group.label.resize(SceneControlLimits::kMaxEditLabelBytes);
+        }
         IssuedClient issued{entry.name, entry.token};
         _issued.push_back(std::move(entry));
         return issued;
     }
 
     bool McpServer::RevokeClient(StringView name) {
-        const LockGuard lock(_clientsMutex);
+        const LockGuard lock(_groupsMutex);
         const auto found = std::find_if(_issued.begin(), _issued.end(), [name](const IssuedEntry& entry) { return StringView(entry.name) == name; });
         if (found == _issued.end()) {
             return false;
         }
+        CommitGroup(found->group);
         _issued.erase(found);
+        _journal.ForgetClient(name);
         return true;
     }
 
     Vector<String> McpServer::GetClientNames() {
-        const LockGuard lock(_clientsMutex);
+        const LockGuard lock(_groupsMutex);
         Vector<String> names;
         names.reserve(_issued.size());
         for (const IssuedEntry& entry : _issued) {
@@ -193,11 +209,11 @@ namespace BECore {
     }
 
     IntrusivePtr<ControlClient> McpServer::FindIssuedClient(StringView token, String* name) {
-        const LockGuard lock(_clientsMutex);
+        const LockGuard lock(_groupsMutex);
         IntrusivePtr<ControlClient> found;
         for (const IssuedEntry& entry : _issued) {
             if (IsSameSecret(token, entry.token)) {
-                found = entry.client;
+                found = entry.group.client;
                 if (name != nullptr) {
                     *name = entry.name;
                 }
@@ -208,33 +224,67 @@ namespace BECore {
 
     String McpServer::BeginTurn(StringView clientName, String label) {
         const String token = MakeToken();
-        const LockGuard lock(_turnMutex);
-        CommitTurnGroup();
-        _turn = Turn{token, std::move(label), String(clientName.data(), clientName.size()), _service.OpenLocalClient(clientName)};
+        const LockGuard lock(_groupsMutex);
+        if (_turn) {
+            CommitGroup(_turn->group);
+        }
+        _turn = Turn{token, String(clientName.data(), clientName.size()), GroupState{_service.OpenLocalClient(clientName), std::move(label)}};
         return token;
     }
 
     void McpServer::EndTurn() {
-        const LockGuard lock(_turnMutex);
-        CommitTurnGroup();
+        const LockGuard lock(_groupsMutex);
+        if (_turn) {
+            CommitGroup(_turn->group);
+        }
         _turn.reset();
     }
 
-    void McpServer::CommitTurnGroup() {
-        if (_turn && std::exchange(_turn->mayHaveGroup, false)) {
-            _service.Post(kCommitRequest, &IgnoreReply, _turn->client);
+    void McpServer::CommitIdleGroups(std::chrono::steady_clock::time_point now) {
+        const LockGuard lock(_groupsMutex);
+        for (IssuedEntry& entry : _issued) {
+            if (entry.group.mayHaveGroup && now - entry.group.lastPost >= kGroupIdleCommit) {
+                CommitGroup(entry.group);
+            }
+        }
+    }
+
+    void McpServer::CommitGroup(GroupState& group) {
+        if (std::exchange(group.mayHaveGroup, false)) {
+            _service.Post(kCommitRequest, &IgnoreReply, group.client);
+        }
+    }
+
+    void McpServer::CommitIssuedGroups(const GroupState* except) {
+        for (IssuedEntry& entry : _issued) {
+            if (&entry.group != except) {
+                CommitGroup(entry.group);
+            }
         }
     }
 
     IntrusivePtr<ControlClient> McpServer::FindTurnClient(StringView token, String* name) {
-        const LockGuard lock(_turnMutex);
+        const LockGuard lock(_groupsMutex);
         if (!_turn || !IsSameSecret(token, _turn->token)) {
             return {};
         }
         if (name != nullptr) {
             *name = _turn->clientName;
         }
-        return _turn->client;
+        return _turn->group.client;
+    }
+
+    McpServer::GroupState* McpServer::FindGroup(StringView token) {
+        if (_turn && IsSameSecret(token, _turn->token)) {
+            return &_turn->group;
+        }
+        GroupState* found = nullptr;
+        for (IssuedEntry& entry : _issued) {
+            if (IsSameSecret(token, entry.token)) {
+                found = &entry.group;
+            }
+        }
+        return found;
     }
 
     bool McpServer::AskGroupOpen(const IntrusivePtr<ControlClient>& client) {
@@ -254,27 +304,57 @@ namespace BECore {
         return Await(lock, *call) && HasOpenGroup(*call->response);
     }
 
-    void McpServer::PostInTurn(StringView token, const McpTool& tool, FunctionRef<void()> post) {
-        const LockGuard order(_turnOrder);
-        bool groupOpen = false;
-        if (tool.writes) {
-            const IntrusivePtr<ControlClient> client = FindTurnClient(token);
-            if (!client) {
+    void McpServer::PostGuarded(StringView token, const McpTool& tool, FunctionRef<void()> post) {
+        const bool lasting = IsSameSecret(token, _token);
+        if (!tool.writes && !tool.endsGroup) {
+            // Opens and commits nothing, and has no wait to order: it only counts as a sign of life of its client
+            const LockGuard lock(_groupsMutex);
+            GroupState* const own = FindGroup(token);
+            if (own == nullptr && !lasting) {
                 return;
             }
-            // Waits for the main thread, so _turnMutex is not held: EndTurn() takes it there
-            groupOpen = AskGroupOpen(client);
-        }
-        // Held over the post: whatever is queued here is queued before the commit of EndTurn()
-        const LockGuard lock(_turnMutex);
-        if (!_turn || !IsSameSecret(token, _turn->token)) {
+            if (own != nullptr) {
+                own->lastPost = std::chrono::steady_clock::now();
+            }
+            post();
             return;
         }
-        if (tool.writes && !groupOpen) {
-            _service.Post(MakeBeginRequest(_turn->label), &IgnoreReply, _turn->client);
-            _turn->mayHaveGroup = true;
-        } else if (tool.endsGroup) {
-            CommitTurnGroup();
+
+        // Between the ask and the post of this call no other call that writes comes in: a commit of its group in between would leave the write alone
+        const LockGuard order(_groupOrder);
+        IntrusivePtr<ControlClient> asker;
+        {
+            const LockGuard lock(_groupsMutex);
+            GroupState* const own = FindGroup(token);
+            if (own == nullptr && !lasting) {
+                return;
+            }
+            // Before the ask, so the ask is queued after the commits and sees no group of theirs. A turn's group is never committed here: the gate
+            // refuses what an issued client writes during a turn, as it refuses a person's
+            CommitIssuedGroups(own);
+            if (own != nullptr) {
+                // Stamped now, so the idle commit does not take the group between the ask and the post
+                own->lastPost = std::chrono::steady_clock::now();
+                asker = own->client;
+            }
+        }
+        // Waits for the main thread, so _groupsMutex is not held: EndTurn() and RevokeClient() take it there
+        const bool groupOpen = tool.writes && asker && AskGroupOpen(asker);
+
+        // Held over the post: whatever is queued here is queued before a commit of EndTurn(), RevokeClient() or the idle pass
+        const LockGuard lock(_groupsMutex);
+        GroupState* const own = FindGroup(token);
+        if (own == nullptr && !lasting) {
+            return;
+        }
+        if (own != nullptr) {
+            if (tool.writes && !groupOpen) {
+                _service.Post(MakeBeginRequest(own->label), &IgnoreReply, own->client);
+                own->mayHaveGroup = true;
+            } else if (tool.endsGroup) {
+                CommitGroup(*own);
+            }
+            own->lastPost = std::chrono::steady_clock::now();
         }
         post();
     }
