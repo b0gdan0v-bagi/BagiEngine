@@ -26,7 +26,6 @@ namespace BECore {
         BE_REFLECT_FIELD bool layoutIsAuto = false;
         BE_REFLECT_FIELD bool layoutIsDesktop = false;
         BE_REFLECT_FIELD bool layoutIsPhone = false;
-        BE_REFLECT_FIELD bool layoutIsChat = false;
         /// A newer release is known (ReleaseCheck); the menu that opens its page is shown only then
         BE_REFLECT_FIELD bool hasRelease = false;
     };

@@ -133,32 +133,6 @@ namespace BECore::Tests {
         EXPECT_TRUE(_toasts.texts.empty());
     }
 
-    TEST_F(PhoneHiddenPanelTest, InChatAnotherDockedPanelAndAPanelThePhoneHidesStayClosedAndSaySo) {
-        AssetPanelWidget& console = Make("Console");
-        AssetPanelWidget& exportPanel = Make("Export");
-        SetActiveEditorLayout(EditorLayoutKind::Chat);
-
-        EditorCommandEvent::Emit(EditorCommandIds::kViewConsole);
-        EditorCommandEvent::Emit(EditorCommandIds::kViewExport);
-
-        EXPECT_FALSE(console.IsOpen());
-        EXPECT_FALSE(exportPanel.IsOpen());
-        EXPECT_EQ(_toasts.texts, (Vector<String>{"Console is not available in the Chat layout; open the editor", "Export is not available in the Chat layout; open the editor"}));
-    }
-
-    TEST_F(PhoneHiddenPanelTest, InChatTheChatAndAShownFloatingPanelToggle) {
-        AssetPanelWidget& chat = Make("AgentChat");
-        AssetPanelWidget& history = Make("History");
-        SetActiveEditorLayout(EditorLayoutKind::Chat);
-
-        EditorCommandEvent::Emit(EditorCommandIds::kViewAgentChat);
-        EditorCommandEvent::Emit(EditorCommandIds::kViewHistory);
-
-        EXPECT_TRUE(chat.IsOpen());
-        EXPECT_TRUE(history.IsOpen());
-        EXPECT_TRUE(_toasts.texts.empty());
-    }
-
     TEST_F(PhoneHiddenPanelTest, AHiddenPanelThatIsOpenIsClosedByItsCommandInPhone) {
         AssetPanelWidget& exportPanel = Make("Export");
         exportPanel.SetOpen(true);

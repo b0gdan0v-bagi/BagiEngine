@@ -74,8 +74,8 @@ namespace BECore {
     public:
         explicit Workspaces(Path userDirectory);
 
-        /// Reads the file; a missing one gives the Scene workspace with nothing stored
-        void Load();
+        /// Reads the file; a missing one, or one with no `active`, gives @p firstStart with nothing stored
+        void Load(EditorWorkspace firstStart = EditorWorkspace::Scene);
 
         /// False when nothing was written: no folder, or a failed write (logged)
         bool Save();

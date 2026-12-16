@@ -6,12 +6,11 @@
 
 namespace BECore {
 
-    /// How the editor's windows are arranged: Desktop is the dock space with its menu bar and status bar, Phone shows one panel at a time under a bar of commands,
-    /// Chat the game's picture and the Agent Chat together under a bar (ChatViewLayout.h)
-    CORE_ENUM(EditorLayoutKind, uint8_t, Desktop, Phone, Chat)
+    /// How the editor's windows are arranged: Desktop is the dock space with its menu bar and status bar, Phone shows one panel at a time under a bar of commands
+    CORE_ENUM(EditorLayoutKind, uint8_t, Desktop, Phone)
 
     /// What the person chose in the preferences: Auto follows the build (DefaultEditorLayout), the others force a layout
-    CORE_ENUM(EditorLayoutChoice, uint8_t, Auto, Desktop, Phone, Chat)
+    CORE_ENUM(EditorLayoutChoice, uint8_t, Auto, Desktop, Phone)
 
     /// The layout of this build when the choice is Auto: Phone on an Android or iOS build, Desktop elsewhere, unless SetDefaultEditorLayout chose another
     [[nodiscard]] EditorLayoutKind DefaultEditorLayout();
@@ -29,7 +28,7 @@ namespace BECore {
 
     /// Whether the layout has no menu bar, dock space or status bar: it places every window itself (BeginPhonePage) and the desktop layout is kept aside
     [[nodiscard]] constexpr bool IsPagedLayout(EditorLayoutKind kind) {
-        return kind != EditorLayoutKind::Desktop;
+        return kind == EditorLayoutKind::Phone;
     }
 
 }  // namespace BECore

@@ -25,7 +25,6 @@
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
-#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchHighlights.h>
@@ -245,7 +244,7 @@ namespace BECore {
         _capture.Refuse("the Viewport is not on the screen");
         // Its own window, so it can be docked beside the viewport; drawn from the findings the viewport's pass just made
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
-        if (GetActiveEditorLayout() != EditorLayoutKind::Chat && toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow()) {
+        if (toolbar.GetPreview().overlays.findings && !_uiDebug.DrawFindingsWindow()) {
             toolbar.ClearFindingsOverlay();
         }
     }
@@ -320,18 +319,12 @@ namespace BECore {
             return;
         }
 
-        // The Chat layout shows the game's picture: no toolbar rows, every choice of the toolbar but the input mode at its default, no grid and no editing handles
-        const bool chat = GetActiveEditorLayout() == EditorLayoutKind::Chat;
         // The choices are read after the bar is drawn: its model takes what the controls wrote at the end of the draw, so a choice applies in this frame
-        if (!chat) {
-            PanelBarsRegistry::Draw(kToolbarAsset);
-        }
-        IViewportToolbar& chosen = ViewportToolbarRegistry::GetInstance().GetOrDefault();
-        DefaultViewportToolbar defaults;
-        IViewportToolbar& toolbar = chat ? defaults : chosen;
+        PanelBarsRegistry::Draw(kToolbarAsset);
+        IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
         const PreviewSettings preview = toolbar.GetPreview();
         const bool editingScenes = CoreManager::GetPlaySession().IsEditing();
-        const ViewportInputMode inputMode = EffectiveInputMode(chosen.GetInputMode(), editingScenes);
+        const ViewportInputMode inputMode = EffectiveInputMode(toolbar.GetInputMode(), editingScenes);
 
         // The target is the shape's size (the largest rect of a preset's ratio that fits what is left of the panel, or the exact size
         // of a device or custom size) and is shown at `zoom`, centered in the panel
@@ -446,7 +439,7 @@ namespace BECore {
                 }
                 // A letter typed into a field of the game is no key of the viewport
                 const bool typing = TextInput().HasFocus();
-                if (!chat && !typing && !_colliderGizmos.IsDragging()) {  // the tool does not change under a drag
+                if (!typing && !_colliderGizmos.IsDragging()) {  // the tool does not change under a drag
                     _gizmos.ReadKeys(toolbar);
                 }
                 if ((!typing && ViewportKeyPressed(ImGuiKey_F)) || _frameRequested) {
@@ -468,15 +461,13 @@ namespace BECore {
             drawList->AddImage(reinterpret_cast<ImTextureID>(_renderTarget->GetImGuiTextureId()), frame.origin, frame.end);
             drawList->PopClipRect();
 
-            if (!chat) {
-                DrawGrid(frame);
-            }
+            DrawGrid(frame);
             DrawOverlays(activeScene, frame, size, preview.overlays, toolbar, imageHovered);
             if (preview.overlays.safeArea && preview.safeArea != SafeAreaSimulation::None) {
                 DrawSafeAreaOutline(frame, safeArea);
             }
             DrawSelectionOutlines(activeScene, frame);
-            if (activeScene && !chat) {
+            if (activeScene) {
                 _zoneGizmos.Draw(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
                 DrawEmitterOutlines(*activeScene, {_liveSelection.data(), _liveSelection.size()}, frame);
             }
@@ -490,27 +481,21 @@ namespace BECore {
             // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
             // drag of theirs and of a pointer over one of them
             bool gizmoTookPress = false;
-            if (chat) {
-                AbortEditDrags(activeScene);  // one that was running when the layout changed
-            } else {
-                const bool pointerFree = editing && editorTarget && !_cameraInput.IsPanning() && !touch.panning;
-                const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
-                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
-                const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-                const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
-                const bool nodeTookPress = _gizmos.Update(gizmoContext);
-                const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
-                gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
-                // A finger's drag is the pan, so it draws no rubber band
-                _boxSelect.Update(frame, activeScene, pointerFree && !touchPointer, imageHovered, gizmoTookPress);
-            }
+            const bool pointerFree = editing && editorTarget && !_cameraInput.IsPanning() && !touch.panning;
+            const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
+            const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
+            const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
+            const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
+            const bool nodeTookPress = _gizmos.Update(gizmoContext);
+            const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
+            gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
+            // A finger's drag is the pan, so it draws no rubber band
+            _boxSelect.Update(frame, activeScene, pointerFree && !touchPointer, imageHovered, gizmoTookPress);
 
             // Hand the mouse to the scene with target-pixel coordinates, so it can map them to scene units (Scene::ScreenToSceneX/Y) with the fit of its last draw
             ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress, touchPointer, touch.tap);
             DrawGameMarks(frame.imageMin, frame.imageMax);
-            if (!chat) {  // the Chat layout's bar shows the mode
-                DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
-            }
+            DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
         } else {
             DropLocalInput();
             char text[kNoTargetTextSize];

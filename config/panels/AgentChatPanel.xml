@@ -40,7 +40,7 @@
     </element>
     <element type="PanelRow" id="turnButtons">
       <elements>
-        <element type="PanelButton" id="attach" icon="mouse-pointer-click" text="Attach selection" command="agentChat.attachSelection" enableWhen="chat.canAttach" visible="!layout.chat" tooltip="Add the nodes selected in the Scene Editor to the message"/>
+        <element type="PanelButton" id="attach" icon="mouse-pointer-click" text="Attach selection" command="agentChat.attachSelection" enableWhen="chat.canAttach" tooltip="Add the nodes selected in the Scene Editor to the message"/>
         <element type="PanelButton" id="revert" icon="undo-2" text="Revert turn" command="agentChat.revert" enableWhen="chat.canRevert" tooltip="Undo the agent's last turn, when it is the newest step of the scene's history (Undo and the History panel reach the rest)"/>
         <element type="PanelButton" id="startMcp" icon="play" text="Start MCP" command="agentChat.service" argument="startMcp" visible="chat.canStartMcp" tooltip="Turn on the editor's MCP server, which an agent reaches the editor through"/>
         <element type="PanelButton" id="stopMcp" icon="square" text="Stop MCP" command="agentChat.service" argument="stopMcp" visible="chat.canStopMcp" tooltip="Turn the MCP server off: the tokens given out stop working"/>

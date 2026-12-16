@@ -16,7 +16,6 @@ namespace BECore {
     class AgentChatSession;
     class ControlService;
     class Scene;
-    struct ViewportEditClickEvent;
 
     /// The literal `argument`s of the `agentChat.service` button (EditorCommands.h); any other text does nothing
     namespace AgentChatPanelArgs {
@@ -67,7 +66,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool hasBridgeError = false;
         /// A node is selected in the Scene Editor and no turn is in work: Attach selection
         BE_REFLECT_FIELD bool canAttach = false;
-        /// In the Chat layout, what the last pick in the viewport hit ("About: Board/Cell +2 more"): the next message carries it
+        /// What a cited pick was ("About: Board/Cell +2 more"): the next message carries it; nothing makes one since the Chat layout went
         BE_REFLECT_FIELD String citationText;
         BE_REFLECT_FIELD bool hasCitation = false;
         /// Revert turn: no turn is in work and the newest applied step of the active scene's history is the agent's (nothing else is on top of it)
@@ -113,9 +112,6 @@ namespace BECore {
      * newest step back when `canRevert` says it is on top of the history. The control methods are registered in `Initialize` with the slot `agentChatTranscript` (`AgentChatSlots`), so they exist
      * while the window is closed (src/Widgets/AgentChat/CLAUDE.md, "Lifetime and threads"). The view is made again only when the session's version or the service line moved, so a frame with nothing
      * new allocates nothing.
-     *
-     * In the Chat layout a pick in the viewport is cited: the selection the Scene Editor made of it is read at the next `Update`, shown in the view and appended to
-     * the next message sent (src/Widgets/AgentChat/CLAUDE.md, "The citation").
      */
     class AgentChatPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(AgentChatPanelModel)
@@ -141,10 +137,8 @@ namespace BECore {
     private:
         void SendTyped();
         void AttachSelection();
-        void OnViewportClick(const ViewportEditClickEvent& event);
-        /// Takes the citation of a pick that waits for it, and drops one whose node is gone or whose layout is left
+        /// Drops a citation whose node is gone
         void RefreshCitation();
-        void SetCitation(SceneSelectionRead selection);
         void DropCitation();
         void RevertTurn();
         /// The active scene when the newest applied step of its edit history is the agent's and nothing may keep an undo from taking it; else null
@@ -169,7 +163,6 @@ namespace BECore {
         AgentChatPanelServices _services;
         AgentChatSlots _slots{*this};
         SceneSelectionRead _citation;  ///< meaningful while `_view.hasCitation`
-        bool _pickPending = false;     ///< a pick was made and the selection it gave is not read yet
         uint64_t _lastVersion = 0;
         bool _seen = false;   ///< the view was made at least once
         bool _stale = false;  ///< what the service part of the view shows changed outside the session (a start, an error)

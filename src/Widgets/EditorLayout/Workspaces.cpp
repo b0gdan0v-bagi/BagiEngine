@@ -140,11 +140,11 @@ namespace BECore {
 
     Workspaces::Workspaces(Path userDirectory) : _directory(std::move(userDirectory)) {}
 
-    void Workspaces::Load() {
+    void Workspaces::Load(EditorWorkspace firstStart) {
         _records = {};
         _extra.Clear();
         _extraWorkspaces.Clear();
-        _active = EditorWorkspace::Scene;
+        _active = firstStart;
         _pending = false;
         _unreadable = false;
         if (_directory.Empty()) {

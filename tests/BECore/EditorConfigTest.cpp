@@ -31,18 +31,24 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(EditorConfigTest, AProductsFileSetsTheLayout) {
-        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Chat" />)");
+    TEST_F(EditorConfigTest, AProductsFileSetsTheLayoutAndTheWorkspaceOfAFirstStart) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Phone" workspace="Agents" />)");
         const ScopedShippedConfig product(_directory);
 
-        EXPECT_EQ(ReadEditorConfig().layout, EditorLayoutChoice::Chat);
+        const EditorConfig config = ReadEditorConfig();
+
+        EXPECT_EQ(config.layout, EditorLayoutChoice::Phone);
+        EXPECT_EQ(config.workspace, EditorWorkspace::Agents);
     }
 
-    TEST_F(EditorConfigTest, AFileThatStillSaysAgentAutoConnectLoads) {
-        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Phone" agentAutoConnect="true" />)");
+    TEST_F(EditorConfigTest, AFileThatStillSaysTheChatLayoutOrAgentAutoConnectLoadsWithTheDefaults) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Chat" agentAutoConnect="true" />)");
         const ScopedShippedConfig product(_directory);
 
-        EXPECT_EQ(ReadEditorConfig().layout, EditorLayoutChoice::Phone);
+        const EditorConfig config = ReadEditorConfig();
+
+        EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
+        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
     }
 
     TEST_F(EditorConfigTest, AProductWithoutAFileGetsTheDefaults) {
@@ -51,6 +57,7 @@ namespace BECore::Tests {
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
+        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
     }
 
     TEST_F(EditorConfigTest, TheEnginesOwnFileLeavesTheLayoutToTheBuild) {
@@ -59,6 +66,7 @@ namespace BECore::Tests {
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
+        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
     }
 
 }  // namespace BECore::Tests

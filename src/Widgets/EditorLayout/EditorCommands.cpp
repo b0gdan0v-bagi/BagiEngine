@@ -43,8 +43,6 @@ namespace BECore {
                 {kViewLayoutAuto, "Layout: Auto", std::nullopt, false},
                 {kViewLayoutDesktop, "Layout: Desktop", std::nullopt, false},
                 {kViewLayoutPhone, "Layout: Phone", std::nullopt, false},
-                {kViewLayoutChat, "Layout: Chat", std::nullopt, false},
-                {kViewOpenEditor, "Open Editor", std::nullopt, false},
                 {kPhoneOpen, "Phone: Open Page", std::nullopt, false},
                 {kWorkspaceScene, "Workspace: Scene", std::nullopt, true},
                 {kWorkspaceUI, "Workspace: UI", std::nullopt, true},

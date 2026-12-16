@@ -1,8 +1,6 @@
 #include "PhoneWindowPlacement.h"
 
-#include <Widgets/EditorLayout/ChatViewLayout.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
-#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/PhonePanelTable.h>
 #include <Widgets/Feedback/ToastEvents.h>
 
@@ -36,33 +34,16 @@ namespace BECore {
     }
 
     bool BeginPhonePage(PoolString panelId, PhoneWindowRole role, ImGuiWindowFlags& flags) {
-        const EditorLayoutKind layout = GetActiveEditorLayout();
-        if (!IsPagedLayout(layout)) {
+        if (!IsPagedLayout(GetActiveEditorLayout())) {
             return true;
         }
         const PageArea& area = CurrentArea();
-        if (GetPhonePolicy(panelId) == PhonePolicy::Hidden) {
+        if (GetPhonePolicy(panelId) == PhonePolicy::Hidden || (role == PhoneWindowRole::Page && panelId != area.currentPage)) {
             return false;
         }
         const ImGuiViewport* const viewport = ImGui::GetMainViewport();
-        ImVec2 pos(viewport->WorkPos.x, viewport->WorkPos.y + area.barHeight);
-        ImVec2 size(viewport->WorkSize.x, eastl::max(0.0f, viewport->WorkSize.y - area.barHeight));
-        if (role == PhoneWindowRole::Page) {
-            if (layout == EditorLayoutKind::Chat) {
-                if (!IsChatViewPanel(panelId)) {
-                    return false;
-                }
-                const ChatViewSplit split = SplitChatView(viewport->Size, pos, size);
-                const ChatViewRect& place = panelId == EditorPanelIds::kViewport ? split.game : split.chat;
-                if (place.size.x <= 0.0f || place.size.y <= 0.0f) {
-                    return false;
-                }
-                pos = place.pos;
-                size = place.size;
-            } else if (panelId != area.currentPage) {
-                return false;
-            }
-        }
+        const ImVec2 pos(viewport->WorkPos.x, viewport->WorkPos.y + area.barHeight);
+        const ImVec2 size(viewport->WorkSize.x, eastl::max(0.0f, viewport->WorkSize.y - area.barHeight));
         // A window that was dragged out into a window of its own comes back with the position
         ImGui::SetNextWindowViewport(viewport->ID);
         ImGui::SetNextWindowPos(pos);
@@ -76,15 +57,9 @@ namespace BECore {
         return true;
     }
 
-    bool RefusePanelInLayout(PoolString id, PhoneWindowRole role, StringView title) {
-        const EditorLayoutKind layout = GetActiveEditorLayout();
-        const bool hidden = GetPhonePolicy(id) == PhonePolicy::Hidden;
-        if (layout == EditorLayoutKind::Phone && hidden) {
+    bool RefusePanelInLayout(PoolString id, StringView title) {
+        if (GetActiveEditorLayout() == EditorLayoutKind::Phone && GetPhonePolicy(id) == PhonePolicy::Hidden) {
             EditorToastEvent::Emit(ToastLevel::Info, Format("{} is not available in the Phone layout", title));
-            return true;
-        }
-        if (layout == EditorLayoutKind::Chat && (role == PhoneWindowRole::Page ? !IsChatViewPanel(id) : hidden)) {
-            EditorToastEvent::Emit(ToastLevel::Info, Format("{} is not available in the Chat layout; open the editor", title));
             return true;
         }
         return false;

@@ -12,7 +12,6 @@ namespace BECore {
 
         BE_REFLECT_FIELD bool phone = false;
         BE_REFLECT_FIELD bool desktop = true;
-        BE_REFLECT_FIELD bool chat = false;
     };
 
     /**

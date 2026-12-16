@@ -14,11 +14,9 @@
 #include <Widgets/AgentChat/AgentChatSession.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorHost.h>
-#include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
-#include <Widgets/Viewport/ViewportEvents.h>
 #include <chrono>
 
 namespace BECore {
@@ -42,7 +40,6 @@ namespace BECore {
         constexpr StringView kNoSelectionText = "Select a node in the Scene Editor first";
         constexpr StringView kAttachOpen = " [selected: ";
         constexpr StringView kNoRoomForCitationText = "The message has no room for what it is about: shorten it, or drop the citation";
-        constexpr uint8_t kPickButton = 0;  ///< the left button of a mouse, and a tap
         /// Paths named in the attached line; the others are only counted, so a selection of a hundred nodes stays a line
         constexpr size_t kMaxAttachedPaths = 8;
         /// What follows the last path: " (+18446744073709551615 more)]" at the longest
@@ -220,7 +217,6 @@ namespace BECore {
     void AgentChatPanelModel::Initialize() {
         GetSession().RegisterControl(_services.control != nullptr ? *_services.control : CoreManager::GetControlService());
         _slots.Register();
-        Subscribe<ViewportEditClickEvent, &AgentChatPanelModel::OnViewportClick>(this);
         Update();
     }
 
@@ -488,27 +484,11 @@ namespace BECore {
         DropCitation();
     }
 
-    void AgentChatPanelModel::OnViewportClick(const ViewportEditClickEvent& event) {
-        // The Scene Editor picks in its own handler of this event, so what it selected is read at the next Update
-        if (event.button == kPickButton && GetActiveEditorLayout() == EditorLayoutKind::Chat) {
-            _pickPending = true;
-        }
-    }
-
     void AgentChatPanelModel::RefreshCitation() {
-        if (GetActiveEditorLayout() != EditorLayoutKind::Chat) {
-            DropCitation();
-            return;
-        }
-        ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
-        if (_pickPending) {
-            _pickPending = false;
-            SetCitation(host != nullptr ? host->ReadSelection() : SceneSelectionRead{});
-            return;
-        }
         if (!_view.hasCitation) {
             return;
         }
+        ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
         for (const SceneSelectedNode& node : _citation.nodes) {
             if (host == nullptr || !host->IsNodeAlive(node.id)) {
                 DropCitation();
@@ -517,21 +497,7 @@ namespace BECore {
         }
     }
 
-    void AgentChatPanelModel::SetCitation(SceneSelectionRead selection) {
-        if (selection.nodes.empty()) {
-            DropCitation();
-            return;
-        }
-        _citation = std::move(selection);
-        _view.hasCitation = true;
-        _view.citationText = Format("About: {}", CitedName(_citation, _citation.nodes.size() - 1, true));
-        if (_citation.count > 1) {
-            AppendFormat(_view.citationText, " +{} more", _citation.count - 1);
-        }
-    }
-
     void AgentChatPanelModel::DropCitation() {
-        _pickPending = false;
         if (!_view.hasCitation) {
             return;
         }
