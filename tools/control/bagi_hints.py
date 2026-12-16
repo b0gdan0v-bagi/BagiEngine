@@ -3,7 +3,7 @@
 Every server shows the same sentence, so a tool that only some of them have is followed by where it exists (`tests/test_guide.py`).
 """
 
-# What a sentence says after a tool that the chat and the remote gateway do not serve
+# What a sentence says after a tool that the remote gateway and the editor's own server do not serve
 LOCAL_ONLY = "only in the server that starts games"
 
 HINTS: dict[str, str] = {

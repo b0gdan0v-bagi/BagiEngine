@@ -50,9 +50,9 @@
 #include <RemoteControl/WebSocketServer.h>
 #endif
 #if BE_WITH_EDITOR
-#include <Widgets/AgentChat/AgentChatRunner.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
+#include <Widgets/McpConnect/McpConnectHost.h>
 #endif
 
 namespace BECore {
@@ -69,6 +69,8 @@ namespace BECore {
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
         /// In the editor's folder of the person: what the MCP clients post with
         constexpr StringView kMcpTokenFile = "mcp-token";
+        /// Under the editor's folder: the journal of the MCP calls
+        constexpr StringView kMcpJournalFolder = "journal";
 #endif
 
         /// Applies `--content-overlay=<dir>` to the FileSystem (it must run before the FileSystem initializes); false, with the reason in the log,
@@ -165,6 +167,7 @@ namespace BECore {
 #endif
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
         Subscribe<ApplicationEvents::StartMcpServerRequestEvent, &Application::OnStartMcpServerRequest>(this);
+        Subscribe<ApplicationEvents::StopMcpServerRequestEvent, &Application::OnStopMcpServerRequest>(this);
 #endif
 
         if (!ApplyContentOverlayFlag()) {
@@ -291,6 +294,11 @@ namespace BECore {
             }
 #endif
         }
+#if BE_WITH_EDITOR
+        else if (resolvedMode == RunMode::Editor) {
+            AutostartMcp();
+        }
+#endif
 #endif
 #if BE_CONTROL_LINK
         if (pageLink) {
@@ -345,9 +353,9 @@ namespace BECore {
 #endif
 
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        // Before every kind of iteration, idle ones too: the chat's agent is a program beside this one, and its server is the only thing it needs
+        // Before every kind of iteration, idle ones too: a terminal agent is a program beside this one, and its edit group ends here, once it has gone quiet
         if (_mcpServer) {
-            AgentChatRunner::GetInstance().Update();
+            _mcpServer->CommitIdleGroups(std::chrono::steady_clock::now());
         }
 #endif
 
@@ -512,6 +520,9 @@ namespace BECore {
         const Path folder = EditorUserDirectory();
         McpServerSettings settings;
         settings.token = LoadOrCreateMcpToken(folder.Empty() ? Path() : folder / kMcpTokenFile);
+        if (!folder.Empty()) {
+            settings.journal.folder = String((folder / kMcpJournalFolder).View());
+        }
         auto server = MakeUnique<McpServer>(CoreManager::GetControlService(), std::move(*table), std::move(settings));
 
         auto started = server->Start(port.value_or(kDefaultMcpPort));
@@ -523,7 +534,7 @@ namespace BECore {
             return false;
         }
         _mcpServer = std::move(server);
-        AgentChatRunner::GetInstance().SetServer(_mcpServer.get());
+        McpConnectHost::GetInstance().SetServer(_mcpServer.get());
         CoreManager::GetControlService().SetMcpStatus({.listening = true, .port = *started});
         LOG_INFO("MCP: listening on http://127.0.0.1:{}/mcp", *started);
         return true;
@@ -539,17 +550,42 @@ namespace BECore {
         }
         StartMcpServer(std::nullopt);
     }
+
+    void Application::StopMcpServer() {
+        if (!_mcpServer) {
+            return;
+        }
+        McpConnectHost::GetInstance().SetServer(nullptr);
+        _mcpServer.reset();
+        CoreManager::GetControlService().SetMcpStatus({});
+    }
+
+    void Application::OnStopMcpServerRequest() {
+        if (!_mcpServer) {
+            return;
+        }
+        StopMcpServer();
+        LOG_INFO("MCP: stopped");
+    }
+
+    void Application::AutostartMcp() {
+        const Path folder = EditorUserDirectory();
+        if (folder.Empty()) {
+            return;
+        }
+        EditorSettings settings(folder);
+        settings.Load();
+        if (settings.GetPreferences().autostartMcp) {
+            // A failure to listen is in the log already: the editor is no worse off without the server
+            StartMcpServer(std::nullopt);
+        }
+    }
 #endif
 
     void Application::Cleanup() {
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
         // Its connections wait for the main thread: it stops before ControlService::Shutdown (OnApplicationDeinit)
-        if (_mcpServer) {
-            // The chat's turn first: its program is ended and its group committed while the server is there
-            AgentChatRunner::GetInstance().SetServer(nullptr);
-            _mcpServer.reset();
-            CoreManager::GetControlService().SetMcpStatus({});
-        }
+        StopMcpServer();
 #endif
 #if BE_WITH_REMOTE_CONTROL
         // The transport stops before ControlService::Shutdown (OnApplicationDeinit), as Control/CLAUDE.md asks

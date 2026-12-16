@@ -1,0 +1,65 @@
+<?xml version="1.0"?>
+<PanelAsset id="Terminal" title="Terminal" command="view.terminal" open="false" width="720" height="360">
+  <sources>
+    <item name="terminal" model="TerminalPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelEmptyState" id="unsupported" icon="circle-alert" text="No terminal on this platform: the Terminal needs macOS or Linux" visible="!terminal.supported"/>
+    <element type="PanelSlot" id="tabs" name="terminalTabs" visible="terminal.hasTabs"/>
+    <element type="PanelRow" id="agent" visible="terminal.hasClient">
+      <elements>
+        <element type="PanelText" id="client" bind="terminal.clientText" style="Disabled"/>
+        <element type="PanelButton" id="showCalls" icon="list" text="Show calls" command="terminal.showCalls" tooltip="Open the Console on the Agent category with this tab's calls"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="terminal.revertTab" enableWhen="terminal.canRevert" tooltip="Take back what this tab's agent changed, if nothing else was done after it"/>
+      </elements>
+    </element>
+    <element type="PanelText" id="mcpOff" icon="plug" text="MCP is off: the editor set no BAGI_MCP_URL and BAGI_MCP_TOKEN for this program. Open the MCP panel, press Start MCP, then restart" style="Warning" wrap="true" visible="terminal.mcpOff"/>
+    <element type="PanelButton" id="openMcp" icon="plug" text="MCP panel" command="view.mcpConnect" tooltip="Open the MCP panel: Start MCP is there" visible="terminal.mcpOff"/>
+    <element type="PanelRow" id="controls" visible="terminal.canRestart">
+      <elements>
+        <element type="PanelText" id="failed" bind="terminal.statusText" style="Error" wrap="true" visible="terminal.failed"/>
+        <element type="PanelText" id="exited" bind="terminal.statusText" style="Disabled" wrap="true" visible="terminal.exited"/>
+        <element type="PanelButton" id="restart" icon="rotate-cw" text="Restart" command="terminal.restart" tooltip="Start the program again, with the MCP variables if the server is on now"/>
+      </elements>
+    </element>
+    <element type="PanelSlot" id="screen" name="terminalScreen" visible="terminal.hasTabs"/>
+    <element type="PanelChild" id="compose" height="7" visible="terminal.hasTabs">
+      <elements>
+        <element type="PanelInput" id="composeText" bind="terminal.composeText" lines="4" hint="Write to the program; Send pastes it"/>
+        <element type="PanelRow" id="composeButtons">
+          <elements>
+            <element type="PanelButton" id="insertNode" icon="box" text="Node path" command="terminal.insertNode" tooltip="Put the path of the selected scene node into the field"/>
+            <element type="PanelButton" id="insertAsset" icon="image" text="Asset path" command="terminal.insertAsset" tooltip="Put the path of the selected asset into the field"/>
+            <element type="PanelButton" id="insertContext" icon="info" text="Editor context" command="terminal.insertContext" tooltip="Put the editor's context (the selected node, asset and scene, the git branch) into the field"/>
+            <element type="PanelButton" id="fileTodo" icon="list-checks" command="terminal.fileTodo" tooltip="File a Todo entry about this tab: the Todo panel opens on New entry with the tab's name and program in the text"/>
+            <element type="PanelButton" id="send" icon="send" text="Send" command="terminal.send" enableWhen="terminal.canSend" tooltip="Paste the text into this tab's program; it does not press Enter"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+    <element type="PanelEmptyState" id="noTab" icon="terminal" text="No tab" visible="terminal.showEmpty"/>
+    <element type="PanelButton" id="newTab" icon="plus" text="New tab" command="terminal.newTab" tooltip="Start a tab of the last choice" visible="terminal.showEmpty"/>
+    <element type="PanelPopup" id="closeTab" title="Close tab" open="terminal.confirmClose" closeCommand="terminal.closeCancel">
+      <elements>
+        <element type="PanelText" id="closeText" bind="terminal.confirmText" wrap="true"/>
+        <element type="PanelRow" id="closeButtons">
+          <elements>
+            <element type="PanelButton" id="closeConfirm" icon="x" text="Close tab" command="terminal.closeConfirm"/>
+            <element type="PanelButton" id="closeKeep" text="Keep" command="terminal.closeCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+    <element type="PanelPopup" id="renameTab" title="Rename tab" open="terminal.renaming" closeCommand="terminal.renameCancel">
+      <elements>
+        <element type="PanelInput" id="renameName" bind="terminal.renameText" width="20" focus="true" hint="Name" submitCommand="terminal.renameApply" tooltip="An empty name goes back to the program's"/>
+        <element type="PanelRow" id="renameButtons">
+          <elements>
+            <element type="PanelButton" id="renameApply" icon="pencil" text="Rename" command="terminal.renameApply"/>
+            <element type="PanelButton" id="renameCancel" text="Cancel" command="terminal.renameCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

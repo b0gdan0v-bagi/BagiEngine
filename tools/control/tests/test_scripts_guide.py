@@ -47,13 +47,12 @@ def test_the_prose_names_the_hooks_and_the_calls_of_a_script():
 
 def test_both_servers_answer_from_the_one_file_of_the_topic(monkeypatch):
     pytest.importorskip("mcp")
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "agentchat"))
-    import agentchat_mcp
+    import bagi_mcp_profiles
     import bagi_mcp
 
     session = SimpleNamespace(call=FakeProgram().call)
     monkeypatch.setattr(bagi_mcp, "session", session)
-    chat = agentchat_mcp.make_script_tools(lambda: SimpleNamespace(session=session))["script_guide"]
+    profile_tool = bagi_mcp_profiles.make_script_tools(lambda: SimpleNamespace(session=session))["script_guide"]
 
     assert bagi_guide.read("scripts", bagi_guide.LOCAL).startswith(PROSE)
-    assert chat() == bagi_mcp.script_guide() == bagi_scripts.script_guide(session.call)
+    assert profile_tool() == bagi_mcp.script_guide() == bagi_scripts.script_guide(session.call)

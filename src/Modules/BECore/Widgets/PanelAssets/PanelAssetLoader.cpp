@@ -281,6 +281,8 @@ namespace BECore {
             }
 
             void CheckTab(const PanelTab& tab, StringView where, const PanelElement* parent) {
+                Binding(where, "selectedBind", tab.selectedBind, false);
+                Binding(where, "selectRequestBind", tab.selectRequestBind, false);
                 if (parent == nullptr || !parent->Is<PanelTabs>()) {
                     _issues.Add(where, "a tab belongs in a tab bar");
                 }

@@ -18,9 +18,6 @@
       type="AssetPanelWidget"
       asset="PhoneBarPanel" />
     <widget
-      type="AssetPanelWidget"
-      asset="ChatBarPanel" />
-    <widget
       type="EditorLayoutWidget" />
     <widget
       type="AssetPanelWidget"
@@ -80,7 +77,16 @@
       asset="ConsolePanel" />
     <widget
       type="AssetPanelWidget"
+      asset="TerminalPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="McpConnectPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="FileChangesPanel" />
+    <widget
+      type="AssetPanelWidget"
+      asset="TodoPanel" />
     <widget
       type="AssetPanelWidget"
       asset="ShadersPanel" />
@@ -102,9 +108,6 @@
     <widget
       type="AssetPanelWidget"
       asset="ActivityPanel" />
-    <widget
-      type="AssetPanelWidget"
-      asset="AgentChatPanel" />
     <widget
       type="AssetPanelWidget"
       asset="HistoryPanel" />

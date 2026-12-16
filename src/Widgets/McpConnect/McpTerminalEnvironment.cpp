@@ -1,0 +1,43 @@
+#include "McpTerminalEnvironment.h"
+
+#include <Widgets/McpConnect/McpConnectHost.h>
+#if BE_WITH_REMOTE_CONTROL
+#include <RemoteControl/McpServer.h>
+#endif
+
+namespace BECore {
+
+#if BE_WITH_REMOTE_CONTROL
+    namespace {
+
+        constexpr StringView kTerminalClientPrefix = "terminal";
+
+    }  // namespace
+#endif
+
+    Optional<McpTerminalEnvironment> IssueMcpTerminalEnvironment() {
+#if BE_WITH_REMOTE_CONTROL
+        McpServer* const server = McpConnectHost::GetInstance().GetServer();
+        if (server != nullptr && server->IsRunning()) {
+            McpServer::IssuedClient client = server->IssueClient(kTerminalClientPrefix);
+            return McpTerminalEnvironment{Format("http://127.0.0.1:{}/mcp", server->GetPort()), std::move(client.token), std::move(client.name)};
+        }
+#endif
+        return std::nullopt;
+    }
+
+    bool RevokeMcpTerminalClient(StringView name) {
+#if BE_WITH_REMOTE_CONTROL
+        McpServer* const server = McpConnectHost::GetInstance().GetServer();
+        // The prefix and the dash: `terminal-3`, not `terminals-3` or the panel's `agent-3`
+        const bool isTerminalClient = name.size() > kTerminalClientPrefix.size() && name.starts_with(kTerminalClientPrefix) && name[kTerminalClientPrefix.size()] == '-';
+        if (isTerminalClient && server != nullptr) {
+            return server->RevokeClient(name);
+        }
+#else
+        static_cast<void>(name);
+#endif
+        return false;
+    }
+
+}  // namespace BECore

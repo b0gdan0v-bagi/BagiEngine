@@ -104,6 +104,11 @@ namespace BECore {
             SelectAsset(_clickedAsset->ToStringView());
             _clickedAsset.reset();
         }
+        // Told here and not in SetSelection: a rename clears the selection and sets it again inside one call, which is one change
+        if (_view.selectedPath != _announcedSelection) {
+            _announcedSelection = _view.selectedPath;
+            AssetSelectedEvent::Emit(_announcedSelection.empty() ? PoolString() : PoolString::Intern(_announcedSelection));
+        }
         if (_openedAsset) {
             const PoolString opened = *_openedAsset;
             _openedAsset.reset();

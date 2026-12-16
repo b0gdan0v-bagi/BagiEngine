@@ -265,7 +265,7 @@ namespace BECore {
         // A `Dialogs` host and a `Bar` are always open: their command, when they have one, reaches the models like any other
         const bool alwaysOpen = asset != nullptr && (asset->window == PanelWindowKind::Dialogs || asset->window == PanelWindowKind::Bar);
         if (asset != nullptr && !alwaysOpen && !asset->command.empty() && id == StringView(asset->command)) {
-            if (!_open && RefusePanelInLayout(_pageId, PhoneRoleOf(asset), asset->title)) {
+            if (!_open && RefusePanelInLayout(_pageId, asset->title)) {
                 return;
             }
             _open = !_open;

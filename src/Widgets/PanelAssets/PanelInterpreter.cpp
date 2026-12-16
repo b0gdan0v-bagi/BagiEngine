@@ -321,6 +321,8 @@ namespace BECore {
                     break;
                 case PreparedKind::Tab:
                     prepared.glyph = GlyphOf(element->Cast<PanelTab>()->icon);
+                    prepared.bind = PrepareBinding(element->Cast<PanelTab>()->selectedBind, BindingForm::Field);
+                    prepared.selectRequest = PrepareBinding(element->Cast<PanelTab>()->selectRequestBind, BindingForm::Field);
                     PrepareElements(element->elements, prepared.children);
                     break;
                 case PreparedKind::Menu:
@@ -773,7 +775,20 @@ namespace BECore {
         _label.append(tab.title);
         _label.append(kStableIdSuffix);
         _label.append(tab.id);
-        if (ImGui::BeginTabItem(_label.c_str())) {
+        // Read before BeginTabItem and cleared after it, so the frame that sees the request is the frame that selects
+        bool requested = false;
+        if (prepared.selectRequest.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.selectRequest.binding, requested) != PanelReadStatus::Ok) {
+            requested = false;
+        }
+        const bool selected = ImGui::BeginTabItem(_label.c_str(), nullptr, requested ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None);
+        if (requested) {
+            static_cast<void>(_writer.WriteBool(*_sources, prepared.selectRequest.binding, false));
+        }
+        bool held = false;
+        if (prepared.bind.state == PreparedBindingState::Ok && _reader.ReadBool(*_sources, prepared.bind.binding, held) == PanelReadStatus::Ok && held != selected) {
+            static_cast<void>(_writer.WriteBool(*_sources, prepared.bind.binding, selected));
+        }
+        if (selected) {
             DrawElements(prepared.children);
             ImGui::EndTabItem();
         }

@@ -624,6 +624,7 @@ namespace BECore::Fuzz {
         AddShaderSeeds(seeds);
         AddScriptSeeds(seeds);
         AddEnvironmentSeeds(seeds);
+        AddHttpResponseSeeds(seeds);
         return seeds;
     }
 

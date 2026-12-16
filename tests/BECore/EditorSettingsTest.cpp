@@ -457,9 +457,9 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(settings.SavePreferences());
         const JsonFile file = ReadJsonFile("preferences.json");
-        // The keys the old file had keep their values, the five of later builds are added, and nothing else is
+        // The keys the old file had keep their values, the six of later builds are added, and nothing else is
         ASSERT_TRUE(file.Root().IsObject());
-        EXPECT_EQ(file.Root().Size(), 11u);
+        EXPECT_EQ(file.Root().Size(), 12u);
         EXPECT_EQ(Under(file, {"version"}).AsInt64(), 1);
         EXPECT_EQ(TextUnder(file, {"theme"}), "Classic");
         EXPECT_EQ(Under(file, {"fontScale"}).AsDouble(), 1.5);
@@ -471,6 +471,7 @@ namespace BECore::Tests {
         EXPECT_EQ(TextUnder(file, {"externalEditor"}), "");
         EXPECT_TRUE(Under(file, {"externalEditor"}).IsString());
         EXPECT_TRUE(Under(file, {"consoleHistory"}).IsArray());
+        EXPECT_EQ(Under(file, {"autostartMcp"}).AsBool(), false);
         EXPECT_EQ(TextUnder(file, {"layout"}), "auto");
     }
 
@@ -537,7 +538,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorSettingsTest, AnUnknownLayoutGivesAutoAndTheOtherFieldsStay) {
-        for (const char* text : {R"("tablet")", R"("")", "3", "true", R"("Phone")"}) {
+        for (const char* text : {R"("tablet")", R"("")", "3", "true", R"("Phone")", R"("chat")"}) {
             WriteFile("preferences.json", Format(R"({{"version":1,"fontScale":1.5,"layout":{}}})", text));
             EditorSettings settings(_directory);
             settings.Load();
@@ -604,6 +605,34 @@ namespace BECore::Tests {
             EXPECT_EQ(settings.GetPreferences().externalEditor, item.editor) << item.text;
             EXPECT_EQ(settings.GetPreferences().consoleHistory.size(), item.historySize) << item.text;
             EXPECT_EQ(ReadFile("preferences.json"), item.text);
+            EXPECT_FALSE(Exists("preferences.json.bad"));
+        }
+    }
+
+    TEST_F(EditorSettingsTest, AutostartMcpIsOffByDefaultAndRoundTrips) {
+        {
+            EditorSettings settings(_directory);
+            settings.Load();
+            EXPECT_FALSE(settings.GetPreferences().autostartMcp);
+            EditorPreferences changed = settings.GetPreferences();
+            changed.autostartMcp = true;
+            settings.SetPreferences(changed);
+            ASSERT_TRUE(settings.SavePreferences());
+        }
+        EXPECT_EQ(Under(ReadJsonFile("preferences.json"), {"autostartMcp"}).AsBool(), true);
+        EditorSettings reader(_directory);
+        reader.Load();
+        EXPECT_TRUE(reader.GetPreferences().autostartMcp);
+    }
+
+    TEST_F(EditorSettingsTest, AnAutostartMcpOfTheWrongTypeIsOffAndKeepsTheFile) {
+        for (const char* text : {R"({"autostartMcp":"yes","fontScale":1.5})", R"({"autostartMcp":1,"fontScale":1.5})"}) {
+            WriteFile("preferences.json", text);
+            EditorSettings settings(_directory);
+            settings.Load();
+            EXPECT_FALSE(settings.GetPreferences().autostartMcp) << text;
+            EXPECT_EQ(settings.GetPreferences().fontScale, 1.5f) << text;
+            EXPECT_EQ(ReadFile("preferences.json"), text);
             EXPECT_FALSE(Exists("preferences.json.bad"));
         }
     }
@@ -682,6 +711,7 @@ namespace BECore::Tests {
 
         const String text = ReadFile("preferences.json");
         EXPECT_EQ(text, R"EXPECTED({
+  "autostartMcp": false,
   "consoleHistory": [
     "ping",
     "say \"hi\""

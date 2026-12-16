@@ -11,7 +11,7 @@
 namespace BECore {
 
     /// The editor's workspaces; the names are the keys of `workspaces.json`
-    CORE_ENUM(EditorWorkspace, uint8_t, Scene, UI, Animation, Profiling)
+    CORE_ENUM(EditorWorkspace, uint8_t, Scene, UI, Animation, Profiling, Agents)
 
     /// Where a ready layout docks a window: the middle of the dock space or a column beside it, each with a part below it
     CORE_ENUM(WorkspaceSlot, uint8_t, Left, LeftBottom, Center, CenterBottom, Right, RightBottom)
@@ -74,8 +74,8 @@ namespace BECore {
     public:
         explicit Workspaces(Path userDirectory);
 
-        /// Reads the file; a missing one gives the Scene workspace with nothing stored
-        void Load();
+        /// Reads the file; a missing one, or one with no `active`, gives @p firstStart with nothing stored
+        void Load(EditorWorkspace firstStart = EditorWorkspace::Scene);
 
         /// False when nothing was written: no folder, or a failed write (logged)
         bool Save();

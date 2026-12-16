@@ -1,0 +1,255 @@
+#pragma once
+
+#include <BECore/File/Path.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/Todo/TodoContextSource.h>
+#include <Widgets/Todo/TodoOutbox.h>
+#include <Widgets/Todo/TodoSession.h>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    class ControlService;
+    class LogHistory;
+    struct SceneNodeSelectedEvent;
+    struct SceneSelectionChangedEvent;
+    struct AssetSelectedEvent;
+    struct TodoNewEntryRequestEvent;
+
+    /// The seconds between two tries to send while the store does not answer
+    inline constexpr double kTodoRetrySeconds = 30.0;
+
+    /// A row of the list of entries the store has not taken yet
+    struct TodoPendingRow {
+        BE_CLASS(TodoPendingRow)
+
+        BE_REFLECT_FIELD String id;
+        BE_REFLECT_FIELD String title;
+        /// `Waiting`, `Sending` or `Refused`
+        BE_REFLECT_FIELD String status;
+        BE_REFLECT_FIELD String text;
+        BE_REFLECT_FIELD PanelTextStyle style = PanelTextStyle::Normal;
+        /// Only a refused entry goes back to the form
+        BE_REFLECT_FIELD bool canEdit = false;
+        /// A waiting or a refused entry is tried at once
+        BE_REFLECT_FIELD bool canSendNow = false;
+        /// An entry whose request is on its way is not discarded
+        BE_REFLECT_FIELD bool canDiscard = false;
+    };
+
+    /**
+     * @brief What `TodoPanel.xml` binds to: the new-entry form and what the model says about it
+     *
+     * `title`, `body`, `tagsText`, `area` and `attachContext` are written by the controls and read again by the model in its next `Update`; everything
+     * else is written by the model, and only when what it shows moved.
+     */
+    struct TodoPanelView {
+        BE_CLASS(TodoPanelView)
+
+        BE_REFLECT_FIELD String title;
+        BE_REFLECT_FIELD String body;
+        /// A comma list; a name the store does not know becomes a new tag
+        BE_REFLECT_FIELD String tagsText;
+        /// The id of an area; the model sets the default until the person chooses one
+        BE_REFLECT_FIELD String area;
+        BE_REFLECT_FIELD bool attachContext = true;
+        /// A request to select the New entry tab: set by the model, cleared by the tab (`PanelTab::selectRequestBind`) in the frame it selects
+        BE_REFLECT_FIELD bool selectNewEntryTab = false;
+
+        /// The ids of the areas, those that are stopped last; `areaHints[i]` is `stopped` for them, else empty
+        BE_REFLECT_FIELD Vector<String> areaItems;
+        BE_REFLECT_FIELD Vector<String> areaHints;
+        /// `new tag: a, b` for the typed names the store does not have; empty otherwise
+        BE_REFLECT_FIELD String tagHint;
+        BE_REFLECT_FIELD bool hasTagHint = false;
+        /// The context as the person will send it, one `key: value` line each
+        BE_REFLECT_FIELD String contextPreview;
+        /// Why the last Send was refused, until a field changes
+        BE_REFLECT_FIELD String formError;
+        BE_REFLECT_FIELD bool hasFormError = false;
+        BE_REFLECT_FIELD String stateText;
+        BE_REFLECT_FIELD PanelTextStyle stateStyle = PanelTextStyle::Disabled;
+        /// A problem with the files of the tab (the outbox, the sign-in), until it is dealt with
+        BE_REFLECT_FIELD String notice;
+        BE_REFLECT_FIELD bool hasNotice = false;
+        BE_REFLECT_FIELD String windowTitle = "Todo";
+        BE_REFLECT_FIELD bool showSignIn = false;
+        /// The store's address the person types to sign in; written by the control, read again by the model when the command runs
+        BE_REFLECT_FIELD String loginAddress;
+        BE_REFLECT_FIELD bool signInRunning = false;
+        /// What the person compares with the page: the code of the flow, empty unless one runs
+        BE_REFLECT_FIELD String signInCode;
+        /// The page's address, only when the flow trusts it enough to show (`ClassifyTodoLoginPage`)
+        BE_REFLECT_FIELD String signInPage;
+        BE_REFLECT_FIELD bool hasSignInPage = false;
+        /// The flow's sentence while it runs or after it failed; never the secret or the token
+        BE_REFLECT_FIELD String signInText;
+        BE_REFLECT_FIELD bool hasSignInText = false;
+        /// `Normal` while it runs, `Error` after a failure, `Disabled` with no text (the asset draws a line for `Normal` and one for `Error`)
+        BE_REFLECT_FIELD PanelTextStyle signInStyle = PanelTextStyle::Disabled;
+        /// An address is typed and nothing runs
+        BE_REFLECT_FIELD bool canSignIn = false;
+        BE_REFLECT_FIELD bool canSend = false;
+        BE_REFLECT_FIELD bool showPending = false;
+        BE_REFLECT_FIELD bool hasAreas = false;
+        BE_REFLECT_FIELD Vector<TodoPendingRow> pending;
+    };
+
+    /**
+     * @brief The model of the Todo panel asset: the new-entry form over `TodoSession` and `TodoOutbox`, with no ImGui
+     *
+     * Every entry the person files goes to the outbox first (written to `todo-outbox.json` before a request is made) and leaves it when the store
+     * has taken it, so a closed editor, an offline store or a refusal loses nothing. The model sends the oldest waiting entry in `Update` (so only
+     * while the panel is open) when the session is signed in and idle; after a try that found the store offline the next one waits
+     * kTodoRetrySeconds (a person's "send now" or a refresh does not).
+     *
+     * The view is rebuilt only when a key moved: the session's and the outbox's versions and the session's state, a form field, an event of the
+     * selection, the Asset Browser, the scene or the game, the log history's version or the last viewport capture. A settled frame allocates nothing
+     * and never calls `ReadSelection()`, which copies.
+     *
+     * Commands (`EditorCommandIds`, run only while the panel is open): `todo.send`, `todo.sendNow`, `todo.edit` and `todo.discard` (the last three
+     * take an entry's id), `todo.importLogin`, `todo.refresh`, `todo.clearForm`, `todo.signIn` and `todo.signInCancel`.
+     *
+     * A `TodoNewEntryRequestEvent` (the Terminal's File button) is answered with the panel open or closed: the model opens the panel, asks for its
+     * New entry tab and adds one line naming the Terminal tab to the body, after what the person typed there. The title and the context switch are left alone.
+     *
+     * The sign-in of the editor is `TodoSession`'s flow, commanded from here: `todo.signIn` starts it with `loginAddress`, `Update` shows its code
+     * and page and opens the page once (only when the flow says it is the store's own), and a panel that closes cancels a flow that runs.
+     */
+    class TodoPanelModel : public IPanelModel, public SubscriptionHolder {
+        BE_CLASS(TodoPanelModel)
+    public:
+        TodoPanelModel() = default;
+        ~TodoPanelModel() override;
+
+        void Initialize() override;
+        [[nodiscard]] TypedRef GetObject() override;
+        void Update() override;
+        void OnOpenChanged(bool open) override;
+        bool RunCommand(StringView id, StringView argument) override;
+
+        /// The clock of the retry delay, in seconds; a test sets its own
+        using ClockFn = double (*)();
+        void SetClock(ClockFn clock);
+
+        /// Opens a page of the sign-in; the default is OpenTodoUrl. A test sets its own, which must outlive the model
+        using UrlOpener = String (*)(StringView url);
+        void SetUrlOpener(UrlOpener opener);
+
+        /// The folder of `todo-login.json` and `todo-outbox.json`; `EditorUserDirectory()` unless a test sets another before Initialize
+        void SetUserDirectory(Path directory);
+
+        /// Reads this history instead of the one of the logger's sink (a test); it must outlive the model
+        void SetHistory(LogHistory* history);
+
+        /// The control service `editor_context` is registered on; `CoreManager`'s unless a test sets another before Initialize. It must outlive the model
+        void SetControl(ControlService* control);
+
+        [[nodiscard]] const TodoPanelView& GetView() const {
+            return _view;
+        }
+
+        [[nodiscard]] const TodoOutbox& GetOutbox() const {
+            return _outbox;
+        }
+
+    private:
+        void OnNodeSelected(const SceneNodeSelectedEvent& event);
+        void OnSelectionChanged(const SceneSelectionChangedEvent& event);
+        void OnAssetSelected(const AssetSelectedEvent& event);
+        void OnNewEntryRequest(const TodoNewEntryRequestEvent& event);
+
+        [[nodiscard]] double Now() const;
+
+        /// A sign-in is read again only while no request is in flight (see the definition)
+        void ReloadSignInUnlessBusy();
+        void HandleSubmitResult();
+        void SendNextWaiting();
+        bool SendItem(StringView id);
+        void Send();
+        void SendNow(StringView id);
+        void Edit(StringView id);
+        void Discard(StringView id);
+        void ImportLogin();
+        void SignIn();
+        void OpenSignInPage();
+        void RebuildSignIn();
+        void ClearForm();
+
+        [[nodiscard]] std::expected<void, String> Persist();
+        /// Persist() for a change that cannot be taken back: a failure is the notice, a success clears it
+        void PersistOrNotice();
+        [[nodiscard]] bool IsTaken(StringView id) const;
+        [[nodiscard]] bool FormIsEmpty() const;
+
+        /// Takes what the controls wrote; true when a field of the form changed
+        bool TakeFormChanges();
+        void RebuildLists();
+        void RebuildTagHint();
+        /// The context object as text, from what the editor knows now: reads the selection, so never in a settled frame
+        [[nodiscard]] String MakeContext();
+        void RebuildPreview();
+        [[nodiscard]] bool ContextKeyMoved() const;
+
+        TodoPanelView _view;
+        TodoOutbox _outbox;
+        Path _userDirectory;
+        bool _userDirectorySet = false;
+        ClockFn _clock = nullptr;
+        TodoContextSource _source;
+        ControlService* _control = nullptr;
+        /// The service `editor_context` was registered on, to end it
+        ControlService* _registeredOn = nullptr;
+        bool _open = false;
+        UrlOpener _opener = nullptr;
+        /// Why the page could not be opened, shown under the flow's sentence while it runs
+        String _pageNote;
+        String _seenLoginAddress;
+        uint32_t _seenSignInVersion = 0;
+        /// False when the outbox file could not be read: nothing is queued, so nothing overwrites it
+        bool _outboxUsable = true;
+
+        // The sending
+        String _sendingId;
+        bool _submitOffline = false;
+        bool _hasTried = false;
+        double _lastTry = 0.0;
+        /// Ids the person took back for editing: the store may hold them, so the next entry of that title gets another
+        Vector<String> _retiredIds;
+        String _notice;
+
+        // What the view was made from
+        uint32_t _seenSessionVersion = 0;
+        uint32_t _seenOutboxVersion = 0;
+        TodoState _seenState = TodoState::NoSignIn;
+        String _seenStatusText;
+        /// The areas of the last answer, kept while the session is reloaded; with none read yet, the one area the form may still name
+        Vector<TodoArea> _knownAreas;
+        bool _dirty = true;
+        bool _listsBuilt = false;
+        String _seenTitle;
+        String _seenBody;
+        String _seenTags;
+        bool _seenAttach = true;
+        String _modelArea;
+        bool _areaChosen = false;
+
+        // What the context was made from
+        /// Something the preview shows changed outside the keys Update compares (a selection event, the asset)
+        bool _contextStale = true;
+        bool _previewAttach = true;
+        const LogHistory* _seenHistory = nullptr;
+        uint64_t _seenHistoryVersion = 0;
+        uint32_t _seenCaptureSerial = 0;
+        PoolString _seenGame;
+        PoolString _seenScene;
+        bool _previewBuilt = false;
+    };
+
+}  // namespace BECore

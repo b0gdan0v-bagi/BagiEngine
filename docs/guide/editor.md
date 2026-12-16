@@ -1,6 +1,6 @@
 # The editor
 
-[Run the demo](run-the-demo.md) opened the editor, changed one field and saved. This page goes through the rest of it: what each panel is for, one small task that uses four of them, the keys worth knowing, what a change does to the files, and how the editor differs in a browser. It takes about fifteen minutes.
+[Run the demo](run-the-demo.md) opened the editor, changed one field and saved. This page goes through the rest of it: what each panel is for, one small task that uses four of them, the keys worth knowing, what a change does to the files, how the editor differs in a browser, and the Todo tab. It takes about fifteen minutes.
 
 Start, `--editor`, `Ctrl+Shift+E`, the hierarchy, the inspector, Save and `--content-overlay` are on that page and are not repeated here. Start the editor the way its section 6 does, with an overlay, so that nothing you do on this page touches the repository:
 
@@ -13,7 +13,7 @@ build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-s
 
 The editor is the same engine with panels drawn over the scene. A panel is a window: drag its tab to dock it in another place or to pull it out as a floating window. The engine remembers the layout between runs, in a folder of your own (not in the repository), so what you move stays moved.
 
-At the top of the window, next to the menus, four buttons switch **workspaces**: `Scene`, `UI`, `Animation` and `Profiling`. A workspace is a ready arrangement of panels, so you do not have to dock them by hand. `Scene`, the one you start in, holds the Scene Editor, the Config Editor, the Viewport and the Sprite Library. The `View` menu lists every panel, and `View > Reset to Defaults` brings the ready arrangement of the workspace back. `View > Save Layout As...` keeps your own under a name.
+At the top of the window, next to the menus, buttons switch **workspaces**: `Scene`, `UI`, `Animation`, `Profiling` and, on a desktop, `Agents`. A workspace is a ready arrangement of panels, so you do not have to dock them by hand. `Agents` puts the Todo, Viewport and Terminal panels side by side for working with an agent; a browser has no Terminal, so it shows the other four. `Scene`, the one you start in, holds the Scene Editor, the Config Editor, the Viewport and the Sprite Library. The `View` menu lists every panel, and `View > Reset to Defaults` brings the ready arrangement of the workspace back. `View > Save Layout As...` keeps your own under a name.
 
 ## 2. A tour of the panels
 
@@ -26,7 +26,8 @@ At the top of the window, next to the menus, four buttons switch **workspaces**:
 | **Asset Browser** | hidden; docked in the `UI` and `Animation` workspaces | the content files as folders and a grid of pictures, with a search and a filter by kind | nothing; it can also rename and delete a file |
 | **Asset window** | opens on a double click in the Asset Browser, floating; one for each file | the path, the kind and the real file, the content files that name it, and below them what the kind of file has: a config's fields, a picture, a sound, a font, a UI screen, a 3D model | nothing; a config's window writes that config's file, on Save |
 | **Particle Editor** | hidden; `View` menu | the effect of the picked node's `ParticleEmitterComponent` as rows, with a live preview in the viewport and a list of presets | the scene's effect on Save of the Scene Editor; a preset of your own goes into the game's file `GameParticlePresets.xml` |
-| **Chat** | hidden; `View` menu, Agent Chat | a conversation with an agent that edits the content of the game for you (below) | nothing itself; the agent's edits are changes of the scene, unsaved until you ask it to save |
+| **Terminal** | hidden; `View` menu, Terminal, and the `Agents` workspace | a shell or an agent such as Claude Code in a tab, which edits the content of the game through the MCP server (below) | nothing itself; the agent's edits are changes of the scene, unsaved until you ask it to save |
+| **MCP** | hidden; `View` menu, MCP | the editor's MCP server (on and off), who holds a token for it, and the text that connects an agent (below) | the preference Autostart MCP |
 | **Console** | hidden; `Ctrl+Shift+L` | the log, with filters, and a command line | nothing |
 | **Game** | hidden; `Ctrl+Shift+G` | the state, the actions and the fields that the running game offers | nothing |
 
@@ -58,58 +59,23 @@ The Theme Editor (`View` menu) edits the theme file of the game, `UIThemes.xml`.
 
 The Physics window (`View` menu) shows how many bodies the physics world of the scene has, how many are awake, its contacts and how long a step took; until the world has made its first step it says `No physics world is built`. **Pause** holds the physics alone while the rest of the game goes on, and a second click lets it run again. **Step** moves the paused physics on by one fixed step while a game plays, so you can watch a collision one step at a time. Switching to the game (`Ctrl+Shift+E`) resumes the physics.
 
-### The Chat panel
+### The MCP panel
 
-The Chat panel (`View` menu, Agent Chat) is a conversation with an agent that changes the content of the game for you: "add a node called Fountain under the root and give it a red sprite". The agent is not part of the editor. It is your own `claude` program, which the editor runs for each message and which edits the game through the editor's [MCP server](agent-setup.md#connect-to-the-editor-no-python), so everything it does shows in the Activity window under the name `agentchat`. You need `claude` installed and logged in; it uses your subscription. This part of the page was read from the code and its notes, not run with a logged-in account: the check of the repository runs the panel against a stand-in program.
+The MCP panel (`View` menu, MCP) is where you connect an agent to the editor's [MCP server](agent-setup.md#connect-to-the-editor-no-python). It is not in the browser editor, which has no server.
 
-- **Start the agent** turns the editor's MCP server on and connects your `claude`. The line above the transcript says when it is ready, or what is missing. **Disconnect** lets it go. Until it is ready a message waits in the panel and is sent when it connects.
-- **Copy setup line** puts on the clipboard the command that connects a `claude` of your own, in your terminal, to this editor. The line holds a secret token: paste it into a terminal and nowhere else.
-- **Send** (or Enter) sends the line. **Stop** ends the turn in work, **Clear** empties the conversation when no turn is in work. **Attach selection** adds the paths of the selected nodes to your line, so you can say "this one".
-- **One turn is one step of the History window.** All the scene changes the agent makes while it answers one message are a single step labelled `agent: <the start of your message>`, written by `agentchat`. **Undo** takes the whole turn back, and so does **Revert turn**, which is enabled only when that step is the newest one and nothing of yours is on top of it. A turn that changes nothing leaves no step. If you press Stop in the middle, what the agent had done stays as one step you can take back. If the agent saves the scene, undoes something or runs the scene in the same turn, the turn is two steps, because the step has to be closed first.
-- **Nothing is saved until you ask.** The agent saves the scene or a content file only when you tell it to; a script is the exception (next point). It cannot run a shell command, use git, or start or stop programs, and of your files it reads only the game's content and scripts; the sidecar's agent can also read the game's own docs (below).
-- **It writes scripts.** Ask for behaviour ("each press of Burst moves this node right") and the agent writes a Luau script under `assets/` and attaches it to a node. It does not play the game: press **Play**, then ask it to read the errors and what the script printed. A script reaches no file, network or program, and it has limits on time and memory: a loop that never ends stops with an error `script limit: ...`, and the other scripts go on.
-- **A script file is written at once.** It is not a part of the History window: **Undo** and **Revert turn** take the node's change back and leave the file. The agent is asked to name the files it wrote.
-- **The last line** under the transcript says what the turn used: `Last turn: 120 tokens in, 34 out, $0.0123`, with the numbers the model's program reported. On a subscription the dollar number is that program's own figure, not a bill.
-- **The settings** are in a file `agent.json` that you make in the editor's user folder, the folder that holds [`mcp-token`](agent-setup.md#connect-to-the-editor-no-python). Every key may be left out, and with no file the editor runs `claude`. `command` is the program, or a list with its arguments. `model` and `maxBudgetUsd` go to it as they are.
+- **The top line** says whether the server listens and where. **Start MCP** and **Stop MCP** turn it on and off; stopping ends every token given out. **Autostart** starts the server by itself when the editor starts, and is the same preference as in Preferences.
+- **Clients** lists everyone who holds a token: `mcp` (the token in the file `mcp-token`, which cannot be revoked here) and one row for each token the editor gave out (`agent-1`, `terminal-1`, ...), with the time and the tool of the last call and the number of errors; point at the number to read the last error. The numbers count since the editor started. **Revoke** ends that token at once, and its program gets refusals from then on. **Show calls** opens the Console on that client's calls.
+- **Connect another agent** shows the text for Claude Code, OpenCode, Gemini CLI or another MCP client, with `YOUR_TOKEN` in place of the secret. **Copy setup** makes a new client (`agent-1`, `agent-2`, ...) and puts the text with its real token on the clipboard, and nowhere else: not on the screen, not in the log. The lines hold a secret: paste them into a terminal and nowhere else. A project made by the engine already carries the files that name the server, so there the two `export` lines are enough.
 
-<!-- illustration: a file you write yourself; the repository holds none -->
-```json
-{
-  "agent": "claude",
-  "command": "claude",
-  "model": "",
-  "maxBudgetUsd": 1
-}
-```
+### The Terminal panel
 
-### The Python sidecar
+The Terminal panel (`View` menu, Terminal; in the `Agents` workspace) runs a real program in a tab: your shell, or Claude Code, OpenCode or Gemini CLI. It is how an agent works on the content of the game. The agent is not part of the editor: it is your own program, started in a pseudo-terminal, and it edits the game through the editor's [MCP server](agent-setup.md#connect-to-the-editor-no-python), so everything it does shows in the Activity window under the name of its tab. This part of the page was read from the code and its notes, not run with a logged-in account.
 
-With `"agent": "sidecar"` in `agent.json`, **Start the agent** runs the program in `tools/agentchat/` instead. It talks to a model and edits the game through the editor's control API, the same API the [control chapter](control-api.md) describes. It turns that API on if it is off. It can also make pictures through the Generate window, only with a preset that costs nothing, and its accept is the Accept button of that window, with the open form's settings.
-
-This agent also does one thing the editor's own cannot: it tries its scripts itself. After it writes one, it plays the scene for a moment, stops it and reads the errors and what the script printed. It does not touch a game that you started yourself, so press Stop first.
-
-Its settings are in `local.json` next to `local.example.json` in `tools/agentchat/` (git-ignored; copy the example). `backend` is `claude_code` (the `claude` program, logged in with your subscription) or `agent_sdk` (an API key, which bills the API); `fake` echoes your text and needs neither.
-
-<!-- source: tools/agentchat/local.example.json -->
-```json
-{
-  "backend": "claude_code",
-  "python": "",
-  "claude_code": {
-    "command": "claude",
-    "model": "",
-    "maxBudgetUsd": null
-  },
-  "agent_sdk": {
-    "apiKey": "",
-    "model": "",
-    "maxTurns": 30,
-    "maxBudgetUsd": null
-  }
-}
-```
-
-With the sidecar your message is also passed to its tool program as a label, cut to its first 100 bytes, so it is visible in the process list of your machine while the turn runs.
+- **Tabs.** **+** opens a tab of the program you picked last; **v** lists the programs, and one the editor does not find is greyed out with the reason. At most eight tabs are open. A tab closed while its program runs asks first.
+- **A token for each tab.** When the MCP server is on (**Start MCP** in the [MCP panel](#the-mcp-panel)), a tab gets its own client `terminal-1`, `terminal-2`, ... and the program reads the address and the token from its environment (a project made by the engine names the server in its own files). The token is never shown. It ends when the tab closes or restarts. A tab started with the server off still runs, and says so; **Restart** it after **Start MCP**.
+- **Show calls and Revert.** **Show calls** opens the Console on the tab's calls. **Revert** undoes the newest steps of the History window that the tab's agent made, only while nothing of yours is on top of them.
+- **The compose field** under the screen holds a longer message than a terminal line is good for. **Send** pastes it into the program without pressing Enter, so you read it there first; the insert buttons add the path of the selected node, of the last picked asset or the editor's context to it. **File** hands the tab's title to the Todo panel as a new entry.
+- **Nothing is saved until you ask.** The agent saves the scene or a content file only when you tell it to. Its scene changes are unsaved changes of the scene, and **Undo** takes them back.
 
 ### The editors of a field
 
@@ -246,7 +212,7 @@ The same editor runs in a web page when the game is built for it with the editor
 
 What is different. The writer built the page (`web-editor`) and drove it in a headless Chromium on a Mac, so what a line calls seen was seen; the rest is read from the code and its notes (`src/Widgets/EditorLayout/CLAUDE.md`, "The editor in a browser") and **not observed**.
 
-- **The chat has no agent of its own in a page.** The page cannot start the program that answers it, so it offers no button for that.
+- **There is no Terminal and no MCP panel in a page.** The page cannot start a program or serve a socket, so it offers no button for that, and the `Agents` workspace is not listed.
 - **A notice opens with the page**: a window titled `Your edits are kept in this browser` says that what you change is kept in this browser for this page, that a reload brings it back, that File > Export Changes downloads what you saved as a zip for `tools/webedit/apply_edits.py`, that File > Discard My Edits drops it and brings back the content the page came with, that deleting or renaming an asset is not possible yet, and that the editor's preferences, hotkeys and layouts are kept too and Discard My Edits leaves them. When the browser refuses to store the edits, it says `Nothing is kept` instead, and that those settings start over too. Seen: the window with this text, closed with its `OK` button. Not observed: the `Nothing is kept` text.
 - **Where an edit lives.** Every save of an editor lands in a folder of the page's file system above the content the page came with, and the page keeps that folder in this browser (IndexedDB), one per game and per page address. Seen: a file written below that folder was still there after a reload, and gone after the page's discard call (what File > Discard My Edits runs) reloaded the page; the menu item and its confirmation window reloaded the page too. Not observed: a save made with the panels; the desktop tests cover that the writers use the folder.
 - **The editor's own settings.** Preferences, hotkeys, workspaces, named layouts and the layout of the windows (`imgui.ini`) are kept the same way, one set per game and page address, and are there after a reload. They are no edit of the content: Export Changes leaves them out and Discard My Edits keeps them. Seen: a preference (the grid over the viewport) and a panel border moved with the mouse were there after a reload, and again after File > Discard My Edits. Not observed: hotkeys, workspaces and named layouts.
@@ -258,6 +224,26 @@ What is different. The writer built the page (`web-editor`) and drove it in a he
 - **Hidden:** Generate, Export, File changes, Shaders and the Profiler's Chrome trace, because each needs a program or a folder that a page does not have. Attach is hidden as well: a page opens no link to another program. The viewport has no camera button, because a file that a page writes is gone at the next reload. Preferences has no "Open files with".
 - **The keys.** `Ctrl` or `Cmd` with `S`, `P`, `,` and the other chords of the table above work, and the page stops the browser's own reaction to them (so `Cmd+S` does not open the browser's save dialog). On a Mac page `Cmd` is the editor's `Ctrl`: in the run, a press of `Control+S` did nothing, and the Save button worked. `Ctrl+C`, `V` and `X` are left to the browser, because it allows the clipboard only after a gesture of yours. `Ctrl+W`, `T`, `N` and `Q` belong to the browser and cannot be hotkeys.
 - **File > Quit** ends the game and leaves the page stopped until you reload it. A phone is not a target.
+
+## 7. The Todo tab
+
+The Todo window (`View` menu, `Todo`; hidden until you open it) is the editor's way to the todo store of the project, without an agent and without a terminal. It has three tabs.
+
+- **New entry** is the form. Write a title and a text, pick an area and tags, and press **Send**. The **Context** box shows what goes with the entry: the node and the asset you have selected, the scene, the game, the commit of the engine's checkout, the path of the last viewport picture and the end of the log. Switch **Attach context** off to send none of it. The entry goes into the inbox of the area.
+- **Entries** lists the open entries of the store with a search and filters, among them **Mine** and **About here** (the entries filed with the node or the asset you have selected). Click a row to see its card and its history. The tab only reads: it changes nothing in the store.
+- **Workers** shows the todo loop's workers, only where the engine's checkout has the tools for it (`tools/todo/worker.py`); a downloaded editor does not show the tab.
+
+**Waiting entries.** What you send is written to your editor's folder first and goes to the store from there. While the store does not answer, or answers no, the entry waits in the list under the form, and nothing is lost when you close the editor. A refused entry shows the store's words and can be taken back into the form.
+
+**Signing in.** The tab needs your own sign-in, and the editor does it itself, so you need no Python:
+
+1. The person who runs the store gives you its address, for example `https://todo.example.org`. Type it into the field of the tab and press **Sign in**.
+2. The tab shows a short code and the address of a page, and opens the page in your browser when it is the store's own. Check that the code on the page is the one in the tab, and allow it there.
+3. The tab notices the allowance within a few seconds and says `Signed in as <your name>`. **Cancel** stops the wait; so does closing the window. A code that is not allowed in time expires, and you press **Sign in** again.
+
+The token the store gives is kept in the file `todo-login.json` in the editor's folder, which only you can read; the tab never shows it. Delete the file to sign out. If you already used `todo.py login` on this machine, **Sign in with the CLI's login** takes that sign-in instead.
+
+The writer could not try this against a real store: the steps are written from the code and the notes of the folder (`src/Widgets/Todo/CLAUDE.md`), and are not observed. The Todo window is not in the editor in a browser yet.
 
 ## What you did
 

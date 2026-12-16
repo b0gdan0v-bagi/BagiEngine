@@ -39,9 +39,9 @@ namespace BECore {
         constexpr StringView kLayoutAutoName = "auto";
         constexpr StringView kLayoutDesktopName = "desktop";
         constexpr StringView kLayoutPhoneName = "phone";
-        constexpr StringView kLayoutChatName = "chat";
         constexpr StringView kExternalEditorKey = "externalEditor";
         constexpr StringView kConsoleHistoryKey = "consoleHistory";
+        constexpr StringView kAutostartMcpKey = "autostartMcp";
         constexpr unsigned char kUtf8ContinuationMask = 0xC0;
         constexpr unsigned char kUtf8ContinuationBits = 0x80;
 
@@ -186,8 +186,6 @@ namespace BECore {
                     return kLayoutDesktopName;
                 case EditorLayoutChoice::Phone:
                     return kLayoutPhoneName;
-                case EditorLayoutChoice::Chat:
-                    return kLayoutChatName;
                 case EditorLayoutChoice::Auto:
                     break;
             }
@@ -205,13 +203,11 @@ namespace BECore {
                 choice = EditorLayoutChoice::Desktop;
             } else if (text == kLayoutPhoneName) {
                 choice = EditorLayoutChoice::Phone;
-            } else if (text == kLayoutChatName) {
-                choice = EditorLayoutChoice::Chat;
             } else if (text == kLayoutAutoName) {
                 choice = EditorLayoutChoice::Auto;
             } else {
                 choice = EditorLayoutChoice::Auto;
-                WarnWrongType(kPreferencesFileName, key, "auto, desktop, phone or chat");
+                WarnWrongType(kPreferencesFileName, key, "auto, desktop or phone");
             }
         }
 
@@ -435,8 +431,8 @@ namespace BECore {
             return;
         }
         const JsonView content(tape, 0);
-        _extraPreferences.Assign(content,
-                                 {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kLayoutKey, kExternalEditorKey, kConsoleHistoryKey});
+        _extraPreferences.Assign(content, {kVersionKey, kFontScaleKey, kViewportGridKey, kViewportGridStepKey, kViewportPreviewKey, kViewportInputModeKey, kLayoutKey, kExternalEditorKey,
+                                           kConsoleHistoryKey, kAutostartMcpKey});
 
         EditorPreferences preferences;
         if (FindParam(content, kFontScaleKey)) {
@@ -465,6 +461,7 @@ namespace BECore {
         ReadLayoutChoice(content, kLayoutKey, preferences.layout);
         ReadString(content, kExternalEditorKey, preferences.externalEditor);
         ReadStringArray(content, kConsoleHistoryKey, preferences.consoleHistory);
+        ReadBool(content, kAutostartMcpKey, preferences.autostartMcp);
         _preferences = ClampPreferences(preferences);
     }
 
@@ -582,6 +579,7 @@ namespace BECore {
         SetValue(content, kLayoutKey, LayoutChoiceName(_preferences.layout));
         SetValue(content, kExternalEditorKey, StringView(_preferences.externalEditor.data(), _preferences.externalEditor.size()));
         SetStrings(content, kConsoleHistoryKey, _preferences.consoleHistory);
+        SetValue(content, kAutostartMcpKey, _preferences.autostartMcp);
         return Save(_directory / kPreferencesFileName, content, _preferencesUnreadable);
     }
 

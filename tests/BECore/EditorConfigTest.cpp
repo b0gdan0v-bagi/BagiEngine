@@ -31,24 +31,24 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(EditorConfigTest, AProductsFileSetsTheLayoutAndTheAutoConnect) {
-        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Chat" agentAutoConnect="true" />)");
-        const ScopedShippedConfig product(_directory);
-
-        const EditorConfig config = ReadEditorConfig();
-
-        EXPECT_EQ(config.layout, EditorLayoutChoice::Chat);
-        EXPECT_TRUE(config.agentAutoConnect);
-    }
-
-    TEST_F(EditorConfigTest, AFileWithoutTheAutoConnectLeavesItOff) {
-        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Phone" />)");
+    TEST_F(EditorConfigTest, AProductsFileSetsTheLayoutAndTheWorkspaceOfAFirstStart) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Phone" workspace="Agents" />)");
         const ScopedShippedConfig product(_directory);
 
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Phone);
-        EXPECT_FALSE(config.agentAutoConnect);
+        EXPECT_EQ(config.workspace, EditorWorkspace::Agents);
+    }
+
+    TEST_F(EditorConfigTest, AFileThatStillSaysTheChatLayoutOrAgentAutoConnectLoadsWithTheDefaults) {
+        WriteFile(_directory / "EditorConfig.xml", R"(<?xml version="1.0"?><root layout="Chat" agentAutoConnect="true" />)");
+        const ScopedShippedConfig product(_directory);
+
+        const EditorConfig config = ReadEditorConfig();
+
+        EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
+        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
     }
 
     TEST_F(EditorConfigTest, AProductWithoutAFileGetsTheDefaults) {
@@ -57,16 +57,16 @@ namespace BECore::Tests {
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
-        EXPECT_FALSE(config.agentAutoConnect);
+        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
     }
 
-    TEST_F(EditorConfigTest, TheEnginesOwnFileDoesNotConnectTheAgent) {
+    TEST_F(EditorConfigTest, TheEnginesOwnFileLeavesTheLayoutToTheBuild) {
         const ScopedShippedConfig engine(Path(__FILE__).Parent().Parent().Parent() / "config");
 
         const EditorConfig config = ReadEditorConfig();
 
         EXPECT_EQ(config.layout, EditorLayoutChoice::Auto);
-        EXPECT_FALSE(config.agentAutoConnect);
+        EXPECT_EQ(config.workspace, EditorWorkspace::Scene);
     }
 
 }  // namespace BECore::Tests

@@ -15,7 +15,7 @@ namespace BECore {
     /**
      * @brief What `PreferencesPanel.xml` binds to: the fields of the General tab
      *
-     * The controls of the panel write `fontScale`, `viewportGrid`, `viewportGridStep`, `externalEditor` and `layout` the moment the user changes them; the
+     * The controls of the panel write `fontScale`, `viewportGrid`, `viewportGridStep`, `externalEditor`, `layout` and `autostartMcp` the moment the user changes them; the
      * model reads them in its next `Update`. Every other field is the model's. The Hotkeys tab's fields are made again only when a hotkey command
      * ran or a chord was captured; `rebindOpen` is the `open` of the Rebind Shortcut popup.
      */
@@ -30,6 +30,10 @@ namespace BECore {
         BE_REFLECT_FIELD EditorLayoutChoice layout = EditorLayoutChoice::Auto;
         /// The editor's host can start the program of `externalEditor`: a browser page cannot
         BE_REFLECT_FIELD bool externalEditorSupported = true;
+        /// Start the editor's MCP server at the start of an editor run
+        BE_REFLECT_FIELD bool autostartMcp = false;
+        /// The editor's host can serve a socket for `autostartMcp`: a browser page cannot
+        BE_REFLECT_FIELD bool autostartMcpSupported = true;
         /// The text of the last failed save; empty after a save that worked
         BE_REFLECT_FIELD String error;
         BE_REFLECT_FIELD bool hasError = false;
@@ -102,13 +106,14 @@ namespace BECore {
             int32_t viewportGridStep = 32;
             String externalEditor;
             EditorLayoutChoice layout = EditorLayoutChoice::Auto;
+            bool autostartMcp = false;
         };
 
         /// The host when it holds settings; sets `noFolder` either way
         [[nodiscard]] IEditorLayoutHost* FindHost();
         void LoadFromSettings(const EditorPreferences& preferences);
-        /// Takes over a layout choice the settings got from elsewhere, when the combo has not been touched
-        void FollowLayoutOfSettings(const EditorPreferences& preferences);
+        /// Takes over a layout choice or an Autostart MCP choice the settings got from elsewhere (a command, the MCP panel), when its control has not been touched
+        void FollowSettings(const EditorPreferences& preferences);
         /// Gives a changed view to the settings; saves at once when the grid check changed
         void ApplyView(IEditorLayoutHost& host);
         void Save(EditorSettings& settings);

@@ -134,7 +134,7 @@ A running editor can serve your agent itself. The agent then works on what you h
 
 This server does not start, play or click the game, so the agent cannot try a script by itself. Press **Play** in the editor, then ask the agent to read the script log: it holds what your scripts printed and their errors.
 
-There are two ways to use it. The [Chat panel](editor.md#the-chat-panel) of the editor needs no setup: press **Start the agent** and the editor runs your `claude` for you. To use your agent in its own window, give it the address and the token of the server. **Copy setup line** in the Chat panel turns the server on and copies the whole Claude Code line, so you can skip to pasting it.
+There are two ways to use it. A tab of the [Terminal panel](editor.md#the-terminal-panel) of the editor needs no setup: press **Start MCP**, open a tab with your agent and it gets the address and a token of its own. To use your agent in its own window, give it the address and the token of the server. Press **Start MCP** in the [MCP panel](editor.md#the-mcp-panel) (or turn on **Autostart MCP** in Preferences), then pick your agent and press **Copy setup**: it copies the lines for a terminal, with a token made for that agent: two `export` lines and, for Claude Code, a `claude mcp add` line (the other agents get the text of their settings file). In the folder of a project made by the engine the two `export` lines are enough, see "Let a terminal agent find the editor by itself" below.
 
 To do it by hand, start the editor with `--editor --mcp`. With the player and the project from "Try it":
 
@@ -155,9 +155,50 @@ The server asks for a token, so that no other program or web page can change you
 
 Treat it as a password. Delete the file to get a new one.
 
+### Let a terminal agent find the editor by itself
+
+A new project already holds the files that tell a terminal agent where the editor is: `.mcp.json` for Claude Code, `opencode.json` for opencode and `.gemini/settings.json` for Gemini CLI. They name the server `bagi-editor` and read the address and the token from two environment variables, so they hold no secret and may be committed. The engine's own checkout has the Claude file too, for an agent started beside `BagiDemo` or `BagiPlayer`.
+
+Open a terminal in the project folder and paste the two `export` lines of **Copy setup**. The `claude mcp add` line is not needed there:
+
+<!-- illustration: the port and the token are yours; Copy setup makes the lines -->
+```bash
+export BAGI_MCP_URL=http://127.0.0.1:8767/mcp
+export BAGI_MCP_TOKEN=YOUR_TOKEN
+```
+
+Then start the agent in that folder. The address has a default, so only the token is needed when the editor listens on 8767.
+
+You can skip the export: **View > Terminal** opens a shell in the project folder with `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` already set. Start `claude` or `opencode` there and it finds the editor through the project's file. The Terminal has tabs, up to eight: **+** starts a tab of your last choice and **v** next to it lists Shell, Claude, OpenCode and Gemini (a program the editor cannot find is greyed, and its tooltip says so). Each tab gets its own token, and the token stops working when the tab is closed, restarted or its program ends. Double-click a tab, or use its menu, to rename it; closing a tab whose program still runs asks first. Press **Start MCP** in the MCP panel first (the Terminal has a button that opens it): with the server off a tab has no variables, the panel says so, and **Restart** starts the program again once the server is on. What a tab's agent did is in the Console under the tab's name (`terminal-1`, shown beside the buttons): **Show calls** opens the Console on the Agent category with that name in its filter. **Revert** takes back what the agent changed in the scene. It is grey while the agent's step is still open (about ten seconds after its last call), and a change of your own made in that time joins the step and goes back with it; once the step is closed, a step of your own on top makes the button grey. The agent's changes appear as steps called `Agent terminal-1` in the History panel, and they stay in redo after a revert. Under the screen is a field for your own message: write in it and press **Send**, and the text is pasted into the program of the active tab (Send does not press Enter, so you read it there first). **Node path**, **Asset path** and **Editor context** put the selected node, the selected asset or the editor's context into the field; the field holds 2047 bytes and refuses an insert that does not fit. The small list button next to them files a Todo entry about the tab: the Todo panel opens on **New entry** with the tab's name and program in the text, and you finish and send it there. The other way round, **Start agent** on an entry's card in the Todo panel opens a new tab of your last choice with the entry's id in the field; nothing is sent, so you press Enter yourself. The Terminal works on macOS and Linux; there is no Windows version yet.
+
+A token from **Copy setup** works until you press **Stop MCP** or close the editor. A token that survives a restart is the one in the file `mcp-token` (the folder is in the table above). Put this line in your shell profile and treat it as a password, like the file:
+
+<!-- illustration: the folder is the one of your system, see the table above -->
+```bash
+export BAGI_MCP_TOKEN="$(cat "$HOME/Library/Application Support/BagiEngine/Editor/mcp-token")"
+```
+
+What each agent does with the files:
+
+| Agent | Expands variables in a project file | How it was found out | What to do |
+|-------|-------------------------------------|----------------------|------------|
+| Claude Code | yes, `${VAR}` and `${VAR:-default}` | run on 2026-12-15 with version 2.1.347 | Approve the project server once (`claude` asks at its first start in the folder). With no `BAGI_MCP_TOKEN` it shows the warning `Missing environment variables: BAGI_MCP_TOKEN`, and the editor answers 401. |
+| opencode | yes, `{env:VAR}` | from its docs, not run: opencode was not installed | Export the two variables. |
+| Gemini CLI | yes, `$VAR` | from its docs, not run: Gemini CLI was not installed | Export the two variables. |
+| Codex | no, it reads only a token variable by name | from its docs, not run: Codex was not installed | Put the server in your own `~/.codex/config.toml` (below). |
+
+Codex keeps its MCP servers in your user file, and the address is fixed there. Use the port the editor logs:
+
+<!-- illustration: not run, Codex was not installed on the writer's machine -->
+```toml
+[mcp_servers.bagi-editor]
+url = "http://127.0.0.1:8767/mcp"
+bearer_token_env_var = "BAGI_MCP_TOKEN"
+```
+
 ### Claude Code
 
-Put your address and the text of the file in this line:
+Put your address and the text of the file in this line. A token from **Copy setup** stops working after **Stop MCP** or a restart; the text of the file `mcp-token` keeps working after a restart.
 
 <!-- illustration: the address and the token are yours; the writer ran it with a configuration folder of its own -->
 ```bash
@@ -166,7 +207,7 @@ claude mcp add --transport http bagi-editor http://127.0.0.1:8767/mcp --header "
 
 ### opencode
 
-In `opencode.json`, add this entry under `mcp`. Do not commit a file that holds your token.
+A new project's `opencode.json` already has this entry, with the address and the token read from the two variables. For a folder without one, add this entry under `mcp`. Do not commit a file that holds your token.
 
 <!-- illustration: not run, opencode was not installed on the writer's machine -->
 ```json

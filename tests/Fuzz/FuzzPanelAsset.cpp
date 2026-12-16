@@ -407,6 +407,10 @@ namespace BECore::Fuzz {
                 } else if (const auto* tab = element.Cast<PanelTab>()) {
                     Text(tab->title);
                     Text(tab->icon);
+                    Text(tab->selectedBind);
+                    Binding(tab->selectedBind, false);
+                    Text(tab->selectRequestBind);
+                    Binding(tab->selectRequestBind, false);
                     if (parent == nullptr || !parent->Is<PanelTabs>() || tab->title.empty() || ++_tabCount > PanelAssetLimits::kMaxTabs) {
                         Fail();
                     }

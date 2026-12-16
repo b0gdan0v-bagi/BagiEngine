@@ -188,6 +188,53 @@ namespace BECore::Tests {
         EXPECT_EQ(Flag(animation, kAssetBrowser), true);
     }
 
+    TEST_F(WorkspacesTest, TheAgentsWorkspaceIsActiveAndStoredLikeTheOthers) {
+        WriteFile(File(), R"({"active": "Agents", "workspaces": {"Agents": {"open": {"Console": true}}}})");
+        Workspaces model(_directory);
+        model.Load();
+
+        EXPECT_EQ(model.GetActive(), EditorWorkspace::Agents);
+        const WorkspaceState* const stored = model.FindStored(EditorWorkspace::Agents);
+        ASSERT_NE(stored, nullptr);
+        EXPECT_EQ(Flag(*stored, kConsole), true);
+
+        ASSERT_TRUE(model.NoteOpen(kConsole, false));
+        ASSERT_TRUE(model.Save());
+        const String saved = ReadFile(File());
+        EXPECT_NE(saved.find("\"active\": \"Agents\""), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("\"Agents\": {"), String::npos) << saved.c_str();
+    }
+
+    TEST_F(WorkspacesTest, AFileOfABuildBeforeTheAgentsWorkspaceHasNothingStoredForItAndGivesItsReadyState) {
+        WriteFile(File(), R"({"active": "Scene", "workspaces": {"Scene": {"open": {"Console": true}}}})");
+        Workspaces model(_directory);
+        model.Load();
+
+        EXPECT_EQ(model.FindStored(EditorWorkspace::Agents), nullptr);
+        const Optional<WorkspaceState> agents = model.SwitchTo(EditorWorkspace::Agents, nullptr);
+        ASSERT_TRUE(agents);
+        EXPECT_TRUE(agents->layout.empty());
+        EXPECT_EQ(Flag(*agents, kTodo), true);
+        EXPECT_EQ(Flag(*agents, kTerminal), true);
+    }
+
+    TEST_F(WorkspacesTest, AFirstStartShowsTheWorkspaceTheProductAsksForAndAStoredChoiceWins) {
+        Workspaces fresh(_directory);
+        fresh.Load(EditorWorkspace::Agents);
+        EXPECT_EQ(fresh.GetActive(), EditorWorkspace::Agents) << "no file";
+        EXPECT_FALSE(PathExists(File())) << "Load never writes";
+
+        WriteFile(File(), R"({"workspaces": {"Scene": {"open": {"Console": true}}}})");
+        Workspaces noActive(_directory);
+        noActive.Load(EditorWorkspace::Agents);
+        EXPECT_EQ(noActive.GetActive(), EditorWorkspace::Agents) << "a file with no active";
+
+        WriteFile(File(), R"({"active": "Profiling"})");
+        Workspaces stored(_directory);
+        stored.Load(EditorWorkspace::Agents);
+        EXPECT_EQ(stored.GetActive(), EditorWorkspace::Profiling);
+    }
+
     TEST_F(WorkspacesTest, WhatThisBuildDoesNotKnowSurvivesASaveAndAReset) {
         WriteFile(File(), R"({"active": "Scene", "later": [1, 2], "workspaces": {
             "Scene": {"open": {"Plugin": true}, "pinned": "yes"},

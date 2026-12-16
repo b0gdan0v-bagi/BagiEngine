@@ -21,11 +21,11 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable, Iterable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agentchat"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
-import agentchat_mcp  # noqa: E402
+import bagi_mcp_profiles  # noqa: E402
 import anyio.to_thread  # noqa: E402
-from agentchat_tools import REMOTE_TOOLS  # noqa: E402
+from bagi_mcp_tools import REMOTE_TOOLS  # noqa: E402
 from agentremote_link import CLOSE_POLICY_VIOLATION, RateWindow, TabClient, TabHub, TabLimits  # noqa: E402
 from agentremote_tokens import TokenRecord, Verifier  # noqa: E402
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
@@ -61,7 +61,7 @@ class _Request:
     """What the tool call of one HTTP request needs. It has a link only when a place among the running calls was taken for it."""
 
     token_id: str
-    link: agentchat_mcp.EditorLink | None
+    link: bagi_mcp_profiles.EditorLink | None
 
 
 _REQUEST: ContextVar[_Request] = ContextVar("agentremote_request")
@@ -228,9 +228,9 @@ class Gateway:
         self._failures = RateWindow(failed_auths_per_minute, clock)
         self._slots = _Slots(calls_per_token, calls_in_all)
         # By token, user, host and port; the order is that of use, the most recent last
-        self._links: dict[tuple[str, str, str | None, int | None], agentchat_mcp.EditorLink] = {}
+        self._links: dict[tuple[str, str, str | None, int | None], bagi_mcp_profiles.EditorLink] = {}
 
-        self.server = agentchat_mcp.build_server(agentchat_mcp.REMOTE, lambda: _REQUEST.get().link)
+        self.server = bagi_mcp_profiles.build_server(bagi_mcp_profiles.REMOTE, lambda: _REQUEST.get().link)
         self.server.middleware.append(_log_tool_call)
         # Stateless: there is no session id to take over, or to outlive a revocation. The SDK's own Host and Origin check is off: ours runs before the
         # body is read, and the SDK's writes the header into the log
@@ -335,16 +335,16 @@ class Gateway:
             if has_slot:
                 self._slots.free(record.id)
 
-    async def _link_of(self, record: TokenRecord) -> agentchat_mcp.EditorLink:
+    async def _link_of(self, record: TokenRecord) -> bagi_mcp_profiles.EditorLink:
         """The token's link, now the most recently used of its editor. Over the cap the least recently used of a token with no call running is closed;
         such a token gets a new one at its next call."""
         key = (record.id, record.user, record.host, record.port)
         link = self._links.pop(key, None)
         if link is None and record.host is None:
             tab_client = functools.partial(TabClient, self.tabs, record.user)
-            link = agentchat_mcp.EditorLink("", 0, profile=agentchat_mcp.REMOTE, client_factory=tab_client)
+            link = bagi_mcp_profiles.EditorLink("", 0, profile=bagi_mcp_profiles.REMOTE, client_factory=tab_client)
         elif link is None:
-            link = agentchat_mcp.EditorLink(record.host, record.port, profile=agentchat_mcp.REMOTE)
+            link = bagi_mcp_profiles.EditorLink(record.host, record.port, profile=bagi_mcp_profiles.REMOTE)
         self._links[key] = link
 
         of_editor = [other for other in self._links if _editor(other) == _editor(key)]

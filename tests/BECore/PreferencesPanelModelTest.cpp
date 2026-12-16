@@ -165,6 +165,19 @@ namespace BECore::Tests {
         EXPECT_EQ(_host->preferencesNotified, 1);
     }
 
+    TEST_F(PreferencesPanelModelTest, TheAutostartMcpCheckIsSavedAtOnceAndReadBack) {
+        EXPECT_FALSE(View().autostartMcp);
+        View().autostartMcp = true;
+        _model->Update();
+        EXPECT_TRUE(StoredPreferences(_directory).autostartMcp);
+
+        _handle.Reset();
+        _model = New<PreferencesPanelModel>();
+        _handle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
+        _model->OnOpenChanged(true);
+        EXPECT_TRUE(View().autostartMcp);
+    }
+
     TEST_F(PreferencesPanelModelTest, ThePickedLayoutIsAppliedAndSavedAtOnce) {
         View().layout = EditorLayoutChoice::Phone;
         _model->Update();
@@ -186,6 +199,21 @@ namespace BECore::Tests {
         View().fontScale = kNewFontScale;
         _model->Update();
         EXPECT_EQ(_host->settings->GetPreferences().layout, EditorLayoutChoice::Phone);
+        EXPECT_EQ(_host->settings->GetPreferences().fontScale, kNewFontScale);
+    }
+
+    TEST_F(PreferencesPanelModelTest, AnAutostartChosenElsewhereIsShownAndNotWrittenBackByAnotherEdit) {
+        EditorPreferences chosen = _host->settings->GetPreferences();
+        chosen.autostartMcp = true;
+        _host->settings->SetPreferences(chosen);
+
+        _model->Update();
+        EXPECT_TRUE(View().autostartMcp);
+
+        // A stale checkbox would put false back with the next field the user edits
+        View().fontScale = kNewFontScale;
+        _model->Update();
+        EXPECT_TRUE(_host->settings->GetPreferences().autostartMcp);
         EXPECT_EQ(_host->settings->GetPreferences().fontScale, kNewFontScale);
     }
 

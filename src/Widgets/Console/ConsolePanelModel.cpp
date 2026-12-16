@@ -5,12 +5,15 @@
 #include <BECore/Logger/LogRingBuffer.h>
 #include <BECore/Logger/LoggerManager.h>
 #include <Generated/ConsolePanelModel.gen.hpp>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 
 namespace BECore {
 
     namespace {
 
         constexpr StringView kAllCategories = "All";
+        /// The category of the MCP journal's lines (`McpJournal.h`); named here because the Console must not include the RemoteControl module
+        constexpr StringView kAgentCategory = "Agent";
         constexpr StringView kLostSuffix = " lost";
         constexpr uint32_t kNoCount = std::numeric_limits<uint32_t>::max();
 
@@ -133,9 +136,25 @@ namespace BECore {
                 _view.categories[i + 1] = String(history.GetCategoryName(i));
             }
         }
+        if (_agentCategoryPending) {
+            const int32_t agent = FindCategory(kAgentCategory);
+            if (agent > 0) {
+                _view.category = agent;
+                _agentCategoryPending = false;
+            }
+        }
         if (_view.category < 0 || static_cast<size_t>(_view.category) > count) {
             _view.category = 0;
         }
+    }
+
+    int32_t ConsolePanelModel::FindCategory(StringView name) const {
+        for (size_t i = 1; i < _view.categories.size(); ++i) {
+            if (StringView(_view.categories[i]) == name) {
+                return static_cast<int32_t>(i);
+            }
+        }
+        return 0;
     }
 
     void ConsolePanelModel::SyncFilter() {
@@ -188,7 +207,7 @@ namespace BECore {
         _view.lostText = Format("{}{}", _view.lost, kLostSuffix);
     }
 
-    bool ConsolePanelModel::RunCommand(StringView id, StringView /*argument*/) {
+    bool ConsolePanelModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         if (is(EditorCommandIds::kConsolePause)) {
             _view.paused = !_view.paused;
@@ -204,7 +223,25 @@ namespace BECore {
             _session.GetOutput().Clear();
             return true;
         }
+        if (is(EditorCommandIds::kConsoleShowClient)) {
+            if (!argument.empty()) {
+                _view.filterText = Format("[{}]", argument);
+                const int32_t agent = FindCategory(kAgentCategory);
+                _view.category = agent;
+                _agentCategoryPending = agent == 0;
+            }
+            return true;
+        }
         return false;
+    }
+
+    void ShowConsoleOnClient(StringView client) {
+        IEditorPanel* const console = EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kConsole);
+        if (console == nullptr) {
+            return;
+        }
+        console->SetOpen(true);
+        EditorCommandEvent::Emit(EditorCommandIds::kConsoleShowClient, String(client));
     }
 
 }  // namespace BECore

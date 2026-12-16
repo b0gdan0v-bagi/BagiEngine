@@ -31,6 +31,7 @@ namespace BECore {
 
     PreferencesPanelModel::PreferencesPanelModel() : _readChord(ReadImGuiChord) {
         _view.externalEditorSupported = GetEditorHost() == EditorHostKind::Desktop;
+        _view.autostartMcpSupported = GetEditorHost() == EditorHostKind::Desktop;
     }
 
     void PreferencesPanelModel::SetChordReader(ChordReader reader) {
@@ -75,7 +76,8 @@ namespace BECore {
         _view.viewportGridStep = preferences.viewportGridStep;
         _view.externalEditor = preferences.externalEditor;
         _view.layout = preferences.layout;
-        _applied = {_view.fontScale, _view.viewportGrid, _view.viewportGridStep, _view.externalEditor, _view.layout};
+        _view.autostartMcp = preferences.autostartMcp;
+        _applied = {_view.fontScale, _view.viewportGrid, _view.viewportGridStep, _view.externalEditor, _view.layout, _view.autostartMcp};
         _loaded = true;
     }
 
@@ -89,7 +91,7 @@ namespace BECore {
             LoadHotkeys(*host->GetSettings());
             return;
         }
-        FollowLayoutOfSettings(host->GetSettings()->GetPreferences());
+        FollowSettings(host->GetSettings()->GetPreferences());
         ApplyView(*host);
         UpdateCapture(*host->GetSettings());
     }
@@ -128,19 +130,25 @@ namespace BECore {
         SyncHotkeyView();
     }
 
-    void PreferencesPanelModel::FollowLayoutOfSettings(const EditorPreferences& preferences) {
+    void PreferencesPanelModel::FollowSettings(const EditorPreferences& preferences) {
         // A command (the View menu, the palette) changed the choice behind the panel's back; the combo shows it, and the next ApplyView must not write the old one back
         if (_view.layout == _applied.layout && preferences.layout != _applied.layout) {
             _view.layout = preferences.layout;
             _applied.layout = preferences.layout;
+        }
+        // The MCP panel has the same checkbox: an old value written back from here would undo its choice
+        if (_view.autostartMcp == _applied.autostartMcp && preferences.autostartMcp != _applied.autostartMcp) {
+            _view.autostartMcp = preferences.autostartMcp;
+            _applied.autostartMcp = preferences.autostartMcp;
         }
     }
 
     void PreferencesPanelModel::ApplyView(IEditorLayoutHost& host) {
         const bool gridChanged = _view.viewportGrid != _applied.viewportGrid;
         const bool layoutChanged = _view.layout != _applied.layout;
-        const bool changed =
-            gridChanged || layoutChanged || _view.fontScale != _applied.fontScale || _view.viewportGridStep != _applied.viewportGridStep || _view.externalEditor != _applied.externalEditor;
+        const bool autostartChanged = _view.autostartMcp != _applied.autostartMcp;
+        const bool changed = gridChanged || layoutChanged || autostartChanged || _view.fontScale != _applied.fontScale || _view.viewportGridStep != _applied.viewportGridStep ||
+                             _view.externalEditor != _applied.externalEditor;
         if (!changed) {
             return;
         }
@@ -152,12 +160,13 @@ namespace BECore {
         preferences.viewportGridStep = _view.viewportGridStep;
         preferences.externalEditor = _view.externalEditor;
         preferences.layout = _view.layout;
+        preferences.autostartMcp = _view.autostartMcp;
         settings.SetPreferences(preferences);
         host.NotifyPreferencesChanged();
 
         // The settings clamp what they take: show the value that holds
         LoadFromSettings(settings.GetPreferences());
-        if (gridChanged || layoutChanged) {
+        if (gridChanged || layoutChanged || autostartChanged) {
             Save(settings);
         }
     }

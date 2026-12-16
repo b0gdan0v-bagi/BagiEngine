@@ -4,7 +4,6 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/IWidget.h>
-#include <Widgets/EditorLayout/ChatViewLayout.h>
 #include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorBrowserInput.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
@@ -36,8 +35,7 @@ namespace BECore {
     // this widget draws them) and before the other editor windows, so they dock into this space.
     //
     // In a paged layout (EditorLayoutKind.h) it draws no menu bar, toolbar, dock space or status bar, and the windows are placed by PhoneWindowPlacement.h. Phone: one
-    // page at a time under its bar; it tells PhoneLayoutModel in every frame which panels are open, so a panel that was opened becomes the page. Chat: it opens the
-    // game's picture and the Agent Chat (ChatViewLayout.h) and gives their open flags back when the layout ends.
+    // page at a time under its bar; it tells PhoneLayoutModel in every frame which panels are open, so a panel that was opened becomes the page.
     //
     // In a browser it also shows, once per page load, what of the changes made here is kept (EditorHost.h), asks before `editLayer.discard` drops them and runs `editLayer.export` (a toast with the
     // page's answer).
@@ -92,17 +90,13 @@ namespace BECore {
         /// Puts `_wantedLayout` in force (`SetActiveEditorLayout`, which the panels read every frame, and the size profile of the theme) and tells the workspaces. At start, and between two frames
         /// after that
         void ApplyLayout();
-        /// The size profile of the layout in force; in Chat it follows the shape of the display
+        /// The size profile of the layout in force
         void ApplySizeProfile();
-        /// Opens the panels of the Chat layout and keeps the open flags they had
-        void OpenChatViewPanels();
-        /// Gives those flags back; nothing when the Chat layout opened none
-        void RestoreChatViewPanels();
         /// Tells the Phone layout which panels are open, and the windows which page is current (`SetPhonePageArea`)
         void SyncPhonePages();
 
         void DrawMenuBar();
-        /// The bar asset of a paged layout (`PhoneBarPanel`, `ChatBarPanel`) in a child of the host window, in place of the menu bar and the toolbar of the Desktop layout
+        /// The bar asset of a paged layout (`PhoneBarPanel`) in a child of the host window, in place of the menu bar and the toolbar of the Desktop layout
         void DrawPagedBar();
         /// The once-per-load modal that says what a browser editor keeps, or, when the kept edits are from another build, what to do about it; opened on the first Update after Initialize took the
         /// notice
@@ -136,9 +130,6 @@ namespace BECore {
         EditorLayoutKind _wantedLayout = EditorLayoutKind::Desktop;
         EditorLayoutChoice _autoLayout = EditorLayoutChoice::Auto;  // what the preference Auto stands for in this product (EditorConfig.xml)
         EditorLayoutSource _layoutSource;                           // the panel source `layout`: the assets that simplify themselves in a paged layout read it
-        /// The open flags the panels of GetChatViewPanels had before the Chat layout opened them, by their place there
-        Array<Optional<bool>, kChatViewPanelCount> _openBeforeChat;
-        bool _chatPanelsPending = false;  // the Chat layout is in force and Update has not opened its panels yet
 
         EditorLayoutHostHandle _hostHandle;
         bool _preferencesNotified = false;  // NotifyPreferencesChanged waits here for the next Update

@@ -1242,11 +1242,10 @@ class EditsCheckTest(unittest.TestCase):
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(text, problems[0])
 
-    def test_a_page_in_the_chat_layout_keeps_no_ini_and_any_other_still_has_to(self):
+    def test_a_page_whose_editor_wrote_no_ini_fails_in_every_layout(self):
         def logged(layout):
             return [web_smoke.ConsoleEntry("log", f"[INFO] Editor layout: {layout}")]
 
-        self.assertEqual(web_smoke.check_edits(self.good_persist(editor_ini=False, console=logged("Chat")), self.good_refused()), [])
         for layout in ("Desktop", "Phone"):
             with self.subTest(layout):
                 problems = web_smoke.check_edits(self.good_persist(editor_ini=False, console=logged(layout)), self.good_refused())
