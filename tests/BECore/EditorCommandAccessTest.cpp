@@ -35,9 +35,9 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
-        for (const StringView id :
-             {"file.quit", "mode.toggle", "editLayer.discard", "editLayer.export", "project.open", "project.new.create", "agentChat.send", "agentChat.service", "agentChat.copySetup", "view.agentChat",
-              "preferences.rebind", "preferences.resetAll", "view.terminal", "terminal.restart", "shaders.open", "help.openRelease", "export.openFolder", "export.run"}) {
+        for (const StringView id : {"file.quit",         "mode.toggle",         "editLayer.discard", "editLayer.export",   "project.open",         "project.new.create", "agentChat.send",
+                                    "agentChat.service", "agentChat.copySetup", "view.agentChat",    "preferences.rebind", "preferences.resetAll", "view.terminal",      "terminal.restart",
+                                    "remote.attach",     "remote.detach",       "shaders.open",      "help.openRelease",   "export.openFolder",    "export.run"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
             ASSERT_TRUE(reason.has_value()) << String(id).c_str();
@@ -50,6 +50,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(FindAgentRefusal("project.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("editLayer.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("terminal.future").has_value());
+        EXPECT_TRUE(FindAgentRefusal("remote.future").has_value());
     }
 
     TEST(EditorCommandAccessTest, AnIdThatOnlyStartsLikeAnExactEntryIsNotRefused) {
@@ -59,7 +60,8 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, ARowIsAllowedUnlessListed) {
-        for (const StringView id : {"game.play", "export.start", "spriteLibrary.add", "stringTable.addKey", "viewport.frameSelected", "preferences.commit", "view.poolStrings", "test.extra"}) {
+        for (const StringView id :
+             {"game.play", "export.start", "spriteLibrary.add", "stringTable.addKey", "viewport.frameSelected", "preferences.commit", "view.poolStrings", "view.attach", "test.extra"}) {
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }
     }

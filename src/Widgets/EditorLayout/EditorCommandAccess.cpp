@@ -22,6 +22,7 @@ namespace BECore {
             {"preferences.cancelRebind", kShortcutsReason},
             {"view.terminal", kTerminalReason},
             {"terminal.", kTerminalReason},
+            {"remote.", "Attach and Detach link the editor to a program of the person's choosing and end the link it works through."},
             {"shaders.open", "It starts the person's own editor program."},
             {"help.openRelease", "It opens the person's browser."},
             {"export.openFolder", "It opens the person's file manager."},
