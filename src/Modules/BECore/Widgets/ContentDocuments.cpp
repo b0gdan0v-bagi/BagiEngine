@@ -1,5 +1,6 @@
 #include "ContentDocuments.h"
 
+#include <BECore/Control/ControlProperty.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -9,6 +10,21 @@ namespace BECore {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "this document is addressed by 'path' alone: it takes no 'node', 'component' or 'index'"));
         }
         return {};
+    }
+
+    std::expected<bool, ControlError> ContentDocument::Put(const ContentAddress& /*address*/, JsonView /*value*/) {
+        return std::unexpected(
+            MakeControlError(ControlErrors::kNotEditable, Format("a '{}' document takes no doc_put: write a leaf with doc_set", EditorDocumentKindName(GetInfo().kind).ToStringView())));
+    }
+
+    std::expected<ListEditResult, ControlError> ContentDocument::ListInsert(const ContentAddress& /*address*/, Optional<size_t> /*at*/, StringView /*type*/, Optional<JsonView> /*element*/) {
+        return std::unexpected(MakeControlError(
+            ControlErrors::kNotEditable, Format("a '{}' document takes no doc_list_insert: its lists are not edited through the doc methods", EditorDocumentKindName(GetInfo().kind).ToStringView())));
+    }
+
+    std::expected<ListEditResult, ControlError> ContentDocument::ListRemove(const ContentAddress& /*address*/, size_t /*at*/) {
+        return std::unexpected(MakeControlError(
+            ControlErrors::kNotEditable, Format("a '{}' document takes no doc_list_remove: its lists are not edited through the doc methods", EditorDocumentKindName(GetInfo().kind).ToStringView())));
     }
 
     std::expected<void, ControlError> ContentDocument::Validate(const ContentCheckSources& /*sources*/, ContentFindings& /*findings*/) {

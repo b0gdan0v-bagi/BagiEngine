@@ -93,6 +93,19 @@ namespace BECore {
             return {};
         }
 
+        // The scene has its own methods for these, which also carry the edit group and the touch record
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& /*address*/, JsonView /*value*/) override {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "a scene is put with scene_put"));
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& /*address*/, Optional<size_t> /*at*/, StringView /*type*/, Optional<JsonView> /*element*/) override {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "the lists of a scene are edited with scene_list_insert"));
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& /*address*/, size_t /*at*/) override {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "the lists of a scene are edited with scene_list_remove"));
+        }
+
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
             if (address.node) {
                 const auto target = RequireTarget(address);

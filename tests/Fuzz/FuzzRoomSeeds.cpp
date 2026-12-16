@@ -615,6 +615,10 @@ namespace BECore::Fuzz {
             add("doc-get.bin", Request("76", "doc_get", R"({"document":"config:Probe","path":"leaves[0].label"})"));
             add("doc-set.bin", Request("77", "doc_set", R"({"document":"config:Probe","path":"i32","value":7})"));
             add("doc-set-interning.bin", Request("78", "doc_set", R"({"document":"config:Probe","path":"name","value":"fuzz_seed_document"})"));
+            add("doc-put.bin", Request("120", "doc_put", R"({"document":"config:Probe","path":"leaf","value":{"id":9,"label":"put"}})"));
+            add("doc-put-leaf.bin", Request("121", "doc_put", R"({"document":"config:Probe","path":"i32","value":7})"));
+            add("doc-list-insert.bin", Request("122", "doc_list_insert", R"({"document":"config:Probe","path":"leaves","at":1,"value":{"id":4,"label":"in"}})"));
+            add("doc-list-remove.bin", Request("123", "doc_list_remove", R"({"document":"config:Probe","path":"leaves","at":0})"));
             add("doc-snapshot.bin", Request("79", "doc_snapshot", R"({"document":"config:Probe"})"));
             add("doc-save.bin", Request("80", "doc_save", R"({"document":"config:Probe"})"));
             add("doc-get-component.bin", Request("81", "doc_get", R"({"document":"config:Probe","node":"Board/Cell[1]","component":"TransformComponent","index":0,"path":"x"})"));

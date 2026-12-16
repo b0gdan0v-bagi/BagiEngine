@@ -1,8 +1,10 @@
 #pragma once
 
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
 #include <BECore/Edit/CommandHistory.h>
+#include <BECore/Reflection/CompiledPath.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <EASTL/algorithm.h>
@@ -17,6 +19,18 @@ namespace BECore::Fuzz {
         String path;
         PropertyValue before;
         PropertyValue after;
+        /// A step of a put or of a list edit holds the whole root before and after, as JSON, and no `path`
+        String beforeRoot;
+        String afterRoot;
+        bool whole = false;
+
+        static UniquePtr<MemoryEdit> MakeWhole(String beforeRoot, String afterRoot) {
+            auto edit = MakeUnique<MemoryEdit>(String(), PropertyValue(false), PropertyValue(false));
+            edit->beforeRoot = std::move(beforeRoot);
+            edit->afterRoot = std::move(afterRoot);
+            edit->whole = true;
+            return edit;
+        }
     };
 
     /// A content document with no file behind it: a reflected object that the caller keeps. The public members are what a caller sets up and looks at
@@ -78,6 +92,78 @@ namespace BECore::Fuzz {
             return {};
         }
 
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override {
+            asked = address;
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            const String before = RootText();
+            if (value.IsObject()) {
+                const auto resolved = ResolveObject(root, StringView(address.path));
+                if (!resolved) {
+                    return std::unexpected(MakePropertyControlError(resolved.error()));
+                }
+                if (resolved->readOnly || resolved->hidden) {
+                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "the object is read only or hidden"));
+                }
+                JsonDeserializer reader;
+                reader.Load(value);
+                resolved->object.type->deserialize(resolved->object.object, reader);
+                if (reader.HasErrors()) {
+                    RestoreRoot(before);
+                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "the value does not read as the object"));
+                }
+            } else {
+                const Optional<PropertyValue> leaf = ReadLeaf(value);
+                if (!leaf) {
+                    return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "the value is no leaf"));
+                }
+                if (const auto written = SetClientProperty(root, StringView(address.path), *leaf, /*authoring=*/false); !written) {
+                    return std::unexpected(MakePropertyControlError(written.error()));
+                }
+            }
+            return Record(address.path, before, /*alwaysStep=*/false);
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override {
+            asked = address;
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            const String before = RootText();
+            // The default element goes in and the leaves of the value are written into it: PropertyAccess loads no element of a list of structs
+            const std::expected<ListEditResult, PropertyError> edit = InsertListElement(root, StringView(address.path), at, type);
+            if (edit && element) {
+                for (const JsonMember member : element->Members()) {
+                    const Optional<PropertyValue> leaf = ReadLeaf(member.value);
+                    const String path = Format("{}[{}].{}", address.path, edit->at, member.key.Text().value_or(StringView()));
+                    if (!leaf || !SetClientProperty(root, StringView(path), *leaf, /*authoring=*/false)) {
+                        RestoreRoot(before);
+                        return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "the value does not read as an element"));
+                    }
+                }
+            }
+            if (!edit) {
+                return std::unexpected(MakePropertyControlError(edit.error()));
+            }
+            Record(address.path, before, /*alwaysStep=*/true);
+            return *edit;
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override {
+            asked = address;
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            const String before = RootText();
+            const std::expected<ListEditResult, PropertyError> edit = RemoveListElement(root, StringView(address.path), at);
+            if (!edit) {
+                return std::unexpected(MakePropertyControlError(edit.error()));
+            }
+            Record(address.path, before, /*alwaysStep=*/true);
+            return *edit;
+        }
+
         [[nodiscard]] std::expected<CommandHistory*, ControlError> GetHistory() override {
             return keepsHistory ? &history : nullptr;
         }
@@ -85,6 +171,9 @@ namespace BECore::Fuzz {
         [[nodiscard]] std::expected<EditResult, ControlError> JumpTo(size_t position) override {
             const EditResult result = history.JumpTo(position, [this](IEditCommand& command, EditSide side) {
                 const auto& edit = static_cast<MemoryEdit&>(command);
+                if (edit.whole) {
+                    return !refuseSteps && RestoreRoot(side == EditSide::Before ? edit.beforeRoot : edit.afterRoot);
+                }
                 return !refuseSteps && SetClientProperty(root, StringView(edit.path), side == EditSide::Before ? edit.before : edit.after, /*authoring=*/false).has_value();
             });
             info.dirty = !history.IsAtSavedPoint();
@@ -120,6 +209,64 @@ namespace BECore::Fuzz {
                 info.file = savedFile;
             }
             return saveNotes;
+        }
+
+    private:
+        [[nodiscard]] String RootText() const {
+            String text;
+            JsonWriter writer(text);
+            JsonStreamSerializer serializer(writer);
+            root.type->serialize(root.object, serializer);
+            serializer.Finish();
+            return text;
+        }
+
+        bool RestoreRoot(const String& text) {
+            JsonDeserializer reader;
+            reader.Load(StringView(text));
+            root.type->deserialize(root.object, reader);
+            return !reader.HasErrors();
+        }
+
+        [[nodiscard]] static Optional<PropertyValue> ReadLeaf(JsonView value) {
+            if (value.IsBool()) {
+                return PropertyValue(*value.AsBool());
+            }
+            if (value.IsInteger()) {
+                if (const Optional<int64_t> integer = value.AsInt64()) {
+                    return PropertyValue(*integer);
+                }
+                if (const Optional<uint64_t> unsignedValue = value.AsUint64()) {
+                    return PropertyValue(*unsignedValue);
+                }
+                return std::nullopt;
+            }
+            if (value.IsNumber()) {
+                const Optional<double> number = value.AsDouble();
+                return number ? Optional<PropertyValue>(PropertyValue(*number)) : std::nullopt;
+            }
+            if (value.IsString()) {
+                String text;
+                value.ReadText(text);
+                return PropertyValue(std::move(text));
+            }
+            return std::nullopt;
+        }
+
+        /// Whether the write changed the root; a step is pushed for that, or for any list edit
+        bool Record(const String& path, const String& before, bool alwaysStep) {
+            const String after = RootText();
+            const bool changed = alwaysStep || after != before;
+            if (changed) {
+                info.dirty = true;
+                if (keepsHistory) {
+                    EditStep step;
+                    step.label = path;
+                    step.commands.push_back(MemoryEdit::MakeWhole(before, after));
+                    history.Push(std::move(step));
+                }
+            }
+            return changed;
         }
     };
 
