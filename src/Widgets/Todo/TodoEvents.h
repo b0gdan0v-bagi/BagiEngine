@@ -21,10 +21,10 @@ namespace BECore {
     };
 
     /**
-     * @brief The Entries tab asks the Terminal for a new tab with the id of the selected entry in its compose field
+     * @brief The Entries tab asks for a new chat window with the id of the selected entry in its compose field
      *
-     * Emitted, not enqueued, by `TodoEntriesModel` (`todo.entries.startAgent`) and answered by `TerminalPanelModel`, with its panel open or closed. The
-     * Terminal sends nothing to the program: the person presses Enter.
+     * Emitted, not enqueued, by `TodoEntriesModel` (`todo.entries.startAgent`) and answered by `TerminalChatsWidget`, which opens the window itself. The chat
+     * sends nothing to the program: the person presses Enter.
      */
     struct TodoStartAgentRequestEvent : public EventBase<TodoStartAgentRequestEvent> {
         String entryId;

@@ -316,6 +316,10 @@ namespace BECore {
         Insert(BuildComposeContext(_context.Gather(), used < kTerminalComposeMaxBytes ? kTerminalComposeMaxBytes - used : 0));
     }
 
+    void TerminalChatModel::SetSelectedAsset(StringView path) {
+        _context.SetAsset(String(path));
+    }
+
     void TerminalChatModel::Insert(StringView piece) {
         if (InsertIntoCompose(_view.composeText, piece) == ComposeInsert::TooLong) {
             EditorToastEvent::Emit(ToastLevel::Warning, Format("The field holds at most {} bytes: nothing was added", kTerminalComposeMaxBytes));

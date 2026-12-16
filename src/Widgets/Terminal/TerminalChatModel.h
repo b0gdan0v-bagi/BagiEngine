@@ -90,6 +90,9 @@ namespace BECore {
         /// The window's close button: the chat closes at the next `TerminalChats::Update`, after the person's answer when its program runs
         void RequestClose();
 
+        /// The asset the last selection named: a window opened after the selection has no event to learn it from
+        void SetSelectedAsset(StringView path);
+
         /// Appends @p piece to the compose field (the Todo card's Start agent puts an entry's id there); nothing is sent
         void Insert(StringView piece);
 
