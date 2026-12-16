@@ -24,7 +24,7 @@ import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
 import deploy_targets
 import shader_cook
 import web_target
-from test_site_upload import RecordingServer
+from test_site_upload import FakeBagiCi, RecordingServer
 
 alltests_results = web_target.alltests_results
 setup_emsdk = web_target.setup_emsdk
@@ -591,13 +591,16 @@ class SitePublishTest(PublishTestCase):
             return http.client.HTTPConnection("127.0.0.1", server.port, timeout=timeout)
 
         tar = self.tar()
-        done = self.publish(SITE_TARGET, tar, upload=functools.partial(site_upload.upload, connect=connect))
+        bagi_ci = FakeBagiCi()
+        upload = functools.partial(site_upload.upload, connect=connect, which=lambda name: f"/bin/{name}", runner=bagi_ci)
+        done = self.publish(SITE_TARGET, tar, upload=upload)
         self.assertEqual(done.code, 0, done.err)
         (request,) = server.requests
-        self.assertEqual(request["path"], "/api/v1/builds/game")
-        self.assertEqual(request["body"], tar.read_bytes())
+        self.assertEqual((request["method"], request["path"]), ("POST", "/api/v1/builds/game/drive"))
+        self.assertEqual(bagi_ci.commands[0][4], str(tar))
+        self.assertEqual(json.loads(request["body"]), {"drive": bagi_ci.drive, "sha256": hashlib.sha256(tar.read_bytes()).hexdigest(),
+                                                       "size": tar.stat().st_size})
         headers = request["headers"]
-        self.assertEqual(headers["x-content-sha256"], hashlib.sha256(tar.read_bytes()).hexdigest())
         self.assertEqual((headers["x-expected-access"], headers["authorization"]), ("approved", f"Bearer {SITE_TOKEN}"))
         self.assertEqual(done.out.splitlines()[-1], "published: https://site.test/game/")
         self.assertEqual(done.railway.calls, [])

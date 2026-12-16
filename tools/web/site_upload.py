@@ -1,19 +1,28 @@
-"""The upload of a packaged page to a site: `PUT https://<site>/api/v1/builds/<page>` with the package as one plain tar (the contract is the
-site's `docs/builds.md`). `build_and_deploy.py` calls it for a target that names a `site` and a `page`.
+"""The upload of a packaged page to a site (the contract is the site's `docs/builds.md`, "Загрузка через Google Диск"). The package
+goes to the Google Drive with `bagi-ci drive put <page> <file>`, then `POST https://<site>/api/v1/builds/<page>/drive` tells the site
+which Drive file it is, by id, sha256 and size. `build_and_deploy.py`, `web_target.py` and the app targets call it.
 
     read_token(env_dir)                       the bearer token, from ENGINE_SITE_UPLOAD_TOKEN of the environment or of `<env_dir>/.env`
     build_tar(dist, tar_path) -> int          the files of the package folder at the root of an uncompressed tar; returns their count
     tar_manifest(tar_path) -> dict            the package's manifest.json, read from that tar
     extract_tar(tar_path, folder) -> int      the files of that tar back into a new folder, nothing outside it
     file_sha256(path) -> str
-    upload(site, page, tar_path, sha256, token) -> dict    the site's answer on 200; UploadError on anything else
-    upload(..., kind=APP) sends an APK to `/api/v1/apps/<page>` instead (`tools/mobile/apk_target.py`), kind=MACOS_APP a macOS app zip
-    (`tools/export/app_target.py`)
-    upload(..., retry_waits=(), sleep=time.sleep) a 502, 503 or 504 and a broken or refused connection are tried again after each wait
+    find_bagi_ci(which) -> str                the `bagi-ci` on PATH; UploadError naming it and `bagi-ci drive login` when it is missing
+    drive_put(page, path, sha256, size) -> dict    runs `bagi-ci drive put` and checks its one JSON line `{drive, size, sha256, path}`
+    upload(site, page, tar_path, sha256, token) -> dict    drive_put, then the POST; the site's answer on 200, UploadError on anything else
+    upload(..., kind=APP) posts to `/api/v1/apps/<page>/drive` instead (an APK, `tools/mobile/apk_target.py`), kind=MACOS_APP a macOS app
+    zip (`tools/export/app_target.py`); `tar_path` is the file whatever its kind
+    upload(..., retry_waits=(), sleep=time.sleep) a 502, 503 or 504 and a broken or refused connection repeat the POST after each wait
+    upload_put(...)                           the older `PUT /api/v1/builds/<page>` of the whole file, which stays until the site drops it
+
+`drive put` runs once: the file is on the Drive after it, and a repeated POST of the same id is safe. Its line is trusted for nothing
+but the Drive id: the `size` and the `sha256` must equal the file's own before the site is asked, and the POST carries the file's own.
+A failed `put` is never answered by a PUT of the file, so a missing sign-in is not hidden; the error says what to run.
 
 The token is a parameter of `upload` and goes into one header, never into a message, a `repr` or a printed command: every error text is
-built here from fixed words, the status, the site's one-line `detail` (cleaned, with the token cut out of it) and the type and `strerror`
-of a socket error. Standard library only.
+built here from fixed words, the status, the site's one-line `detail` (cleaned, with the token cut out of it), the exit code of `bagi-ci`
+and the type and `strerror` of a socket error; what `bagi-ci` prints on stdout is never quoted (its stderr goes to the terminal as it is).
+Standard library only.
 """
 
 import hashlib
@@ -34,10 +43,14 @@ TOKEN_PATTERN = re.compile(r"[!-~]{1,512}")
 PAGE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 BUILDS_PATH = "/api/v1/builds/"
+DRIVE_SUFFIX = "/drive"
+BAGI_CI = "bagi-ci"
+JSON_TYPE = "application/json"
+MAX_DRIVE_ID_CHARS = 256
 
 
 class Kind:
-    """What is uploaded: the path under the site and the body's type."""
+    """What is uploaded: the path under the site (the Drive route is `path + page + "/drive"`) and the body's type of the old PUT."""
 
     def __init__(self, path: str, content_type: str, what: str):
         self.path, self.content_type, self.what = path, content_type, what
@@ -47,8 +60,7 @@ EXPECTED_ACCESS_HEADER = "X-Expected-Access"
 ACCESS_VALUES = ("open", "approved", "owner")
 WEB = Kind(BUILDS_PATH, "application/x-tar", "package")
 APP = Kind("/api/v1/apps/", "application/vnd.android.package-archive", "APK")
-# The site's contract for a zip is the todo entry enginesite-macos-app-zip's; the type is what this client sends, so change this one
-# constant when the site chooses otherwise
+# The Drive route takes no body type, so the type matters only to the old PUT
 MACOS_APP = Kind(APP.path, "application/zip", "app zip")
 # A timeout of each socket operation, not of the whole upload: ~180 MB on a slow line must not be cut while it moves, and the site itself
 # gives up on a body that stops for 60 s (408), so a wait of this length after the last byte is the site's validation and switch
@@ -297,36 +309,61 @@ def _refused(status: int, body: bytes, token: str) -> UploadError:
     return RetryableUploadError(text) if status in RETRY_STATUSES else UploadError(text)
 
 
-def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, connect=http.client.HTTPSConnection,
-           timeout: float = UPLOAD_TIMEOUT_SECONDS, kind: Kind = WEB, access: str | None = None,
-           retry_waits: tuple[float, ...] = RETRY_WAIT_SECONDS, sleep=time.sleep) -> dict:
-    """Sends `tar_path` to `<site>/api/v1/builds/<page>` (an APK, `kind=APP`, to `/api/v1/apps/<page>`) and returns the site's JSON
-    answer of a 200. `connect(site, timeout=timeout)`
-    makes the connection (a test hands a plain one to a local server). The body is streamed from the file with a known Content-Length,
-    never chunked; a redirect is not followed, so the token goes only to `site`. Any other status is an UploadError with the status and
-    the site's `detail`. `access` (`open`, `approved` or `owner`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
-    closed game never lands on an open page by a mistake of either side.
-    A 502, 503 or 504 and a connection that cannot be made or broke are tried again, each time from the first byte on a new connection,
-    after each of `retry_waits` seconds (`sleep(seconds)` waits; `()` means one try only); the error of the last try is raised, with the
-    number of tries. A timeout, any other status and every local error end the upload at once."""
-    if access is not None and access not in ACCESS_VALUES:
-        raise UploadError(f"{access!r} is not an access rule ({', '.join(ACCESS_VALUES)})")
-    if not PAGE_PATTERN.fullmatch(page):
-        raise UploadError(f"{page!r} is not a page name")
-    if not SHA256_PATTERN.fullmatch(sha256):
-        raise UploadError("the sha256 is not 64 lower-case hex digits")
-    if not TOKEN_PATTERN.fullmatch(token):
-        raise UploadError(f"the {ENV_VARIABLE} value is not usable: it must be printable ASCII with no space or control character")
-    tar_path = Path(tar_path)
-    try:
-        size = tar_path.stat().st_size
-    except OSError as error:
-        raise UploadError(f"cannot read {tar_path}: {type(error).__name__}") from None
+def find_bagi_ci(which=shutil.which) -> str:
+    """The path of `bagi-ci` on PATH; the Drive step cannot run without it, and a caller looks before it spends minutes on a build."""
+    found = which(BAGI_CI)
+    if not found:
+        raise UploadError(f"{BAGI_CI} is not on PATH: the upload goes through the Google Drive, so install it and sign in once with "
+                          f"`{BAGI_CI} drive login`")
+    return found
 
+
+def _drive_id(value) -> bool:
+    return (isinstance(value, str) and 0 < len(value) <= MAX_DRIVE_ID_CHARS and value.isprintable() and value.isascii()
+            and " " not in value)
+
+
+def drive_put(page: str, path: Path, sha256: str, size: int, which=shutil.which, runner=subprocess.run) -> dict:
+    """Runs `bagi-ci drive put <page> <path>` and returns the JSON object of the last non-empty line it prints on stdout. Its stderr is
+    the terminal's (the progress and the reason of a failure). The `drive` id must be printable ASCII with no space, and the line's
+    `size` and `sha256` the ones of the file given here, so a stale or wrong `bagi-ci` is stopped before the site is asked. Every
+    error text is built from fixed words, the exit code and the type of the error, never from what the command printed."""
+    command = [find_bagi_ci(which), "drive", "put", page, str(path)]
+    try:
+        completed = runner(command, stdout=subprocess.PIPE, text=True, check=False)
+    except OSError as error:
+        raise UploadError(f"cannot run {BAGI_CI}: {_error_text(error)}") from None
+    if completed.returncode != 0:
+        raise UploadError(f"{BAGI_CI} drive put failed (exit code {completed.returncode}); its message is above")
+    lines = [line for line in (completed.stdout or "").splitlines() if line.strip()]
+    if not lines:
+        raise UploadError(f"{BAGI_CI} drive put printed no line: no Drive file to tell the site about")
+    try:
+        line = json.loads(lines[-1])
+    except ValueError:
+        line = None
+    if not isinstance(line, dict):
+        raise UploadError(f"the last line of {BAGI_CI} drive put is not a JSON object")
+    missing = [key for key in ("drive", "size", "sha256") if key not in line]
+    if missing:
+        raise UploadError(f"the line of {BAGI_CI} drive put has no {', '.join(missing)}")
+    if not _drive_id(line["drive"]):
+        raise UploadError(f"the drive id of {BAGI_CI} drive put is not usable: it must be printable ASCII with no space, "
+                          f"at most {MAX_DRIVE_ID_CHARS} characters")
+    if not isinstance(line["size"], int) or isinstance(line["size"], bool) or line["size"] != size:
+        raise UploadError(f"the size {BAGI_CI} drive put reports is not the size of {path}")
+    if line["sha256"] != sha256:
+        raise UploadError(f"the sha256 {BAGI_CI} drive put reports is not the sha256 of {path}")
+    return line
+
+
+def _retrying(attempt, retry_waits: tuple[float, ...], sleep):
+    """The result of `attempt()`, called again after each of `retry_waits` seconds while it raises a RetryableUploadError; the error of
+    the last try is raised, with the number of tries."""
     tries = len(retry_waits) + 1
     for number, wait in enumerate((*retry_waits, None), start=1):
         try:
-            return _try_upload(site, page, tar_path, size, sha256, token, connect, timeout, kind, access)
+            return attempt()
         except RetryableUploadError as error:
             if wait is None:
                 if tries == 1:
@@ -338,13 +375,118 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
     raise AssertionError("the loop ends in a return or a raise")
 
 
-def _try_upload(site: str, page: str, tar_path: Path, size: int, sha256: str, token: str, connect, timeout: float, kind: Kind,
-                access: str | None) -> dict:
+def _checked_file(page: str, path: Path, sha256: str, token: str, access: str | None) -> tuple[Path, int]:
+    """The argument checks of `upload` and `upload_put`; the size of the file."""
+    if access is not None and access not in ACCESS_VALUES:
+        raise UploadError(f"{access!r} is not an access rule ({', '.join(ACCESS_VALUES)})")
+    if not PAGE_PATTERN.fullmatch(page):
+        raise UploadError(f"{page!r} is not a page name")
+    if not SHA256_PATTERN.fullmatch(sha256):
+        raise UploadError("the sha256 is not 64 lower-case hex digits")
+    if not TOKEN_PATTERN.fullmatch(token):
+        raise UploadError(f"the {ENV_VARIABLE} value is not usable: it must be printable ASCII with no space or control character")
+    path = Path(path)
+    try:
+        return path, path.stat().st_size
+    except OSError as error:
+        raise UploadError(f"cannot read {path}: {type(error).__name__}") from None
+
+
+def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, connect=http.client.HTTPSConnection,
+           timeout: float = UPLOAD_TIMEOUT_SECONDS, kind: Kind = WEB, access: str | None = None,
+           retry_waits: tuple[float, ...] = RETRY_WAIT_SECONDS, sleep=time.sleep, which=shutil.which,
+           runner=subprocess.run) -> dict:
+    """Puts `tar_path` on the Google Drive (`drive_put`), then posts its Drive id, sha256 and size as JSON to
+    `<site>/api/v1/builds/<page>/drive` (an APK or an app zip, `kind=APP` or `MACOS_APP`, to `/api/v1/apps/<page>/drive`) and returns
+    the site's JSON answer of a 200. `connect(site, timeout=timeout)` makes the connection (a test hands a plain one to a local server).
+    A redirect is not followed, so the token goes only to `site`. Any other status is an UploadError with the status and the site's
+    `detail`. `access` (`open`, `approved` or `owner`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
+    closed game never lands on an open page by a mistake of either side.
+    A 502, 503 or 504 and a connection that cannot be made or broke repeat the POST on a new connection after each of `retry_waits`
+    seconds (`sleep(seconds)` waits; `()` means one try only); the Drive step is not repeated. The error of the last try is raised,
+    with the number of tries. A timeout, any other status and every local error end the upload at once. `which` and `runner` stand for
+    `shutil.which` and `subprocess.run` when `bagi-ci` is looked for and started."""
+    tar_path, size = _checked_file(page, tar_path, sha256, token, access)
+    drive = drive_put(page, tar_path, sha256, size, which, runner)["drive"]
+    body = json.dumps({"drive": drive, "sha256": sha256, "size": size}).encode()
+    return _retrying(lambda: _try_post(site, page, body, token, connect, timeout, kind, access), retry_waits, sleep)
+
+
+def upload_put(site: str, page: str, tar_path: Path, sha256: str, token: str, *, connect=http.client.HTTPSConnection,
+               timeout: float = UPLOAD_TIMEOUT_SECONDS, kind: Kind = WEB, access: str | None = None,
+               retry_waits: tuple[float, ...] = RETRY_WAIT_SECONDS, sleep=time.sleep) -> dict:
+    """The older upload, unused by the publishers: sends `tar_path` itself to `<site>/api/v1/builds/<page>` (an APK, `kind=APP`, to
+    `/api/v1/apps/<page>`) and returns the site's JSON answer of a 200. `connect(site, timeout=timeout)`
+    makes the connection (a test hands a plain one to a local server). The body is streamed from the file with a known Content-Length,
+    never chunked; a redirect is not followed, so the token goes only to `site`. Any other status is an UploadError with the status and
+    the site's `detail`. `access` (`open`, `approved` or `owner`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
+    closed game never lands on an open page by a mistake of either side.
+    A 502, 503 or 504 and a connection that cannot be made or broke are tried again, each time from the first byte on a new connection,
+    after each of `retry_waits` seconds (`sleep(seconds)` waits; `()` means one try only); the error of the last try is raised, with the
+    number of tries. A timeout, any other status and every local error end the upload at once."""
+    tar_path, size = _checked_file(page, tar_path, sha256, token, access)
+    return _retrying(lambda: _try_upload(site, page, tar_path, size, sha256, token, connect, timeout, kind, access), retry_waits, sleep)
+
+
+def _exchange(connection: http.client.HTTPConnection, site: str, token: str, timeout: float, send) -> tuple[int, bytes, bool]:
+    """Runs `send()`, which writes the request and returns whether all of the body went, and reads the site's answer: the status, the
+    body and that flag."""
+    try:
+        sent_all = send()
+    except TimeoutError:
+        raise UploadError(f"sending to {site} stopped: no progress within {timeout:g} s") from None
+    except OSError as error:
+        # The site may have answered before the body ended (401, 409 and 413 do) and closed: that answer says why, a broken pipe
+        # does not. Socket readability is no sign of an answer: TLS 1.3 sends session tickets after the handshake.
+        if connection.sock is None:
+            raise RetryableUploadError(f"cannot connect to {site}: {_error_text(error)}") from None
+        try:
+            status, body = _answer(connection, site, token, timeout)
+        except UploadError:
+            raise RetryableUploadError(f"the connection to {site} broke while sending: {_error_text(error)}") from None
+        raise _refused(status, body, token) from None
+    status, body = _answer(connection, site, token, timeout)
+    return status, body, sent_all
+
+
+def _json_object(body: bytes) -> dict:
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        answer = None
+    if not isinstance(answer, dict):
+        raise UploadError("the site answered 200 with something that is no JSON object")
+    return answer
+
+
+def _try_post(site: str, page: str, body: bytes, token: str, connect, timeout: float, kind: Kind, access: str | None) -> dict:
     """One try of `upload` on its own connection."""
     connection = connect(site, timeout=timeout)
     try:
-        sent_all = False
-        try:
+        def send() -> bool:
+            connection.putrequest("POST", kind.path + page + DRIVE_SUFFIX)
+            connection.putheader("Authorization", f"Bearer {token}")
+            connection.putheader("Content-Type", JSON_TYPE)
+            connection.putheader("Content-Length", str(len(body)))
+            if access is not None:
+                connection.putheader(EXPECTED_ACCESS_HEADER, access)
+            connection.endheaders(body)
+            return True
+
+        status, answer, _ = _exchange(connection, site, token, timeout, send)
+        if status != 200:
+            raise _refused(status, answer, token)
+        return _json_object(answer)
+    finally:
+        connection.close()
+
+
+def _try_upload(site: str, page: str, tar_path: Path, size: int, sha256: str, token: str, connect, timeout: float, kind: Kind,
+                access: str | None) -> dict:
+    """One try of `upload_put` on its own connection."""
+    connection = connect(site, timeout=timeout)
+    try:
+        def send() -> bool:
             connection.putrequest("PUT", kind.path + page)
             connection.putheader("Authorization", f"Bearer {token}")
             connection.putheader("Content-Type", kind.content_type)
@@ -361,31 +503,13 @@ def _try_upload(site: str, page: str, tar_path: Path, size: int, sha256: str, to
                         break
                     connection.send(piece)
                     sent += len(piece)
-            sent_all = sent == size
-        except TimeoutError:
-            raise UploadError(f"sending to {site} stopped: no progress within {timeout:g} s") from None
-        except OSError as error:
-            # The site may have answered before the body ended (401, 409 and 413 do) and closed: that answer says why, a broken pipe
-            # does not. Socket readability is no sign of an answer: TLS 1.3 sends session tickets after the handshake.
-            if connection.sock is None:
-                raise RetryableUploadError(f"cannot connect to {site}: {_error_text(error)}") from None
-            try:
-                status, body = _answer(connection, site, token, timeout)
-            except UploadError:
-                raise RetryableUploadError(f"the connection to {site} broke while sending: {_error_text(error)}") from None
-            raise _refused(status, body, token) from None
+            return sent == size
 
-        status, body = _answer(connection, site, token, timeout)
+        status, body, sent_all = _exchange(connection, site, token, timeout, send)
         if status != 200:
             raise _refused(status, body, token)
         if not sent_all:
             raise UploadError(f"the site answered 200 before the whole {kind.what} was sent: {_detail(body, token)}")
-        try:
-            answer = json.loads(body)
-        except ValueError:
-            answer = None
-        if not isinstance(answer, dict):
-            raise UploadError("the site answered 200 with something that is no JSON object")
-        return answer
+        return _json_object(body)
     finally:
         connection.close()

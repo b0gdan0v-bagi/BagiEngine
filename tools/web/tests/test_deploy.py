@@ -26,7 +26,7 @@ import build_and_deploy
 import deploy_checkout
 import shader_cook
 import site_upload
-from test_site_upload import RecordingServer
+from test_site_upload import FakeBagiCi, RecordingServer
 
 TOOLS_WEB = Path(build_and_deploy.__file__).resolve().parent
 ENGINE_DIR = TOOLS_WEB.parents[1]
@@ -1293,15 +1293,17 @@ class SitePageTest(DeployTestCase):
         self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(5)))
         server.answers(200, {"page": "demo", "game": "BagiDemo", "bytes": 13})
         connect = lambda host, timeout: http.client.HTTPConnection("127.0.0.1", server.port, timeout=timeout)  # noqa: E731
-        upload = functools.partial(site_upload.upload, connect=connect)
+        bagi_ci = FakeBagiCi()
+        upload = functools.partial(site_upload.upload, connect=connect, which=lambda name: f"/bin/{name}", runner=bagi_ci)
         code, out, err, _ = self.deploy("--deploy", "--status-file", str(self.status_file), upload=upload)
         self.assertEqual(code, 0, err)
         (request,) = server.requests
-        self.assertEqual((request["method"], request["path"]), ("PUT", "/api/v1/builds/demo"))
+        self.assertEqual((request["method"], request["path"]), ("POST", "/api/v1/builds/demo/drive"))
         self.assertEqual(request["headers"]["authorization"], f"Bearer {SITE_TOKEN}")
-        self.assertEqual(hashlib.sha256(request["body"]).hexdigest(), request["headers"]["x-content-sha256"])
-        with tarfile.open(fileobj=io.BytesIO(request["body"])) as tar:
-            self.assertIn("index.html", tar.getnames())
+        (command,) = bagi_ci.commands
+        self.assertEqual(command[:4], ["/bin/bagi-ci", "drive", "put", "demo"])
+        (line,) = bagi_ci.lines
+        self.assertEqual(json.loads(request["body"]), {"drive": line["drive"], "sha256": line["sha256"], "size": line["size"]})
         self.assertEqual(self.status()["answer"], {"page": "demo", "game": "BagiDemo", "bytes": 13})
         self.assert_no_token(out, err, self.status_file.read_text(encoding="utf-8"))
 
