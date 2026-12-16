@@ -196,15 +196,14 @@ namespace BECore {
         _contextStale = true;
     }
 
-    // Answers with the panel closed too: the body is seeded now and the closed panel shows it when it opens
+    // Answers with the panel closed too and never opens it: the body is seeded now, and the tab is selected when the person opens the panel
     void TodoPanelModel::OnNewEntryRequest(const TodoNewEntryRequestEvent& event) {
         IEditorPanel* const panel = EditorPanelRegistry::GetInstance().Find(EditorPanelIds::kTodo);
         if (panel == nullptr) {
             return;
         }
-        panel->SetOpen(true);
         _view.selectNewEntryTab = true;
-        const String line = Format("From the Terminal tab \"{}\" ({}).", event.tabTitle, event.program);
+        const String line = Format("From the chat \"{}\" ({}).", event.tabTitle, event.program);
         _view.body = _view.body.empty() ? line : Format("{}\n\n{}", _view.body, line);
     }
 

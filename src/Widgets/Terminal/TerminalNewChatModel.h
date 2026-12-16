@@ -1,0 +1,68 @@
+#pragma once
+
+#include <BECore/File/Path.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
+#include <Widgets/PanelAssets/IPanelModel.h>
+#include <Widgets/Terminal/TerminalLaunchers.h>
+
+namespace BECore {
+
+    /// A program of the "New chat" dialog's table
+    struct TerminalNewChatRow {
+        BE_CLASS(TerminalNewChatRow)
+
+        /// The argument of `terminal.startChat`: `GetTerminalLauncherKey`
+        BE_REFLECT_FIELD String key;
+        BE_REFLECT_FIELD String label;
+        BE_REFLECT_FIELD bool available = true;
+        /// The tooltip of the row's button: why the program cannot start, empty when it can
+        BE_REFLECT_FIELD String whyNot;
+        /// "last used" on the row of the last pick, else empty
+        BE_REFLECT_FIELD String note;
+    };
+
+    struct TerminalNewChatView {
+        BE_CLASS(TerminalNewChatView)
+
+        /// The `open` of the popup
+        BE_REFLECT_FIELD bool open = false;
+        BE_REFLECT_FIELD Vector<TerminalNewChatRow> launchers;
+    };
+
+    /**
+     * @brief The model of the "New chat" dialog (`config/panels/NewChatPanel.xml`, a `Dialogs` host): the programs a chat can run, no ImGui
+     *
+     * `terminal.newChat` opens it and looks the programs up once (`FindProgram`: a missing one is greyed with its reason as the tooltip) and reads the last
+     * pick from `terminal.json`; `terminal.startChat` (argument: a launcher key) closes it and emits `TerminalChatRequestEvent`, `terminal.newChatCancel`
+     * (also the popup's `closeCommand`) closes it. The dialog makes no chat and writes nothing: `TerminalChatsWidget` answers the event and remembers the pick.
+     */
+    class TerminalNewChatModel : public IPanelModel {
+        BE_CLASS(TerminalNewChatModel)
+    public:
+        using ProgramFinder = MoveOnlyFunction<Optional<String>(StringView)>;
+
+        [[nodiscard]] TypedRef GetObject() override;
+        bool RunCommand(StringView id, StringView argument) override;
+
+        /// Looks programs up through @p finder instead of `FindProgram` (a test)
+        void SetProgramFinder(ProgramFinder finder);
+        /// Reads the last pick from @p file instead of the editor's `terminal.json` (a test); an empty path reads none
+        void SetSettingsFile(Path file);
+
+        [[nodiscard]] const TerminalNewChatView& GetView() const {
+            return _view;
+        }
+
+    private:
+        void Open();
+        void StartChat(StringView key);
+
+        TerminalNewChatView _view;
+        ProgramFinder _finder;
+        Path _settingsFile;
+        bool _settingsFileSet = false;
+    };
+
+}  // namespace BECore

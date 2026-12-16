@@ -31,7 +31,7 @@ namespace BECore {
     /// The ready definition of a workspace. A column and a lower part exist only when a window is docked in them
     struct ReadyWorkspace {
         float rightWidth = 0.0f;          // of the dock space
-        float leftWidth = 0.0f;           // of what the right column leaves
+        float leftWidth = 0.0f;           // of what the right column leaves (of the dock space without one)
         float leftBottomHeight = 0.0f;    // of the left column
         float centerBottomHeight = 0.0f;  // of the middle
         float rightBottomHeight = 0.0f;   // of the right column

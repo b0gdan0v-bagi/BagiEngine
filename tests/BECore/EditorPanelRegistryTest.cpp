@@ -20,6 +20,8 @@ namespace BECore::Tests {
 
     namespace {
 
+        constexpr StringView kChatWindowAssetId = "TerminalChat";
+
         constexpr Array<StringView, 4> kWindowKinds{"Docked", "Floating", "Dialogs", "Bar"};
 
         /// `{}` slot: the window kind
@@ -149,7 +151,8 @@ namespace BECore::Tests {
         for (const Path& file : files) {
             const PanelLoadResult loaded = LoadPanelAsset(ReadFile(folder / file.View()), context);
             ASSERT_TRUE(loaded.asset);
-            if (loaded.asset->window != PanelWindowKind::Docked) {
+            // A chat window is made once per chat by `TerminalChatsWidget` (the asset is in no `WidgetsConfig.xml`) and is no workspace panel
+            if (loaded.asset->window != PanelWindowKind::Docked || loaded.asset->id == kChatWindowAssetId) {
                 continue;
             }
             ++docked;

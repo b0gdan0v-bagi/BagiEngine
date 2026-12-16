@@ -137,7 +137,7 @@
             <element type="PanelSeparator" id="eCardLine" title="Entry" visible="entries.hasCard"/>
             <element type="PanelText" id="eGone" bind="entries.goneText" style="Warning" wrap="true" visible="entries.hasGone"/>
             <element type="PanelText" id="eCardTitle" bind="entries.cardTitle" wrap="true" visible="entries.hasCard"/>
-            <element type="PanelButton" id="eStartAgent" icon="play" text="Start agent" command="todo.entries.startAgent" visible="entries.hasCard" tooltip="Open a new Terminal tab with this entry's id in its field. Nothing is sent: you press Enter"/>
+            <element type="PanelButton" id="eStartAgent" icon="play" text="Start agent" command="todo.entries.startAgent" visible="entries.hasCard" tooltip="Open a new chat window with this entry's id in its field. Nothing is sent: you press Enter"/>
             <element type="PanelText" id="eCardFacts" bind="entries.cardFacts" style="Disabled" wrap="true" visible="entries.hasCard"/>
             <element type="PanelText" id="eCardTags" bind="entries.cardTags" style="Disabled" wrap="true" visible="entries.hasCard"/>
             <element type="PanelText" id="eCardNote" bind="entries.cardNote" style="Warning" wrap="true" visible="entries.hasNote"/>

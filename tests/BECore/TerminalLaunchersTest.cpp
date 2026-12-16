@@ -1,6 +1,9 @@
-// What a Terminal tab can run: the keys of `terminal.json`, which programs are there and the arguments of each.
+// What a chat window can run: the keys of `terminal.json`, which programs are there and the arguments of each.
 
+#include <BECore/FileSystem/ProjectAgentConfig.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <Common/Printers.h>
+#include <SDL3/SDL_platform_defines.h>
 #include <Widgets/Terminal/TerminalLaunchers.h>
 #include <gtest/gtest.h>
 
@@ -64,10 +67,59 @@ namespace BECore::Tests {
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Shell, "/bin/bash"), (Vector<String>{String("/bin/bash"), String("-l")}));
     }
 
-    TEST(TerminalLaunchersTest, AnAgentRunsInsideTheLoginShellAsOneArgument) {
-        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Claude, "/bin/zsh"), (Vector<String>{String("/bin/zsh"), String("-l"), String("-i"), String("-c"), String("exec claude")}));
-        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash").back(), "exec gemini");
+    TEST(TerminalLaunchersTest, ClaudeGetsTheHintAndTheApprovalOfTheEditorsServerAsOneArgument) {
+        const String expected = Format("exec claude --append-system-prompt '{}' --settings '{{\"enabledMcpjsonServers\":[\"bagi-editor\"]}}'", kEditorAgentHint);
+
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Claude, "/bin/zsh"), (Vector<String>{String("/bin/zsh"), String("-l"), String("-i"), String("-c"), expected}));
+        EXPECT_EQ(kProjectAgentServerName, "bagi-editor") << "the settings name the server the project's .mcp.json declares";
     }
+
+    TEST(TerminalLaunchersTest, OpenCodeAndGeminiGetTheHintAsTheirFirstPrompt) {
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash").back(), Format("exec opencode --prompt '{}'", kEditorAgentHint));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash").back(), Format("exec gemini -i '{}'", kEditorAgentHint));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash").size(), 5u) << "still one fixed argument after -c";
+    }
+
+    TEST(TerminalLaunchersTest, TheHintIsPlainAsciiWithoutASingleQuote) {
+        EXPECT_FALSE(kEditorAgentHint.empty());
+        EXPECT_EQ(kEditorAgentHint.find('\''), StringView::npos);
+        for (const char c : kEditorAgentHint) {
+            EXPECT_GE(static_cast<unsigned char>(c), 0x20);
+            EXPECT_LT(static_cast<unsigned char>(c), 0x7F);
+        }
+        EXPECT_NE(kEditorAgentHint.find("bagi-editor"), StringView::npos);
+    }
+
+    TEST(TerminalLaunchersTest, QuoteForShellWrapsInSingleQuotesAndEscapesAnEmbeddedOne) {
+        EXPECT_EQ(QuoteForShell(""), "''");
+        EXPECT_EQ(QuoteForShell("plain"), "'plain'");
+        EXPECT_EQ(QuoteForShell("it's"), R"('it'\''s')");
+        EXPECT_EQ(QuoteForShell("'"), R"(''\''')");
+    }
+
+#if defined(SDL_PLATFORM_APPLE) || defined(SDL_PLATFORM_LINUX)
+
+    namespace {
+
+        /// Hands the quoted text to a real `sh` and reads back what it saw as one word
+        String ThroughShell(StringView text) {
+            const String script = Format("printf %s {}", QuoteForShell(text));
+            const StringView argv[] = {"/bin/sh", "-c", script};
+            const std::expected<ToolResult, String> result = RunTool(argv);
+            EXPECT_TRUE(result);
+            return result ? result->standardOutput : String();
+        }
+
+    }  // namespace
+
+    TEST(TerminalLaunchersTest, WhatTheShellReadsIsTheTextWhateverItHolds) {
+        for (const StringView text : {StringView("it's a 'test'"), StringView("a b  c"), StringView("$HOME `id` $(id) \\ \"x\" ; & | > *"), StringView("line1\nline2"),
+                                      StringView(R"({"enabledMcpjsonServers":["bagi-editor"]})"), kEditorAgentHint}) {
+            EXPECT_EQ(ThroughShell(text), String(text)) << String(text).c_str();
+        }
+    }
+
+#endif
 
     TEST(TerminalLaunchersTest, AnEmptyShellPathIsTheFallback) {
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Shell, "").front(), "/bin/zsh");

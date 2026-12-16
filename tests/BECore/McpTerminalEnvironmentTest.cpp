@@ -83,6 +83,33 @@ namespace BECore::Tests {
         EXPECT_TRUE(Holds(*_server, "agent-1"));
     }
 
+    TEST_F(McpTerminalEnvironmentTest, TheGenerationMovesWhenTheHostsServerIsSetAgainAndTheIssuedEnvironmentCarriesIt) {
+        const McpServerState before = GetMcpServerState();
+        const Optional<McpTerminalEnvironment> first = IssueMcpTerminalEnvironment();
+        ASSERT_TRUE(first);
+        EXPECT_TRUE(before.listening);
+        EXPECT_EQ(first->generation, before.generation);
+
+        McpConnectHost::GetInstance().SetServer(nullptr);
+        EXPECT_FALSE(GetMcpServerState().listening);
+        EXPECT_NE(GetMcpServerState().generation, before.generation);
+        McpConnectHost::GetInstance().SetServer(_server.get());
+
+        const McpServerState after = GetMcpServerState();
+        EXPECT_TRUE(after.listening);
+        EXPECT_NE(after.generation, before.generation) << "a server set again is a new generation, even the same object";
+        const Optional<McpTerminalEnvironment> second = IssueMcpTerminalEnvironment();
+        ASSERT_TRUE(second);
+        EXPECT_EQ(second->generation, after.generation);
+        EXPECT_NE(second->generation, first->generation);
+    }
+
+    TEST_F(McpTerminalEnvironmentTest, AServerThatDoesNotListenIsNotListeningInTheState) {
+        _server->Stop();
+
+        EXPECT_FALSE(GetMcpServerState().listening);
+    }
+
     TEST_F(McpTerminalEnvironmentTest, NoServerGivesNoEnvironmentAndRevokesNothing) {
         McpConnectHost::GetInstance().SetServer(nullptr);
 
