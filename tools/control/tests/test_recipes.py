@@ -1,0 +1,168 @@
+"""The recipes of the guide (bagi_guide.py): the sections of a topic, their keyword lines and the howto search over them."""
+
+import pytest
+
+import bagi_guide
+from bagi_guide import EDITOR, GuideError, Topic
+
+ALPHA = """# Alpha
+
+Text before the first section is no recipe.
+
+## Node paths
+<!-- keywords: path, address -->
+
+A path names a node.
+
+```
+## not a heading
+```
+
+## Undo
+<!-- keywords: history, revert -->
+Undo steps back one edit.
+
+## Undo
+
+The second one of the name.
+
+## Plain
+Has no keyword line.
+"""
+
+BETA = """# Beta
+
+## scene_set
+<!-- keywords: field, value, write -->
+Sets the value of a field of a node.
+"""
+
+
+@pytest.fixture
+def guide(tmp_path, monkeypatch):
+    def make(**files):
+        for name, text in files.items():
+            (tmp_path / f"{name}.md").write_text(text, encoding="utf-8")
+        monkeypatch.setattr(bagi_guide, "GUIDE_DIR", tmp_path)
+        monkeypatch.setattr(bagi_guide, "TOPICS", {name: Topic(name) for name in files})
+
+    make(alpha=ALPHA, beta=BETA)
+    return make
+
+
+def test_a_section_is_a_recipe_with_a_slug_and_the_keywords_of_its_line(guide):
+    found = bagi_guide.recipes(EDITOR)
+
+    assert [(item.topic, item.recipe) for item in found] == [
+        ("alpha", "node-paths"),
+        ("alpha", "undo"),
+        ("alpha", "undo-2"),
+        ("alpha", "plain"),
+        ("beta", "scene_set"),
+    ]
+    paths = found[0]
+    assert paths.title == "Node paths" and paths.keywords == ("path", "address")
+    assert found[3].keywords == ()
+
+
+def test_a_heading_inside_a_code_fence_is_no_heading(guide):
+    paths = bagi_guide.recipes(EDITOR)[0]
+
+    assert "## not a heading" in paths.text
+    assert paths.text == "## Node paths\n\nA path names a node.\n\n```\n## not a heading\n```"
+
+
+def test_the_keyword_line_is_in_no_text_that_is_served(guide):
+    whole = bagi_guide.read("alpha", EDITOR)
+
+    assert "keywords:" not in whole
+    assert "## Undo\nUndo steps back one edit." in whole
+    assert bagi_guide.read("alpha", EDITOR, "undo") == "## Undo\nUndo steps back one edit.\n"
+    assert all("keywords:" not in item.text for item in bagi_guide.recipes(EDITOR))
+
+
+def test_an_unknown_recipe_lists_the_recipes_of_the_topic(guide):
+    with pytest.raises(GuideError, match=r"'beta' has no recipe 'nope'.*scene_set"):
+        bagi_guide.read("beta", EDITOR, "nope")
+
+
+def test_the_generated_topic_list_of_start_is_a_recipe_of_its_own(monkeypatch):
+    found = [item for item in bagi_guide.recipes(bagi_guide.NATIVE) if item.topic == "start" and item.recipe == "topics"]
+
+    assert len(found) == 1 and "guide" in found[0].keywords and found[0].text.startswith("## Topics\nRead one with guide(topic):")
+
+
+def test_the_best_match_of_each_word_scores_and_a_tie_keeps_the_table_order(guide):
+    # "undo": title 3 in both recipes of alpha; "value" is a keyword (2) of scene_set; "field" is in its text and keyword
+    answer = bagi_guide.howto(EDITOR, "undo")
+    assert [hit["recipe"] for hit in answer["hits"]] == ["undo", "undo-2"]
+    assert answer["total"] == 2
+
+    answer = bagi_guide.howto(EDITOR, "node")
+    # title (3) of node-paths, text (1) of scene_set, the text of node-paths counts once
+    assert [hit["recipe"] for hit in answer["hits"]] == ["node-paths", "scene_set"]
+
+    answer = bagi_guide.howto(EDITOR, "scene field")
+    assert answer["hits"][0]["recipe"] == "scene_set"
+
+
+def test_a_word_in_a_title_and_in_the_text_scores_the_title_only(guide):
+    guide(a="# A\n\n## Move\n<!-- keywords: x -->\nmove move move\n\n## Other\n<!-- keywords: move -->\ntext\n\n## Third\nmove\n")
+
+    assert [hit["recipe"] for hit in bagi_guide.howto(EDITOR, "move")["hits"]] == ["move", "other", "third"]
+
+
+def test_the_query_is_lower_cased_split_at_non_word_bytes_and_short_words_are_dropped(guide):
+    assert bagi_guide.howto(EDITOR, "SCENE_SET!") == bagi_guide.howto(EDITOR, "scene_set")
+    assert bagi_guide.howto(EDITOR, "an of undo")["total"] == 2
+    assert bagi_guide.howto(EDITOR, "undo-undo, undo")["total"] == 2
+
+
+def test_only_the_first_eight_distinct_words_count(guide):
+    query = " ".join(["aaa", "bbb", "ccc", "ddd", "eee", "fff", "ggg", "hhh", "undo"])
+
+    assert bagi_guide.howto(EDITOR, query)["hits"] == []
+    assert bagi_guide.howto(EDITOR, "aaa " * 20 + "undo")["total"] == 2
+
+
+def test_at_most_five_hits_are_answered_and_total_counts_all(guide):
+    guide(many="# M\n\n" + "".join(f"## Item {number}\nitem\n\n" for number in range(8)))
+
+    answer = bagi_guide.howto(EDITOR, "item")
+
+    assert [hit["recipe"] for hit in answer["hits"]] == [f"item-{number}" for number in range(5)]
+    assert answer["total"] == 8
+
+
+def test_a_hit_says_where_to_read_it(guide):
+    hit = bagi_guide.howto(EDITOR, "scene_set")["hits"][0]
+
+    assert hit == {
+        "topic": "beta",
+        "recipe": "scene_set",
+        "title": "scene_set",
+        "snippet": "Sets the value of a field of a node.",
+        "read": 'guide(topic="beta", recipe="scene_set")',
+    }
+
+
+def test_the_snippet_is_cut_at_a_character_boundary_of_160_bytes(guide):
+    # 159 bytes of ASCII, then a two-byte character that would cross the limit
+    guide(long="# L\n\n## Long\n\n" + "a" * 159 + "é" + "tail\n")
+
+    snippet = bagi_guide.howto(EDITOR, "long")["hits"][0]["snippet"]
+
+    assert snippet == "a" * 159
+
+
+def test_nothing_found_is_no_error_and_names_the_topics(guide):
+    answer = bagi_guide.howto(EDITOR, "zzzzz")
+
+    assert answer["hits"] == [] and answer["total"] == 0
+    assert answer["topics"] == ["alpha", "beta"] and "guide()" in answer["hint"]
+
+
+@pytest.mark.parametrize("query", ["", "  ", "a to of", "!!", None, 7])
+def test_a_query_without_a_word_is_refused(guide, query):
+    with pytest.raises(GuideError, match="howto needs a query"):
+        bagi_guide.howto(EDITOR, query)
