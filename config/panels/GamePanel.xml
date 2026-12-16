@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="GamePanel" title="Game" command="view.game" open="false" width="420" height="560">
+<PanelAsset id="GamePanel" title="Game" command="view.game" category="Game" open="false" width="420" height="560">
   <sources>
     <item name="panel" model="GamePanelAssetModel"/>
     <item name="game" model="ActiveGameSourceModel"/>

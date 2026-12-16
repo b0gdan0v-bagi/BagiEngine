@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Export" title="Export" command="view.export" open="false" window="Floating" width="760" height="760">
+<PanelAsset id="Export" title="Export" command="view.export" category="Build" open="false" window="Floating" width="760" height="760">
   <sources>
     <item name="export" model="ExportPanelModel"/>
   </sources>

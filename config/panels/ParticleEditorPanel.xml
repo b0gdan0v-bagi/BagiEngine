@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="ParticleEditor" title="Particle Editor" command="view.particleEditor" open="false" window="Docked" width="380" height="620">
+<PanelAsset id="ParticleEditor" title="Particle Editor" command="view.particleEditor" category="Scene" open="false" window="Docked" width="380" height="620">
   <sources>
     <item name="panel" model="ParticleEditorModel"/>
   </sources>
