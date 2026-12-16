@@ -11,6 +11,7 @@
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
@@ -39,6 +40,9 @@ namespace BECore::Tests {
 
         // A config no cooker claims, whose hand-written reader takes `<list><row/></list>`: in the program's registry, which the panel's model asks
         const EditableConfig<ProbeDocumentRows> kRowsDocument{{.stem = "DocRows", .listElements = {{"list", "row"}}}};
+        constexpr StringView kCheckedText = "<DocChecked limit=\"3\" floor=\"1\"/>\n";
+        constexpr StringView kSetLimit = R"({"document":"config:DocChecked","path":"limit","value":11})";
+        constexpr StringView kSaveChecked = R"({"document":"config:DocChecked"})";
         constexpr StringView kRowsText = "<DocRows limit=\"4\">\n  <!-- kept -->\n  <list/>\n</DocRows>\n";
 
     }  // namespace
@@ -87,6 +91,8 @@ namespace BECore::Tests {
             _sourceHandle = _documents.Add(_model->GetDocumentSource());
             _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _model->AppendDocuments(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+            RegisterContentValidateControl(_service,
+                                           {[] { return nullptr; }, [this] { return &_manager; }, [] { return nullptr; }, [] { return std::nullopt; }, &_documents, &_panels, [] { return true; }});
             RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
             _client = _service.OpenLocalClient("tool");
         }
@@ -292,6 +298,53 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","node":"Board"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("doc_set", R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","value":"Error","component":"A"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("doc_snapshot", R"({"document":"config:LoggerConfig","node":1})").ErrorCode(), "invalid_params");
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASaveTheCheckOfTheTypeRefusesWritesNothingAndKeepsTheEditsUntilTheyAreUndone) {
+        WriteFile(_root / "config" / "DocChecked.xml", kCheckedText);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const Path file = _root / "config" / "DocChecked.xml";
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/DocChecked.xml"})").IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLimit).IsOk());
+        ASSERT_TRUE(Call("doc_set", R"({"document":"config:DocChecked","path":"floor","value":-2})").IsOk());
+
+        const ControlReply refused = Call("doc_save", kSaveChecked);
+
+        EXPECT_EQ(refused.ErrorCode(), "save_failed");
+        EXPECT_NE(refused.ErrorMessage().find("limit 11 is above 10"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_NE(refused.ErrorMessage().find("floor -2 is below 0"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFile(file), String(kCheckedText)) << "a refused save writes nothing";
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:DocChecked"}));
+        EXPECT_EQ(Get(R"({"document":"config:DocChecked","path":"limit"})"), "11") << "the edits stay";
+
+        const ControlReply checked = Call("content_validate", kSaveChecked);
+        ASSERT_TRUE(checked.IsOk()) << checked.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(checked.Result(), "errors"), Optional<int64_t>(2));
+        EXPECT_NE(RawOf(checked.Result(), "findings").find("limit 11 is above 10"), String::npos);
+
+        ASSERT_TRUE(Call("undo", R"({"document":"config:DocChecked","steps":2})").IsOk());
+        EXPECT_TRUE(DirtyRows().empty()) << "back at the file as loaded";
+        EXPECT_EQ(IntOf(Call("content_validate", kSaveChecked).Result(), "errors"), Optional<int64_t>(0));
+        ASSERT_TRUE(Call("doc_set", kSetLimit).IsOk());
+        EXPECT_EQ(Call("doc_save", kSaveChecked).ErrorCode(), "save_failed");
+        ASSERT_TRUE(Call("doc_set", R"({"document":"config:DocChecked","path":"limit","value":8})").IsOk());
+        EXPECT_TRUE(Call("doc_save", kSaveChecked).IsOk()) << "fixing the value is the other way out";
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(ConfigDocumentControlTest, ACleanDocumentOfACheckedTypeSavesAndValidatesAsAnyOther) {
+        WriteFile(_root / "config" / "DocChecked.xml", kCheckedText);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/DocChecked.xml"})").IsOk());
+        ASSERT_TRUE(Call("doc_set", R"({"document":"config:DocChecked","path":"limit","value":9})").IsOk());
+
+        EXPECT_EQ(IntOf(Call("content_validate", kSaveChecked).Result(), "errors"), Optional<int64_t>(0));
+        ASSERT_TRUE(Call("doc_save", kSaveChecked).IsOk());
+
+        const Vector<String> changed = ChangedLines(String(kCheckedText), ReadFile(_root / "config" / "DocChecked.xml"));
+        ASSERT_EQ(changed.size(), 1u);
+        EXPECT_NE(changed[0].find("limit=\"9\""), String::npos) << changed[0].c_str();
         EXPECT_TRUE(DirtyRows().empty());
     }
 

@@ -106,6 +106,10 @@ namespace BECore {
             const bool saved = session.Save();
             _written();
             if (!saved) {
+                // The reasons are the check's, and the edits stay: a client undoes or fixes the value and saves again
+                if (!session.GetSaveRefusal().empty()) {
+                    return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the config '{}' is not written: {}", _name.ToStringView(), session.DescribeSaveRefusal())));
+                }
                 return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the file of the config '{}' cannot be written", _name.ToStringView())));
             }
             return Vector<String>();

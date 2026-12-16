@@ -546,7 +546,16 @@ namespace BECore {
                 check(list.elements[i], StringView(prefix));
             }
         }
-        findings.AddUnchecked("a config of a running program is checked for its references alone: it has no round trip and no cook here, `<exe> --cook` cooks it");
+        // What a save refuses is an error here too: `doc_save` of this document says the same
+        const bool hasCheck = session.HasCheck();
+        for (String& reason : session.RunCheck()) {
+            ContentFinding finding;
+            finding.kind = ContentFindingKind::SaveNote;
+            finding.message = eastl::move(reason);
+            findings.Add(eastl::move(finding));
+        }
+        findings.AddUnchecked(hasCheck ? "a config of a running program is checked for its references and by the check of its type: it has no round trip and no cook here, `<exe> --cook` cooks it"
+                                       : "a config of a running program is checked for its references alone: it has no round trip and no cook here, `<exe> --cook` cooks it");
         return {};
     }
 
