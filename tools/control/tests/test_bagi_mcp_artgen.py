@@ -1,9 +1,9 @@
-"""The chat's art tools against a fake editor: every refusal sends nothing to the art session, and no path reaches a paid provider."""
+"""The art tools against a fake editor: every refusal sends nothing to the art session, and no path reaches a paid provider."""
 
 import pytest
 
-import agentchat_artgen
-from agentchat_artgen import ToolRefused, accept_image, generate_image, generate_status
+import bagi_mcp_artgen
+from bagi_mcp_artgen import ToolRefused, accept_image, generate_image, generate_status
 from bagi_control_client import ControlError
 
 FREE = {"name": "icons", "kind": "image", "provider": "comfyui", "title": "Icons"}
@@ -89,7 +89,7 @@ def test_the_seed_is_left_out_when_not_given_and_a_preset_of_the_default_provide
         ("missing", "a key", 4, None, "icons"),
         ("", "a key", 4, None, "name"),
         ("icons", "   ", 4, None, "subject"),
-        ("icons", "x" * (agentchat_artgen.MAX_SUBJECT_CHARS + 1), 4, None, "characters"),
+        ("icons", "x" * (bagi_mcp_artgen.MAX_SUBJECT_CHARS + 1), 4, None, "characters"),
         ("icons", "a key", 0, None, "count"),
         ("icons", "a key", 5, None, "count"),
         ("icons", "a key", True, None, "count"),
@@ -211,7 +211,7 @@ def test_the_wait_ends_at_its_cap_with_the_run_still_running():
     answer = generate_status(editor, 3600, clock=clock, sleep=clock.sleep)
 
     assert answer["run"]["state"] == "Queued"
-    assert clock.sleeps == agentchat_artgen.MAX_WAIT_SECONDS
+    assert clock.sleeps == bagi_mcp_artgen.MAX_WAIT_SECONDS
 
 
 def test_no_wait_reads_the_state_once_and_a_finished_run_is_not_waited_for():

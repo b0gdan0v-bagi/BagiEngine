@@ -1,8 +1,8 @@
-"""The agent's script tools (agentchat_scripts.py) over a fake control call: no server and no editor."""
+"""The agent's script tools (bagi_mcp_scripts.py) over a fake control call: no server and no editor."""
 
-import agentchat_scripts
+import bagi_mcp_scripts
 import pytest
-from agentchat_artgen import ToolRefused
+from bagi_mcp_artgen import ToolRefused
 from bagi_control_client import ControlError
 
 
@@ -43,7 +43,7 @@ WATCH = {"node": "Door", "component": "TransformComponent", "path": "x"}
 def test_a_run_plays_presses_waits_reads_and_stops_in_this_order():
     editor = RunningEditor(error="assets/scripts/door.luau:3: boom", lines=[{"sequence": 5, "level": "info", "message": "opened"}])
 
-    answer = agentchat_scripts.script_run(editor, frames=30, clicks=["Open", "Close"], watch=[WATCH])
+    answer = bagi_mcp_scripts.script_run(editor, frames=30, clicks=["Open", "Close"], watch=[WATCH])
 
     assert editor.calls == [
         ("status", {}),
@@ -55,7 +55,7 @@ def test_a_run_plays_presses_waits_reads_and_stops_in_this_order():
         ("ui_click", {"name": "Close"}),
         ("step", {"frames": 2}),
         ("step", {"frames": 30}),
-        ("scene_tree", {"limit": agentchat_scripts.MAX_TREE_NODES}),
+        ("scene_tree", {"limit": bagi_mcp_scripts.MAX_TREE_NODES}),
         ("scene_get", {"node": 7, "component": "ScriptComponent"}),
         ("scene_get", WATCH),
         ("stop", {}),
@@ -73,10 +73,10 @@ def test_a_run_plays_presses_waits_reads_and_stops_in_this_order():
 def test_a_script_without_an_error_is_not_listed_and_the_default_run_presses_nothing():
     editor = RunningEditor()
 
-    answer = agentchat_scripts.script_run(editor)
+    answer = bagi_mcp_scripts.script_run(editor)
 
     assert answer["errors"] == [] and "ui_click" not in editor.methods()
-    assert ("step", {"frames": agentchat_scripts.DEFAULT_FRAMES}) in editor.calls
+    assert ("step", {"frames": bagi_mcp_scripts.DEFAULT_FRAMES}) in editor.calls
 
 
 @pytest.mark.parametrize("method", ["play", "step", "ui_click", "scene_tree"])
@@ -84,7 +84,7 @@ def test_the_game_is_stopped_after_a_call_that_fails(method):
     editor = RunningEditor(refuse={method: "not_found"})
 
     with pytest.raises(ControlError, match="not_found"):
-        agentchat_scripts.script_run(editor, clicks=["Open"])
+        bagi_mcp_scripts.script_run(editor, clicks=["Open"])
 
     assert editor.methods()[-1] == "stop"
 
@@ -97,7 +97,7 @@ def test_a_watch_the_editor_refuses_is_told_beside_it_and_the_run_still_answers(
             raise ControlError("node_not_found", "no node at 'Door'")
         return editor(method, params)
 
-    answer = agentchat_scripts.script_run(call, watch=[WATCH])
+    answer = bagi_mcp_scripts.script_run(call, watch=[WATCH])
 
     assert answer["watched"] == [{**WATCH, "error": "node_not_found: no node at 'Door'"}]
     assert "stop" in editor.methods()
@@ -108,7 +108,7 @@ def test_a_running_game_is_never_touched(run_mode, play_state, reason):
     editor = RunningEditor(run_mode=run_mode, play_state=play_state)
 
     with pytest.raises(ToolRefused, match=reason):
-        agentchat_scripts.script_run(editor)
+        bagi_mcp_scripts.script_run(editor)
 
     assert editor.methods() == ["status"]
 
@@ -117,11 +117,11 @@ def test_a_running_game_is_never_touched(run_mode, play_state, reason):
     "arguments",
     [
         {"frames": 0},
-        {"frames": agentchat_scripts.MAX_FRAMES + 1},
+        {"frames": bagi_mcp_scripts.MAX_FRAMES + 1},
         {"frames": True},
-        {"clicks": ["a"] * (agentchat_scripts.MAX_CLICKS + 1)},
+        {"clicks": ["a"] * (bagi_mcp_scripts.MAX_CLICKS + 1)},
         {"clicks": [""]},
-        {"watch": [WATCH] * (agentchat_scripts.MAX_WATCHES + 1)},
+        {"watch": [WATCH] * (bagi_mcp_scripts.MAX_WATCHES + 1)},
         {"watch": [{"node": "Door", "component": "TransformComponent"}]},
         {"watch": [{**WATCH, "index": 0}]},
     ],
@@ -130,17 +130,17 @@ def test_arguments_over_the_limits_send_nothing(arguments):
     editor = RunningEditor()
 
     with pytest.raises(ToolRefused):
-        agentchat_scripts.script_run(editor, **arguments)
+        bagi_mcp_scripts.script_run(editor, **arguments)
 
     assert editor.calls == []
 
 
 def test_a_noisy_run_keeps_the_newest_lines_and_counts_the_rest_and_the_unread_scripts():
-    lines = [{"sequence": number, "level": "info", "message": f"{number} " + "x" * agentchat_scripts.MAX_LINE_CHARS} for number in range(agentchat_scripts.MAX_LOG_LINES + 3)]
-    nodes = [{"id": number, "path": f"N{number}", "components": ["ScriptComponent"]} for number in range(agentchat_scripts.MAX_SCRIPT_NODES + 2)]
+    lines = [{"sequence": number, "level": "info", "message": f"{number} " + "x" * bagi_mcp_scripts.MAX_LINE_CHARS} for number in range(bagi_mcp_scripts.MAX_LOG_LINES + 3)]
+    nodes = [{"id": number, "path": f"N{number}", "components": ["ScriptComponent"]} for number in range(bagi_mcp_scripts.MAX_SCRIPT_NODES + 2)]
 
-    answer = agentchat_scripts.script_run(RunningEditor(lines=lines, nodes=nodes))
+    answer = bagi_mcp_scripts.script_run(RunningEditor(lines=lines, nodes=nodes))
 
-    assert len(answer["log"]) == agentchat_scripts.MAX_LOG_LINES and answer["dropped"] == 3
-    assert answer["log"][0]["message"].startswith("3 ") and len(answer["log"][0]["message"]) == agentchat_scripts.MAX_LINE_CHARS
+    assert len(answer["log"]) == bagi_mcp_scripts.MAX_LOG_LINES and answer["dropped"] == 3
+    assert answer["log"][0]["message"].startswith("3 ") and len(answer["log"][0]["message"]) == bagi_mcp_scripts.MAX_LINE_CHARS
     assert answer["unchecked"] == 2

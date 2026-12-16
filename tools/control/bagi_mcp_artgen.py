@@ -1,4 +1,4 @@
-"""The agent's art tools over the editor's art session (tools/agentchat/CLAUDE.md, "The agent's tools").
+"""The agent's art tools over the editor's art session (tools/control/CLAUDE.md, "The tool profiles").
 
 Each function takes `call(method, params)`, the control call of the tool server, so it is tested without a server or an editor and imports no
 `mcp`. They go through the editor's session (`artgen_state`, `artgen_generate`, `artgen_accept`), as the skill /artgen does, so a run is the one
@@ -34,7 +34,7 @@ RUN_KEYS = ("id", "state", "preset", "subject", "count", "image", "step", "steps
 
 
 class ToolRefused(Exception):
-    """A rule of the chat's art tools says no; the message says why and what to do instead. Nothing was sent to the editor."""
+    """A rule of the art tools says no; the message says why and what to do instead. Nothing was sent to the editor."""
 
 
 def _integer(value: Any) -> bool:
@@ -101,7 +101,7 @@ def generate_image(call: Call, preset: str, subject: str, count: int = MAX_COUNT
     if row is None:
         raise ToolRefused(f"no preset named '{preset}'; the free image presets are: {', '.join(_usable_names(service)) or 'none'}")
     if row.get("kind") != KIND_IMAGE:
-        raise ToolRefused(f"preset '{preset}' makes {row.get('kind') or 'something else'}, not images; this chat makes images only")
+        raise ToolRefused(f"preset '{preset}' makes {row.get('kind') or 'something else'}, not images; these tools make images only")
     if row.get("error"):
         raise ToolRefused(f"preset '{preset}' is broken ({row['error']}); use another one or ask the person to fix it")
     if not is_free(row, service):
@@ -172,7 +172,7 @@ def accept_image(call: Call, seed: int, sprite: str, replace: bool = False) -> d
     if variant is None:
         raise ToolRefused(f"the run has no variant with seed {seed}; its seeds are: {', '.join(str(v.get('seed')) for v in variants) or 'none'}")
     if variant.get("kind", KIND_IMAGE) != KIND_IMAGE:
-        raise ToolRefused("this variant is a sound; this chat accepts images only")
+        raise ToolRefused("this variant is a sound; these tools accept images only")
     names = _library_names(call)
     if names is not None and sprite in names and replace is not True:
         raise ToolRefused(f"the sprite library already has '{sprite}'; pick another name, or pass replace=true to replace it")

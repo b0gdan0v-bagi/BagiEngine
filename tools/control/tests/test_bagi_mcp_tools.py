@@ -1,4 +1,4 @@
-"""The allowlists the backends hand to the model's program: the names are pinned, so a tool is added on purpose."""
+"""The tool lists the profiles serve: the names are pinned, so a tool is added on purpose."""
 
 import re
 import subprocess
@@ -7,9 +7,8 @@ from pathlib import Path
 
 import pytest
 
-import agentchat_tools
-from agentchat_tools import (
-    ALLOWED_TOOLS,
+import bagi_mcp_tools
+from bagi_mcp_tools import (
     APP_TOOLS,
     ARTGEN_TOOLS,
     CONTENT_TOOLS,
@@ -21,12 +20,11 @@ from agentchat_tools import (
     REMOTE_TOOLS,
     SCENE_WRITE_TOOLS,
     SCRIPT_TOOLS,
-    TOOL_PREFIX,
 )
 
 GATE_SOURCE = Path(__file__).resolve().parents[3] / "src" / "Modules" / "BECore" / "Scene" / "SceneControlGroup.cpp"
 
-# Tools of bagi_mcp.py that start or quit a game, run it, record it, read the machine's files or poke its UI: none of them is for the chat
+# Tools of bagi_mcp.py that start or quit a game, run it, record it, read the machine's files or poke its UI: none of them is for an agent
 FORBIDDEN = (
     "launch_game",
     "connect",
@@ -58,8 +56,8 @@ FORBIDDEN = (
 
 
 def test_the_module_needs_no_mcp():
-    code = "import sys, agentchat_tools; assert 'mcp' not in sys.modules"
-    result = subprocess.run([sys.executable, "-c", code], cwd=Path(agentchat_tools.__file__).parent, capture_output=True, text=True, check=False)
+    code = "import sys, bagi_mcp_tools; assert 'mcp' not in sys.modules"
+    result = subprocess.run([sys.executable, "-c", code], cwd=Path(bagi_mcp_tools.__file__).parent, capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
 
 
@@ -74,10 +72,9 @@ def test_the_content_tools_are_these_and_no_more():
     assert sorted(CONTENT_TOOLS) == sorted(expected)
 
 
-def test_the_model_has_no_group_tools_the_tool_server_owns_the_turns_group():
+def test_the_model_has_no_group_tools():
     for name in ("edit_begin", "edit_commit", "edit_rollback"):
         assert name not in CONTENT_TOOLS
-        assert f"{TOOL_PREFIX}{name}" not in ALLOWED_TOOLS
 
 
 def test_the_tools_that_write_the_scene_and_the_ones_that_end_a_group_are_these():
@@ -140,15 +137,10 @@ def test_no_tool_that_runs_or_drives_a_game_is_allowed():
         assert name not in ARTGEN_TOOLS
         assert name not in CONTEXT_TOOLS
         assert name not in SCRIPT_TOOLS
-        assert f"{TOOL_PREFIX}{name}" not in ALLOWED_TOOLS
 
 
 def test_the_viewport_has_a_picture_of_its_own_and_the_window_screenshot_stays_out():
     assert "viewport_screenshot" in CONTEXT_TOOLS and "screenshot" not in CONTENT_TOOLS + ARTGEN_TOOLS + CONTEXT_TOOLS
-
-
-def test_the_allowed_names_are_the_prefixed_tools():
-    assert ALLOWED_TOOLS == tuple(f"mcp__bagi__{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS)
 
 
 def test_the_built_in_tools_of_claude_code_are_denied():

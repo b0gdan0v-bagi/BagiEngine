@@ -1,4 +1,4 @@
-"""The chat's file tools over a temp game folder and a fake editor: what a model may read is markdown docs of the game and the pictures of the current art run."""
+"""The file tools over a temp game folder and a fake editor: what a model may read is markdown docs of the game and the pictures of the current art run."""
 
 import os
 import struct
@@ -6,9 +6,9 @@ import zlib
 
 import pytest
 
-import agentchat_files
-from agentchat_artgen import ToolRefused
-from agentchat_files import game_docs, view_variant
+import bagi_mcp_files
+from bagi_mcp_artgen import ToolRefused
+from bagi_mcp_files import game_docs, view_variant
 from png_ops import encode_png
 from png_reader import PngImage, read_png
 
@@ -84,7 +84,7 @@ def test_every_listed_name_can_be_read(game):
 
 
 def test_the_listing_is_capped_and_says_so(game, monkeypatch):
-    monkeypatch.setattr(agentchat_files, "MAX_LISTED", 3)
+    monkeypatch.setattr(bagi_mcp_files, "MAX_LISTED", 3)
 
     answer = game_docs(FakeEditor(game))
 
@@ -92,7 +92,7 @@ def test_the_listing_is_capped_and_says_so(game, monkeypatch):
 
 
 def test_a_walk_over_too_many_folders_stops_and_says_so(game, monkeypatch):
-    monkeypatch.setattr(agentchat_files, "MAX_WALKED_FOLDERS", 2)
+    monkeypatch.setattr(bagi_mcp_files, "MAX_WALKED_FOLDERS", 2)
 
     assert game_docs(FakeEditor(game))["truncated"]
 
@@ -157,7 +157,7 @@ def test_an_allowed_doc_is_read(game, name, text):
         "docs/NUL.md",
         "docs/con.md",
         "docs/top.md::$DATA",
-        "x" * (agentchat_files.MAX_PATH_CHARS + 1),
+        "x" * (bagi_mcp_files.MAX_PATH_CHARS + 1),
         " ",
         "docs",
         "README.md/..",
@@ -261,15 +261,15 @@ def test_a_named_pipe_is_refused_without_blocking(game):
 
 
 def test_a_long_file_is_cut_and_says_so(game):
-    write(game, "docs/big.md", "x" * (agentchat_files.MAX_DOC_BYTES + 10))
+    write(game, "docs/big.md", "x" * (bagi_mcp_files.MAX_DOC_BYTES + 10))
 
     answer = game_docs(FakeEditor(game), "docs/big.md")
 
-    assert answer["truncated"] and len(answer["text"]) == agentchat_files.MAX_DOC_BYTES
+    assert answer["truncated"] and len(answer["text"]) == bagi_mcp_files.MAX_DOC_BYTES
 
 
 def test_a_file_of_exactly_the_cap_is_not_cut(game):
-    write(game, "docs/exact.md", "x" * agentchat_files.MAX_DOC_BYTES)
+    write(game, "docs/exact.md", "x" * bagi_mcp_files.MAX_DOC_BYTES)
 
     assert not game_docs(FakeEditor(game), "docs/exact.md")["truncated"]
 
@@ -400,14 +400,14 @@ def test_a_missing_file_a_directory_and_a_link_are_refused(run):
 
 
 def test_a_file_over_the_size_cap_is_refused(run, monkeypatch):
-    monkeypatch.setattr(agentchat_files, "MAX_PICTURE_BYTES", 100)
+    monkeypatch.setattr(bagi_mcp_files, "MAX_PICTURE_BYTES", 100)
 
     with pytest.raises(ToolRefused, match="the most is"):
         view_variant(FakeEditor(variants=variants_of(run)), 11)
 
 
 def test_a_picture_with_too_many_pixels_is_refused_before_it_is_decoded(run, monkeypatch):
-    monkeypatch.setattr(agentchat_files, "MAX_PICTURE_PIXELS", 1000)
+    monkeypatch.setattr(bagi_mcp_files, "MAX_PICTURE_PIXELS", 1000)
 
     with pytest.raises(ToolRefused, match="pixels"):
         view_variant(FakeEditor(variants=variants_of(run)), 11)

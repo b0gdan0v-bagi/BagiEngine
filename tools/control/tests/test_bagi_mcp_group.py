@@ -1,8 +1,8 @@
-"""agentchat_group: the turn's edit group over a fake `call`, with no server and no editor."""
+"""bagi_mcp_group: the turn's edit group over a fake `call`, with no server and no editor."""
 
 import pytest
 
-from agentchat_group import DEFAULT_LABEL, MAX_LABEL_BYTES, TurnGroup, is_valid_label
+from bagi_mcp_group import DEFAULT_LABEL, MAX_LABEL_BYTES, TurnGroup, is_valid_label
 from bagi_control_client import ControlError
 from bagi_session import SessionError
 

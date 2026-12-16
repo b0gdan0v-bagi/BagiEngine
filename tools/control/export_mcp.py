@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes assets/mcp/editor.json: what the editor's own MCP server (C++) serves, taken from the Python definitions, which stay the source
-(tools/control/CLAUDE.md, "The editor's own MCP server").
+(tools/control/CLAUDE.md, "The tool profiles").
 
     .venv/bin/python tools/control/export_mcp.py [--check]
 
@@ -18,7 +18,6 @@ from typing import Any
 CONTROL_DIR = Path(__file__).resolve().parent
 ENGINE_ROOT = CONTROL_DIR.parents[1]
 sys.path.insert(0, str(CONTROL_DIR))
-sys.path.insert(0, str(ENGINE_ROOT / "tools" / "agentchat"))
 
 OUTPUT = ENGINE_ROOT / "assets" / "mcp" / "editor.json"
 
@@ -39,15 +38,15 @@ EXIT_SKIPPED = 77
 
 def build() -> dict[str, Any]:
     """The content of the file. Imports `mcp`, so the caller can tell an interpreter without it from a failure."""
-    import agentchat_mcp
+    import bagi_mcp_profiles
     import bagi_guide
     import bagi_hints
     import bagi_scripts
-    from agentchat_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_mcp_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
-    profile = agentchat_mcp.APP
-    server = agentchat_mcp.build_server(profile, lambda: None)
+    profile = bagi_mcp_profiles.APP
+    server = bagi_mcp_profiles.build_server(profile, lambda: None)
     runs = {**dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE), **dict.fromkeys(IMAGE_TOOLS, RUN_IMAGE), **dict.fromkeys(SCRIPT_GUIDE_TOOLS, RUN_SCRIPT_GUIDE)}
     tools = []
     for tool in asyncio.run(server.list_tools()):

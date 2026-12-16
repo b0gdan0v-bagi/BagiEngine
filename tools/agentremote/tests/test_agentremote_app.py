@@ -17,7 +17,7 @@ pytest.importorskip("mcp")
 
 import agentremote_app  # noqa: E402
 import httpx2  # noqa: E402
-from agentchat_tools import REMOTE_TOOLS  # noqa: E402
+from bagi_mcp_tools import REMOTE_TOOLS  # noqa: E402
 from agentremote_link import WINDOW_S  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
 from gateway_client import ACCEPT, TIMEOUT_S, answered, call_body, post, use  # noqa: E402
@@ -272,7 +272,7 @@ def test_no_log_line_holds_a_token_or_a_body_and_no_other_header_reaches_the_mcp
 def test_the_gateway_imports_no_model_backend():
     code = (
         "import sys, agentremote_app; agentremote_app.create_app(lambda token: None); "
-        "assert not [name for name in sys.modules if name.startswith(('anthropic', 'claude_agent_sdk', 'agentchat_claude', 'agentchat_agent', 'agentchat_backend'))]"
+        "assert not [name for name in sys.modules if name.startswith(('anthropic', 'claude_agent_sdk'))]"
     )
     result = subprocess.run([sys.executable, "-c", code], cwd=Path(agentremote_app.__file__).parent, capture_output=True, text=True, check=False, timeout=120)
     assert result.returncode == 0, result.stderr

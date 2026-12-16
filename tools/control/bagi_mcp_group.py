@@ -1,11 +1,11 @@
-"""The edit group of one agent turn, owned by the tool server (tools/agentchat/CLAUDE.md, "The agent's tools").
+"""The edit group of one agent turn, owned by the tool server (tools/control/CLAUDE.md, "The tool profiles").
 
 The editor gives the scene writes of an open group to its owner alone, and the model's writes come over the tool server's connection, so that
 connection opens the group: before the first scene-writing tool of the run (`edit_begin`) and, when the run ends, `edit_commit`. A run of the model's
 program is one turn, so the group is one step of the editor's history. `undo`, `redo`, `scene_save` and `doc_save` are refused to everyone while a
 group is open, so the server commits before them and the next write opens a new group.
 
-Takes `call(method, params)` like agentchat_artgen.py, so it is tested without a server and imports no `mcp`.
+Takes `call(method, params)` like bagi_mcp_artgen.py, so it is tested without a server and imports no `mcp`.
 """
 
 import sys
@@ -76,7 +76,7 @@ class TurnGroup:
         try:
             self._commit()
         except Exception as error:  # the process is ending: the one thing left to do is to say so
-            print(f"agentchat: the turn's edit group could not be committed: {error}", file=sys.stderr)
+            print(f"bagi_mcp: the turn's edit group could not be committed: {error}", file=sys.stderr)
 
     def forget(self) -> None:
         """The connection was lost and made again: the editor rolled back the group of the old one."""

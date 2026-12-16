@@ -1,12 +1,11 @@
-"""What the agent may use: the names of its tools and the built-in tools of Claude Code it never gets.
+"""What a profile may serve: the names of the tools, by kind, and the built-in tools of Claude Code an agent never gets.
 
-The one list the tool server (agentchat_mcp.py), the backends and the tests read. It imports nothing: a backend loads it in a process that
-may have no `mcp`. A tool is allowed by being listed here, never by a prompt to the model (tools/agentchat/CLAUDE.md, "The agent's tools").
+The one list the tool server (bagi_mcp_profiles.py), export_mcp.py and the tests read. It imports nothing, so a process with no `mcp` can load it. A tool
+is served by being listed here, never by a prompt to the model (tools/control/CLAUDE.md, "The tool profiles").
 """
 
-# The name the model's program gives the server, so its tools are `mcp__bagi__<tool>`
+# The name of the server a client sees, so its tools are `mcp__bagi__<tool>` in Claude Code
 SERVER_NAME = "bagi"
-TOOL_PREFIX = f"mcp__{SERVER_NAME}__"
 
 # The content editing tools of tools/control/bagi_mcp.py (tools/control/CLAUDE.md, "Content editing") and the readers a model needs before it writes.
 # The `script_*` ones are the only way the agent writes code: a `.luau` under assets/, which the editor's own path check holds it to.
@@ -49,7 +48,7 @@ CONTENT_TOOLS = (
 )
 
 # The tools that write the scene (or a document the scenes read): the editor's call gate gives them to the owner of an open edit group alone, so the
-# tool server opens the turn's group before the first of them (agentchat_group.py). `accept_image` is not one: it writes assets and the library, no scene command.
+# tool server opens the turn's group before the first of them (bagi_mcp_group.py). `accept_image` is not one: it writes assets and the library, no scene command.
 # A test compares this list with `kWriteMethods` of SceneControlGroup.cpp.
 SCENE_WRITE_TOOLS = (
     "scene_set",
@@ -70,14 +69,14 @@ SCENE_WRITE_TOOLS = (
 # group before them
 GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
 
-# The tools of agentchat_artgen.py over the editor's art session
+# The tools of bagi_mcp_artgen.py over the editor's art session
 ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
 
-# What writing a script needs beyond the control methods of CONTENT_TOOLS (bagi_scripts.py, agentchat_scripts.py)
+# What writing a script needs beyond the control methods of CONTENT_TOOLS (bagi_scripts.py, bagi_mcp_scripts.py)
 SCRIPT_TOOLS = ("script_guide", "script_run")
 
 # What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
-# a picture of a variant of the current art run and the game's docs (agentchat_files.py)
+# a picture of a variant of the current art run and the game's docs (bagi_mcp_files.py)
 CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
 
 # How to use the tools, for a model that has no file of the repository. Served with no editor connected
@@ -89,10 +88,8 @@ REMOTE_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 REMOTE_TOOLS = tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
 
 # What the editor's own MCP server gets (tools/control/export_mcp.py), for a program on the editor's machine: the scripts too, but no `script_run`
-# (it does not play the game), and no art or file tool, which the Python sidecar has to serve
+# (it does not play the game), and no art or file tool
 APP_TOOLS = CONTENT_TOOLS + ("script_guide",) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
-
-ALLOWED_TOOLS = tuple(f"{TOOL_PREFIX}{name}" for name in CONTENT_TOOLS + ARTGEN_TOOLS + SCRIPT_TOOLS + CONTEXT_TOOLS + GUIDE_TOOLS)
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

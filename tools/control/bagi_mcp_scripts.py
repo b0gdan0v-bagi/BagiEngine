@@ -1,11 +1,11 @@
-"""The agent's bounded check run of scripts, the script tool that is more than one control call (tools/agentchat/CLAUDE.md, "The agent's tools").
+"""The agent's bounded check run of scripts, the script tool that is more than one control call (tools/control/CLAUDE.md, "The tool profiles").
 
-Takes `call(method, params)` like agentchat_artgen.py, so it is tested without a server or an editor and imports no `mcp`.
+Takes `call(method, params)` like bagi_mcp_artgen.py, so it is tested without a server or an editor and imports no `mcp`.
 """
 
 from typing import Any
 
-from agentchat_artgen import Call, ToolRefused
+from bagi_mcp_artgen import Call, ToolRefused
 from bagi_control_client import ControlError
 
 # A run is a check, not a session of play: its limits keep one tool call short

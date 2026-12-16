@@ -5,7 +5,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | Folder | What |
 |--------|------|
 | `todo` | CLI loader of the todo store (the BagiTodo service); nothing of the store is in git |
-| `control` | control API client, smoke test, scenario player, MCP server |
+| `control` | control API client, smoke test, scenario player, MCP server, the tool profiles of the editor's own server and the gateway |
 | `rooms` | BagiRoomServer smoke test, BagiRoomClientProbe, `load.py` (traced load run), `docker_check.py`, `Dockerfile` |
 | `perf` | benchmarks, trace summary (skills `perf`, `perf-investigate`) |
 | `arena` | the game-neutral runner of a bot arena; the game's adapter is named in its `.claude/rules/arena-project.md` |
@@ -26,7 +26,6 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `codemod` | moves `eastl::` / `std::` names to the `BECore` aliases; `log`: `LOG_X(Format(...))` to `LOG_X("...", args)` |
 | `dev` | `dev.py`: a game's products from its `dev.json` |
 | `artgen` | AI art, sounds and 3D models: ComfyUI, presets (skill `artgen`) |
-| `agentchat` | the sidecar of the editor's Agent Chat panel: the bridge to the control API, the backends (`fake`, `claude_code`, `agent_sdk`) and the agent's tool server, a narrowed MCP over the control API (`agentchat/CLAUDE.md`) |
 | `agentremote` | the same narrowed tools for any MCP client over Streamable HTTP, behind a bearer token per user, to a control endpoint or the user's linked editor page; served on this machine or mounted by a host (`agentremote/CLAUDE.md`) |
 | `ccache` | shared cache hits |
 | `runlog` | `runlog.py build\|test`: a build or ctest as usual, recorded in the todo store (slow targets, cache misses, flaky tests) |

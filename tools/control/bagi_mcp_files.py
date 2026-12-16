@@ -1,4 +1,4 @@
-"""The agent's file tools over the game folder and the art session (tools/agentchat/CLAUDE.md, "The agent's tools").
+"""The agent's file tools over the game folder and the art session (tools/control/CLAUDE.md, "The tool profiles").
 
 `game_docs` reads the game's markdown docs and `view_variant` shows a picture the editor's current art run made. Each function takes `call(method,
 params)`, the control call of the tool server, so it is tested without a server or an editor and imports no `mcp`. A model never gets a way to open a
@@ -15,7 +15,7 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-from agentchat_artgen import Call, KIND_IMAGE, ToolRefused
+from bagi_mcp_artgen import Call, KIND_IMAGE, ToolRefused
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shots"))
 
