@@ -107,6 +107,10 @@ APP_TOOLS = (
     + HOWTO_TOOLS
 )
 
+# The tools only the sidecar of tools/agentchat/ serves (its art run, its script runner, its file tools): with the tools of the local server and
+# APP_TOOLS they are every tool a text of the editor's own server could name wrongly. A test holds the list to the sidecar's own (test_export_mcp.py)
+SIDECAR_ONLY_TOOLS = ("script_run", "game_docs", "view_variant", "generate_image", "generate_status", "accept_image")
+
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (
     "Bash",
