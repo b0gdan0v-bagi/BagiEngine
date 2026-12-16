@@ -97,7 +97,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 
 - **`image_diff(a, b, out?, threshold?, region?)`:** an operand is a PNG or `screen` (the game's picture now, `step` first). Answers stats and a preview map of at most `PREVIEW_SIZE`; `out` writes the full map outside every git work tree; an `ImageError` is a refusal.
 - **ImGui (editor only):** `GameSession.imgui_find` / `imgui_input` and `imgui_click` (by label: zero or several matches are a `SessionError`), `imgui_type`, `imgui_key`, `imgui_wheel` mirror `.claude/rules/control-imgui-api.md`; MCP has `imgui_find`, `imgui_click`, `imgui_type`, `imgui_key`. No `step` needed, `no_imgui` in Game mode, a recording keeps them.
-- **Every tool is wrapped in `reports_errors`:** the model sees only a `ToolError`'s message, so without it `illegal_action` would read "Error executing tool X". A code of `HINTS` in `bagi_hints.py` adds a second line that says what to do; the chat's tools and the guide topic `errors` use the same table, so a sentence says where a tool exists when not every server has it. A new code gets one there.
+- **Every tool is wrapped in `reports_errors`:** the model sees only a `ToolError`'s message, so without it `illegal_action` would read "Error executing tool X". A code of `HINTS` in `bagi_hints.py` adds a second line that says what to do; the chat's tools and the guide topic `errors` use the same table (the editor's own server `hints_for(True)`), so a sentence says where a tool exists when not every server has it. A new code gets one there.
 - The game's stdout goes to a log file: the server's is the protocol.
 - `GameSession.call` drops the connection on a timeout, or the late answer would be the next call's.
 

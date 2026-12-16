@@ -90,11 +90,11 @@ HINTS: dict[str, str] = {
 # group) or is qualified by LOCAL_ONLY. A code of HINTS whose sentence needs no change is not here: its qualifiers are taken out by `hints_for`
 NATIVE_HINTS: dict[str, str] = {
     "not_controllable": "This game has no state or actions of its own: read its screen with ui_tree, and tell the person what you cannot press, because this server cannot click or type into a game.",
-    "not_editor": "The editor is not in its editing mode: status says runMode and playState, stop() ends a play, and in the Game run mode nothing here can do this, so tell the person.",
+    "not_editor": "The program runs in the Game run mode (status.runMode), not the Editor run mode: nothing here can do this, so tell the person.",
     "no_imgui": "The program shows no editor UI, so its panels and commands are out of reach: status says runMode, and the person has to run the editor.",
     "not_headless": "Only a headless window can be changed, and the window of this editor is the person's: leave it.",
     "not_screen_view": "Only a running game outside the editor can be picked this way: while the game plays here, look at it with screenshot() or ui_tree().",
-    "interning": "A new name is taken only while the editor is in its editing mode (status says runMode): use a name the game already has, or tell the person which new name is needed.",
+    "interning": "A new name is taken only in the Editor run mode (status.runMode, a play included): use a name the game already has, or tell the person which new name is needed.",
     "edit_open": "An edit group is open and belongs to the editor or the chat: wait until its owner ends it, or ask the person to.",
     "no_edit": "No edit group is open: this server has no tool to open one, the editor or the chat does, so wait and repeat the call, or ask the person.",
     "unknown_root": "No such root: the root `game` is the running game and exists only while it plays; for anything else name the reflected type with describe_type(name) or say it is out of reach.",
