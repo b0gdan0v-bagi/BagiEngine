@@ -278,13 +278,18 @@ namespace BECore {
         return {};
     }
 
-    EditorDocumentState XmlShapeDocument::GetInfo() const {
-        EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::Config, _name, HasUnsavedEdits());
-        state.path = _path;
-        if (const std::expected<Path, String> file = _findFile()) {
-            state.file = String(GetFileSystem().WriteTarget(*file).View());
+    EditorDocumentState MakeXmlShapeRow(const FileSystem& fileSystem, StringView name, StringView path, bool dirty, const Path& file) {
+        EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::Config, name, dirty);
+        state.path = String(path);
+        if (!file.Empty()) {
+            state.file = String(fileSystem.WriteTarget(file).View());
         }
         return state;
+    }
+
+    EditorDocumentState XmlShapeDocument::GetInfo() const {
+        const std::expected<Path, String> file = _findFile();
+        return MakeXmlShapeRow(GetFileSystem(), _name, _path, HasUnsavedEdits(), file ? *file : Path());
     }
 
     std::expected<PropertyValue, ControlError> XmlShapeDocument::Get(const ContentAddress& address) {

@@ -111,6 +111,11 @@ namespace BECore {
         /// The entry of the project file @p name, or null; as FindByStem()
         [[nodiscard]] const XmlShapedConfigEntry* FindByFile(StringView name) const;
 
+        /// Every entry, in the order they were registered
+        [[nodiscard]] const Vector<UniquePtr<XmlShapedConfigEntry>>& GetEntries() const {
+            return _entries;
+        }
+
     private:
         Vector<UniquePtr<XmlShapedConfigEntry>> _entries;
     };

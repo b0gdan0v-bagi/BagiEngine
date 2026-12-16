@@ -14,6 +14,7 @@
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -43,6 +44,14 @@ namespace BECore::Tests {
         constexpr StringView kCheckedText = "<DocChecked limit=\"3\" floor=\"1\"/>\n";
         constexpr StringView kSetLimit = R"({"document":"config:DocChecked","path":"limit","value":11})";
         constexpr StringView kSaveChecked = R"({"document":"config:DocChecked"})";
+        // A config of the program's shape registry, which the source of shaped documents serves and the Config Editor's source leaves to it
+        const XmlShape& ShapedConfigShape() {
+            static const XmlShape shape{.attributes = {{.name = "value"}}};
+            return shape;
+        }
+
+        const XmlShapedConfig kShapedDocument{{.stem = "DocShaped", .rootElement = "DocShaped", .shape = &ShapedConfigShape()}};
+        constexpr StringView kShapedText = "<DocShaped value=\"one\"/>\n";
         constexpr StringView kRowsText = "<DocRows limit=\"4\">\n  <!-- kept -->\n  <list/>\n</DocRows>\n";
 
     }  // namespace
@@ -72,12 +81,13 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _sourceHandle.Reset();
+            _shapeHandle.Reset();
             _panelHandle.Reset();
             _model.Reset();
             RemoveDirectory(_base);
         }
 
-        void Start(bool withOverlay = false) {
+        void Start(bool withOverlay = false, bool withShapes = false) {
             _fileSystem.AddContentRoot(_root);
             if (withOverlay) {
                 ASSERT_TRUE(_fileSystem.SetContentOverlay(_overlay));
@@ -88,6 +98,11 @@ namespace BECore::Tests {
             _model->Initialize();
             _model->UseConfigManager(&_manager);
             _model->Update();
+            if (withShapes) {
+                // Ahead of the Config Editor's source, as CoreManager registers it
+                _shapeSource = MakeUnique<XmlShapeDocumentSource>(_fileSystem);
+                _shapeHandle = _documents.Add(*_shapeSource);
+            }
             _sourceHandle = _documents.Add(_model->GetDocumentSource());
             _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _model->AppendDocuments(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
@@ -133,6 +148,8 @@ namespace BECore::Tests {
         ConfigManager _manager{_fileSystem};
         IntrusivePtr<ConfigEditorPanelModel> _model;
         ContentDocuments _documents;
+        UniquePtr<XmlShapeDocumentSource> _shapeSource;
+        ContentDocumentsHandle _shapeHandle;
         ContentDocumentsHandle _sourceHandle;
         EditorDocuments _panels;
         EditorDocumentsHandle _panelHandle;
@@ -153,6 +170,24 @@ namespace BECore::Tests {
         EXPECT_EQ(rows,
                   (Vector<String>{"config:AudioConfig config/AudioConfig.xml false", "config:DocTextConfig config/DocTextConfig.xml false", "config:LoggerConfig config/LoggerConfig.xml false"}));
         EXPECT_EQ(Call("doc_open", R"({"path":"config/DocWater.material.xml"})").ErrorCode(), "unknown_document");
+    }
+
+    TEST_F(ConfigDocumentControlTest, AFileOfTheShapeRegistryIsOneRowAndTheShapedDocumentOpensIt) {
+        WriteFile(_root / "config" / "DocShaped.xml", kShapedText);
+        ASSERT_NO_FATAL_FAILURE(Start(/*withOverlay=*/false, /*withShapes=*/true));
+
+        const ControlReply reply = Call("doc_list", R"({"kind":"config"})");
+        size_t shaped = 0;
+        for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
+            shaped += StringOf(item, "id") == "config:DocShaped" ? 1 : 0;
+        }
+        EXPECT_EQ(shaped, 1u);
+        const ControlReply opened = Call("doc_open", R"({"path":"config/DocShaped.xml"})");
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(opened.Result(), "id"), "config:DocShaped");
+        EXPECT_EQ(Get(R"({"document":"config:DocShaped","path":"value"})"), "\"one\"");
+        // The Config Editor's own source does not take it: the panel's model holds no session of it
+        EXPECT_EQ(_model->GetDocumentSource().Find("config:DocShaped"), nullptr);
     }
 
     TEST_F(ConfigDocumentControlTest, TheScopeSeparatesTheEditorsOwnFilesFromTheGamesContent) {

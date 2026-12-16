@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/XmlShape.h>
 #include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 
@@ -14,10 +15,11 @@ namespace BECore {
 
     namespace {
 
-        /// Whether the config @p name, of the document element @p root, is a file of this source: the sprite library and the content files are others'
+        /// Whether the config @p name, of the document element @p root, is a file of this source: the sprite library, the content files and the files
+        /// that have a shape (`XmlShapeDocumentSource`: one id is one row) are others'
         bool IsSourceFile(PoolString name, const XmlNode& root) {
             // No node for a `.bin`, which takes no edit
-            return root && name != ConfigNames::textureLibrary && !IsContentRoot(root.GetPugiNode().name());
+            return root && name != ConfigNames::textureLibrary && !IsContentRoot(root.GetPugiNode().name()) && XmlShapeRegistry::GetInstance().FindByStem(name.ToStringView()) == nullptr;
         }
 
         EditorDocumentState MakeState(const ConfigManager& manager, PoolString name, const ConfigDocumentSession* session) {

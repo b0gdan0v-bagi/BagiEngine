@@ -10,6 +10,9 @@
 
 namespace BECore {
 
+    /// The `doc_list` row of a shaped file: the id `config:<name>`, @p path as given, and the file a save of @p file writes (none for an empty @p file)
+    [[nodiscard]] EditorDocumentState MakeXmlShapeRow(const FileSystem& fileSystem, StringView name, StringView path, bool dirty, const Path& file);
+
     /**
      * @brief A hand-read XML file edited as data by the shape it is registered with (`Widgets/XmlShape.h`), as a document of the `doc_*` methods
      *
@@ -34,6 +37,10 @@ namespace BECore {
 
         [[nodiscard]] const String& GetName() const {
             return _name;
+        }
+
+        [[nodiscard]] const String& GetPath() const {
+            return _path;
         }
 
         [[nodiscard]] EditorDocumentState GetInfo() const override;

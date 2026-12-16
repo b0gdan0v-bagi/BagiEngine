@@ -1,0 +1,144 @@
+#include "XmlShapeDocumentSource.h"
+
+#include <BECore/Control/ControlProperty.h>
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/XmlShapeDocument.h>
+#include <EASTL/algorithm.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr StringView kXmlExtension = ".xml";
+
+        /// Adds the shapes of the engine's own configs to @p registry; each is one line of a later work package
+        void AddBuiltInShapes(XmlShapeRegistry& /*registry*/) {}
+
+        [[nodiscard]] String ConfigPathOf(const XmlShapedConfigEntry& entry) {
+            return Format("{}/{}{}", PoolString(MountPoints::config).ToStringView(), entry.stem, kXmlExtension);
+        }
+
+    }  // namespace
+
+    XmlShapeDocumentSource::XmlShapeDocumentSource(const FileSystem& fileSystem, XmlShapeRegistry& registry) : _fileSystem(fileSystem), _registry(registry) {
+        AddBuiltInShapes(_registry);
+    }
+
+    XmlShapeDocumentSource::~XmlShapeDocumentSource() = default;
+
+    String XmlShapeDocumentSource::NameOf(const XmlShapedConfigEntry& entry) {
+        if (!entry.stem.empty()) {
+            return String(entry.stem);
+        }
+        StringView name = entry.projectFile;
+        if (name.ends_with(kXmlExtension)) {
+            name.remove_suffix(kXmlExtension.size());
+        }
+        return String(name);
+    }
+
+    std::expected<Path, String> XmlShapeDocumentSource::FindFileOf(const XmlShapedConfigEntry& entry) const {
+        if (!entry.stem.empty()) {
+            Path file = _fileSystem.ResolvePath(ConfigPathOf(entry));
+            if (file.Empty()) {
+                return std::unexpected(String("the file does not exist"));
+            }
+            return file;
+        }
+        if (_fileSystem.GetProjectFolder().Empty()) {
+            return std::unexpected(Format("'{}' is the file of a project and no project is open", entry.projectFile));
+        }
+        if (!_fileSystem.GetContentOverlay().Empty()) {
+            return std::unexpected(Format("'{}' lies outside the content overlay, which covers config/ and assets/ only: a save would write the real project", entry.projectFile));
+        }
+        Path file = _fileSystem.GetProjectFolder() / entry.projectFile;
+        if (!GetFileInfo(file.View())) {
+            return std::unexpected(String("the file does not exist"));
+        }
+        return file;
+    }
+
+    Optional<EditorDocumentState> XmlShapeDocumentSource::RowOf(const XmlShapedConfigEntry& entry) const {
+        const std::expected<Path, String> file = FindFileOf(entry);
+        if (!file) {
+            return std::nullopt;
+        }
+        if (entry.stem.empty()) {
+            return MakeXmlShapeRow(_fileSystem, NameOf(entry), entry.projectFile, false, *file);
+        }
+        // The path as the disk spells it, which a client's text is compared with
+        return MakeConfigFileDocument(_fileSystem, NameOf(entry), false, *file);
+    }
+
+    void XmlShapeDocumentSource::AppendFiles(Vector<EditorDocumentState>& out) {
+        Vector<const XmlShapeDocument*> listed;
+        for (const UniquePtr<XmlShapedConfigEntry>& entry : _registry.GetEntries()) {
+            const String name = NameOf(*entry);
+            if (const XmlShapeDocument* const open = FindOpen(name)) {
+                out.push_back(open->GetInfo());
+                listed.push_back(open);
+            } else if (Optional<EditorDocumentState> row = RowOf(*entry)) {
+                out.push_back(eastl::move(*row));
+            }
+        }
+        // One whose file is gone since it was opened
+        for (const UniquePtr<XmlShapeDocument>& document : _documents) {
+            if (eastl::find(listed.begin(), listed.end(), document.get()) == listed.end()) {
+                out.push_back(document->GetInfo());
+            }
+        }
+    }
+
+    std::expected<ContentDocument*, ControlError> XmlShapeDocumentSource::Open(StringView path) {
+        for (const UniquePtr<XmlShapeDocument>& document : _documents) {
+            if (document->GetPath() == path) {
+                return document.get();
+            }
+        }
+        for (const UniquePtr<XmlShapedConfigEntry>& entry : _registry.GetEntries()) {
+            const bool projectFile = entry->stem.empty();
+            if (projectFile) {
+                if (path != entry->projectFile) {
+                    continue;
+                }
+            } else if (const Optional<EditorDocumentState> row = RowOf(*entry); !row || StringView(row->path) != path) {
+                continue;
+            }
+            // A client's spelling is compared with the disk's: a file system that ignores case would take another one
+            const std::expected<Path, String> file = FindFileOf(*entry);
+            if (!file) {
+                return std::unexpected(MakeControlError(ControlErrors::kNotEditable, Format("the file '{}' cannot be edited: {}", path, file.error())));
+            }
+            const XmlShapedConfigEntry& shaped = *entry;
+            auto document = MakeUnique<XmlShapeDocument>(_fileSystem, shaped, NameOf(shaped), String(path), [this, &shaped]() { return FindFileOf(shaped); });
+            if (auto read = document->Refresh(); !read) {
+                return std::unexpected(eastl::move(read.error()));
+            }
+            _documents.push_back(eastl::move(document));
+            return _documents.back().get();
+        }
+        return nullptr;
+    }
+
+    ContentDocument* XmlShapeDocumentSource::Find(StringView id) {
+        const Optional<StringView> name = DocumentIdName(EditorDocumentKind::Config, id);
+        return name ? FindOpen(*name) : nullptr;
+    }
+
+    void XmlShapeDocumentSource::AppendUnsaved(Vector<EditorDocumentState>& out) const {
+        for (const UniquePtr<XmlShapeDocument>& document : _documents) {
+            if (document->HasUnsavedEdits()) {
+                out.push_back(document->GetInfo());
+            }
+        }
+    }
+
+    XmlShapeDocument* XmlShapeDocumentSource::FindOpen(StringView name) const {
+        const auto found = eastl::find_if(_documents.begin(), _documents.end(), [name](const UniquePtr<XmlShapeDocument>& document) { return document->GetName() == name; });
+        return found != _documents.end() ? found->get() : nullptr;
+    }
+
+}  // namespace BECore
