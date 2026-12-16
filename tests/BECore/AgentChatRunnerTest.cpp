@@ -453,10 +453,37 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
         EXPECT_EQ(Steps(), Vector<String>{String("terminal-1: Add First")});
     }
 
+    TEST_F(AgentChatRunnerTest, ATerminalEnvironmentNamesItsClientAndRevokingThatNameEndsTheToken) {
+        const Optional<AgentChatTerminalEnvironment> environment = _runner->IssueTerminalEnvironment();
+        ASSERT_TRUE(environment);
+        EXPECT_EQ(environment->clientName, "terminal-1");
+        EXPECT_EQ(environment->clientName.find(environment->token.c_str()), String::npos) << "the name is not the secret";
+        AddNode(StringView(environment->token), "First");
+
+        EXPECT_TRUE(_runner->RevokeTerminalClient(environment->clientName));
+
+        const String refused = CallTool(StringView(environment->token), "scene_add_node", R"({"name":"Late"})");
+        EXPECT_TRUE(HasHttpStatus(refused, HttpStatus::kUnauthorized)) << refused.c_str();
+        EXPECT_FALSE(_runner->RevokeTerminalClient(environment->clientName)) << "a second revoke has nothing to end";
+    }
+
+    TEST_F(AgentChatRunnerTest, TheTerminalCannotRevokeAnotherClient) {
+        const String setup = *_runner->IssueSetup();
+        const String token = TokenOf(setup);
+        ASSERT_FALSE(token.empty());
+
+        EXPECT_FALSE(_runner->RevokeTerminalClient("agent-1"));
+        EXPECT_FALSE(_runner->RevokeTerminalClient("terminals-1"));
+        EXPECT_FALSE(_runner->RevokeTerminalClient("terminal"));
+        EXPECT_FALSE(_runner->RevokeTerminalClient(""));
+        AddNode(StringView(token), "First");
+    }
+
     TEST_F(AgentChatRunnerTest, ThereIsNoSetupWithoutAServer) {
         _runner->SetServer(nullptr);
         EXPECT_FALSE(_runner->IssueSetup());
         EXPECT_FALSE(_runner->IssueTerminalEnvironment());
+        EXPECT_FALSE(_runner->RevokeTerminalClient("terminal-1"));
         EXPECT_FALSE(_runner->IsConnected()) << "the turns had nowhere to go";
     }
 
