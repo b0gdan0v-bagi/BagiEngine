@@ -235,17 +235,19 @@ namespace BECore::Tests {
         const String cli = _folder.Write("cli/login.json", Format(R"({{"url": "https://todo.example.org/", "token": "{}", "name": "Person", "other": 1}})", kSecret));
         const auto imported = ImportTodoCliLogin(Path(cli));
         ASSERT_TRUE(imported.has_value());
-        EXPECT_EQ(imported->url, "https://todo.example.org");
-        EXPECT_EQ(imported->token.Reveal(), kSecret);
-        EXPECT_EQ(imported->name, "Person");
-        EXPECT_TRUE(imported->extra.Empty());
+        ASSERT_TRUE(imported->has_value());
+        const TodoLogin& login = **imported;
+        EXPECT_EQ(login.url, "https://todo.example.org");
+        EXPECT_EQ(login.token.Reveal(), kSecret);
+        EXPECT_EQ(login.name, "Person");
+        EXPECT_TRUE(login.extra.Empty());
         EXPECT_FALSE(GetFileInfo((User() / kTodoLoginFile).View()).has_value());
     }
 
-    TEST_F(TodoLoginTest, ImportOfAMissingOrBadFileIsAnErrorWithoutTheToken) {
+    TEST_F(TodoLoginTest, ImportOfAMissingFileIsNoLoginAndOfABadOneAnErrorWithoutTheToken) {
         const auto missing = ImportTodoCliLogin(Path(_folder.PathOf("cli/nothing.json")));
-        ASSERT_FALSE(missing.has_value());
-        EXPECT_TRUE(Has(missing.error(), "todo.py login"));
+        ASSERT_TRUE(missing.has_value()) << "no file is no error: the person has not used todo.py";
+        EXPECT_FALSE(missing->has_value());
 
         const String remote = _folder.Write("cli/remote.json", Format(R"({{"url": "http://todo.example.org", "token": "{}"}})", kSecret));
         const auto refused = ImportTodoCliLogin(Path(remote));

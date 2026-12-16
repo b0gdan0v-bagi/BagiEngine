@@ -13,7 +13,6 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <SDL3/SDL_stdinc.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
@@ -39,17 +38,6 @@ namespace BECore::Tests {
         constexpr double kStep = 1.0;
 
         double gNow = 0.0;
-
-        /// The file `todo.py login` saved, as the engine's reader finds it: SDL keeps its own copy of the environment, so `setenv` would not reach it
-        void SetCliLoginFile(const char* path) {
-            SDL_Environment* environment = SDL_GetEnvironment();
-            ASSERT_NE(environment, nullptr);
-            if (path != nullptr) {
-                ASSERT_TRUE(SDL_SetEnvironmentVariable(environment, "TODO_LOGIN_FILE", path, true));
-            } else {
-                ASSERT_TRUE(SDL_UnsetEnvironmentVariable(environment, "TODO_LOGIN_FILE"));
-            }
-        }
 
         bool Has(StringView text, StringView part) {
             return text.find(part) != StringView::npos;
@@ -134,8 +122,18 @@ namespace BECore::Tests {
                 ASSERT_TRUE(WriteTodoLogin(User(), login).has_value());
             }
 
+            /// Where the models look for the file `todo.py login` saves: nothing there until a case writes it, so a developer's own file never leaks in
+            String CliFile() const {
+                return _folder.PathOf("cli/login.json");
+            }
+
+            void WriteCliLogin(StringView url) {
+                _folder.Write("cli/login.json", Format(R"({{"url": "{}", "token": "{}", "name": "Person"}})", url, kTodoTestToken));
+            }
+
             IntrusivePtr<TodoPanelModel> MakeModel() {
                 auto model = New<TodoPanelModel>();
+                model->SetCliLoginPath(Path(CliFile()));
                 model->SetUserDirectory(User());
                 model->SetHistory(&_history);
                 model->SetControl(&_control);
@@ -597,7 +595,7 @@ namespace BECore::Tests {
         _store->SetPostAnswer(422, String(kRefusal));
         _store->SetOffline(false);
         Wait(kTodoRetrySeconds + 2.0);
-        Run(EditorCommandIds::kTodoImportLogin);
+        Run(EditorCommandIds::kTodoSignIn);
 
         const TodoPanelView& view = _model->GetView();
         EXPECT_FALSE(Has(FileText(), kTodoTestToken));
@@ -610,32 +608,120 @@ namespace BECore::Tests {
         _store->ExpectTokenOnlyWhereItBelongs();
     }
 
-    TEST_F(TodoPanelModelTest, ImportingTheCliSignInStoresItAndSignsIn) {
-        _model = MakeModel();
-        _model->OnOpenChanged(true);
+    TEST_F(TodoPanelModelTest, ACliLoginAndAnEmptyFieldSignInWithNoRequestToTheStoreForTheSignIn) {
+        WriteCliLogin(kAddress);
+        OpenSignedOut();
+        View().loginAddress.clear();
         Settle();
         EXPECT_TRUE(View().showSignIn);
+        EXPECT_TRUE(View().canSignIn);
 
-        const String cli = _folder.Write("cli/login.json", Format(R"({{"url": "{}", "token": "{}", "name": "Person"}})", kAddress, kTodoTestToken));
-        ASSERT_NO_FATAL_FAILURE(SetCliLoginFile(cli.c_str()));
-        Run(EditorCommandIds::kTodoImportLogin);
-        ASSERT_NO_FATAL_FAILURE(SetCliLoginFile(nullptr));
+        Run(EditorCommandIds::kTodoSignIn);
         Settle();
+
         EXPECT_FALSE(View().showSignIn);
         EXPECT_FALSE(View().hasNotice) << View().notice.c_str();
-        EXPECT_TRUE(ReadTodoLogin(User()).value().has_value());
+        EXPECT_FALSE(View().signInRunning);
+        for (const TodoFakeTransport::Seen& seen : _store->GetSeen()) {
+            EXPECT_NE(seen.path, kTodoLoginStartPath);
+        }
+        const auto stored = ReadTodoLogin(User());
+        ASSERT_TRUE(stored.has_value());
+        ASSERT_TRUE(stored->has_value());
+        EXPECT_EQ((*stored)->url, kAddress);
+        ExpectNoSecretInTheView();
     }
 
-    TEST_F(TodoPanelModelTest, ImportingWithNoCliFileSaysSoAndKeepsTheSignInOff) {
-        _model = MakeModel();
-        _model->OnOpenChanged(true);
-        const String missing = _folder.PathOf("cli/nothing.json");
-        ASSERT_NO_FATAL_FAILURE(SetCliLoginFile(missing.c_str()));
-        Run(EditorCommandIds::kTodoImportLogin);
-        ASSERT_NO_FATAL_FAILURE(SetCliLoginFile(nullptr));
+    TEST_F(TodoPanelModelTest, ACliLoginIsTakenWhenTheFieldNamesItsStore) {
+        WriteCliLogin(kAddress);
+        OpenSignedOut();
+        EXPECT_EQ(View().loginAddress, kAddress) << "filled from the CLI's login";
+
+        View().loginAddress = "https://TODO.example.org/";
+        Settle();
+        Run(EditorCommandIds::kTodoSignIn);
+        Settle();
+
+        EXPECT_FALSE(View().showSignIn);
+        EXPECT_FALSE(View().signInRunning);
+    }
+
+    TEST_F(TodoPanelModelTest, AnotherTypedAddressStartsTheBrowserFlowEvenWithACliLogin) {
+        WriteCliLogin(kAddress);
+        OpenSignedOut();
+
+        ASSERT_NO_FATAL_FAILURE(PressSignIn("https://other.example.org"));
+
+        EXPECT_TRUE(View().showSignIn);
+        EXPECT_TRUE(View().signInRunning);
+        ASSERT_EQ(_store->GetSeen().size(), 1U);
+        EXPECT_EQ(_store->GetSeen()[0].path, kTodoLoginStartPath);
+        EXPECT_EQ(_store->GetSeen()[0].address, "https://other.example.org");
+        EXPECT_FALSE(ReadTodoLogin(User()).value().has_value());
+    }
+
+    TEST_F(TodoPanelModelTest, NoCliLoginAndNoAddressSaysWhatToDoAndAsksNothing) {
+        OpenSignedOut();
+        EXPECT_TRUE(View().loginAddress.empty());
+        EXPECT_TRUE(View().canSignIn);
+
+        Run(EditorCommandIds::kTodoSignIn);
+        Settle();
+
+        EXPECT_TRUE(View().hasNotice);
+        EXPECT_TRUE(Has(View().notice, "Advanced")) << View().notice;
+        EXPECT_TRUE(View().showSignIn);
+        EXPECT_FALSE(View().signInRunning);
+        EXPECT_TRUE(_store->GetSeen().empty());
+    }
+
+    TEST_F(TodoPanelModelTest, AnUnusableCliFileIsToldWithNoAddressAndLeftForTheBrowserFlowWithOne) {
+        _folder.Write("cli/login.json", "{");
+        OpenSignedOut();
+        Run(EditorCommandIds::kTodoSignIn);
         Settle();
         EXPECT_TRUE(View().hasNotice);
+        EXPECT_TRUE(Has(View().notice, "todo.py")) << View().notice;
+        EXPECT_FALSE(Has(View().notice, "Advanced")) << "that file's own sentence, not the advice for no file";
+        EXPECT_TRUE(_store->GetSeen().empty());
+
+        ASSERT_NO_FATAL_FAILURE(PressSignIn());
+        EXPECT_TRUE(View().signInRunning);
+        EXPECT_FALSE(View().hasNotice) << View().notice.c_str();
+    }
+
+    TEST_F(TodoPanelModelTest, TheAddressFieldIsFilledForThePersonAndNeverOverWhatIsTyped) {
+        WriteCliLogin(kAddress);
+        OpenSignedOut();
+        EXPECT_EQ(View().loginAddress, kAddress);
+
+        View().loginAddress = "https://typed.example.org";
+        Settle();
+        _model->OnOpenChanged(false);
+        _model->OnOpenChanged(true);
+        Settle();
+        EXPECT_EQ(View().loginAddress, "https://typed.example.org");
+    }
+
+    TEST_F(TodoPanelModelTest, WhenTheSignInGoesAwayTheFieldGetsTheLastStoreOfTheRun) {
+        Open();
+        EXPECT_TRUE(View().loginAddress.empty()) << "signed in: nothing to fill";
+        RemoveFileIfPresent(User() / kTodoLoginFile);
+        TodoSession::GetInstance().ReloadSignIn();
+        Settle();
+
         EXPECT_TRUE(View().showSignIn);
+        EXPECT_EQ(View().loginAddress, kAddress);
+    }
+
+    TEST_F(TodoPanelModelTest, WhenTheSignInGoesAwayTheCliLoginsStoreWinsOverTheLastOne) {
+        Open();
+        WriteCliLogin("https://cli.example.org");
+        RemoveFileIfPresent(User() / kTodoLoginFile);
+        TodoSession::GetInstance().ReloadSignIn();
+        Settle();
+
+        EXPECT_EQ(View().loginAddress, "https://cli.example.org");
     }
 
     TEST_F(TodoPanelModelTest, TheWindowTitleCountsTheWaitingEntries) {
@@ -728,27 +814,16 @@ namespace BECore::Tests {
         EXPECT_EQ(_model->GetOutbox().Items()[0].entry.title, "Padded title");
     }
 
-    TEST_F(TodoPanelModelTest, SignInRunsOnlyWithAnAddressAndOnlyWhileThePanelIsOpen) {
+    TEST_F(TodoPanelModelTest, SignInRunsOnlyWhileThePanelIsOpen) {
         _model = MakeModel();
         View().loginAddress = String(kAddress);
         EXPECT_TRUE(Run(EditorCommandIds::kTodoSignIn)) << "a closed panel owns the command and does nothing";
         EXPECT_TRUE(_store->GetSeen().empty());
 
         _model->OnOpenChanged(true);
-        View().loginAddress.clear();
-        Settle();
-        EXPECT_FALSE(View().canSignIn);
-        EXPECT_TRUE(View().showSignIn);
-        View().loginAddress = String(kAddress);
         Settle();
         EXPECT_TRUE(View().canSignIn);
-
-        View().loginAddress.clear();
-        Run(EditorCommandIds::kTodoSignIn);
-        Settle();
-        EXPECT_TRUE(View().hasNotice) << "a refusal is the notice";
-        EXPECT_TRUE(_store->GetSeen().empty());
-        EXPECT_FALSE(View().signInRunning);
+        EXPECT_TRUE(View().showSignIn);
     }
 
     TEST_F(TodoPanelModelTest, ARefusedAddressIsANoticeThatDoesNotQuoteIt) {

@@ -32,6 +32,7 @@ namespace BECore {
         constexpr StringView kPreviewIndent = "  ";
         constexpr StringView kSigningIn = "Signing in...";
         constexpr StringView kOpenByHand = "Open the store's page in a browser and enter the code there.";
+        constexpr StringView kNoCliLogin = "No sign-in of todo.py was found: open Advanced and type the store's address, or run `todo.py login <address>` in a terminal.";
 
         /// Copies @p value into @p field when it differs; true when it did
         bool SetIf(String& field, const String& value) {
@@ -165,6 +166,10 @@ namespace BECore {
         _opener = opener;
     }
 
+    void TodoPanelModel::SetCliLoginPath(Path file) {
+        _cliLoginPath = std::move(file);
+    }
+
     void TodoPanelModel::SetUserDirectory(Path directory) {
         _userDirectory = std::move(directory);
         _userDirectorySet = true;
@@ -233,7 +238,19 @@ namespace BECore {
         _submitOffline = false;
         _hasTried = false;
         _dirty = true;
+        if (session.GetState() == TodoState::NoSignIn) {
+            FillLoginAddress();
+        }
         session.Refresh();
+    }
+
+    // Read at the moments the sign-in may be wanted (the panel opens, the sign-in is gone), never per frame: the CLI's file is a read
+    void TodoPanelModel::FillLoginAddress() {
+        if (!TrimTodoText(_view.loginAddress).empty()) {
+            return;
+        }
+        const std::expected<Optional<TodoLogin>, String> cli = ImportTodoCliLogin(_cliLoginPath);
+        _view.loginAddress = cli && *cli ? (*cli)->url : _lastStoreAddress;
     }
 
     void TodoPanelModel::Update() {
@@ -286,10 +303,19 @@ namespace BECore {
         const TodoSession& session = TodoSession::GetInstance();
         _seenSessionVersion = session.GetVersion();
         _seenOutboxVersion = _outbox.GetVersion();
+        const TodoState previousState = _seenState;
         _seenState = session.GetState();
         _seenStatusText = session.GetStatusText();
         _dirty = false;
         _listsBuilt = true;
+
+        if (_seenState != TodoState::NoSignIn) {
+            if (const StringView address = session.GetStoreAddress(); !address.empty()) {
+                _lastStoreAddress = String(address);
+            }
+        } else if (previousState != TodoState::NoSignIn) {
+            FillLoginAddress();
+        }
 
         // The areas the store last named outlive a reload of the sign-in, so the form works offline; with none ever read the person may still
         // file an entry for the active game or the engine, and the store has the last word
@@ -395,7 +421,7 @@ namespace BECore {
         _view.hasSignInText = !_view.signInText.empty();
         // The asset draws a line per style, so no text is the style no line is drawn for
         _view.signInStyle = !_view.hasSignInText ? PanelTextStyle::Disabled : (running ? PanelTextStyle::Normal : PanelTextStyle::Error);
-        _view.canSignIn = !_view.loginAddress.empty() && !session.IsBusy() && session.GetState() == TodoState::NoSignIn;
+        _view.canSignIn = !session.IsBusy() && session.GetState() == TodoState::NoSignIn;
     }
 
     // The flow decides that the page is the store's own; the model only hands it to the browser, once, and a failure is no stop: the code is on screen
@@ -413,14 +439,31 @@ namespace BECore {
         _dirty = true;
     }
 
+    // The CLI's login is the quiet way in; a typed address other than its store is a person's choice of another store, and wins
     void TodoPanelModel::SignIn() {
         _pageNote.clear();
-        if (std::expected<void, String> started = TodoSession::GetInstance().StartSignIn(_view.loginAddress); !started) {
+        _dirty = true;
+        TodoSession& session = TodoSession::GetInstance();
+        if (session.GetState() == TodoState::NoSignIn && !session.IsBusy()) {
+            const std::expected<Optional<TodoLogin>, String> cli = ImportTodoCliLogin(_cliLoginPath);
+            const bool typed = !TrimTodoText(_view.loginAddress).empty();
+            if (cli && *cli) {
+                const std::expected<String, String> checked = typed ? CheckTodoAddress(_view.loginAddress) : std::expected<String, String>(String());
+                if (checked && (!typed || *checked == (*cli)->url)) {
+                    UseCliLogin(**cli);
+                    return;
+                }
+            }
+            if (!typed) {
+                _notice = cli ? String(kNoCliLogin) : cli.error();
+                return;
+            }
+        }
+        if (std::expected<void, String> started = session.StartSignIn(_view.loginAddress); !started) {
             _notice = std::move(started.error());
         } else {
             _notice.clear();
         }
-        _dirty = true;
     }
 
     void TodoPanelModel::RebuildTagHint() {
@@ -648,14 +691,8 @@ namespace BECore {
         }
     }
 
-    void TodoPanelModel::ImportLogin() {
-        std::expected<TodoLogin, String> login = ImportTodoCliLogin(Path());
-        if (!login) {
-            _notice = std::move(login.error());
-            _dirty = true;
-            return;
-        }
-        if (std::expected<void, String> written = WriteTodoLogin(_userDirectory, *login); !written) {
+    void TodoPanelModel::UseCliLogin(const TodoLogin& login) {
+        if (std::expected<void, String> written = WriteTodoLogin(_userDirectory, login); !written) {
             _notice = std::move(written.error());
             _dirty = true;
             return;
@@ -677,8 +714,7 @@ namespace BECore {
     bool TodoPanelModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         const bool known = is(EditorCommandIds::kTodoSend) || is(EditorCommandIds::kTodoSendNow) || is(EditorCommandIds::kTodoEdit) || is(EditorCommandIds::kTodoDiscard) ||
-                           is(EditorCommandIds::kTodoImportLogin) || is(EditorCommandIds::kTodoRefresh) || is(EditorCommandIds::kTodoClearForm) || is(EditorCommandIds::kTodoSignIn) ||
-                           is(EditorCommandIds::kTodoSignInCancel);
+                           is(EditorCommandIds::kTodoRefresh) || is(EditorCommandIds::kTodoClearForm) || is(EditorCommandIds::kTodoSignIn) || is(EditorCommandIds::kTodoSignInCancel);
         if (!known) {
             return false;
         }
@@ -693,8 +729,6 @@ namespace BECore {
             Edit(argument);
         } else if (is(EditorCommandIds::kTodoDiscard)) {
             Discard(argument);
-        } else if (is(EditorCommandIds::kTodoImportLogin)) {
-            ImportLogin();
         } else if (is(EditorCommandIds::kTodoSignIn)) {
             SignIn();
         } else if (is(EditorCommandIds::kTodoSignInCancel)) {

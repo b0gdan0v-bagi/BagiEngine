@@ -16,7 +16,6 @@
                 <element type="PanelText" id="stateSuccess" bind="todo.stateText" style="Success" visible="todo.stateStyle == Success"/>
                 <element type="PanelText" id="stateWarning" bind="todo.stateText" style="Warning" visible="todo.stateStyle == Warning"/>
                 <element type="PanelText" id="stateError" bind="todo.stateText" style="Error" visible="todo.stateStyle == Error"/>
-                <element type="PanelButton" id="importLogin" icon="download" text="Sign in with the CLI's login" command="todo.importLogin" visible="todo.showSignIn" tooltip="Take the sign-in that todo.py login saved in your home folder (never a checkout's .env)"/>
                 <element type="PanelButton" id="refresh" icon="refresh-cw" command="todo.refresh" visible="!todo.showSignIn" tooltip="Ask the store again for its areas and tags, and try the waiting entries"/>
               </elements>
             </element>
@@ -82,7 +81,6 @@
                 <element type="PanelText" id="eStateSuccess" bind="todo.stateText" style="Success" visible="todo.stateStyle == Success"/>
                 <element type="PanelText" id="eStateWarning" bind="todo.stateText" style="Warning" visible="todo.stateStyle == Warning"/>
                 <element type="PanelText" id="eStateError" bind="todo.stateText" style="Error" visible="todo.stateStyle == Error"/>
-                <element type="PanelButton" id="eImportLogin" icon="download" text="Sign in with the CLI's login" command="todo.importLogin" visible="todo.showSignIn" tooltip="Take the sign-in that todo.py login saved in your home folder (never a checkout's .env)"/>
                 <element type="PanelButton" id="eRefresh" icon="refresh-cw" command="todo.refresh" visible="!todo.showSignIn" tooltip="Ask the store again for its entries, areas and tags"/>
               </elements>
             </element>

@@ -129,7 +129,6 @@ namespace BECore {
                 {kTodoSendNow, "Todo: Send Waiting Entry Now", std::nullopt, false},
                 {kTodoEdit, "Todo: Edit Refused Entry", std::nullopt, false},
                 {kTodoDiscard, "Todo: Discard Waiting Entry", std::nullopt, false},
-                {kTodoImportLogin, "Todo: Sign In With The CLI's Login", std::nullopt, false},
                 {kTodoRefresh, "Todo: Refresh", std::nullopt, false},
                 {kTodoClearForm, "Todo: Clear Form", std::nullopt, false},
                 {kTodoSignIn, "Todo: Sign In", std::nullopt, false},

@@ -276,7 +276,7 @@ namespace BECore {
         return Path(home) / kCliLoginFolder / kCliLoginPath;
     }
 
-    std::expected<TodoLogin, String> ImportTodoCliLogin(const Path& overridePath) {
+    std::expected<Optional<TodoLogin>, String> ImportTodoCliLogin(const Path& overridePath) {
         Path file = overridePath;
         if (file.Empty()) {
             HashMap<String, String> values;
@@ -292,13 +292,17 @@ namespace BECore {
             file = ResolveTodoCliLoginPath(lookup);
         }
         if (file.Empty() || !GetFileInfo(file.View())) {
-            return std::unexpected(String("there is no sign-in of todo.py yet: run `todo.py login https://<the todo address>` in a terminal first"));
+            return Optional<TodoLogin>();
         }
         const auto text = ReadTextFile(file.View(), kMaxTodoLoginFileBytes);
         if (!text) {
             return std::unexpected(String("the sign-in file of todo.py cannot be read"));
         }
-        return ParseLogin(*text, "the sign-in file of todo.py", false);
+        auto login = ParseLogin(*text, "the sign-in file of todo.py", false);
+        if (!login) {
+            return std::unexpected(std::move(login.error()));
+        }
+        return Optional<TodoLogin>(std::move(*login));
     }
 
 }  // namespace BECore
