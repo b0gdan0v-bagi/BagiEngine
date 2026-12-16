@@ -1,7 +1,10 @@
 #include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/TypedRef.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/EditorStateAnswers.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Common/ControlTestSupport.h>
@@ -144,7 +147,37 @@ namespace BECore::Tests {
         EXPECT_FALSE(collected[0].dirty) << "the earlier source wins";
     }
 
+    TEST_F(EditorStateControlTest, GameTypeIsTheReflectedTypeOfTheGameRoot) {
+        EditorStateDocument game;
+        _service.Roots().Register("game", ControlRoot{[&game] { return TypedRef::Of(game); }});
+
+        const ControlReply reply = Call();
+
+        ASSERT_TRUE(reply.IsOk());
+        EXPECT_EQ(StringOf(reply.Result(), "gameType"), "EditorStateDocument");
+    }
+
+    TEST_F(EditorStateControlTest, GameTypeIsLeftOutWithoutAnObjectOfTheGameRoot) {
+        _service.Roots().Register("game", ControlRoot{[] { return TypedRef{}; }});
+
+        const ControlReply reply = Call();
+
+        ASSERT_TRUE(reply.IsOk());
+        EXPECT_EQ(reply.Result().Raw(), R"({"anyDirty":false,"documents":[]})");
+    }
+
     TEST_F(EditorStateControlTest, TheGameModeAnswersNotEditor) {
+        SetMode(RunMode::Game);
+
+        const ControlReply reply = Call();
+
+        EXPECT_FALSE(reply.IsOk());
+        EXPECT_EQ(reply.ErrorCode(), "not_editor");
+    }
+
+    TEST_F(EditorStateControlTest, TheGameModeWithAGameRootStillAnswersNotEditor) {
+        EditorStateDocument game;
+        _service.Roots().Register("game", ControlRoot{[&game] { return TypedRef::Of(game); }});
         SetMode(RunMode::Game);
 
         const ControlReply reply = Call();
