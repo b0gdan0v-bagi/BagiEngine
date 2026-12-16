@@ -5,8 +5,10 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/Console/ConsolePanelModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -17,6 +19,37 @@ namespace BECore::Tests {
         constexpr StringView kChessFile = "a/src/Chess/Game/X.cpp";
         constexpr StringView kVulkanFile = "a/src/Modules/Vulkan/src/X.cpp";
         constexpr int kSteadyFrames = 8;
+        constexpr StringView kAgentFile = "a/src/Modules/Agent/McpJournal";
+        constexpr StringView kShowClient = "console.showClient";
+
+        class FakePanel : public IEditorPanel {
+        public:
+            [[nodiscard]] bool IsOpen() const override {
+                return isOpen;
+            }
+
+            void SetOpen(bool open) override {
+                isOpen = open;
+            }
+
+            bool isOpen = false;
+        };
+
+        /// What a panel that listens to the commands sees of ShowConsoleOnClient
+        class CommandRecorder : public SubscriptionHolder {
+        public:
+            CommandRecorder() {
+                Subscribe<EditorCommandEvent, &CommandRecorder::OnCommand>(this);
+            }
+
+            void OnCommand(const EditorCommandEvent& event) {
+                commands.push_back(String(event.commandId.ToStringView()));
+                arguments.push_back(event.argument);
+            }
+
+            Vector<String> commands;
+            Vector<String> arguments;
+        };
 
         void AddLine(LogHistory& history, LogLevel level, StringView message, StringView file = {}) {
             const LogSite site{file.empty() ? nullptr : file.data(), file.empty() ? 0U : 1U};
@@ -260,6 +293,79 @@ namespace BECore::Tests {
                 _model->Update();
             }
         });
+    }
+
+    TEST_F(ConsolePanelModelTest, ShowClientFiltersToTheAgentCategoryAndTheBracketedName) {
+        AddLine(_history, LogLevel::Info, "[terminal-1] poke ok 3 ms: a", kAgentFile);
+        AddLine(_history, LogLevel::Info, "[terminal-10] poke ok 4 ms: b", kAgentFile);
+        AddLine(_history, LogLevel::Error, "[terminal-1] poke failed 1 ms: c", kAgentFile);
+        _model->Update();
+
+        EXPECT_TRUE(_model->RunCommand(kShowClient, "terminal-1"));
+        _model->Update();
+
+        EXPECT_EQ(View().filterText, "[terminal-1]");
+        ASSERT_GT(View().category, 0);
+        EXPECT_EQ(View().categories[static_cast<size_t>(View().category)], "Agent");
+        EXPECT_EQ(Listed(), "[terminal-1] poke ok 3 ms: a|[terminal-1] poke failed 1 ms: c") << "terminal-10 must not match";
+    }
+
+    TEST_F(ConsolePanelModelTest, ShowClientBeforeTheFirstAgentLineSetsTheFilterNowAndTheCategoryWhenItAppears) {
+        EXPECT_TRUE(_model->RunCommand(kShowClient, "terminal-2"));
+        _model->Update();
+        EXPECT_EQ(View().filterText, "[terminal-2]");
+        EXPECT_EQ(View().category, 0);
+
+        AddLine(_history, LogLevel::Info, "[terminal-2] poke ok 1 ms: x", kAgentFile);
+        _model->Update();
+        ASSERT_GT(View().category, 0);
+        EXPECT_EQ(View().categories[static_cast<size_t>(View().category)], "Agent");
+        EXPECT_EQ(Listed(), "[terminal-2] poke ok 1 ms: x");
+
+        // The wait is over: a later category choice of the person stays
+        View().category = 0;
+        _model->Update();
+        EXPECT_EQ(View().category, 0);
+    }
+
+    TEST_F(ConsolePanelModelTest, ShowClientCutsALongNameAsAnyFilterText) {
+        // The line is shorter than the name but longer than the cut filter, so it matches only when the name was cut
+        const String name(kMaxConsoleFilterLength + 72, 'a');
+        const String message = Format("[{}] poke ok 1 ms: x", String(kMaxConsoleFilterLength + 22, 'a'));
+        AddLine(_history, LogLevel::Info, message, kAgentFile);
+
+        EXPECT_TRUE(_model->RunCommand(kShowClient, name));
+        _model->Update();
+
+        EXPECT_EQ(Listed(), message);
+    }
+
+    TEST_F(ConsolePanelModelTest, ShowClientWithNoArgumentChangesNothing) {
+        View().filterText = "move";
+        _model->Update();
+        EXPECT_TRUE(_model->RunCommand(kShowClient, ""));
+        _model->Update();
+        EXPECT_EQ(View().filterText, "move");
+        EXPECT_EQ(View().category, 0);
+    }
+
+    TEST(ShowConsoleOnClientTest, OpensTheRegisteredConsoleAndSendsTheCommandWithTheName) {
+        FakePanel console;
+        EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kConsole, console);
+        CommandRecorder recorder;
+
+        ShowConsoleOnClient("terminal-3");
+
+        EXPECT_TRUE(console.isOpen);
+        ASSERT_EQ(recorder.commands.size(), 1u);
+        EXPECT_EQ(recorder.commands[0], kShowClient);
+        EXPECT_EQ(recorder.arguments[0], "terminal-3");
+    }
+
+    TEST(ShowConsoleOnClientTest, WithNoConsoleRegisteredNothingIsSent) {
+        CommandRecorder recorder;
+        ShowConsoleOnClient("terminal-3");
+        EXPECT_TRUE(recorder.commands.empty());
     }
 
 }  // namespace BECore::Tests

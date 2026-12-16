@@ -182,6 +182,7 @@ namespace BECore {
                 {kConsolePause, "Console: Pause / Resume", std::nullopt, true},
                 {kConsoleClear, "Console: Clear Log", std::nullopt, true},
                 {kConsoleClearOutput, "Console: Clear Output", std::nullopt, true},
+                {kConsoleShowClient, "Console: Show Client Calls", std::nullopt, false},
                 {kGamePanelReset, "Game Panel: Reset", std::nullopt, true},
                 {kGamePanelPerform, "Game Panel: Perform", std::nullopt, true},
                 {kGamePanelCall, "Game Panel: Call", std::nullopt, true},
