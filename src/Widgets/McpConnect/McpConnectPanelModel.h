@@ -100,8 +100,8 @@ namespace BECore {
     /**
      * @brief The model of the MCP panel asset (source `mcp`): the editor's MCP server on and off, who holds a token and the setup text for an agent.
      *
-     * It reads the server through `McpConnectHost` (or the services of a test), never the chat's runner. Commands (`GetCommands()`, only while the
-     * panel is open, none rebindable): `start` and `stop` emit the events the Chat's buttons emit, `copySetup` issues a client `agent-<n>` and puts the
+     * It reads the server through `McpConnectHost` (or the services of a test), never a runner of its own. Commands (`GetCommands()`, only while the
+     * panel is open, none rebindable): `start` and `stop` emit the events of the server's start and stop, `copySetup` issues a client `agent-<n>` and puts the
      * setup text for the chosen agent, token included, on the clipboard and nowhere else (the toast names the client, never the token), `revoke` (argument:
      * a client's name) ends an issued token, `showCalls` (argument: a name) opens the Console on that client's calls.
      *

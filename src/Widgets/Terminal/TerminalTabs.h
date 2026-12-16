@@ -15,7 +15,7 @@ namespace BECore {
     /// A tab's number: counted up from 1 and never reused, so an ImGui id built from it stays the tab's for the whole run
     using TerminalTabId = uint32_t;
 
-    /// At most this many tabs: `McpServer::kMaxIssuedClients` is 16 and shared with the chat's and the setup line's tokens, and a token the server
+    /// At most this many tabs: `McpServer::kMaxIssuedClients` is 16 and shared with the tokens of the setup texts, and a token the server
     /// evicts would cut a live tab off without a word
     inline constexpr size_t kMaxTerminalTabs = 8;
 
