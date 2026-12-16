@@ -353,9 +353,11 @@ namespace BECore {
 #endif
 
 #if BE_WITH_REMOTE_CONTROL && BE_WITH_EDITOR
-        // Before every kind of iteration, idle ones too: the chat's agent is a program beside this one, and its server is the only thing it needs
+        // Before every kind of iteration, idle ones too: the chat's agent is a program beside this one, and its server is the only thing it needs.
+        // A terminal agent's edit group ends here, once it has gone quiet
         if (_mcpServer) {
             AgentChatRunner::GetInstance().Update();
+            _mcpServer->CommitIdleGroups(std::chrono::steady_clock::now());
         }
 #endif
 
