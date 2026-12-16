@@ -1,11 +1,13 @@
 #pragma once
 
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
+#include <Widgets/Export/ExportJobKind.h>
 #include <Widgets/Export/ExportLaunch.h>
 #include <Widgets/Export/ExportLog.h>
 #include <Widgets/Export/ExportSlots.h>
@@ -17,6 +19,7 @@
 namespace BECore {
 
     class CommandLine;
+    class ControlService;
     class EditorDocuments;
     class FileSystem;
 
@@ -112,6 +115,8 @@ namespace BECore {
      * The documents are asked for unsaved changes and the scenes are listed when the panel opens, when the pointer comes back to it and when an export
      * starts. The assets are checked on command and at each start; a finding never stops an export.
      *
+     * An agent follows the run as the job kind `export` (`ExportJobKind`): the operation serial moves when a process is launched, so only a start that took is a job.
+     *
      * Running a web result starts a server, a second process with a log of its own: `export.stop`, a new export and the model's end stop it, closing
      * the panel does not.
      *
@@ -120,6 +125,8 @@ namespace BECore {
      */
     class ExportPanelModel : public IPanelModel {
         BE_CLASS(ExportPanelModel)
+        friend class ExportJobKind;
+
     public:
         /// Shows the folder a `file://` URL names
         using FolderOpener = MoveOnlyFunction<std::expected<void, String>(StringView url)>;
@@ -128,7 +135,7 @@ namespace BECore {
 
         ExportPanelModel();
 
-        /// Registers the slot that draws the output and the progress source; called once by the widget that hosts the model
+        /// Registers the slot that draws the output, the progress source and the job kind `export`; called once by the widget that hosts the model
         void Initialize() override;
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
@@ -163,6 +170,11 @@ namespace BECore {
         void SetDocuments(const EditorDocuments& documents) {
             _documents = &documents;
             _editorStale = true;
+        }
+
+        /// Registers the job kind `export` with @p service instead of CoreManager's; it must outlive the model and be set before Initialize
+        void SetControlService(ControlService& service) {
+            _controlService = &service;
         }
 
         void SetFolderOpener(FolderOpener opener) {
@@ -258,6 +270,9 @@ namespace BECore {
         bool _editorStale = true;
         bool _pointerOver = false;
         EditorProgressHandle _progressSource;
+        ControlService* _controlService = nullptr;
+        ExportJobKind _jobKind{*this};
+        ControlJobKindHandle _jobHandle;  // after the kind: the registration ends first
     };
 
 }  // namespace BECore

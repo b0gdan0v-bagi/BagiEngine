@@ -1,3 +1,5 @@
+#include <BECore/Control/ControlJobs.h>
+#include <BECore/Control/ControlService.h>
 #include <BECore/ExportFakes.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
@@ -73,7 +75,23 @@ namespace BECore::Tests {
                 ASSERT_EQ(_fixture.launcher.serverStarts, 1);
             }
 
+            /// The model registers its job kind with a service of the case's own; the jobs are made as `editor_command` makes them
+            ControlJobs& FollowJobs() {
+                _service = MakeUnique<ControlService>();
+                _model->SetControlService(*_service);
+                _model->Initialize();
+                return _service->Jobs();
+            }
+
+            /// Starts the export as an agent's command does: the serial is read first, the job is made after
+            Optional<String> StartAsJob(ControlJobs& jobs) {
+                const uint64_t before = *jobs.GetOperation("export");
+                Run(EditorCommandIds::kExportStart);
+                return jobs.Adopt("export", {}, before);
+            }
+
             ExportFixture _fixture{"export_model"};
+            UniquePtr<ControlService> _service;
             UniquePtr<ExportPanelModel> _model;
         };
 
@@ -500,6 +518,95 @@ namespace BECore::Tests {
 
         _model.reset();
         EXPECT_FALSE(progress.Collect().first);
+    }
+
+    TEST_F(ExportPanelModelTest, TheJobOfAStartedExportFollowsItsOutputAndEndsWithTheFolder) {
+        ControlJobs& jobs = FollowJobs();
+        const Optional<String> id = StartAsJob(jobs);
+        ASSERT_TRUE(id.has_value());
+
+        _fixture.launcher.Write("== step 1/3: configure\nA.cpp:1: warning: w\n");
+        jobs.Poll();
+        const ControlJob* job = jobs.Find(*id);
+        ASSERT_NE(job, nullptr);
+        EXPECT_EQ(job->GetState(), ControlJobState::Running);
+        EXPECT_EQ(job->GetReading().text, "Exporting...");
+        ASSERT_EQ(job->GetLines().size(), 2u);
+        EXPECT_EQ(job->GetLines()[0].kind, "step");
+        EXPECT_EQ(job->GetLines()[1].kind, "warning");
+        EXPECT_EQ(job->GetNextLine(), 2u);
+
+        _fixture.launcher.End(0, "== export ok: /my games/dist\n");
+        jobs.Poll();
+
+        EXPECT_EQ(job->GetState(), ControlJobState::Succeeded);
+        EXPECT_EQ(job->GetReading().result, R"({"errors":0,"folder":"/my games/dist","warnings":1})");
+    }
+
+    TEST_F(ExportPanelModelTest, TheJobOfAFailedExportSaysWhy) {
+        ControlJobs& jobs = FollowJobs();
+        const Optional<String> id = StartAsJob(jobs);
+        ASSERT_TRUE(id.has_value());
+
+        _fixture.launcher.End(2, "fatal error: x.h: no such file\n");
+        jobs.Poll();
+
+        const ControlJob* job = jobs.Find(*id);
+        ASSERT_NE(job, nullptr);
+        EXPECT_EQ(job->GetState(), ControlJobState::Failed);
+        EXPECT_FALSE(job->GetReading().error.empty());
+        EXPECT_TRUE(job->GetReading().result.empty());
+    }
+
+    TEST_F(ExportPanelModelTest, CancellingTheJobTakesThePanelsOwnCancelPath) {
+        ControlJobs& jobs = FollowJobs();
+        const Optional<String> id = StartAsJob(jobs);
+        ASSERT_TRUE(id.has_value());
+
+        EXPECT_EQ(jobs.Cancel(*id), Optional<ControlJobState>(ControlJobState::Running));  // the script needs time to stop
+        EXPECT_TRUE(_fixture.launcher.run.cancelled);
+        EXPECT_FALSE(View().canCancel);  // the window's button agrees
+
+        _fixture.launcher.End(kExportExitCancelled, "== export cancelled\n");
+        jobs.Poll();
+
+        EXPECT_EQ(jobs.Find(*id)->GetState(), ControlJobState::Cancelled);
+        EXPECT_EQ(_model->GetState(), ExportState::Cancelled);
+    }
+
+    TEST_F(ExportPanelModelTest, AStartTheRunningExportRefusesMakesNoNewOperation) {
+        ControlJobs& jobs = FollowJobs();
+        const Optional<String> first = StartAsJob(jobs);
+        ASSERT_TRUE(first.has_value());
+
+        EXPECT_FALSE(StartAsJob(jobs).has_value());
+        EXPECT_EQ(_fixture.launcher.starts, 1);
+
+        // An export that could not be launched is no operation either
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+        jobs.Poll();
+        _fixture.launcher.refusal = "no python here";
+        EXPECT_FALSE(StartAsJob(jobs).has_value());
+    }
+
+    TEST_F(ExportPanelModelTest, TheJobEndsWhileTheWindowIsClosedAndWithTheModel) {
+        ControlJobs& jobs = FollowJobs();
+        const Optional<String> id = StartAsJob(jobs);
+        ASSERT_TRUE(id.has_value());
+        _model->OnOpenChanged(false);
+        _fixture.launcher.End(0, "== export ok: /pkg\n");
+
+        jobs.Poll();  // no Update of the panel ran: the job reads the process itself
+        ASSERT_NE(jobs.Find(*id), nullptr);
+        EXPECT_EQ(jobs.Find(*id)->GetState(), ControlJobState::Succeeded);
+
+        const Optional<String> second = StartAsJob(jobs);
+        ASSERT_TRUE(second.has_value());
+        _model.reset();
+
+        jobs.Poll();
+        ASSERT_NE(jobs.Find(*second), nullptr);
+        EXPECT_EQ(jobs.Find(*second)->GetState(), ControlJobState::Cancelled);
     }
 
 }  // namespace BECore::Tests
