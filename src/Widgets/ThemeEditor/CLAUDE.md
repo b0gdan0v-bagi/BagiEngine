@@ -26,7 +26,7 @@ The editor's view of `config/UIThemes.xml` (the format and what the game makes o
 
 ## The slot and the asset
 
-`config/panels/ThemeEditorPanel.xml` (window `Theme Editor###ThemeEditor`, hidden until `view.themeEditor`, an item of the View menu) binds the view of the model: the theme combo, Save, Revert, the name field with Duplicate, the slot `themeTokens` and the contrast `PanelTable`. A cell of a table has no colour of its own, so a failing pair says `Fail` in its Result column; a file with no pairs gets a line that says so.
+`config/panels/ThemeEditorPanel.xml` (window `Theme Editor###ThemeEditor`, hidden until `view.themeEditor`, an item of the Assets menu) binds the view of the model: the theme combo, Save, Revert, the name field with Duplicate, the slot `themeTokens` and the contrast `PanelTable`. A cell of a table has no colour of its own, so a failing pair says `Fail` in its Result column; a file with no pairs gets a line that says so.
 
 - **`ThemeEditorSlot`** draws a row per token of the file (`GetAllTokens()` order) of the shown theme with the editor's own `Color` field drawer (`FindFieldDrawer`, `src/Widgets/FieldDrawers/CLAUDE.md`), so the swatch, the picker and the channels are those of the inspector; the model gets `SetColor` once per changed colour. A token the theme does not define itself is marked and shows the default theme's colour. The rows are made again only when `GetRevision()` or the shown theme moved, so a settled frame allocates nothing.
 - The tests of the widget (`ThemeEditorPanelAssetTest.cpp`) make the model through `ThemeEditorPanelTestModel.h`, which the widget cannot hand out otherwise. Not covered: the look.

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Preferences" title="Preferences" command="view.preferences" open="false" window="Floating" width="560" height="460">
+<PanelAsset id="Preferences" title="Preferences" command="view.preferences" category="View" open="false" window="Floating" width="560" height="460">
   <sources>
     <item name="prefs" model="PreferencesPanelModel"/>
   </sources>

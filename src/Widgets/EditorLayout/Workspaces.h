@@ -11,7 +11,7 @@
 namespace BECore {
 
     /// The editor's workspaces; the names are the keys of `workspaces.json`
-    CORE_ENUM(EditorWorkspace, uint8_t, Scene, UI, Animation, Profiling, Agents)
+    CORE_ENUM(EditorWorkspace, uint8_t, Scene, UI, Animation, Profiling, Agents, Chat)
 
     /// Where a ready layout docks a window: the middle of the dock space or a column beside it, each with a part below it
     CORE_ENUM(WorkspaceSlot, uint8_t, Left, LeftBottom, Center, CenterBottom, Right, RightBottom)
@@ -31,11 +31,13 @@ namespace BECore {
     /// The ready definition of a workspace. A column and a lower part exist only when a window is docked in them
     struct ReadyWorkspace {
         float rightWidth = 0.0f;          // of the dock space
-        float leftWidth = 0.0f;           // of what the right column leaves
+        float leftWidth = 0.0f;           // of what the right column leaves (of the dock space without one)
         float leftBottomHeight = 0.0f;    // of the left column
         float centerBottomHeight = 0.0f;  // of the middle
         float rightBottomHeight = 0.0f;   // of the right column
         Span<const WorkspaceDock> docks;  // every engine panel it opens; the others are closed
+        /// Where the chat windows dock, when any exist. They are no engine panels (no row in `docks`): TerminalChatsWidget makes and closes them
+        Optional<WorkspaceSlot> chatSlot;
     };
 
     /// Which panels are open, by id

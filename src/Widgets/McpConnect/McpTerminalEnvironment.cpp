@@ -20,10 +20,20 @@ namespace BECore {
         McpServer* const server = McpConnectHost::GetInstance().GetServer();
         if (server != nullptr && server->IsRunning()) {
             McpServer::IssuedClient client = server->IssueClient(kTerminalClientPrefix);
-            return McpTerminalEnvironment{Format("http://127.0.0.1:{}/mcp", server->GetPort()), std::move(client.token), std::move(client.name)};
+            return McpTerminalEnvironment{Format("http://127.0.0.1:{}/mcp", server->GetPort()), std::move(client.token), std::move(client.name), McpConnectHost::GetInstance().GetGeneration()};
         }
 #endif
         return std::nullopt;
+    }
+
+    McpServerState GetMcpServerState() {
+        McpServerState state;
+        state.generation = McpConnectHost::GetInstance().GetGeneration();
+#if BE_WITH_REMOTE_CONTROL
+        const McpServer* const server = McpConnectHost::GetInstance().GetServer();
+        state.listening = server != nullptr && server->IsRunning();
+#endif
+        return state;
     }
 
     bool RevokeMcpTerminalClient(StringView name) {

@@ -9,6 +9,7 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Generated/PanelInterpreterProbe.gen.hpp>
+#include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -380,6 +381,35 @@ namespace BECore::Tests {
   <elements>
     <element type="PanelButton" id="trace" text="Trace" command="profiler.trace" argument="write"/>
     <element type="PanelButton" id="save" text="Save" command="scene.save"/>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kCategoryMenus = R"(
+<PanelAsset id="CategoryMenus" title="Category menus" window="Bar" open="true">
+  <elements>
+    <element type="PanelMenu" id="agents" title="Agents" category="Agents">
+      <elements>
+        <element type="PanelMenuItem" id="stateful" text="Stateful" command="probe.open"/>
+      </elements>
+    </element>
+    <element type="PanelMenu" id="tools" title="Tools" category="Tools"/>
+    <element type="PanelMenu" id="plain" title="Plain">
+      <elements>
+        <element type="PanelMenuItem" id="only" text="Only" command="probe.open"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kBuildMenus = R"(
+<PanelAsset id="BuildMenus" title="Build menus" window="Bar" open="true">
+  <elements>
+    <element type="PanelMenu" id="build" title="Build" category="Build"/>
+    <element type="PanelMenu" id="buildExplicit" title="Build too" category="Build">
+      <elements>
+        <element type="PanelMenuItem" id="only" text="Only" command="probe.open"/>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>)";
 
@@ -835,6 +865,13 @@ namespace BECore::Tests {
         /// The id of an item of a menu's popup: the popup starts the id chain, then the element id and the label
         static ImGuiID ItemId(const ImGuiWindow& popup, const char* elementId, const char* label) {
             return Chain(popup.ID, {elementId, label});
+        }
+
+        /// The id of the item a category menu draws for the table row @p index: the row index is pushed, then the label with the menu's id after the marks
+        static ImGuiID CategoryRowId(const ImGuiWindow& popup, const EditorCommand& command, size_t index, const char* menuId) {
+            const int row = static_cast<int>(index);
+            const String label = Format("{}###{}", command.title, menuId);
+            return Chain(ImHashData(&row, sizeof(row), popup.ID), {label.c_str()});
         }
 
         /// Clicks the title of the menu @p elementId and lets the popup settle
@@ -1802,6 +1839,145 @@ namespace BECore::Tests {
         EXPECT_EQ(lastCommand, "probe.open");
         EXPECT_EQ(lastArgument, "a.xml");
         EXPECT_EQ(TimesNoted("probe.open"), 1);
+    }
+
+    TEST_F(PanelInterpreterTest, ACategoryMenuListsTheInMenuRowsOfItsCategoryInTableOrder) {
+        menuBar = true;
+        Load(kCategoryMenus);
+        OpenMenu("tools", "Tools");
+        const ImGuiWindow* popup = MenuPopup();
+        ASSERT_NE(popup, nullptr);
+
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        float lastY = -1.0f;
+        size_t listed = 0;
+        for (size_t i = 0; i < commands.size(); ++i) {
+            const EditorCommand& command = commands[i];
+            const Optional<ImGuiItemRecord> record = RecordOf(CategoryRowId(*popup, command, i, "tools"));
+            if (command.inMenu && command.category == EditorCommandCategory::Tools) {
+                ASSERT_TRUE(record.has_value()) << String(command.title).c_str();
+                EXPECT_GT(record->minY, lastY) << String(command.title).c_str() << " is out of the table's order";
+                lastY = record->minY;
+                ++listed;
+            } else {
+                EXPECT_FALSE(record.has_value()) << String(command.title).c_str() << " is no in-menu row of the category";
+            }
+        }
+        EXPECT_GT(listed, 0u);
+    }
+
+    TEST_F(PanelInterpreterTest, ACategoryMenuDrawsItsExplicitItemsBeforeTheRowsOfTheTable) {
+        menuBar = true;
+        Load(kCategoryMenus);
+        OpenMenu("agents", "Agents");
+        const ImGuiWindow* agents = MenuPopup();
+        ASSERT_NE(agents, nullptr);
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        const Optional<ImGuiItemRecord> explicitItem = RecordOf(ItemId(*agents, "stateful", "Stateful###stateful"));
+        ASSERT_TRUE(explicitItem.has_value());
+        for (size_t i = 0; i < commands.size(); ++i) {
+            if (commands[i].inMenu && commands[i].category == EditorCommandCategory::Agents) {
+                const Optional<ImGuiItemRecord> row = RecordOf(CategoryRowId(*agents, commands[i], i, "agents"));
+                ASSERT_TRUE(row.has_value()) << String(commands[i].title).c_str();
+                EXPECT_GT(row->minY, explicitItem->minY) << String(commands[i].title).c_str() << " is listed before the explicit item";
+            }
+        }
+    }
+
+    TEST_F(PanelInterpreterTest, ACategoryMenuLeavesOutARowTheHostDoesNotOffer) {
+        menuBar = true;
+        const ScopedEditorHost host(EditorHostKind::Browser);
+        Load(kCategoryMenus);
+        OpenMenu("agents", "Agents");
+        const ImGuiWindow* popup = MenuPopup();
+        ASSERT_NE(popup, nullptr);
+
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        size_t hidden = 0;
+        for (size_t i = 0; i < commands.size(); ++i) {
+            if (commands[i].inMenu && commands[i].category == EditorCommandCategory::Agents) {
+                const bool available = IsEditorCommandAvailable(commands[i].id.ToStringView());
+                EXPECT_EQ(RecordOf(CategoryRowId(*popup, commands[i], i, "agents")).has_value(), available) << String(commands[i].title).c_str();
+                hidden += available ? 0 : 1;
+            }
+        }
+        EXPECT_GT(hidden, 0u) << "the browser must drop some Agents row, or the case checks nothing";
+    }
+
+    TEST_F(PanelInterpreterTest, ACategoryMenuWithNothingToListIsNotDrawnInTheBrowser) {
+        menuBar = true;
+        const ScopedEditorHost host(EditorHostKind::Browser);
+        ASSERT_FALSE(IsEditorCommandAvailable("view.export")) << "the browser must drop the Build rows, or the case checks nothing";
+        Load(kBuildMenus);
+        EXPECT_FALSE(RecordOf(MenuId("build", "Build")).has_value());
+        EXPECT_TRUE(RecordOf(MenuId("buildExplicit", "Build too")).has_value());
+    }
+
+    TEST_F(PanelInterpreterTest, ACategoryMenuIsDrawnOnTheDesktopAndListsItsRows) {
+        menuBar = true;
+        Load(kBuildMenus);
+        ASSERT_TRUE(RecordOf(MenuId("build", "Build")).has_value());
+        OpenMenu("build", "Build");
+        const ImGuiWindow* popup = MenuPopup();
+        ASSERT_NE(popup, nullptr);
+
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        for (size_t i = 0; i < commands.size(); ++i) {
+            if (commands[i].id.ToStringView() == "view.export") {
+                EXPECT_TRUE(RecordOf(CategoryRowId(*popup, commands[i], i, "build")).has_value());
+                return;
+            }
+        }
+        FAIL() << "no view.export row";
+    }
+
+    TEST_F(PanelInterpreterTest, AClickOnACategoryRowNotesItsCommandWithNoArgument) {
+        menuBar = true;
+        Load(kCategoryMenus);
+        OpenMenu("tools", "Tools");
+        const ImGuiWindow* popup = MenuPopup();
+        ASSERT_NE(popup, nullptr);
+
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        for (size_t i = 0; i < commands.size(); ++i) {
+            if (commands[i].inMenu && commands[i].category == EditorCommandCategory::Tools) {
+                ClickAt(LocateInWindow(CategoryRowId(*popup, commands[i], i, "tools"), *popup));
+                EXPECT_EQ(lastCommand, String(commands[i].id.ToStringView()));
+                EXPECT_TRUE(lastArgument.empty());
+                return;
+            }
+        }
+        FAIL() << "no in-menu row of Tools";
+    }
+
+    TEST_F(PanelInterpreterTest, AMenuWithNoCategoryListsOnlyItsOwnItems) {
+        menuBar = true;
+        Load(kCategoryMenus);
+        OpenMenu("plain", "Plain");
+        const ImGuiWindow* popup = MenuPopup();
+        ASSERT_NE(popup, nullptr);
+        EXPECT_TRUE(RecordOf(ItemId(*popup, "only", "Only###only")).has_value());
+
+        const Span<const EditorCommand> commands = GetEditorCommands();
+        for (size_t i = 0; i < commands.size(); ++i) {
+            EXPECT_FALSE(RecordOf(CategoryRowId(*popup, commands[i], i, "plain")).has_value()) << String(commands[i].title).c_str();
+        }
+    }
+
+    TEST_F(PanelInterpreterTest, ASteadyFrameWithACategoryMenuOpenAllocatesNothing) {
+        menuBar = true;
+        Load(kCategoryMenus);
+        OpenMenu("tools", "Tools");
+        ASSERT_TRUE(AnyPopupOpen());
+        for (int i = 0; i < kWarmUpFrames; ++i) {
+            Frame();
+        }
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
+        EXPECT_TRUE(AnyPopupOpen());
     }
 
     TEST_F(PanelInterpreterTest, TheControlOfACommandTheHostDoesNotOfferIsNotDrawn) {

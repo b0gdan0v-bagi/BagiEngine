@@ -473,6 +473,32 @@ class ParseWarning:
 
 
 @dataclass
+class EditorCommandData:
+    """A `BE_EDITOR_COMMAND(Name, "id", CATEGORY = X);` marker. `error` is set when the marker cannot be used:
+    the run stops on it, so a command without a category never reaches the build."""
+    name: str
+    id: str
+    category: str
+    line: int
+    error: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert to dictionary for JSON serialization."""
+        return {"name": self.name, "id": self.id, "category": self.category, "line": self.line, "error": self.error}
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'EditorCommandData':
+        """Create from dictionary."""
+        return cls(
+            name=data.get("name", ""),
+            id=data.get("id", ""),
+            category=data.get("category", ""),
+            line=data.get("line", 0),
+            error=data.get("error", ""),
+        )
+
+
+@dataclass
 class FileMetadata:
     """Metadata for a single source file."""
     path: str
@@ -481,6 +507,7 @@ class FileMetadata:
     classes: List[ClassData] = field(default_factory=list)
     enums: List[EnumData] = field(default_factory=list)
     warnings: List[ParseWarning] = field(default_factory=list)
+    commands: List[EditorCommandData] = field(default_factory=list)
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
@@ -491,6 +518,7 @@ class FileMetadata:
             "classes": [c.to_dict() for c in self.classes],
             "enums": [e.to_dict() for e in self.enums],
             "warnings": [w.to_dict() for w in self.warnings],
+            "commands": [c.to_dict() for c in self.commands],
         }
     
     @classmethod
@@ -499,6 +527,7 @@ class FileMetadata:
         classes = [ClassData.from_dict(c) for c in data.get("classes", [])]
         enums = [EnumData.from_dict(e) for e in data.get("enums", [])]
         warnings = [ParseWarning.from_dict(w) for w in data.get("warnings", [])]
+        commands = [EditorCommandData.from_dict(c) for c in data.get("commands", [])]
         return cls(
             path=data["path"],
             content_hash=data["content_hash"],
@@ -506,4 +535,5 @@ class FileMetadata:
             classes=classes,
             enums=enums,
             warnings=warnings,
+            commands=commands,
         )

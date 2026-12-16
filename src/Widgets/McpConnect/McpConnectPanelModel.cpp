@@ -30,7 +30,7 @@ namespace BECore {
         constexpr StringView kStatusOff = "MCP: off";
         constexpr StringView kStatusListening = "MCP: listening";
         constexpr StringView kLastingTip = "The lasting client: its token is the file mcp-token, so it cannot be revoked here (delete the file and restart MCP for a new one)";
-        constexpr StringView kIssuedTip = "A client made by Copy setup or a Terminal tab: Revoke ends its token";
+        constexpr StringView kIssuedTip = "A client made by Copy setup or a chat window: Revoke ends its token";
         constexpr StringView kNoServerText = "MCP is off: press Start MCP first";
         constexpr StringView kNotCopiedText = "The setup text could not be copied, so its client was revoked";
         constexpr StringView kLastingRefusal = "The client mcp has the token of the file mcp-token: it cannot be revoked here";

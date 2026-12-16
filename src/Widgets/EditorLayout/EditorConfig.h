@@ -13,7 +13,7 @@ namespace BECore {
         /// What the preference `Auto` stands for in this product; `Auto` here leaves it to the build (DefaultEditorLayout)
         BE_REFLECT_FIELD EditorLayoutChoice layout = EditorLayoutChoice::Auto;
 
-        /// The workspace a first start shows, when the user has no `workspaces.json` yet (or one with no `active`); a stored choice wins. `Agents` is not offered in a browser,
+        /// The workspace a first start shows, when the user has no `workspaces.json` yet (or one with no `active`); a stored choice wins. `Agents` and `Chat` are not offered in a browser,
         /// which starts in Scene then
         BE_REFLECT_FIELD EditorWorkspace workspace = EditorWorkspace::Scene;
     };

@@ -152,6 +152,10 @@ if(Python3_FOUND)
     # in the everyday run too: a commit made outside the todo loop (a deploy's copy) runs no other check of the CLAUDE.md sizes
     add_test(NAME BagiDocBudget
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_doc_budget.py --root ${BAGI_ENGINE_DIR})
+    # every id of EditorCommandIds is a BE_EDITOR_COMMAND with a CATEGORY that names an EditorCommandCategory (CI/scripts/check_editor_commands.py); the generator
+    # stops the configure on a marker it cannot read, this closes what it cannot see: a constant declared the old way
+    add_test(NAME BagiEditorCommands
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_editor_commands.py --root ${BAGI_ENGINE_DIR})
     # the MCP input of the remote gateway is untrusted: mutated requests into its app (tools/agentremote/CLAUDE.md, "Fuzzing"); 77 without `mcp`
     add_test(NAME BagiAgentRemoteFuzz
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentremote/tests/agentremote_fuzz.py)

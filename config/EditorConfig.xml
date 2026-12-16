@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
 <!-- What a product says about the start of its editor (Widgets/EditorLayout/EditorConfig.h); a game's own file replaces this one whole.
      layout: what the preference Auto stands for: Auto (the build's own default), Desktop or Phone.
-     workspace: the workspace a first start shows, when the user has no workspaces.json yet: Scene, UI, Animation, Profiling or Agents. -->
+     workspace: the workspace a first start shows, when the user has no workspaces.json yet: Scene, UI, Animation, Profiling, Agents or Chat. -->
 <root layout="Auto" workspace="Scene" />

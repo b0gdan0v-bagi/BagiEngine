@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<PanelAsset id="CategoryBad" title="Category" window="Bar" open="true" category="Tools">
+  <elements>
+    <element type="PanelMenu" id="tools" title="Tools" category="Tools">
+      <elements>
+        <element type="PanelMenuItem" id="quit" text="Quit" command="file.quit"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

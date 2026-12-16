@@ -220,7 +220,7 @@ Every text on the screen is a `{#key}`. The table of words is a file of the game
 
 From `docs/guide/examples/ui-screen/config/UIStrings.xml`. The file has a second `language`, `ru`, with the same keys. `default` is the language the screen starts in, and the one it falls back to for a key that another language lacks. The names of the languages are written in themselves in both, so a player who has the wrong language on can still find the right button.
 
-The editor can edit this file too: **View > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running game. Its **Save** changes only what you edited, so the order and the comments of the file stay.
+The editor can edit this file too: **Assets > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running game. Its **Save** changes only what you edited, so the order and the comments of the file stay.
 
 In your copy, change `default="en"` to `default="ru"` and run: the title is `Настройки`, the sound is `Звук`, OK is `Готово`. A game changes the language while it runs (`UIStrings::SetLanguage`, which the language buttons ask for with their action `SettingsLanguage`); the file only decides where it starts. Nothing in this example answers `SettingsLanguage`, so its two language buttons do nothing here.
 
@@ -252,7 +252,7 @@ The plate and the OK button take their colours by name, `var(--plate)` and `var(
 </UIThemes>
 ```
 
-From `docs/guide/examples/ui-screen/config/UIThemes.xml`. The `<contrast>` line says that `ok` has to stand out from `plate` by a ratio of 1.2 in every theme; nothing draws from it, the tools and a game's checks read it. Change `default="night"` to `default="day"` and run: the plate is a blue (it was dark grey) and the OK button a brighter green. The sky behind them does not change, because it is a quad of the scene and not a colour of the theme. A game switches themes while it runs, as it switches languages. The editor can edit this file too: **View > Theme Editor** has a swatch for each token, recolours the running game as you change it, and shows the contrast of the `<contrast>` pairs.
+From `docs/guide/examples/ui-screen/config/UIThemes.xml`. The `<contrast>` line says that `ok` has to stand out from `plate` by a ratio of 1.2 in every theme; nothing draws from it, the tools and a game's checks read it. Change `default="night"` to `default="day"` and run: the plate is a blue (it was dark grey) and the OK button a brighter green. The sky behind them does not change, because it is a quad of the scene and not a colour of the theme. A game switches themes while it runs, as it switches languages. The editor can edit this file too: **Assets > Theme Editor** has a swatch for each token, recolours the running game as you change it, and shows the contrast of the `<contrast>` pairs.
 
 ## Is it right on a phone
 

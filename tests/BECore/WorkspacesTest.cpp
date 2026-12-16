@@ -1,3 +1,4 @@
+#include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -11,6 +12,8 @@ namespace BECore::Tests {
 
         using namespace EditorPanelIds;
 
+        // The id of the Terminal panel that chat windows replaced
+        constexpr auto kRemovedTerminal = "Terminal"_intern;
         constexpr StringView kShownScene = "[Docking][Data]\n; the Scene screen\n";
         constexpr StringView kShownUI = "[Docking][Data]\n; the UI screen\n";
 
@@ -205,6 +208,22 @@ namespace BECore::Tests {
         EXPECT_NE(saved.find("\"Agents\": {"), String::npos) << saved.c_str();
     }
 
+    TEST_F(WorkspacesTest, TheChatWorkspaceIsActiveFromTheFileAndItsReadyStateOpensOnlyTheViewport) {
+        WriteFile(File(), R"({"active": "Chat"})");
+        Workspaces model(_directory);
+        model.Load();
+        EXPECT_EQ(model.GetActive(), EditorWorkspace::Chat);
+
+        const WorkspaceState ready = MakeReadyState(EditorWorkspace::Chat);
+        for (const WorkspacePanel& panel : GetWorkspacePanels()) {
+            EXPECT_EQ(Flag(ready, panel.id), panel.id == kViewport) << panel.id.ToStringView().data();
+        }
+        const ReadyWorkspace& chat = GetReadyWorkspace(EditorWorkspace::Chat);
+        ASSERT_TRUE(chat.chatSlot);
+        EXPECT_EQ(*chat.chatSlot, WorkspaceSlot::Left);
+        EXPECT_FALSE(GetReadyWorkspace(EditorWorkspace::Agents).chatSlot);
+    }
+
     TEST_F(WorkspacesTest, AFileOfABuildBeforeTheAgentsWorkspaceHasNothingStoredForItAndGivesItsReadyState) {
         WriteFile(File(), R"({"active": "Scene", "workspaces": {"Scene": {"open": {"Console": true}}}})");
         Workspaces model(_directory);
@@ -215,7 +234,27 @@ namespace BECore::Tests {
         ASSERT_TRUE(agents);
         EXPECT_TRUE(agents->layout.empty());
         EXPECT_EQ(Flag(*agents, kTodo), true);
-        EXPECT_EQ(Flag(*agents, kTerminal), true);
+        EXPECT_EQ(Flag(*agents, kViewport), true);
+        EXPECT_EQ(Flag(*agents, kRemovedTerminal), std::nullopt) << "the Terminal panel is gone: chat windows are no workspace panels";
+    }
+
+    TEST_F(WorkspacesTest, AnOpenFlagOfThePanelThatNoLongerExistsLoadsWithoutAWarningAndIsKeptOnSave) {
+        WriteFile(File(), R"({"active": "Agents", "workspaces": {"Agents": {"open": {"Todo": true, "Terminal": true}}}})");
+        const LogRecorder log;
+        Workspaces model(_directory);
+        model.Load();
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"Editor settings"}), 0u);
+
+        const WorkspaceState* const stored = model.FindStored(EditorWorkspace::Agents);
+        ASSERT_NE(stored, nullptr);
+        EXPECT_EQ(Flag(*stored, kTodo), true);
+        for (const WorkspacePanel& panel : GetWorkspacePanels()) {
+            EXPECT_NE(panel.id.ToStringView(), "Terminal");
+        }
+        ASSERT_TRUE(model.NoteOpen(kTodo, false));
+        ASSERT_TRUE(model.Save());
+        EXPECT_NE(ReadFile(File()).find("\"Terminal\": true"), String::npos) << "an id this build does not know is written back";
     }
 
     TEST_F(WorkspacesTest, AFirstStartShowsTheWorkspaceTheProductAsksForAndAStoredChoiceWins) {
