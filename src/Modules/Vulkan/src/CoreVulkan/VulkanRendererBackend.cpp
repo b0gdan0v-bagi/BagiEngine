@@ -5,6 +5,7 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Utils/ScopeGuard.h>
@@ -983,6 +984,28 @@ namespace BECore {
 
     IntrusivePtr<ITexture> VulkanRendererBackend::CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) {
         return MakeMemoryTexture(rgba, width, height, TextureMips::Full(), TexelContent::Data);
+    }
+
+    IntrusivePtr<ITexture> VulkanRendererBackend::CreateHdrTexture(const HdrImage& image) {
+        BE_PROFILE_SCOPE("Vulkan::CreateHdrTexture");
+        if (const std::expected<void, String> valid = ValidateHdrImage(image); !valid) {
+            LOG_ERROR("VulkanRendererBackend: CreateHdrTexture refused the image: {}", valid.error());
+            return {};
+        }
+        const uint32_t limit = _device.GetMaxImageDimension2D();
+        if (image.width > limit || image.height > limit) {
+            LOG_ERROR("VulkanRendererBackend: CreateHdrTexture: {} x {} is over the device's limit of {}", image.width, image.height, limit);
+            return {};
+        }
+        if (!_device.SamplesHdrFormat()) {
+            LOG_ERROR("VulkanRendererBackend: CreateHdrTexture: the device does not sample R16G16B16A16_SFLOAT with linear filtering");
+            return {};
+        }
+        auto texture = VulkanTextureUpload::Upload(*this, TexturePaths::memory, image);
+        if (texture->GetState() != ResourceState::Loaded) {
+            return {};
+        }
+        return texture;
     }
 
     IntrusivePtr<ITexture> VulkanRendererBackend::MakeMemoryTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) {

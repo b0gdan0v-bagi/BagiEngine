@@ -299,6 +299,25 @@ namespace BECore {
         return enabled == VK_TRUE && (properties.optimalTilingFeatures & kNeeded) == kNeeded;
     }
 
+    bool VulkanDevice::SamplesHdrFormat() const {
+        if (_device == VK_NULL_HANDLE) {
+            return false;
+        }
+        constexpr VkFormatFeatureFlags kNeeded = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+        VkFormatProperties properties{};
+        vkGetPhysicalDeviceFormatProperties(_physicalDevice, VK_FORMAT_R16G16B16A16_SFLOAT, &properties);
+        return (properties.optimalTilingFeatures & kNeeded) == kNeeded;
+    }
+
+    uint32_t VulkanDevice::GetMaxImageDimension2D() const {
+        if (_device == VK_NULL_HANDLE) {
+            return 0;
+        }
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(_physicalDevice, &props);
+        return props.limits.maxImageDimension2D;
+    }
+
     uint32_t VulkanDevice::GetTimestampValidBits() const {
         uint32_t count = 0;
         vkGetPhysicalDeviceQueueFamilyProperties(_physicalDevice, &count, nullptr);

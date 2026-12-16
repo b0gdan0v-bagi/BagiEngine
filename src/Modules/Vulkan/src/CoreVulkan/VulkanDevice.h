@@ -69,6 +69,10 @@ namespace BECore {
 
         /// Whether the device samples textures of @p format, with linear filtering. False before there is a device
         [[nodiscard]] bool SamplesBlockFormat(TextureBlockFormat format) const;
+        /// Whether the device samples `R16G16B16A16_SFLOAT` textures with linear filtering (what `IRenderer::CreateHdrTexture()` makes). False before there is a device
+        [[nodiscard]] bool SamplesHdrFormat() const;
+        /// The largest side of a 2D image the device makes (`maxImageDimension2D`); 0 before there is a device
+        [[nodiscard]] uint32_t GetMaxImageDimension2D() const;
         /// The Vulkan format of @p format: sRGB, as every block texture is colour
         [[nodiscard]] static VkFormat ToBlockVkFormat(TextureBlockFormat format);
 

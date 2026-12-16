@@ -13,6 +13,8 @@ namespace BECore {
     constexpr uint32_t kMaxHdrImageSide = 16384;
     /// Components of a texel: red, green, blue, alpha, each a half float
     constexpr size_t kHdrImageComponents = 4;
+    /// The bytes of a texel in memory and on the GPU
+    constexpr uint64_t kHdrImageTexelBytes = kHdrImageComponents * sizeof(uint16_t);
 
     /**
      * @brief A picture of half floats for `IRenderer::CreateHdrTexture()`: RGBA16F, linear, never clamped
