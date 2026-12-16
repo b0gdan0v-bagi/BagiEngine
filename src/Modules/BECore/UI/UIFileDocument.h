@@ -78,8 +78,12 @@ namespace BECore {
         /// Puts into @p out, a new one, what the current form loads as, after Refresh() and for an @p address of a path alone
         [[nodiscard]] std::expected<void, ControlError> Load(const ContentAddress& address, UIScreenContent& out);
 
-        /// Makes the form of @p content, which a list edit changed, the current one as one step @p label; @p path names the list in a refusal
-        [[nodiscard]] std::expected<void, ControlError> Keep(const UIScreenContent& content, StringView path, StringView label);
+        /**
+         * @brief Makes the form of @p content, which a list edit changed, the current one as one step @p label; @p path names the list in a refusal
+         *
+         * A load that drops part of the elements (a second component of a class) refuses: `component_exists` when @p intoComponents, else `invalid_params`.
+         */
+        [[nodiscard]] std::expected<void, ControlError> Keep(const UIScreenContent& content, StringView path, StringView label, bool intoComponents);
 
         PoolString _path;
         AfterSave _afterSave;

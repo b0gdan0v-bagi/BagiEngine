@@ -3,6 +3,8 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -80,6 +82,21 @@ namespace BECore {
             return XmlFieldDiff::CompactText(serializer.GetRootNode());
         }
 
+        /// The elements of a form as the text two forms are compared by; the variants are left out, which no write reaches
+        String ElementsOf(StringView form) {
+            pugi::xml_document document;
+            if (!document.load_buffer(form.data(), form.size(), pugi::parse_default, pugi::encoding_utf8)) {
+                return {};
+            }
+            const pugi::xml_node elements = document.document_element().child(kElementsName);
+            return elements ? XmlFieldDiff::CompactText(elements) : String();
+        }
+
+        /// Whether a load of @p written kept every element of it: one it drops (a second component of a class) would be reported as done and be none
+        bool LoadKeepsElements(StringView written, StringView kept) {
+            return ElementsOf(written) == ElementsOf(kept);
+        }
+
         /// Loads a text a serializer wrote into @p out; false when it loads with an error
         bool LoadContent(StringView form, UIScreenContent& out) {
             XmlDeserializer deserializer;
@@ -114,6 +131,45 @@ namespace BECore {
                 return NotEditable("the variants of a screen take no write over the document methods: edit the file");
             }
             return std::move(*path);
+        }
+
+        /// Whether @p path ends at the `components` of an element
+        bool EndsAtComponents(StringView path) {
+            const std::expected<PropertyPath, PathError> parsed = ParsePropertyPath(path);
+            return parsed && !parsed->segments.empty() && parsed->segments.back().kind == PathSegmentKind::Field && StringView(parsed->segments.back().text) == kComponentsName;
+        }
+
+        /// Whether a `components` array anywhere in @p value holds two entries of one class: the read of the content drops the second, so a put would answer done and keep one
+        bool HoldsTwoOfAClass(JsonView value) {
+            if (value.IsArray()) {
+                for (const JsonView item : value.Items()) {
+                    if (HoldsTwoOfAClass(item)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (!value.IsObject()) {
+                return false;
+            }
+            for (const JsonMember member : value.Members()) {
+                if (member.key.TextEquals(kComponentsName) && member.value.IsArray()) {
+                    Vector<String> classes;
+                    for (const JsonView item : member.value.Items()) {
+                        String type;
+                        if (const Optional<JsonView> named = item.Find(kTypeName); named && named->ReadText(type)) {
+                            if (eastl::find(classes.begin(), classes.end(), type) != classes.end()) {
+                                return true;
+                            }
+                            classes.push_back(std::move(type));
+                        }
+                    }
+                }
+                if (HoldsTwoOfAClass(member.value)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// Whether a factory list loads @p element: one that is switched off is skipped
@@ -372,6 +428,10 @@ namespace BECore {
         if (!spliced) {
             return std::unexpected(spliced.error());
         }
+        JsonTape wholeTape;
+        if (wholeTape.Parse(*spliced) && HoldsTwoOfAClass(JsonView(wholeTape, 0))) {
+            return InvalidParams(Format("'{}': an element holds one component of each class", address.path));
+        }
         JsonDeserializer reader;
         SetUpClientReader(reader);
         UIScreenContent fresh;
@@ -390,6 +450,9 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
         }
         String form = FormOf(reloaded);
+        if (!LoadKeepsElements(FormOf(fresh), form)) {
+            return InvalidParams(Format("'{}': the screen does not keep this value as written (an element holds one component of each class)", address.path));
+        }
         if (form == held) {
             return false;
         }
@@ -428,7 +491,7 @@ namespace BECore {
         if (!inserted) {
             return std::unexpected(MakePropertyControlError(inserted.error()));
         }
-        if (auto kept = Keep(content, address.path, Format("Insert into {}", address.path)); !kept) {
+        if (auto kept = Keep(content, address.path, Format("Insert into {}", address.path), EndsAtComponents(address.path)); !kept) {
             return std::unexpected(std::move(kept.error()));
         }
         return *inserted;
@@ -446,19 +509,27 @@ namespace BECore {
         if (!removed) {
             return std::unexpected(MakePropertyControlError(removed.error()));
         }
-        if (auto kept = Keep(content, address.path, Format("Remove from {}", address.path)); !kept) {
+        if (auto kept = Keep(content, address.path, Format("Remove from {}", address.path), /*intoComponents=*/false); !kept) {
             return std::unexpected(std::move(kept.error()));
         }
         return *removed;
     }
 
-    std::expected<void, ControlError> UIFileDocument::Keep(const UIScreenContent& content, StringView path, StringView label) {
+    std::expected<void, ControlError> UIFileDocument::Keep(const UIScreenContent& content, StringView path, StringView label, bool intoComponents) {
         // Loaded once more, as Set does: what is kept is what a load of it gives
+        const String written = FormOf(content);
         UIScreenContent reloaded;
-        if (!LoadContent(FormOf(content), reloaded)) {
+        if (!LoadContent(written, reloaded)) {
             return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this change", path)}));
         }
-        Commit(FormOf(reloaded), label);
+        String kept = FormOf(reloaded);
+        if (!LoadKeepsElements(written, kept)) {
+            if (intoComponents) {
+                return std::unexpected(MakePropertyControlError({PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", path)}));
+            }
+            return InvalidParams(Format("'{}': the screen does not keep this change as written (an element holds one component of each class)", path));
+        }
+        Commit(std::move(kept), label);
         return {};
     }
 

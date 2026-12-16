@@ -26,7 +26,7 @@ namespace BECore {
      * The path follows the members of objects and the elements of arrays. A last name the object does not hold is added to it (a field that is left
      * out of a snapshot: an empty `Optional`), so a reader decides whether the object takes it; an empty path gives @p raw. `not_found` for a member
      * above the last that is not there, `out_of_range` for an index past the array, `invalid_path` for a step the value cannot take (a name on an
-     * array, an index on an object, a map key), `invalid_params` for a @p raw or a @p whole that is no JSON.
+     * array, an index on an object, a map key), `invalid_params` for a @p raw that is no JSON, `internal_error` for a @p whole that is none.
      */
     [[nodiscard]] std::expected<String, ControlError> ReplaceAtPath(StringView whole, const PropertyPath& path, StringView raw);
 

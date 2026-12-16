@@ -215,8 +215,8 @@ Not every file is edited the same way. In plain words:
 
 ## See it, undo it, save it
 
-- **See it.** The Activity panel shows each step an agent made under the name of its client (`mcp` for the agent of this guide), as it shows yours.
-- **Undo it.** You press undo in the editor, or the agent calls `undo` with the id of the document. A step is one call: one insert, one put.
+- **See it.** The Activity panel shows each step an agent made under the name of its client (`mcp` for an agent connected as in [Connect your coding agent](agent-setup.md)), as it shows yours.
+- **Undo it.** The agent calls `undo` with the id of the document and the last step of that document is taken back. The editor's own undo reaches the scene's steps, a config panel's and a node file's, not a screen's or a material's. A step is one call: one insert, one put.
 - **Save it.** A change is in memory until `doc_save`. The editor marks a document unsaved while it differs from the file, and a change of the file on disk between an edit and a save drops the edit instead of overwriting the file.
 
 ## What the agent never does here

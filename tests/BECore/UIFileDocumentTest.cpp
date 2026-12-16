@@ -533,6 +533,21 @@ namespace BECore::Tests {
         EXPECT_EQ(Undo(), EditResult::NothingToDo);
     }
 
+    TEST_F(UIFileDocumentTest, ASecondComponentOfAClassIsRefusedAndNoStepIsLeft) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const String before = Snapshot();
+
+        EXPECT_EQ(Insert("elements[0].children[0].components", {}, "UITextComponent"), "component_exists");
+        EXPECT_EQ(Insert("elements[0].children[0].components", 0, {}, R"({"type":"UITextComponent","text":"Again"})"), "component_exists");
+        const char* const twoOfAClass = R"([{"type":"UITextComponent","text":"A"},{"type":"UITextComponent","text":"B"}])";
+        EXPECT_EQ(Put("elements[0].children[0].components", twoOfAClass), "invalid_params");
+        EXPECT_EQ(Put("elements[0].children[0]", Format(R"({{"type":"UIElement","name":"Score","components":{}}})", twoOfAClass)), "invalid_params");
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+        EXPECT_EQ(Snapshot(), before);
+    }
+
     TEST_F(UIFileDocumentTest, ASaveWritesAnAddedElementAndKeepsTheCommentsAndWhatDoesNotLoad) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
