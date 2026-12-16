@@ -35,10 +35,11 @@ namespace BECore {
             } else {
                 desc = shadowed ? Renderer3D::MakeInstancedShadowedLitPipelineDesc() : Renderer3D::MakeInstancedLitPipelineDesc();
             }
-            // A surface shader that reads no local lights may declare the block without them
+            // A surface shader may declare the block without the local lights, or without the camera behind them, or without the environment
+            // and the fog behind that; the pipeline then binds only that front part
             const uint32_t withoutLights = static_cast<uint32_t>(shadowed ? sizeof(ShadowedFrameConstants) : sizeof(FrameConstants));
-            if (declaredFrameSize == withoutLights) {
-                desc.frameConstantsSize = withoutLights;
+            if (declaredFrameSize == withoutLights || declaredFrameSize == kLitFrameBytesWithoutCamera || declaredFrameSize == kLitFrameBytesWithoutEnvironment) {
+                desc.frameConstantsSize = declaredFrameSize;
             }
             return desc;
         }
@@ -88,6 +89,7 @@ namespace BECore {
             desc.shader = id;
             desc.debugName = id;
             desc.drawConstantsSize = key.drawConstantsSize;
+            desc.colorFormat = key.format;
             desc.cullMode = key.cull;
             desc.blend = key.blend;
             desc.depthTest = key.depthTest;
@@ -146,11 +148,12 @@ namespace BECore {
         eastl::erase_if(_entries, [](const Entry& entry) { return !entry.pipeline; });
     }
 
-    LitBinding MaterialPipelines::FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool doubleSided) {
+    LitBinding MaterialPipelines::FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool doubleSided, ColorFormat format) {
         const MaterialAsset& asset = material.GetAsset();
         const Key key{.shader = material.GetShader(),
                       .variant = skinned ? 1u : 0u,
                       .shadowed = shadowed,
+                      .format = format,
                       .cull = CullOf(material, doubleSided),
                       .blend = asset.blend,
                       .depthTest = asset.depthTest,
@@ -170,7 +173,7 @@ namespace BECore {
         if (!ownCull && asset.blend == desc.blend && asset.depthTest == desc.depthTest && asset.depthWrite == desc.depthWrite) {
             return nullptr;
         }
-        const Key key{.variant = variant, .shadowed = shadowed, .cull = cull, .blend = asset.blend, .depthTest = asset.depthTest, .depthWrite = asset.depthWrite};
+        const Key key{.variant = variant, .shadowed = shadowed, .format = desc.colorFormat, .cull = cull, .blend = asset.blend, .depthTest = asset.depthTest, .depthWrite = asset.depthWrite};
         if (const Entry* const entry = Find(key)) {
             return entry->pipeline.Get();
         }

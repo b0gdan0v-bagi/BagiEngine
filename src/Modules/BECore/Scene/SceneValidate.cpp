@@ -295,7 +295,7 @@ namespace BECore {
 
             /// What the component itself says is wrong with where it stands
             void CheckPlacing(const SceneNode& node, const NodePlace& place, const IComponent& component) {
-                ComponentProblems problems;
+                ComponentProblems problems(_sources.references.files);
                 component.ReportProblems(node, problems);
                 for (const ComponentProblem& problem : problems.GetAll()) {
                     ContentFinding finding = AtComponent(place, component, StringView(problem.field), ContentFindingKind::Component, problem.severity);

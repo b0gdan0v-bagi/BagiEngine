@@ -57,11 +57,8 @@ namespace BECore {
             std::expected<void, String> ImportMaterial(JsonView source) {
                 ModelMaterial material;
                 const auto pbr = GltfJson::FindObject(source, "pbrMetallicRoughness");
-                const auto normal = GltfJson::FindObject(source, "normalTexture");
-                for (const auto* member : {&pbr, &normal}) {
-                    if (!*member) {
-                        return std::unexpected(member->error());
-                    }
+                if (!pbr) {
+                    return std::unexpected(pbr.error());
                 }
                 if (*pbr) {
                     if (auto read = ReadBaseColorFactor(**pbr, material.baseColorFactor); !read) {
@@ -73,29 +70,22 @@ namespace BECore {
                     if (auto read = ReadUnitFactor(**pbr, "roughnessFactor", material.roughnessFactor); !read) {
                         return read;
                     }
-                    const auto baseColor = GltfJson::FindObject(**pbr, "baseColorTexture");
-                    if (!baseColor) {
-                        return std::unexpected(baseColor.error());
+                    if (auto read = ReadImage(**pbr, "baseColorTexture", material.baseColorImage); !read) {
+                        return read;
                     }
-                    if (*baseColor) {
-                        const auto image = ImageOfTexture(**baseColor);
-                        if (!image) {
-                            return std::unexpected(image.error());
-                        }
-                        material.baseColorImage = *image;
+                    if (auto read = ReadImage(**pbr, "metallicRoughnessTexture", material.metallicRoughnessImage); !read) {
+                        return read;
                     }
                 }
-                if (*normal) {
-                    const auto image = ImageOfTexture(**normal);
-                    if (!image) {
-                        return std::unexpected(image.error());
-                    }
-                    const auto scale = GltfJson::ReadFloat(**normal, "scale", material.normalScale);
-                    if (!scale) {
-                        return std::unexpected(scale.error());
-                    }
-                    material.normalImage = *image;
-                    material.normalScale = *scale;
+                if (auto read = ReadScaledImage(source, "normalTexture", "scale", material.normalImage, material.normalScale); !read) {
+                    return read;
+                }
+                if (auto read = ReadScaledImage(source, "occlusionTexture", "strength", material.occlusionImage, material.occlusionStrength); !read) {
+                    return read;
+                }
+                material.occlusionStrength = std::clamp(material.occlusionStrength, 0.0f, 1.0f);
+                if (auto read = ReadImage(source, "emissiveTexture", material.emissiveImage); !read) {
+                    return read;
                 }
 
                 if (const Optional<JsonView> mode = source.Find("alphaMode")) {
@@ -118,6 +108,9 @@ namespace BECore {
                 }
                 material.doubleSided = *doubleSided;
                 if (auto read = ReadEmissiveFactor(source, material.emissiveFactor); !read) {
+                    return read;
+                }
+                if (auto read = ReadEmissiveStrength(source, material.emissiveFactor); !read) {
                     return read;
                 }
 
@@ -156,6 +149,64 @@ namespace BECore {
                     value = std::clamp(value, 0.0f, 1.0f);
                 }
                 factor = {values[0], values[1], values[2]};
+                return {};
+            }
+
+            /// The image of the texture reference @p key of @p object into @p image; @p image stays when the reference is absent
+            std::expected<void, String> ReadImage(JsonView object, StringView key, Optional<uint32_t>& image) {
+                const auto info = GltfJson::FindObject(object, key);
+                if (!info) {
+                    return std::unexpected(info.error());
+                }
+                if (!*info) {
+                    return {};
+                }
+                const auto found = ImageOfTexture(**info);
+                if (!found) {
+                    return std::unexpected(found.error());
+                }
+                image = *found;
+                return {};
+            }
+
+            /// ReadImage() and, when the reference is there, its number @p scaleKey (a normal map's `scale`, an occlusion map's `strength`) into @p scale
+            std::expected<void, String> ReadScaledImage(JsonView object, StringView key, StringView scaleKey, Optional<uint32_t>& image, float& scale) {
+                if (auto read = ReadImage(object, key, image); !read) {
+                    return read;
+                }
+                const auto info = GltfJson::FindObject(object, key);
+                if (!info || !*info) {
+                    return {};
+                }
+                const auto read = GltfJson::ReadFloat(**info, scaleKey, scale);
+                if (!read) {
+                    return std::unexpected(read.error());
+                }
+                scale = *read;
+                return {};
+            }
+
+            /// KHR_materials_emissive_strength multiplies @p factor, which is already kept in the 0 to 1 of glTF
+            static std::expected<void, String> ReadEmissiveStrength(JsonView material, Vec3& factor) {
+                const auto extensions = GltfJson::FindObject(material, "extensions");
+                if (!extensions) {
+                    return std::unexpected(extensions.error());
+                }
+                if (!*extensions) {
+                    return {};
+                }
+                const auto extension = GltfJson::FindObject(**extensions, "KHR_materials_emissive_strength");
+                if (!extension) {
+                    return std::unexpected(extension.error());
+                }
+                if (!*extension) {
+                    return {};
+                }
+                const auto strength = GltfJson::ReadFloat(**extension, "emissiveStrength", 1.0f);
+                if (!strength) {
+                    return std::unexpected(strength.error());
+                }
+                factor = factor * std::clamp(*strength, 0.0f, kMaxEmissiveStrength);
                 return {};
             }
 

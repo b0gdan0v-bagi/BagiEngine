@@ -18,6 +18,10 @@ namespace BECore {
     /// takes no texture of it
     [[nodiscard]] bool EnableWebGlBlockFormat(TextureBlockFormat format);
 
+    /// Whether the context of now draws into a GL_RGBA16F texture and samples it with a linear filter: the extension EXT_color_buffer_float, which a page
+    /// has to turn on and a context of OpenGL ES 3.0 may lack
+    [[nodiscard]] bool EnableWebGlFloatTargets();
+
     /// A framebuffer whose colour is level 0 of @p texture, left bound; 0 when GL takes none
     [[nodiscard]] uint32_t CreateWebGlFramebuffer(uint32_t texture);
 

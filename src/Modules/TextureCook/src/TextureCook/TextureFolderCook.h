@@ -34,7 +34,7 @@ namespace BECore {
     inline constexpr int32_t kTextureCookBadArguments = 2;
 
     /**
-     * @brief Cooks the pictures under each `<root>/assets/` of @p request and tells @p report about each file, in the order of the paths
+     * @brief Cooks the pictures and the environments (`EnvironmentCook.h`) under each `<root>/assets/` of @p request and tells @p report about each file, in the order of the paths
      *
      * The rules are in src/Modules/TextureCook/CLAUDE.md, "The folder cook". Fails only when the cook cannot start; a picture that fails is a
      * line of the report and the others go on.

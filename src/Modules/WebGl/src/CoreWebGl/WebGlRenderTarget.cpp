@@ -9,9 +9,9 @@ namespace BECore {
     namespace {
 
         // The colour texture and its framebuffer, both or neither
-        WebGlHandles MakeTargetHandles(uint32_t width, uint32_t height) {
+        WebGlHandles MakeTargetHandles(uint32_t width, uint32_t height, ColorFormat format) {
             WebGlHandles handles;
-            handles.texture = CreateWebGlTexture(GL_SRGB8_ALPHA8, width, height, 1);
+            handles.texture = CreateWebGlTexture(format == ColorFormat::Rgba16Float ? GL_RGBA16F : GL_SRGB8_ALPHA8, width, height, 1);
             handles.framebuffer = handles.texture != 0 ? CreateWebGlFramebuffer(handles.texture) : 0;
             glBindTexture(GL_TEXTURE_2D, 0);
             if (handles.framebuffer == 0) {
@@ -23,21 +23,21 @@ namespace BECore {
 
     }  // namespace
 
-    IntrusivePtr<WebGlRenderTarget> WebGlRenderTarget::Create(WebGlObjects& objects, uint32_t maxSide, uint32_t width, uint32_t height) {
+    IntrusivePtr<WebGlRenderTarget> WebGlRenderTarget::Create(WebGlObjects& objects, uint32_t maxSide, uint32_t width, uint32_t height, ColorFormat format) {
         BE_PROFILE_SCOPE("WebGlRenderTarget::Create");
         if (width == 0 || height == 0 || width > maxSide || height > maxSide) {
             LOG_ERROR("WebGL: the context makes no render target of {} x {}", width, height);
             return {};
         }
-        const WebGlHandles handles = MakeTargetHandles(width, height);
+        const WebGlHandles handles = MakeTargetHandles(width, height, format);
         if (handles.IsEmpty()) {
             return {};
         }
-        return New<WebGlRenderTarget>(width, height, objects, handles);
+        return New<WebGlRenderTarget>(width, height, format, objects, handles);
     }
 
     bool WebGlRenderTarget::Remake() {
-        const WebGlHandles handles = MakeTargetHandles(_width, _height);
+        const WebGlHandles handles = MakeTargetHandles(_width, _height, _colorFormat);
         if (handles.IsEmpty()) {
             return false;
         }

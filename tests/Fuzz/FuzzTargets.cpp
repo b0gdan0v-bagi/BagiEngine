@@ -36,6 +36,8 @@ namespace BECore::Fuzz {
             {"ScriptCall", &FuzzScriptCall, "script_call", 3},
             {"XmlText", &FuzzXmlText, "xml_text", 2},
             {"CookedTexture", &FuzzCookedTexture, "cooked_texture", 2},
+            {"EnvironmentFile", &FuzzEnvironmentFile, "environment_file", 1},
+            {"RadianceImage", &FuzzRadianceImage, "radiance_image", 1},
         };
         return targets;
     }

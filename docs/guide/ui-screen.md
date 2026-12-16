@@ -22,7 +22,7 @@ The example is a folder laid out like a game's content. Copy it into a folder of
 ```bash
 mkdir -p $HOME/bagi-ui-screen
 cp -r docs/guide/examples/ui-screen/config docs/guide/examples/ui-screen/assets $HOME/bagi-ui-screen/
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-ui-screen
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-ui-screen
 ```
 
 The folder holds a scene (`SceneConfig.xml` in `config/`), the screen (`settings.ui.html` and `settings.css`, in `assets`), the words (`UIStrings.xml`) and the colours (`UIThemes.xml`, both in `config/`). Run the third line again after each change below.
@@ -164,7 +164,7 @@ def find(element, name):
 
 session = GameSession()
 try:
-    session.launch(exe="build/macos-debug/bin/BagiDemo", content_overlay=os.path.expanduser("~/bagi-ui-screen"))
+    session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=os.path.expanduser("~/bagi-ui-screen"))
     session.step(3)
     print(session.call("ui_click", {"name": "Sound"}))
     session.step(3)

@@ -17,7 +17,7 @@ build/macos-debug/bin/BagiDemo --tutorial
 
 ![The demo scene darkened, the Burst button framed with an arrow under it, and a plate that says Press Burst to fire a burst of stars, with a Skip the tour button](img/tutorial-step.png)
 
-(The picture is taken with `python3 tools/docs/guide_shots.py --only tutorial-step`.) Read the first text and press **Next**. The picture is the second step. Try the slider or **Animate**: nothing happens, because this step takes only the thing it points at. Press **Burst** and the tour goes on. **Skip the tour** leaves it at any step. `--tutorial` is a switch of the demo, not of every game.
+(The picture is taken with `python3 tools/docs/guide_shots.py --only tutorial-step`.) Read the first text and press **Next**. The picture is the second step. Try the slider or **Animate**: nothing happens, because this step takes only the thing it points at. Press **Burst** and the tour goes on. **Skip the tour** leaves it at any step. `--tutorial` is a switch of the demo, not of every game; it opens the catalog scene, the one the tour is about, like `--catalog` does.
 
 ## The document
 

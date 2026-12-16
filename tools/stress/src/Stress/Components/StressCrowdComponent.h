@@ -8,6 +8,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Types/Types.h>
+#include <Stress/StressSettings.h>
 #include <cstdint>
 
 namespace BECore::SceneEvents {
@@ -21,8 +22,8 @@ namespace BECore::Stress {
      * TransformComponent, a ModelRendererComponent and an AnimatorComponent, so the load is what a game would pay for them.
      *
      * Nodes are made and removed only when `StressState::Version()` moved. Camera, light and floor are the scene file's; the light loses its
-     * shadow under `--stress-no-shadow`, and the scene's 3D passes draw what is out of view too under `--stress-no-culling`. Does nothing without
-     * a stress context (`FindStressContext`).
+     * shadow under `--stress-no-shadow`, and the scene's 3D passes draw what is out of view too under `--stress-no-culling`; its camera gets the
+     * steps of `--stress-post` (StressPost.h). Does nothing without a stress context (`FindStressContext`).
      */
     class StressCrowdComponent : public IComponent {
         BE_CLASS(StressCrowdComponent, CATEGORY = animation)
@@ -30,6 +31,8 @@ namespace BECore::Stress {
         static constexpr auto defaultModel = "assets/models/crowd_figure.glb"_intern;
         /// The same figure with lower levels of detail, shown under `--stress-lod`
         static constexpr auto lodModel = "assets/models/crowd_figure_lod.glb"_intern;
+        /// The colour table of `--stress-post=lut`, a strip of tools/stress/assets/make_stress_lut.py
+        static constexpr auto gradeLut = "assets/textures/stress_grade_lut.png"_intern;
 
         StressCrowdComponent() = default;
         ~StressCrowdComponent() override = default;
@@ -45,6 +48,11 @@ namespace BECore::Stress {
             _lodModel = withLevels;
         }
 
+        /// The file the camera's colour table is read from, for a test that has not the app's content mounted; before the first update
+        void SetLutSource(PoolString lut) {
+            _lut = lut;
+        }
+
     private:
         struct Character {
             IntrusivePtr<SceneNode> node;
@@ -56,10 +64,12 @@ namespace BECore::Stress {
         void Spawn(uint32_t index, uint32_t count);
         void DropShadow();
         void DropCulling();
+        void ApplyPost(const StressPost& post);
 
         Vector<Character> _characters;
         PoolString _model = defaultModel;  // what every character shows, settled at the first update
         PoolString _lodModel = lodModel;
+        PoolString _lut = gradeLut;
         uint64_t _builtVersion = 0;  // the StressState version the crowd was last brought to; 0 is never a version
     };
 

@@ -139,6 +139,13 @@ namespace BECore::Fuzz {
     /// CookedTexture::Open, the reader of a cooked KTX2 file (CoreSDL), the reads of what opens, and the key lookup and seal of the writer over any bytes
     void FuzzCookedTexture(const uint8_t* data, size_t size);
 
+    /// ReadEnvironmentFile (BECore/Renderer/Environment) as the bytes are and under a true digest: an accepted file is valid data that the writer turns back into the same bytes, and
+    /// every other is a refusal that is a line for the log
+    void FuzzEnvironmentFile(const uint8_t* data, size_t size);
+
+    /// ReadRadianceImage (BECore/Renderer/Environment): a refusal is a line for the log, an accepted image has finite texels from zero up and reads the same under its own longest side as the limit
+    void FuzzRadianceImage(const uint8_t* data, size_t size);
+
     /// The schema FuzzSaveEnvelope loads with; the save seeds are named after its versions (current, oldest, one outside each end)
     inline constexpr SaveSchema kFuzzSaveSchema{"FuzzGame", 3, 2};
 

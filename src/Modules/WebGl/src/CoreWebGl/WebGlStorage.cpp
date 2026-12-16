@@ -71,6 +71,14 @@ namespace BECore {
 #endif
     }
 
+    bool EnableWebGlFloatTargets() {
+#ifdef __EMSCRIPTEN__
+        return emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "EXT_color_buffer_float");
+#else
+        return HasGlExtension("GL_EXT_color_buffer_float");
+#endif
+    }
+
     uint32_t CreateWebGlTexture(uint32_t internalFormat, uint32_t width, uint32_t height, uint32_t levels) {
         GLuint texture = 0;
         glGenTextures(1, &texture);

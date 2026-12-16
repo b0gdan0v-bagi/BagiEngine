@@ -1,0 +1,103 @@
+# The sky, the light from it and the fog
+
+You will run the demo's 3D scene with its sky, read the one node that makes it, change the sky's strength, turn and the fog from the editor, and learn how to make the same for a picture of your own. This is the lighting of a 3D scene that comes from the surroundings, not from a lamp.
+
+You need the build from [Run the demo](run-the-demo.md), and a GPU window: 3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.
+
+## What an environment is
+
+One picture of the whole sky does three jobs:
+
+- **The sky.** It is what you see behind the objects, where nothing is drawn.
+- **The light from it.** A surface takes its colour from the sky around it: a wall that looks up is lit blue, a floor that looks at a warm ground band is lit warm. This replaces the single flat colour that the sun's `ambient` fields give, and a scene with an environment does not use those fields. A glossy surface also mirrors the sky.
+- **The fog.** Far things fade into a colour of the air. The fog does not need a picture, and the sky is never fogged.
+
+The picture is **equirectangular**: one image, twice as wide as it is high, that wraps the whole sphere of directions. Its middle looks along -Z, where a 3D camera looks by default, and its top row is straight up. Its colours are linear light and may be far above 1: a sun is a few tens of times brighter than the blue sky next to it, and that is what makes a bloom and a tonemap show it.
+
+## Run the scene
+
+<!-- command -->
+```bash
+cmake --build --preset macos-debug --target BagiDemo
+build/macos-debug/bin/BagiDemo --physics3d
+```
+
+Look at three things. The balls and crates take blue from above and a warm tint from below. The far end of the field fades into a pale colour, which is the fog. And along the top edge of the picture there is a thin strip of the sky itself: the demo's camera looks down at the field, so it shows no more of the sky than that. Press the button to pour objects and watch the colours follow them. To see the whole sky, run the editor (below) and turn the camera up.
+
+## The node that makes it
+
+The environment is a component, `EnvironmentComponent`, on a node of its own. This is the demo's:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<node name="Environment">
+  <components>
+    <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="1" yawDegrees="0" showSky="true" skyIntensity="1" fogEnabled="true" fogDensity="0.028" fogHeightFalloff="0" fogBaseHeight="0" fogStartDistance="14">
+      <fogColor r="206" g="223" b="246" a="255" />
+    </component>
+  </components>
+</node>
+```
+
+The node is not placed: the component takes nothing from its transform. If a scene has several, the first one that is enabled and shown is used, as with the camera and the sun. What the fields do:
+
+- `environment` is the path of the picture. Empty means no picture; the fog still works.
+- `intensity` is how much light the picture gives. 0 gives none and the surfaces fall back to the flat ambient colour.
+- `yawDegrees` turns the sky about the up axis, for the light and for the background together, so you can put the sun where you want it without touching the picture. A positive number turns the sky's +X toward -Z.
+- `showSky` and `skyIntensity` say whether the sky is the background and how bright. They do not change the light, and `intensity` does not change the background, so you can have a dim fill under a bright backdrop or the opposite.
+- `fogEnabled`, `fogColor`, `fogDensity`, `fogHeightFalloff`, `fogBaseHeight` and `fogStartDistance` are the fog. The density is per world unit at the base height: with the demo's numbers, the far wall of the field, 22 metres from the camera, takes a fifth of the fog's colour, and the field's near edge, 14 metres away, none. A height falloff above 0 makes the fog thin out as it rises. The colour is in the same bytes as any colour in a scene, and it is best chosen as the colour of the sky at the horizon.
+
+The camera of the demo's scene tonemaps:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" />
+```
+
+That matters for the sky. A camera with `tonemap="None"` writes the sky straight to the screen, and everything above 1 is cut to white, so a bright sun becomes a flat white disc. Give the camera a tonemap when the picture has a sun.
+
+Two more things to know. A scene with no 3D object in it draws no 3D pass at all, so its background is the clear colour, not the sky. And the sky is drawn first, so every object covers it, and a see-through one blends over it.
+
+## Change it in the editor
+
+Open the editor on the scene and find the node:
+
+<!-- command -->
+```bash
+build/macos-debug/bin/BagiDemo --editor --physics3d
+```
+
+Select `Environment` in the hierarchy. Turn `yawDegrees` to 90 and the colours the objects take from the sky move round them, but the shadow does not: the shadow belongs to the sun node's light, and the sky only turns the picture. Turn the editor's camera up toward the horizon and you see the sun of the picture move round the sky. Raise `fogDensity` to 0.1 and the field disappears into the fog. Set `skyIntensity` to 0.3 and the backdrop dims while the objects keep their light. Each field has a help text in the inspector that says its unit and range. Nothing is saved until you save.
+
+Keep the sky's sun and the sun's light together if you want the picture to be believable. The demo does it by writing its sky with the sun opposite to the light's direction (below), and a test fails if they drift apart.
+
+## Make your own sky
+
+A sky source is a Radiance picture, a `.hdr` file of 2:1 shape and at most 8192 pixels wide, or a `.skybox.xml` file that names six square faces in the order of the OpenGL cube map (`px`, `nx`, `py`, `ny`, `pz`, `nz`). Put it under `assets/` of your content. The engine does not read it at run time; it reads a **cooked** file next to it, `<name>.hdr.env`, which holds the sky with its blurred copies for rough surfaces and the average light as nine numbers. The cook makes it:
+
+<!-- command -->
+```bash
+cmake --build --preset macos-debug --target BagiTextureCook
+build/macos-debug/bin/BagiTextureCook tools/demo
+```
+
+The folders on the command line are your content roots, and the cook goes through each `assets/` folder. It also cooks your pictures into `.ktx2` files, and it leaves a file alone while its source has not changed. Run it again after changing the picture, and before you export a game. A file that has no cooked `.env` is not an error of the game: the scene draws with the flat ambient colour, one error is logged that names the cook, and `content_validate` reports the same.
+
+The demo's sky is written by a small script, `tools/demo/assets/make_sky.py`, so there is no photograph to license. Its constants name the sun's direction and the colours, and it writes the same bytes on every run:
+
+<!-- command -->
+```bash
+python3 tools/demo/assets/make_sky.py
+build/macos-debug/bin/BagiTextureCook tools/demo
+```
+
+For a real sky, take a picture from a free library. Poly Haven publishes high dynamic range skies under CC0, which asks nothing in return; a 1k or 2k `.hdr` is plenty for the light and a 4k for a sky that fills the screen. A game that commits one adds a row for it to `THIRD_PARTY_NOTICES.md` where the licence asks for it.
+
+## When it does not look right
+
+- **The sky is black or the clear colour.** The scene has no mesh or model in it, or `showSky` is off, or `skyIntensity` is 0, or the log says the environment is not used: it names the problem once.
+- **The sky is white where the sun is, and a lot of it.** The camera has no tonemap, or the exposure is high.
+- **The light looks flat.** The cooked file is missing, or `intensity` is 0.
+- **A seam or a stretched top.** Nothing is wrong: a picture of the whole sphere is stretched at the poles, and a source that is not made for it shows it. Use a picture made for this.
+
+The contracts behind this page, the file format and the exact formulas, are in `src/Modules/BECore/Renderer/Environment/CLAUDE.md` and `src/Modules/BECore/Scene/Spatial/CLAUDE.md`.

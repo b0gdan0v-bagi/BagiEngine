@@ -18,7 +18,7 @@ Copy the example into a folder of your own and give that folder to the demo:
 ```bash
 mkdir -p $HOME/bagi-input
 cp -r docs/guide/examples/input-actions/config $HOME/bagi-input/
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-input
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-input
 ```
 
 ![A dark background with the title Click the pad and a round purple ring in the middle](img/input-before.png)
@@ -126,7 +126,7 @@ from bagi_session import GameSession
 
 session = GameSession()
 try:
-    session.launch(exe="build/macos-debug/bin/BagiDemo", content_overlay=os.path.expanduser("~/bagi-input"))
+    session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=os.path.expanduser("~/bagi-input"))
     session.step(5, 0.016)
     for x, y in ((640, 360), (200, 600)):
         reply = session.call("click_at", {"x": x, "y": y, "space": "scene"})
@@ -162,7 +162,7 @@ from bagi_session import GameSession
 
 session = GameSession()
 try:
-    session.launch(exe="build/macos-debug/bin/BagiDemo")
+    session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"])
     session.step(5, 0.016)
     reply = session.call("ui_click", {"name": "Burst"})
     print(reply["action"], repr(reply["value"]), reply["takenBy"])

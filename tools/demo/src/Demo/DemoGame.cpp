@@ -37,7 +37,11 @@ namespace BECore::Demo {
         if (commandLine.HasFlag(DemoPhysicsNames::flag)) {
             return DemoPhysicsNames::scene;
         }
-        return DemoNames::scene;
+        // The first launch is the scene made to look good; the catalog is one flag or one choice of the dropdown away. The tour is of the catalog's nodes
+        if (commandLine.HasFlag(DemoNames::catalogFlag) || commandLine.HasFlag(DemoNames::tutorialFlag)) {
+            return DemoNames::scene;
+        }
+        return DemoShowcaseNames::scene;
     }
 
     void DemoGame::Start() {

@@ -1,3 +1,4 @@
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/RenderBatch.h>
 #include <Common/RecordingRenderer.h>
@@ -214,6 +215,13 @@ namespace BECore::Tests {
         const RenderCounters counters = renderer->TakeRenderCounters();
         EXPECT_EQ(counters.primitives, 0u);
         EXPECT_EQ(counters.drawCalls, 0u);
+    }
+
+    TEST(RendererMinimumTest, ABackendWithOnlyTheMinimumMakesNoHalfFloatTexture) {
+        const IntrusivePtr<MinimalRenderer> renderer = MakeMinimal();
+        const Array<uint16_t, 4> texel{};
+        EXPECT_FALSE(renderer->CreateHdrTexture({1, 1, 1, texel}));
+        EXPECT_EQ(renderer->TakeRenderCounters().textureUploadBytes, 0u);
     }
 
 }  // namespace BECore::Tests

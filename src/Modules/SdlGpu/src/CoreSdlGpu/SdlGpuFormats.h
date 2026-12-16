@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <SDL3/SDL_gpu.h>
 #include <cstdint>
 
@@ -9,6 +10,14 @@ namespace BECore {
     /// Of the back buffer and of every colour a pipeline draws into: red first, so a read-back needs no swizzle; sRGB, so the shaders and the
     /// clear write linear colours. Textures from pixels have it too: their bytes are sRGB values
     inline constexpr SDL_GPUTextureFormat kSdlGpuColorFormat = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB;
+
+    /// ColorFormat::Rgba16Float: half floats that a pass draws unclamped, a shader samples with linear filtering and a pipeline blends
+    inline constexpr SDL_GPUTextureFormat kSdlGpuFloatColorFormat = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+
+    /// The SDL format of the colour attachment @p format names
+    [[nodiscard]] inline SDL_GPUTextureFormat ToSdlGpuColorFormat(ColorFormat format) {
+        return format == ColorFormat::Rgba16Float ? kSdlGpuFloatColorFormat : kSdlGpuColorFormat;
+    }
 
     /// The SDL format of @p format, sRGB as every block texture is colour; none for one SDL's API has no format of
     [[nodiscard]] inline Optional<SDL_GPUTextureFormat> ToSdlGpuBlockFormat(TextureBlockFormat format) {

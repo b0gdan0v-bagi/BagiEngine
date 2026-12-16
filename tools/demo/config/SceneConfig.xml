@@ -1,6 +1,290 @@
 <?xml version="1.0"?>
 <SceneManager contentVersion="8">
   <scenes>
+    <!-- The showcase: the scene made to look good on a first launch, a diorama of the 3D renderer (assets/models/showcase_*.glb, written by assets/make_showcase_models.py) with the 2D layer over it. The camera circles the island in a minute (DemoOrbitComponent);
+         every 3D node is top level, the island's middle is the origin, and the props stand on the hills at the height the script's island_height gives (tools/demo/CLAUDE.md, "The showcase scene") -->
+    <scene type="Scene" name="DemoShowcase" viewWidth="1280" viewHeight="720">
+      <nodes>
+        <!-- 13 m from the island's middle and 6 m above its target, a little over the ground, so the whole island and a strip of sky over the horizon are in the picture. It draws through the post chain of DemoPhysics3D's camera with a touch more bloom for the lamps and the window; the far plane lets the mist plane reach the horizon -->
+        <node name="Camera3D">
+          <components>
+            <component type="TransformComponent" y="6.3" z="13" />
+            <component type="Camera3DComponent" farPlane="4000" tonemap="Aces" exposure="1" bloomStrength="0.2" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" />
+            <component type="DemoOrbitComponent" radius="13" height="6" degreesPerSecond="6">
+              <target x="0" y="0.3" z="0" />
+            </component>
+          </components>
+        </node>
+        <node name="Sun">
+          <components>
+            <component type="TransformComponent">
+              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+            </component>
+            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="9" shadowResolution="2048" shadowBias="0.03" />
+          </components>
+        </node>
+        <!-- The sky of DemoPhysics3D, whose sun is opposite to the node Sun. The camera circles, so the whole sky shows over the horizon. The island is 6.5 to 20 m from the camera: the fog starts at 14 m and takes a seventh
+             of the far side's colour (1 - e^(-0.02 * 8)), while the mist plane under the island, which reaches the horizon, fades into fogColor, the horizon's colour written out by make_sky.py -->
+        <node name="Environment">
+          <components>
+            <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="1" yawDegrees="0" showSky="true" skyIntensity="1" fogEnabled="true" fogDensity="0.02" fogHeightFalloff="0" fogBaseHeight="0" fogStartDistance="14">
+              <fogColor r="206" g="223" b="246" a="255" />
+            </component>
+          </components>
+        </node>
+        <!-- The plane far below the island that the fog turns into a sea of mist -->
+        <node name="Ground">
+          <components>
+            <component type="TransformComponent" y="-3" />
+            <component type="MeshRendererComponent" shape="Plane">
+              <size x="4000" y="0" z="4000" />
+              <material>
+                <tint r="206" g="223" b="246" a="255" />
+              </material>
+            </component>
+          </components>
+        </node>
+        <node name="Island">
+          <components>
+            <component type="TransformComponent" x="0" y="0" z="0" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_island.glb" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine1">
+          <components>
+            <component type="TransformComponent" x="-5" y="-0.197" z="-1" scaleX="1.2" scaleY="1.2" scaleZ="1.2" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine2">
+          <components>
+            <component type="TransformComponent" x="-4.4" y="-0.04" z="-4" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine3">
+          <components>
+            <component type="TransformComponent" x="-1.5" y="0.139" z="-5.2" scaleX="1.3" scaleY="1.3" scaleZ="1.3" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine4">
+          <components>
+            <component type="TransformComponent" x="1.2" y="-0.381" z="-5.6" scaleX="1.1" scaleY="1.1" scaleZ="1.1" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine5">
+          <components>
+            <component type="TransformComponent" x="3.8" y="-0.202" z="-4.4" scaleX="1.25" scaleY="1.25" scaleZ="1.25" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine6">
+          <components>
+            <component type="TransformComponent" x="5.4" y="-0.118" z="-1.8" scaleX="0.9" scaleY="0.9" scaleZ="0.9" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine7">
+          <components>
+            <component type="TransformComponent" x="5.2" y="-0.211" z="2.6" scaleX="1.15" scaleY="1.15" scaleZ="1.15" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine8">
+          <components>
+            <component type="TransformComponent" x="3.2" y="-0.404" z="4.8" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine9">
+          <components>
+            <component type="TransformComponent" x="-0.5" y="-0.142" z="5.4" scaleX="1.2" scaleY="1.2" scaleZ="1.2" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine10">
+          <components>
+            <component type="TransformComponent" x="-3.6" y="0.137" z="4.4" scaleX="0.95" scaleY="0.95" scaleZ="0.95" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcasePine" name="Pine11">
+          <components>
+            <component type="TransformComponent" x="-5.6" y="0.057" z="1.8" scaleX="1.1" scaleY="1.1" scaleZ="1.1" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcaseRock" name="Rock1">
+          <components>
+            <component type="TransformComponent" x="-2.6" y="-0.01" z="2.3" scaleX="1.2" scaleY="1.2" scaleZ="1.2" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcaseRock" name="Rock2">
+          <components>
+            <component type="TransformComponent" x="-1.9" y="0.094" z="3" scaleX="0.7" scaleY="0.7" scaleZ="0.7" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcaseRock" name="Rock3">
+          <components>
+            <component type="TransformComponent" x="4.4" y="-0.191" z="-2.6" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcaseRock" name="Rock4">
+          <components>
+            <component type="TransformComponent" x="2.2" y="-0.074" z="3.4" scaleX="0.8" scaleY="0.8" scaleZ="0.8" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcaseRock" name="Rock5">
+          <components>
+            <component type="TransformComponent" x="-4.8" y="-0.028" z="-0.2" scaleX="1.1" scaleY="1.1" scaleZ="1.1" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcaseRock" name="Rock6">
+          <components>
+            <component type="TransformComponent" x="0.4" y="-0.113" z="-3.9" scaleX="0.9" scaleY="0.9" scaleZ="0.9" />
+          </components>
+        </node>
+        <node ref="nodes/ShowcaseRock" name="Rock7">
+          <components>
+            <component type="TransformComponent" x="1.8" y="0.008" z="-2.4" scaleX="0.6" scaleY="0.6" scaleZ="0.6" />
+          </components>
+        </node>
+        <node name="Hut">
+          <components>
+            <component type="TransformComponent" x="-2.2" y="-0.049" z="-2.6" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_hut.glb" />
+          </components>
+        </node>
+        <node name="Lantern">
+          <components>
+            <component type="TransformComponent" x="-0.2" y="-0.02" z="-1.2" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_lantern.glb" />
+          </components>
+        </node>
+        <node name="Pedestal">
+          <components>
+            <component type="TransformComponent" x="3" y="-0.02" z="0.8" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_pedestal.glb" />
+          </components>
+        </node>
+        <node name="Crystal">
+          <components>
+            <component type="TransformComponent" x="3" y="1.58" z="0.8" />
+            <component type="ModelRendererComponent" model="assets/models/demo_crystal.glb" />
+            <component type="DemoSpinComponent" degreesPerSecond="40" />
+          </components>
+        </node>
+        <node name="ChromeBall">
+          <components>
+            <component type="TransformComponent" x="-1.2" y="0.455" z="1.8" scaleX="1.3" scaleY="1.3" scaleZ="1.3" />
+            <component type="ModelRendererComponent" model="assets/models/demo_ball.glb" materialPath="assets/materials/ShowcaseChrome.material.xml" />
+          </components>
+        </node>
+        <node name="Figure">
+          <components>
+            <component type="TransformComponent" x="0.9" y="0" z="-0.4">
+              <rotation x="0.000000" y="-0.216440" z="0.000000" w="0.976296" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/crowd_figure.glb" />
+            <component type="AnimatorComponent" clip="idle">
+              <layers>
+                <item name="upper" clip="wave">
+                  <joints>
+                    <item value="spine" />
+                  </joints>
+                </item>
+              </layers>
+            </component>
+          </components>
+        </node>
+        <node name="LanternLight">
+          <components>
+            <component type="TransformComponent" x="-0.2" y="2.08" z="-1.2" />
+            <component type="PointLightComponent" intensity="3" range="7">
+              <color r="255" g="168" b="72" a="255" />
+            </component>
+            <component type="AnimationPlayerComponent">
+              <clip loop="true">
+                <tracks>
+                  <track path="component/PointLightComponent/intensity" kind="Float">
+                    <keys>
+                        <key time="0" ease="SineInOut" value="3.0" />
+                        <key time="0.5" ease="SineInOut" value="2.6" />
+                        <key time="1.1" ease="SineInOut" value="3.2" />
+                        <key time="1.8" ease="SineInOut" value="2.7" />
+                        <key time="2.4" ease="SineInOut" value="3.1" />
+                        <key time="3.0" ease="SineInOut" value="2.5" />
+                        <key time="3.6" ease="SineInOut" value="3.2" />
+                        <key time="4.2" value="3.0" />
+                    </keys>
+                  </track>
+                </tracks>
+              </clip>
+            </component>
+          </components>
+        </node>
+        <node name="WindowLight">
+          <components>
+            <component type="TransformComponent" x="-1.45" y="1.081" z="-0.8" />
+            <component type="PointLightComponent" intensity="2" range="4.5">
+              <color r="255" g="140" b="55" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="CrystalSpot">
+          <components>
+            <component type="TransformComponent" x="4.8" y="3.38" z="2.8">
+              <rotation x="-0.271258" y="0.342809" z="0.104092" w="0.893345" />
+            </component>
+            <component type="SpotLightComponent" intensity="45" range="8" innerAngle="18" outerAngle="40">
+              <color r="30" g="190" b="255" a="255" />
+            </component>
+          </components>
+        </node>
+        <!-- The 2D layer, over the 3D. Floating light: gold specks that drift up from the bottom edge of the view, a few at a time -->
+        <node name="Fireflies" layer="1">
+          <components>
+            <component type="TransformComponent" x="640" y="700" />
+            <component type="RectComponent" width="1280" height="60" />
+            <component type="ParticleEmitterComponent">
+              <effect looping="true" rate="12" maxParticles="128" seed="11" lifetimeMin="5" lifetimeMax="8" shape="Rect" speedMin="14" speedMax="34" direction="270" spread="40" sizeJitter="0.5" spriteId="DemoSpark" blend="Add" frameClass="DecorativeLoop">
+                <size from="28" to="8" />
+                <color ease="QuadIn">
+                  <from r="255" g="226" b="140" a="230" />
+                  <to r="255" g="170" b="80" a="0" />
+                </color>
+              </effect>
+            </component>
+          </components>
+        </node>
+        <node name="Puppet" layer="2">
+          <components>
+            <component type="TransformComponent" x="80" y="500" />
+            <component type="RectComponent" width="110" height="190" />
+            <component type="SkeletonComponent" skeleton="assets/skeleton/puppet.skeleton.xml" clip="walk">
+              <layers>
+                <item name="arm" clip="wave">
+                  <bones>
+                    <item value="front-upper-arm" />
+                  </bones>
+                </item>
+              </layers>
+            </component>
+          </components>
+        </node>
+        <node name="Caption" layer="10">
+          <components>
+            <component type="UICanvasComponent" space="SceneView">
+              <elements>
+                <element type="UIElement" name="Title" anchor="Top" y="20" width="900" height="68" fontSize="54">
+                  <components>
+                    <component type="UITextComponent" text="{#demo.showcase.title}" fontFamily="Russo One" textColor="255,236,180,255" align="Center" verticalAlign="Center" wrap="false" textOutline="3,40,30,60,255" textShadow="3,4,#0000008C" />
+                  </components>
+                </element>
+                <element type="UIElement" name="Hint" anchor="Bottom" y="-20" width="1000" height="40" fontSize="24">
+                  <components>
+                    <component type="UITextComponent" text="{#demo.showcase.hint}" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" textOutline="2,30,40,70,255" textShadow="2,2,#0000008C" />
+                  </components>
+                </element>
+              </elements>
+            </component>
+          </components>
+        </node>
+        <node ref="nodes/SceneSwitcher" />
+      </nodes>
+    </scene>
+
     <!-- The scene of BagiDemo, made to be browsed and edited: one group node per kind of component (tools/demo/CLAUDE.md) -->
     <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
       <nodes>
@@ -59,7 +343,7 @@
             </node>
             <node name="ContainCaption">
               <components>
-                <component type="TransformComponent" x="48" y="270" />
+                <component type="TransformComponent" x="48" y="256" />
                 <component type="RectComponent" width="200" height="26" />
                 <component type="TextComponent" text="Sprite" fontSize="18" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -68,7 +352,7 @@
             </node>
             <node name="StretchCaption">
               <components>
-                <component type="TransformComponent" x="272" y="270" />
+                <component type="TransformComponent" x="272" y="256" />
                 <component type="RectComponent" width="200" height="26" />
                 <component type="TextComponent" text="Fit: Stretch" fontSize="18" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -77,7 +361,7 @@
             </node>
             <node name="FitCaption">
               <components>
-                <component type="TransformComponent" x="496" y="270" />
+                <component type="TransformComponent" x="496" y="256" />
                 <component type="RectComponent" width="200" height="26" />
                 <component type="TextComponent" text="Fit: Contain" fontSize="18" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -86,7 +370,7 @@
             </node>
             <node name="WrappedText">
               <components>
-                <component type="TransformComponent" x="724" y="156" />
+                <component type="TransformComponent" x="724" y="140" />
                 <component type="RectComponent" width="188" height="140" />
                 <component type="TextComponent" text="A text wraps inside its box. Кириллица тоже: PT Sans Bold." fontFamily="PT Sans" fontWeight="700" fontSize="22">
                   <color r="150" g="230" b="190" a="255" />
@@ -95,7 +379,7 @@
             </node>
             <node name="FlipCaption">
               <components>
-                <component type="TransformComponent" x="48" y="446" />
+                <component type="TransformComponent" x="48" y="400" />
                 <component type="RectComponent" width="256" height="26" />
                 <component type="TextComponent" text="Flip X" fontSize="18" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -104,7 +388,7 @@
             </node>
             <node name="AddCaption">
               <components>
-                <component type="TransformComponent" x="372" y="446" />
+                <component type="TransformComponent" x="372" y="400" />
                 <component type="RectComponent" width="200" height="26" />
                 <component type="TextComponent" text="Blend: Add" fontSize="18" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -113,7 +397,7 @@
             </node>
             <node name="MultiplyCaption">
               <components>
-                <component type="TransformComponent" x="636" y="446" />
+                <component type="TransformComponent" x="636" y="400" />
                 <component type="RectComponent" width="200" height="26" />
                 <component type="TextComponent" text="Blend: Multiply" fontSize="18" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -122,7 +406,7 @@
             </node>
             <node name="FountainCaption">
               <components>
-                <component type="TransformComponent" x="144" y="664" />
+                <component type="TransformComponent" x="144" y="668" />
                 <component type="RectComponent" width="240" height="26" />
                 <component type="TextComponent" text="Looping emitter" fontSize="18" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -131,7 +415,7 @@
             </node>
             <node name="BurstCaption">
               <components>
-                <component type="TransformComponent" x="576" y="664" />
+                <component type="TransformComponent" x="520" y="668" />
                 <component type="RectComponent" width="240" height="26" />
                 <component type="TextComponent" text="Burst emitter" fontSize="18" align="Center" wrap="false">
                   <color r="236" g="240" b="250" a="255" />
@@ -147,13 +431,58 @@
                 </component>
               </components>
             </node>
+            <node name="DissolveCaption">
+              <components>
+                <component type="TransformComponent" x="38" y="508" />
+                <component type="RectComponent" width="164" height="24" />
+                <component type="TextComponent" text="Shader: Dissolve" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="OutlineCaption">
+              <components>
+                <component type="TransformComponent" x="208" y="508" />
+                <component type="RectComponent" width="164" height="24" />
+                <component type="TextComponent" text="Shader: Outline" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="FlashCaption">
+              <components>
+                <component type="TransformComponent" x="378" y="508" />
+                <component type="RectComponent" width="164" height="24" />
+                <component type="TextComponent" text="Flash: on Burst" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="GrayscaleCaption">
+              <components>
+                <component type="TransformComponent" x="572" y="508" />
+                <component type="RectComponent" width="200" height="24" />
+                <component type="TextComponent" text="Grayscale, plain twin left" fontSize="18" align="Center" wrap="false">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
+            <node name="PuppetCaption">
+              <components>
+                <component type="TransformComponent" x="776" y="634" />
+                <component type="RectComponent" width="160" height="46" />
+                <component type="TextComponent" text="2D skeleton: clip and layer" fontSize="18" align="Center">
+                  <color r="236" g="240" b="250" a="255" />
+                </component>
+              </components>
+            </node>
           </children>
         </node>
         <node name="Sprites">
           <children>
             <node name="Gem">
               <components>
-                <component type="TransformComponent" x="88" y="150" />
+                <component type="TransformComponent" x="88" y="138" />
                 <component type="RectComponent" width="120" height="112" />
                 <component type="SpriteRendererComponent" spriteId="DemoGem" fit="Contain" />
                 <component type="ScriptComponent" script="assets/scripts/demo_gem.luau" />
@@ -161,14 +490,14 @@
             </node>
             <node name="CrateStretched">
               <components>
-                <component type="TransformComponent" x="282" y="178" />
+                <component type="TransformComponent" x="282" y="166" />
                 <component type="RectComponent" width="180" height="64" />
                 <component type="SpriteRendererComponent" spriteId="DemoCrate" fit="Stretch" />
               </components>
             </node>
             <node name="ContainBox">
               <components>
-                <component type="TransformComponent" x="506" y="164" />
+                <component type="TransformComponent" x="506" y="152" />
                 <component type="RectComponent" width="180" height="92" />
                 <component type="QuadRendererComponent">
                   <color r="62" g="76" b="118" a="255" />
@@ -178,21 +507,21 @@
             </node>
             <node name="Arrow">
               <components>
-                <component type="TransformComponent" x="66" y="338" />
+                <component type="TransformComponent" x="66" y="296" />
                 <component type="RectComponent" width="100" height="100" />
                 <component type="SpriteRendererComponent" spriteId="DemoArrow" />
               </components>
             </node>
             <node name="ArrowFlipped">
               <components>
-                <component type="TransformComponent" x="188" y="338" />
+                <component type="TransformComponent" x="188" y="296" />
                 <component type="RectComponent" width="100" height="100" />
                 <component type="SpriteRendererComponent" spriteId="DemoArrow" flipX="true" />
               </components>
             </node>
             <node name="AddBlend">
               <components>
-                <component type="TransformComponent" x="408" y="338" />
+                <component type="TransformComponent" x="408" y="296" />
                 <component type="RectComponent" width="100" height="100" />
                 <component type="SpriteRendererComponent" spriteId="DemoOrb" />
               </components>
@@ -208,7 +537,7 @@
             </node>
             <node name="MultiplyBlend">
               <components>
-                <component type="TransformComponent" x="668" y="338" />
+                <component type="TransformComponent" x="668" y="296" />
                 <component type="RectComponent" width="100" height="100" />
                 <component type="SpriteRendererComponent" spriteId="DemoCrate" />
               </components>
@@ -223,6 +552,99 @@
                   </components>
                 </node>
               </children>
+            </node>
+          </children>
+        </node>
+        <node name="Skeleton">
+          <children>
+            <node name="Puppet">
+              <components>
+                <component type="TransformComponent" x="808" y="414" />
+                <component type="RectComponent" width="120" height="210" />
+                <component type="SkeletonComponent" skeleton="assets/skeleton/puppet.skeleton.xml" clip="walk">
+                  <layers>
+                    <item name="arm" clip="wave">
+                      <bones>
+                        <item value="front-upper-arm" />
+                      </bones>
+                    </item>
+                  </layers>
+                </component>
+              </components>
+            </node>
+          </children>
+        </node>
+        <!-- Four stock sprite materials (assets/materials). SpriteFlash is first on purpose: the level flash of DemoBindings.xml is the first
+             AnimationPlayerComponent of the scene -->
+        <node name="Shaders">
+          <children>
+            <node name="SpriteFlash">
+              <components>
+                <component type="TransformComponent" x="424" y="432" />
+                <component type="RectComponent" width="72" height="72" />
+                <component type="SpriteRendererComponent" spriteId="DemoGem" fit="Contain">
+                  <material materialPath="assets/materials/SpriteFlash.material.xml" />
+                </component>
+                <component type="AnimationPlayerComponent" playOnStart="false">
+                  <clip>
+                    <tracks>
+                      <track path="component/SpriteRendererComponent/material.x" kind="Float">
+                        <keys>
+                          <key time="0" ease="QuadOut" value="1" />
+                          <key time="0.5" value="0" />
+                        </keys>
+                      </track>
+                    </tracks>
+                  </clip>
+                </component>
+              </components>
+            </node>
+            <node name="SpriteDissolve">
+              <components>
+                <component type="TransformComponent" x="84" y="432" />
+                <component type="RectComponent" width="72" height="72" />
+                <component type="SpriteRendererComponent" spriteId="DemoCrate" fit="Contain">
+                  <material materialPath="assets/materials/SpriteDissolve.material.xml" />
+                </component>
+                <component type="AnimationPlayerComponent">
+                  <clip loop="true">
+                    <tracks>
+                      <track path="component/SpriteRendererComponent/material.x" kind="Float">
+                        <keys>
+                          <key time="0" ease="SineInOut" value="0" />
+                          <key time="1.6" ease="SineInOut" value="1" />
+                          <key time="3.2" value="0" />
+                        </keys>
+                      </track>
+                    </tracks>
+                  </clip>
+                </component>
+              </components>
+            </node>
+            <node name="SpriteOutline">
+              <components>
+                <component type="TransformComponent" x="254" y="432" />
+                <component type="RectComponent" width="72" height="72" />
+                <component type="SpriteRendererComponent" spriteId="DemoStar" fit="Contain">
+                  <material materialPath="assets/materials/SpriteOutline.material.xml" x="1" />
+                </component>
+              </components>
+            </node>
+            <node name="SpriteColour">
+              <components>
+                <component type="TransformComponent" x="596" y="432" />
+                <component type="RectComponent" width="72" height="72" />
+                <component type="SpriteRendererComponent" spriteId="DemoOrb" fit="Contain" />
+              </components>
+            </node>
+            <node name="SpriteGrayscale">
+              <components>
+                <component type="TransformComponent" x="676" y="432" />
+                <component type="RectComponent" width="72" height="72" />
+                <component type="SpriteRendererComponent" spriteId="DemoOrb" fit="Contain">
+                  <material materialPath="assets/materials/SpriteGrayscale.material.xml" />
+                </component>
+              </components>
             </node>
           </children>
         </node>
@@ -258,7 +680,7 @@
           <children>
             <node name="Fountain">
               <components>
-                <component type="TransformComponent" x="264" y="648" />
+                <component type="TransformComponent" x="264" y="660" />
                 <component type="RectComponent" width="0" height="0" />
                 <component type="ParticleEmitterComponent">
                   <effect looping="true" rate="40" maxParticles="512" seed="7" lifetimeMin="1.1" lifetimeMax="1.5" speedMin="180" speedMax="240" direction="270" spread="34" gravityY="220" sizeJitter="0.35" spriteId="DemoSpark" blend="Add" frameClass="DecorativeLoop">
@@ -273,10 +695,10 @@
             </node>
             <node name="Sparks">
               <components>
-                <component type="TransformComponent" x="696" y="576" />
+                <component type="TransformComponent" x="640" y="650" />
                 <component type="RectComponent" width="0" height="0" />
                 <component type="ParticleEmitterComponent" burstAction="DemoBurst">
-                  <effect burstCount="48" maxParticles="384" seed="3" lifetimeMin="0.8" lifetimeMax="1.4" speedMin="50" speedMax="150" gravityY="90" sizeJitter="0.4" rotationJitter="180" spriteId="DemoStar" frameClass="FiniteEffect">
+                  <effect burstCount="48" maxParticles="384" seed="3" direction="270" spread="180" lifetimeMin="0.8" lifetimeMax="1.4" speedMin="50" speedMax="150" gravityY="90" sizeJitter="0.4" rotationJitter="180" spriteId="DemoStar" frameClass="FiniteEffect">
                     <size from="24" to="6" />
                     <rotation from="0" to="180" />
                     <color ease="QuadIn">
@@ -1071,13 +1493,13 @@
          The engine draws no sphere and no capsule, so a ball and a capsule are rounded boxes whose radius is half their width (nodes/DemoBall3D, nodes/DemoPill3D); the physics is exact -->
     <scene type="Scene" name="DemoPhysics3D" viewWidth="1280" viewHeight="720">
       <nodes>
-        <!-- Above and in front of the field (12 m on a side), pitched down to its middle -->
+        <!-- Above and in front of the field (12 m on a side), pitched down to its middle. It draws through the post chain (ACES, a light bloom round the lamps, FXAA, a vignette and the graded colour table assets/textures/demo_grade_lut.png, written by assets/make_grade_lut.py) -->
         <node name="Camera3D">
           <components>
             <component type="TransformComponent" y="13" z="12">
               <rotation x="-0.390731" y="0" z="0" w="0.920505" />
             </component>
-            <component type="Camera3DComponent" />
+            <component type="Camera3DComponent" tonemap="Aces" exposure="1" bloomStrength="0.15" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" />
           </components>
         </node>
         <node name="Sun">
@@ -1086,6 +1508,36 @@
               <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
             </component>
             <component type="DirectionalLightComponent" castShadow="true" shadowRadius="14" shadowResolution="2048" shadowBias="0.03" />
+          </components>
+        </node>
+        <!-- The light every surface takes from the sky, a light fog and the thin strip of the sky at the top edge of the picture (the camera looks down at the field; turn it up in the editor to see the rest) (Scene/Spatial/CLAUDE.md, "The pass"). The picture is assets/textures/demo_sky.hdr, written by assets/make_sky.py with its sun
+             opposite to the light of the node Sun; demo_sky.hdr.env beside it is its cooked form (BagiTextureCook tools/demo), which the loader reads. A scene with an environment does not use the sun's flat ambient fields.
+             The fog is chosen for the camera's distances: the near edge of the field is 14 m from it and the far wall 22 m, so it starts at 14 m and takes a fifth of the far wall's colour (1 - e^(-0.028 * 8)); the ground
+             plane that fills the picture beyond fades further into the horizon's colour, which is fogColor (written out by make_sky.py) -->
+        <node name="Environment">
+          <components>
+            <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="1" yawDegrees="0" showSky="true" skyIntensity="1" fogEnabled="true" fogDensity="0.028" fogHeightFalloff="0" fogBaseHeight="0" fogStartDistance="14">
+              <fogColor r="206" g="223" b="246" a="255" />
+            </component>
+          </components>
+        </node>
+        <!-- Two lamps next to the sun, which stays the one shadow: an orange point light low over the right of the field, and a cyan spot from the upper left aimed at the ramp the button pours at -->
+        <node name="PointLamp3D">
+          <components>
+            <component type="TransformComponent" x="2.5" y="1.5" z="1.5" />
+            <component type="PointLightComponent" intensity="4" range="6">
+              <color r="255" g="70" b="10" a="255" />
+            </component>
+          </components>
+        </node>
+        <node name="SpotLamp3D">
+          <components>
+            <component type="TransformComponent" x="-4" y="4" z="1.5">
+              <rotation x="-0.28073938" y="-0.34029016" z="0" w="0.89743412" />
+            </component>
+            <component type="SpotLightComponent" intensity="60" range="12" innerAngle="25" outerAngle="50">
+              <color r="0" g="170" b="255" a="255" />
+            </component>
           </components>
         </node>
         <node name="PhysicsWorld3D">
@@ -1132,8 +1584,8 @@
                 </component>
                 <component type="MeshRendererComponent" shape="Box">
                   <size x="0.5" y="4" z="13" />
-                  <material>
-                    <tint r="92" g="102" b="136" a="255" />
+                  <material texturePath="assets/textures/demo_wall.png">
+                    <tint r="255" g="255" b="255" a="255" />
                   </material>
                 </component>
               </components>
@@ -1147,8 +1599,8 @@
                 </component>
                 <component type="MeshRendererComponent" shape="Box">
                   <size x="0.5" y="4" z="13" />
-                  <material>
-                    <tint r="92" g="102" b="136" a="255" />
+                  <material texturePath="assets/textures/demo_wall.png">
+                    <tint r="255" g="255" b="255" a="255" />
                   </material>
                 </component>
               </components>
@@ -1162,8 +1614,8 @@
                 </component>
                 <component type="MeshRendererComponent" shape="Box">
                   <size x="12" y="4" z="0.5" />
-                  <material>
-                    <tint r="92" g="102" b="136" a="255" />
+                  <material texturePath="assets/textures/demo_wall.png">
+                    <tint r="255" g="255" b="255" a="255" />
                   </material>
                 </component>
               </components>
@@ -1177,8 +1629,8 @@
                 </component>
                 <component type="MeshRendererComponent" shape="Box">
                   <size x="12" y="1.5" z="0.5" />
-                  <material>
-                    <tint r="92" g="102" b="136" a="255" />
+                  <material texturePath="assets/textures/demo_wall.png">
+                    <tint r="255" g="255" b="255" a="255" />
                   </material>
                 </component>
               </components>

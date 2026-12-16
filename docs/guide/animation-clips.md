@@ -20,7 +20,7 @@ Copy the example into a folder of your own and give that folder to the demo:
 ```bash
 mkdir -p $HOME/bagi-clips
 cp -r docs/guide/examples/clips/config docs/guide/examples/clips/assets $HOME/bagi-clips/
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-clips
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-clips
 ```
 
 ![A dark background with the title A badge on a clip and a teal square in the middle, with an orange arrow pointing left on it and a few small stars around the arrow](img/clips-mid.png)

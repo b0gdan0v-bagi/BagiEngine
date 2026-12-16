@@ -6,6 +6,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
+#include <BECore/Renderer/Render3D/EnvironmentShading.h>
 #include <BECore/Types/Types.h>
 #include <algorithm>
 #include <cmath>
@@ -41,10 +42,70 @@ namespace BECore {
         Vec4 shadowParams;         ///< x: one texel of the map in UV; y: the depth bias in map depth units, which the shader grows with the slope; z, w: not read
     };
 
+    /// ConstantsSlot::Frame of the tonemap pipelines (the shaders `TonemapAces`, `TonemapAgx`): one row, as a Frame block is a multiple of 16 bytes
+    struct TonemapConstants {
+        float exposure = 1.0f;  ///< a factor of the linear colour of the HDR target
+        Array<float, 3> padding{};
+    };
+
+    /// ConstantsSlot::Frame of the pipeline `BloomThreshold`: one row, as a Frame block is a multiple of 16 bytes
+    struct BloomThresholdConstants {
+        Vec2 texelSize;          ///< one texel of the source (the HDR target) in UV
+        float threshold = 1.0f;  ///< linear light: what is brighter than this feeds the bloom
+        float knee = 0.5f;       ///< linear light: the width of the soft transition below the threshold, 0 for a hard cut
+    };
+
+    /// ConstantsSlot::Frame of the pipelines `BloomDownsample` and `BloomUpsample`
+    struct BloomSampleConstants {
+        Vec2 texelSize;      ///< one texel of the source (the level that is read) in UV
+        float scale = 1.0f;  ///< a factor of what the upsample writes; the downsample does not read it
+        float padding = 0.0f;
+    };
+
+    static_assert(sizeof(BloomThresholdConstants) == 16 && sizeof(BloomSampleConstants) == 16, "the layout of the bloom shaders' Frame row");
+    static_assert(std::is_standard_layout_v<BloomThresholdConstants> && std::is_trivially_copyable_v<BloomThresholdConstants> && std::is_standard_layout_v<BloomSampleConstants> &&
+                      std::is_trivially_copyable_v<BloomSampleConstants>,
+                  "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipeline `Sky`, drawn first in the lit pass: the camera as `SkyDirection` of `EnvironmentShading.h` takes it
+    struct SkyConstants {
+        Vec4 right;    ///< xyz: the camera's right, unit, times `tan(fovY / 2) * aspect`
+        Vec4 up;       ///< xyz: the camera's up, unit, times `tan(fovY / 2)`
+        Vec4 forward;  ///< xyz: unit, the way the camera looks
+        /// x: the sky's intensity; y, z: the cosine and the sine of the environment's yaw as `LitFrameConstants::environment` carries them
+        /// (the shader turns the direction by the opposite); w is not read
+        Vec4 sky;
+    };
+    static_assert(sizeof(SkyConstants) == 64 && offsetof(SkyConstants, forward) == 32 && offsetof(SkyConstants, sky) == 48, "the layout of the Sky shader's Frame block");
+    static_assert(sizeof(SkyConstants) % kConstantsAlignment == 0 && std::is_standard_layout_v<SkyConstants> && std::is_trivially_copyable_v<SkyConstants>, "the bytes are copied to the device");
+
+    /// ConstantsSlot::Frame of the pipeline `Fxaa`: one row
+    struct FxaaConstants {
+        Vec2 texelSize;  ///< one texel of the picture in UV
+        Array<float, 2> padding{};
+    };
+
+    /// ConstantsSlot::Frame of the pipelines `ColorGradeLut`, `ColorGradeVignette` and `ColorGradeLutVignette`: two rows
+    struct GradeConstants {
+        float lutSize = 0.0f;           ///< N, the side of one slice of the strip in texels; 0 for a variant without a table
+        float lutStrength = 0.0f;       ///< 0 to 1: how much of the table's colour replaces the picture's
+        float vignetteStrength = 0.0f;  ///< 0 to 1: how dark the corners get
+        float vignetteRadius = 0.5f;    ///< 0 to 1: where the darkening starts, as a share of the distance to the corner
+        float aspectRatio = 1.0f;       ///< the output's width over its height
+        Array<float, 3> padding{};
+    };
+
+    static_assert(sizeof(FxaaConstants) == 16 && sizeof(GradeConstants) == 32, "the layout of the LDR shaders' Frame rows");
+    static_assert(offsetof(GradeConstants, aspectRatio) == 16, "the aspect ratio is the first float of the second row");
+    static_assert(sizeof(FxaaConstants) % kConstantsAlignment == 0 && sizeof(GradeConstants) % kConstantsAlignment == 0, "a Frame block is a multiple of kConstantsAlignment");
+    static_assert(std::is_standard_layout_v<FxaaConstants> && std::is_trivially_copyable_v<FxaaConstants> && std::is_standard_layout_v<GradeConstants> && std::is_trivially_copyable_v<GradeConstants>,
+                  "the bytes are copied to the device");
+
     /// One element of the instance buffer of the instanced pipelines: what DrawConstants gives a single draw, the part of the texture the
     /// instance shows, its local lights and what the surface shaders (`Lit3DSurfaceInstanced`, `Lit3DSurfaceShadowedInstanced`) read besides;
     /// the others leave `params` y and z alone, and its x the skinned shaders (`Lit3DSkinned`, `Lit3DSkinnedShadowed`,
-    /// `ShadowDepth3DSkinned`) alone. The defaults change nothing of the mesh and give it no local light.
+    /// `ShadowDepth3DSkinned`) alone. The defaults change nothing of the mesh and give it no local light, and are those of `Material`:
+    /// a matte surface that emits nothing.
     struct InstanceData {
         Mat4 model;                           ///< model to world
         Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};    ///< linear rgb and the alpha as 0 to 1
@@ -53,6 +114,9 @@ namespace BECore {
         /// which a pixel is dropped, 0 for none; w: how many local lights `lights` names
         Vec4 params{};
         Vec4 lights{};  ///< ObjectLights::indices
+        /// x: metallic, y: roughness, both 0 to 1; z: the occlusion strength; w is not read
+        Vec4 pbr{0.0f, 1.0f, 1.0f, 0.0f};
+        Vec4 emissive{};  ///< xyz: linear light added to the surface, may exceed 1; w is not read
     };
 
     constexpr uint32_t kInstanceModelLocation = 3;  ///< the first of four, a column of `model` each
@@ -60,13 +124,15 @@ namespace BECore {
     constexpr uint32_t kInstanceUvRectLocation = 8;
     constexpr uint32_t kInstanceParamsLocation = 9;
     constexpr uint32_t kInstanceLightsLocation = 12;  ///< behind the locations of SkinnedVertex3D
+    constexpr uint32_t kInstancePbrLocation = 13;
+    constexpr uint32_t kInstanceEmissiveLocation = 14;
 
     /// PipelineDesc::storageStride of the skinned shaders: an element of the storage block is one column of a joint matrix, so the block is an
     /// array of Mat4 as it is. A joint matrix takes a vertex from the mesh at rest to the model in its pose, before InstanceData::model
     constexpr uint32_t kJointStorageStride = sizeof(Vec4);
     static_assert(sizeof(Mat4) == Mat4::kDimension * kJointStorageStride, "a joint matrix is its columns and nothing else");
 
-    static_assert(std::is_standard_layout_v<InstanceData> && std::is_trivially_copyable_v<InstanceData> && sizeof(InstanceData) == 128, "InstanceData goes to the GPU as it is");
+    static_assert(std::is_standard_layout_v<InstanceData> && std::is_trivially_copyable_v<InstanceData> && sizeof(InstanceData) == 160, "InstanceData goes to the GPU as it is");
 
     /// The instance buffer layout of InstanceData
     [[nodiscard]] inline VertexLayout MakeInstanceDataLayout() {
@@ -79,6 +145,8 @@ namespace BECore {
         layout.AddAttribute(kInstanceUvRectLocation, VertexFormat::Float4, offsetof(InstanceData, uvRect));
         layout.AddAttribute(kInstanceParamsLocation, VertexFormat::Float4, offsetof(InstanceData, params));
         layout.AddAttribute(kInstanceLightsLocation, VertexFormat::Float4, offsetof(InstanceData, lights));
+        layout.AddAttribute(kInstancePbrLocation, VertexFormat::Float4, offsetof(InstanceData, pbr));
+        layout.AddAttribute(kInstanceEmissiveLocation, VertexFormat::Float4, offsetof(InstanceData, emissive));
         return layout;
     }
 
@@ -141,14 +209,32 @@ namespace BECore {
         return share * share;
     }
 
-    /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, and the picture's local
-    /// lights. A surface shader may declare the front of it alone, FrameConstants or in a shadowed member ShadowedFrameConstants, and then
-    /// draws without local lights
+    /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, the picture's local
+    /// lights, the camera, and behind it the environment and the fog. A surface shader may declare the front of it alone, FrameConstants or
+    /// in a shadowed member ShadowedFrameConstants, and then draws without local lights; one that declares only the part before the camera
+    /// (`kLitFrameBytesWithoutCamera`) draws without the camera, and one that stops after it (`kLitFrameBytesWithoutEnvironment`) without the
+    /// environment and the fog
     struct LitFrameConstants {
         ShadowedFrameConstants shadowed;
         Array<LocalLightData, kMaxLocalLights> localLights{};
+        Vec4 cameraPosition{0.0f, 0.0f, 0.0f, 1.0f};  ///< xyz: world space; w: 1
+        /// The nine spherical-harmonic coefficients of the environment's diffuse light (`EnvironmentIrradiance`), xyz each; w is not read
+        Array<Vec4, kShCoefficients> irradiance{};
+        /// x: the environment's intensity, 0 for no environment; y: the top level of its specular texture (`EnvironmentLod`'s `topLevel`);
+        /// z, w: the cosine and the sine of its yaw, by which the shader turns every direction it looks up the opposite way, so that the sky
+        /// itself turns by the yaw (`RotateAboutY` with the sine negated)
+        Vec4 environment{};
+        Vec4 fogColor{};   ///< rgb: linear light; w: the density, 0 for no fog
+        Vec4 fogParams{};  ///< x: the height falloff, y: the base height, z: the start distance; w is not read
     };
-    static_assert(sizeof(LitFrameConstants) == 1728 && offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants), "the layout of the lit shaders' constants");
+    /// The size of LitFrameConstants before `cameraPosition`, which the front of the block still has
+    constexpr uint32_t kLitFrameBytesWithoutCamera = static_cast<uint32_t>(offsetof(LitFrameConstants, cameraPosition));
+    /// The size of LitFrameConstants before `irradiance`
+    constexpr uint32_t kLitFrameBytesWithoutEnvironment = static_cast<uint32_t>(offsetof(LitFrameConstants, irradiance));
+    static_assert(sizeof(LitFrameConstants) == 1936 && kLitFrameBytesWithoutCamera == 1728 && kLitFrameBytesWithoutEnvironment == 1744 &&
+                      offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants) && offsetof(LitFrameConstants, environment) == 1744 + kShCoefficients * sizeof(Vec4) &&
+                      offsetof(LitFrameConstants, fogColor) == offsetof(LitFrameConstants, environment) + sizeof(Vec4) && offsetof(LitFrameConstants, fogParams) == 1920,
+                  "the layout of the lit shaders' constants");
     static_assert(sizeof(LitFrameConstants) % kConstantsAlignment == 0 && sizeof(LitFrameConstants) <= kMaxFrameConstantsBytes, "a Frame block fits its slot");
     static_assert(std::is_standard_layout_v<LitFrameConstants> && std::is_trivially_copyable_v<LitFrameConstants>, "the bytes are copied to the device");
 

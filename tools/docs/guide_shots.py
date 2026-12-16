@@ -63,6 +63,9 @@ def load_rows(manifest: Path) -> list[dict[str, Any]]:
             raise ShotError(f"{manifest}: row {name} needs `exe`, the target name of the game")
         if "contentOverlay" in row:
             overlay_folder(row)
+        extra = row.get("extra", [])
+        if not (isinstance(extra, list) and all(isinstance(flag, str) for flag in extra)):
+            raise ShotError(f"{manifest}: row {name}: `extra` is a list of start flags, not {extra!r}")
         for step in row.get("steps", []):
             if not (isinstance(step, list) and len(step) == 2 and isinstance(step[0], str) and isinstance(step[1], dict)):
                 raise ShotError(f"{manifest}: row {name}: a step is [method, params], not {step!r}")
@@ -128,6 +131,7 @@ def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
                 window=row.get("window"),
                 density=row.get("density"),
                 editor=bool(row.get("editor")),
+                extra=row.get("extra", []),
                 content_overlay=None if overlay is None else str(overlay),
             )
             if row.get("editor") and description["status"].get("runMode") != EDITOR_RUN_MODE:

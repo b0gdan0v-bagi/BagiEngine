@@ -5,6 +5,7 @@
 #include <BECore/MainWindow/IMainWindow.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/MipChain.h>
 #include <BECore/Utils/ScopeGuard.h>
@@ -469,6 +470,7 @@ namespace BECore {
             AcquireFrame();  // no NewFrameEvent drives a backend without a window
         }
         _frameClearColor = ToClearValue(clearColor);
+        _frameClear = clearColor;
     }
 
     bool VulkanRendererBackend::EnsureDrawPass() {
@@ -753,6 +755,11 @@ namespace BECore {
 
     void VulkanRendererBackend::Clear(const Color& color) {
         _clearColor.Set(ToClearValue(color));
+        _pendingClear = color;
+    }
+
+    Color VulkanRendererBackend::GetOutputClearColor() const {
+        return _boundTarget ? _boundClear : _frameClear;
     }
 
     void VulkanRendererBackend::Present() {
@@ -979,6 +986,28 @@ namespace BECore {
         return MakeMemoryTexture(rgba, width, height, TextureMips::Full(), TexelContent::Data);
     }
 
+    IntrusivePtr<ITexture> VulkanRendererBackend::CreateHdrTexture(const HdrImage& image) {
+        BE_PROFILE_SCOPE("Vulkan::CreateHdrTexture");
+        if (const std::expected<void, String> valid = ValidateHdrImage(image); !valid) {
+            LOG_ERROR("VulkanRendererBackend: CreateHdrTexture refused the image: {}", valid.error());
+            return {};
+        }
+        const uint32_t limit = _device.GetMaxImageDimension2D();
+        if (image.width > limit || image.height > limit) {
+            LOG_ERROR("VulkanRendererBackend: CreateHdrTexture: {} x {} is over the device's limit of {}", image.width, image.height, limit);
+            return {};
+        }
+        if (!_device.SamplesHdrFormat()) {
+            LOG_ERROR("VulkanRendererBackend: CreateHdrTexture: the device does not sample R16G16B16A16_SFLOAT with linear filtering");
+            return {};
+        }
+        auto texture = VulkanTextureUpload::Upload(*this, TexturePaths::memory, image);
+        if (texture->GetState() != ResourceState::Loaded) {
+            return {};
+        }
+        return texture;
+    }
+
     IntrusivePtr<ITexture> VulkanRendererBackend::MakeMemoryTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips, TexelContent content) {
         BE_PROFILE_SCOPE("Vulkan::CreateTexture");
         if (!rgba || width == 0 || height == 0) {
@@ -995,8 +1024,20 @@ namespace BECore {
     IntrusivePtr<IRenderTarget> VulkanRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
         auto target = New<VulkanRenderTarget>();
         // Without a window there is no ImGui backend to show the target
-        if (!target->Initialize(_device, GetBackBufferFormat(), width, height, !_offscreen)) {
+        if (!target->Initialize(_device, _texturePipeline, ColorFormat::Output, GetBackBufferFormat(), width, height, !_offscreen)) {
             LOG_ERROR("VulkanRendererBackend: CreateRenderTarget failed");
+            return {};
+        }
+        return target;
+    }
+
+    IntrusivePtr<IRenderTarget> VulkanRendererBackend::CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) {
+        if (width == 0 || height == 0 || !_gpuDevice || !_gpuDevice->SupportsColorFormat(format)) {
+            return {};
+        }
+        auto target = New<VulkanRenderTarget>();
+        if (!target->Initialize(_device, _texturePipeline, format, ToVkColorFormat(format, GetBackBufferFormat()), width, height, false)) {
+            LOG_ERROR("VulkanRendererBackend: CreateColorTarget failed");
             return {};
         }
         return target;
@@ -1007,6 +1048,8 @@ namespace BECore {
         Flush();  // into the pass it was drawn in
         // The colour of a Clear() is for this pass even when it is skipped: it must not wait for a later pass of another target
         const VkClearColorValue clearColor = _clearColor.Take();
+        _boundClear = _pendingClear;
+        _pendingClear = Color{0, 0, 0, 255};
         // No open frame (minimized, swapchain out of date): the offscreen draws are skipped like everything else
         if (!_frameAcquired) {
             return;
@@ -1016,6 +1059,11 @@ namespace BECore {
             return;
         }
         ASSERT(!_boundTarget && !_inSwapchainPass);
+        if (target->GetColorFormat() != ColorFormat::Output) {
+            // The 2D pipelines are made for the back buffer's format, and a pass of another one cannot draw them
+            LOG_ERROR("VulkanRendererBackend: SetRenderTarget() takes a target of CreateRenderTarget(), not one of another colour format; the call does nothing");
+            return;
+        }
         _boundTarget = IntrusivePtr<VulkanRenderTarget>(static_cast<VulkanRenderTarget*>(target));
         BeginTargetPass(_boundTarget->GetRenderPass(), clearColor);
     }

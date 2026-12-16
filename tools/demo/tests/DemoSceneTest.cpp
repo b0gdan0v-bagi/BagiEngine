@@ -1,4 +1,5 @@
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/Components/SkeletonComponent.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -13,9 +14,24 @@ namespace BECore::Demo::Tests {
             }
         }
 
+        constexpr int kSecond = 32;  // frames of kFrame
+
+        constexpr const char* kShaderNodes[] = {"SpriteDissolve", "SpriteOutline", "SpriteFlash", "SpriteGrayscale"};
+
     }  // namespace
 
-    using DemoSceneTest = DemoSceneFixture;
+    class DemoSceneTest : public DemoSceneFixture {
+    protected:
+        void Run(int frames) {
+            for (int i = 0; i < frames; ++i) {
+                Update();
+            }
+        }
+
+        SpriteRendererComponent& Sprite(StringView node) const {
+            return Component<SpriteRendererComponent>(node);
+        }
+    };
 
     TEST_F(DemoSceneTest, TheShippedSceneDrawsItsSpritesTextAndParticles) {
         LoadScene();
@@ -51,6 +67,51 @@ namespace BECore::Demo::Tests {
         EXPECT_GE(geometryDraws, 2u) << "one batch per emitter";
         EXPECT_GT(Component<ParticleEmitterComponent>("Fountain").GetLiveCount(), 0u);
         EXPECT_GT(Component<ParticleEmitterComponent>("Sparks").GetLiveCount(), 0u);
+    }
+
+    TEST_F(DemoSceneTest, EachSpriteShaderCellHasItsStockMaterialLoaded) {
+        LoadScene();
+        for (const char* name : kShaderNodes) {
+            const SpriteMaterial& material = Sprite(name)._material;
+            EXPECT_FALSE(material.materialPath.Empty()) << name;
+            EXPECT_NE(material.GetResource(), nullptr) << name;
+        }
+    }
+
+    TEST_F(DemoSceneTest, TheDissolveClipMovesItsMaterialWithTheSteps) {
+        LoadScene();
+        const SpriteMaterial& dissolve = Sprite("SpriteDissolve")._material;
+        Run(kSecond);
+
+        EXPECT_GT(dissolve.x, 0.0f);
+        EXPECT_LT(dissolve.x, 1.0f);
+    }
+
+    TEST_F(DemoSceneTest, TheFlashStaysPlainUntilTheFirstBurstAndThenFades) {
+        LoadScene();
+        const SpriteMaterial& flash = Sprite("SpriteFlash")._material;
+        Run(kSecond);
+        ASSERT_EQ(flash.x, 0.0f) << "the sprite is plain before a Burst: the scene's pictures rely on it";
+
+        ASSERT_NO_FATAL_FAILURE(Click("Burst"));
+        Run(2);
+        EXPECT_GT(flash.x, 0.0f);
+
+        Run(kSecond);
+        EXPECT_EQ(flash.x, 0.0f) << "the clip ends on the plain picture";
+    }
+
+    TEST_F(DemoSceneTest, ThePuppetPlaysItsClipAndItsArmLayer) {
+        LoadScene();
+        Run(kSecond / 4);  // inside the one-second clips: a loop that has just wrapped reads time 0
+
+        const Vector<SkeletonTrackState>& tracks = Component<SkeletonComponent>("Puppet")._state;
+        ASSERT_EQ(tracks.size(), 2u);
+        EXPECT_EQ(tracks[0].clip, "walk"_intern);
+        EXPECT_FALSE(tracks[0].finished);
+        EXPECT_EQ(tracks[1].track, "arm"_intern);
+        EXPECT_EQ(tracks[1].clip, "wave"_intern);
+        EXPECT_GT(tracks[1].time, 0.0f);
     }
 
 }  // namespace BECore::Demo::Tests

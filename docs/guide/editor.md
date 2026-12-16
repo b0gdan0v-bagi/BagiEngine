@@ -6,7 +6,7 @@ Start, `--editor`, `Ctrl+Shift+E`, the hierarchy, the inspector, Save and `--con
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-scratch
+build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-scratch
 ```
 
 ## 1. What the editor is

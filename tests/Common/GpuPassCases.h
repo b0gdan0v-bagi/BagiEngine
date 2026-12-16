@@ -16,6 +16,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/FrameCapture.h>
+#include <Common/GpuLook.h>
 #include <Common/GpuQuads.h>
 #include <algorithm>
 #include <cmath>
@@ -111,7 +112,8 @@ namespace BECore::Tests::GpuPass {
         return pass;
     }
 
-    /// A cube in front of the default camera that shows its tint, wide enough to hold the middle of the output and no more
+    /// A cube in front of the default camera that shows its tint under a white ambient light and the specular ambient term of the default
+    /// material, wide enough to hold the middle of the output and no more
     struct TintedCube {
         TintedCube(IGpuDevice& device, const Color& tint) : mesh(Mesh::Create(device, MakeUnitCube())) {
             scene.light.intensity = 0.0f;
@@ -125,6 +127,18 @@ namespace BECore::Tests::GpuPass {
             const std::expected<void, String> drawn = renderer3D.Render(backend, scene, pass);
             EXPECT_TRUE(drawn.has_value()) << drawn.error().c_str();
         }
+
+        /// What the front face shows at pixel (@p x, @p y) of an output of @p width by @p height
+        [[nodiscard]] Color ShownAt(uint32_t width, uint32_t height, uint32_t x, uint32_t y) const {
+            const Vec3 facing{0.0f, 0.0f, 1.0f};
+            const Vec3 toViewer = GpuLook::ToViewerAtPixel(scene.camera, width, height, x, y, facing, kFrontDepth);
+            const float specular = GpuLook::AmbientSpecular(facing, toViewer);
+            const Vec4 albedo = ColorToLinear(scene.instances[0].material.tint);
+            return {LinearToSrgb(albedo.x + specular), LinearToSrgb(albedo.y + specular), LinearToSrgb(albedo.z + specular), 255};
+        }
+
+        /// The front face of the cube of the side 2 around the origin
+        static constexpr float kFrontDepth = 1.0f;
 
         IntrusivePtr<Mesh> mesh;
         Scene3D scene;
@@ -163,7 +177,7 @@ namespace BECore::Tests::GpuPass {
             const PixelBuffer drawn = readTarget(*target);
             ExpectPixel(drawn, 3, 16, kOrange);
             ExpectPixel(drawn, kTargetWidth - 4, 16, kYellow);
-            ExpectPixel(drawn, 20, 16, kPurple);
+            ExpectPixel(drawn, 20, 16, cube.ShownAt(kTargetWidth, kTargetHeight, 20, 16));
             ExpectPixel(drawn, 24, 16, kGrey);
             ExpectPixel(drawn, 24, 2, kGreen);
             ExpectPixel(drawn, 12, 16, kGreen);

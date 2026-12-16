@@ -67,7 +67,7 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(transform.GetPosition2D().x, x);
         EXPECT_EQ(transform.GetPosition2D().y, y);
         EXPECT_EQ(transform.GetRotationDegrees(), rotation);
-        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
+        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), kClipTweens);
         Run(kSomeFrames);
         EXPECT_EQ(transform.GetPosition2D().x, x);
 
@@ -89,7 +89,7 @@ namespace BECore::Demo::Tests {
         EXPECT_NEAR(transform.GetPosition2D().x, authoredX, kTolerance);
         Run(8);  // a quarter of a second: half of the new way
         EXPECT_NEAR(transform.GetPosition2D().x, authoredX + tween._offsetX * 0.5f, kTolerance);
-        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 3u) << "the old run is cancelled";
+        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 3u + kClipTweens) << "the old run is cancelled";
     }
 
     TEST_F(DemoTweenTest, ADestroyedSceneLeavesNoRunningTween) {
