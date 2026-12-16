@@ -76,6 +76,8 @@ TOPICS = {
     "commands": Topic("the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop", NATIVE),
     "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
+    "limits": Topic("what this server cannot do (a new scene, an import, clicking the game, hearing, C++), and what to tell the person", NATIVE),
+    "calls": Topic("which calls answer at once, which after a frame or two, and which start long work", NATIVE),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),
 }
@@ -249,7 +251,7 @@ def _include(match: re.Match[str]) -> str:
 
 
 def _topic_list(served: list[str]) -> str:
-    lines = [f"- `{name}`: {TOPICS[name].summary}" for name in served if name != "start"]
+    lines = [f"- `{name}`: {TOPICS[name].summary}" for name in served]
     return "\n".join(["## Topics", "<!-- keywords: topics, list, guide, what to read -->", "Read one with guide(topic):", *lines])
 
 

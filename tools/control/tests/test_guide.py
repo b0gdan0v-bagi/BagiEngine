@@ -417,6 +417,49 @@ def test_the_native_recipes_of_the_new_topics_have_the_words_the_entry_needs():
     assert "sound" in keywords["audio"]
 
 
+def test_limits_and_calls_are_served_by_the_native_profile_alone():
+    for topic in ("limits", "calls"):
+        assert topic in bagi_guide.topics(NATIVE)
+        assert f"- `{topic}`:" in bagi_guide.read("start", NATIVE)
+        for profile in (LOCAL, APP, EDITOR):
+            assert topic not in bagi_guide.topics(profile), (topic, profile)
+            with pytest.raises(GuideError):
+                bagi_guide.read(topic, profile)
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_topic_list_of_start_holds_start_itself(profile):
+    assert "- `start`:" in bagi_guide.read("start", profile)
+
+
+def test_the_calls_topic_tells_the_three_classes_without_jobs():
+    text = bagi_guide.read("calls", NATIVE)
+
+    for word in ("started", "watch", "editor_panels", "step", "scene_*"):
+        assert word in text, word
+    assert "job" not in text.lower()
+
+
+def test_the_native_start_tells_how_to_tell_the_kind_of_game():
+    text = bagi_guide.read("start", NATIVE)
+
+    assert "gameType" in text and "ProjectGame" in text and "C++ game" in text
+    assert "gameType" in bagi_guide.read("tools", NATIVE)
+
+
+def test_the_colour_example_and_the_empty_selection_are_in_the_tools_and_content_topics():
+    tools, content = bagi_guide.read("tools", NATIVE), bagi_guide.read("content", EDITOR)
+
+    assert "color.r" in tools and "color.r" in content and '"r": 200' in content
+    assert "scene_tree" in tools.split("## editor_selection", 1)[1].split("##", 1)[0]
+
+
+def test_the_bindings_topic_says_who_sets_a_text_variable_and_for_which_game():
+    text = bagi_guide.read("bindings", EDITOR)
+
+    assert "{score}" in text and "C++ game" in text and "data-only game" in text and "ProjectGame" in text
+
+
 def test_the_hints_of_the_panel_tools_say_what_to_do():
     for code in ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"):
         assert code in HINTS and len(HINTS[code]) > 40, code

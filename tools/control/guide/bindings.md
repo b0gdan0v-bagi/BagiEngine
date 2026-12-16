@@ -24,15 +24,20 @@ A document with any mistake is refused as a whole, and the game's log says where
 
 - An object of type `BindingUi`, by convention `ui`, works on the scene of the component: `ui.SetCanvasVisible` (node, visible), `ui.SetElementVisible` (element, visible), `ui.SetVar` (name, value), `ui.SetVarBool`, `ui.SetVarInt`, `ui.Act` (action, value). A text `{name}` in a UI shows the variable.
 - A component type, for example `anim="AnimationPlayerComponent"`: the first such component on the node, else the first in the scene. describe_type(name) lists its methods.
-- In a data-only game, `game="ProjectGame"`: `game.ShowScene` with the scene name in single quotes shows that scene.
+- In a data-only game, `game="ProjectGame"`: `game.ShowScene` with the scene name in single quotes shows that scene. A C++ game has no `ProjectGame` (`describe_type` answers `unknown_type`), and its own type is the one `editor_state` calls `gameType` while it plays.
 
 ## Examples
 <!-- keywords: bindings example, button to scene, tween, state machine example -->
 
-Two buttons that switch scenes; each scene holds a `BindingsComponent` with this document:
+Two buttons that switch scenes, for a data-only game; each scene holds a `BindingsComponent` with this document:
 
 <!-- include: tools/player/projects/sample/config/SampleBindings.xml -->
 
 A state machine that follows a toggle and writes a variable:
 
 <!-- include: tools/demo/config/DemoBindings.xml -->
+
+## Who sets a text variable
+<!-- keywords: text variable, score, UIVars, {score}, SetVar, label value, who sets -->
+
+A text `{score}` in a label shows the variable `score`, and it is empty while nobody has set it. Who sets it depends on the kind of game (topic `start`, recipe "Which game is open"): in a data-only game a binding (`ui.SetVar`, `ui.SetVarInt`) or a Luau script, where this server has script tools; in a C++ game its own code does. A binding can answer an action with `ui.SetVar` in either kind of game, once its document exists; but you cannot change a C++ game's code, so when the variable it shows is never set there, say so to the person.
