@@ -33,3 +33,14 @@ The roots are content roots, the lowest layer first; the pictures the texture lo
 - **Only its own files** (a KTX2 with `BagiSource`, `HasCookedSourceKey()`) are written over or removed. It removes one whose picture is gone or stays RGBA8 now; a foreign file in the place of a cooked one fails that picture.
 - A file whose key is current is left alone; a damaged one is cooked again. A write goes through a temporary file and a rename.
 - Exit 0; 1 when a picture failed (the others are cooked); 2 for bad arguments, a root or a library that cannot be read.
+
+## The environment cook
+
+The same program cooks the skies of the 3D lighting (`CookEnvironments()`, `TextureCook/EnvironmentCook.h`, called by `CookTextureFolders()` after the pictures; the file, the contract and the bake: `BECore/Renderer/Environment/CLAUDE.md`). Under each `<root>/assets/`:
+
+- `*.hdr` is an equirectangular Radiance image (twice as wide as high, at most 8192 wide).
+- `*.skybox.xml` is `<skybox px="a.png" nx="b.png" py="c.png" ny="d.png" pz="e.png" nz="f.png"/>`: six faces in the OpenGL cube map orientation, each a square PNG or JPEG (read as sRGB, decoded to linear; at most 2048 a side) or a `.hdr`, all of one size. A path is relative to the file and stays below it (no `..`, no absolute path). A missing, unreadable or odd-sized face is a `Failed` line that names it.
+
+Each becomes `<source>.env` beside it (`CookedEnvironmentPath()`). The key is `EnvironmentSourceKey()` of the bytes of every file the source reads (a skybox: its XML, then the six faces), so a changed face cooks again. The rules are those of "The folder cook": a current file is `UpToDate`, `--force` cooks again, a file in the place that is not the cook's own (`HasEnvironmentSourceKey()`) fails its source and is left, an `.env` whose source is gone is `Removed`, a source that fails (unreadable, not twice as wide as high, a bake refusal) is a `Failed` line with the reason and the others go on. A sky smaller than the default has fewer levels (a 16 x 8 sky has five). `TextureLibrary.xml` has no say, and `KeptRgba8` is not used.
+
+A loader may trust an `.env` as the cook wrote it and never reads the source, so a release ships the `.env` alone. An `.env` is generated: the game decides whether to commit it, as it does the `.ktx2` files. A sky is baked on the CPU, which takes seconds for 1024 wide in a Debug build.
