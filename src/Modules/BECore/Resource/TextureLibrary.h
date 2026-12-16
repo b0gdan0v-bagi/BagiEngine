@@ -104,7 +104,7 @@ namespace BECore {
             return _entries;
         }
 
-        /// Counts every change of the library (a load, `AddOrUpdate`, `Remove` of an entry, a `Rename` that renamed): a holder of resolved sprites
+        /// Counts every change of the library (a load, `AddOrUpdate`, `Insert`, `Remove` of an entry, a `Rename` that renamed): a holder of resolved sprites
         /// binds again when it moved. A plain counter, no event; it wraps after 2^32 changes
         [[nodiscard]] uint32_t GetRevision() const {
             return _revision;
@@ -124,6 +124,12 @@ namespace BECore {
         void AddOrUpdate(SpriteEntry entry);
 
         void Remove(PoolString name);
+
+        /**
+         * @brief Puts @p entry at position @p at, the others moving up (`at` equal to the size appends)
+         * @return false, and nothing changed, when the name is empty or names another entry, or @p at is past the size.
+         */
+        bool Insert(SpriteEntry entry, size_t at);
 
         /**
          * @brief Renames the entry @p from to @p to; it keeps its position and data.
