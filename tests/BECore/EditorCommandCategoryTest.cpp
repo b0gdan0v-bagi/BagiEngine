@@ -70,6 +70,36 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(EditorCommandCategoryTest, EveryRowHasOneGeneratedEntryAndTheRowTakesItsCategory) {
+        const Span<const GeneratedEditorCommand> generated = GetGeneratedEditorCommands();
+        HashSet<StringView> generatedIds;
+        for (const GeneratedEditorCommand& entry : generated) {
+            EXPECT_TRUE(generatedIds.insert(entry.id).second) << "two markers declare " << Text(entry.id);
+        }
+        EXPECT_EQ(generated.size(), GetEditorCommands().size());
+
+        for (const EditorCommand& command : GetEditorCommands()) {
+            Optional<EditorCommandCategory> category;
+            for (const GeneratedEditorCommand& entry : generated) {
+                if (entry.id == command.id.ToStringView()) {
+                    category = entry.category;
+                }
+            }
+            ASSERT_TRUE(category.has_value()) << command.id.CStr() << " has no BE_EDITOR_COMMAND entry";
+            EXPECT_EQ(command.category, *category) << command.id.CStr();
+        }
+    }
+
+    TEST(EditorCommandCategoryTest, EveryGeneratedEntryIsARowAndFollowsThePrefixRules) {
+        for (const GeneratedEditorCommand& entry : GetGeneratedEditorCommands()) {
+            const EditorCommand* row = FindEditorCommand(entry.id);
+            ASSERT_NE(row, nullptr) << Text(entry.id) << " is declared with a marker and has no row in the table";
+            const Vector<EditorCommandCategory> found = CategoriesOf(entry.id);
+            ASSERT_EQ(found.size(), 1u) << Text(entry.id) << " matches no rule or more than one";
+            EXPECT_EQ(entry.category, found.front()) << Text(entry.id);
+        }
+    }
+
     TEST(EditorCommandCategoryTest, TheMenusListExactlyTheMarkedRows) {
         Vector<StringView> marked;
         for (const EditorCommand& command : GetEditorCommands()) {
