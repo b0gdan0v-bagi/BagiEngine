@@ -40,8 +40,9 @@ APP_INSTRUCTIONS = f"""\
 Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
 {_APP_SCRIPTS}
-Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
+Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), log_since(0, "error") (recent errors), editor_state with editor_panels() and status (the editor's own state).
 Commands and play: editor_commands, editor_command (the rows the menus run), editor_panels, editor_panel_set (the fields of their panels), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
+A long row (export, generate) answers started with watch, the panel values to follow: read them with editor_panels (id, bind, or since).
 Not served: image generation, the game's files, edit groups.
 """
 
@@ -50,8 +51,9 @@ CHAT_INSTRUCTIONS = f"""\
 Edits the content of the running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
 {_APP_SCRIPTS}
-Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
+Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture), log_since(0, "error") (recent errors), editor_state with editor_panels() and status (the editor's own state).
 Commands and play: editor_commands, editor_command (the rows the menus run), editor_panels, editor_panel_set (the fields of their panels), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
+A long row (export, generate) answers started with watch, the panel values to follow: read them with editor_panels (id, bind, or since).
 Not served: image generation, the game's files.
 """
 
@@ -237,7 +239,7 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     def editor_commands(group: str | None = None, query: str | None = None, id: str | None = None) -> dict[str, Any]:
         """The command rows of the editor (menus, toolbar, palette). No argument: the groups and their counts. group or query: the rows {id, label}, at most 50.
 
-        id: one row, with its argument, chord, enabled and the panel it belongs to. A row that is the person's alone is not listed.
+        id: one row, with its argument, chord, enabled, the panel it belongs to and, for a long row, the bindings to watch. A row that is the person's alone is not listed.
         """
         params = {name: value for name, value in (("group", group), ("query", query), ("id", id)) if value is not None}
         return call("editor_commands", params)
@@ -246,7 +248,7 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     def editor_command(id: str, argument: str | int | float | None = None) -> dict[str, Any]:
         """Runs a command row as a click does and answers after the frame it ran in: {command, ran, panel?}.
 
-        ran is true when the command was emitted, not when something changed: read the effect with the state tools. argument: a string, or a number for a number row. A button of a closed panel is refused with panel_closed.
+        ran means emitted, not changed: read the effect with the state tools. argument: a string, or a number for a number row. A closed panel's button is panel_closed. A long row (export, generate) adds started and watch: follow them with editor_panels (id, bind, or since).
         """
         params: dict[str, Any] = {"id": id}
         if argument is not None:

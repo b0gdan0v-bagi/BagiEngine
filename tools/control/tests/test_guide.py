@@ -340,7 +340,24 @@ def test_the_native_profile_serves_the_commands_topic_and_no_other_profile_does(
 
 
 def test_the_commands_topic_is_short():
-    assert len(bagi_guide.read("commands", NATIVE).encode()) <= 2200
+    assert len(bagi_guide.read("commands", NATIVE).encode()) <= 2800
+
+
+def test_the_commands_topic_tells_the_long_rows_and_where_the_context_is():
+    text = bagi_guide.read("commands", NATIVE)
+    for word in ("started", "watch", "editor_selection", "viewport_screenshot", "log_since", "log_mark", "editor_state", "editor_panels", "status"):
+        assert word in text, word
+    assert 'level="error"' in text
+
+
+def test_the_instructions_of_the_editor_server_stay_small_and_name_the_long_rows_and_the_context():
+    pytest.importorskip("mcp")
+    import bagi_native_mcp
+
+    # The tool text is always in the agent's context: the discovery entry replaces this cap with its own budget.
+    for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
+        assert len(text) <= 1700
+        assert "started" in text and "watch" in text and 'log_since(0, "error")' in text
 
 
 def test_the_native_profile_serves_the_panels_topic_and_no_other_profile_does():

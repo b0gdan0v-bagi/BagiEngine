@@ -51,3 +51,18 @@ def test_the_committed_table_serves_the_commands_topic_and_the_instructions_name
         assert "ask the person to press Play" not in text and "running the game" not in text
     assert "press Play" not in table["chat"]["systemPrompt"]
     assert "`play`" in table["chat"]["systemPrompt"]
+
+
+# Four proposed tools of the umbrella that the existing tools already answer ("The one door", tools/control/CLAUDE.md)
+CONTEXT_NAMES_NOT_SERVED = ("get_selection", "get_viewport_screenshot", "get_recent_errors", "get_editor_context", "editor_context")
+CONTEXT_TOOLS_SERVED = ("editor_selection", "viewport_screenshot", "log_since", "log_mark", "editor_state", "editor_panels", "status")
+
+
+def test_the_context_has_no_tool_of_its_own_and_is_read_with_the_tools_the_guide_names():
+    from bagi_native_tools import APP_TOOLS
+
+    committed = {tool["name"] for tool in json.loads(export_mcp.OUTPUT.read_text(encoding="utf-8"))["tools"]}
+    for name in CONTEXT_NAMES_NOT_SERVED:
+        assert name not in APP_TOOLS and name not in committed, name
+    for name in CONTEXT_TOOLS_SERVED:
+        assert name in APP_TOOLS and name in committed, name
