@@ -39,7 +39,7 @@ _APP_CLASSES = """\
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
 Write: the scene_* tools that change the scene, doc_set, script_write; save (scene_save, doc_save) only when asked.
 Acts in the editor: editor_command, editor_panel_set, play, step, stop.
-Long: a row that answers started with watch (export, generate): read its values with editor_panels.
+Long: a row that answers started with watch (export, generate): read its values with editor_panels. An answer may carry `next`: the call that likely follows.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
 Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the game's files.
 """

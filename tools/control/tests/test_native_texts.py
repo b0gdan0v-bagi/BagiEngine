@@ -6,7 +6,7 @@ import pytest
 
 import bagi_guide
 import bagi_native_texts as texts
-from bagi_native_texts import MAX_DESCRIPTION, MAX_NOTE, TEXTS, Text
+from bagi_native_texts import MAX_DESCRIPTION, MAX_NEXT, MAX_NOTE, TEXTS, Text
 from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS, NATIVE_OMITTED_TOOLS
 from test_guide import CALL, REPOSITORY_REFERENCE
 
@@ -52,6 +52,30 @@ def test_a_description_over_the_limit_fails():
 def test_a_note_over_the_limit_fails():
     with pytest.raises(ValueError, match="note"):
         Text("Short.", {"path": "x" * (MAX_NOTE + 1)})
+
+
+def test_a_next_over_the_limit_fails():
+    with pytest.raises(ValueError, match="next"):
+        Text("Short.", next="x" * (MAX_NEXT + 1))
+
+
+def test_a_next_when_without_a_next_fails():
+    with pytest.raises(ValueError, match="next_when"):
+        Text("Short.", next_when="started")
+
+
+def test_apply_adds_next_and_next_when_only_to_the_rows_that_have_them(monkeypatch):
+    monkeypatch.setattr(
+        texts,
+        "TEXTS",
+        {"a": Text("Short.", next="b follows."), "b": Text("Short.", next="c follows.", next_when="started"), "c": Text("Short.")},
+    )
+
+    a, b, c = texts.apply([tool("a"), tool("b"), tool("c")])
+
+    assert a["next"] == "b follows." and "nextWhen" not in a
+    assert b["next"] == "c follows." and b["nextWhen"] == "started"
+    assert "next" not in c and "nextWhen" not in c
 
 
 def test_the_content_tools_and_the_script_guide_have_a_row():

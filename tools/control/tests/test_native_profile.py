@@ -78,6 +78,14 @@ def test_both_instructions_are_short_and_send_the_model_to_the_topic_tools():
         assert "howto(query)" in text and "guide(topic, recipe)" in text
 
 
+def test_both_instructions_say_that_an_answer_may_carry_a_next():
+    pytest.importorskip("mcp")
+    import bagi_native_mcp
+
+    for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
+        assert "An answer may carry `next`" in text
+
+
 def test_every_tool_the_instructions_name_is_served():
     pytest.importorskip("mcp")
     import bagi_native_mcp

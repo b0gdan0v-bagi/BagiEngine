@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import re
 
 import pytest
 from fake_control_server import FakeControlServer
@@ -137,6 +138,29 @@ def test_every_description_is_short():
     """The descriptions of the table are read by a model at each connection; the long text is the guide's."""
     for tool in table()["tools"]:
         assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
+
+
+NEXT_ROWS = {"editor_command", "play", "scene_add_node", "scene_add_component", "doc_open"}
+
+
+def test_only_the_five_rows_carry_a_next_and_the_next_when_is_the_started_of_a_command():
+    tools = {tool["name"]: tool for tool in table()["tools"]}
+    assert {name for name, tool in tools.items() if "next" in tool} == NEXT_ROWS
+    assert {name for name, tool in tools.items() if "nextWhen" in tool} == {"editor_command"}
+    assert tools["editor_command"]["nextWhen"] == "started"
+    for name in NEXT_ROWS:
+        assert 0 < len(tools[name]["next"]) <= bagi_native_texts.MAX_NEXT, name
+
+
+def test_every_tool_a_next_names_is_served_and_tools_list_does_not_hold_a_next():
+    tools = table()["tools"]
+    served = {tool["name"] for tool in tools}
+    for tool in tools:
+        if "next" in tool:
+            named = set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", tool["next"]))
+            assert named <= served, (tool["name"], sorted(named - served))
+        served_text = tool["description"] + json.dumps(tool["inputSchema"])
+        assert "next" not in served_text.replace("`next`", ""), tool["name"]
 
 
 def test_the_guide_of_the_table_has_the_commands_topic_and_the_scripts_of_a_chat_that_plays():

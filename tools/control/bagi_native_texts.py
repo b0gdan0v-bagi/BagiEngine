@@ -10,6 +10,7 @@ from typing import Any
 
 MAX_DESCRIPTION = 160
 MAX_NOTE = 80
+MAX_NEXT = 120
 
 # The note of an argument that several tools share
 NODE = "a node path (string) or id (number), as scene_tree lists them"
@@ -23,10 +24,16 @@ EDIT_PATH = "address: field names joined by dots, [i] for a list element"
 
 @dataclass(frozen=True)
 class Text:
-    """A tool's one-sentence description and the notes of the arguments whose name does not say it."""
+    """A tool's one-sentence description and the notes of the arguments whose name does not say it.
+
+    `next` is the call that likely follows, which the server adds to a successful object answer of the tool (not to `tools/list`); with `next_when`, the
+    name of an answer member, only when that member is there and is neither null nor false.
+    """
 
     description: str
     arguments: dict[str, str] = field(default_factory=dict)
+    next: str = ""
+    next_when: str = ""
 
     def __post_init__(self) -> None:
         if len(self.description) > MAX_DESCRIPTION:
@@ -34,6 +41,10 @@ class Text:
         for name, note in self.arguments.items():
             if len(note) > MAX_NOTE:
                 raise ValueError(f"the note of `{name}` is at most {MAX_NOTE} characters, this has {len(note)}: {note}")
+        if len(self.next) > MAX_NEXT:
+            raise ValueError(f"a next is at most {MAX_NEXT} characters, this has {len(self.next)}: {self.next}")
+        if self.next_when and not self.next:
+            raise ValueError(f"next_when `{self.next_when}` has no next")
 
 
 TEXTS: dict[str, Text] = {
@@ -53,6 +64,7 @@ TEXTS: dict[str, Text] = {
     "scene_add_node": Text(
         "Adds an empty node below a parent; one history step.",
         {"parent": "a node path or id; none: the scene root", "index": "place among its children; none: the last"},
+        next="scene_add_component gives the new node its components.",
     ),
     "scene_remove_node": Text("Removes a node and what is below it; one history step.", {"node": NODE}),
     "scene_move_node": Text(
@@ -63,6 +75,7 @@ TEXTS: dict[str, Text] = {
     "scene_add_component": Text(
         "Adds a component of a creatable type with its default fields; scene_set then writes them.",
         {"node": NODE, "type": "a creatable type, from list_types"},
+        next="scene_set writes its fields, scene_get reads them.",
     ),
     "scene_remove_component": Text("Removes a component of a node by its type; one history step.", {"node": NODE, "component": "a type name", "index": INDEX}),
     "scene_list_insert": Text(
@@ -103,7 +116,11 @@ TEXTS: dict[str, Text] = {
         "Lists the content documents the editor can edit: id, kind, path and whether unsaved.",
         {"kind": "scene, nodeFile, config, library, uiDocument or material"},
     ),
-    "doc_open": Text("Opens an existing content file and answers its row; the row's id is the `document` of the other doc tools.", {"path": "virtual path of a doc_list row"}),
+    "doc_open": Text(
+        "Opens an existing content file and answers its row; the row's id is the `document` of the other doc tools.",
+        {"path": "virtual path of a doc_list row"},
+        next="The row's id is the `document` of doc_get and doc_set.",
+    ),
     "doc_get": Text(
         "Reads one value of a document by its address.",
         {"document": DOCUMENT, "path": EDIT_PATH, "node": DOC_NODE, "component": DOC_ONLY, "index": INDEX},
@@ -157,6 +174,8 @@ TEXTS: dict[str, Text] = {
     "editor_command": Text(
         "Runs a command row as a click does; `ran` means sent, not changed. A long row also answers `started` and `watch`.",
         {"id": "a row id from editor_commands", "argument": "a string, or a number for a number row; none for most rows"},
+        next="Poll `watch` with editor_panels(id, bind); `since` waits frames.",
+        next_when="started",
     ),
     "editor_panels": Text(
         "Lists the editor's panels, or reads one panel's controls, read-outs and state; `since` waits for a change.",
@@ -170,7 +189,10 @@ TEXTS: dict[str, Text] = {
         "Sets one field of an open panel as typing in it does and reads the value back.",
         {"id": "a panel id from editor_panels", "bind": "the field, from the controls of editor_panels", "value": "text or choice: string; check box: boolean; number: number"},
     ),
-    "play": Text("Starts the game from the scenes being edited; the scene cannot be saved until stop."),
+    "play": Text(
+        "Starts the game from the scenes being edited; the scene cannot be saved until stop.",
+        next="step runs frames, status reads the clock, stop brings the scenes back.",
+    ),
     "stop": Text("Stops the game and brings the scenes back as they were at play."),
     "step": Text(
         "Lets the game run `frames` frames of the editor's real clock and answers the clock after them; keep it to a few hundred.",
@@ -218,5 +240,10 @@ def apply(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if absent:
             raise ValueError(f"{tool['name']} has no argument {', '.join(absent)}")
         noted = {name: {**schema, "description": text.arguments[name]} if name in text.arguments else schema for name, schema in properties.items()}
-        result.append({**tool, "description": text.description, "inputSchema": {**tool["inputSchema"], "properties": noted}})
+        row = {**tool, "description": text.description, "inputSchema": {**tool["inputSchema"], "properties": noted}}
+        if text.next:
+            row["next"] = text.next
+        if text.next_when:
+            row["nextWhen"] = text.next_when
+        result.append(row)
     return result
