@@ -55,6 +55,8 @@ CMakeUserPresets.json
 
 # The todo store keeps plans, reviews and entries; they never go into the repository
 .claude/plans/
+# Claude Code personal settings; the shared permissions are in .claude/settings.json
+.claude/settings.local.json
 *.plan.md
 todo-export/
 
