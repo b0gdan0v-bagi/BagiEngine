@@ -40,7 +40,6 @@ EXIT_SKIPPED = 77
 def build() -> dict[str, Any]:
     """The content of the file. Imports `mcp`, so the caller can tell an interpreter without it from a failure."""
     import agentchat_mcp
-    import agentchat_prompt
     import bagi_guide
     import bagi_hints
     import bagi_scripts
@@ -67,7 +66,6 @@ def build() -> dict[str, Any]:
     return {
         "server": SERVER_NAME,
         "instructions": profile.instructions,
-        "chat": {"instructions": agentchat_mcp.CHAT_INSTRUCTIONS, "systemPrompt": agentchat_prompt.load(sidecar=False)},
         "tools": tools,
         "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
         "scriptGuide": bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip(),

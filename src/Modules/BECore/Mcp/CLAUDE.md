@@ -4,7 +4,7 @@ What an agent's MCP client says, answered over the control service, with no sock
 
 | File | Purpose |
 |------|---------|
-| `McpTable` | `assets/mcp/editor.json` read once: tools, guide topics, hints, instructions, the chat's prompt and denied built-ins. Immutable, ref-counted, any thread |
+| `McpTable` | `assets/mcp/editor.json` read once: tools, guide topics, hints, instructions and denied built-ins. Immutable, ref-counted, any thread |
 | `McpProtocol` | `HandleMcpMessage()`: one JSON-RPC message to one answer, or none |
 
 ## The table is the allowlist

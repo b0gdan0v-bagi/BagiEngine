@@ -13,7 +13,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kSecret = "tok-secret-0123456789abcdef";
-        constexpr StringView kEmptyTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},"tools":[],"guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
+        constexpr StringView kEmptyTable = R"({"server":"test","instructions":"","tools":[],"guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
 
         bool Holds(McpServer& server, StringView name) {
             for (const String& held : server.GetClientNames()) {
