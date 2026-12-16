@@ -58,7 +58,6 @@ namespace BECore::Tests {
             WriteAsset("Export", "Floating", "view.export");
             WriteAsset("Generate", "Docked", "view.generate");
             WriteAsset("Console", "Docked", "view.console");
-            WriteAsset("AgentChat", "Docked", "view.agentChat");
             WriteAsset("History", "Floating", "view.history");
             ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
             _manager.Initialize();

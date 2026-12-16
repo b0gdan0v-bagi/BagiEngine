@@ -46,7 +46,7 @@ namespace BECore {
      *
      * Every `tools/call` it serves is one line of the journal (McpJournal), written by the connection thread that served it.
      *
-     * The chat of the editor runs a turn at a time under a token of its own (BeginTurn()), whose calls are another client's. A turn and an issued
+     * A turn at a time can run under a token of its own (BeginTurn(); no caller in the editor now), whose calls are another client's. A turn and an issued
      * client keep their changes in an edit group, so what they change is a step of the edit history authored by their name: the group is opened
      * before the first tool that writes, committed before one that splits the history (`undo`, a save) and opened again when `history` shows that
      * a Play or another scene took it away. A turn's group ends at EndTurn(). An issued client has no end of turn, and an open group makes the

@@ -75,8 +75,6 @@ The order of the steps matters:
 
 **`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--game`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Agents"`, so the app opens the Agents workspace of the Desktop layout; nothing is connected until the person presses Start MCP in the MCP panel (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). It is an option, not the default: the guide's editor app and its smoke tests use the Desktop layout's menus. `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of `BagiEngine-<engine version>-macos-arm64.zip`, so a CI job can name the file it hands on.
 
-**Before a release's macOS zip is sent,** run the `/qa` charter of a person without C++ on its app (`tools/player/e2e/CHARTER.md`, `--app`): it spends a model's account, so no ctest stands in for it.
-
 The signature has no identity and nothing is notarised, so a downloaded app is opened past Gatekeeper by hand. The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
 
 ## A game's app

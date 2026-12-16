@@ -27,7 +27,7 @@ A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal,
 
 ## TerminalTabs
 
-- **Ids and cap.** A tab id is a counter, never reused. At most `kMaxTerminalTabs` (8): `McpServer::kMaxIssuedClients` is shared with the chat's and the setup line's tokens, and an evicted token would cut a live tab off silently. `Add` refuses at the cap and for a launcher whose program is missing, with a sentence, and issues no client.
+- **Ids and cap.** A tab id is a counter, never reused. At most `kMaxTerminalTabs` (8): `McpServer::kMaxIssuedClients` is shared with the setup line's tokens, and an evicted token would cut a live tab off silently. `Add` refuses at the cap and for a launcher whose program is missing, with a sentence, and issues no client.
 - **One client per tab, revoked once.** `Add` and `Restart` take a new client `terminal-<n>` from the environment source; its token is revoked (through `RevokeMcpTerminalClient` of `McpConnect/`, which refuses any other prefix) when the tab closes or restarts, its program did not start or ended (seen in `Update`, also for an inactive tab), and at the destructor. A name is revoked once; the view keeps it (`clientName`).
 - **The token is not in a view.** `TerminalTabView` has the id, title, kind, phase, exit code, message, `mcpOff` and the client's name; the token is in the session's environment only, never in a view, title, log line or toast.
 - **Active tab.** A new tab becomes active; closing the active one activates the right neighbour, else the left, else none. `Rename` drops control characters, cuts at 64 bytes on a character boundary, and an empty result restores the program's name (the shell's own, `zsh`, or the launcher's label); a restart keeps the person's title.
@@ -35,7 +35,7 @@ A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal,
 
 ## TerminalRevert
 
-- **A run, not a step.** `FindRevertableSteps` counts the newest applied steps (from the history's position down) whose author is the tab's client and stops at anyone else's, so a person's step never goes with it once the agent's step is closed. A run because the MCP server's idle commit can split one burst into several steps, and "revert what this tab did" means all; the chat's rule is one step. 0 when the history is bound to another scene, a group is open (the control gate refuses undo: the agent's step closes about 10 s after its last call, so Revert stays grey until then, and a person's edit made meanwhile joins the step), a remote program is attached, there is no scene, or the newest applied step is not the client's. `RevertClientSteps` is `JumpTo(position - count)`: the steps stay in redo.
+- **A run, not a step.** `FindRevertableSteps` counts the newest applied steps (from the history's position down) whose author is the tab's client and stops at anyone else's, so a person's step never goes with it once the agent's step is closed. A run because the MCP server's idle commit can split one burst into several steps, and "revert what this tab did" means all. 0 when the history is bound to another scene, a group is open (the control gate refuses undo: the agent's step closes about 10 s after its last call, so Revert stays grey until then, and a person's edit made meanwhile joins the step), a remote program is attached, there is no scene, or the newest applied step is not the client's. `RevertClientSteps` is `JumpTo(position - count)`: the steps stay in redo.
 
 ## TerminalTabsSlot and the popups
 
