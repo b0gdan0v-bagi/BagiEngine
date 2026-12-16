@@ -14,12 +14,12 @@ namespace BECore::Tests {
 
     /// A scene that is the active one of `CoreManager`, with an empty edit history, and steps of it that name their author as the control API does.
     /// `EngineEnvironment::EnsureCoreServices()` has run before it is made
-    class AgentChatTestScene {
+    class AgentEditTestScene {
     public:
         static constexpr StringView kBoardScene = R"(<SceneManager><scenes><scene type="Scene" name="Main"><nodes><node name="Board"/></nodes></scene></scenes></SceneManager>)";
 
         /// @p xml declares the scene `Main`
-        explicit AgentChatTestScene(StringView xml = kBoardScene) {
+        explicit AgentEditTestScene(StringView xml = kBoardScene) {
             History().Clear();
             XmlDeserializer deserializer;
             EXPECT_TRUE(deserializer.LoadFromString(String(xml).c_str()));
@@ -32,15 +32,15 @@ namespace BECore::Tests {
             History().SetAuthorSource([this] { return _author; });
         }
 
-        ~AgentChatTestScene() {
+        ~AgentEditTestScene() {
             History().SetAuthorSource({});
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             History().Clear();
         }
 
-        AgentChatTestScene(const AgentChatTestScene&) = delete;
-        AgentChatTestScene& operator=(const AgentChatTestScene&) = delete;
+        AgentEditTestScene(const AgentEditTestScene&) = delete;
+        AgentEditTestScene& operator=(const AgentEditTestScene&) = delete;
 
         static SceneEditHistory& History() {
             return CoreManager::GetSceneEditHistory();

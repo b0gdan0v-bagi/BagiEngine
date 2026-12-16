@@ -45,9 +45,9 @@ namespace BECore::Tests {
                 _tabs.SetWorkingDirectory("/tmp");
                 _tabs.SetKillGraceMs(kShortGraceMs);
                 _tabs.SetProgram(Script(kShowEnvironment));
-                _tabs.SetEnvironmentSource([this]() -> Optional<AgentChatTerminalEnvironment> {
+                _tabs.SetEnvironmentSource([this]() -> Optional<McpTerminalEnvironment> {
                     ++_issued;
-                    return AgentChatTerminalEnvironment{String(kUrl), Format("token-{}", _issued), Format("terminal-{}", _issued)};
+                    return McpTerminalEnvironment{String(kUrl), Format("token-{}", _issued), Format("terminal-{}", _issued)};
                 });
                 _tabs.SetRevokeSink([this](StringView name) { _revoked.emplace_back(name); });
                 _tabs.SetProgramFinder([this](StringView name) -> Optional<String> { return _hasAgents ? Optional<String>(Format("/usr/bin/{}", name)) : std::nullopt; });
@@ -112,7 +112,7 @@ namespace BECore::Tests {
         }
 
         TEST_F(TerminalTabsTest, WithoutAnEnvironmentTheProgramGetsNoVariablesAndTheTabSaysSo) {
-            _tabs.SetEnvironmentSource([]() -> Optional<AgentChatTerminalEnvironment> { return std::nullopt; });
+            _tabs.SetEnvironmentSource([]() -> Optional<McpTerminalEnvironment> { return std::nullopt; });
             _tabs.SetProgram(Script("echo \"U=[$BAGI_MCP_URL] T=[$BAGI_MCP_TOKEN]\"; read x"));
             const TerminalTabId id = AddShell();
             ASSERT_TRUE(WaitForText(id, "U=[] T=[]"));
@@ -180,9 +180,9 @@ namespace BECore::Tests {
                 tabs.SetKillGraceMs(kShortGraceMs);
                 tabs.SetProgram(Script(kShowEnvironment));
                 int issued = 0;
-                tabs.SetEnvironmentSource([&issued]() -> Optional<AgentChatTerminalEnvironment> {
+                tabs.SetEnvironmentSource([&issued]() -> Optional<McpTerminalEnvironment> {
                     ++issued;
-                    return AgentChatTerminalEnvironment{String(kUrl), "t", Format("terminal-{}", issued)};
+                    return McpTerminalEnvironment{String(kUrl), "t", Format("terminal-{}", issued)};
                 });
                 tabs.SetRevokeSink([this](StringView name) { _revoked.emplace_back(name); });
                 const std::expected<TerminalTabId, String> closed = tabs.Add(TerminalLauncherKind::Shell);

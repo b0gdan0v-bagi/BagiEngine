@@ -2,7 +2,7 @@
 // own; the sidecar is played by the test's calls to the service.
 
 #include <BECore/AgentChatTestModel.h>
-#include <BECore/AgentChatTestScene.h>
+#include <BECore/AgentEditTestScene.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -365,7 +365,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AgentChatAssetTest, RevertTurnIsDrawnAndUndoesTheAgentsStepOnlyWhileItIsTheNewestOne) {
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         Open();
         ASSERT_NE(Find(kRevertButton), nullptr);
 
@@ -376,7 +376,7 @@ namespace BECore::Tests {
         EXPECT_NE(scene.Find("Mine"), nullptr) << "a person's step is on top: the button is disabled";
         EXPECT_NE(scene.Find("Coin"), nullptr);
 
-        ASSERT_EQ(AgentChatTestScene::History().Undo(scene.GetScene()), EditResult::Applied);
+        ASSERT_EQ(AgentEditTestScene::History().Undo(scene.GetScene()), EditResult::Applied);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click(kRevertButton));
         EXPECT_EQ(scene.Find("Coin"), nullptr) << "the agent's step is the newest applied one";

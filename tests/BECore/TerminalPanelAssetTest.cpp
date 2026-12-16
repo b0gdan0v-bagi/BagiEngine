@@ -1,4 +1,4 @@
-#include <BECore/AgentChatTestScene.h>
+#include <BECore/AgentEditTestScene.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/SceneEditorHostProbe.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
@@ -178,12 +178,12 @@ namespace BECore::Tests {
             _model->SetProgram(Script(script));
             _model->SetSettingsFile(_settingsFile);
             _model->SetRevokeSink([this](StringView name) { _revoked.emplace_back(name); });
-            _model->SetEnvironmentSource([this, mcpOn]() -> Optional<AgentChatTerminalEnvironment> {
+            _model->SetEnvironmentSource([this, mcpOn]() -> Optional<McpTerminalEnvironment> {
                 ++_environmentAsked;
                 if (!mcpOn) {
                     return std::nullopt;
                 }
-                return AgentChatTerminalEnvironment{String(kUrl), String(kToken), Format("terminal-{}", _environmentAsked)};
+                return McpTerminalEnvironment{String(kUrl), String(kToken), Format("terminal-{}", _environmentAsked)};
             });
             _model->Initialize();
             TerminalPanelModel* model = _model.Get();
@@ -512,7 +512,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(TerminalPanelAssetTest, RevertTakesBackTheClientsStepsAndLeavesThemInRedo) {
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
         EXPECT_FALSE(View().canRevert) << "nothing was done yet";
 
@@ -524,20 +524,20 @@ namespace BECore::Tests {
         Recorder recorder;
         ASSERT_NO_FATAL_FAILURE(Click("Revert"));
 
-        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 0u);
-        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetStepCount(), 2u) << "the steps stay in redo";
+        EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 0u);
+        EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetStepCount(), 2u) << "the steps stay in redo";
         EXPECT_EQ(scene.Find("A"), nullptr);
         ASSERT_EQ(recorder.toasts.size(), 1u);
         EXPECT_TRUE(Contains(recorder.toasts[0], "Reverted what terminal-1 did: 2 step")) << recorder.toasts[0].c_str();
         EXPECT_FALSE(View().canRevert);
 
-        EXPECT_EQ(AgentChatTestScene::History().Redo(scene.GetScene()), EditResult::Applied);
+        EXPECT_EQ(AgentEditTestScene::History().Redo(scene.GetScene()), EditResult::Applied);
         Settle();
         EXPECT_TRUE(View().canRevert) << "a redone step is the newest applied one again";
     }
 
     TEST_F(TerminalPanelAssetTest, RevertDoesNothingWhileAPersonsStepIsOnTop) {
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
         ASSERT_NO_FATAL_FAILURE(scene.AddStep("A", "terminal-1"));
         ASSERT_NO_FATAL_FAILURE(scene.AddStep("Mine", "editor"));
@@ -546,11 +546,11 @@ namespace BECore::Tests {
 
         Recorder recorder;
         ASSERT_NO_FATAL_FAILURE(Click("Revert"));
-        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 2u);
+        EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 2u);
         EXPECT_TRUE(recorder.toasts.empty()) << "a disabled button runs no command";
 
         EXPECT_TRUE(_model->RunCommand("terminal.revertTab", ""));
-        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 2u);
+        EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 2u);
         ASSERT_EQ(recorder.toasts.size(), 1u);
         EXPECT_TRUE(Contains(recorder.toasts[0], "Nothing to revert now")) << recorder.toasts[0].c_str();
     }

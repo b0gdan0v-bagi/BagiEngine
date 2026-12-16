@@ -86,11 +86,11 @@ namespace BECore {
         void OnOpenChanged(bool open) override;
         bool RunCommand(StringView id, StringView argument) override;
 
-        /// Asks @p source for the MCP address and token at each start instead of the editor's `AgentChatRunner` (a test)
+        /// Asks @p source for the MCP address and token at each start instead of the MCP panel's host (a test)
         void SetEnvironmentSource(EnvironmentSource source);
         /// Starts this program instead of the launcher's (a test); empty goes back to the launcher's
         void SetProgram(Vector<String> arguments);
-        /// Takes the name of a client whose token ends instead of the editor's `AgentChatRunner` (a test)
+        /// Takes the name of a client whose token ends instead of the MCP panel's host (a test)
         void SetRevokeSink(RevokeSink sink);
         /// Reads and writes the remembered choice here instead of `terminal.json` of the user folder (a test); set it before `Initialize`
         void SetSettingsFile(Path file);

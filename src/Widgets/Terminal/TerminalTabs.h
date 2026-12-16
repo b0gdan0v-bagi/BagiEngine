@@ -2,7 +2,7 @@
 
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Widgets/AgentChat/AgentChatRunner.h>
+#include <Widgets/McpConnect/McpTerminalEnvironment.h>
 #include <Widgets/Terminal/PtyProcess.h>
 #include <Widgets/Terminal/TerminalLaunchers.h>
 #include <Widgets/Terminal/TerminalSession.h>
@@ -46,7 +46,7 @@ namespace BECore {
      */
     class TerminalTabs {
     public:
-        using EnvironmentSource = MoveOnlyFunction<Optional<AgentChatTerminalEnvironment>()>;
+        using EnvironmentSource = MoveOnlyFunction<Optional<McpTerminalEnvironment>()>;
         using RevokeSink = MoveOnlyFunction<void(StringView)>;
         using ProgramFinder = MoveOnlyFunction<Optional<String>(StringView)>;
 
@@ -55,9 +55,9 @@ namespace BECore {
         TerminalTabs(const TerminalTabs&) = delete;
         TerminalTabs& operator=(const TerminalTabs&) = delete;
 
-        /// Asks @p source for the MCP address and a token of a new client at each start; the default is the editor's `AgentChatRunner`
+        /// Asks @p source for the MCP address and a token of a new client at each start; the default is `IssueMcpTerminalEnvironment`
         void SetEnvironmentSource(EnvironmentSource source);
-        /// Called with the name of a client whose token ends; the default is `AgentChatRunner::RevokeTerminalClient`
+        /// Called with the name of a client whose token ends; the default is `RevokeMcpTerminalClient`
         void SetRevokeSink(RevokeSink sink);
         /// Looks a program up for the launchers list; the default is `FindProgram`
         void SetProgramFinder(ProgramFinder finder);

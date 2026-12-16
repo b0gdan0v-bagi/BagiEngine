@@ -60,9 +60,9 @@ namespace BECore::Tests {
             _tabs.SetWorkingDirectory("/tmp");
             _tabs.SetKillGraceMs(kShortGraceMs);
             _tabs.SetProgram(Script("read x"));
-            _tabs.SetEnvironmentSource([this]() -> Optional<AgentChatTerminalEnvironment> {
+            _tabs.SetEnvironmentSource([this]() -> Optional<McpTerminalEnvironment> {
                 ++_issued;
-                return AgentChatTerminalEnvironment{"http://127.0.0.1:1/mcp", "token", Format("terminal-{}", _issued)};
+                return McpTerminalEnvironment{"http://127.0.0.1:1/mcp", "token", Format("terminal-{}", _issued)};
             });
             _tabs.SetRevokeSink([](StringView) {});
             _tabs.SetProgramFinder([this](StringView name) -> Optional<String> {

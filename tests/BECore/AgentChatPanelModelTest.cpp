@@ -1,6 +1,6 @@
 // The Agent Chat panel's model over a session and a control service of its own: the service line, the buttons' state, the commands.
 
-#include <BECore/AgentChatTestScene.h>
+#include <BECore/AgentEditTestScene.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/SceneEditorHostProbe.h>
@@ -282,13 +282,13 @@ namespace BECore::Tests {
         model.Update();
         EXPECT_FALSE(View().canRevert);
 
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         model.Update();
         EXPECT_FALSE(View().canRevert) << "an empty history";
     }
 
     TEST_F(AgentChatPanelModelTest, RevertTurnTakesTheAgentsNewestStepBackAndRedoBringsItBack) {
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         scene.AddStep("Coin", "agentchat");
         model.Update();
         ASSERT_TRUE(View().canRevert);
@@ -301,14 +301,14 @@ namespace BECore::Tests {
         EXPECT_NE(toasts.texts[0].find("Reverted the agent's turn: Add Coin"), String::npos) << toasts.texts[0].c_str();
         EXPECT_FALSE(View().canRevert) << "the history is at its start";
 
-        ASSERT_EQ(AgentChatTestScene::History().Redo(scene.GetScene()), EditResult::Applied);
+        ASSERT_EQ(AgentEditTestScene::History().Redo(scene.GetScene()), EditResult::Applied);
         EXPECT_NE(scene.Find("Coin"), nullptr);
         model.Update();
         EXPECT_TRUE(View().canRevert);
     }
 
     TEST_F(AgentChatPanelModelTest, APersonsStepOnTopOfTheAgentsLeavesBothAlone) {
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         scene.AddStep("Coin", "agentchat");
         scene.AddStep("Mine", "editor");
         model.Update();
@@ -318,12 +318,12 @@ namespace BECore::Tests {
 
         EXPECT_NE(scene.Find("Coin"), nullptr);
         EXPECT_NE(scene.Find("Mine"), nullptr);
-        EXPECT_EQ(AgentChatTestScene::History().GetSteps().GetPosition(), 2u);
+        EXPECT_EQ(AgentEditTestScene::History().GetSteps().GetPosition(), 2u);
         EXPECT_EQ(toasts.texts.size(), 1u) << "a warning says why nothing happened";
     }
 
     TEST_F(AgentChatPanelModelTest, APersonsStepThatCameSinceTheLastFrameIsNotUndone) {
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         scene.AddStep("Coin", "agentchat");
         model.Update();
         ASSERT_TRUE(View().canRevert);
@@ -337,7 +337,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(AgentChatPanelModelTest, RevertTurnIsOffWhileATurnIsInWorkOrAGroupIsOpen) {
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         scene.AddStep("Coin", "agentchat");
         Type("go");
         Run(EditorCommandIds::kAgentChatSend);
@@ -349,16 +349,16 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kAgentChatStop);
         EXPECT_TRUE(View().canRevert);
 
-        AgentChatTestScene::History().BeginGroup(scene.GetScene(), "group");
+        AgentEditTestScene::History().BeginGroup(scene.GetScene(), "group");
         model.Update();
         EXPECT_FALSE(View().canRevert);
-        AgentChatTestScene::History().EndGroup();
+        AgentEditTestScene::History().EndGroup();
         model.Update();
         EXPECT_TRUE(View().canRevert);
     }
 
     TEST_F(AgentChatPanelModelTest, RevertTurnIsOffInRemoteMode) {
-        AgentChatTestScene scene;
+        AgentEditTestScene scene;
         scene.AddStep("Coin", "agentchat");
         FakeControlEndpoint endpoint(R"(<node name="Board"/>)");
         RemoteSession remote(endpoint.Factory());
@@ -917,7 +917,7 @@ namespace BECore::Tests {
         // The Scene Editor asks ImGui for the active item
         ImGui::CreateContext();
         {
-            AgentChatTestScene scene(kBoxScene);
+            AgentEditTestScene scene(kBoxScene);
             ControlService editorService;
             const IntrusivePtr<SceneEditorWidget> editor = New<SceneEditorWidget>();
             editor->SetControlService(editorService);
@@ -938,7 +938,7 @@ namespace BECore::Tests {
 
             tap();
             ASSERT_TRUE(View().hasCitation);
-            ASSERT_TRUE(AgentChatTestScene::History().RemoveNode(scene.GetScene(), Require(scene.Find("Box"))));
+            ASSERT_TRUE(AgentEditTestScene::History().RemoveNode(scene.GetScene(), Require(scene.Find("Box"))));
             model.Update();
             EXPECT_FALSE(View().hasCitation);
         }

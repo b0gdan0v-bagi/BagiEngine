@@ -25,7 +25,6 @@ namespace BECore {
 
         /// The client of a setup is named `agent-<n>`, which the Console's text filter and the journal show
         constexpr StringView kSetupClientPrefix = "agent";
-        constexpr StringView kTerminalClientPrefix = "terminal";
 
         constexpr StringView kLabelPrefix = "agent: ";
         constexpr StringView kEmptyLabel = "agent turn";
@@ -363,29 +362,6 @@ namespace BECore {
         }
 #endif
         return std::nullopt;
-    }
-
-    Optional<AgentChatTerminalEnvironment> AgentChatRunner::IssueTerminalEnvironment() {
-#if BE_WITH_REMOTE_CONTROL
-        if (_server != nullptr && _server->IsRunning()) {
-            McpServer::IssuedClient client = _server->IssueClient(kTerminalClientPrefix);
-            return AgentChatTerminalEnvironment{Format("http://127.0.0.1:{}/mcp", _server->GetPort()), std::move(client.token), std::move(client.name)};
-        }
-#endif
-        return std::nullopt;
-    }
-
-    bool AgentChatRunner::RevokeTerminalClient(StringView name) {
-#if BE_WITH_REMOTE_CONTROL
-        // The prefix and the dash: `terminal-3`, not `terminals-3` or the chat's `agent-3`
-        const bool isTerminalClient = name.size() > kTerminalClientPrefix.size() && name.starts_with(kTerminalClientPrefix) && name[kTerminalClientPrefix.size()] == '-';
-        if (isTerminalClient && _server != nullptr) {
-            return _server->RevokeClient(name);
-        }
-#else
-        static_cast<void>(name);
-#endif
-        return false;
     }
 
 }  // namespace BECore
