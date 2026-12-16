@@ -61,6 +61,7 @@ namespace BECore {
         [[nodiscard]] Optional<String> RewriteRoot(pugi::xml_node root, StringView form) override;
         [[nodiscard]] String TakeInChange(pugi::xml_node root, StringView current, StringView base, const String& loaded) override;
         [[nodiscard]] Vector<String> FindSaveProblems() const override;
+        void AppendSaveNotes(Vector<String>& notes) override;
 
         /// The tree of the current form, after Refresh() and for an @p address of a path alone
         [[nodiscard]] std::expected<XmlShapeTree, ControlError> Load(const ContentAddress& address);

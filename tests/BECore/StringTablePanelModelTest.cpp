@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/UI/UIStrings.h>
+#include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
@@ -344,6 +345,27 @@ namespace BECore::Tests {
             Run(EditorCommandIds::kStringTableSave);
 
             EXPECT_NE(ReadFile(TableFile()).find("text=\"Play\""), String::npos);
+        }
+
+        TEST_F(StringTablePanelModelTest, SaveWaitsWhileADocumentOfTheDocApiHasUnsavedEditsOfTheTable) {
+            StartWithFile();
+            Type("menu.start", kEn, "Play");
+            XmlShapeRegistry registry;
+            XmlShapeDocumentSource source(_files, registry);
+            ContentDocument* const document = source.Open("config/UIStrings.xml").value_or(nullptr);
+            ASSERT_NE(document, nullptr);
+            ContentAddress address;
+            address.path = "languages[0].strings[1].text";
+            ASSERT_TRUE(document->Set(address, PropertyValue(std::in_place_type<String>, String("Exit"))).has_value());
+            // Registered after the model, as the source of the doc API is by `CoreManager`: the model's own row of the file would hide it
+            EditorDocumentsHandle documents = CoreManager::GetEditorDocuments().Add([&source](Vector<EditorDocumentState>& out) { source.AppendUnsaved(out); });
+            const Toasts toasts;
+
+            Run(EditorCommandIds::kStringTableSave);
+
+            EXPECT_EQ(ReadFile(TableFile()), kFile);
+            EXPECT_TRUE(View().dirty);
+            EXPECT_EQ(toasts.texts.size(), 1u);
         }
 
         TEST_F(StringTablePanelModelTest, ADeletionOfANamedKeyAsksFirst) {

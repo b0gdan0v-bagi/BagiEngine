@@ -24,12 +24,11 @@ namespace BECore {
             return close;
         }
 
-        /// The key is any text without `}`, and not empty
-        bool IsValidKey(StringView key) {
-            return !key.empty() && key.find('}') == StringView::npos;
-        }
-
     }  // namespace
+
+    bool UIStrings::IsValidKey(StringView key) {
+        return !key.empty() && key.find('}') == StringView::npos;
+    }
 
     void UIStrings::Initialize() {
         const ConfigManager& configs = CoreManager::GetConfigManager();

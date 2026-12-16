@@ -5,6 +5,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Text/TextConfigShape.h>
+#include <BECore/UI/UIStringsShape.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/XmlShapeDocument.h>
 #include <EASTL/algorithm.h>
@@ -18,6 +19,7 @@ namespace BECore {
         /// Adds the shapes of the engine's own configs to @p registry; each is one line of a later work package
         void AddBuiltInShapes(XmlShapeRegistry& registry) {
             AddTextConfigShape(registry);
+            AddUIStringsShape(registry);
         }
 
         [[nodiscard]] String ConfigPathOf(const XmlShapedConfigEntry& entry) {

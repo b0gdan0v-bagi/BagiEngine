@@ -75,6 +75,7 @@ namespace BECore {
         StringView rootElement;  ///< The name of the document element; a file with another one is not editable
         const XmlShape* shape = nullptr;
         XmlShapeCheck check;
+        StringView saveNote;  ///< A line every save of the file adds to the notes it answers (what a save does not do: reload a running game), or empty
     };
 
     /// An entry of the registry: the strings are views of literals, the shape outlives it
@@ -84,6 +85,7 @@ namespace BECore {
         StringView rootElement;
         const XmlShape* shape = nullptr;
         XmlShapeCheck check;
+        StringView saveNote;
     };
 
     /**
@@ -124,7 +126,7 @@ namespace BECore {
     class XmlShapedConfig {
     public:
         explicit XmlShapedConfig(XmlShapedConfigNames names, XmlShapeRegistry& registry = XmlShapeRegistry::GetInstance()) {
-            registry.Register({names.stem, names.projectFile, names.rootElement, names.shape, eastl::move(names.check)});
+            registry.Register({names.stem, names.projectFile, names.rootElement, names.shape, eastl::move(names.check), names.saveNote});
         }
     };
 

@@ -253,6 +253,12 @@ namespace BECore {
         return _entry.check(CurrentTree());
     }
 
+    void XmlShapeDocument::AppendSaveNotes(Vector<String>& notes) {
+        if (!_entry.saveNote.empty()) {
+            notes.push_back(String(_entry.saveNote));
+        }
+    }
+
     XmlShapeTree XmlShapeDocument::CurrentTree() const {
         std::expected<XmlShapeTree, String> tree = ParseShapeForm(GetForm(), *_entry.shape);
         ASSERT(tree.has_value(), "the current form is one this document wrote");
