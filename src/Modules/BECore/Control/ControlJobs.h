@@ -19,6 +19,9 @@ namespace BECore {
     /// The finished jobs kept for a late status; the one that ended longest ago is dropped first
     inline constexpr size_t kMaxFinishedJobs = 32;
 
+    /// The longest `job_status` waits for its job, in seconds: below the MCP server's call timeout, so an agent that polls with it never meets that timeout
+    inline constexpr double kMaxJobWaitSeconds = 30.0;
+
     /// A line, a status text or an error of a job is cut here between two UTF-8 characters
     inline constexpr size_t kMaxJobLineBytes = 1024;
 

@@ -10,7 +10,7 @@ The core of the external control API: a program or a model sends commands, the e
 | `ControlCall` | One request being handled: `Params()` (a `JsonView`), `Reply()`, `Fail()`, `DeferFrames()`, `Park()` |
 | `ControlClient` | Who posts a request: a connection or a named part of the program (`Post()`, `call.GetClient()`, `client_hello`; `.claude/rules/control-activity.md`) |
 | `ControlActivity` | The journal of connects, names and answered calls that act (`service.Activity()`; same rule file) |
-| `ControlJobs` | Long operations an agent follows (`service.Jobs()`): a panel model registers an `IControlJobKind`, `Adopt` makes a job only for an operation the call itself started (the serial moved); read at each frame end, final reading and last lines kept, 32 finished jobs |
+| `ControlJobs` | Long operations an agent follows (`service.Jobs()`): a panel model registers an `IControlJobKind`; `Adopt` makes a job only for an operation the call itself started; polled at each frame end |
 | `ControlParams` | Checked readers of a call's params (`FindParam`, `GetParamString` / `Int` / `Number` / `Bool`): a wrong type or an absent key is nothing, a number is finite |
 | `ControlLog` | Warning and error totals and the last lines, from `LogEvent` (`service.Log()`; `log_*`) |
 | `ControlRoots` | Named providers of a `TypedRef` (`game` is the active game) that the by-name methods reach; names are never interned (`allowInterning`, default off) |
@@ -100,6 +100,7 @@ Off by default (`--control`, `control="true"`); the command line beats the attri
 | Where | Methods |
 |-------|---------|
 | `BECore/Control/ControlBuiltins` | `client_hello` (`{name}` to `{id, name}`; `no_client`), `ping`, `status` (the clock, `manualClock`, `paused`, `log` totals, `runMode`, `playState`, `timeScale`, `window`, `engineVersion`), `step`, `pause` / `resume` (`{paused}`; see "Manual clock and `step`"), `list_methods`, `log_mark`, `log_since`, `log_subscribe`, `batch` (shapes, limits and traps: `.claude/rules/control-qa-api.md`), `quit` |
+| `BECore/Control/ControlJobsControl` | `job_status` (`{id, wait?, since?}`), `job_cancel`, `job_list`; `unknown_job`; `.claude/rules/control-jobs-api.md` |
 | `BECore/Control/PlayControl` | `play`, `stop` (to `{playState}`; `not_editor` in the Game mode), `set_time_scale` (`{scale}` to `{timeScale}`; `manual_clock`); contract: `PlayControl.h` |
 | `BECore/Control/ControlWindow` | `set_window` (`{width, height, density?, userScale?, safeArea?}`; `not_headless` on a real window) and the `window` object of `status`; `.claude/rules/control-window-api.md` |
 | `SDL/CoreSDL/SDLScreenshot` | `screenshot` (`{maxSize}` to `{width, height, png_base64}`; `capture_failed` where the renderer cannot capture; `SDL/CLAUDE.md`) |
