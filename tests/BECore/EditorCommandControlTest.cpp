@@ -1,6 +1,8 @@
+#include <BECore/AssetFakePanel.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/ScopedEditorHost.h>
 #include <Common/ControlTestSupport.h>
+#include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommandAccess.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
@@ -362,6 +364,66 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.arguments[1], "2");
         EXPECT_EQ(recorder.arguments[2], "stop");
         EXPECT_EQ(StringOf(Run(R"({"id":"layouts.load","argument":"Mine"})").Result(), "argument"), "Mine");
+    }
+
+    TEST_F(EditorCommandControlTest, AButtonRowNamesTheInputsOfItsPanelWithTheOneItSubmitsFirst) {
+        const String asset = ReadFile(Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "StringTablePanel.xml");
+        AssetFakePanel panel("StringTablePanel", "view.stringTable", asset);
+        const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(panel);
+
+        const ControlReply reply = List(R"({"id":"stringTable.addKey"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
+        const JsonView inputs = MemberOf(reply.Result(), "inputs");
+        ASSERT_TRUE(inputs.IsValid());
+        const JsonView first = *inputs.Items().begin();
+        EXPECT_EQ(StringOf(first, "bind"), "strings.keyInput") << "it is that input's submitCommand";
+        EXPECT_EQ(StringOf(first, "kind"), "text");
+        bool hasCheckbox = false;
+        for (const JsonView input : inputs.Items()) {
+            if (StringOf(input, "bind") == "strings.highlightFit") {
+                hasCheckbox = true;
+                EXPECT_EQ(StringOf(input, "kind"), "bool");
+                EXPECT_FALSE(StringOf(input, "help").empty()) << "the element's tooltip";
+            }
+        }
+        EXPECT_TRUE(hasCheckbox) << "the other controls of the panel follow";
+    }
+
+    TEST_F(EditorCommandControlTest, TheInputsAreCappedAndAHelpIsClipped) {
+        String asset = R"(<PanelAsset id="Many" title="Many" open="true"><sources><source name="p" model="Probe"/></sources><elements>)";
+        for (int32_t i = 0; i < 12; ++i) {
+            asset += Format(R"(<element type="PanelInput" id="in{}" bind="p.f{}" tooltip="{}"/>)", i, i, String(2 * kMaxInputHelpBytes, 'h'));
+        }
+        asset += "</elements></PanelAsset>";
+        rows.push_back({"test.many"_intern, "Many", std::nullopt, false});
+        AssetFakePanel panel("ManyPanel", "test.many", asset);
+        const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(panel);
+
+        const ControlReply reply = List(R"({"id":"test.many"})");
+        ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
+        size_t count = 0;
+        for (const JsonView input : MemberOf(reply.Result(), "inputs").Items()) {
+            EXPECT_EQ(StringOf(input, "help").size(), kMaxInputHelpBytes);
+            ++count;
+        }
+        EXPECT_EQ(count, kMaxCommandInputs);
+    }
+
+    TEST_F(EditorCommandControlTest, ARowOfARefusedPanelOrWithNoPanelListsNoInputs) {
+        constexpr StringView kPlain = R"(<PanelAsset id="Chat" title="Chat" open="true"><sources><source name="p" model="Probe"/></sources><elements>
+            <element type="PanelInput" id="in" bind="p.text" submitCommand="agentChat.send"/></elements></PanelAsset>)";
+        AssetFakePanel chat("AgentChatPanel", "view.agentChat", kPlain);
+        const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(chat);
+
+        const ControlReply refused = List(R"({"id":"agentChat.send"})");
+        ASSERT_TRUE(refused.IsOk()) << refused.Text().data();
+        EXPECT_TRUE(MemberOf(refused.Result(), "panel").IsValid());
+        EXPECT_FALSE(MemberOf(refused.Result(), "inputs").IsValid()) << "a panel the person alone may use shows no field";
+
+        const ControlReply bare = List(R"({"id":"viewport.frameSelected"})");
+        ASSERT_TRUE(bare.IsOk()) << bare.Text().data();
+        EXPECT_FALSE(MemberOf(bare.Result(), "panel").IsValid());
+        EXPECT_FALSE(MemberOf(bare.Result(), "inputs").IsValid());
     }
 
 }  // namespace BECore::Tests

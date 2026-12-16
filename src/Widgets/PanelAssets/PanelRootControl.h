@@ -51,6 +51,12 @@ namespace BECore {
      */
     [[nodiscard]] Vector<PanelControlInfo> CollectAgentControls(const IPanelControl& panel);
 
+    /// Whether an agent sets the control: a text, a check box, a number or a choice, not a read-out, a table or a state
+    [[nodiscard]] bool IsSettable(const PanelControlInfo& info);
+
+    /// `text`, `bool`, `number`, `choice`, `table`, `readout` or `state`: the `kind` of an answer
+    [[nodiscard]] StringView PanelKindName(PanelControlKind kind);
+
     /// The start of @p text, at most @p maxBytes long, never cutting a UTF-8 character in two
     [[nodiscard]] StringView ClipAtCharacter(StringView text, size_t maxBytes);
 

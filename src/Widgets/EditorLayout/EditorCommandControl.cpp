@@ -8,6 +8,7 @@
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/KeyChord.h>
 #include <Widgets/PanelAssets/PanelControl.h>
+#include <Widgets/PanelAssets/PanelRootControl.h>
 
 namespace BECore {
 
@@ -34,34 +35,53 @@ namespace BECore {
             return nullptr;
         }
 
+        /// The panels that own the row as a button: the first open one, else the first of all
+        struct ButtonOwners {
+            IPanelControl* open = nullptr;
+            IPanelControl* first = nullptr;
+        };
+
+        ButtonOwners FindButtonOwners(StringView commandId) {
+            ButtonOwners owners;
+            for (IPanelControl* const panel : PanelControlRegistry::GetInstance().FindOwners(commandId)) {
+                if (panel->IsPanelOpen()) {
+                    owners.open = panel;
+                    break;
+                }
+                owners.first = owners.first != nullptr ? owners.first : panel;
+            }
+            return owners;
+        }
+
         /// The panel the row opens, or else the first panel that owns the row as a button and is open (the first one when none is)
         IPanelControl* FindPanelOf(StringView commandId) {
-            const PanelControlRegistry& registry = PanelControlRegistry::GetInstance();
-            for (const PanelControlRegistry::Entry& entry : registry.GetEntries()) {
+            for (const PanelControlRegistry::Entry& entry : PanelControlRegistry::GetInstance().GetEntries()) {
                 if (StringView(entry.panel->GetOpenCommand()) == commandId) {
                     return entry.panel;
                 }
             }
-            IPanelControl* first = nullptr;
-            for (IPanelControl* const panel : registry.FindOwners(commandId)) {
-                if (panel->IsPanelOpen()) {
-                    return panel;
-                }
-                first = first != nullptr ? first : panel;
-            }
-            return first;
+            const ButtonOwners owners = FindButtonOwners(commandId);
+            return owners.open != nullptr ? owners.open : owners.first;
         }
 
         /// The first panel that owns the row as a button when every such panel is closed (a button acts only while its panel is open); null when one is open or none owns it
         IPanelControl* FindClosedOwner(StringView commandId) {
-            IPanelControl* first = nullptr;
-            for (IPanelControl* const panel : PanelControlRegistry::GetInstance().FindOwners(commandId)) {
-                if (panel->IsPanelOpen()) {
-                    return nullptr;
+            const ButtonOwners owners = FindButtonOwners(commandId);
+            return owners.open == nullptr ? owners.first : nullptr;
+        }
+
+        /// The controls of @p controls an agent sets before it runs @p commandId: those that name it first, then the rest in tree order, at most `kMaxCommandInputs`
+        Vector<const PanelControlInfo*> PickInputs(const Vector<PanelControlInfo>& controls, StringView commandId) {
+            Vector<const PanelControlInfo*> picked;
+            for (const bool namesRow : {true, false}) {
+                for (const PanelControlInfo& info : controls) {
+                    const bool names = StringView(info.submitCommand) == commandId || StringView(info.commitCommand) == commandId;
+                    if (picked.size() < kMaxCommandInputs && IsSettable(info) && names == namesRow) {
+                        picked.push_back(&info);
+                    }
                 }
-                first = first != nullptr ? first : panel;
             }
-            return first;
+            return picked;
         }
 
         /// The rows a listing shows: the ones this host offers, minus those an agent may not run
@@ -150,13 +170,30 @@ namespace BECore {
                 }
                 answer.argument = std::move(described);
             }
+            Vector<PanelControlInfo> controls;
             if (const IPanelControl* const panel = FindPanelOf(id)) {
+                controls = CollectAgentControls(*panel);
                 EditorCommandPanelAnswer described;
                 described.id = TextView(StringView(panel->GetPanelId()));
                 described.open = panel->IsPanelOpen();
                 described.openCommand = TextView(StringView(panel->GetOpenCommand()));
                 described.title = TextView(StringView(panel->GetPanelTitle()));
                 answer.panel = described;
+            }
+            // The views point into @p controls, which lives until the reply is written
+            const Vector<const PanelControlInfo*> inputs = PickInputs(controls, id);
+            if (!inputs.empty()) {
+                ArenaVector<EditorCommandInputAnswer> listed;
+                for (const PanelControlInfo* const info : inputs) {
+                    EditorCommandInputAnswer input;
+                    input.bind = TextView(StringView(info->bindText));
+                    if (!info->tooltip.empty()) {
+                        input.help = TextView(ClipAtCharacter(info->tooltip, kMaxInputHelpBytes));
+                    }
+                    input.kind = TextView(PanelKindName(info->kind));
+                    listed.push_back(input);
+                }
+                answer.inputs = std::move(listed);
             }
             call.ReplyObject(answer);
         }
@@ -319,7 +356,8 @@ namespace BECore {
         service.RegisterHandler(kListMethod, [source](ControlCall& call) { HandleList(call, *source); });
         service.RegisterHandler(kRunMethod, [source](ControlCall& call) { HandleRun(call, *source); });
         service.DescribeMethod(kListMethod, {"The commands of the editor's command table, which the menus, the toolbar and the palette run. No argument: the groups with their counts. 'group' or "
-                                             "'query' (the palette's search): the rows, at most 50. 'id': one row in full, with its argument, the panel it belongs to and whether it can run now",
+                                             "'query' (the palette's search): the rows, at most 50. 'id': one row in full, with its argument, the panel it belongs to, the fields of that panel to set "
+                                             "first (inputs) and whether it can run now",
                                              {{"group", "string", false, "The text of an id before its first dot, such as view or export"},
                                               {"query", "string", false, "Words of a title or an id, as typed in the command palette"},
                                               {"id", "string", false, "One command's id, such as view.poolStrings"}},

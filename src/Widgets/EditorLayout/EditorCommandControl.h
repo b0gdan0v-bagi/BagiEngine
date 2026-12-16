@@ -26,6 +26,9 @@ namespace BECore {
 
     /// The most rows a listing of `editor_commands` carries; a longer one says `truncated`
     inline constexpr size_t kMaxCommandRows = 50;
+    /// The most controls of a panel an `editor_commands {id}` answer names, and the most bytes of the tooltip of each
+    inline constexpr size_t kMaxCommandInputs = 8;
+    inline constexpr size_t kMaxInputHelpBytes = 160;
 
     // The answers of `editor_commands` and `editor_command`. Their texts are views into the table, the pool and the locals of the handler while the answer is written
 
@@ -80,6 +83,15 @@ namespace BECore {
         BE_REFLECT_FIELD TextView title;
     };
 
+    /// One control of the panel a row belongs to: what `editor_panel_set` takes as `bind`, with the element's tooltip and its kind (`editor_panels {id}` has the state)
+    struct EditorCommandInputAnswer {
+        BE_CLASS(EditorCommandInputAnswer)
+
+        BE_REFLECT_FIELD TextView bind;
+        BE_REFLECT_FIELD Optional<TextView> help;
+        BE_REFLECT_FIELD TextView kind;
+    };
+
     /// `editor_commands` with an id
     struct EditorCommandInfoAnswer {
         BE_CLASS(EditorCommandInfoAnswer)
@@ -95,6 +107,9 @@ namespace BECore {
         BE_REFLECT_FIELD bool enabled = false;
         BE_REFLECT_FIELD TextView group;
         BE_REFLECT_FIELD TextView id;
+        /// The controls to set before running the row: those that name it as their Enter or release command first, at most `kMaxCommandInputs`; absent for a row with no
+        /// panel, a panel an agent may not use and a panel with no control
+        BE_REFLECT_FIELD Optional<ArenaVector<EditorCommandInputAnswer>> inputs;
         BE_REFLECT_FIELD TextView label;
         BE_REFLECT_FIELD Optional<EditorCommandPanelAnswer> panel;
     };

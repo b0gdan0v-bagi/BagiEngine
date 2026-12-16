@@ -24,41 +24,17 @@ namespace BECore {
 
         using StatePtr = IntrusivePtr<PanelControlState>;
 
-        bool IsWritable(const PanelControlInfo& info) {
-            return info.kind != PanelControlKind::Readout && info.kind != PanelControlKind::Table && info.kind != PanelControlKind::State;
-        }
-
         /// 0 a control, 1 a read-out or a table, 2 a state: the lower one stands for a binding the asset names more than once
         int Rank(const PanelControlInfo& info) {
-            if (IsWritable(info)) {
+            if (IsSettable(info)) {
                 return 0;
             }
             return info.kind == PanelControlKind::State ? 2 : 1;
         }
 
-        const char* KindName(PanelControlKind kind) {
-            switch (kind) {
-                case PanelControlKind::Text:
-                    return "text";
-                case PanelControlKind::Bool:
-                    return "bool";
-                case PanelControlKind::Number:
-                    return "number";
-                case PanelControlKind::Choice:
-                    return "choice";
-                case PanelControlKind::Table:
-                    return "table";
-                case PanelControlKind::Readout:
-                    return "readout";
-                case PanelControlKind::State:
-                    return "state";
-            }
-            return "";
-        }
-
         const PanelControlInfo* FindInfo(const Vector<PanelControlInfo>& infos, StringView bind, bool writableOnly) {
             for (const PanelControlInfo& info : infos) {
-                if (StringView(info.bindText) == bind && (!writableOnly || IsWritable(info))) {
+                if (StringView(info.bindText) == bind && (!writableOnly || IsSettable(info))) {
                     return &info;
                 }
             }
@@ -171,7 +147,7 @@ namespace BECore {
             writer.Key("controls");
             writer.BeginArray();
             for (const PanelControlInfo& info : infos) {
-                if (!IsWritable(info)) {
+                if (!IsSettable(info)) {
                     continue;
                 }
                 const PanelValue value = surface.Read(info, sources);
@@ -192,7 +168,7 @@ namespace BECore {
                 if (!info.tooltip.empty()) {
                     writer.Member("help", StringView(info.tooltip));
                 }
-                writer.Member("kind", KindName(info.kind));
+                writer.Member("kind", PanelKindName(info.kind));
                 writer.Member("label", StringView(info.label));
                 if (info.kind == PanelControlKind::Number && info.min < info.max) {
                     writer.Member("max", info.max);
@@ -448,7 +424,7 @@ namespace BECore {
 
         String BadValueMessage(PanelControlSurface& surface, const PanelControlInfo& info, const PanelDataSources& sources, PanelWriteStatus status) {
             if (status == PanelWriteStatus::WrongType) {
-                return Format("'{}' holds {}: 'value' has to be {}", info.bindText, KindName(info.kind), ValueTypeName(info.kind));
+                return Format("'{}' holds {}: 'value' has to be {}", info.bindText, PanelKindName(info.kind), ValueTypeName(info.kind));
             }
             if (info.kind == PanelControlKind::Choice) {
                 Vector<String> choices;
@@ -589,6 +565,30 @@ namespace BECore {
             }
         }
         return unique;
+    }
+
+    bool IsSettable(const PanelControlInfo& info) {
+        return info.kind != PanelControlKind::Readout && info.kind != PanelControlKind::Table && info.kind != PanelControlKind::State;
+    }
+
+    StringView PanelKindName(PanelControlKind kind) {
+        switch (kind) {
+            case PanelControlKind::Text:
+                return "text";
+            case PanelControlKind::Bool:
+                return "bool";
+            case PanelControlKind::Number:
+                return "number";
+            case PanelControlKind::Choice:
+                return "choice";
+            case PanelControlKind::Table:
+                return "table";
+            case PanelControlKind::Readout:
+                return "readout";
+            case PanelControlKind::State:
+                return "state";
+        }
+        return {};
     }
 
     StringView ClipAtCharacter(StringView text, size_t maxBytes) {
