@@ -157,16 +157,39 @@ namespace BECore::Tests {
             EXPECT_TRUE(_revoked.empty());
         }
 
+        /// Sets a variable of this process for the case and puts back what it was: a run from an IDE's terminal has real values for these
+        class ScopedVariable {
+        public:
+            ScopedVariable(const char* name, const char* value) : _name(name) {
+                if (const char* previous = SDL_getenv(name)) {
+                    _previous = String(previous);
+                }
+                SDL_setenv_unsafe(name, value, 1);
+            }
+
+            ~ScopedVariable() {
+                if (_previous) {
+                    SDL_setenv_unsafe(_name, _previous->c_str(), 1);
+                } else {
+                    SDL_unsetenv_unsafe(_name);
+                }
+            }
+
+            ScopedVariable(const ScopedVariable&) = delete;
+            ScopedVariable& operator=(const ScopedVariable&) = delete;
+
+        private:
+            const char* _name;
+            Optional<String> _previous;
+        };
+
         TEST_F(TerminalChatsTest, AnOuterIdesVariablesDoNotReachTheChat) {
             // As when the editor was started from VS Code's terminal: with them claude would attach to VS Code
-            ASSERT_EQ(SDL_setenv_unsafe("CLAUDE_CODE_SSE_PORT", "1", 1), 0);
-            ASSERT_EQ(SDL_setenv_unsafe("VSCODE_BAGI_TEST", "1", 1), 0);
-            ASSERT_EQ(SDL_setenv_unsafe("TERM_PROGRAM", "vscode", 1), 0);
+            const ScopedVariable port("CLAUDE_CODE_SSE_PORT", "1");
+            const ScopedVariable family("VSCODE_BAGI_TEST", "1");
+            const ScopedVariable program("TERM_PROGRAM", "vscode");
             _chats.SetProgram(Script("echo \"IDE=${CLAUDE_CODE_SSE_PORT-none}:${VSCODE_BAGI_TEST-none}:${TERM_PROGRAM-none} URL=$BAGI_MCP_URL\"; read x"));
             const TerminalChatId id = AddBegunShell();
-            SDL_unsetenv_unsafe("CLAUDE_CODE_SSE_PORT");
-            SDL_unsetenv_unsafe("VSCODE_BAGI_TEST");
-            SDL_unsetenv_unsafe("TERM_PROGRAM");
             EXPECT_TRUE(WaitForText(id, "IDE=none:none:none URL=http://127.0.0.1:1234/mcp"));
         }
 
