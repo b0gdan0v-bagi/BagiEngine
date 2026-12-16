@@ -489,3 +489,10 @@ def test_the_native_scripts_ending_keeps_the_first_three_steps_of_the_chats():
 def test_the_other_profiles_read_every_ending_they_read_before():
     assert "scene_tree() shows the active scene" in bagi_guide.read("start", EDITOR)
     assert "undo() takes a change back" in bagi_guide.read("content", APP) and "undo() takes a change back" in bagi_guide.read("content", NATIVE)
+
+
+def test_not_editable_hint_no_longer_sends_bindings_to_a_file():
+    hint = HINTS["not_editable"]
+    assert "written as a file" not in hint
+    assert "project.xml" in hint
+    assert "No tool writes rules" not in bagi_guide.read("bindings", EDITOR)

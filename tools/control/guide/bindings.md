@@ -2,7 +2,15 @@
 
 A bindings document says "on this event, when this holds, call this method", which is how a game without C++ reacts to its buttons. It is an XML file `config/<Name>.xml` of the game. A node with a `BindingsComponent` whose `document` is `<Name>` runs it while the game plays, not while the scene is edited.
 
-No tool writes rules: the document is written as a file. A client without file access cannot add a rule, only point a `BindingsComponent` at a document that exists.
+## Add a rule
+<!-- keywords: add rule, add binding, doc_list_insert, bindings document, doc_save, link -->
+
+doc_list(scope="game") names the document (`config:<Name>`); doc_open(path="config/<Name>.xml") opens it if the list does not show it open. doc_list_insert(document="config:<Name>", path="bindings", value={"id": "OnPlay", "on": "ActionEvent", "when": "event.action == 'play'", "call": "ui.SetVar", "args": "'score', 1"}) adds a rule at the end (`when` is optional); `machines` takes a machine the same way. doc_set changes one attribute (`machines[0].states[0].transitions[0].to`), doc_save writes the file.
+
+- A document that does not link is refused at doc_save: `save_failed`, the message reads `Bindings 'the document': <where>: <what>` and the file stays as it was. content_validate lists the same problem.
+- A save writes the edited element whole, so the layout of its lines is the serializer's, not the file's.
+- `context` and `formulas` are file-only: doc_get of them is `not_a_value` and doc_put of them `invalid_params`. The rules (`bindings`, `machines`) are the editable part, and a rule can only use the objects the `context` already names.
+- The document must exist; no tool creates one.
 
 ## Grammar
 <!-- keywords: bindings, grammar, event, call, handler, xml, state machine -->
