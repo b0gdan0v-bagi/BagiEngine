@@ -16,7 +16,10 @@
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
+#include <Widgets/Todo/TodoEvents.h>
 #include <Widgets/Todo/TodoPanelModel.h>
 #include <Widgets/Todo/TodoStoreJson.h>
 #include <Widgets/Viewport/ViewportCapture.h>
@@ -64,6 +67,19 @@ namespace BECore::Tests {
             gOpened.push_back(String(url));
             return gOpenFailure;
         }
+
+        class FakePanel : public IEditorPanel {
+        public:
+            [[nodiscard]] bool IsOpen() const override {
+                return isOpen;
+            }
+
+            void SetOpen(bool open) override {
+                isOpen = open;
+            }
+
+            bool isOpen = false;
+        };
 
         PixelBuffer Image() {
             PixelBuffer image{2, 2, {}};
@@ -481,6 +497,60 @@ namespace BECore::Tests {
         Wait(kTodoRetrySeconds * 2);
         EXPECT_EQ(Posts(), posts) << "a closed tab sends nothing";
         EXPECT_FALSE(Run("some.other"_intern));
+    }
+
+    TEST_F(TodoPanelModelTest, ANewEntryRequestOpensThePanelAsksForItsTabAndSeedsTheBodyWhetherThePanelWasOpenOrNot) {
+        FakePanel panel;
+        const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, panel);
+        Open();
+        TodoNewEntryRequestEvent::Emit("claude-1", "Claude");
+        Settle();
+        EXPECT_TRUE(panel.isOpen);
+        EXPECT_TRUE(View().selectNewEntryTab);
+        EXPECT_EQ(View().body, "From the Terminal tab \"claude-1\" (Claude).");
+
+        _model->OnOpenChanged(false);
+        panel.isOpen = false;
+        View().body.clear();
+        TodoNewEntryRequestEvent::Emit("Shell 2", "Shell");
+        _model->OnOpenChanged(true);
+        Settle();
+        EXPECT_TRUE(panel.isOpen);
+        EXPECT_TRUE(View().selectNewEntryTab);
+        EXPECT_EQ(View().body, "From the Terminal tab \"Shell 2\" (Shell).");
+    }
+
+    TEST_F(TodoPanelModelTest, ANewEntryRequestNeverReplacesWhatThePersonTyped) {
+        FakePanel panel;
+        const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, panel);
+        Open();
+        View().title = "My title";
+        View().body = "Typed text";
+        View().attachContext = false;
+        Settle();
+        TodoNewEntryRequestEvent::Emit("claude-1", "Claude");
+        Settle();
+        EXPECT_EQ(View().body, "Typed text\n\nFrom the Terminal tab \"claude-1\" (Claude).");
+        EXPECT_EQ(View().title, "My title");
+        EXPECT_FALSE(View().attachContext);
+    }
+
+    TEST_F(TodoPanelModelTest, AClosingPanelTakesTheRequestToSelectTheTabBack) {
+        FakePanel panel;
+        const EditorPanelHandle handle = EditorPanelRegistry::GetInstance().Register(EditorPanelIds::kTodo, panel);
+        Open();
+        TodoNewEntryRequestEvent::Emit("claude-1", "Claude");
+        ASSERT_TRUE(View().selectNewEntryTab);
+        _model->OnOpenChanged(false);
+        EXPECT_FALSE(View().selectNewEntryTab) << "a tab that is not drawn clears nothing";
+    }
+
+    TEST_F(TodoPanelModelTest, ANewEntryRequestWithNoTodoPanelRegisteredChangesNothing) {
+        Open();
+        TodoNewEntryRequestEvent::Emit("claude-1", "Claude");
+        Settle();
+        EXPECT_TRUE(View().body.empty());
+        EXPECT_FALSE(View().selectNewEntryTab);
     }
 
     TEST_F(TodoPanelModelTest, AnotherModelFindsTheQueuedEntriesInTheFile) {

@@ -17,6 +17,8 @@
 
 namespace BECore {
 
+    struct TodoStartAgentRequestEvent;
+
     /**
      * @brief What `TerminalPanel.xml` binds to: the lines about the active tab's program and the Restart button's flags
      *
@@ -69,6 +71,8 @@ namespace BECore {
      * `renameApply` / `renameCancel` end the rename popup, `showCalls` opens the Console on the active tab's client and `revertTab` takes back the
      * steps of the edit history it authored (`TerminalRevert`). The compose field (`TerminalCompose`): `send` pastes its text into the active tab's program
      * (no Enter) and clears it, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor context.
+     * `fileTodo` asks the Todo panel for a new entry about the active tab (`TodoNewEntryRequestEvent`: its title and program, nothing else); a
+     * `TodoStartAgentRequestEvent` is answered with the panel open or closed by a new tab of the last choice with the entry's id in the field, sent to nothing.
      */
     class TerminalPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(TerminalPanelModel)
@@ -119,6 +123,8 @@ namespace BECore {
         void InsertContext();
         void Insert(StringView piece);
         void OnAssetSelected(const AssetSelectedEvent& event);
+        void OnStartAgentRequest(const TodoStartAgentRequestEvent& event);
+        void FileTodo();
 
         TerminalPanelView _view;
         TerminalTabs _tabs;

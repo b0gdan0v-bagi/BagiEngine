@@ -152,6 +152,8 @@ namespace BECore {
         inline constexpr auto kTerminalInsertNode = "terminal.insertNode"_intern;
         inline constexpr auto kTerminalInsertAsset = "terminal.insertAsset"_intern;
         inline constexpr auto kTerminalInsertContext = "terminal.insertContext"_intern;
+        /// The active tab's context to the Todo panel: emits TodoNewEntryRequestEvent with the tab's title and program (no argument)
+        inline constexpr auto kTerminalFileTodo = "terminal.fileTodo"_intern;
         /// Shows and hides the MCP panel (the server, its token holders and the setup text per agent): the `command` of config/panels/McpConnectPanel.xml
         inline constexpr auto kViewMcpConnect = "view.mcpConnect"_intern;
         /// The MCP panel's buttons (config/panels/McpConnectPanel.xml names them). McpConnectPanelModel owns them and runs them only while its panel is open; none is rebindable.
@@ -219,6 +221,8 @@ namespace BECore {
         inline constexpr auto kTodoEntriesSelect = "todo.entries.select"_intern;
         inline constexpr auto kTodoEntriesClearFilters = "todo.entries.clearFilters"_intern;
         inline constexpr auto kTodoEntriesOpenDashboard = "todo.entries.openDashboard"_intern;
+        /// Acts on the selected entry, takes no argument: emits TodoStartAgentRequestEvent, which the Terminal answers with a new tab
+        inline constexpr auto kTodoEntriesStartAgent = "todo.entries.startAgent"_intern;
         /// The Todo panel's Workers tab. TodoWorkersModel runs it only while its panel is open: it reads the workers again at once (never two reads at the same
         /// time) and takes no argument. The tab is read-only; nothing here pauses, stops or queues a worker
         inline constexpr auto kTodoWorkersRefresh = "todo.workers.refresh"_intern;

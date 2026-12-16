@@ -31,6 +31,7 @@
             <element type="PanelButton" id="insertNode" icon="box" text="Node path" command="terminal.insertNode" tooltip="Put the path of the selected scene node into the field"/>
             <element type="PanelButton" id="insertAsset" icon="image" text="Asset path" command="terminal.insertAsset" tooltip="Put the path of the selected asset into the field"/>
             <element type="PanelButton" id="insertContext" icon="info" text="Editor context" command="terminal.insertContext" tooltip="Put the editor's context (the selected node, asset and scene, the git branch) into the field"/>
+            <element type="PanelButton" id="fileTodo" icon="list-checks" command="terminal.fileTodo" tooltip="File a Todo entry about this tab: the Todo panel opens on New entry with the tab's name and program in the text"/>
             <element type="PanelButton" id="send" icon="send" text="Send" command="terminal.send" enableWhen="terminal.canSend" tooltip="Paste the text into this tab's program; it does not press Enter"/>
           </elements>
         </element>

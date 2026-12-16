@@ -3,6 +3,7 @@
 #include <Generated/TodoEntriesModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Todo/TodoEntryFilter.h>
+#include <Widgets/Todo/TodoEvents.h>
 #include <Widgets/Todo/TodoOpenUrl.h>
 #include <Widgets/Todo/TodoText.h>
 
@@ -380,9 +381,17 @@ namespace BECore {
         _view.notice = url.empty() ? String(kBadAddress) : (_opener != nullptr ? _opener : &OpenTodoUrl)(url);
     }
 
+    void TodoEntriesModel::StartAgent() {
+        if (!_view.hasCard) {
+            return;
+        }
+        TodoStartAgentRequestEvent::Emit(_selectedId);
+    }
+
     bool TodoEntriesModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
-        const bool known = is(EditorCommandIds::kTodoEntriesSelect) || is(EditorCommandIds::kTodoEntriesClearFilters) || is(EditorCommandIds::kTodoEntriesOpenDashboard);
+        const bool known = is(EditorCommandIds::kTodoEntriesSelect) || is(EditorCommandIds::kTodoEntriesClearFilters) || is(EditorCommandIds::kTodoEntriesOpenDashboard) ||
+                           is(EditorCommandIds::kTodoEntriesStartAgent);
         if (!known) {
             return false;
         }
@@ -394,6 +403,8 @@ namespace BECore {
             Select(argument);
         } else if (is(EditorCommandIds::kTodoEntriesClearFilters)) {
             ClearFilters();
+        } else if (is(EditorCommandIds::kTodoEntriesStartAgent)) {
+            StartAgent();
         } else {
             OpenDashboard();
         }

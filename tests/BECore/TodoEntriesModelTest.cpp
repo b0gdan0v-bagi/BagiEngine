@@ -8,10 +8,12 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Events/SubscriptionHolder.h>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Todo/TodoEntriesModel.h>
+#include <Widgets/Todo/TodoEvents.h>
 #include <chrono>
 
 namespace BECore::Tests {
@@ -66,6 +68,20 @@ namespace BECore::Tests {
         }
 
         using IdList = Vector<String>;
+
+        /// What the Terminal would see of the Start agent button
+        class StartAgentRecorder : public SubscriptionHolder {
+        public:
+            StartAgentRecorder() {
+                Subscribe<TodoStartAgentRequestEvent, &StartAgentRecorder::OnRequest>(this);
+            }
+
+            void OnRequest(const TodoStartAgentRequestEvent& event) {
+                ids.push_back(event.entryId);
+            }
+
+            Vector<String> ids;
+        };
 
         class TodoEntriesModelTest : public ::testing::Test {
         protected:
@@ -587,6 +603,34 @@ namespace BECore::Tests {
         _model->Update();
         EXPECT_FALSE(View().hasCard);
         EXPECT_EQ(gOpens, 0);
+    }
+
+    TEST_F(TodoEntriesModelTest, StartAgentAsksTheTerminalForATabOfTheSelectedEntry) {
+        Open();
+        StartAgentRecorder recorder;
+        EXPECT_TRUE(Run(EditorCommandIds::kTodoEntriesStartAgent));
+        EXPECT_TRUE(recorder.ids.empty()) << "no card, no request";
+
+        Select("b-two");
+        ASSERT_TRUE(View().hasCard);
+        EXPECT_TRUE(Run(EditorCommandIds::kTodoEntriesStartAgent));
+        ASSERT_EQ(recorder.ids.size(), 1u);
+        EXPECT_EQ(recorder.ids[0], "b-two");
+        EXPECT_TRUE(View().notice.empty());
+
+        Select("a-one");
+        Run(EditorCommandIds::kTodoEntriesStartAgent);
+        ASSERT_EQ(recorder.ids.size(), 2u);
+        EXPECT_EQ(recorder.ids[1], "a-one");
+    }
+
+    TEST_F(TodoEntriesModelTest, StartAgentOfAClosedPanelEmitsNothing) {
+        Open();
+        Select("a-one");
+        _model->OnOpenChanged(false);
+        StartAgentRecorder recorder;
+        EXPECT_TRUE(Run(EditorCommandIds::kTodoEntriesStartAgent)) << "the command is the model's, so it is answered";
+        EXPECT_TRUE(recorder.ids.empty());
     }
 
     TEST_F(TodoEntriesModelTest, ASelectionOfTheSameNodeWakesNothing) {
