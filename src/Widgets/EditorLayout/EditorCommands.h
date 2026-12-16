@@ -5,12 +5,26 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIPreview.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <Events/EventBase.h>
 #include <Widgets/EditorLayout/KeyChord.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <cstdint>
 
 namespace BECore {
+
+    /// The folder of a command and of a panel: the menu bar has one menu per category and the palette shows it beside the title
+    CORE_ENUM(EditorCommandCategory, uint8_t,
+              File,    ///< the project and the program: new, open, quit, the browser's edit layer
+              Edit,    ///< undo, redo and the History panel
+              Scene,   ///< the scene and what edits it: the Scene Editor, the Viewport, the Particle Editor
+              Assets,  ///< content files: the Asset Browser, the Config Editor, the Sprite Library, the file editors, Generate Art
+              Game,    ///< running a game and looking inside it: Play, the Game panel, Physics, Attach
+              Agents,  ///< the chat windows, the Todo panel, MCP and Activity
+              Build,   ///< exporting the game
+              Tools,   ///< diagnostics: Console, Profiler, Pool Strings, Field Help
+              View     ///< the editor itself: palette, preferences, layouts, workspaces
+    )
 
     /**
      * @brief One command of the editor: what the command palette lists and what a hotkey runs.
@@ -19,14 +33,21 @@ namespace BECore {
      * re-created at a mode switch). A panel acts on the commands it owns by subscribing to EditorCommandEvent.
      */
     struct EditorCommand {
-        PoolString id;     // "area.action", the key in hotkeys.json and in EditorCommandEvent
+        PoolString id;  // "area.action", the key in hotkeys.json and in EditorCommandEvent
+        /// Positional and without a default, so a row of the table that names none does not compile
+        EditorCommandCategory category;
         StringView title;  // shown in the palette and in the hotkey table
         Optional<KeyChord> defaultChord;
         bool rebindable = true;  // false: the chord is fixed and not in the map's reach (mode.toggle)
         bool repeats = false;    // the hotkey fires again while the chord is held (game.step)
         /// A fixed chord that DispatchEditorHotkeys runs all the same, once no text field has the keyboard and no item is active (edit.undo)
         bool idleOnly = false;
+        /// A menu whose category is this row's lists it by itself (the panel toggles and plain commands); the stateful items stay explicit in the menu asset
+        bool inMenu = false;
     };
+
+    /// The display name of @p category (the palette's tag and the menu's title), a static text
+    [[nodiscard]] StringView EditorCommandCategoryTitle(EditorCommandCategory category);
 
     /// Every command of the editor in the order the palette lists them when the query is empty
     [[nodiscard]] Span<const EditorCommand> GetEditorCommands();
