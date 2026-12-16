@@ -7,7 +7,8 @@ import pytest
 import bagi_guide
 import bagi_native_texts as texts
 from bagi_native_texts import MAX_DESCRIPTION, MAX_NOTE, TEXTS, Text
-from bagi_native_tools import CONTENT_TOOLS
+from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS
+from test_guide import CALL, REPOSITORY_REFERENCE
 
 
 def tool(name: str, **properties: dict) -> dict:
@@ -57,12 +58,30 @@ def test_the_content_tools_and_the_script_guide_have_a_row():
     assert set(TEXTS) >= set(CONTENT_TOOLS) | {"script_guide"}
 
 
+def test_every_tool_the_editor_serves_has_a_row():
+    assert set(TEXTS) == set(APP_TOOLS)
+
+
+def test_no_short_text_sends_the_model_to_a_file_of_the_repository():
+    """The exported text is not the docstring that test_guide.py reads, so it is checked here."""
+    for name, text in TEXTS.items():
+        for part in (text.description, *text.arguments.values()):
+            assert not REPOSITORY_REFERENCE.search(part), f"{name}: {part}"
+
+
+def test_every_call_a_short_text_writes_is_a_served_tool():
+    for name, text in TEXTS.items():
+        for part in (text.description, *text.arguments.values()):
+            assert set(CALL.findall(part)) <= set(APP_TOOLS), f"{name}: {part}"
+
+
 def sections(topic: str) -> list[str]:
     return re.findall(r"^## (\w+)$", bagi_guide.read(topic, bagi_guide.NATIVE), re.MULTILINE)
 
 
-def test_every_tool_with_a_row_has_a_section_of_the_topic_tools():
-    assert set(TEXTS) <= set(sections("tools"))
+def test_every_tool_with_a_row_but_the_guide_has_a_section_of_the_topic_tools():
+    assert set(TEXTS) - {"guide"} <= set(sections("tools"))
+    assert "guide" not in sections("tools")
 
 
 def test_the_topic_tools_has_one_section_per_tool():

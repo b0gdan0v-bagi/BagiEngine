@@ -253,3 +253,97 @@ The guide of the Luau script API of this game; read it before you write a script
 
 - With no `type`: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
+
+## editor_selection
+
+What the person has selected in the Scene Editor: `{scene, count, truncated, primary, nodes: [{id, path, name, components}], uiElement}`.
+
+- `path` is an address the scene tools take. `primary` is the node the person means by "this". `uiElement` is the element selected in UI elements. `count` 0 is no selection.
+
+## viewport_screenshot
+
+A picture of the Viewport: what the game draws in the scene being edited, without the editor's gizmos, outlines or panels. The whole window is `screenshot`.
+
+- `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096.
+- Refused with `viewport_not_shown` when the Viewport is closed or off the screen.
+
+## editor_commands
+
+The command rows of the editor, the ones the menus, the toolbar and the palette run. Workflows are in `commands`.
+
+- No argument: the groups and their counts. `group` or `query`: the rows `{id, label}`, at most 50.
+- `id`: one row, with its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row that is the person's alone (quitting, opening a project, rebinding keys) is not listed.
+
+## editor_command
+
+Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?}`.
+
+- `ran` means emitted, not changed: read the effect with `editor_state`, `scene_tree` or `status`.
+- `argument`: a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
+- A button of a closed panel is `panel_closed`: the editor never opens a panel for you; run the `view.*` row the message names first.
+- A long row (export, generate) adds `started` and `watch`, the panel's progress fields after the frame: follow them with `editor_panels` (`id`, `bind`, or `since`). See "Long rows" of `commands`.
+- Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `invalid_params`.
+
+## editor_panels
+
+The editor's panels and their fields. Workflows are in `panels`.
+
+- No argument: the panels `{id, open, title}`. A panel that is the person's alone is not listed.
+- `id`: the controls (`bind`, `kind`, `value`, `enabled`, `shown`, `help`), the read-outs, the state and a `version`.
+- `bind`: one binding, a table's first rows too. `since`: a version; the answer comes at once when it differs, else after a few frames as `{changed: false}`.
+
+## editor_panel_set
+
+Sets one field of an open panel as typing in it does and answers after the frame: `{bind, id, value, version}`, the value read back.
+
+- `value`: a string for a text or a choice (its text, never an index), a boolean for a check box, a number for a number (clamped to `min` and `max`). Buttons run with `editor_command`.
+- A field that is `enabled: false` or `shown: false` is refused (`control_disabled`, `control_hidden`); the scene inspector's name and layer fields are `panel_denied`.
+
+## play
+
+Starts the game from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
+
+- It acts at once: `step` lets the game move. When `status` already says `Play` the person is playing: leave it.
+- Refused with `not_editor` in the Game run mode.
+
+## stop
+
+Stops the game and brings the scenes back as they were at `play`, dropping what the game did to them. Answers `{playState}`.
+
+- Refused with `not_editor` in the Game run mode.
+
+## step
+
+Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them.
+
+- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+
+## status
+
+The editor's clock (`frame`, `time`, the manual clock), `playState`, `runMode`, `window`, `engineVersion` and `log`: the warnings and errors logged since its start.
+
+- `runMode` "Editor" or "Game"; `playState` "Play" while a game runs.
+
+## screenshot
+
+A picture of the whole editor window as it is presented, panels included. The Viewport's own picture is `viewport_screenshot`.
+
+- `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096, default 1024.
+- Refused with `capture_failed` when the renderer cannot read the frame back.
+
+## ui_tree
+
+The in-game UI of the active scene: `{scene, canvases}` with the elements, as of the last drawn frame.
+
+- An element has `rect`, `outputRect`, `text`, `action` and `disabled`; the layout `issues` come in the answer.
+
+## log_mark
+
+A mark of the editor's log now: `{mark, warnings, errors}`. Take it before a run and pass `mark` to `log_since` afterwards.
+
+## log_since
+
+The warnings and errors logged since a mark of `log_mark` (0 is the start): `{lines, warnings, errors, dropped, next, truncated?}`, the newest 200 lines.
+
+- `level`: "warning" (warnings and errors) or "error". `errors` 0 and `dropped` 0 is a clean run; `next` is the mark for the next check.
+- What scripts print is `script_log`'s.

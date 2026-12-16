@@ -109,11 +109,10 @@ def test_the_tools_never_served_are_not_in_the_file():
     assert not [name for name in names if name.startswith("record_")]
 
 
-def test_every_description_of_a_command_or_run_tool_is_short():
+def test_every_description_is_short():
     """The descriptions of the table are read by a model at each connection; the long text is the guide's."""
     for tool in table()["tools"]:
-        if tool["name"] in COMMAND_TOOLS + EDITOR_RUN_TOOLS:
-            assert len(tool["description"]) <= 400, (tool["name"], len(tool["description"]))
+        assert len(tool["description"]) <= bagi_native_texts.MAX_DESCRIPTION, (tool["name"], len(tool["description"]))
 
 
 def test_the_guide_of_the_table_has_the_commands_topic_and_the_scripts_of_a_chat_that_plays():

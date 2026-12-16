@@ -136,6 +136,52 @@ TEXTS: dict[str, Text] = {
         "The guide of the Luau script API of this game; read it before you write a script.",
         {"type": "one type, for its fields and methods; none: the overview"},
     ),
+    "editor_selection": Text("What the person has selected in the Scene Editor; `primary` is the node they mean by \"this\"."),
+    "viewport_screenshot": Text(
+        "A picture of the Viewport: what the game draws in the scene being edited, without gizmos, outlines or panels.",
+        {"max_size": "longer side in pixels, 16 to 4096, default 1024"},
+    ),
+    "editor_commands": Text(
+        "Lists the editor's command rows (menus, toolbar, palette): the groups, the rows of a group or a search, or one row in full.",
+        {"group": "a group of the no-argument list: its rows", "query": "words of a row's label: the rows that match", "id": "one row, read in full"},
+    ),
+    "editor_command": Text(
+        "Runs a command row as a click does; `ran` means sent, not changed. A long row also answers `started` and `watch`.",
+        {"id": "a row id from editor_commands", "argument": "a string, or a number for a number row; none for most rows"},
+    ),
+    "editor_panels": Text(
+        "Lists the editor's panels, or reads one panel's controls, read-outs and state; `since` waits for a change.",
+        {
+            "id": "a panel id: its controls and state; none: the list of panels",
+            "bind": "one binding of that panel; a table's first rows too",
+            "since": "a `version` read before: waits a few frames for it to move",
+        },
+    ),
+    "editor_panel_set": Text(
+        "Sets one field of an open panel as typing in it does and reads the value back.",
+        {"id": "a panel id from editor_panels", "bind": "the field, from the controls of editor_panels", "value": "text or choice: string; check box: boolean; number: number"},
+    ),
+    "play": Text("Starts the game from the scenes being edited; the scene cannot be saved until stop."),
+    "stop": Text("Stops the game and brings the scenes back as they were at play."),
+    "step": Text(
+        "Lets the game run `frames` frames of the editor's real clock and answers the clock after them; keep it to a few hundred.",
+        {"frames": "1 to 36000", "dt": "0 to 0.25 s; the editor ignores it"},
+    ),
+    "status": Text("The editor's clock, playState, runMode, window, engineVersion and the warnings and errors logged since its start."),
+    "screenshot": Text(
+        "A picture of the whole editor window, panels included; viewport_screenshot is the game alone.",
+        {"max_size": "longer side in pixels, 16 to 4096, default 1024"},
+    ),
+    "ui_tree": Text("The in-game UI of the active scene: canvases, elements, rects and layout issues, as of the last drawn frame."),
+    "log_mark": Text("A mark of the editor's log now; pass it to log_since after a run."),
+    "log_since": Text(
+        "The warnings and errors logged since a mark of log_mark (0 is the start): the newest 200 lines and the totals.",
+        {"mark": "from log_mark; 0 is the start", "level": "\"warning\" (warnings and errors) or \"error\""},
+    ),
+    "guide": Text(
+        "How to use these tools; read it first. `guide(\"tools\")` says what a tool takes and answers.",
+        {"topic": "a topic of the start topic's list: content, tools, commands, ..."},
+    ),
 }
 
 
