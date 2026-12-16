@@ -59,8 +59,9 @@ namespace BECore {
         Camera3D camera;
         DirectionalLight light;
         Ambient ambient;
-        /// The sky as light for the instanced lit shaders, in place of `ambient`; none: the flat `ambient` (an environment Renderer3D finds
-        /// unusable counts as none, with one warning)
+        /// The sky as light for the instanced lit shaders, in place of `ambient`, and as the background of the lit pass (`Environment3D::showSky`);
+        /// none: the flat `ambient` and the clear colour (an environment Renderer3D finds unusable counts as none, with one warning).
+        /// `EnvironmentComponent` fills it
         Optional<Environment3D> environment;
         /// The fog the instanced lit shaders fade into; the default draws none
         Fog3D fog;
