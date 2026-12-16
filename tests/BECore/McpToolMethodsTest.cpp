@@ -73,7 +73,7 @@ namespace BECore::Tests {
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {
             const bool registered = std::any_of(methods.begin(), methods.end(), [&tool](const ControlMethodListing& method) { return method.name == tool.name; });
-            EXPECT_EQ(registered, tool.run != McpToolRun::Guide) << tool.name.c_str();
+            EXPECT_EQ(registered, tool.run != McpToolRun::Guide && tool.run != McpToolRun::Howto) << tool.name.c_str();
         }
         UnregisterPanelRootControl(service);
         UnregisterEditorCommandControl(service);

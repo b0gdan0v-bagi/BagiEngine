@@ -35,6 +35,16 @@ namespace BECore::Tests {
   <node name="Thing"><components><component type="TransformComponent" x="1" y="2"/></components></node>
 </nodes></scene></scenes></SceneManager>)";
 
+        /// A table of its own for the cases about recipes: the committed one has the whole guide, a test wants a few known sections. The recipes member and the closing brace follow
+        constexpr const char* kRecipeTableHead = R"({
+  "server":"t","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"scriptGuide":"s",
+  "tools":[{"name":"guide","description":"d","run":"guide","inputSchema":{"type":"object"},"renames":{},"writes":false,"endsGroup":false}],
+  "guide":{"start":"# Start\n","tools":"# Tools\n"},"hints":{},"deniedBuiltIns":[])";
+
+        constexpr const char* kTwoRecipes = R"(,"recipes":[
+  {"topic":"tools","recipe":"scene_set","title":"Setting a field","keywords":["set","field"],"text":"## Setting a field\nUse scene_set.\n"},
+  {"topic":"tools","recipe":"undo","title":"Undo","keywords":["undo"],"text":"## Undo\nUse scene_undo.\n"}])";
+
         class McpProtocolTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
@@ -68,6 +78,16 @@ namespace BECore::Tests {
             void TearDown() override {
                 _history.Clear();
                 _manager.Reset();
+            }
+
+            /// Serves @p recipes (the JSON of the `recipes` member with its comma, empty for none) from a small table instead of the engine's
+            void UseRecipeTable(const char* recipes) {
+                String json(kRecipeTableHead);
+                json.append(recipes);
+                json.append("}");
+                const auto table = McpTable::Parse(json);
+                ASSERT_TRUE(table.has_value()) << table.error().c_str();
+                _table = *table;
             }
 
             /// Sends @p message and runs the main-thread side; `_answered` says whether the protocol has called back
@@ -323,6 +343,60 @@ namespace BECore::Tests {
         const ControlReply unknown = CallTool("guide", R"({"topic":"testing"})");
         EXPECT_TRUE(IsToolError(unknown));
         EXPECT_NE(ContentOf(unknown, "text").find(_table->GetTopicNames()), String::npos);
+    }
+
+    TEST_F(McpProtocolTest, TheGuideAnswersOneRecipeOfATopic) {
+        ASSERT_NO_FATAL_FAILURE(UseRecipeTable(kTwoRecipes));
+        _service.Shutdown();
+        EXPECT_EQ(_table->GetRecipes().size(), 2u);
+
+        const ControlReply reply = CallTool("guide", R"({"topic":"tools","recipe":"undo"})");
+        EXPECT_FALSE(IsToolError(reply));
+        EXPECT_EQ(ContentOf(reply, "text"), "## Undo\nUse scene_undo.\n");
+        EXPECT_EQ(ContentOf(CallTool("guide", R"({"topic":"tools","recipe":null})"), "text"), "# Tools\n");
+    }
+
+    TEST_F(McpProtocolTest, AGuideRecipeThatDoesNotExistListsTheTopicsRecipes) {
+        ASSERT_NO_FATAL_FAILURE(UseRecipeTable(kTwoRecipes));
+
+        const ControlReply unknown = CallTool("guide", R"({"topic":"tools","recipe":"nothing"})");
+        EXPECT_TRUE(IsToolError(unknown));
+        EXPECT_NE(ContentOf(unknown, "text").find("scene_set, undo"), String::npos) << ContentOf(unknown, "text").c_str();
+
+        const ControlReply bare = CallTool("guide", R"({"topic":"start","recipe":"undo"})");
+        EXPECT_TRUE(IsToolError(bare));
+        EXPECT_NE(ContentOf(bare, "text").find("none"), String::npos);
+
+        const ControlReply noTopic = CallTool("guide", R"({"recipe":"undo"})");
+        EXPECT_TRUE(IsToolError(noTopic));
+        EXPECT_TRUE(StringView(ContentOf(noTopic, "text")).starts_with("invalid_params: ")) << ContentOf(noTopic, "text").c_str();
+
+        const ControlReply notText = CallTool("guide", R"({"topic":"tools","recipe":3})");
+        EXPECT_TRUE(IsToolError(notText));
+        EXPECT_TRUE(StringView(ContentOf(notText, "text")).starts_with("invalid_params: "));
+    }
+
+    TEST_F(McpProtocolTest, ATableWithoutRecipesParsesAndAnswersTheWholeTopic) {
+        ASSERT_NO_FATAL_FAILURE(UseRecipeTable(""));
+        EXPECT_TRUE(_table->GetRecipes().empty());
+        EXPECT_EQ(_table->FindRecipe("tools", "undo"), nullptr);
+        EXPECT_EQ(ContentOf(CallTool("guide", R"({"topic":"tools"})"), "text"), "# Tools\n");
+    }
+
+    TEST_F(McpProtocolTest, ARecipeWithAMissingMemberIsAWrongTable) {
+        constexpr StringView complete = R"({"topic":"tools","recipe":"undo","title":"Undo","keywords":["undo"],"text":"t"})";
+        for (const StringView member : {StringView("topic"), StringView("recipe"), StringView("title"), StringView("keywords"), StringView("text")}) {
+            String json(kRecipeTableHead);
+            json.append(R"(,"recipes":[)");
+            // Renaming the member leaves the item with a key the parser never reads
+            String item(complete);
+            item.replace(item.find(Format("\"{}\"", member)), member.size() + 2, "\"other\"");
+            json.append(item);
+            json.append("]}");
+            const auto table = McpTable::Parse(json);
+            ASSERT_FALSE(table.has_value()) << member.data();
+            EXPECT_NE(table.error().find("'recipes'"), String::npos) << table.error().c_str();
+        }
     }
 
     TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {

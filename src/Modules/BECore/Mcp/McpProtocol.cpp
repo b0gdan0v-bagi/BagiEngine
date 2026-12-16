@@ -138,15 +138,46 @@ namespace BECore {
         }
 
         String AnswerGuide(const McpTable& table, StringView id, JsonView arguments) {
-            String topic(kDefaultTopic);
-            if (const Optional<JsonView> given = FindParam(arguments, "topic"); given && !given->IsNull() && !given->ReadText(topic)) {
-                return MakeTextResult(id, "invalid_params: 'topic' is a string", true);
+            String topic;
+            bool hasTopic = false;
+            if (const Optional<JsonView> given = FindParam(arguments, "topic"); given && !given->IsNull()) {
+                if (!given->ReadText(topic)) {
+                    return MakeTextResult(id, "invalid_params: 'topic' is a string", true);
+                }
+                hasTopic = true;
+            }
+            String recipe;
+            bool hasRecipe = false;
+            if (const Optional<JsonView> given = FindParam(arguments, "recipe"); given && !given->IsNull()) {
+                if (!given->ReadText(recipe)) {
+                    return MakeTextResult(id, "invalid_params: 'recipe' is a string", true);
+                }
+                hasRecipe = true;
+            }
+            if (hasRecipe && !hasTopic) {
+                return MakeTextResult(id, "invalid_params: 'recipe' needs the 'topic' it belongs to", true);
+            }
+            if (!hasTopic) {
+                topic = kDefaultTopic;
             }
             const String* text = table.FindTopic(topic);
             if (text == nullptr) {
                 return MakeTextResult(id, Format("there is no guide topic of this name; the topics are: {}", table.GetTopicNames()), true);
             }
-            return MakeTextResult(id, *text, false);
+            if (!hasRecipe) {
+                return MakeTextResult(id, *text, false);
+            }
+            if (const McpRecipe* found = table.FindRecipe(topic, recipe)) {
+                return MakeTextResult(id, found->text, false);
+            }
+            String names;
+            for (const McpRecipe& entry : table.GetRecipes()) {
+                if (StringView(entry.topic) == topic) {
+                    names.append(names.empty() ? "" : ", ");
+                    names.append(entry.recipe);
+                }
+            }
+            return MakeTextResult(id, Format("the topic '{}' has no recipe of this name; its recipes are: {}", topic, names.empty() ? String("none") : names), true);
         }
 
         /// The request of the control API a call of @p tool stands for

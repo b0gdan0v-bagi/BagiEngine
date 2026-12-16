@@ -15,6 +15,7 @@ namespace BECore {
     CORE_ENUM(McpToolRun, uint8_t,
               Call,         ///< the control method of the tool's name
               Guide,        ///< the guide topics of the table, with no editor
+              Howto,        ///< a search over the recipes of the table, with no editor
               Image,        ///< the control method, whose `png_base64` is answered as an image
               ScriptGuide)  ///< the control method, whose `text` is answered as it is, after the table's script guide when the call names no `type`
 
@@ -35,6 +36,17 @@ namespace BECore {
         bool writes = false;
         /// Splits the history of a chat turn: the group is committed before it
         bool endsGroup = false;
+    };
+
+    /// One `## ` section of a guide topic: what an agent searches for (`howto`) and reads (`guide(topic, recipe)`)
+    struct McpRecipe {
+        String topic;
+        /// The section's name as a slug, unique in its topic
+        String recipe;
+        String title;
+        Vector<String> keywords;
+        /// The section with its heading line
+        String text;
     };
 
     /**
@@ -95,6 +107,14 @@ namespace BECore {
         /// The text of a guide topic, null for a topic that is none
         [[nodiscard]] const String* FindTopic(StringView topic) const;
 
+        /// Every recipe of every topic, in the order of the table; none when the table has no `recipes`
+        [[nodiscard]] const Vector<McpRecipe>& GetRecipes() const {
+            return _recipes;
+        }
+
+        /// The recipe @p recipe of @p topic, null for a pair that is none
+        [[nodiscard]] const McpRecipe* FindRecipe(StringView topic, StringView recipe) const;
+
         /// How a script runs, which goes in front of the index a `ScriptGuide` tool answers
         [[nodiscard]] const String& GetScriptGuide() const {
             return _scriptGuide;
@@ -117,6 +137,7 @@ namespace BECore {
         Vector<McpTool> _tools;
         Vector<Text> _guide;
         Vector<Text> _hints;
+        Vector<McpRecipe> _recipes;
         Vector<String> _deniedBuiltIns;
         String _toolsList;
         String _topicNames;
