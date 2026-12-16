@@ -1,6 +1,7 @@
 #include "EditorCommandControl.h"
 
 #include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <Generated/EditorCommandControl.gen.hpp>
@@ -323,15 +324,18 @@ namespace BECore {
             return std::nullopt;
         }
 
-        /// The answer of a long row: the members of `EditorCommandRanAnswer` in its (alphabetical) order, then `started` and the watched values after the frame the command
-        /// ran in. @p panel is null when it went with the command, which leaves `panel` out and `watch` empty
-        void AnswerLongRan(ControlCall& done, StringView command, const Optional<String>& argument, const IPanelControl* panel, const EditorLongRow& longRow) {
+        /// The answer of a long row: the members of `EditorCommandRanAnswer` in its (alphabetical) order, `job` when the command started a job, then `started` and the
+        /// watched values after the frame the command ran in. @p panel is null when it went with the command, which leaves `panel` out and `watch` empty
+        void AnswerLongRan(ControlCall& done, StringView command, const Optional<String>& argument, const Optional<String>& job, const IPanelControl* panel, const EditorLongRow& longRow) {
             done.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 if (argument) {
                     writer.Member("argument", StringView(*argument));
                 }
                 writer.Member("command", command);
+                if (job) {
+                    writer.Member("job", StringView(*job));
+                }
                 if (panel != nullptr) {
                     writer.Key("panel");
                     writer.BeginObject();
@@ -353,7 +357,7 @@ namespace BECore {
             });
         }
 
-        void HandleRun(ControlCall& call, const CommandSource& source) {
+        void HandleRun(ControlService& service, ControlCall& call, const CommandSource& source) {
             const std::expected<String, ControlError> id = RequireParamString(call.Params(), "id");
             if (!id) {
                 call.Fail(id.error());
@@ -399,12 +403,22 @@ namespace BECore {
                 return panel != nullptr ? panel->GetPanelId() : String();
             }();
             const EditorLongRow* const longRow = FindLongCommand(rowId, text.value_or(String()));
+            // A job is made for an operation this command started, so the kind's serial is read before the panel hears it. A kind that is not registered (the Game mode, a
+            // host without the model) is no job
+            Optional<uint64_t> operationBefore;
+            if (longRow != nullptr && !longRow->jobKind.empty()) {
+                operationBefore = service.Jobs().GetOperation(longRow->jobKind);
+            }
             // The row's own pool entry: the client's text never reaches the pool
             EditorCommandEvent::Emit(row->id, text.value_or(String()));
-            call.DeferFrames(1, [command = row->id, argument = text, panelId, longRow](ControlCall& done) {
+            call.DeferFrames(1, [&service, client = IntrusivePtr<ControlClient>(call.GetClient()), command = row->id, argument = text, panelId, longRow, operationBefore](ControlCall& done) {
                 const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
                 if (longRow != nullptr) {
-                    AnswerLongRan(done, command.ToStringView(), argument, panel, *longRow);
+                    Optional<String> job;
+                    if (operationBefore) {
+                        job = service.Jobs().Adopt(longRow->jobKind, client, *operationBefore);
+                    }
+                    AnswerLongRan(done, command.ToStringView(), argument, job, panel, *longRow);
                     return;
                 }
                 EditorCommandRanAnswer answer;
@@ -429,7 +443,7 @@ namespace BECore {
     void RegisterEditorCommandControl(ControlService& service, EditorCommandProvider provider) {
         const CommandSourcePtr source = New<CommandSource>(std::move(provider));
         service.RegisterHandler(kListMethod, [source](ControlCall& call) { HandleList(call, *source); });
-        service.RegisterHandler(kRunMethod, [source](ControlCall& call) { HandleRun(call, *source); });
+        service.RegisterHandler(kRunMethod, [&service, source](ControlCall& call) { HandleRun(service, call, *source); });
         service.DescribeMethod(kListMethod, {"The commands of the editor's command table, which the menus, the toolbar and the palette run. No argument: the groups with their counts. 'group' or "
                                              "'query' (the palette's search): the rows, at most 50. 'id': one row in full, with its argument, the panel it belongs to, the fields of that panel to set "
                                              "first (inputs), whether it can run now and, for a long row, the panel values (watch) that show its progress",

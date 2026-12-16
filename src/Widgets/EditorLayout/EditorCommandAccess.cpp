@@ -84,8 +84,11 @@ namespace BECore {
         constexpr StringView kArtGenSetupWatch[] = {"art.setup.busy", "art.setup.current", "art.setup.progress", "art.setup.failed", "art.setup.error"};
 
         constexpr EditorLongRow kLongRows[] = {
-            {"export.start", {}, kExportStartWatch},        {"export.check", {}, kExportCheckWatch},      {"artgen.run", "generate", kArtGenRunWatch},
-            {"artgen.setup", "install", kArtGenSetupWatch}, {"artgen.setup", "start", kArtGenSetupWatch},
+            {"export.start", {}, kExportStartWatch, "export"},
+            {"export.check", {}, kExportCheckWatch, {}},
+            {"artgen.run", "generate", kArtGenRunWatch, "artgen.run"},
+            {"artgen.setup", "install", kArtGenSetupWatch, "artgen.setup"},
+            {"artgen.setup", "start", kArtGenSetupWatch, "artgen.setup"},
         };
 
         bool Matches(StringView entry, StringView id) {

@@ -61,6 +61,8 @@ namespace BECore {
         /// The argument the row is long for; empty: whatever it takes (`artgen.run` with `cancel` is short)
         StringView argument;
         Span<const StringView> watch;
+        /// The job kind (`ControlJobs`) whose operation the row starts: `editor_command` answers `job` when it did. Empty: the row ends in one frame or is no job
+        StringView jobKind;
     };
 
     /// The long row @p id runs as with @p argument (empty for none), or nullptr
