@@ -16,6 +16,8 @@ namespace BECore {
 
         /// The widest the grid is allowed to grow, so a huge panel cannot ask libvterm for a size that does not fit a `uint16_t`
         constexpr float kMaxGridSide = 1000.0f;
+        /// A panel too short for the block under the screen keeps this many rows of it, and the window scrolls
+        constexpr float kMinScreenRows = 3.0f;
         constexpr float kWheelLinesPerNotch = 3.0f;
         constexpr float kCursorBlinkSeconds = 1.06f;
         constexpr float kCursorOnFraction = 0.5f;
@@ -70,14 +72,31 @@ namespace BECore {
         _slot = PanelSlots::GetInstance().Register(kSlotName, [this] { DrawTerminal(); });
     }
 
+    void TerminalSlots::SetBottomReserveEm(float em) {
+        _bottomReserveEm = em;
+    }
+
+    void TerminalSlots::SetSession(TerminalSession* session) {
+        if (session != _session) {
+            _session = session;
+            _wheelRemainder = 0.0f;
+        }
+    }
+
     void TerminalSlots::DrawTerminal() {
+        if (_session == nullptr) {
+            return;
+        }
+        // The block under the screen is sized in em of the panel's own font, so the reserve is read before the mono font is pushed
+        const float reserve = _bottomReserveEm > 0.0f ? _bottomReserveEm * ImGui::GetFontSize() + ImGui::GetStyle().ItemSpacing.y : 0.0f;
         const ScopedMonoFont monoFont;
-        const ImVec2 available = ImGui::GetContentRegionAvail();
+        ImVec2 available = ImGui::GetContentRegionAvail();
         const float cellWidth = std::max(ImGui::GetFontBaked()->GetCharAdvance(kMeasuredCharacter), 1.0f);
         const float cellHeight = std::max(ImGui::GetTextLineHeight(), 1.0f);
         if (available.x < cellWidth || available.y < cellHeight) {
             return;
         }
+        available.y = std::max(available.y - reserve, kMinScreenRows * cellHeight);
 
         if (_focusRequested) {
             _focusRequested = false;
@@ -89,7 +108,7 @@ namespace BECore {
         ImGui::PopStyleVar();
         if (visible) {
             // The session ignores a size it already has, so this costs a comparison in a steady frame
-            _session.Resize(GridSide(available.y, cellHeight), GridSide(available.x, cellWidth));
+            _session->Resize(GridSide(available.y, cellHeight), GridSide(available.x, cellWidth));
 
             // An item under the picture: a click on it gives the child window the focus, and a drag moves nothing
             const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -113,7 +132,7 @@ namespace BECore {
     }
 
     void TerminalSlots::DrawRows(const ImVec2& origin, float cellWidth, float cellHeight) {
-        const TerminalView& view = _session.GetView();
+        const TerminalView& view = _session->GetView();
         const ImGuiPalette& palette = GetImGuiPalette();
         ImDrawList& drawList = *ImGui::GetWindowDrawList();
         ImFont* const font = ImGui::GetFont();
@@ -152,7 +171,7 @@ namespace BECore {
     }
 
     void TerminalSlots::DrawCursor(const ImVec2& origin, float cellWidth, float cellHeight, bool focused) {
-        const TerminalViewCursor& cursor = _session.GetView().GetCursor();
+        const TerminalViewCursor& cursor = _session->GetView().GetCursor();
         if (!cursor.visible) {
             return;
         }
@@ -160,7 +179,7 @@ namespace BECore {
         if (focused && cursor.blink && std::fmod(ImGui::GetTime(), static_cast<double>(kCursorBlinkSeconds)) >= static_cast<double>(kCursorBlinkSeconds * kCursorOnFraction)) {
             return;
         }
-        const TerminalScreen* const screen = _session.GetScreen();
+        const TerminalScreen* const screen = _session->GetScreen();
         const float cells = (screen != nullptr && screen->GetCell(cursor.row, cursor.col).width == 2) ? 2.0f : 1.0f;
         const float x0 = std::floor(origin.x + static_cast<float>(cursor.col) * cellWidth);
         const float y0 = std::floor(origin.y + static_cast<float>(cursor.row) * cellHeight);
@@ -190,7 +209,7 @@ namespace BECore {
         const float whole = std::trunc(_wheelRemainder);
         _wheelRemainder -= whole;
         // A positive wheel is up: further back in the scrollback
-        _session.Scroll(static_cast<int32_t>(whole));
+        _session->Scroll(static_cast<int32_t>(whole));
     }
 
     void TerminalSlots::HandleKeyboard(ImGuiID owner) {
@@ -218,7 +237,7 @@ namespace BECore {
             }
             if (IsTerminalPasteChord(imguiKey, mods, macBehaviors)) {
                 if (const char* const clipboard = ImGui::GetClipboardText(); clipboard != nullptr) {
-                    _session.Paste(clipboard);
+                    _session->Paste(clipboard);
                 }
                 continue;
             }
@@ -230,11 +249,11 @@ namespace BECore {
                 continue;
             }
             if (stroke->isText) {
-                _session.SendText(StringView(&stroke->text, 1), stroke->modifiers);
+                _session->SendText(StringView(&stroke->text, 1), stroke->modifiers);
                 // The characters the same press made (Option + a is a different letter on macOS) are not what was meant
                 dropTyped = true;
             } else {
-                _session.SendKey(stroke->key, stroke->modifiers);
+                _session->SendKey(stroke->key, stroke->modifiers);
             }
         }
 
@@ -249,7 +268,7 @@ namespace BECore {
             }
         }
         if (!_typed.empty()) {
-            _session.SendText(_typed);
+            _session->SendText(_typed);
         }
     }
 

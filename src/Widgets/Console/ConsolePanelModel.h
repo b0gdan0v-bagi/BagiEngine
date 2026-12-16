@@ -57,7 +57,9 @@ namespace BECore {
      * slots `consoleRows`, `consoleOutput` and `consoleCommandLine` (`ConsoleSlots`), which draw the parts of the panel the format cannot say.
      *
      * Commands (`EditorCommandIds`, run only while the panel is open): `console.pause` toggles the pause, `console.clear` empties the log history and
-     * `console.clearOutput` the output area of the command line.
+     * `console.clearOutput` the output area of the command line. `console.showClient` (argument: a client's name) sets the filter text to `[name]`, the
+     * bracket form a journal line starts with, so `terminal-1` does not find `terminal-10`, and the category to `Agent`; while the history has no such
+     * category yet, the category is chosen in the `Update` where it appears.
      */
     class ConsolePanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(ConsolePanelModel)
@@ -98,6 +100,7 @@ namespace BECore {
         void SyncLabels(const LogHistory& history);
         void SyncCategories(const LogHistory& history);
         void SyncFilter();
+        [[nodiscard]] int32_t FindCategory(StringView name) const;
         void SyncTitle(const LogHistory& history);
         void SyncLost();
 
@@ -116,6 +119,11 @@ namespace BECore {
         uint32_t _titleWarnings = 0;
         size_t _lostCount = 0;
         bool _lostBuilt = false;
+        bool _agentCategoryPending = false;  // console.showClient came before the history had an Agent line
     };
+
+    /// Opens the Console (when it is registered) and tells it to show the calls of the control client @p client: `console.showClient`. The caller focuses the
+    /// window, since this has no ImGui. `SetOpen` opens the panel at once and `Emit` is synchronous, so the model, which runs commands only while open, gets it
+    void ShowConsoleOnClient(StringView client);
 
 }  // namespace BECore

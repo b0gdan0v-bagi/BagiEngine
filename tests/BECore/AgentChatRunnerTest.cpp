@@ -235,6 +235,12 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
                 EXPECT_EQ(response.find("\"isError\":true"), String::npos) << response.c_str();
             }
 
+            /// What the editor's frame does once the issued clients have been quiet for long enough
+            void CommitIdleGroups() {
+                _server->CommitIdleGroups(std::chrono::steady_clock::now() + McpServer::kGroupIdleCommit);
+                _service.Drain();
+            }
+
             /// `author: label` of every step of the scene's history, oldest first
             Vector<String> Steps() {
                 const ControlReply reply = CallControlText(_service, ++_nextCall, "history", "{}");
@@ -411,7 +417,9 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
 
         AddNode(StringView(firstToken), "First");
         AddNode(StringView(secondToken), "Second");
-        EXPECT_EQ(Steps(), (Vector<String>{String("agent-1: Add First"), String("agent-2: Add Second")}));
+        // A client's burst is one step named for it, which the idle pass ends
+        CommitIdleGroups();
+        EXPECT_EQ(Steps(), (Vector<String>{String("agent-1: Agent agent-1"), String("agent-2: Agent agent-2")}));
     }
 
     TEST_F(AgentChatRunnerTest, TheSetupGoesToTheClipboardAndToNothingElse) {
@@ -450,13 +458,41 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${here}/last.jsonl")
         EXPECT_NE(environment->token, StringView(kServerToken)) << "the lasting token is not handed out";
 
         AddNode(StringView(environment->token), "First");
-        EXPECT_EQ(Steps(), Vector<String>{String("terminal-1: Add First")});
+        CommitIdleGroups();
+        EXPECT_EQ(Steps(), Vector<String>{String("terminal-1: Agent terminal-1")});
+    }
+
+    TEST_F(AgentChatRunnerTest, ATerminalEnvironmentNamesItsClientAndRevokingThatNameEndsTheToken) {
+        const Optional<AgentChatTerminalEnvironment> environment = _runner->IssueTerminalEnvironment();
+        ASSERT_TRUE(environment);
+        EXPECT_EQ(environment->clientName, "terminal-1");
+        EXPECT_EQ(environment->clientName.find(environment->token.c_str()), String::npos) << "the name is not the secret";
+        AddNode(StringView(environment->token), "First");
+
+        EXPECT_TRUE(_runner->RevokeTerminalClient(environment->clientName));
+
+        const String refused = CallTool(StringView(environment->token), "scene_add_node", R"({"name":"Late"})");
+        EXPECT_TRUE(HasHttpStatus(refused, HttpStatus::kUnauthorized)) << refused.c_str();
+        EXPECT_FALSE(_runner->RevokeTerminalClient(environment->clientName)) << "a second revoke has nothing to end";
+    }
+
+    TEST_F(AgentChatRunnerTest, TheTerminalCannotRevokeAnotherClient) {
+        const String setup = *_runner->IssueSetup();
+        const String token = TokenOf(setup);
+        ASSERT_FALSE(token.empty());
+
+        EXPECT_FALSE(_runner->RevokeTerminalClient("agent-1"));
+        EXPECT_FALSE(_runner->RevokeTerminalClient("terminals-1"));
+        EXPECT_FALSE(_runner->RevokeTerminalClient("terminal"));
+        EXPECT_FALSE(_runner->RevokeTerminalClient(""));
+        AddNode(StringView(token), "First");
     }
 
     TEST_F(AgentChatRunnerTest, ThereIsNoSetupWithoutAServer) {
         _runner->SetServer(nullptr);
         EXPECT_FALSE(_runner->IssueSetup());
         EXPECT_FALSE(_runner->IssueTerminalEnvironment());
+        EXPECT_FALSE(_runner->RevokeTerminalClient("terminal-1"));
         EXPECT_FALSE(_runner->IsConnected()) << "the turns had nowhere to go";
     }
 

@@ -125,14 +125,32 @@ namespace BECore {
         inline constexpr auto kProfilerResetZoneAllocs = "profiler.resetZoneAllocs"_intern;
         /// Shows and hides the Console panel (the log). The asset's `command` (config/panels/ConsolePanel.xml) owns the action
         inline constexpr auto kViewConsole = "view.console"_intern;
-        /// The Console panel's buttons (config/panels/ConsolePanel.xml names them). ConsolePanelModel owns them and runs them only while its panel is open; none takes an argument
+        /// The Console panel's buttons (config/panels/ConsolePanel.xml names them). ConsolePanelModel owns them and runs them only while its panel is open; all but showClient take no argument
         inline constexpr auto kConsolePause = "console.pause"_intern;
         inline constexpr auto kConsoleClear = "console.clear"_intern;
         inline constexpr auto kConsoleClearOutput = "console.clearOutput"_intern;
-        /// Shows and hides the Terminal panel (a shell in a pseudo-terminal): the `command` of config/panels/TerminalPanel.xml. `terminal.restart` is its
-        /// Restart button: TerminalPanelModel runs it only while its panel is open, and it takes no argument
+        /// Argument: a control client's name. Filters the Console to the `Agent` category and that client's journal lines; ShowConsoleOnClient (Widgets/Console) opens the panel and sends it
+        inline constexpr auto kConsoleShowClient = "console.showClient"_intern;
+        /// Shows and hides the Terminal panel (programs in pseudo-terminals, one per tab): the `command` of config/panels/TerminalPanel.xml. The `terminal.*`
+        /// rows are its buttons and popups: TerminalPanelModel runs them only while its panel is open, and none takes an argument. `restart`, `closeTab`, `showCalls`,
+        /// `revertTab` and `send` act on the active tab; `closeTab` asks first while the program runs (`closeConfirm` / `closeCancel` answer), `renameApply` / `renameCancel` end the rename popup.
+        /// The compose field's: `send` pastes its text into the program, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor
+        /// context to it
         inline constexpr auto kViewTerminal = "view.terminal"_intern;
         inline constexpr auto kTerminalRestart = "terminal.restart"_intern;
+        inline constexpr auto kTerminalNewTab = "terminal.newTab"_intern;
+        inline constexpr auto kTerminalCloseTab = "terminal.closeTab"_intern;
+        inline constexpr auto kTerminalCloseConfirm = "terminal.closeConfirm"_intern;
+        inline constexpr auto kTerminalCloseCancel = "terminal.closeCancel"_intern;
+        inline constexpr auto kTerminalRenameApply = "terminal.renameApply"_intern;
+        inline constexpr auto kTerminalRenameCancel = "terminal.renameCancel"_intern;
+        /// The active tab's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
+        inline constexpr auto kTerminalShowCalls = "terminal.showCalls"_intern;
+        inline constexpr auto kTerminalRevertTab = "terminal.revertTab"_intern;
+        inline constexpr auto kTerminalSend = "terminal.send"_intern;
+        inline constexpr auto kTerminalInsertNode = "terminal.insertNode"_intern;
+        inline constexpr auto kTerminalInsertAsset = "terminal.insertAsset"_intern;
+        inline constexpr auto kTerminalInsertContext = "terminal.insertContext"_intern;
         /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
         inline constexpr auto kViewGame = "view.game"_intern;
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml
