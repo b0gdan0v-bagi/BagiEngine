@@ -728,6 +728,13 @@ namespace BECore {
         return SdlGpuTexture::Create(*this, *_device, _objects, TexturePaths::memory, rgba, width, height, TextureMips::Full(), TexelContent::Data);
     }
 
+    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateHdrTexture(const HdrImage& image) {
+        if (!_device) {
+            return {};
+        }
+        return SdlGpuTexture::Create(*this, *_device, _objects, TexturePaths::memory, image);
+    }
+
     IntrusivePtr<IRenderTarget> SdlGpuRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
         if (!_device) {
             return {};

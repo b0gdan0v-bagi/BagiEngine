@@ -2,6 +2,7 @@
 
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Renderer/TexelContent.h>
 #include <BECore/Renderer/TextureMips.h>
@@ -36,6 +37,10 @@ namespace BECore {
 
         /// The same from @p blocks, of a format the context samples (WebGlRendererBackend::SamplesBlockFormat)
         [[nodiscard]] static IntrusivePtr<WebGlTexture> Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const BlockImage& blocks);
+
+        /// The same from the levels of @p image as they are, `GL_RGBA16F` (filtered linearly in WebGL 2 without an extension): empty (logged)
+        /// for an image that fails ValidateHdrImage(), a side past @p maxSide or a context that makes no texture. Not made again after a lost context
+        [[nodiscard]] static IntrusivePtr<WebGlTexture> Create(IRenderer& renderer, WebGlObjects& objects, uint32_t maxSide, PoolString path, const HdrImage& image);
 
         /// Pixels again for a texture a lost context emptied (WebGlObjects::Lose()), uploaded as Create() does: the holders keep the object.
         /// False (logged) when the pixels cannot be taken or the context makes no texture
@@ -87,6 +92,8 @@ namespace BECore {
         [[nodiscard]] static Optional<Uploaded> Upload(IRenderer& renderer, uint32_t maxSide, const uint8_t* rgba, const MipChain& chain, TexelContent content);
         // The same of @p blocks
         [[nodiscard]] static Optional<Uploaded> Upload(IRenderer& renderer, uint32_t maxSide, const BlockImage& blocks);
+        // The same of the levels of @p image
+        [[nodiscard]] static Optional<Uploaded> Upload(IRenderer& renderer, uint32_t maxSide, const HdrImage& image);
         [[nodiscard]] static IntrusivePtr<WebGlTexture> Wrap(PoolString path, WebGlObjects& objects, const Optional<Uploaded>& uploaded);
         // Takes what Remake() made; false when it made nothing
         bool Take(const Optional<Uploaded>& uploaded);
