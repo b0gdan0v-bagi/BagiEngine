@@ -513,6 +513,219 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(circle, "icon"), "circle");
     }
 
+    namespace {
+
+        /// A help lookup over two fields of the test types
+        FieldHelpLookup TestHelp() {
+            return [](StringView component, StringView field) -> StringView {
+                if (component == "SchemaNode" && field == "id") {
+                    return "Same as the LEAF id";
+                }
+                if (component == "SchemaDisc" && field == "radius") {
+                    return "How big the disc is";
+                }
+                return {};
+            };
+        }
+
+        JsonView RowNamed(JsonView answer, StringView name) {
+            const JsonView row = EntryNamed(MemberOf(answer, "types"), name);
+            EXPECT_TRUE(row.IsValid()) << String(name).c_str();
+            return row;
+        }
+
+    }  // namespace
+
+    TEST_F(SchemaExportTest, TheSummaryCountsWhatTheRowsOfEachGroupList) {
+        for (const bool creatableOnly : {false, true}) {
+            ListTypesFilter filter;
+            filter.creatableOnly = creatableOnly;
+            const JsonDoc summary = DocOf(MakeListTypesSummary(registry, filter));
+            EXPECT_FALSE(MemberOf(summary, "types").IsValid()) << "the summary lists no type";
+            EXPECT_FALSE(StringOf(summary, "hint").empty());
+            EXPECT_EQ(static_cast<size_t>(IntOf(summary, "total").value_or(-1)), creatableOnly ? 3U : registry.All().size());
+
+            const JsonView groups = Member(summary, "groups");
+            ASSERT_EQ(groups.Size(), 1U) << "SchemaShape is the one factory base of the fixture";
+            EXPECT_EQ(StringOf(ItemAt(groups, 0), "base"), "SchemaShape");
+
+            ListTypesFilter below = filter;
+            below.base = &Info("SchemaShape");
+            const JsonDoc rows = DocOf(MakeListTypesRows(registry, below, "", 50, {}));
+            EXPECT_EQ(IntOf(ItemAt(groups, 0), "count"), IntOf(rows, "total"));
+            EXPECT_EQ(static_cast<size_t>(IntOf(rows, "total").value_or(-1)), NamesOf(rows).size());
+        }
+    }
+
+    TEST_F(SchemaExportTest, ARowIsTheNameAloneUntilMembersAreAsked) {
+        ListTypesFilter below;
+        below.base = &Info("SchemaShape");
+        const JsonDoc plain = DocOf(MakeListTypesRows(registry, below, "", 50, {}));
+        EXPECT_FALSE(MemberOf(plain, "hint").IsValid());
+        EXPECT_FALSE(MemberOf(plain, "truncated").IsValid());
+        EXPECT_EQ(IntOf(plain, "total"), 3);
+        const JsonView circle = RowNamed(plain, "SchemaCircle");
+        EXPECT_EQ(circle.Size(), 1U);
+
+        ListTypesColumns all;
+        all.parent = all.purpose = all.icon = all.abstract = all.creatable = all.fields = all.methods = true;
+        const JsonDoc full = DocOf(MakeListTypesRows(registry, below, "", 50, all));
+        const JsonView fullCircle = RowNamed(full, "SchemaCircle");
+        EXPECT_EQ(StringOf(fullCircle, "parent"), "SchemaShape");
+        EXPECT_EQ(StringOf(fullCircle, "purpose"), "common");
+        EXPECT_EQ(StringOf(fullCircle, "icon"), "circle");
+        EXPECT_EQ(BoolOf(fullCircle, "abstract"), false);
+        EXPECT_EQ(BoolOf(fullCircle, "creatable"), true);
+        EXPECT_EQ(IntOf(fullCircle, "fields"), 1);
+        EXPECT_EQ(IntOf(fullCircle, "methods"), 0);
+
+        ListTypesColumns onlyParent;
+        onlyParent.parent = true;
+        const JsonDoc some = DocOf(MakeListTypesRows(registry, {}, "", 50, onlyParent));
+        EXPECT_EQ(RowNamed(some, "SchemaLeaf").Size(), 1U) << "a type with no parent has no parent key, whatever is asked";
+        EXPECT_EQ(RowNamed(some, "SchemaCircle").Size(), 2U);
+    }
+
+    TEST_F(SchemaExportTest, AQueryFindsByNameThenByFieldThenByHelpIgnoringCase) {
+        const FieldHelpLookup help = TestHelp();
+        for (const StringView query : {StringView("leaf"), StringView("LeAf")}) {
+            const JsonDoc found = DocOf(MakeListTypesRows(registry, {}, query, 50, {}, help));
+            const Vector<String> names = NamesOf(found);
+            ASSERT_EQ(names.size(), 3U) << "SchemaLeaf by name, SchemaAllShapes by its field `leaf`, SchemaNode by the help of its `id`";
+            EXPECT_EQ(names[0], "SchemaLeaf");
+            EXPECT_EQ(names[1], "SchemaAllShapes");
+            EXPECT_EQ(names[2], "SchemaNode");
+            EXPECT_EQ(IntOf(found, "total"), 3);
+
+            const JsonView byName = RowNamed(found, "SchemaLeaf");
+            EXPECT_EQ(StringOf(byName, "match"), "name");
+            EXPECT_FALSE(MemberOf(byName, "field").IsValid());
+            const JsonView byField = RowNamed(found, "SchemaAllShapes");
+            EXPECT_EQ(StringOf(byField, "match"), "field");
+            EXPECT_EQ(StringOf(byField, "field"), "leaf");
+            const JsonView byHelp = RowNamed(found, "SchemaNode");
+            EXPECT_EQ(StringOf(byHelp, "match"), "help");
+            EXPECT_EQ(StringOf(byHelp, "field"), "id");
+            EXPECT_FALSE(HasKeyNamed(found, "help")) << "a row says where the text was found, never the text";
+        }
+        EXPECT_EQ(NamesOf(DocOf(MakeListTypesRows(registry, {}, "leaf", 50, {}))).size(), 2U) << "no lookup, no help matches";
+    }
+
+    TEST_F(SchemaExportTest, AQueryLooksOnlyAtTheOwnFieldsAndKeepsTheBaseAndCreatableFilters) {
+        EXPECT_EQ(NamesOf(DocOf(MakeListTypesRows(registry, {}, "radius", 50, {}))).size(), 1U) << "SchemaDisc inherits `radius` and does not match";
+
+        ListTypesFilter below;
+        below.base = &Info("SchemaShape");
+        const Vector<String> inShapes = NamesOf(DocOf(MakeListTypesRows(registry, below, "schema", 50, {})));
+        ASSERT_EQ(inShapes.size(), 3U);
+        EXPECT_EQ(inShapes[0], "SchemaCircle");
+
+        ListTypesFilter creatable;
+        creatable.creatableOnly = true;
+        EXPECT_EQ(NamesOf(DocOf(MakeListTypesRows(registry, creatable, "schema", 50, {}))).size(), 3U);
+    }
+
+    TEST_F(SchemaExportTest, LimitCutsTheRowsAndTheHintSaysHowToNarrow) {
+        const JsonDoc cut = DocOf(MakeListTypesRows(registry, {}, "schema", 4, {}));
+        EXPECT_EQ(NamesOf(cut).size(), 4U);
+        EXPECT_EQ(static_cast<size_t>(IntOf(cut, "total").value_or(-1)), registry.All().size());
+        EXPECT_EQ(BoolOf(cut, "truncated"), true);
+        EXPECT_FALSE(StringOf(cut, "hint").empty());
+
+        const JsonDoc whole = DocOf(MakeListTypesRows(registry, {}, "schema", registry.All().size(), {}));
+        EXPECT_FALSE(MemberOf(whole, "truncated").IsValid());
+        EXPECT_FALSE(MemberOf(whole, "hint").IsValid());
+    }
+
+    TEST_F(SchemaExportTest, ARowsAnswerWithNoRowHasAHint) {
+        const JsonDoc none = DocOf(MakeListTypesRows(registry, {}, "no such text", 50, {}));
+        ExpectEmptyArray(Member(none, "types"));
+        EXPECT_EQ(IntOf(none, "total"), 0);
+        EXPECT_FALSE(StringOf(none, "hint").empty());
+        EXPECT_FALSE(MemberOf(none, "truncated").IsValid());
+    }
+
+    TEST_F(SchemaExportOrderTest, TheTiersDoNotDependOnTheOrderOfRegistration) {
+        TypeRegistry forward;
+        TypeRegistry backward;
+        Fill(forward, false);
+        Fill(backward, true);
+        const FieldHelpLookup help = TestHelp();
+
+        EXPECT_EQ(WrittenText(MakeListTypesSummary(forward, {})), WrittenText(MakeListTypesSummary(backward, {})));
+        ListTypesColumns columns;
+        columns.fields = true;
+        EXPECT_EQ(WrittenText(MakeListTypesRows(forward, {}, "leaf", 50, columns, help)), WrittenText(MakeListTypesRows(backward, {}, "leaf", 50, columns, help)));
+        EXPECT_EQ(WrittenText(MakeListTypesRows(forward, {}, "", 50, columns)), WrittenText(MakeListTypesRows(backward, {}, "", 50, columns)));
+        DescribeTypeSections everything;
+        everything.methods = everything.allEvents = everything.derived = everything.help = true;
+        EXPECT_EQ(WrittenText(DescribeTypeBrief(Require(forward.Find("SchemaShape")), forward, everything, help)),
+                  WrittenText(DescribeTypeBrief(Require(backward.Find("SchemaShape")), backward, everything, help)));
+    }
+
+    TEST_F(SchemaExportTest, TheBriefIsTheMinimalDescribeTypeAndTheExtrasComeOneByOne) {
+        const JsonDoc brief = DocOf(DescribeTypeBrief(Info("SchemaDisc"), registry, {}));
+        EXPECT_EQ(StringOf(brief, "name"), "SchemaDisc");
+        EXPECT_EQ(StringOf(brief, "parent"), "SchemaCircle");
+        EXPECT_EQ(StringOf(brief, "factoryBase"), "SchemaShape");
+        EXPECT_EQ(BoolOf(brief, "creatable"), true);
+        EXPECT_EQ(IntOf(brief, "derivedCount"), 0);
+        const JsonView bases = Member(brief, "bases");
+        ASSERT_EQ(bases.Size(), 2U);
+        EXPECT_TRUE(ItemAt(bases, 0).TextEquals("SchemaCircle"));
+        const JsonView allFields = Member(brief, "allFields");
+        ASSERT_EQ(allFields.Size(), 2U);
+        EXPECT_EQ(StringOf(ItemAt(allFields, 0), "owner"), "SchemaCircle");
+        EXPECT_EQ(StringOf(ItemAt(allFields, 1), "owner"), "SchemaDisc");
+        for (const StringView key : {StringView("fields"), StringView("methods"), StringView("allEvents"), StringView("derived"), StringView("help")}) {
+            EXPECT_FALSE(HasKeyNamed(brief, key)) << String(key).c_str();
+        }
+
+        EXPECT_EQ(IntOf(DocOf(DescribeTypeBrief(Info("SchemaShape"), registry, {})), "derivedCount"), 2);
+
+        DescribeTypeSections derived;
+        derived.derived = true;
+        const JsonDoc shape = DocOf(DescribeTypeBrief(Info("SchemaShape"), registry, derived));
+        const JsonView names = Member(shape, "derived");
+        ASSERT_EQ(names.Size(), 2U);
+        EXPECT_TRUE(ItemAt(names, 0).TextEquals("SchemaCircle"));
+        EXPECT_EQ(IntOf(shape, "derivedCount"), 2) << "the count stays with the list";
+        EXPECT_FALSE(HasKeyNamed(shape, "methods"));
+
+        DescribeTypeSections methods;
+        methods.methods = true;
+        const JsonDoc withMethods = DocOf(DescribeTypeBrief(Info("SchemaMethods"), registry, methods));
+        EXPECT_EQ(Member(withMethods, "methods").Size(), 5U);
+        EXPECT_FALSE(HasKeyNamed(withMethods, "allEvents"));
+
+        DescribeTypeSections events;
+        events.allEvents = true;
+        const JsonDoc withEvents = DocOf(DescribeTypeBrief(Info("SchemaGizmo"), registry, events));
+        EXPECT_TRUE(Member(withEvents, "allEvents").IsArray());
+        EXPECT_GT(Member(withEvents, "allEvents").Size(), 0U);
+        EXPECT_FALSE(HasKeyNamed(withEvents, "methods"));
+    }
+
+    TEST_F(SchemaExportTest, TheBriefCarriesHelpOnlyWhenAskedAndALookupIsSet) {
+        const FieldHelpLookup help = TestHelp();
+        DescribeTypeSections asked;
+        asked.help = true;
+
+        EXPECT_FALSE(HasKeyNamed(DocOf(DescribeTypeBrief(Info("SchemaDisc"), registry, {}, help)), "help")) << "a lookup alone adds nothing";
+        EXPECT_FALSE(HasKeyNamed(DocOf(DescribeTypeBrief(Info("SchemaDisc"), registry, asked)), "help")) << "no lookup, no text";
+
+        const JsonDoc withHelp = DocOf(DescribeTypeBrief(Info("SchemaDisc"), registry, asked, help));
+        const JsonView allFields = Member(withHelp, "allFields");
+        EXPECT_EQ(StringOf(ItemAt(allFields, 0), "help"), "How big the disc is");
+        EXPECT_FALSE(MemberOf(ItemAt(allFields, 1), "help").IsValid()) << "a field with no text has no help key";
+    }
+
+    TEST_F(SchemaExportTest, TheBriefIsSmallerThanTheFullDescribeType) {
+        for (const StringView name : {StringView("SchemaDisc"), StringView("SchemaMethods"), StringView("SchemaGizmo")}) {
+            EXPECT_LT(WrittenText(DescribeTypeBrief(Info(name), registry, {})).size(), WrittenText(DescribeTypeSchema(Info(name), registry)).size()) << String(name).c_str();
+        }
+    }
+
     TEST_F(SchemaExportTest, AFieldWithNoAttributeWritesAnEmptyObject) {
         const String text = WrittenText(MakeTypeSchemaEntry(Info("SchemaAttributed"), registry));
         EXPECT_NE(text.find(R"({"attributes":{},"name":"plain",)"), String::npos) << text.c_str();
