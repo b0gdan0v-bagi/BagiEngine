@@ -243,7 +243,7 @@ def test_a_hint_names_a_tool_the_other_servers_lack_only_with_where_it_exists(se
     everywhere = set.intersection(*(set(tools) for tools in served.values()))
     local_only = set(served["local"]) - everywhere
     native_only = set(served["app"]) - set().union(*(set(tools) for name, tools in served.items() if name != "app"))
-    assert {"editor_commands", "editor_command"} <= native_only
+    assert {"editor_commands", "editor_command", "editor_panels", "editor_panel_set"} <= native_only
     # A tool that some server lacks, such as the Viewport's picture that the local and the remote server do not have, needs a qualifier too
     missing_somewhere = set().union(*(set(tools) for tools in served.values())) - everywhere
     for code, hint in HINTS.items():
@@ -341,6 +341,25 @@ def test_the_native_profile_serves_the_commands_topic_and_no_other_profile_does(
 
 def test_the_commands_topic_is_short():
     assert len(bagi_guide.read("commands", NATIVE).encode()) <= 2200
+
+
+def test_the_native_profile_serves_the_panels_topic_and_no_other_profile_does():
+    assert "panels" in bagi_guide.topics(NATIVE)
+    for profile in (LOCAL, APP, EDITOR):
+        assert "panels" not in bagi_guide.topics(profile), profile
+    assert "- `panels`:" in bagi_guide.read("start", NATIVE)
+    text = bagi_guide.read("panels", NATIVE)
+    for name in ("editor_panels", "editor_panel_set", "editor_command", "panel_closed", "control_disabled", "version", "since"):
+        assert name in text, name
+    assert "topic `panels`" in bagi_guide.read("commands", NATIVE)
+    with pytest.raises(GuideError):
+        bagi_guide.read("panels", APP)
+
+
+def test_the_hints_of_the_panel_tools_say_what_to_do():
+    for code in ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"):
+        assert code in HINTS and len(HINTS[code]) > 40, code
+    assert "do not look for another way" in HINTS["panel_denied"]
 
 
 def test_the_native_server_says_it_can_play_where_the_gateway_and_the_chat_say_they_cannot():

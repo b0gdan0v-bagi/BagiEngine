@@ -27,6 +27,13 @@ HINTS: dict[str, str] = {
     "command_denied": "This row is the person's to run, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
     "command_unavailable": f"This editor does not offer the row: pick another one, editor_commands with an id says whether a row is available ({NATIVE_ONLY}).",
     "panel_closed": "The row is a button of a panel that is closed: run the row the message names to open the panel, then run this one again.",
+    # The panels of the editor
+    "unknown_panel": f"No panel has that id: editor_panels with no argument lists them ({NATIVE_ONLY}).",
+    "panel_denied": "This panel or field is the person's to use, not the agent's, and the message says why: leave it, and do not look for another way to the same effect.",
+    "unknown_binding": f"The panel names no such binding: editor_panels with its id lists them ({NATIVE_ONLY}), and bind is written as listed.",
+    "control_disabled": f"The panel disables the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
+    "control_hidden": f"The panel does not show the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
+    "bad_value": "The value does not fit the field: send a string for a text or a choice (one of its values), a boolean for a check box, a number for a number.",
     # Addresses
     "no_scene": "No scene is active: check what editor_state says, and that the game's scene file loads without errors.",
     "node_not_found": "List the nodes with scene_tree and take a path or id from it: a path changes when nodes are renamed or moved, an id does not survive a restart.",
@@ -50,7 +57,7 @@ HINTS: dict[str, str] = {
     "edit_open": f"An edit group is open: end it with edit_commit or edit_rollback ({LOCAL_ONLY}), or wait until its owner does.",
     "no_edit": f"No edit group is open: open one with edit_begin ({LOCAL_ONLY}).",
     "unknown_document": "List the documents with doc_list and open one with doc_open.",
-    "not_editable": "This file takes no edit through the document tools; the message says why. A bindings document is written as a file (guide topic bindings).",
+    "not_editable": "This takes no edit this way; the message says why. A bindings document is written as a file (guide topic bindings), a panel's read-out is changed by what it shows.",
     "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
     "save_failed": "Nothing was written; the program's log says why.",
     # Objects and methods

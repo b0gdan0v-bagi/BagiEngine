@@ -6,7 +6,7 @@ The menus, the toolbar, the palette and the hotkeys run rows of one table. `edit
 
 `editor_command(id, argument)` runs a row as a click does and answers after the frame. `ran` means it was sent, not that anything changed: read the effect with `editor_state`, `scene_tree` or `status`. The argument is a string, or a number for a number row; a row with a fixed set of texts lists them as `values`.
 
-A button of a panel works only while the panel is open: a closed one is `panel_closed`. Run the `view.*` row the message names first; the editor never opens a panel for you, since that changes the layout the person sees. A button its panel disables by its own state is not known to `enabled`.
+`editor_commands(id=...)` also lists the `inputs` of the row's panel: set them first, with `editor_panel_set` (topic `panels`). A button of a panel works only while the panel is open: a closed one is `panel_closed`. Run the `view.*` row the message names first; the editor never opens a panel for you, since that changes the layout the person sees. A button its panel disables by its own state is not known to `enabled`.
 
 ## Playing
 

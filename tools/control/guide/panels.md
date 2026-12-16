@@ -1,0 +1,14 @@
+# The fields of the editor's panels
+
+A panel holds fields a person types into, and buttons. `editor_commands(id=...)` of a button row lists its panel's `inputs`, and the buttons run with `editor_command` (topic `commands`).
+
+1. `editor_panels()` lists the panels you may use: `id`, `open`, `title`. A panel that is the person's alone (the chat, the terminal, the project dialogs, the program's address) is not listed, nor is one that names no field.
+2. `editor_panels(id="StringTablePanel")` reads one: `controls` (`bind`, `kind`: text, bool, number or choice, `value`, `enabled`, `shown`, `help`, `min`, `max`, `values`), `readouts` (what it shows), `state` (the flags its buttons depend on, such as `strings.canSave`), `tables` and a `version`. `editor_panels(id=..., bind="strings.dirty")` reads one binding, a table's first rows too.
+3. `editor_panel_set(id, bind, value)` sets a control as typing in it does: a string for a text or a choice (its text, never an index), a boolean for a check box, a number for a number (clamped to `min` and `max`). The answer is the value read back and the new `version`.
+4. A button runs with `editor_command`. The panel has to be open, or it is `panel_closed`; the editor never opens one for you.
+
+A field that is `enabled: false` or `shown: false` refuses the write (`control_disabled`, `control_hidden`): the message names the state to change first. `editor_panels(id=..., since=<version>)` answers at once when the version differs, else waits a few frames and answers `{changed: false}`: use it after a button whose effect comes later.
+
+Out of reach: a table's cells, and what a panel draws by hand (the string table's rows, the Config Editor's tree, the sprite list). Read those with `editor_state`, `doc_open`, `doc_snapshot` and the scene tools.
+
+Adding a string key: `editor_command(id="view.stringTable")` if the panel is closed, `editor_panel_set(id="StringTablePanel", bind="strings.keyInput", value="menu.play")`, `editor_command(id="stringTable.addKey")`, then `editor_panels(id="StringTablePanel", bind="strings.dirty")` reads true. Save it with `editor_command(id="stringTable.save")` only when asked.

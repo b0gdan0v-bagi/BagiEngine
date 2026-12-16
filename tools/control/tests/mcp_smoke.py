@@ -39,8 +39,8 @@ VERSION_HEADER = ENGINE_ROOT / "src" / "Modules" / "BECore" / "Utils" / "EngineV
 ADDRESS_PATTERN = re.compile(r"MCP: listening on (http://127\.0\.0\.1:\d+/mcp)")
 TOKEN_FILE = "mcp-token"
 REFUSAL = "MCP: a request was refused with "  # the server says whom it turned away
-COMMAND_FAILED = "[mcp] editor_command failed"  # the journal logs a refusal as an error, also the two the smoke asks for
-ASKED_REFUSALS = ("panel_closed: ", "command_denied: ")
+COMMAND_FAILED = ("[mcp] editor_command failed", "[mcp] editor_panels failed", "[mcp] editor_panel_set failed")  # the journal logs a refusal as an error, also those the smoke asks for
+ASKED_REFUSALS = ("panel_closed: ", "command_denied: ", "panel_denied: ")
 NODE_NAME = "McpSmokeNode"
 SCRIPT_NODE_NAME = "McpSmokeScripted"
 SCRIPT_PATH = "assets/scripts/mcp_smoke.luau"
@@ -53,6 +53,12 @@ CUT_NOTE = "(cut here: ask script_guide for one type)\n"  # ScriptGuide.cpp
 GUIDE_BATCH = 50  # calls of one `batch`, so that a slow machine answers each within the client's timeout
 PANEL_COMMAND = "view.poolStrings"
 PANEL_BUTTON = "poolStrings.refresh"  # runs only while its panel is open
+KEY_PANEL = "StringTablePanel"
+KEY_PANEL_COMMAND = "view.stringTable"
+KEY_BIND = "strings.keyInput"
+KEY_ADD_COMMAND = "stringTable.addKey"
+KEY_NAME = "mcp.smoke.key"
+DENIED_PANEL = "AgentChatPanel"
 DENIED_COMMAND = "file.quit"
 STEP_FRAMES = 3
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -86,7 +92,7 @@ def check_refusals(url: str, token: str) -> None:
 
 
 def is_asked_refusal(line: str) -> bool:
-    return COMMAND_FAILED in line and any(code in line for code in ASKED_REFUSALS)
+    return any(failed in line for failed in COMMAND_FAILED) and any(code in line for code in ASKED_REFUSALS)
 
 
 def texts_of(result) -> str:
@@ -190,6 +196,8 @@ async def check_commands(agent, call) -> None:
     check(denied.is_error and texts_of(denied).startswith("command_denied"), f"{DENIED_COMMAND} is not refused as command_denied: {texts_of(denied)}")
     check((await answer("status"))["playState"] == "Edit", "the editor does not answer after a denied command")
 
+    await check_panels(agent, call)
+
     mark = (await answer("log_mark"))["mark"]
     check((await answer("play"))["playState"] == "Play", "play did not start the game")
     await call("step", {"frames": STEP_FRAMES})
@@ -201,6 +209,35 @@ async def check_commands(agent, call) -> None:
     since = await answer("log_since", {"mark": mark, "level": "error"})
     check(since["errors"] == 0, f"the run logged errors: {since}")
     check((await answer("stop"))["playState"] == "Edit", "stop did not bring the editor back to Edit")
+
+
+async def check_panels(agent, call) -> None:
+    """A panel's model over MCP: the String Table's key field is set, its Add button run, and the flag the button raises is read; the chat panel is denied."""
+
+    async def answer(name: str, arguments: dict | None = None) -> dict:
+        return json.loads(texts_of(await call(name, arguments)))
+
+    listed = await answer("editor_panels")
+    ids = {panel["id"] for panel in listed["panels"]}
+    check(KEY_PANEL in ids and DENIED_PANEL not in ids, f"editor_panels lists {sorted(ids)}")
+    denied = await agent.call_tool("editor_panels", {"id": DENIED_PANEL})
+    check(denied.is_error and texts_of(denied).startswith("panel_denied"), f"{DENIED_PANEL} is not refused as panel_denied: {texts_of(denied)}")
+
+    closed = await agent.call_tool("editor_panel_set", {"id": KEY_PANEL, "bind": KEY_BIND, "value": KEY_NAME})
+    check(closed.is_error and texts_of(closed).startswith("panel_closed"), f"a field of a closed panel is not panel_closed: {texts_of(closed)}")
+    check((await answer("editor_command", {"id": KEY_PANEL_COMMAND}))["panel"]["open"] is True, f"{KEY_PANEL_COMMAND} did not open its panel")
+
+    panel = await answer("editor_panels", {"id": KEY_PANEL})
+    check(KEY_BIND in {control["bind"] for control in panel["controls"]}, f"{KEY_PANEL} has no control {KEY_BIND}: {panel}")
+    command = await answer("editor_commands", {"id": KEY_ADD_COMMAND})
+    check(KEY_BIND in {item["bind"] for item in command.get("inputs", [])}, f"{KEY_ADD_COMMAND} lists no input {KEY_BIND}: {command}")
+
+    written = await answer("editor_panel_set", {"id": KEY_PANEL, "bind": KEY_BIND, "value": KEY_NAME})
+    check(written["value"] == KEY_NAME and written["version"] != panel["version"], f"editor_panel_set answered {written}")
+    check((await answer("editor_command", {"id": KEY_ADD_COMMAND}))["ran"] is True, f"{KEY_ADD_COMMAND} did not run")
+    dirty = await answer("editor_panels", {"id": KEY_PANEL, "bind": "strings.dirty"})
+    check(dirty["value"] is True, f"the string table is not dirty after addKey: {dirty}")
+    await call("editor_command", {"id": KEY_PANEL_COMMAND})
 
 
 JOURNAL_FOLDER = "journal"

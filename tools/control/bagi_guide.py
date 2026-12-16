@@ -57,6 +57,7 @@ TOPICS = {
     "bindings": Topic("events that call methods, written as data: buttons, scene switching, state machines"),
     "scripts": Topic("Luau scripts that compute rules: how one runs, what it can call, how to test it", APP),
     "commands": Topic("the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop", NATIVE),
+    "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),
 }

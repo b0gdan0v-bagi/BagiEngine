@@ -130,7 +130,7 @@ def test_the_remote_tools_are_the_content_tools_two_context_tools_and_the_guide_
 
 
 def test_the_editors_own_server_adds_the_scripts_the_commands_and_the_play_and_neither_script_run_nor_art_file_or_group_tools():
-    commands = ("editor_commands", "editor_command")
+    commands = ("editor_commands", "editor_command", "editor_panels", "editor_panel_set")
     run = ("play", "stop", "step", "status", "screenshot", "ui_tree", "log_mark", "log_since")
     assert APP_TOOLS == CONTENT_TOOLS + ("script_guide",) + REMOTE_CONTEXT_TOOLS + commands + run + GUIDE_TOOLS
     # The editor's own server plays and looks at the game itself (`run`); everything else of FORBIDDEN stays out of it

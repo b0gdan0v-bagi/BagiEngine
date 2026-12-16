@@ -73,8 +73,9 @@ GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
 # The editor's selection and the Viewport's picture (control methods of the same names): the context every served profile has
 EDITOR_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 
-# The command table of the editor (control methods of the same names): the rows the menus, the toolbar and the palette run
-COMMAND_TOOLS = ("editor_commands", "editor_command")
+# The command table of the editor and the models of its panels (control methods of the same names): the rows the menus, the toolbar and the palette run,
+# and the fields their panels show. A panel field is no scene edit, so neither panel tool is a write or ends a group
+COMMAND_TOOLS = ("editor_commands", "editor_command", "editor_panels", "editor_panel_set")
 
 # Playing, looking at the game and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
 # `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have

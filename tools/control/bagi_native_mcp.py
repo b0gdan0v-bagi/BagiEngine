@@ -41,7 +41,7 @@ Edits the content of your running BagiEngine editor (the scene, node files, scre
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
 {_APP_SCRIPTS}
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
-Commands and play: editor_commands, editor_command (the rows the menus run), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
+Commands and play: editor_commands, editor_command (the rows the menus run), editor_panels, editor_panel_set (the fields of their panels), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
 Not served: image generation, the game's files, edit groups.
 """
 
@@ -51,7 +51,7 @@ Edits the content of the running BagiEngine editor (the scene, node files, scree
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. The edits of a turn are one step of the editor's history: the server opens it at your first edit and commits it when the turn ends or before undo, redo and the saves.
 {_APP_SCRIPTS}
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
-Commands and play: editor_commands, editor_command (the rows the menus run), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
+Commands and play: editor_commands, editor_command (the rows the menus run), editor_panels, editor_panel_set (the fields of their panels), play, step, stop, status, screenshot (the window), ui_tree, log_mark, log_since.
 Not served: image generation, the game's files.
 """
 
@@ -228,8 +228,8 @@ def _picture(answer: Any, of: str) -> Image:
 
 
 def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The two tools over the editor's command table, control methods of the same names. The descriptions are short on purpose: the guide topic
-    `commands` has the rest."""
+    """The tools over the editor's command table and the models of its panels, control methods of the same names. The descriptions are short on
+    purpose: the guide topics `commands` and `panels` have the rest."""
 
     call = link_call(current_link)
 
@@ -253,7 +253,24 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
             params["argument"] = argument
         return call("editor_command", params)
 
-    return {"editor_commands": editor_commands, "editor_command": editor_command}
+    @reports_refusals
+    def editor_panels(id: str | None = None, bind: str | None = None, since: str | None = None) -> dict[str, Any]:
+        """The editor's panels and their fields. No argument: the panels {id, open, title}. id: the controls (bind, kind, value, enabled, shown, help), read-outs, state and a version.
+
+        bind: one binding, a table's rows too. since: a version; waits a few frames for it to move. A panel that is the person's alone is not listed.
+        """
+        params = {name: value for name, value in (("id", id), ("bind", bind), ("since", since)) if value is not None}
+        return call("editor_panels", params)
+
+    @reports_refusals
+    def editor_panel_set(id: str, bind: str, value: str | bool | int | float) -> dict[str, Any]:
+        """Sets one field of an open panel as typing in it does and answers after the frame: {bind, id, value, version}, the value read back.
+
+        value: a string for a text or a choice, a boolean for a check box, a number for a number (clamped). Buttons run with editor_command.
+        """
+        return call("editor_panel_set", {"id": id, "bind": bind, "value": value})
+
+    return {"editor_commands": editor_commands, "editor_command": editor_command, "editor_panels": editor_panels, "editor_panel_set": editor_panel_set}
 
 
 def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:

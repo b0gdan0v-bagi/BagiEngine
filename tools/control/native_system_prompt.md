@@ -46,7 +46,7 @@ Do not save unless the person asks. The editor shows what is unsaved and the per
 <!-- editor -->
 ## Commands and playing
 
-`editor_commands` finds the rows of the editor's menus and palette and `editor_command` runs one as a click does: read its effect with the state tools, since ran only says it was sent. `play`, `step` and `stop` run the game from the open scenes: take `log_mark` before, and read `status` and `log_since` after. The guide topic commands has the details.
+`editor_commands` finds the rows of the editor's menus and palette and `editor_command` runs one as a click does: read its effect with the state tools, since ran only says it was sent. `play`, `step` and `stop` run the game from the open scenes: take `log_mark` before, and read `status` and `log_since` after. `editor_panels` reads the fields of an open panel and `editor_panel_set` writes one, then run its button with `editor_command`. The guide topics commands and panels have the details.
 
 <!-- /editor -->
 ## Context

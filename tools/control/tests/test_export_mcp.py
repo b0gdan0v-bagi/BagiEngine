@@ -63,6 +63,14 @@ def test_a_play_a_stop_and_a_command_end_an_open_edit_group_and_no_other_new_too
     assert set(NATIVE_GROUP_ENDING_TOOLS) == {"play", "stop", "editor_command"}
 
 
+def test_the_panel_tools_are_in_the_table_and_edit_no_scene():
+    tools = {tool["name"]: tool for tool in table()["tools"]}
+    for name in ("editor_panels", "editor_panel_set"):
+        assert name in COMMAND_TOOLS and tools[name]["run"] == export_mcp.RUN_CALL and not tools[name]["writes"] and not tools[name]["endsGroup"], name
+    assert tools["editor_panel_set"]["inputSchema"]["required"] == ["id", "bind", "value"]
+    assert "required" not in tools["editor_panels"]["inputSchema"]
+
+
 def test_the_tools_never_served_are_not_in_the_file():
     names = {tool["name"] for tool in table()["tools"]}
     assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "game_log", "log_subscribe", "script_run"}

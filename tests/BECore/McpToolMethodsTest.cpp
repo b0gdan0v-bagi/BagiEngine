@@ -26,6 +26,7 @@
 #include <CoreSDL/SDLScreenshot.h>
 #include <LuauHost/ScriptControl.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
+#include <Widgets/PanelAssets/PanelRootControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportControl.h>
@@ -67,12 +68,14 @@ namespace BECore::Tests {
         RegisterUIControl(service);
         RegisterScreenshotControl(service);
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
+        RegisterPanelRootControl(service);
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {
             const bool registered = std::any_of(methods.begin(), methods.end(), [&tool](const ControlMethodListing& method) { return method.name == tool.name; });
             EXPECT_EQ(registered, tool.run != McpToolRun::Guide) << tool.name.c_str();
         }
+        UnregisterPanelRootControl(service);
         UnregisterEditorCommandControl(service);
         UnregisterViewportControl(service);
         UnregisterEditorSelectionControl(service);
