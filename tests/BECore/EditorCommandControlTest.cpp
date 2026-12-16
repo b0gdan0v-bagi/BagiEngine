@@ -366,6 +366,44 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(Run(R"({"id":"layouts.load","argument":"Mine"})").Result(), "argument"), "Mine");
     }
 
+    TEST_F(EditorCommandControlTest, ARowThatIndexesTakesAWholeNumberAndNothingElse) {
+        CommandRecorder recorder;
+        for (const StringView id : {"activity.selectNode", "history.jump", "gamePanel.perform", "gamePanel.call"}) {
+            for (const StringView argument : {"1.5", "-1", "\"nan\"", "\"inf\"", "\"-inf\"", "1e20", "\"1e20\"", "\"abc\"", "\"2.5\""}) {
+                const ControlReply reply = Run(Format(R"({{"id":"{}","argument":{}}})", id, argument));
+                EXPECT_EQ(reply.ErrorCode(), String(ControlErrors::kInvalidParams)) << String(id).c_str() << " " << String(argument).c_str();
+                EXPECT_NE(reply.ErrorMessage().find(String(id)), String::npos) << "the message names the row";
+            }
+        }
+        EXPECT_TRUE(recorder.ids.empty());
+    }
+
+    TEST_F(EditorCommandControlTest, AWholeNumberReachesTheRowAsAnIntegerWhateverItsSpelling) {
+        CommandRecorder recorder;
+        for (const StringView argument : {"3", "\"3\"", "3.0", "\"3.0\"", "3e0"}) {
+            ASSERT_TRUE(Run(Format(R"({{"id":"history.jump","argument":{}}})", argument)).IsOk()) << String(argument).c_str();
+        }
+        ASSERT_TRUE(Run(R"({"id":"history.jump","argument":0})").IsOk());
+        ASSERT_TRUE(Run(R"({"id":"history.jump","argument":9007199254740992})").IsOk());
+        ASSERT_EQ(recorder.arguments.size(), 7u);
+        for (size_t i = 0; i < 5; ++i) {
+            EXPECT_EQ(recorder.arguments[i], "3") << i;
+        }
+        EXPECT_EQ(recorder.arguments[5], "0");
+        EXPECT_EQ(recorder.arguments[6], "9007199254740992") << "no exponent form reaches an id";
+    }
+
+    TEST_F(EditorCommandControlTest, ARealNumberRowTakesAFractionAndRefusesANonFiniteOne) {
+        CommandRecorder recorder;
+        ASSERT_TRUE(Run(R"({"id":"game.timeScale","argument":0.5})").IsOk());
+        ASSERT_EQ(recorder.arguments.size(), 1u);
+        EXPECT_EQ(recorder.arguments[0], "0.5");
+        for (const StringView argument : {"\"nan\"", "\"inf\"", "\"-inf\""}) {
+            EXPECT_EQ(Run(Format(R"({{"id":"game.timeScale","argument":{}}})", argument)).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(argument).c_str();
+        }
+        EXPECT_EQ(recorder.arguments.size(), 1u);
+    }
+
     TEST_F(EditorCommandControlTest, AButtonRowNamesTheInputsOfItsPanelWithTheOneItSubmitsFirst) {
         const String asset = ReadFile(Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "StringTablePanel.xml");
         AssetFakePanel panel("StringTablePanel", "view.stringTable", asset);

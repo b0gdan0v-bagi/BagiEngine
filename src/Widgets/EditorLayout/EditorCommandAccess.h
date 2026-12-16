@@ -6,8 +6,9 @@
 
 namespace BECore {
 
-    /// What a command's argument is made of
-    CORE_ENUM(EditorArgumentKind, uint8_t, Text, Number, Literal)
+    /// What a command's argument is made of. `Number` is a finite real; `Integer` a whole number from 0 to 2^53 (an index or an id, which a fraction or an exponent form would
+    /// miss)
+    CORE_ENUM(EditorArgumentKind, uint8_t, Text, Number, Integer, Literal)
 
     /// The argument of a row of the command table that takes one (the doc comment of its id in EditorCommands.h says the same in prose)
     struct EditorCommandArgument {
@@ -15,7 +16,7 @@ namespace BECore {
         /// False: the row runs without one; every row in the list needs its argument, a row with none does nothing
         bool required = true;
         StringView meaning;
-        /// The only texts a Literal argument accepts (any other does nothing); empty for Text and Number
+        /// The only texts a Literal argument accepts (any other does nothing); empty for the other kinds
         Span<const StringView> values;
     };
 

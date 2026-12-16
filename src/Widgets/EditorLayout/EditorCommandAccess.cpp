@@ -45,6 +45,10 @@ namespace BECore {
             return {EditorArgumentKind::Number, true, meaning, {}};
         }
 
+        constexpr EditorCommandArgument Integer(StringView meaning) {
+            return {EditorArgumentKind::Integer, true, meaning, {}};
+        }
+
         constexpr EditorCommandArgument Literal(StringView meaning, Span<const StringView> values) {
             return {EditorArgumentKind::Literal, true, meaning, values};
         }
@@ -60,8 +64,8 @@ namespace BECore {
             {"artgen.accept", Literal("which kind of variant is accepted", kArtGenAcceptValues)},
             {"phone.open", Text("the id of a panel (`panel.id` of its row)")},
             {"fileChanges.apply", Text("the virtual path of a pending row")},
-            {"activity.selectNode", Number("the runtime id of the node of a row")},
-            {"history.jump", Number("the position in the undo history to go to")},
+            {"activity.selectNode", Integer("the runtime id of the node of a row, a whole number")},
+            {"history.jump", Integer("the position in the undo history to go to, a whole number")},
             {"particles.applyPreset", Text("the name of a preset of the emitter")},
             {"fieldHelp.select", Text("the name of a field of the chosen class")},
             {"stringTable.select", Text("a string key")},
@@ -69,8 +73,8 @@ namespace BECore {
             {"sceneDialogs.addComponent", Text("the class name of the component")},
             {"layouts.load", Text("the name of a saved layout")},
             {"layouts.delete", Text("the name of a saved layout")},
-            {"gamePanel.perform", Number("the index of a row of the game's actions")},
-            {"gamePanel.call", Number("the index of a row of the game's methods")},
+            {"gamePanel.perform", Integer("the index of a row of the game's actions, a whole number")},
+            {"gamePanel.call", Integer("the index of a row of the game's methods, a whole number")},
             {"configEditor.select", Text("the name of a loaded config")},
         };
 

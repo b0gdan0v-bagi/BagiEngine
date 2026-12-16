@@ -257,6 +257,22 @@ namespace BECore {
             AnswerGroups(call, rows);
         }
 
+        /// The largest whole number a double holds exactly: an index or an id above it could not be told from its neighbour
+        constexpr double kMaxExactInteger = 9007199254740992.0;
+
+        bool IsWholeInRange(double number) {
+            return number >= 0.0 && number <= kMaxExactInteger && number == std::floor(number);
+        }
+
+        /// The whole number the text spells (`3`, `3.0`, `3e2`), or nothing for a fraction, a negative, a non-finite or an out-of-range one
+        Optional<int64_t> ParseWholeNumber(StringView text) {
+            const Optional<double> number = StringUtils::ParseNumber<double>(text);
+            if (!number || !IsWholeInRange(*number)) {
+                return std::nullopt;
+            }
+            return static_cast<int64_t>(*number);
+        }
+
         /// The argument as the event carries it: a string, or a number written as text. Nothing when the call has none
         std::expected<Optional<String>, ControlError> ReadArgument(JsonView params) {
             const Optional<JsonView> member = FindParam(params, "argument");
@@ -267,6 +283,10 @@ namespace BECore {
                 return text;
             }
             if (const Optional<double> number = GetParamNumber(params, "argument")) {
+                // A whole number as an integer, so an id never reaches the event in exponent form
+                if (IsWholeInRange(*number)) {
+                    return Optional<String>(Format("{}", static_cast<int64_t>(*number)));
+                }
                 return Optional<String>(Format("{}", *number));
             }
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'argument' has to be a string or a number"));
@@ -281,8 +301,14 @@ namespace BECore {
             if (!argument || argument->empty()) {
                 return spec->required ? Optional<String>(Format("'{}' needs an 'argument': {}", id, spec->meaning)) : Optional<String>();
             }
-            if (spec->kind == EditorArgumentKind::Number && !StringUtils::ParseNumber<double>(StringView(*argument))) {
-                return Format("'argument' of '{}' has to be a number: {}", id, spec->meaning);
+            if (spec->kind == EditorArgumentKind::Number) {
+                const Optional<double> number = StringUtils::ParseNumber<double>(StringView(*argument));
+                if (!number || !std::isfinite(*number)) {
+                    return Format("'argument' of '{}' has to be a finite number: {}", id, spec->meaning);
+                }
+            }
+            if (spec->kind == EditorArgumentKind::Integer && !ParseWholeNumber(StringView(*argument))) {
+                return Format("'argument' of '{}' has to be a whole number from 0 to 2^53: {}", id, spec->meaning);
             }
             if (spec->kind == EditorArgumentKind::Literal && std::ranges::find(spec->values, StringView(*argument)) == spec->values.end()) {
                 String values;
@@ -352,6 +378,11 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, *problem);
                 return;
             }
+            // `3.0` and `3e0` reach the row as `3`, the text its subscriber reads as an index
+            Optional<String> text = *argument;
+            if (const EditorCommandArgument* const spec = FindCommandArgument(rowId); spec != nullptr && spec->kind == EditorArgumentKind::Integer && text) {
+                text = Format("{}", *ParseWholeNumber(StringView(*text)));
+            }
             if (!IsEditorCommandAvailable(rowId)) {
                 call.Fail(EditorCommandControlErrors::kCommandUnavailable, Format("'{}' is not offered by this editor (a browser page or a program without the tool it needs)", rowId));
                 return;
@@ -367,10 +398,10 @@ namespace BECore {
                 const IPanelControl* const panel = FindPanelOf(rowId);
                 return panel != nullptr ? panel->GetPanelId() : String();
             }();
-            const EditorLongRow* const longRow = FindLongCommand(rowId, argument->value_or(String()));
+            const EditorLongRow* const longRow = FindLongCommand(rowId, text.value_or(String()));
             // The row's own pool entry: the client's text never reaches the pool
-            EditorCommandEvent::Emit(row->id, argument->value_or(String()));
-            call.DeferFrames(1, [command = row->id, argument = *argument, panelId, longRow](ControlCall& done) {
+            EditorCommandEvent::Emit(row->id, text.value_or(String()));
+            call.DeferFrames(1, [command = row->id, argument = text, panelId, longRow](ControlCall& done) {
                 const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
                 if (longRow != nullptr) {
                     AnswerLongRan(done, command.ToStringView(), argument, panel, *longRow);

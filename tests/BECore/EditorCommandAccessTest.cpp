@@ -72,6 +72,9 @@ namespace BECore::Tests {
             EXPECT_FALSE(FindAgentRefusal(row.id).has_value()) << String(row.id).c_str();
             EXPECT_FALSE(row.argument.meaning.empty()) << String(row.id).c_str();
             EXPECT_EQ(row.argument.kind == EditorArgumentKind::Literal, !row.argument.values.empty()) << String(row.id).c_str();
+            const bool indexes =
+                row.argument.meaning.find("index") != StringView::npos || row.argument.meaning.find("position") != StringView::npos || row.argument.meaning.find("runtime id") != StringView::npos;
+            EXPECT_EQ(row.argument.kind == EditorArgumentKind::Integer, indexes) << String(row.id).c_str() << ": an index or an id is a whole number, never a Number";
             EXPECT_EQ(FindCommandArgument(row.id), &row.argument) << String(row.id).c_str();
         }
     }
@@ -83,6 +86,15 @@ namespace BECore::Tests {
         ASSERT_NE(trace, nullptr);
         EXPECT_EQ(trace->kind, EditorArgumentKind::Literal);
         EXPECT_EQ(trace->values.size(), 5u);
+    }
+
+    TEST(EditorCommandAccessTest, TheRowsThatIndexAreWholeNumbersAndTheTimeScaleIsReal) {
+        for (const StringView id : {"activity.selectNode", "history.jump", "gamePanel.perform", "gamePanel.call"}) {
+            const EditorCommandArgument* argument = FindCommandArgument(id);
+            ASSERT_NE(argument, nullptr) << String(id).c_str();
+            EXPECT_EQ(argument->kind, EditorArgumentKind::Integer) << String(id).c_str();
+        }
+        EXPECT_EQ(FindCommandArgument("game.timeScale")->kind, EditorArgumentKind::Number);
     }
 
     TEST(EditorCommandAccessTest, EveryRowHasAGroup) {
