@@ -50,6 +50,7 @@ namespace BECore {
                 {kWorkspaceUI, "Workspace: UI", std::nullopt, true},
                 {kWorkspaceAnimation, "Workspace: Animation", std::nullopt, true},
                 {kWorkspaceProfiling, "Workspace: Profiling", std::nullopt, true},
+                {kWorkspaceAgents, "Workspace: Agents", std::nullopt, true},
                 {kEditUndo, "Undo", kCtrlZ, false, true, true},
                 {kEditRedo, "Redo", kCtrlShiftZ, false, true, true},
                 {kSceneSave, "Save Scene", kCtrlS, true},

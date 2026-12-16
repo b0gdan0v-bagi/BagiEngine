@@ -77,11 +77,12 @@ namespace BECore::Tests {
             {"4x", "4", 4.0},
         }};
 
-        const Array<WorkspaceButton, 4> kWorkspaceButtons{{
+        const Array<WorkspaceButton, 5> kWorkspaceButtons{{
             {"Scene", EditorWorkspace::Scene, EditorCommandIds::kWorkspaceScene},
             {"UI", EditorWorkspace::UI, EditorCommandIds::kWorkspaceUI},
             {"Animation", EditorWorkspace::Animation, EditorCommandIds::kWorkspaceAnimation},
             {"Profiling", EditorWorkspace::Profiling, EditorCommandIds::kWorkspaceProfiling},
+            {"Agents", EditorWorkspace::Agents, EditorCommandIds::kWorkspaceAgents},
         }};
 
         Path ShippedFile() {
