@@ -180,6 +180,33 @@ def collect_purpose_errors(cache: MetadataCache, owned_dirs: List[Path]) -> List
     return [f"{path}:{line}: error: reflection: {message}" for path, line, message in sorted(entries)]
 
 
+def collect_command_errors(cache: MetadataCache, owned_dirs: List[Path]) -> List[str]:
+    """`path:line: error: reflection: ...` for the BE_EDITOR_COMMAND markers under *owned_dirs*.
+
+    A marker the parser could not read (its `error`), an id declared twice in the owned dirs and a
+    constant name declared twice in one file. A duplicate is reported at the later declaration. Works on
+    the cached data, so a file that was not parsed again is checked too.
+    """
+    owned = [(cached_path, meta) for cached_path, meta in sorted(cache.files.items())
+             if meta.commands and any(is_under(Path(cached_path), d) for d in owned_dirs)]
+    entries = set()
+    first_of_id = {}
+    for cached_path, meta in owned:
+        names = set()
+        for command in meta.commands:
+            if command.error:
+                entries.add((cached_path, command.line, command.error))
+                continue
+            if command.name in names:
+                entries.add((cached_path, command.line, f"BE_EDITOR_COMMAND '{command.name}' is declared twice in this file"))
+            names.add(command.name)
+            earlier = first_of_id.setdefault(command.id, (cached_path, command.line))
+            if earlier != (cached_path, command.line):
+                entries.add((cached_path, command.line, (
+                    f"BE_EDITOR_COMMAND id \"{command.id}\" is already declared at {Path(earlier[0]).name}:{earlier[1]}")))
+    return [f"{path}:{line}: error: reflection: {message}" for path, line, message in sorted(entries)]
+
+
 def main() -> int:
     """Main entry point for CLI."""
     parser = argparse.ArgumentParser(
@@ -381,7 +408,7 @@ Examples:
         if cache.is_file_changed(file_path):
             return True
         classes, enums = cache.get_file_data(file_path)
-        return bool(classes or enums) and not (output_dir / (file_path.stem + ".gen.hpp")).exists()
+        return bool(classes or enums or cache.get_file_commands(file_path)) and not (output_dir / (file_path.stem + ".gen.hpp")).exists()
 
     if args.force:
         files_to_process = all_headers
@@ -412,9 +439,9 @@ Examples:
         verbose_log(f"  Parsing: {file_path.name}")
         try:
             classes, enums = cpp_parser.parse_file(file_path)
-            cache.update_file(file_path, classes, enums, cpp_parser.last_warnings)
+            cache.update_file(file_path, classes, enums, cpp_parser.last_warnings, cpp_parser.last_commands)
             processed_count += 1
-            if classes or enums:
+            if classes or enums or cpp_parser.last_commands:
                 files_to_generate.append(file_path)
                 for cls in classes:
                     if cls.is_factory_base:
@@ -432,7 +459,7 @@ Examples:
         for file_path in reference_files:
             try:
                 classes, enums = cpp_parser.parse_file(file_path)
-                cache.update_file(file_path, classes, enums, cpp_parser.last_warnings)
+                cache.update_file(file_path, classes, enums, cpp_parser.last_warnings, cpp_parser.last_commands)
             except Exception as e:
                 error_count += 1
                 if not args.quiet:
@@ -450,8 +477,8 @@ Examples:
                 verbose_log(f"  Parsing: {file_path.name}")
                 try:
                     classes, enums = cpp_parser.parse_file(file_path)
-                    cache.update_file(file_path, classes, enums, cpp_parser.last_warnings)
-                    if classes or enums:
+                    cache.update_file(file_path, classes, enums, cpp_parser.last_warnings, cpp_parser.last_commands)
+                    if classes or enums or cpp_parser.last_commands:
                         files_to_generate.append(file_path)
                 except Exception as e:
                     error_count += 1
@@ -469,7 +496,8 @@ Examples:
         classes, enums = cache.get_file_data(file_path)
         try:
             output_path = generator.generate_reflection(
-                classes, enums, file_path, include_dirs, all_classes, factory_bases
+                classes, enums, file_path, include_dirs, all_classes, factory_bases,
+                cache.get_file_commands(file_path),
             )
             if output_path:
                 generated_count += 1
@@ -519,11 +547,16 @@ Examples:
     for line in purpose_errors:
         print(line, file=sys.stderr)
 
+    # A command marker the generator cannot use: an error, as for the purposes (the configure stops)
+    command_errors = collect_command_errors(cache, owned_dirs)
+    for line in command_errors:
+        print(line, file=sys.stderr)
+
     # Manifest: every .gen.hpp this run owns, including files that were up to date
     if args.manifest:
         owned = set()
         for cached_path, meta in cache.files.items():
-            if not (meta.classes or meta.enums):
+            if not (meta.classes or meta.enums or meta.commands):
                 continue
             if any(is_under(Path(cached_path), d) for d in owned_dirs):
                 owned.add(str(output_dir / (Path(cached_path).stem + ".gen.hpp")))
@@ -550,7 +583,7 @@ Examples:
         verbose_log(f"  Cache: {stats['files']} files, {stats['classes']} classes, {stats['enums']} enums")
         log(f"  Cache load: {cache_load_elapsed:.2f} s | Cache save (serialization): {cache_save_elapsed:.2f} s")
 
-    if error_count > 0 or purpose_errors:
+    if error_count > 0 or purpose_errors or command_errors:
         return 1
     if args.warnings_as_errors and warning_lines:
         return 1

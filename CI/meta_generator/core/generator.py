@@ -12,7 +12,7 @@ from typing import List, Optional, Set
 
 from jinja2 import Environment, FileSystemLoader
 
-from .models import ClassData, EnumData, FactoryBaseData, DerivedClassData, FieldAttrs
+from .models import ClassData, EditorCommandData, EnumData, FactoryBaseData, DerivedClassData, FieldAttrs
 
 
 # Default templates directory (relative to this file)
@@ -246,9 +246,10 @@ class CodeGenerator:
         include_dirs: List[str] = None,
         all_classes: List[ClassData] = None,
         factory_bases: List[FactoryBaseData] = None,
+        commands: List[EditorCommandData] = None,
     ) -> Optional[Path]:
         """
-        Generate reflection code for classes and enums.
+        Generate reflection code for classes, enums and editor commands.
 
         Args:
             classes: List of reflected classes
@@ -257,11 +258,13 @@ class CodeGenerator:
             include_dirs: Include directories for computing include path
             all_classes: All known classes (for parent lookup)
             factory_bases: All known factory bases (for inlining FactoryTraits)
+            commands: BE_EDITOR_COMMAND markers of the file (a marker with an error is left out)
 
         Returns:
             Path to generated file, or None if nothing to generate
         """
-        if not classes and not enums:
+        commands_data = [{'id': c.id, 'category': c.category} for c in (commands or []) if not c.error]
+        if not classes and not enums and not commands_data:
             return None
 
         # Ensure output directory exists
@@ -394,6 +397,7 @@ class CodeGenerator:
             classes=classes_data,
             enums=enums_data,
             factory_deps=factory_deps_data,
+            editor_commands=commands_data,
             factory_bases=[],  # Factory bases are no longer generated separately
         )
 

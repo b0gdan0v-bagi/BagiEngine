@@ -411,3 +411,23 @@ const bool _regType_{{ cls.name }} = ::BECore::TypeRegistry::GetInstance().Regis
 {% endif %}
 {% endfor %}
 {% endif %}
+{% if editor_commands %}
+
+// ============================================================================
+// Editor commands: BE_EDITOR_COMMAND markers, in declaration order
+// This part belongs to the engine: it names GeneratedEditorCommand and EditorCommandCategory of
+// Widgets/EditorLayout/EditorCommands.h, which the header with the markers declares.
+// ============================================================================
+namespace BECore {
+
+::BECore::Span<const ::BECore::GeneratedEditorCommand> GetGeneratedEditorCommands() {
+    static constexpr ::BECore::GeneratedEditorCommand kCommands[] = {
+{% for command in editor_commands %}
+        { "{{ command.id }}", ::BECore::EditorCommandCategory::{{ command.category }} },
+{% endfor %}
+    };
+    return kCommands;
+}
+
+}  // namespace BECore
+{% endif %}
