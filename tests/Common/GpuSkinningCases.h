@@ -63,6 +63,7 @@ namespace BECore::Tests::GpuPass {
             for (uint32_t slot = 2; slot <= 4; ++slot) {
                 device->SetTexture(slot, *white);  // the metallic-roughness, occlusion and emissive maps: the factors alone
             }
+            device->SetTexture(5, *white);  // the environment's slot, read by no draw here
         }
 
         static FrameConstants LightFacing(const Vec3& toLight) {

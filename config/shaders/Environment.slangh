@@ -1,0 +1,71 @@
+// The environment light and the fog of the instanced lit shaders: EnvironmentShading.h of Render3D, the same numbers by the same names, in
+// linear light. The maps are those the cook writes (`Renderer/Environment/CLAUDE.md`): an equirectangular half-float texture whose levels are
+// the roughness levels, and nine spherical-harmonic coefficients in the Frame block.
+
+static const float kEnvPi = 3.14159265358979;
+static const float kEnvTwoPi = 6.28318530717959;
+static const int kShCoefficients = 9;
+static const float kFogSeriesLimit = 0.01;
+static const float kFogSeriesSecond = 1.0 / 6.0;
+
+// The point of the equirectangular image that a unit direction looks at, row 0 up: the image centre is -Z, +X is at u 0.75. At the poles the
+// direction has no azimuth, and atan2 of two zeros is not defined on every device
+float2 EquirectUv(float3 direction) {
+    const float azimuth = (direction.x == 0.0 && direction.z == 0.0) ? 0.0 : atan2(direction.x, -direction.z);
+    return float2(0.5 + azimuth / kEnvTwoPi, 0.5 - asin(clamp(direction.y, -1.0, 1.0)) / kEnvPi);
+}
+
+// The vector turned about +Y by the angle of the cosine and sine given: +X goes toward -Z
+float3 RotateAboutY(float3 v, float cosine, float sine) {
+    return float3(cosine * v.x + sine * v.z, v.y, -sine * v.x + cosine * v.z);
+}
+
+// What a matte surface of albedo 1 facing `normal` gets from the environment: the coefficients' dot with the nine basis values
+// (ShBasis of EnvironmentShading.h, the order of the coefficients), each channel clamped at 0
+float3 EnvironmentIrradiance(float4 coefficients[9], float3 normal) {
+    float basis[9];
+    basis[0] = 0.282095;
+    basis[1] = 0.488603 * normal.y;
+    basis[2] = 0.488603 * normal.z;
+    basis[3] = 0.488603 * normal.x;
+    basis[4] = 1.092548 * normal.x * normal.y;
+    basis[5] = 1.092548 * normal.y * normal.z;
+    basis[6] = 0.315392 * (3.0 * normal.z * normal.z - 1.0);
+    basis[7] = 1.092548 * normal.x * normal.z;
+    basis[8] = 0.546274 * (normal.x * normal.x - normal.y * normal.y);
+    float3 sum = float3(0.0, 0.0, 0.0);
+    for (int i = 0; i < kShCoefficients; ++i) {
+        sum += coefficients[i].xyz * basis[i];
+    }
+    return max(sum, float3(0.0, 0.0, 0.0));
+}
+
+// The level of the specular texture for a roughness: level k holds the lobe of roughness k / topLevel, level 0 the sky itself
+float EnvironmentLod(float roughness, float topLevel) {
+    return clamp(roughness * topLevel, 0.0, topLevel);
+}
+
+// The mirror direction of the view about the normal, both unit and pointing away from the surface
+float3 ReflectionVector(float3 normal, float3 toViewer) {
+    return normal * (2.0 * dot(normal, toViewer)) - toViewer;
+}
+
+// The optical depth of the exponential fog along the view ray from the camera to a point, from `startDistance` to the point
+// (FogOpticalDepth of EnvironmentShading.h); `distance` is the length of the whole ray
+float FogOpticalDepth(float density, float heightFalloff, float baseHeight, float cameraHeight, float pointHeight, float distance, float startDistance) {
+    const float length = distance - startDistance;
+    if (density <= 0.0 || length <= 0.0) {
+        return 0.0;
+    }
+    const float slope = (pointHeight - cameraHeight) / distance;
+    const float heightAtStart = cameraHeight + slope * startDistance;
+    const float densityAtStart = density * exp(-heightFalloff * (heightAtStart - baseHeight));
+    const float exponent = heightFalloff * slope * length;
+    const float shape = abs(exponent) < kFogSeriesLimit ? 1.0 - 0.5 * exponent + kFogSeriesSecond * exponent * exponent : (1.0 - exp(-exponent)) / exponent;
+    return densityAtStart * length * shape;
+}
+
+// The colour seen through the fog
+float3 FogApply(float3 color, float3 fogColor, float opticalDepth) {
+    return fogColor + (color - fogColor) * exp(-opticalDepth);
+}

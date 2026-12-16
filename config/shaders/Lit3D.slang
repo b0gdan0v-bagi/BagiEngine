@@ -5,11 +5,13 @@
 // alpha and has two sides: params of InstanceData says how. With SKINNED besides both
 // ("Lit3DSkinned", with SHADOWED too "Lit3DSkinnedShadowed") the vertices are SkinnedVertex3D and follow the joint matrices of a storage buffer.
 // With INSTANCED the point and spot lights of each instance are added to the light (LocalLights.slangh), and the surface is shaded with the
-// metallic-roughness model of Pbr.slangh, whose factors come per instance; without it the light is Lambert's alone.
+// metallic-roughness model of Pbr.slangh, whose factors come per instance, and the ambient is the environment of Environment.slangh when the
+// frame has one (else the flat ambient colour) and the fog of the frame is applied last; without INSTANCED the light is Lambert's alone.
 
 #include "ShaderBindings.slangh"
 #ifdef INSTANCED
 #include "Pbr.slangh"
+#include "Environment.slangh"
 #include "LocalLights.slangh"
 #endif
 
@@ -70,6 +72,21 @@ BAGI_TEXTURE(1) Sampler2D normalMap;
 BAGI_TEXTURE(2) Sampler2D metallicRoughnessMap;
 BAGI_TEXTURE(3) Sampler2D occlusionMap;
 BAGI_TEXTURE(4) Sampler2D emissiveMap;
+#endif
+#endif
+#ifdef INSTANCED
+// The last texture of every instanced lit shader: the environment's prefiltered radiance, read by level (SampleLevel) and never by an
+// automatic one. A white texture stands in without an environment, which the shader then does not read.
+#ifdef SURFACE
+#ifdef SHADOWED
+BAGI_TEXTURE(6) Sampler2D environmentMap;
+#else
+BAGI_TEXTURE(5) Sampler2D environmentMap;
+#endif
+#elif defined(SHADOWED)
+BAGI_TEXTURE(2) Sampler2D environmentMap;
+#else
+BAGI_TEXTURE(1) Sampler2D environmentMap;
 #endif
 #endif
 
@@ -271,9 +288,25 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const PbrSurface pbr = MakePbrSurface(texel.rgb * tint.rgb, metallicRoughness.x, metallicRoughness.y);
     const float3 toViewer = normalize(frame.cameraPosition.xyz - input.world);
     // The shadow is the sun's alone
-    float3 color = emission + PbrAmbientResponse(pbr, normal, toViewer) * (frame.lit.ambientColor.rgb * occlusion) +
-                   PbrLightResponse(pbr, normal, toViewer, frame.lit.lightDirection.xyz) * (frame.lit.lightColor.rgb * shadow);
+    const float3 sun = PbrLightResponse(pbr, normal, toViewer, frame.lit.lightDirection.xyz) * (frame.lit.lightColor.rgb * shadow);
+    float3 color;
+    if (frame.environment.x > 0.0) {
+        // The sky turns by the yaw: the directions it is asked for turn the other way
+        const float yawCosine = frame.environment.z;
+        const float yawSine = -frame.environment.w;
+        const float3 reflected = RotateAboutY(ReflectionVector(normal, toViewer), yawCosine, yawSine);
+        const float3 irradiance = EnvironmentIrradiance(frame.irradiance, RotateAboutY(normal, yawCosine, yawSine));
+        const float3 prefiltered = environmentMap.SampleLevel(EquirectUv(reflected), EnvironmentLod(metallicRoughness.y, frame.environment.y)).rgb;
+        color = emission + PbrEnvironmentResponse(pbr, normal, toViewer, irradiance, prefiltered, occlusion) * frame.environment.x + sun;
+    } else {
+        color = emission + PbrAmbientResponse(pbr, normal, toViewer) * (frame.lit.ambientColor.rgb * occlusion) + sun;
+    }
     BAGI_ADD_LOCAL_LIGHTS_PBR(color, frame.localLights, input.lights, input.params.w, input.world, pbr, toViewer, normal);
+    if (frame.fogColor.w > 0.0) {
+        const float3 fromCamera = input.world - frame.cameraPosition.xyz;
+        const float opticalDepth = FogOpticalDepth(frame.fogColor.w, frame.fogParams.x, frame.fogParams.y, frame.cameraPosition.y, input.world.y, length(fromCamera), frame.fogParams.z);
+        color = FogApply(color, frame.fogColor.rgb, opticalDepth);
+    }
     return float4(color, alpha);
 #else
     // LambertTerm() of Renderer3DConstants.h

@@ -85,6 +85,18 @@ float2 PbrEnvBrdf(float roughness, float normalDotView) {
     return float2(-kFitScale * bias + r.z, kFitScale * bias + r.w);
 }
 
+// The specular part of the ambient response: F0 * A + B
+float3 PbrAmbientSpecularResponse(PbrSurface surface, float3 normal, float3 toViewer) {
+    const float2 fit = PbrEnvBrdf(surface.roughness, dot(normal, toViewer));
+    return PbrSpecularF0(surface) * fit.x + float3(fit.y, fit.y, fit.y);
+}
+
+// What the environment gives, per channel (PbrEnvironmentResponse of EnvironmentShading.h): (diffuseColor * irradiance + (F0 * A + B) *
+// prefiltered) * occlusion. The caller multiplies by the environment's intensity
+float3 PbrEnvironmentResponse(PbrSurface surface, float3 normal, float3 toViewer, float3 irradiance, float3 prefiltered, float occlusion) {
+    return (PbrDiffuseColor(surface) * irradiance + PbrAmbientSpecularResponse(surface, normal, toViewer) * prefiltered) * occlusion;
+}
+
 // What the ambient light of radiance 1 gives, per channel: diffuseColor + F0 * A + B. No shadow and no NL
 float3 PbrAmbientResponse(PbrSurface surface, float3 normal, float3 toViewer) {
     const float2 fit = PbrEnvBrdf(surface.roughness, dot(normal, toViewer));
