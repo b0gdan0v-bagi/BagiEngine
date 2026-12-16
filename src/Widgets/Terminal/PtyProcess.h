@@ -30,6 +30,8 @@ namespace BECore {
         String workingDirectory;
         /// Variables added to the inherited environment; one that is inherited too is replaced
         Vector<Pair<String, String>> environment;
+        /// An inherited `NAME=value` entry that starts with one of these is not passed on: `NAME=` drops one variable, `PREFIX_` a family
+        Vector<String> removedVariablePrefixes;
         uint16_t rows = 24;
         uint16_t cols = 80;
         uint32_t killGraceMs = kDefaultPtyKillGraceMs;

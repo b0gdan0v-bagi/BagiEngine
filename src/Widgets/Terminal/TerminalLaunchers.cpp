@@ -1,6 +1,7 @@
 #include "TerminalLaunchers.h"
 
 #include <BECore/FileSystem/ProjectAgentConfig.h>
+#include <Widgets/McpConnect/McpTerminalEnvironment.h>
 
 namespace BECore {
 
@@ -26,9 +27,16 @@ namespace BECore {
         constexpr StringView kInteractiveFlag = "-i";
         constexpr StringView kCommandFlag = "-c";
 
-        /// `claude`'s settings that approve the project's server for this start: with no prompt, and nothing written to a file
-        String ClaudeApprovalSettings() {
-            return Format(R"({{"enabledMcpjsonServers":["{}"]}})", kProjectAgentServerName);
+        /// The editor's server for `claude --mcp-config`, from the chat's own variables: claude expands `${...}` itself, so the token never stands
+        /// on a command line, and the server is there in any folder, with or without a `.mcp.json`
+        String ClaudeServerConfig() {
+            return Format(R"({{"mcpServers":{{"{}":{{"type":"http","url":"${{{}}}","headers":{{"Authorization":"Bearer ${{{}}}"}}}}}}}})", kProjectAgentServerName, kMcpUrlVariable, kMcpTokenVariable);
+        }
+
+        /// `claude`'s settings for this start: the project's `.mcp.json` declares the same server from the same variables, so its copy is turned
+        /// off rather than asked about or listed twice. Nothing is written to a file
+        String ClaudeSettings() {
+            return Format(R"({{"disabledMcpjsonServers":["{}"]}})", kProjectAgentServerName);
         }
 
         /// What follows `exec <program>`: the flags that carry the hint, each part quoted
@@ -36,7 +44,7 @@ namespace BECore {
             const String hint = QuoteForShell(kEditorAgentHint);
             switch (kind) {
                 case TerminalLauncherKind::Claude:
-                    return Format(" --append-system-prompt {} --settings {}", hint, QuoteForShell(ClaudeApprovalSettings()));
+                    return Format(" --append-system-prompt {} --mcp-config {} --settings {}", hint, QuoteForShell(ClaudeServerConfig()), QuoteForShell(ClaudeSettings()));
                 case TerminalLauncherKind::OpenCode:
                     return Format(" --prompt {}", hint);
                 case TerminalLauncherKind::Gemini:

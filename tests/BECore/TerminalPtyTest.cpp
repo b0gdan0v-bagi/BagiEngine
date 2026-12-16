@@ -1,6 +1,7 @@
 #include <Common/TempPath.h>
 #include <Common/Wait.h>
 #include <SDL3/SDL_platform_defines.h>
+#include <SDL3/SDL_stdinc.h>
 #include <Widgets/Terminal/PtyProcess.h>
 #include <chrono>
 #include <gtest/gtest.h>
@@ -113,6 +114,22 @@ namespace BECore::Tests {
             EXPECT_TRUE(WaitForText(**pty, output, "env:value1:/replaced-home"));
             // The folder may be reached through a link (/var is /private/var on macOS): its own name is what both say
             EXPECT_TRUE(WaitForText(**pty, output, "pty_cwd"));
+        }
+
+        TEST(TerminalPtyTest, RemovedVariablePrefixesAreNotInherited) {
+            // An outer IDE's variables reach the editor; one prefix names one variable, another a family
+            ASSERT_TRUE(SDL_setenv_unsafe("BAGI_PTY_DROP_ONE", "x", 1) == 0);
+            ASSERT_TRUE(SDL_setenv_unsafe("BAGI_PTY_FAMILY_A", "y", 1) == 0);
+            ASSERT_TRUE(SDL_setenv_unsafe("BAGI_PTY_KEEP", "z", 1) == 0);
+            PtyOptions options = ShellOptions("echo vars:${BAGI_PTY_DROP_ONE-none}:${BAGI_PTY_FAMILY_A-none}:${BAGI_PTY_KEEP-none}");
+            options.removedVariablePrefixes = {"BAGI_PTY_DROP_ONE=", "BAGI_PTY_FAMILY_"};
+            auto pty = PtyProcess::Start(std::move(options));
+            SDL_unsetenv_unsafe("BAGI_PTY_DROP_ONE");
+            SDL_unsetenv_unsafe("BAGI_PTY_FAMILY_A");
+            SDL_unsetenv_unsafe("BAGI_PTY_KEEP");
+            ASSERT_TRUE(pty.has_value()) << pty.error().c_str();
+            Output output;
+            EXPECT_TRUE(WaitForText(**pty, output, "vars:none:none:z"));
         }
 
         TEST(TerminalPtyTest, ExitCodeAndSignalAreReported) {

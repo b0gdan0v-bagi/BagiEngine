@@ -101,8 +101,8 @@ namespace BECore {
             return entry.substr(name.size() + 1);
         }
 
-        /// `NAME=value` entries of this process's environment, with @p added over them
-        std::expected<Vector<String>, String> BuildEnvironment(const Vector<Pair<String, String>>& added) {
+        /// `NAME=value` entries of this process's environment without those @p removedPrefixes start, with @p added over them
+        std::expected<Vector<String>, String> BuildEnvironment(const Vector<Pair<String, String>>& added, const Vector<String>& removedPrefixes) {
             SDL_Environment* own = SDL_CreateEnvironment(true);
             char** variables = own != nullptr ? SDL_GetEnvironmentVariables(own) : nullptr;
             if (variables == nullptr) {
@@ -114,7 +114,8 @@ namespace BECore {
             for (char** entry = variables; *entry != nullptr; ++entry) {
                 const StringView text(*entry);
                 const bool replaced = std::any_of(added.begin(), added.end(), [text](const Pair<String, String>& variable) { return VariableValue(text, variable.first).has_value(); });
-                if (!replaced) {
+                const bool removed = std::any_of(removedPrefixes.begin(), removedPrefixes.end(), [text](const String& prefix) { return text.starts_with(StringView(prefix)); });
+                if (!replaced && !removed) {
                     environment.emplace_back(text);
                 }
             }
@@ -216,7 +217,7 @@ namespace BECore {
         if (!options.workingDirectory.empty() && !IsDirectory(options.workingDirectory)) {
             return std::unexpected(Format("cannot run {}: {} is not a folder", options.arguments.front(), options.workingDirectory));
         }
-        const auto environment = BuildEnvironment(options.environment);
+        const auto environment = BuildEnvironment(options.environment, options.removedVariablePrefixes);
         if (!environment) {
             return std::unexpected(environment.error());
         }

@@ -28,10 +28,14 @@
         <item type="Button" id="revoke" icon="x" tooltip="End this client's token: its program gets refusals from now on" command="mcpConnect.revoke" argument="name" enableField="canRevoke"/>
       </columns>
     </element>
-    <element type="PanelSeparator" id="connectSeparator" title="Connect another agent" visible="mcp.supported"/>
-    <element type="PanelCombo" id="agent" bind="mcp.agent" items="mcp.agentItems" width="14" visible="mcp.supported" tooltip="The program to write the setup for"/>
-    <element type="PanelText" id="preview" bind="mcp.setupPreview" style="Disabled" wrap="true" visible="mcp.supported"/>
-    <element type="PanelButton" id="copySetup" icon="copy" text="Copy setup" command="mcpConnect.copySetup" enableWhen="mcp.canCopySetup" visible="mcp.supported" tooltip="Make a client agent-N and copy this text with its token to the clipboard (the token is shown nowhere else)"/>
-    <element type="PanelText" id="note" bind="mcp.projectNote" style="Disabled" wrap="true" visible="mcp.supported"/>
+    <element type="PanelSection" id="external" title="External agent" defaultOpen="false" visible="mcp.supported">
+      <elements>
+        <element type="PanelText" id="externalNote" text="Only for an agent you start in a terminal of your own. A chat of the editor (+ Chat) connects by itself: nothing here is needed for it." style="Disabled" wrap="true"/>
+        <element type="PanelCombo" id="agent" bind="mcp.agent" items="mcp.agentItems" width="14" tooltip="The program to write the setup for"/>
+        <element type="PanelText" id="preview" bind="mcp.setupPreview" style="Disabled" wrap="true"/>
+        <element type="PanelButton" id="copySetup" icon="copy" text="Copy setup" command="mcpConnect.copySetup" enableWhen="mcp.canCopySetup" tooltip="Make a client agent-N and copy this text with its token to the clipboard (the token is shown nowhere else)"/>
+        <element type="PanelText" id="note" bind="mcp.projectNote" style="Disabled" wrap="true"/>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>

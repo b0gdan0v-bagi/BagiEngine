@@ -22,6 +22,8 @@ namespace BECore {
         String workingDirectory;
         /// Added to the inherited environment; `TERM` and `COLORTERM` are added here unless named
         Vector<Pair<String, String>> environment;
+        /// Inherited variables not passed on (`PtyOptions::removedVariablePrefixes`)
+        Vector<String> removedVariablePrefixes;
         uint16_t rows = 24;
         uint16_t cols = 80;
         uint32_t scrollbackLines = kTerminalDefaultScrollbackLines;
