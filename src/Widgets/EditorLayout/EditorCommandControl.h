@@ -112,6 +112,9 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<ArenaVector<EditorCommandInputAnswer>> inputs;
         BE_REFLECT_FIELD TextView label;
         BE_REFLECT_FIELD Optional<EditorCommandPanelAnswer> panel;
+        /// The bindings of the panel that show how far a long row has come (`EditorLongRow`), `editor_panels {id, bind}` reads them; present for a row that is long for some
+        /// argument, absent for any other
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> watch;
     };
 
     /// The panel as `editor_command` found it after the frame the command ran in
@@ -123,7 +126,8 @@ namespace BECore {
         BE_REFLECT_FIELD TextView title;
     };
 
-    /// `editor_command`: `ran` means the command was emitted, not that it did anything; the effect is read from the state tools
+    /// `editor_command`: `ran` means the command was emitted, not that it did anything; the effect is read from the state tools. A long row (`EditorLongRow`) answers
+    /// the same members and `started: true` and `watch: [{bind, value}]` as well, written by hand in `HandleRun` (the values are typed, so no reflected member holds them)
     struct EditorCommandRanAnswer {
         BE_CLASS(EditorCommandRanAnswer)
 

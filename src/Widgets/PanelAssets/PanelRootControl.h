@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/JsonWriter.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/PanelAssets/PanelControlSurface.h>
 #include <Widgets/PanelAssets/PanelControl.h>
@@ -50,6 +51,14 @@ namespace BECore {
      * one entry: the control wins over a read-out, a read-out over a state. `editor_panels` and the `inputs` of `editor_commands` both read it, so they never differ.
      */
     [[nodiscard]] Vector<PanelControlInfo> CollectAgentControls(const IPanelControl& panel);
+
+    /**
+     * @brief Writes `[{bind, value}]` for the @p binds of @p panel that `CollectAgentControls` names, in the order given, as `editor_panels {id, bind}` reads them
+     *
+     * A bind the asset does not name, or the access list refuses, is left out, so a caller's list can never reach a binding an agent may not read. A text is cut at
+     * `kMaxPanelTextBytes`; a table is `null`.
+     */
+    void WriteBindValues(JsonWriter& writer, const IPanelControl& panel, Span<const StringView> binds);
 
     /// Whether an agent sets the control: a text, a check box, a number or a choice, not a read-out, a table or a state
     [[nodiscard]] bool IsSettable(const PanelControlInfo& info);

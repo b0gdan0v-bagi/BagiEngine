@@ -569,6 +569,24 @@ namespace BECore {
         return unique;
     }
 
+    void WriteBindValues(JsonWriter& writer, const IPanelControl& panel, Span<const StringView> binds) {
+        PanelControlSurface surface;
+        const Vector<PanelControlInfo> infos = CollectAgentControls(panel);
+        writer.BeginArray();
+        for (const StringView bind : binds) {
+            const PanelControlInfo* const info = FindInfo(infos, bind, false);
+            if (info == nullptr) {
+                continue;
+            }
+            writer.BeginObject();
+            writer.Member("bind", StringView(info->bindText));
+            writer.Key("value");
+            WriteScalar(writer, surface.Read(*info, panel.GetPanelSources()), kMaxPanelTextBytes);
+            writer.EndObject();
+        }
+        writer.EndArray();
+    }
+
     bool IsSettable(const PanelControlInfo& info) {
         return info.kind != PanelControlKind::Readout && info.kind != PanelControlKind::Table && info.kind != PanelControlKind::State;
     }

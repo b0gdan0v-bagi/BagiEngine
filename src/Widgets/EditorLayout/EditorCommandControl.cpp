@@ -170,6 +170,16 @@ namespace BECore {
                 }
                 answer.argument = std::move(described);
             }
+            for (const EditorLongRow& longRow : GetLongCommands()) {
+                if (longRow.id == id) {
+                    ArenaVector<TextView> watched;
+                    for (const StringView bind : longRow.watch) {
+                        watched.push_back(TextView(bind));
+                    }
+                    answer.watch = std::move(watched);
+                    break;
+                }
+            }
             Vector<PanelControlInfo> controls;
             if (const IPanelControl* const panel = FindPanelOf(id)) {
                 controls = CollectAgentControls(*panel);
@@ -287,6 +297,36 @@ namespace BECore {
             return std::nullopt;
         }
 
+        /// The answer of a long row: the members of `EditorCommandRanAnswer` in its (alphabetical) order, then `started` and the watched values after the frame the command
+        /// ran in. @p panel is null when it went with the command, which leaves `panel` out and `watch` empty
+        void AnswerLongRan(ControlCall& done, StringView command, const Optional<String>& argument, const IPanelControl* panel, const EditorLongRow& longRow) {
+            done.Reply([&](JsonWriter& writer) {
+                writer.BeginObject();
+                if (argument) {
+                    writer.Member("argument", StringView(*argument));
+                }
+                writer.Member("command", command);
+                if (panel != nullptr) {
+                    writer.Key("panel");
+                    writer.BeginObject();
+                    writer.Member("id", StringView(panel->GetPanelId()));
+                    writer.Member("open", panel->IsPanelOpen());
+                    writer.Member("title", StringView(panel->GetPanelTitle()));
+                    writer.EndObject();
+                }
+                writer.Member("ran", true);
+                writer.Member("started", true);
+                writer.Key("watch");
+                if (panel != nullptr) {
+                    WriteBindValues(writer, *panel, longRow.watch);
+                } else {
+                    writer.BeginArray();
+                    writer.EndArray();
+                }
+                writer.EndObject();
+            });
+        }
+
         void HandleRun(ControlCall& call, const CommandSource& source) {
             const std::expected<String, ControlError> id = RequireParamString(call.Params(), "id");
             if (!id) {
@@ -327,23 +367,27 @@ namespace BECore {
                 const IPanelControl* const panel = FindPanelOf(rowId);
                 return panel != nullptr ? panel->GetPanelId() : String();
             }();
+            const EditorLongRow* const longRow = FindLongCommand(rowId, argument->value_or(String()));
             // The row's own pool entry: the client's text never reaches the pool
             EditorCommandEvent::Emit(row->id, argument->value_or(String()));
-            call.DeferFrames(1, [command = row->id, argument = *argument, panelId](ControlCall& done) {
+            call.DeferFrames(1, [command = row->id, argument = *argument, panelId, longRow](ControlCall& done) {
+                const IPanelControl* const panel = panelId.empty() ? nullptr : PanelControlRegistry::GetInstance().Find(panelId);
+                if (longRow != nullptr) {
+                    AnswerLongRan(done, command.ToStringView(), argument, panel, *longRow);
+                    return;
+                }
                 EditorCommandRanAnswer answer;
                 answer.command = TextView(command.ToStringView());
                 if (argument) {
                     answer.argument = TextView(StringView(*argument));
                 }
                 // The panel may have gone with the command: leave it out then
-                if (!panelId.empty()) {
-                    if (const IPanelControl* const panel = PanelControlRegistry::GetInstance().Find(panelId)) {
-                        EditorCommandRanPanelAnswer described;
-                        described.id = TextView(StringView(panel->GetPanelId()));
-                        described.open = panel->IsPanelOpen();
-                        described.title = TextView(StringView(panel->GetPanelTitle()));
-                        answer.panel = described;
-                    }
+                if (panel != nullptr) {
+                    EditorCommandRanPanelAnswer described;
+                    described.id = TextView(StringView(panel->GetPanelId()));
+                    described.open = panel->IsPanelOpen();
+                    described.title = TextView(StringView(panel->GetPanelTitle()));
+                    answer.panel = described;
                 }
                 done.ReplyObject(answer);
             });
@@ -357,14 +401,15 @@ namespace BECore {
         service.RegisterHandler(kRunMethod, [source](ControlCall& call) { HandleRun(call, *source); });
         service.DescribeMethod(kListMethod, {"The commands of the editor's command table, which the menus, the toolbar and the palette run. No argument: the groups with their counts. 'group' or "
                                              "'query' (the palette's search): the rows, at most 50. 'id': one row in full, with its argument, the panel it belongs to, the fields of that panel to set "
-                                             "first (inputs) and whether it can run now",
+                                             "first (inputs), whether it can run now and, for a long row, the panel values (watch) that show its progress",
                                              {{"group", "string", false, "The text of an id before its first dot, such as view or export"},
                                               {"query", "string", false, "Words of a title or an id, as typed in the command palette"},
                                               {"id", "string", false, "One command's id, such as view.poolStrings"}},
                                              /*quiet=*/true});
         service.DescribeMethod(
             kRunMethod, {"Runs a command of the table as a click on its menu item or button does, and answers after the frame it ran in. A button of a panel runs only while its panel "
-                         "is open: open it with its view.* command first. Rows an agent may not run are refused with the reason",
+                         "is open: open it with its view.* command first. Rows an agent may not run are refused with the reason. A long row (export, generate) answers started with the "
+                         "panel values to watch: read them again with editor_panels",
                          {{"id", "string", true, "The command's id, from editor_commands"}, {"argument", "string", false, "The argument the row takes, which editor_commands says with its id"}}});
     }
 

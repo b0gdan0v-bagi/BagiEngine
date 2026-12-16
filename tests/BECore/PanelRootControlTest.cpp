@@ -357,6 +357,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(newGame.probe.title.empty());
     }
 
+    TEST_F(PanelRootControlTest, WriteBindValuesLeavesOutWhatTheAccessListRefusesAndTheAssetLacks) {
+        PanelRootPrefs prefs;
+        prefs.fontScale = 1.5f;
+        AssetFakePanel preferences("PreferencesPanel", "view.preferences", kPrefsAsset);
+        const PanelSourceHandle handle = preferences.sources.Register("prefs", [&prefs] { return TypedRef::Of(prefs); });
+
+        String text;
+        JsonWriter writer(text);
+        const StringView binds[] = {"prefs.externalEditor", "prefs.fontScale", "prefs.nothing"};
+        WriteBindValues(writer, preferences, binds);
+        EXPECT_EQ(text, R"([{"bind":"prefs.fontScale","value":1.5}])");
+    }
+
     TEST_F(PanelRootControlTest, ABindingOfAnOpenPanelCanBeRefusedWhileItsNeighbourIsAllowed) {
         PanelRootPrefs prefs;
         AssetFakePanel preferences("PreferencesPanel", "view.preferences", kPrefsAsset);

@@ -74,6 +74,16 @@ namespace BECore {
             {"configEditor.select", Text("the name of a loaded config")},
         };
 
+        constexpr StringView kExportStartWatch[] = {"export.status", "export.countsText", "export.canCancel", "export.hasResult"};
+        constexpr StringView kExportCheckWatch[] = {"export.checked", "export.checkSummary"};
+        constexpr StringView kArtGenRunWatch[] = {"art.run.state", "art.run.progress", "art.run.doneText", "art.run.failedText", "art.run.requestError"};
+        constexpr StringView kArtGenSetupWatch[] = {"art.setup.busy", "art.setup.current", "art.setup.progress", "art.setup.failed", "art.setup.error"};
+
+        constexpr EditorLongRow kLongRows[] = {
+            {"export.start", {}, kExportStartWatch},        {"export.check", {}, kExportCheckWatch},      {"artgen.run", "generate", kArtGenRunWatch},
+            {"artgen.setup", "install", kArtGenSetupWatch}, {"artgen.setup", "start", kArtGenSetupWatch},
+        };
+
         bool Matches(StringView entry, StringView id) {
             return entry.ends_with('.') ? id.starts_with(entry) : id == entry;
         }
@@ -100,6 +110,19 @@ namespace BECore {
             }
         }
         return nullptr;
+    }
+
+    const EditorLongRow* FindLongCommand(StringView id, StringView argument) {
+        for (const EditorLongRow& row : kLongRows) {
+            if (row.id == id && (row.argument.empty() || row.argument == argument)) {
+                return &row;
+            }
+        }
+        return nullptr;
+    }
+
+    Span<const EditorLongRow> GetLongCommands() {
+        return kLongRows;
     }
 
     Span<const AgentDenial> GetAgentDenials() {

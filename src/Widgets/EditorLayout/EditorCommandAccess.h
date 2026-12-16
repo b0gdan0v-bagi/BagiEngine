@@ -53,4 +53,19 @@ namespace BECore {
     /// Every row that takes an argument, in no order
     [[nodiscard]] Span<const EditorArgumentRow> GetCommandArguments();
 
+    /// A row whose effect comes later than the frame it ran in (a build, a generation): `editor_command` answers `started` and the values of @ref watch, bindings of the
+    /// panel that owns the row's button, which show how far it is
+    struct EditorLongRow {
+        StringView id;
+        /// The argument the row is long for; empty: whatever it takes (`artgen.run` with `cancel` is short)
+        StringView argument;
+        Span<const StringView> watch;
+    };
+
+    /// The long row @p id runs as with @p argument (empty for none), or nullptr
+    [[nodiscard]] const EditorLongRow* FindLongCommand(StringView id, StringView argument);
+
+    /// Every long row, for a test that each watched binding is named by its panel's asset
+    [[nodiscard]] Span<const EditorLongRow> GetLongCommands();
+
 }  // namespace BECore
