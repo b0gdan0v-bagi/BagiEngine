@@ -1,49 +1,57 @@
-"""The View menu and palette moves of bagi_qa_editor.py when the editor's labels and child windows are not unique: a menu item carries an `###<id>`, and a
+"""The menu and palette moves of bagi_qa_editor.py when the editor's labels and child windows are not unique: a menu item carries an `###<id>`, and a
 panel has a child window of the same name as the palette's list."""
 
 import bagi_qa_editor as editor
 
-MENU_NAMES = ["Command Palette...", "Viewport", "Game Panel", "Layouts"]
+MENU_NAMES = {"Scene": ["Viewport"], "Assets": [], "Game": ["Game Panel"], "Agents": [], "Build": [], "Tools": [], "View": ["Command Palette...", "Layouts"]}
+MENU_SPACING = 100.0  # the x of the menu with the index n is n * MENU_SPACING, in the bar and in its popup
+GAME_PANEL_WINDOW = "Game###GamePanel"
 PALETTE_LIST = "##Popup_c0f026a4/##list_9F383DB3"
 CONFIG_LIST = "Config Editor###ConfigEditor/##list_1A2B3C4D"
 
 
-def item(label, window):
-    return {"kind": "item", "label": label, "window": window, "x": 0.0, "y": 0.0, "width": 10.0, "height": 10.0, "visible": True}
+def item(label, window, x=0.0):
+    return {"kind": "item", "label": label, "window": window, "x": x, "y": 0.0, "width": 10.0, "height": 10.0, "visible": True}
 
 
 class FakeSession:
-    """The View menu, open after a click until Escape, over the rows of the Config Editor and of the palette."""
+    """A menu, open after a click on its title until Escape, over the rows of the Config Editor and of the palette and an item of the Game panel, whose window is called like the Game menu."""
 
     def __init__(self, palette_commands=()):
-        self.menu_open = False
+        self.menu_open = None
         self.palette_commands = palette_commands
 
     def imgui_find(self, window=None, kind=None, limit=None, label=None):
-        items = [item(editor.MENU_BAR_VIEW, "##EditorRoot")]
+        items = [item(menu, "##EditorRoot", index * MENU_SPACING) for index, menu in enumerate(MENU_NAMES)]
         if self.menu_open:
-            items += [item(f"{name}###id{index}", "View###Menu_00") for index, name in enumerate(MENU_NAMES)]
+            x = list(MENU_NAMES).index(self.menu_open) * MENU_SPACING
+            items += [item(f"{name}###id{index}", f"{self.menu_open}###Menu_00", x) for index, name in enumerate(MENU_NAMES[self.menu_open])]
+        items.append(item("Filter", GAME_PANEL_WINDOW))
         items.append(item("ApplicationConfig##select", CONFIG_LIST))
         items += [item(command, PALETTE_LIST) for command in self.palette_commands]
-        found = [match for match in items if (window is None or match["window"].startswith(window)) and (label is None or match["label"] == label)]
+        found = [match for match in items if (window is None or match["window"].split("##")[0] == window) and (label is None or match["label"] == label)]
         return {"matches": found}
 
     def imgui_input(self, events):
         pass
 
-    def imgui_click(self, **click):
-        self.menu_open = True
+    def imgui_click(self, x, y, **click):
+        self.menu_open = list(MENU_NAMES)[int(x // MENU_SPACING)]
 
     def imgui_key(self, key, mods=()):
         if key == "Escape":
-            self.menu_open = False
+            self.menu_open = None
 
 
-def test_view_menu_items_are_known_by_their_names_without_the_ids():
+def test_menu_items_are_known_by_their_names_without_the_ids():
     session = FakeSession()
 
     assert editor.view_panels(session) == (["Viewport", "Game Panel"], [])
     assert not session.menu_open
+
+
+def test_the_items_of_a_menu_leave_out_a_panel_window_of_the_same_title():
+    assert editor.menu_items(FakeSession(), "Game") == ["Game Panel"]
 
 
 def test_palette_rows_are_the_popups_only():
