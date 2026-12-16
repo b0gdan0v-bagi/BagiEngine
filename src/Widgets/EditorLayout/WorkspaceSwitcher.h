@@ -73,8 +73,9 @@ namespace BECore {
         void Start(ImGuiID dockspaceId, ImVec2 size);
         void SetPending(WorkspaceState state);
         void NoteOpenFlags();
-        /// Forgets the chat windows that are gone; the new ones are docked when @p dockNew, else only marked as known
-        void SyncChatWindows(ImGuiID dockspaceId, bool dockNew);
+        /// Forgets the chat windows that are gone. With @p markSeen the new ones are taken in (the layout holds them already); with @p dockNew each is also docked next to a docked chat or into a
+        /// column; with neither they stay unseen
+        void SyncChatWindows(ImGuiID dockspaceId, bool markSeen, bool dockNew);
         void DockNewChat(ImGuiID dockspaceId, const String& windowId);
 
         Workspaces _model;

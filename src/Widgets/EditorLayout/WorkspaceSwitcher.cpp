@@ -140,11 +140,14 @@ namespace BECore {
     void WorkspaceSwitcher::Update(ImGuiID dockspaceId, ImVec2 size) {
         if (!_started) {
             Start(dockspaceId, size);
-            SyncChatWindows(dockspaceId, false);
+            SyncChatWindows(dockspaceId, true, false);
             return;
         }
-        // Only a layout that stays as it is takes a new chat window in: every other branch docks the registered ones itself or keeps what a loaded text says
-        bool dockNewChats = false;
+        // Only the Chat workspace marks a chat as seen: a chat made elsewhere stays unseen until the Chat layout is shown, where a ready build docks it with the rest and a loaded text leaves it to
+        // the first plain Update
+        const bool inChat = _model.GetActive() == EditorWorkspace::Chat;
+        bool markSeen = inChat;
+        bool dockNew = false;
         if (_buildReady) {
             _buildReady = false;
             BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
@@ -154,17 +157,22 @@ namespace BECore {
             _checkTree = false;
             if (ImGui::DockBuilderGetNode(dockspaceId) == nullptr) {
                 BuildWorkspaceLayout(dockspaceId, size, _model.GetActive());
+            } else {
+                markSeen = false;
             }
-        } else {
-            dockNewChats = !_paged && _model.GetActive() == EditorWorkspace::Chat;
+        } else if (inChat && !_paged) {
+            dockNew = true;
         }
-        SyncChatWindows(dockspaceId, dockNewChats);
+        SyncChatWindows(dockspaceId, markSeen || dockNew, dockNew);
         NoteOpenFlags();
     }
 
-    void WorkspaceSwitcher::SyncChatWindows(ImGuiID dockspaceId, bool dockNew) {
+    void WorkspaceSwitcher::SyncChatWindows(ImGuiID dockspaceId, bool markSeen, bool dockNew) {
         const Span<const String> ids = EditorChatWindows::GetInstance().GetIds();
         _knownChats.erase(eastl::remove_if(_knownChats.begin(), _knownChats.end(), [ids](const String& known) { return eastl::find(ids.begin(), ids.end(), known) == ids.end(); }), _knownChats.end());
+        if (!markSeen) {
+            return;
+        }
         for (const String& id : ids) {
             if (eastl::find(_knownChats.begin(), _knownChats.end(), id) != _knownChats.end()) {
                 continue;

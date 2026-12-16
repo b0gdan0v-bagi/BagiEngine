@@ -125,7 +125,7 @@ In the editor, press **Chat** in the row of workspaces at the top: the Viewport 
 
 If you prefer the agent in your own terminal, press **Start MCP** and then **Copy setup** in the MCP panel and paste the three lines (two `export` lines and the `claude mcp add` line) into the terminal. In a terminal opened in the folder of a new project the two `export` lines are enough. They hold a secret token, so paste them nowhere else.
 
-The editor looks for `claude` on the `PATH` and in the usual install folders; a program it does not find is greyed out in the list of the **+** button.
+The editor looks for `claude` on the `PATH` and in the usual install folders; a program it does not find is greyed out in the list of the **New chat** button.
 
 ## Update it
 

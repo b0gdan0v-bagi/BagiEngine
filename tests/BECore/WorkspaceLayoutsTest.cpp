@@ -445,6 +445,20 @@ namespace BECore::Tests {
         EXPECT_LT(ChatNode(1)->Pos.x, NodeOf(kViewport)->Pos.x);
     }
 
+    TEST_F(WorkspaceLayoutsTest, AChatMadeOutsideChatDocksWhenTheStoredChatLayoutIsShownAgain) {
+        Settle();
+        AddChat(1);
+        SwitchTo(EditorWorkspace::Chat);
+        SwitchTo(EditorWorkspace::Scene);
+        AddChat(2);
+        Settle();
+
+        SwitchTo(EditorWorkspace::Chat);
+
+        ASSERT_NE(ChatNode(2), nullptr);
+        EXPECT_EQ(ChatNode(2), ChatNode(1));
+    }
+
     TEST_F(WorkspaceLayoutsTest, AChatWindowThatLeavesTheRegistryIsForgottenSoItDocksAgainAsANewOne) {
         Settle();
         SwitchTo(EditorWorkspace::Chat);

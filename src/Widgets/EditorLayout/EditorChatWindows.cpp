@@ -21,10 +21,7 @@ namespace BECore {
 
     void EditorChatWindowHandle::Reset() {
         if (_token != 0) {
-            // The registry may be gone already (a test destroys it); there is then nothing to unregister
-            if (EditorChatWindows::IsInstanceCreated()) {
-                EditorChatWindows::GetInstance().Unregister(_token);
-            }
+            EditorChatWindows::GetInstance().Unregister(_token);
             _token = 0;
         }
     }
