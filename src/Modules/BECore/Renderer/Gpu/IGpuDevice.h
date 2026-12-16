@@ -107,7 +107,8 @@ namespace BECore {
         virtual void SetViewport(const Rect& rect) = 0;
         virtual void SetScissor(const Rect& rect) = 0;
         /// Draws @p instanceCount instances of the triangles of the bound pipeline and buffers. @p firstIndex is in indices (not bytes),
-        /// @p vertexOffset is added to every index. An instance count of 0 draws nothing.
+        /// @p vertexOffset is added to every index. An instance count of 0 draws nothing. Dropped and reported: a draw that leaves a texture slot
+        /// bound to nothing, for every slot the pipeline's shader declares, whether or not an `if` of the shader would read it.
         virtual void DrawIndexedInstanced(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset, uint32_t instanceCount) = 0;
         /// DrawIndexedInstanced() of one instance
         void DrawIndexed(uint32_t indexCount, uint32_t firstIndex, int32_t vertexOffset) {
