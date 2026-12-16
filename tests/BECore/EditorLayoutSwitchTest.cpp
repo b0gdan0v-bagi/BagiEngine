@@ -3,6 +3,7 @@
 #include <BECore/RefCounted/New.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/ScopedEditorHost.h>
 #include <BECore/ScopedEditorVariable.h>
 #include <BECore/Widgets/PanelAssets/PanelBindingReader.h>
 #include <BECore/Widgets/PanelAssets/PanelCondition.h>
@@ -198,13 +199,17 @@ namespace BECore::Tests {
         EXPECT_EQ(StoredChoice(), EditorLayoutChoice::Auto);
     }
 
-    TEST_F(EditorLayoutSwitchTest, AnOldChatChoiceInThePreferencesGivesTheBuildsLayoutAndASwitchAfterItWorks) {
+    TEST_F(EditorLayoutSwitchTest, AnOldChatChoiceInThePreferencesGivesTheBuildsLayoutTheChatWorkspaceOnceAndASwitchAfterItWorks) {
         WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
         Frame();
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
         EXPECT_EQ(_widget->GetSettings()->GetPreferences().layout, EditorLayoutChoice::Auto);
+        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Chat);
+        const String saved = ReadFile(_directory / kPreferencesFileName);
+        EXPECT_EQ(saved.find("chat"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("auto"), String::npos) << saved.c_str();
 
         EditorCommandEvent::Emit(EditorCommandIds::kViewLayoutPhone);
         Frame();
@@ -216,6 +221,32 @@ namespace BECore::Tests {
         EXPECT_EQ(GetActiveEditorLayout(), EditorLayoutKind::Desktop);
         EXPECT_TRUE(HasDockSpace());
         EXPECT_TRUE(HasMenuBar());
+    }
+
+    TEST_F(EditorLayoutSwitchTest, TheNextStartAfterTheOldChatChoiceKeepsTheWorkspaceTheUserLeftAndSwitchesNothing) {
+        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+        EditorCommandEvent::Emit(EditorCommandIds::kWorkspaceUI);
+        Frame();
+        Frame();
+        ASSERT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::UI);
+
+        _widget.Reset();
+        ImGui::DestroyContext();
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+
+        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::UI);
+    }
+
+    TEST_F(EditorLayoutSwitchTest, ABrowserHasNoChatWorkspaceSoTheOldChatChoiceSwitchesNothing) {
+        WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"chat"})");
+        const ScopedEditorHost host(EditorHostKind::Browser);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        Frame();
+
+        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Chat), EditorWorkspace::Scene);
     }
 
     TEST_F(EditorLayoutSwitchTest, AFirstStartOpensTheWorkspaceOfTheProductsEditorConfigWithItsPanels) {

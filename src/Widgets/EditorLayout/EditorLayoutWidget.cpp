@@ -138,6 +138,11 @@ namespace BECore {
         _workspaces.emplace(userDirectory, FirstStartWorkspace(config.workspace));
         _settings.emplace(userDirectory);
         _settings->Load();
+        // The Chat layout of an older build is now a workspace; shown once, as the preferences are saved with `auto` at once
+        if (_settings->TakeLegacyChatLayout() && IsEditorCommandAvailable(PoolString(EditorCommandIds::kWorkspaceChat).ToStringView())) {
+            _workspaces->SwitchTo(EditorWorkspace::Chat);
+            _settings->SavePreferences();
+        }
         _autoLayout = config.layout;
         ApplyPreferences(_settings->GetPreferences());
         ApplyLayout();
