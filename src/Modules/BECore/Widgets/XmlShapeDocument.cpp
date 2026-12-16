@@ -28,12 +28,15 @@ namespace BECore {
             return WriteShapeForm(element, name);
         }
 
-        const Optional<String> kUnset;
-
         /// The path of the first read only attribute that @p now holds otherwise than @p before; null stands for an element that is not there
         [[nodiscard]] Optional<String> FindReadOnlyChange(const XmlShape& shape, const XmlShapeElement* now, const XmlShapeElement* before, StringView place) {
             for (size_t i = 0; i < shape.attributes.size(); ++i) {
-                if (shape.attributes[i].readOnly && (now != nullptr ? now->attributes[i] : kUnset) != (before != nullptr ? before->attributes[i] : kUnset)) {
+                if (!shape.attributes[i].readOnly) {
+                    continue;
+                }
+                const Optional<String> nowValue = now != nullptr ? now->attributes[i] : Optional<String>{};
+                const Optional<String> beforeValue = before != nullptr ? before->attributes[i] : Optional<String>{};
+                if (nowValue != beforeValue) {
                     return Join(place, shape.attributes[i].name);
                 }
             }

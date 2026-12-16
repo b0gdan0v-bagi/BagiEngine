@@ -194,8 +194,12 @@ namespace BECore::Tests {
     TEST_F(TextConfigDocumentTest, APageSizeOutsideTheClampedSpanIsOutOfRange) {
         ASSERT_NO_FATAL_FAILURE(Start());
 
-        EXPECT_EQ(_document->Set(At("pageSize"), Number(32)).error().code, "out_of_range");
-        EXPECT_EQ(_document->Set(At("pageSize"), Number(9000)).error().code, "out_of_range");
+        const auto tooSmall = _document->Set(At("pageSize"), Number(32));
+        ASSERT_FALSE(tooSmall.has_value());
+        EXPECT_EQ(tooSmall.error().code, "out_of_range");
+        const auto tooBig = _document->Set(At("pageSize"), Number(9000));
+        ASSERT_FALSE(tooBig.has_value());
+        EXPECT_EQ(tooBig.error().code, "out_of_range");
         EXPECT_FALSE(_document->GetInfo().dirty);
     }
 

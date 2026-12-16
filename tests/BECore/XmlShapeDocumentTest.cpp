@@ -245,7 +245,9 @@ namespace BECore::Tests {
         EXPECT_EQ(Read("extra"), "not_found");
         ContentAddress withNode = At("name");
         withNode.node = SceneNodeRef{String("n"), 0};
-        EXPECT_EQ(_document->Get(withNode).error().code, "invalid_params");
+        const auto withNodeRead = _document->Get(withNode);
+        ASSERT_FALSE(withNodeRead.has_value());
+        EXPECT_EQ(withNodeRead.error().code, "invalid_params");
 
         EXPECT_EQ(Snapshot("tags"), R"([{"text":"t1"},{"text":"t2"}])");
         EXPECT_EQ(Snapshot("groups[0].items[1]"), R"({"id":2})");

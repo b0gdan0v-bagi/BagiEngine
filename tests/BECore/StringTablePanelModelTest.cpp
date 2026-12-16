@@ -357,7 +357,7 @@ namespace BECore::Tests {
             ContentAddress address;
             address.path = "languages[0].strings[1].text";
             ASSERT_TRUE(document->Set(address, PropertyValue(std::in_place_type<String>, String("Exit"))).has_value());
-            // Registered after the model, as the source of the doc API is by `CoreManager`: the model's own row of the file would hide it
+            // The model's own dirty row of the file is the first and wins; a save leaves it out while it asks, so this row is what stops the save
             EditorDocumentsHandle documents = CoreManager::GetEditorDocuments().Add([&source](Vector<EditorDocumentState>& out) { source.AppendUnsaved(out); });
             const Toasts toasts;
 

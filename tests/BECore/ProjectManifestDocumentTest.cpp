@@ -120,7 +120,9 @@ namespace BECore::Tests {
         EXPECT_EQ(Read(*document, "description"), "not_found");
         EXPECT_EQ(Read(*document, "engineVersion"), "\"0.0.1\"");
         EXPECT_EQ(Write(*document, "engineVersion", "9.9.9"), "read_only");
-        EXPECT_EQ(document->Set(At("contentVersion"), PropertyValue(std::in_place_type<int64_t>, int64_t{3})).error().code, "read_only");
+        const auto stamped = document->Set(At("contentVersion"), PropertyValue(std::in_place_type<int64_t>, int64_t{3}));
+        ASSERT_FALSE(stamped.has_value());
+        EXPECT_EQ(stamped.error().code, "read_only");
         EXPECT_FALSE(document->GetInfo().dirty);
     }
 

@@ -29,7 +29,7 @@ namespace BECore {
             for (size_t i = 0; i < strings->size(); ++i) {
                 const String* key = (*strings)[i].FindAttribute("key");
                 if (key == nullptr || !UIStrings::IsValidKey(StringView(*key))) {
-                    problems.push_back(Format("languages[{}].strings[{}]: a key is not empty and has no '}}'", index, i));
+                    problems.push_back(Format("languages[{}].strings[{}]: the key is empty or holds '}}'", index, i));
                     continue;
                 }
                 for (size_t before = 0; before < i; ++before) {

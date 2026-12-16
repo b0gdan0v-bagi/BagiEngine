@@ -68,24 +68,15 @@ namespace BECore {
     /// The reasons a document of a shape must not be saved, as "where: what"; empty when it may. Its argument is the root element of the file
     using XmlShapeCheck = MoveOnlyFunction<Vector<String>(const XmlShapeElement& root)>;
 
-    /// What a registrar names of a file: where it lives, its root element, its shape and its check
-    struct XmlShapedConfigNames {
+    /// What a registrar names of a file, and an entry of the registry: where it lives, its root element, its shape and its check. The strings
+    /// are views of literals, the shape outlives it
+    struct XmlShapedConfigEntry {
         StringView stem;         ///< The stem of a file of the `config` mount (`TextConfig` for `config/TextConfig.xml`)
         StringView projectFile;  ///< Or a file of the project folder (`project.xml`); one of the two
         StringView rootElement;  ///< The name of the document element; a file with another one is not editable
         const XmlShape* shape = nullptr;
         XmlShapeCheck check;
         StringView saveNote;  ///< A line every save of the file adds to the notes it answers (what a save does not do: reload a running game), or empty
-    };
-
-    /// An entry of the registry: the strings are views of literals, the shape outlives it
-    struct XmlShapedConfigEntry {
-        StringView stem;
-        StringView projectFile;
-        StringView rootElement;
-        const XmlShape* shape = nullptr;
-        XmlShapeCheck check;
-        StringView saveNote;
     };
 
     /**
@@ -125,8 +116,8 @@ namespace BECore {
     /// A registrar object (namespace scope, in the module that owns the file): `XmlShapedConfig registrar{{.stem = "Stem", .rootElement = "Root", .shape = &kShape}};`
     class XmlShapedConfig {
     public:
-        explicit XmlShapedConfig(XmlShapedConfigNames names, XmlShapeRegistry& registry = XmlShapeRegistry::GetInstance()) {
-            registry.Register({names.stem, names.projectFile, names.rootElement, names.shape, eastl::move(names.check), names.saveNote});
+        explicit XmlShapedConfig(XmlShapedConfigEntry entry, XmlShapeRegistry& registry = XmlShapeRegistry::GetInstance()) {
+            registry.Register(eastl::move(entry));
         }
     };
 

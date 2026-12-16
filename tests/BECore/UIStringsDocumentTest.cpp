@@ -269,8 +269,8 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Start(kBad));
 
         const String findings = Findings();
-        EXPECT_NE(findings.find("languages[0].strings[0]: a key is not empty"), String::npos) << findings.c_str();
-        EXPECT_NE(findings.find("languages[0].strings[1]: a key is not empty"), String::npos) << findings.c_str();
+        EXPECT_NE(findings.find("languages[0].strings[0]: the key is empty or holds"), String::npos) << findings.c_str();
+        EXPECT_NE(findings.find("languages[0].strings[1]: the key is empty or holds"), String::npos) << findings.c_str();
         EXPECT_NE(findings.find("languages[0].strings[3]: the key 'twice' is set twice"), String::npos) << findings.c_str();
         EXPECT_NE(findings.find("languages[1]: the id 'en' is taken by languages[0]"), String::npos) << findings.c_str();
         EXPECT_NE(findings.find("default: 'de' names no language"), String::npos) << findings.c_str();
