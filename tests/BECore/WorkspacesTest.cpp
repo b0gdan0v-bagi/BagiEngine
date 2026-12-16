@@ -208,6 +208,22 @@ namespace BECore::Tests {
         EXPECT_NE(saved.find("\"Agents\": {"), String::npos) << saved.c_str();
     }
 
+    TEST_F(WorkspacesTest, TheChatWorkspaceIsActiveFromTheFileAndItsReadyStateOpensOnlyTheViewport) {
+        WriteFile(File(), R"({"active": "Chat"})");
+        Workspaces model(_directory);
+        model.Load();
+        EXPECT_EQ(model.GetActive(), EditorWorkspace::Chat);
+
+        const WorkspaceState ready = MakeReadyState(EditorWorkspace::Chat);
+        for (const WorkspacePanel& panel : GetWorkspacePanels()) {
+            EXPECT_EQ(Flag(ready, panel.id), panel.id == kViewport) << panel.id.ToStringView().data();
+        }
+        const ReadyWorkspace& chat = GetReadyWorkspace(EditorWorkspace::Chat);
+        ASSERT_TRUE(chat.chatSlot);
+        EXPECT_EQ(*chat.chatSlot, WorkspaceSlot::Left);
+        EXPECT_FALSE(GetReadyWorkspace(EditorWorkspace::Agents).chatSlot);
+    }
+
     TEST_F(WorkspacesTest, AFileOfABuildBeforeTheAgentsWorkspaceHasNothingStoredForItAndGivesItsReadyState) {
         WriteFile(File(), R"({"active": "Scene", "workspaces": {"Scene": {"open": {"Console": true}}}})");
         Workspaces model(_directory);

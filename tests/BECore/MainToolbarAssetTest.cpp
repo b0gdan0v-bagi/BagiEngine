@@ -77,12 +77,13 @@ namespace BECore::Tests {
             {"4x", "4", 4.0},
         }};
 
-        const Array<WorkspaceButton, 5> kWorkspaceButtons{{
+        const Array<WorkspaceButton, 6> kWorkspaceButtons{{
             {"Scene", EditorWorkspace::Scene, EditorCommandIds::kWorkspaceScene},
             {"UI", EditorWorkspace::UI, EditorCommandIds::kWorkspaceUI},
             {"Animation", EditorWorkspace::Animation, EditorCommandIds::kWorkspaceAnimation},
             {"Profiling", EditorWorkspace::Profiling, EditorCommandIds::kWorkspaceProfiling},
             {"Agents", EditorWorkspace::Agents, EditorCommandIds::kWorkspaceAgents},
+            {"Chat", EditorWorkspace::Chat, EditorCommandIds::kWorkspaceChat},
         }};
 
         Path ShippedFile() {
@@ -375,6 +376,22 @@ namespace BECore::Tests {
             EXPECT_EQ(_commands.Count(button.command), 1u) << "a disabled button gives no click";
             EXPECT_FALSE(IsFilled(button.label)) << String(button.label).c_str();
         }
+    }
+
+    TEST_F(MainToolbarAssetTest, ThePlusButtonIsLabelledNewChatSoTheChatWorkspaceButtonIsTheOnlyChat) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        const ImGuiItemRecord* plus = nullptr;
+        for (const ImGuiItemRecord& item : _index.Items()) {
+            // An icon button's label is the glyph and the text
+            if (item.visible && StringView(item.label).ends_with(" New chat")) {
+                plus = &item;
+            }
+        }
+        ASSERT_NE(plus, nullptr);
+        EXPECT_NE(FindText("Chat"), nullptr) << "the workspace button";
+        ClickItem(*plus);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kTerminalNewChat), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kWorkspaceChat), 0u);
     }
 
     TEST_F(MainToolbarAssetTest, WithoutTheAssetTheToolbarIsAnEmptyBar) {

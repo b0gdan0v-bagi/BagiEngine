@@ -236,6 +236,24 @@ namespace BECore::Tests {
         EXPECT_FALSE(console.IsOpen()) << "the ready layout of the workspace closes the panels it does not dock";
     }
 
+    TEST_F(EditorLayoutSwitchTest, AFirstStartOpensTheChatWorkspaceOfTheProductsEditorConfigAndClosesTheOtherPanels) {
+        const Path product = TestTempDirectory("EditorLayoutSwitchProductChat");
+        MakeEmptyDirectory(product);
+        WriteFile(product / "EditorConfig.xml", R"(<?xml version="1.0"?><root workspace="Chat" />)");
+        FlagPanel todo(EditorPanelIds::kTodo, true);
+        FlagPanel console(EditorPanelIds::kConsole, true);
+        {
+            const ScopedShippedConfig config(product);
+            ASSERT_NO_FATAL_FAILURE(Start());
+        }
+        RemoveDirectory(product);
+        Frame();
+
+        EXPECT_EQ(_widget->GetActiveWorkspace().value_or(EditorWorkspace::Scene), EditorWorkspace::Chat);
+        EXPECT_FALSE(todo.IsOpen());
+        EXPECT_FALSE(console.IsOpen());
+    }
+
     TEST_F(EditorLayoutSwitchTest, TheSizeProfileOfTheThemeFollowsTheLayoutAndTheDestructorGivesItBack) {
         SetDefaultEditorLayout(EditorLayoutKind::Desktop);
         ASSERT_NO_FATAL_FAILURE(Start());
