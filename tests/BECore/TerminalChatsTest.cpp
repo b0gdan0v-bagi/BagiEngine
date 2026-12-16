@@ -117,6 +117,19 @@ namespace BECore::Tests {
             EXPECT_EQ(_issued, 0) << "no client is issued for a start that does not happen";
         }
 
+        TEST_F(TerminalChatsTest, BeginWaitingForTheServerSearchesNoPath) {
+            const TerminalChatId id = AddShell();
+            size_t searches = 0;
+            _chats.SetProgramFinder([&searches](StringView) -> Optional<String> {
+                ++searches;
+                return String("/usr/bin/found");
+            });
+            _listening = false;
+
+            EXPECT_EQ(_chats.Begin(id), TerminalBeginResult::NeedsMcp);
+            EXPECT_EQ(searches, 0u) << "a chat that waits for the server retries every frame";
+        }
+
         TEST_F(TerminalChatsTest, BeginOfARunningChatWithTheServerOffKeepsItRunningAndItsToken) {
             const TerminalChatId id = AddBegunShell();
             ASSERT_TRUE(WaitForText(id, "TOKEN=token-1"));

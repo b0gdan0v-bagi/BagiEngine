@@ -145,8 +145,7 @@ namespace BECore {
         inline constexpr auto kTerminalInsertContext = "terminal.insertContext"_intern;
         /// The chat's context to the Todo panel: emits TodoNewEntryRequestEvent with the chat's title and program (no argument)
         inline constexpr auto kTerminalFileTodo = "terminal.fileTodo"_intern;
-        /// `begin` starts the chat's program with the
-        /// MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
+        /// `begin` starts the chat's program with the MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
         inline constexpr auto kTerminalBegin = "terminal.begin"_intern;
         /// Opens the "New chat" dialog (config/panels/NewChatPanel.xml); `startChat` (argument: a launcher's key, the dialog's table cell) makes the chat, `newChatCancel` closes the dialog
         inline constexpr auto kTerminalNewChat = "terminal.newChat"_intern;

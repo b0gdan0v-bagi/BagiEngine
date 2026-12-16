@@ -37,6 +37,9 @@ namespace BECore {
         String whyNot;
     };
 
+    /// The same for one kind: looks up its program only
+    [[nodiscard]] TerminalLauncherInfo DescribeTerminalLauncher(TerminalLauncherKind kind, FunctionRef<Optional<String>(StringView)> finder);
+
     /// Looks up the program of each agent through @p finder (`FindProgram` in the editor); the Shell is always available. One entry per kind, in the order of the enum
     [[nodiscard]] Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)> finder);
 

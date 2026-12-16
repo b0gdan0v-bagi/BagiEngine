@@ -26,7 +26,7 @@ namespace BECore {
     [[nodiscard]] McpServerState GetMcpServerState();
 
     /// The address of the server of `McpConnectHost`, a token issued to a new client (`terminal-<n>`) by this call and that client's name, for the
-    /// environment of a tab of the Terminal panel (`BAGI_MCP_URL`, `BAGI_MCP_TOKEN`). None while there is no server or it does not listen
+    /// environment of a chat window (`BAGI_MCP_URL`, `BAGI_MCP_TOKEN`). None while there is no server or it does not listen
     [[nodiscard]] Optional<McpTerminalEnvironment> IssueMcpTerminalEnvironment();
 
     /// Ends the token of the client @p name that IssueMcpTerminalEnvironment() named. False for a name of another prefix (the Terminal can never end

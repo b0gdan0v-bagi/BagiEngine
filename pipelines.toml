@@ -108,7 +108,7 @@ steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} -
 title = "Check the editor app"
 needs = ["app"]
 branches = ["main"]
-gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the demo opens in the editor's Agents workspace. Press Start MCP in the MCP panel, open a Terminal tab with claude (it needs claude installed and logged in) and ask it to list the scene's nodes. Approve: once the tests are green the zip goes to the page demo-macos of the site.", files = ["app.package"] }
+gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the demo opens in the editor's Agents workspace. Press Start MCP in the MCP panel, open a chat with claude (the Chat button) (it needs claude installed and logged in) and ask it to list the scene's nodes. Approve: once the tests are green the zip goes to the page demo-macos of the site.", files = ["app.package"] }
 
 [pipelines.macos.jobs.publish]
 title = "To the page demo-macos"

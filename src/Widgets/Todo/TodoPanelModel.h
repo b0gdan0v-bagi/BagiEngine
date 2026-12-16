@@ -116,8 +116,8 @@ namespace BECore {
      * Commands (`EditorCommandIds`, run only while the panel is open): `todo.send`, `todo.sendNow`, `todo.edit` and `todo.discard` (the last three
      * take an entry's id), `todo.importLogin`, `todo.refresh`, `todo.clearForm`, `todo.signIn` and `todo.signInCancel`.
      *
-     * A `TodoNewEntryRequestEvent` (a chat window's File button) is answered with the panel open or closed: the model opens the panel, asks for its
-     * New entry tab and adds one line naming the chat to the body, after what the person typed there. The title and the context switch are left alone.
+     * A `TodoNewEntryRequestEvent` (a chat window's File button) is answered with the panel open or closed and never opens it: the model asks for its
+     * New entry tab (taken when the panel is open) and adds one line naming the chat to the body, after what the person typed there. The title and the context switch are left alone.
      *
      * The sign-in of the editor is `TodoSession`'s flow, commanded from here: `todo.signIn` starts it with `loginAddress`, `Update` shows its code
      * and page and opens the page once (only when the flow says it is the store's own), and a panel that closes cancels a flow that runs.

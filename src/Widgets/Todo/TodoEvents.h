@@ -6,7 +6,7 @@
 namespace BECore {
 
     /**
-     * @brief A chat window asks the Todo panel for a new entry about it: opens the panel on its New entry tab with a line naming the chat
+     * @brief A chat window asks the Todo panel for a new entry about it: asks for the panel's New entry tab with a line naming the chat (it never opens the panel)
      *
      * Emitted, not enqueued, by `TerminalChatModel` (`terminal.fileTodo`, only while a Todo panel is registered) and answered by `TodoPanelModel`, with its panel open or closed. It carries the
      * chat's title and the launcher's label and nothing else: never the scrollback, the MCP client name or a token. Lives in the Todo folder because

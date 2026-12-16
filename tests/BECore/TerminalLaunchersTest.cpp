@@ -1,4 +1,4 @@
-// What a Terminal tab can run: the keys of `terminal.json`, which programs are there and the arguments of each.
+// What a chat window can run: the keys of `terminal.json`, which programs are there and the arguments of each.
 
 #include <BECore/FileSystem/ProjectAgentConfig.h>
 #include <BECore/Utils/ToolProcess.h>

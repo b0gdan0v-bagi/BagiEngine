@@ -159,14 +159,15 @@ namespace BECore {
             return TerminalBeginResult::NoSuchChat;
         }
         Chat& chat = *_chats[index];
-        for (const TerminalLauncherInfo& info : DescribeLaunchers()) {
-            if (info.kind == chat.view.kind && !info.available) {
-                chat.view.message = info.whyNot;
-                return TerminalBeginResult::Unavailable;
-            }
-        }
+        // The server first: a chat waiting for it retries every frame, and the PATH search below allocates
         if (!GetServerState().listening) {
             return TerminalBeginResult::NeedsMcp;
+        }
+        const TerminalLauncherInfo info =
+            _programFinder ? DescribeTerminalLauncher(chat.view.kind, _programFinder) : DescribeTerminalLauncher(chat.view.kind, [](StringView name) { return FindProgram(name); });
+        if (!info.available) {
+            chat.view.message = info.whyNot;
+            return TerminalBeginResult::Unavailable;
         }
         Optional<McpTerminalEnvironment> environment = _environmentSource ? _environmentSource() : IssueMcpTerminalEnvironment();
         if (!environment) {

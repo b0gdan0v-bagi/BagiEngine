@@ -80,17 +80,22 @@ namespace BECore {
         return RowOf(kind).program;
     }
 
+    TerminalLauncherInfo DescribeTerminalLauncher(TerminalLauncherKind kind, FunctionRef<Optional<String>(StringView)> finder) {
+        const LauncherRow& row = RowOf(kind);
+        TerminalLauncherInfo info;
+        info.kind = kind;
+        if (!row.program.empty() && !finder(row.program)) {
+            info.available = false;
+            info.whyNot = Format("{} was not found on PATH", row.program);
+        }
+        return info;
+    }
+
     Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)> finder) {
         Vector<TerminalLauncherInfo> infos;
         infos.reserve(EnumUtils<TerminalLauncherKind>::Count());
         for (const LauncherRow& row : kLaunchers) {
-            TerminalLauncherInfo info;
-            info.kind = row.kind;
-            if (!row.program.empty() && !finder(row.program)) {
-                info.available = false;
-                info.whyNot = Format("{} was not found on PATH", row.program);
-            }
-            infos.push_back(std::move(info));
+            infos.push_back(DescribeTerminalLauncher(row.kind, finder));
         }
         return infos;
     }
