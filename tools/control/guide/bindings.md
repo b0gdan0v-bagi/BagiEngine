@@ -5,6 +5,7 @@ A bindings document says "on this event, when this holds, call this method", whi
 No tool writes rules: the document is written as a file. A client without file access cannot add a rule, only point a `BindingsComponent` at a document that exists.
 
 ## Grammar
+<!-- keywords: bindings, grammar, event, call, handler, xml, state machine -->
 
 The root is `<Bindings>`, with these children in this order:
 
@@ -19,12 +20,14 @@ The root is `<Bindings>`, with these children in this order:
 A document with any mistake is refused as a whole, and the game's log says where and why.
 
 ## What can be called
+<!-- keywords: bind button, scene switch, call a method, game.ShowScene, what can be called -->
 
 - An object of type `BindingUi`, by convention `ui`, works on the scene of the component: `ui.SetCanvasVisible` (node, visible), `ui.SetElementVisible` (element, visible), `ui.SetVar` (name, value), `ui.SetVarBool`, `ui.SetVarInt`, `ui.Act` (action, value). A text `{name}` in a UI shows the variable.
 - A component type, for example `anim="AnimationPlayerComponent"`: the first such component on the node, else the first in the scene. describe_type(name) lists its methods.
 - In a data-only game, `game="ProjectGame"`: `game.ShowScene` with the scene name in single quotes shows that scene.
 
 ## Examples
+<!-- keywords: bindings example, button to scene, tween, state machine example -->
 
 Two buttons that switch scenes; each scene holds a `BindingsComponent` with this document:
 

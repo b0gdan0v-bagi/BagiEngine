@@ -13,7 +13,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from bagi_hints import HINTS
+from bagi_hints import HINT_GROUPS, HINTS
 
 GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
@@ -95,12 +95,17 @@ def read(topic: str, profile: str, recipe: str | None = None) -> str:
     """The text of a topic, or of one of its recipes, as a server of `profile` serves it. `topic` is only looked up: no path is made of a client's text."""
     text = _compose(topic, profile)
     if recipe is None:
-        return _KEYWORD_LINE.sub("", text + "\n")
+        return without_keywords(text) + "\n"
     found = [item for item in _recipes_of(topic, text) if item.recipe == recipe]
     if not found:
         slugs = ", ".join(item.recipe for item in _recipes_of(topic, text))
         raise GuideError(f"the guide topic '{topic}' has no recipe '{recipe}'; its recipes are: {slugs}")
     return found[0].text + "\n"
+
+
+def without_keywords(text: str) -> str:
+    """`text` without its keyword lines: what a reader of the guide is served."""
+    return _KEYWORD_LINE.sub("", text + "\n").removesuffix("\n")
 
 
 def recipes(profile: str) -> list[Recipe]:
@@ -149,7 +154,7 @@ def _compose(topic: str, profile: str) -> str:
         endings = endings[:1]
     parts.extend(_load(path) for path in endings)
     if topic == "errors":
-        parts.append("\n".join(f"- `{code}`: {hint}" for code, hint in HINTS.items()))
+        parts.append(_hint_list())
     if topic == "start":
         parts.append(_topic_list(served))
         if profile == LOCAL:
@@ -243,6 +248,15 @@ def _include(match: re.Match[str]) -> str:
 def _topic_list(served: list[str]) -> str:
     lines = [f"- `{name}`: {TOPICS[name].summary}" for name in served if name != "start"]
     return "\n".join(["## Topics", "<!-- keywords: topics, list, guide, what to read -->", "Read one with guide(topic):", *lines])
+
+
+def _hint_list() -> str:
+    """The codes of bagi_hints.HINTS, one recipe per group, each with its codes among its keywords."""
+    sections = []
+    for title, codes in HINT_GROUPS.items():
+        lines = [f"- `{code}`: {HINTS[code]}" for code in codes]
+        sections.append("\n".join([f"## Codes of {title}", f"<!-- keywords: error codes, {', '.join(codes)} -->", "", *lines]))
+    return "\n\n".join(sections)
 
 
 def _built_list(root: Path) -> str:

@@ -3,6 +3,7 @@
 import pytest
 
 import bagi_guide
+import bagi_hints
 from bagi_guide import EDITOR, GuideError, Topic
 
 ALPHA = """# Alpha
@@ -166,3 +167,39 @@ def test_nothing_found_is_no_error_and_names_the_topics(guide):
 def test_a_query_without_a_word_is_refused(guide, query):
     with pytest.raises(GuideError, match="howto needs a query"):
         bagi_guide.howto(EDITOR, query)
+
+
+# The real guide: what a model searches with has to be there for every recipe of the editor's own server
+MAX_RECIPE_BYTES = 2000
+PROFILES = (bagi_guide.LOCAL, bagi_guide.APP, bagi_guide.EDITOR, bagi_guide.NATIVE)
+
+
+def test_every_topic_of_the_native_profile_has_recipes_with_a_title_and_three_to_eight_keywords():
+    found = bagi_guide.recipes(bagi_guide.NATIVE)
+
+    assert {item.topic for item in found} == set(bagi_guide.topics(bagi_guide.NATIVE))
+    for item in found:
+        assert item.title, item
+        assert 3 <= len(item.keywords) <= 8, (item.topic, item.recipe, item.keywords)
+
+
+def test_a_recipe_of_the_native_profile_is_small():
+    for item in bagi_guide.recipes(bagi_guide.NATIVE):
+        assert len(item.text.encode("utf-8")) <= MAX_RECIPE_BYTES, (item.topic, item.recipe)
+
+
+def test_the_recipe_slugs_of_a_topic_are_distinct_and_every_recipe_is_served():
+    for profile in PROFILES:
+        seen = set()
+        for item in bagi_guide.recipes(profile):
+            assert (item.topic, item.recipe) not in seen
+            seen.add((item.topic, item.recipe))
+            assert "keywords:" not in bagi_guide.read(item.topic, profile, item.recipe)
+        for topic in bagi_guide.topics(profile):
+            assert "keywords:" not in bagi_guide.read(topic, profile)
+
+
+def test_the_groups_of_the_error_codes_hold_every_hint_once():
+    grouped = [code for codes in bagi_hints.HINT_GROUPS.values() for code in codes]
+
+    assert sorted(grouped) == sorted(bagi_hints.HINTS)

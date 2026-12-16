@@ -83,6 +83,22 @@ HINTS: dict[str, str] = {
 }
 
 
+# The codes of HINTS in the groups the guide topic `errors` has a section for each (a model reads one section, not the whole list); every code of HINTS
+# is in exactly one (`tests/test_guide.py`). At most seven, so that the keywords of a section can name them
+HINT_GROUPS: dict[str, tuple[str, ...]] = {
+    "the program and its mode": ("no_active_game", "not_controllable", "not_editor", "no_imgui", "not_headless", "no_object", "unknown_method"),
+    "the picture of the game": ("not_screen_view", "viewport_not_shown", "capture_failed"),
+    "the command table": ("unknown_command", "command_denied", "command_unavailable", "panel_closed"),
+    "the panels of the editor": ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"),
+    "addresses": ("no_scene", "node_not_found", "component_not_found", "invalid_path", "not_found", "not_a_value", "not_a_list"),
+    "types and values": ("unknown_type", "type_mismatch", "out_of_range", "read_only", "hidden", "component_exists"),
+    "writes to a scene": ("interning", "generated_node", "bad_snapshot", "snapshot_too_large"),
+    "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),
+    "objects and methods": ("unknown_script", "write_failed", "unknown_root", "unknown_function", "not_callable", "const_object", "bad_arguments"),
+    "a script alone": ("stale_handle", "unknown_event", "not_dispatchable", "limit_exceeded", "unsupported_type"),
+    "a game and its input": ("illegal_action", "game_over", "not_clickable", "not_text_field", "no_focus"),
+}
+
 def explain(error: Exception) -> str:
     """The text a model reads for a refusal: `error` as it is and, on a second line, what to do about its code."""
     hint = HINTS.get(getattr(error, "code", None))

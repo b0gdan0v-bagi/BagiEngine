@@ -3,6 +3,7 @@
 One section per tool: the answer, the rules of its arguments and the errors it can refuse with (`errors` says what to do about a code). Addresses and the order of work are in `content`; scripts in `scripts`. A refused call changes nothing unless the section says otherwise.
 
 ## scene_tree
+<!-- keywords: scene_tree, list nodes, scene nodes, paths, tree -->
 
 Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}`, depth first.
 
@@ -13,6 +14,7 @@ Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], tru
 - Errors: `no_scene`, `node_not_found`, `invalid_params` (a bad path, id or limit).
 
 ## scene_get
+<!-- keywords: scene_get, read component, fields of a component, component value -->
 
 Reads a component of a node of the active scene: `{node, id, component, path, value}` with `path`, else `{node, id, component, fields}` with every saved field.
 
@@ -21,6 +23,7 @@ Reads a component of a node of the active scene: `{node, id, component, path, va
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`, `too_long`.
 
 ## scene_set
+<!-- keywords: scene_set, set field, write value, change a field, component field -->
 
 Writes one field of a component of a node, as an edit in the editor's inspector does, and answers `{node, id, component, path, value}`: what the field holds now.
 
@@ -30,6 +33,7 @@ Writes one field of a component of a node, as an edit in the editor's inspector 
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `too_long`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
 
 ## scene_set_node
+<!-- keywords: scene_set_node, node layer, draw layer, order -->
 
 Sets the draw layer of a node (an int32) through `SceneNode::SetLayer`, as one step of the scene edit history. Answers `{id, layer, node}`.
 
@@ -37,6 +41,7 @@ Sets the draw layer of a node (an int32) through `SceneNode::SetLayer`, as one s
 - Errors: `no_scene`, `node_not_found`, `invalid_params`.
 
 ## scene_add_node
+<!-- keywords: scene_add_node, add node, new node, create node, child -->
 
 Adds an empty node named `name` below `parent` at `index`. Answers `{id, node}`.
 
@@ -45,6 +50,7 @@ Adds an empty node named `name` below `parent` at `index`. Answers `{id, node}`.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.
 
 ## scene_remove_node
+<!-- keywords: scene_remove_node, remove node, delete node -->
 
 Removes a node and what is below it. Answers `{id, node}`: the node as the request named it.
 
@@ -52,6 +58,7 @@ Removes a node and what is below it. Answers `{id, node}`: the node as the reque
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `invalid_params`.
 
 ## scene_move_node
+<!-- keywords: scene_move_node, move node, reparent, under another, new parent -->
 
 Moves a node below `parent` at `index`. Answers `{id, node}`: the node's path now.
 
@@ -60,6 +67,7 @@ Moves a node below `parent` at `index`. Answers `{id, node}`: the node's path no
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `invalid_params`.
 
 ## scene_rename_node
+<!-- keywords: scene_rename_node, rename node, node name -->
 
 Renames a node and answers `{id, node}`: the path after the change.
 
@@ -68,6 +76,7 @@ Renames a node and answers `{id, node}`: the path after the change.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.
 
 ## scene_add_component
+<!-- keywords: scene_add_component, add component, attach component, new component -->
 
 Adds a component of a factory type (`list_types` with `creatable`) with its default fields; `scene_set` then writes them. Answers `{component, id, node}`.
 
@@ -75,6 +84,7 @@ Adds a component of a factory type (`list_types` with `creatable`) with its defa
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `unknown_type`, `component_exists`, `invalid_params`.
 
 ## scene_remove_component
+<!-- keywords: scene_remove_component, remove component, delete component -->
 
 Removes the first component of a type from a node. Answers `{component, id, node}`.
 
@@ -82,6 +92,7 @@ Removes the first component of a type from a node. Answers `{component, id, node
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `invalid_params`.
 
 ## scene_list_insert
+<!-- keywords: scene_list_insert, list insert, add element, add to list, ui element -->
 
 Inserts a default element into a list of a component and answers `{at, component, id, node, path, size}`.
 
@@ -90,6 +101,7 @@ Inserts a default element into a list of a component and answers `{at, component
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `out_of_range`, `unknown_type`, `type_mismatch`, `component_exists`, `invalid_params`.
 
 ## scene_list_remove
+<!-- keywords: scene_list_remove, list remove, remove element, remove from list -->
 
 Removes the element at position `at` (required) of a list of a component. Answers `{at, component, id, node, path, size}`.
 
@@ -97,6 +109,7 @@ Removes the element at position `at` (required) of a list of a component. Answer
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `generated_node`, `not_a_list`, `invalid_path`, `out_of_range`, `invalid_params`.
 
 ## scene_snapshot
+<!-- keywords: scene_snapshot, snapshot, node json, copy subtree, read subtree -->
 
 A node and what is below it as exact JSON, what a save would keep, with runtime ids. Answers `{id, node, scene, snapshot, truncated}`.
 
@@ -105,6 +118,7 @@ A node and what is below it as exact JSON, what a save would keep, with runtime 
 - Errors: `no_scene`, `node_not_found`, `snapshot_too_large` (pass `depth` or a deeper node), `invalid_params`.
 
 ## scene_put
+<!-- keywords: scene_put, put snapshot, write subtree, many changes, paste subtree -->
 
 Makes a node and what is below it match a snapshot entry (read with `scene_snapshot`, edit, put back), all or nothing, as one history step.
 
@@ -114,6 +128,7 @@ Makes a node and what is below it match a snapshot entry (read with `scene_snaps
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `read_only`, `hidden`, `unknown_type`, `component_exists`, `bad_snapshot`, `invalid_params`.
 
 ## undo
+<!-- keywords: undo, undo, take back, revert, last change -->
 
 Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (`doc_list`). Nothing to apply is applied: 0, no error.
 
@@ -121,16 +136,19 @@ Takes back `steps` (default 1) steps of the scene's edit history, or of the docu
 - Errors: `no_scene`, `edit_open`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.
 
 ## redo
+<!-- keywords: redo, redo, redo change, apply again -->
 
 The reverse of `undo`, with the same params, answer and errors.
 
 ## history
+<!-- keywords: history, history, steps, undo list, what changed -->
 
 The newest `limit` (default 50) steps of the scene's edit history, oldest first, with the open edit group (`{group}`), or of a document's history. Reads and changes nothing.
 
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.
 
 ## scene_save
+<!-- keywords: scene_save, save scene, write to disk, save -->
 
 Writes the active scene to its SceneConfig file (the overlay's when the game runs with `content_overlay`). Answers `{file, notes, persistent, scene}`.
 
@@ -138,6 +156,7 @@ Writes the active scene to its SceneConfig file (the overlay's when the game run
 - Errors: `no_scene`, `edit_open`, `save_failed`.
 
 ## content_validate
+<!-- keywords: content_validate, validate, check content, findings, before saving -->
 
 Checks content as a whole and writes nothing: the active scene, or the open document with that id (`doc_list`), unsaved edits included.
 
@@ -146,6 +165,7 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`.
 
 ## doc_list
+<!-- keywords: doc_list, documents, list documents, node file, config, screens -->
 
 Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path}]}` sorted by id.
 
@@ -153,6 +173,7 @@ Lists the content documents the editor can edit: `{documents: [{dirty, file, id,
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open
+<!-- keywords: doc_open, open document, open file, node file, ui.xml -->
 
 Opens an existing content file by its virtual path (the `path` of a `doc_list` row, `config/nodes/<name>.xml`) and answers its row; `id` is the `document` of the other doc tools.
 
@@ -160,6 +181,7 @@ Opens an existing content file by its virtual path (the `path` of a `doc_list` r
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`, `invalid_params`.
 
 ## doc_get
+<!-- keywords: doc_get, read document, document value, config value -->
 
 Reads one value of a document: `{document, path, value}`.
 
@@ -167,6 +189,7 @@ Reads one value of a document: `{document, path, value}`.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `invalid_params`, `not_found`, `not_a_value`, `node_not_found`, `component_not_found`, `invalid_path`.
 
 ## doc_set
+<!-- keywords: doc_set, set document value, edit config, edit document -->
 
 Writes one value of a document as one step of its history (`undo` with the document id takes it back) and answers `{dirty, document, path, value}`: what it holds now.
 
@@ -174,12 +197,14 @@ Writes one value of a document as one step of its history (`undo` with the docum
 - Errors: those of `doc_get` and of `scene_set` (`type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`), and `edit_open` for a scene document while another client's edit group is open.
 
 ## doc_snapshot
+<!-- keywords: doc_snapshot, document snapshot, document json, whole document -->
 
 A document as JSON: `{document, value}`: the whole document, or what the address names (`path`, `node`, `component`, `index` as in `doc_get`).
 
 - Errors: those of `doc_get`.
 
 ## doc_save
+<!-- keywords: doc_save, save document, write document -->
 
 Writes the edits of a document to its file (the overlay's under `content_overlay`) and answers `{document, file, notes, persistent}`; with nothing unsaved it writes nothing.
 
@@ -187,6 +212,7 @@ Writes the edits of a document to its file (the overlay's under `content_overlay
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `save_failed`, `edit_open`.
 
 ## list_types
+<!-- keywords: list_types, types, type names, list types, base class, creatable -->
 
 Lists the reflected types, sorted by name: the type names a `scene_add_component` `type`, a `scene_list_insert` `type` or a snapshot `type` takes.
 
@@ -194,16 +220,19 @@ Lists the reflected types, sorted by name: the type names a `scene_add_component
 - Errors: `unknown_type`, `invalid_params`.
 
 ## describe_type
+<!-- keywords: describe_type, describe type, fields of a type, type name, field help -->
 
 Describes one reflected type: its fields (with range, read only, hidden), bases, derived types and events.
 
 - Errors: `unknown_type`, `invalid_params`.
 
 ## schema
+<!-- keywords: schema, schema, all types, reflection -->
 
 The whole reflection as data: every type, event and root. Big; `list_types` and `describe_type` answer one part.
 
 ## editor_state
+<!-- keywords: editor_state, editor state, unsaved, dirty, documents -->
 
 The unsaved changes of the editor panels: `{anyDirty, documents}` sorted by `id`.
 
@@ -211,10 +240,12 @@ The unsaved changes of the editor panels: `{anyDirty, documents}` sorted by `id`
 - A game in the Game run mode is an error.
 
 ## script_list
+<!-- keywords: script_list, scripts, list scripts, luau files -->
 
 The Luau script files under assets/: `{scripts: [virtual path]}`, sorted.
 
 ## script_read
+<!-- keywords: script_read, read script, script source -->
 
 The text of a script file: `{path, text}`.
 
@@ -222,6 +253,7 @@ The text of a script file: `{path, text}`.
 - Errors: `invalid_params` (not such a path), `unknown_script` (no such file).
 
 ## script_write
+<!-- keywords: script_write, write script, create script, save script, errors -->
 
 Writes a whole Luau script file, new or over the old one, and answers `{path, file, created, swapped, error?}`. Read `script_guide` first.
 
@@ -232,6 +264,7 @@ Writes a whole Luau script file, new or over the old one, and answers `{path, fi
 - Errors: `invalid_params` (the path or the size; nothing is written), `write_failed`.
 
 ## script_reload
+<!-- keywords: script_reload, reload script, run script again -->
 
 Reads the changed script files again and replaces the running code: `{scripts: [{path, swapped, error?}]}`.
 
@@ -240,6 +273,7 @@ Reads the changed script files again and replaces the running code: `{scripts: [
 - Errors: `invalid_params`, `unknown_script` (no scene holds that path).
 
 ## script_log
+<!-- keywords: script_log, script log, script errors, print -->
 
 What scripts printed and their errors (with file and line): `{lines: [{sequence, level, message}], next, dropped}`.
 
@@ -248,6 +282,7 @@ What scripts printed and their errors (with file and line): `{lines: [{sequence,
 - Errors: `invalid_params`.
 
 ## script_guide
+<!-- keywords: script_guide, script guide, luau reference, script api -->
 
 The guide of the Luau script API of this game; read it before you write a script.
 
@@ -255,12 +290,14 @@ The guide of the Luau script API of this game; read it before you write a script
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
 
 ## editor_selection
+<!-- keywords: editor_selection, selection, selected node, this, what the person means -->
 
 What the person has selected in the Scene Editor: `{scene, count, truncated, primary, nodes: [{id, path, name, components}], uiElement}`.
 
 - `path` is an address the scene tools take. `primary` is the node the person means by "this". `uiElement` is the element selected in UI elements. `count` 0 is no selection.
 
 ## viewport_screenshot
+<!-- keywords: viewport_screenshot, viewport, screenshot, picture of the scene, editor view -->
 
 A picture of the Viewport: what the game draws in the scene being edited, without the editor's gizmos, outlines or panels. The whole window is `screenshot`.
 
@@ -268,6 +305,7 @@ A picture of the Viewport: what the game draws in the scene being edited, withou
 - Refused with `viewport_not_shown` when the Viewport is closed or off the screen.
 
 ## editor_commands
+<!-- keywords: editor_commands, find command, list commands, command row, query, menu -->
 
 The command rows of the editor, the ones the menus, the toolbar and the palette run. Workflows are in `commands`.
 
@@ -275,6 +313,7 @@ The command rows of the editor, the ones the menus, the toolbar and the palette 
 - `id`: one row, with its argument, chord, `enabled`, the panel it belongs to and, for a long row, the bindings to watch. A row that is the person's alone (quitting, opening a project, rebinding keys) is not listed.
 
 ## editor_command
+<!-- keywords: editor_command, run command, press button, command id, open panel -->
 
 Runs a command row as a click does and answers after the frame it ran in: `{command, ran, panel?}`.
 
@@ -285,6 +324,7 @@ Runs a command row as a click does and answers after the frame it ran in: `{comm
 - Errors: `unknown_command`, `command_denied`, `command_unavailable`, `panel_closed`, `invalid_params`.
 
 ## editor_panels
+<!-- keywords: editor_panels, panels, read panel, panel fields, controls -->
 
 The editor's panels and their fields. Workflows are in `panels`.
 
@@ -293,6 +333,7 @@ The editor's panels and their fields. Workflows are in `panels`.
 - `bind`: one binding, a table's first rows too. `since`: a version; the answer comes at once when it differs, else after a few frames as `{changed: false}`.
 
 ## editor_panel_set
+<!-- keywords: editor_panel_set, set field of a panel, panel input, type into panel, control value -->
 
 Sets one field of an open panel as typing in it does and answers after the frame: `{bind, id, value, version}`, the value read back.
 
@@ -300,6 +341,7 @@ Sets one field of an open panel as typing in it does and answers after the frame
 - A field that is `enabled: false` or `shown: false` is refused (`control_disabled`, `control_hidden`); the scene inspector's name and layer fields are `panel_denied`.
 
 ## play
+<!-- keywords: play, play, start game, run the game -->
 
 Starts the game from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
 
@@ -307,24 +349,28 @@ Starts the game from the scenes being edited and answers `{playState: "Play"}`. 
 - Refused with `not_editor` in the Game run mode.
 
 ## stop
+<!-- keywords: stop, stop, stop game, back to edit -->
 
 Stops the game and brings the scenes back as they were at `play`, dropping what the game did to them. Answers `{playState}`.
 
 - Refused with `not_editor` in the Game run mode.
 
 ## step
+<!-- keywords: step, step, frames, advance, run frames -->
 
 Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them.
 
 - The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
 
 ## status
+<!-- keywords: status, status, run mode, frame, game state -->
 
 The editor's clock (`frame`, `time`, the manual clock), `playState`, `runMode`, `window`, `engineVersion` and `log`: the warnings and errors logged since its start.
 
 - `runMode` "Editor" or "Game"; `playState` "Play" while a game runs.
 
 ## screenshot
+<!-- keywords: screenshot, screenshot, picture, window, look at the game -->
 
 A picture of the whole editor window as it is presented, panels included. The Viewport's own picture is `viewport_screenshot`.
 
@@ -332,16 +378,19 @@ A picture of the whole editor window as it is presented, panels included. The Vi
 - Refused with `capture_failed` when the renderer cannot read the frame back.
 
 ## ui_tree
+<!-- keywords: ui_tree, ui tree, canvas, elements, buttons, text -->
 
 The in-game UI of the active scene: `{scene, canvases}` with the elements, as of the last drawn frame.
 
 - An element has `rect`, `outputRect`, `text`, `action` and `disabled`; the layout `issues` come in the answer.
 
 ## log_mark
+<!-- keywords: log_mark, log mark, log position, before an action -->
 
 A mark of the editor's log now: `{mark, warnings, errors}`. Take it before a run and pass `mark` to `log_since` afterwards.
 
 ## log_since
+<!-- keywords: log_since, log, warnings, errors, since a mark, recent errors -->
 
 The warnings and errors logged since a mark of `log_mark` (0 is the start): `{lines, warnings, errors, dropped, next, truncated?}`, the newest 200 lines.
 
