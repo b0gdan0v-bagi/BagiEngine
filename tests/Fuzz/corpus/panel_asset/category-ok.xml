@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<PanelAsset id="CategoryOk" title="Category" command="view.console" category="Tools">
+  <elements>
+    <element type="PanelText" id="hello" text="Hello"/>
+  </elements>
+</PanelAsset>
