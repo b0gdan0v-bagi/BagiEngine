@@ -393,6 +393,30 @@ def test_the_native_profile_serves_the_panels_topic_and_no_other_profile_does():
         bagi_guide.read("panels", APP)
 
 
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_content_topics_of_animation_particles_and_audio_are_served_by_every_server(profile):
+    topics = bagi_guide.topics(profile)
+
+    assert {"animation", "particles", "audio"} <= set(topics)
+    for topic in ("commands", "panels"):
+        assert (topic in topics) == (profile == NATIVE), (topic, profile)
+    assert "- `audio`:" in bagi_guide.read("start", profile)
+
+
+def test_only_the_native_ending_of_the_animation_topic_tells_how_to_watch_a_clip():
+    assert "play()" in bagi_guide.read("animation", NATIVE)
+    for profile in (LOCAL, APP, EDITOR):
+        assert "play()" not in bagi_guide.read("animation", profile), profile
+
+
+def test_the_native_recipes_of_the_new_topics_have_the_words_the_entry_needs():
+    keywords = {topic: {word for item in bagi_guide.recipes(NATIVE) if item.topic == topic for word in item.keywords} for topic in ("animation", "particles", "audio")}
+
+    assert {"track", "loop"} <= keywords["animation"]
+    assert {"burst", "click"} <= keywords["particles"]
+    assert "sound" in keywords["audio"]
+
+
 def test_the_hints_of_the_panel_tools_say_what_to_do():
     for code in ("unknown_panel", "panel_denied", "unknown_binding", "control_disabled", "control_hidden", "bad_value"):
         assert code in HINTS and len(HINTS[code]) > 40, code
