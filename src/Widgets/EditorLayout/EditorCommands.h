@@ -151,6 +151,13 @@ namespace BECore {
         inline constexpr auto kTerminalInsertContext = "terminal.insertContext"_intern;
         /// The active tab's context to the Todo panel: emits TodoNewEntryRequestEvent with the tab's title and program (no argument)
         inline constexpr auto kTerminalFileTodo = "terminal.fileTodo"_intern;
+        /// The chat windows (config/panels/TerminalChatPanel.xml; the window's own TerminalChatModel runs them, no argument). `begin` starts the chat's program with the
+        /// MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
+        inline constexpr auto kTerminalBegin = "terminal.begin"_intern;
+        /// Opens the "New chat" dialog (config/panels/NewChatPanel.xml); `startChat` (argument: a launcher's key, the dialog's table cell) makes the chat, `newChatCancel` closes the dialog
+        inline constexpr auto kTerminalNewChat = "terminal.newChat"_intern;
+        inline constexpr auto kTerminalStartChat = "terminal.startChat"_intern;
+        inline constexpr auto kTerminalNewChatCancel = "terminal.newChatCancel"_intern;
         /// Shows and hides the MCP panel (the server, its token holders and the setup text per agent): the `command` of config/panels/McpConnectPanel.xml
         inline constexpr auto kViewMcpConnect = "view.mcpConnect"_intern;
         /// The MCP panel's buttons (config/panels/McpConnectPanel.xml names them). McpConnectPanelModel owns them and runs them only while its panel is open; none is rebindable.

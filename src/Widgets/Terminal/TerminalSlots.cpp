@@ -69,7 +69,11 @@ namespace BECore {
     }  // namespace
 
     void TerminalSlots::Register() {
-        _slot = PanelSlots::GetInstance().Register(kSlotName, [this] { DrawTerminal(); });
+        Register(PanelSlots::GetInstance());
+    }
+
+    void TerminalSlots::Register(PanelSlots& slots) {
+        _slot = slots.Register(kSlotName, [this] { DrawTerminal(); });
     }
 
     void TerminalSlots::SetBottomReserveEm(float em) {

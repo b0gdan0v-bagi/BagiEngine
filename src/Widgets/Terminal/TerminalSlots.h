@@ -40,6 +40,9 @@ namespace BECore {
 
         /// Registers the slot in the global `PanelSlots`; the handle ends with this object
         void Register();
+        /// Registers it in @p slots instead, which must outlive this object: a chat window brings its own registry, so two windows do not replace each
+        /// other's `terminalScreen`
+        void Register(PanelSlots& slots);
 
         /// The next frame that draws the slot gives its child window the focus (the panel just opened: typing needs no click first)
         void RequestFocus() {
