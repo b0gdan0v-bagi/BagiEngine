@@ -4,7 +4,7 @@
 
 namespace BECore {
 
-    /// A file that connects a terminal agent to the editor's MCP server, at @ref path below the project folder
+    /// A file that connects a terminal agent to the editor's MCP server or tells it what the folder is, at @ref path below the project folder
     struct ProjectAgentFile {
         StringView path;
         StringView text;
@@ -16,7 +16,8 @@ namespace BECore {
     // The files hold no token. The CLI reads the editor's address and token from the environment of the shell it was started in (the two
     // `export` lines of "Copy setup"), so a project folder can be committed or shared. Each CLI spells the substitution its own way; a
     // variable that is not set is the CLI's to report. The text is kept equal to `AGENT_FILES` of `tools/control/bagi_project.py`.
-    // Claude Code's file is the only one run against a server; opencode's and Gemini CLI's follow their documentation.
+    // Claude Code's file is the only one run against a server; opencode's and Gemini CLI's follow their documentation, and so does
+    // Gemini's `context.fileName` that makes it read `AGENTS.md` (opencode reads that file as it is, Claude Code through `CLAUDE.md`).
 
     inline constexpr StringView kClaudeMcpJson = R"json({
   "mcpServers": {
@@ -45,6 +46,9 @@ namespace BECore {
 )json";
 
     inline constexpr StringView kGeminiSettingsJson = R"json({
+  "context": {
+    "fileName": ["AGENTS.md", "GEMINI.md"]
+  },
   "mcpServers": {
     "bagi-editor": {
       "httpUrl": "$BAGI_MCP_URL",
@@ -56,11 +60,29 @@ namespace BECore {
 }
 )json";
 
+    inline constexpr StringView kProjectAgentsMd = R"md(# This folder is a BagiEngine game
+
+It is a game project: `project.xml`, `config/` (scenes, bindings, node files) and `assets/` (pictures, sounds, screens, scripts). The BagiEngine editor is open on it, and its MCP server `bagi-editor` is connected to this agent.
+
+If the tools of `bagi-editor` are missing, say so and ask the person to press Copy setup in the editor. The shell that started this agent needs BAGI_MCP_URL and BAGI_MCP_TOKEN.
+
+- Start with `guide()` and search with `howto(query)`. The server also offers prompts for the common tasks.
+- Change the game through the tools of the server. Never edit `project.xml`, `config/*.xml`, node files or `.ui.xml` files by hand, and write no engine code.
+- Write scripts with `script_write`.
+- Save only when the person asks.
+)md";
+
+    /// Claude Code does not read `AGENTS.md` itself; its own note imports it
+    inline constexpr StringView kProjectClaudeMd = R"md(@AGENTS.md
+)md";
+
     /// Written into every new project by code: a template folder cannot carry them, for both writers of a project and the packaging skip names that start with a dot
-    inline constexpr Array<ProjectAgentFile, 3> kProjectAgentFiles{{
+    inline constexpr Array<ProjectAgentFile, 5> kProjectAgentFiles{{
         {".mcp.json", kClaudeMcpJson},
         {"opencode.json", kOpenCodeJson},
         {".gemini/settings.json", kGeminiSettingsJson},
+        {"AGENTS.md", kProjectAgentsMd},
+        {"CLAUDE.md", kProjectClaudeMd},
     }};
 
 }  // namespace BECore

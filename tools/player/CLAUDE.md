@@ -29,7 +29,7 @@ The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "
 
 ## Templates
 
-`templates/<id>/` are ordinary project folders that `project_new(template=)` and the editor's "New game" dialog (`CreateProjectFromTemplate`, `BECore/FileSystem/ProjectTemplates.h`) copy, each with a new `project.xml` (name, the template's start scene, the current versions); entries whose name starts with a dot are not copied, and a new project gets the agent files (`.mcp.json`, `opencode.json`, `.gemini/settings.json`: environment variables of the shell, no token) from code, in the dialog and in `project_new` alike (`BECore/FileSystem/CLAUDE.md`, "Project folder"). The manifest's `name` and `description` are what a person chooses by. They lie outside the content roots' `config/` and `assets/`, so no open project sees their files.
+`templates/<id>/` are ordinary project folders that `project_new(template=)` and the editor's "New game" dialog (`CreateProjectFromTemplate`, `BECore/FileSystem/ProjectTemplates.h`) copy, each with a new `project.xml` (name, the template's start scene, the current versions); entries whose name starts with a dot are not copied, and a new project gets the agent files (`.mcp.json`, `opencode.json`, `.gemini/settings.json`: environment variables of the shell, no token; `AGENTS.md` and `CLAUDE.md`: the note for an agent) from code, in the dialog and in `project_new` alike (`BECore/FileSystem/CLAUDE.md`, "Project folder"). The manifest's `name` and `description` are what a person chooses by. They lie outside the content roots' `config/` and `assets/`, so no open project sees their files.
 
 | Id | What |
 |----|------|
