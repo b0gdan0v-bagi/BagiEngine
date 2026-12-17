@@ -19,7 +19,7 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--into <folder>] [--name a,b,c] [--replace] [--dry-run] [--bagi-ci <program>]
     python3 tools/artgen/artgen.py stock    <file.glb> --game-root <game repository> --name <name> --title <title> --author <author>
                                             --source <url> --licence CC0-1.0|CC-BY-3.0|CC-BY-4.0 [--exe <the game's Debug editor>]
-                                            [--replace] [--dry-run]
+                                            [--replace] [--dry-run] [--clean [--triangles N] [--blender <Blender>]]
 
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
 channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened. A `.glb` is judged by the engine
@@ -67,6 +67,7 @@ import contextlib
 import json
 import signal
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -314,8 +315,23 @@ def cmd_accept(args):
     return EXIT_OK
 
 
+def stock_cleaner(args):
+    """The Blender a `stock --clean` runs, None without `--clean`; a PicksRefused for flags that need it and a missing Blender."""
+    if not args.clean:
+        if args.triangles is not None or args.blender:
+            raise artgen_picks.PicksRefused("--triangles and --blender belong to --clean")
+        return None
+    if args.triangles is not None and not 1 <= args.triangles <= artgen_preset.MAX_CLEANUP_TRIANGLES:
+        raise artgen_picks.PicksRefused(f"--triangles must be 1 to {artgen_preset.MAX_CLEANUP_TRIANGLES}")
+    blender = artgen_blender.find_blender(args.blender)
+    if blender is None:
+        raise artgen_picks.PicksRefused(f"no Blender found: pass --blender or set \"{artgen_blender.BLENDER_SETTING}\" in local.json")
+    return blender
+
+
 def cmd_stock(args):
-    """A model somebody else made through the editor's Accept; the refusals (exit 2) are found before anything is written."""
+    """A model somebody else made through the editor's Accept; the refusals (exit 2) are found before anything is written. With
+    `--clean` the file is cleaned into a temporary folder first and the cleaned one is judged, staged and accepted."""
     from bagi_control_client import ControlError
     from bagi_session import SessionError
 
@@ -324,17 +340,24 @@ def cmd_stock(args):
     try:
         if not args.dry_run and not args.exe:
             raise artgen_picks.PicksRefused("--exe (the game's Debug editor) is needed, or --dry-run to only check the file")
+        blender = stock_cleaner(args)
         attribution = artgen_stock.attribution_of(args.title, args.author, args.source, args.licence)
         artgen_stock.check_name(game_root, source, args.name, attribution, args.replace)
-        verdict = artgen_stock.check(source, artgen_model.engine_program(args.exe))
-        print(artgen_stock.describe(source, args.name, attribution, verdict), flush=True)
+        engine = artgen_model.engine_program(args.exe)
+        # The engine may refuse what the cleanup mends (too many joints), so a file that is cleaned first is judged after it
+        verdict = artgen_stock.check(source, None if blender else engine)
         if args.dry_run:
+            print(artgen_stock.describe(source, args.name, attribution, verdict, blender=blender), flush=True)
             return EXIT_OK
         notices = game_root / artgen_stock.NOTICES_FILE
         had_notices = notices.is_file()
-        with artgen_import.launch_editor(args.exe, game_root) as editor:
-            pick = artgen_stock.stage(game_root, source, args.name, attribution, verdict)
-            artgen_import.import_picks(editor, [pick], [args.name], lambda pick, name, answer: print(accepted_line(pick, name, answer), flush=True))
+        with tempfile.TemporaryDirectory(prefix="artgen-stock-") as scratch:
+            taken, cleanup = (artgen_stock.clean(source, Path(scratch), blender, args.triangles) if blender else (source, None))
+            verdict = artgen_stock.check(taken, engine)
+            print(artgen_stock.describe(source, args.name, attribution, verdict, cleanup=cleanup), flush=True)
+            with artgen_import.launch_editor(args.exe, game_root) as editor:
+                pick = artgen_stock.stage(game_root, taken, args.name, attribution, verdict, cleanup)
+                artgen_import.import_picks(editor, [pick], [args.name], lambda pick, name, answer: print(accepted_line(pick, name, answer), flush=True))
     except artgen_picks.PicksRefused as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_USAGE
@@ -461,6 +484,9 @@ def main(argv=None):
     stock.add_argument("--exe", help="the game's Debug editor (a build with the editor); not needed with --dry-run")
     stock.add_argument("--replace", action="store_true", help="let --name replace a file the game already has")
     stock.add_argument("--dry-run", action="store_true", help="check and list, change nothing in the game")
+    stock.add_argument("--clean", action="store_true", help="clean the file in Blender first (heavy or over-jointed models); the original is kept")
+    stock.add_argument("--triangles", type=int, metavar="N", help="with --clean: the triangle budget (default: the settings file's)")
+    stock.add_argument("--blender", metavar="PROGRAM", help="with --clean: the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
     args = parser.parse_args(argv)
     try:
         commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "clean": cmd_clean, "pipeline": cmd_pipeline,

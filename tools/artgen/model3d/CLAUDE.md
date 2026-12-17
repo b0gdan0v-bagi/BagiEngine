@@ -55,9 +55,11 @@ A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE
 
 ```bash
 python3 tools/artgen/artgen.py stock <file.glb> --game-root <g> --name rook --title "Old rook" --author "Jane Doe" \
-    --source <url> --licence CC-BY-4.0 --exe <the game's Debug editor> [--replace] [--dry-run]
+    --source <url> --licence CC-BY-4.0 --exe <the game's Debug editor> [--replace] [--dry-run] [--clean [--triangles N] [--blender P]]
 ```
 
 A model somebody else made comes in through the same Accept as a generated one (`artgen_stock.py`): the file is staged as `<game root>/artgen/out/stock/<name>.glb` with a provenance that holds its `attribution`, so the editor judges the bytes, writes the asset and keeps the row in the game's `THIRD_PARTY_NOTICES.md` (`src/Widgets/ArtGen/Model3D/CLAUDE.md`, "Attribution"). A CLI that knows the licence rules refuses early, before an editor starts; the editor holds the same rules.
+
+`--clean` runs the file through the cleanup first, into a temporary folder: the engine judges the cleaned file only (it may refuse the original for what the cleanup mends, such as too many joints), `<name>.glb` is the cleaned one and the provenance keeps `cleanup` (the report and `raw`: the original's name, size and sha256) beside `attribution`. The original is never changed or copied into the game. A failing cleanup is exit 1 with nothing staged; `--triangles` and `--blender` without `--clean`, or `--clean` with no Blender, are exit 2 before an editor starts; `--dry-run` finds Blender and runs nothing. A cleaned model is a changed copy: a CC-BY row says who made the original, not that it was decimated; whether the row should say so is the owner's call.
 
 The release build reads that file only when it is there at configure time: after the first row of a game run `cmake --preset` again.

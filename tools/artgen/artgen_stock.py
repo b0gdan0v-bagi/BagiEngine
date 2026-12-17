@@ -4,17 +4,19 @@ that says who made it and on what terms, and goes into the game through the edit
 library only.
 """
 
+import hashlib
 import json
 import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
+import artgen_blender
 import artgen_model
 import artgen_picks
 import artgen_preset
 import artgen_service
-from artgen_picks import PicksRefused
+from artgen_picks import PicksError, PicksRefused
 
 NOTICES_FILE = "THIRD_PARTY_NOTICES.md"
 STAGE_FOLDER = "artgen/out/stock"
@@ -56,7 +58,20 @@ def check(path, program):
     return verdict
 
 
-def pick_of(path, attribution, verdict=None, now=None):
+def clean(path, folder, blender, triangles=None):
+    """Cleans the file in Blender (artgen_blender.py) into `folder` and returns the new path and the `cleanup` record of its
+    provenance: the script's report and `raw`, the original's name, size and sha256, as the service writes them. The original is
+    only read. A PicksError with the sentence when the cleanup fails."""
+    target = Path(folder) / path.name
+    answer = artgen_blender.clean_model(blender, path, target, triangles=triangles)
+    if not answer["ok"]:
+        raise PicksError(f"the cleanup of {path.name} failed: {answer['error']}")
+    data = path.read_bytes()
+    raw = {"file": path.name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    return target, {**answer["report"], "raw": raw}
+
+
+def pick_of(path, attribution, verdict=None, now=None, cleanup=None):
     """The file as a pick the editor's Accept takes, with the provenance it gets."""
     draft = {"preset": 1, "kind": artgen_preset.KIND_MODEL, "workflow": PRESET_NAME, "prompt": "{subject}"}
     record = {
@@ -70,6 +85,8 @@ def pick_of(path, attribution, verdict=None, now=None):
     }
     if verdict is not None:
         record["checks"] = verdict
+    if cleanup is not None:
+        record["cleanup"] = cleanup
     provenance_path = path.with_name(path.stem + artgen_service.PROVENANCE_SUFFIX)
     return artgen_picks.Pick(path, provenance_path, record, record["kind"], record["subject"], record["seed"], record["preset"], draft)
 
@@ -79,20 +96,26 @@ def check_name(game_root, path, name, attribution, replace):
     artgen_picks.check_names([name], [pick_of(path, attribution)], artgen_picks.taken_names(game_root), replace)
 
 
-def stage(game_root, path, name, attribution, verdict=None):
+def stage(game_root, path, name, attribution, verdict=None, cleanup=None):
     """Copies the file into the game as `artgen/out/stock/<name>.glb` with its provenance, and returns that pick."""
     folder = Path(game_root) / STAGE_FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     staged = folder / f"{name}{artgen_model.MODEL_SUFFIX}"
     if staged.resolve() != path.resolve():
         shutil.copyfile(path, staged)
-    pick = pick_of(staged, attribution, verdict)
+    pick = pick_of(staged, attribution, verdict, cleanup=cleanup)
     pick.provenance_path.write_text(json.dumps(pick.provenance, indent=2) + "\n", encoding="utf-8")
     return pick
 
 
-def describe(path, name, attribution, verdict):
-    if verdict is None:
+def describe(path, name, attribution, verdict, cleanup=None, blender=None):
+    """The line of what is about to be taken: `cleanup` is the record of a cleanup made, `blender` the program that a dry run would
+    clean with."""
+    if cleanup is not None:
+        counts = f"cleaned, {artgen_blender.summary(cleanup)}"
+    elif blender is not None:
+        counts = f"not checked: it is cleaned first, with {blender}"
+    elif verdict is None:
         counts = "not checked: no --exe"
     elif verdict["passed"] is None:
         counts = f"not checked: {verdict['error']}"
