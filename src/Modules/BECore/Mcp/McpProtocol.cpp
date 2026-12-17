@@ -6,6 +6,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Mcp/McpHowtoLive.h>
 #include <BECore/Utils/EngineVersion.h>
 
 namespace BECore {
@@ -25,6 +26,8 @@ namespace BECore {
             constexpr StringView kPing = "ping";
             constexpr StringView kListTools = "tools/list";
             constexpr StringView kCallTool = "tools/call";
+            constexpr StringView kListPrompts = "prompts/list";
+            constexpr StringView kGetPrompt = "prompts/get";
         }  // namespace McpMethods
 
         /// The revisions whose `initialize` this server speaks, newest first; a client that asks for another is offered the first
@@ -34,8 +37,12 @@ namespace BECore {
         constexpr StringView kDefaultTopic = "start";
         constexpr StringView kImageMember = "png_base64";
         constexpr StringView kTextMember = "text";
+        constexpr StringView kQueryMember = "query";
+        constexpr StringView kNextMember = "next";
         /// The id of the request posted to the control service: the reply goes to its own function, so one does for all
         constexpr int64_t kControlRequestId = 1;
+        /// The longest request a client may put in a prompt: it is a person's sentence, and it is sent back whole in the message
+        constexpr size_t kPromptRequestMaxBytes = 2000;
 
         /// Writes {"id":@p id,"jsonrpc":"2.0",...}; @p id is JSON text
         String MakeResponse(StringView id, FunctionRef<void(JsonWriter&)> writeResult) {
@@ -100,8 +107,37 @@ namespace BECore {
             });
         }
 
+        /// Whether the row's `next` goes into the answer @p value: only into an object that has no `next` of its own, and, for a row with `nextWhen`, that has the member
+        bool WantsNext(const McpTool& tool, JsonView value) {
+            if (tool.next.empty() || !value.IsObject() || value.Find(kNextMember)) {
+                return false;
+            }
+            if (tool.nextWhen.empty()) {
+                return true;
+            }
+            const Optional<JsonView> when = value.Find(tool.nextWhen);
+            return when && !when->IsNull() && when->AsBool() != false;
+        }
+
+        /// The members of @p object as they are, then `next`
+        String AddNext(JsonView object, const String& next) {
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            String key;
+            for (const JsonMember member : object.Members()) {
+                member.key.ReadText(key);
+                writer.Key(StringView(key));
+                writer.Raw(member.value.Raw());
+            }
+            writer.Member(kNextMember, StringView(next));
+            writer.EndObject();
+            return text;
+        }
+
         /// What the control service answered, as the result of the tool; @p withScriptGuide puts the table's script guide in front of a `ScriptGuide` text
-        String MakeToolResult(const McpTable& table, StringView id, McpToolRun run, bool withScriptGuide, StringView reply) {
+        String MakeToolResult(const McpTable& table, StringView id, const McpTool& tool, bool withScriptGuide, StringView reply) {
+            const McpToolRun run = tool.run;
             JsonTape tape;
             const bool parsed = tape.Parse(reply).has_value();
             const JsonView root(tape, 0);
@@ -134,19 +170,239 @@ namespace BECore {
                 }
                 return MakeTextResult(id, withScriptGuide ? "{}\n\n{}"_format(table.GetScriptGuide(), *text) : *text, false);
             }
+            if (run == McpToolRun::Call && WantsNext(tool, value)) {
+                return MakeTextResult(id, AddNext(value, tool.next), false);
+            }
             return MakeTextResult(id, value.Raw(), false);
         }
 
         String AnswerGuide(const McpTable& table, StringView id, JsonView arguments) {
-            String topic(kDefaultTopic);
-            if (const Optional<JsonView> given = FindParam(arguments, "topic"); given && !given->IsNull() && !given->ReadText(topic)) {
-                return MakeTextResult(id, "invalid_params: 'topic' is a string", true);
+            String topic;
+            bool hasTopic = false;
+            if (const Optional<JsonView> given = FindParam(arguments, "topic"); given && !given->IsNull()) {
+                if (!given->ReadText(topic)) {
+                    return MakeTextResult(id, "invalid_params: 'topic' is a string", true);
+                }
+                hasTopic = true;
+            }
+            String recipe;
+            bool hasRecipe = false;
+            if (const Optional<JsonView> given = FindParam(arguments, "recipe"); given && !given->IsNull()) {
+                if (!given->ReadText(recipe)) {
+                    return MakeTextResult(id, "invalid_params: 'recipe' is a string", true);
+                }
+                // The exported schema defaults 'recipe' to "": empty is the whole topic, as for null
+                hasRecipe = !recipe.empty();
+            }
+            if (hasRecipe && !hasTopic) {
+                return MakeTextResult(id, "invalid_params: 'recipe' needs the 'topic' it belongs to", true);
+            }
+            if (!hasTopic) {
+                topic = kDefaultTopic;
             }
             const String* text = table.FindTopic(topic);
             if (text == nullptr) {
                 return MakeTextResult(id, Format("there is no guide topic of this name; the topics are: {}", table.GetTopicNames()), true);
             }
-            return MakeTextResult(id, *text, false);
+            if (!hasRecipe) {
+                return MakeTextResult(id, *text, false);
+            }
+            if (const McpRecipe* found = table.FindRecipe(topic, recipe)) {
+                return MakeTextResult(id, found->text, false);
+            }
+            String names;
+            for (const McpRecipe& entry : table.GetRecipes()) {
+                if (StringView(entry.topic) == topic) {
+                    names.append(names.empty() ? "" : ", ");
+                    names.append(entry.recipe);
+                }
+            }
+            return MakeTextResult(id, Format("the topic '{}' has no recipe of this name; its recipes are: {}", topic, names.empty() ? String("none") : names), true);
+        }
+
+        /// The scoring rule of `howto` is written twice, here and in `bagi_guide.howto` (tools/control/CLAUDE.md, "The editor's own MCP server"): change both
+        constexpr size_t kHowtoMaxHits = 5;
+        constexpr size_t kHowtoMaxWords = 8;
+        constexpr size_t kHowtoMinWordBytes = 3;
+        constexpr size_t kHowtoSnippetBytes = 160;
+        constexpr int kScoreInTitle = 3;
+        constexpr int kScoreInKeyword = 2;
+        constexpr int kScoreInText = 1;
+        /// The top two bits of a UTF-8 byte that continues a character are `10`
+        constexpr uint8_t kUtf8ContinuationMask = 0xC0;
+        constexpr uint8_t kUtf8ContinuationBits = 0x80;
+
+        bool IsWordByte(char c) {
+            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+        }
+
+        /// The words of @p query that `howto` looks for: lower case, of at least `kHowtoMinWordBytes`, each once, the first `kHowtoMaxWords`
+        Vector<String> QueryWords(StringView query) {
+            Vector<String> words;
+            String word;
+            const auto close = [&] {
+                const bool known = std::find(words.begin(), words.end(), word) != words.end();
+                if (word.size() >= kHowtoMinWordBytes && !known && words.size() < kHowtoMaxWords) {
+                    words.push_back(word);
+                }
+                word.clear();
+            };
+            for (const char c : query) {
+                const char lower = AsciiLower(c);
+                if (IsWordByte(lower)) {
+                    word.push_back(lower);
+                } else {
+                    close();
+                }
+            }
+            close();
+            return words;
+        }
+
+        /// Per word the best of title, keyword and text, summed over the words
+        int ScoreRecipe(const McpRecipe& recipe, const Vector<String>& words) {
+            int score = 0;
+            for (const String& word : words) {
+                int best = ContainsLowered(recipe.text, word) ? kScoreInText : 0;
+                for (const String& keyword : recipe.keywords) {
+                    if (ContainsLowered(keyword, word)) {
+                        best = std::max(best, kScoreInKeyword);
+                        break;
+                    }
+                }
+                if (ContainsLowered(recipe.title, word)) {
+                    best = kScoreInTitle;
+                }
+                score += best;
+            }
+            return score;
+        }
+
+        /// The first line of the body (after the heading) that holds something, at most `kHowtoSnippetBytes` long and cut at a character boundary
+        StringView SnippetOf(const McpRecipe& recipe) {
+            StringView rest(recipe.text);
+            const size_t headingEnd = rest.find('\n');
+            rest = headingEnd == StringView::npos ? StringView() : rest.substr(headingEnd + 1);
+            while (!rest.empty()) {
+                const size_t lineEnd = rest.find('\n');
+                StringView line = rest.substr(0, lineEnd);
+                rest = lineEnd == StringView::npos ? StringView() : rest.substr(lineEnd + 1);
+                const bool blank = std::all_of(line.begin(), line.end(), [](char c) { return c == ' ' || c == '\t' || c == '\r'; });
+                if (blank) {
+                    continue;
+                }
+                size_t cut = std::min(line.size(), kHowtoSnippetBytes);
+                while (cut > 0 && cut < line.size() && (static_cast<uint8_t>(line[cut]) & kUtf8ContinuationMask) == kUtf8ContinuationBits) {
+                    --cut;
+                }
+                return line.substr(0, cut);
+            }
+            return {};
+        }
+
+        /// The words of the query of a `howto` call, or in @p refusal the result that refuses it
+        Vector<String> ReadHowtoWords(StringView id, JsonView arguments, String& refusal) {
+            String query;
+            const Optional<JsonView> given = FindParam(arguments, kQueryMember);
+            if (!given || !given->ReadText(query)) {
+                refusal = MakeTextResult(id, "invalid_params: 'query' is a required string, the words of what you want to do", true);
+                return {};
+            }
+            Vector<String> words = QueryWords(query);
+            if (words.empty()) {
+                refusal = MakeTextResult(id, "invalid_params: 'query' needs a word of at least 3 letters or digits, such as \"move a node\"", true);
+            }
+            return words;
+        }
+
+        /// The recipes `howto` answers for a query: the table's indexes of the best, and the number of recipes that scored
+        struct HowtoHits {
+            Vector<size_t> best;
+            size_t total = 0;
+        };
+
+        HowtoHits FindHowtoHits(const McpTable& table, const Vector<String>& words) {
+            const Vector<McpRecipe>& recipes = table.GetRecipes();
+            Vector<int> scores;
+            HowtoHits hits;
+            for (const McpRecipe& recipe : recipes) {
+                scores.push_back(ScoreRecipe(recipe, words));
+                hits.total += scores.back() > 0 ? 1 : 0;
+            }
+            while (hits.best.size() < std::min(hits.total, kHowtoMaxHits)) {
+                // The first of equal scores wins, which keeps the order of the table
+                size_t best = 0;
+                for (size_t index = 1; index < scores.size(); ++index) {
+                    if (scores[index] > scores[best]) {
+                        best = index;
+                    }
+                }
+                scores[best] = 0;
+                hits.best.push_back(best);
+            }
+            return hits;
+        }
+
+        /// The answer of `howto`: the guide's hits and, when the editor was asked and found something, its commands and types. `hint` and `topics` only when nothing was found anywhere
+        String AnswerHowto(const McpTable& table, StringView id, const HowtoHits& hits, const McpHowtoLive& live) {
+            const bool foundNothing = hits.total == 0 && live.commands.empty() && live.types.empty();
+            String text;
+            JsonWriter writer(text);
+            writer.BeginObject();
+            if (!live.commands.empty()) {
+                writer.Key("commands");
+                writer.BeginArray();
+                for (const McpHowtoCommand& command : live.commands) {
+                    writer.BeginObject();
+                    writer.Member("id", StringView(command.id));
+                    writer.Member("label", StringView(command.label));
+                    writer.Member("read", StringView(command.read));
+                    writer.EndObject();
+                }
+                writer.EndArray();
+            }
+            if (foundNothing) {
+                writer.Member("hint", "nothing matches: try other words, or guide() lists the topics");
+            }
+            writer.Key("hits");
+            writer.BeginArray();
+            for (const size_t index : hits.best) {
+                const McpRecipe& hit = table.GetRecipes()[index];
+                writer.BeginObject();
+                writer.Member("read", Format("guide(topic=\"{}\", recipe=\"{}\")", hit.topic, hit.recipe));
+                writer.Member("recipe", StringView(hit.recipe));
+                writer.Member("snippet", SnippetOf(hit));
+                writer.Member("title", StringView(hit.title));
+                writer.Member("topic", StringView(hit.topic));
+                writer.EndObject();
+            }
+            writer.EndArray();
+            if (foundNothing) {
+                writer.Key("topics");
+                writer.BeginArray();
+                for (const String& topic : table.GetTopics()) {
+                    writer.Value(StringView(topic));
+                }
+                writer.EndArray();
+            }
+            writer.Member("total", static_cast<int64_t>(hits.total));
+            if (!live.types.empty()) {
+                writer.Key("types");
+                writer.BeginArray();
+                for (const McpHowtoType& type : live.types) {
+                    writer.BeginObject();
+                    if (!type.field.empty()) {
+                        writer.Member("field", StringView(type.field));
+                    }
+                    writer.Member("match", StringView(type.match));
+                    writer.Member("name", StringView(type.name));
+                    writer.Member("read", StringView(type.read));
+                    writer.EndObject();
+                }
+                writer.EndArray();
+            }
+            writer.EndObject();
+            return MakeTextResult(id, text, false);
         }
 
         /// The request of the control API a call of @p tool stands for
@@ -169,9 +425,63 @@ namespace BECore {
                 writer.Key(rename == tool.renames.end() ? StringView(key) : StringView(rename->param));
                 writer.Raw(member.value.Raw());
             }
+            for (const McpDefault& entry : tool.defaults) {
+                const Optional<JsonView> held = arguments.Find(entry.param);
+                if (!held || held->IsNull()) {
+                    writer.Member(entry.param, StringView(entry.text));
+                }
+            }
             writer.EndObject();
             writer.EndObject();
             return text;
+        }
+
+        /// `howto`: the guide's hits from the table, and what the editor says of the words. The live part never fails the call: a guard that refuses it,
+        /// a service that is shut down, a Game run with no `editor_commands` or an unreadable reply give the guide's answer alone
+        void CallHowto(const IntrusivePtr<McpTable>& table, StringView id, JsonView arguments, const McpTool& tool, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done,
+                       McpCallGuard& guard) {
+            String refusal;
+            Vector<String> words = ReadHowtoWords(id, arguments, refusal);
+            if (!refusal.empty()) {
+                done(std::move(refusal));
+                return;
+            }
+            HowtoHits hits = FindHowtoHits(*table, words);
+            bool posted = false;
+            const auto post = [&] {
+                posted = true;
+                // The table stays with the reply, as for any tool: the service may answer after the server that asked is gone
+                service.Post(
+                    MakeHowtoLiveRequest(words),
+                    [table, id = String(id), words, hits = std::move(hits), done = std::move(done)](const String& reply) mutable { done(AnswerHowto(*table, id, hits, ReadHowtoLive(reply, words))); },
+                    client);
+            };
+            if (guard) {
+                guard(tool, post);
+            } else {
+                post();
+            }
+            if (!posted) {
+                done(AnswerHowto(*table, id, hits, McpHowtoLive()));
+            }
+        }
+
+        /// The refusal of the first member of @p arguments that the schema of @p tool lacks; empty when every member is known. It names what the tool takes, so the model can mend the call
+        String RefuseUnknownArgument(StringView id, const McpTool& tool, JsonView arguments) {
+            String key;
+            for (const JsonMember member : arguments.Members()) {
+                member.key.ReadText(key);
+                if (std::find(tool.arguments.begin(), tool.arguments.end(), key) != tool.arguments.end()) {
+                    continue;
+                }
+                String takes;
+                for (const String& argument : tool.arguments) {
+                    takes.append(takes.empty() ? "" : ", ");
+                    takes.append(argument);
+                }
+                return MakeTextResult(id, Format("invalid_params: {} has no argument '{}'; it takes: {}", tool.name, key, takes.empty() ? String("none") : takes), true);
+            }
+            return {};
         }
 
         void CallTool(const IntrusivePtr<McpTable>& table, StringView id, JsonView params, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done, McpCallGuard& guard) {
@@ -193,8 +503,16 @@ namespace BECore {
                 done(MakeError(id, RpcError::kInvalidParams, "there is no tool of this name; tools/list names them"));
                 return;
             }
+            if (String refusal = RefuseUnknownArgument(id, *tool, arguments); !refusal.empty()) {
+                done(std::move(refusal));
+                return;
+            }
             if (tool->run == McpToolRun::Guide) {
                 done(AnswerGuide(*table, id, arguments));
+                return;
+            }
+            if (tool->run == McpToolRun::Howto) {
+                CallHowto(table, id, arguments, *tool, service, client, std::move(done), guard);
                 return;
             }
             // A `type` that is absent, `null` or empty asks for the index; one that is no string is the method's to refuse
@@ -205,8 +523,7 @@ namespace BECore {
                 // The table stays with the reply: the service may answer after the server that asked is gone
                 service.Post(
                     MakeControlRequest(*tool, arguments),
-                    [table, id = String(id), run = tool->run, withScriptGuide, done = std::move(done)](const String& reply) mutable { done(MakeToolResult(*table, id, run, withScriptGuide, reply)); },
-                    client);
+                    [table, id = String(id), tool, withScriptGuide, done = std::move(done)](const String& reply) mutable { done(MakeToolResult(*table, id, *tool, withScriptGuide, reply)); }, client);
             };
             if (guard) {
                 guard(*tool, post);
@@ -216,6 +533,77 @@ namespace BECore {
             if (!posted) {
                 done(MakeTextResult(id, "the turn of this agent has ended: the call was not run", true));
             }
+        }
+
+        /// The `prompts/get` of @p params: the intro, the person's request when given, then the text of each recipe the prompt reads
+        String AnswerPromptsGet(const McpTable& table, StringView id, JsonView params) {
+            const auto refuse = [&table, id](StringView what) {
+                String names;
+                for (const McpPrompt& prompt : table.GetPrompts()) {
+                    names.append(names.empty() ? "" : ", ");
+                    names.append(prompt.name);
+                }
+                return MakeError(id, RpcError::kInvalidParams, Format("{}; the prompts are: {}", what, names));
+            };
+            const Optional<String> name = GetParamString(params, "name");
+            if (!name) {
+                return refuse("'name' of the prompt is a required string");
+            }
+            const McpPrompt* prompt = table.FindPrompt(*name);
+            if (prompt == nullptr) {
+                return refuse("there is no prompt of this name");
+            }
+            String request;
+            const Optional<JsonView> given = FindParam(params, "arguments");
+            if (given && !given->IsObject()) {
+                return refuse("'arguments' is an object");
+            }
+            if (given) {
+                String key;
+                for (const JsonMember member : given->Members()) {
+                    member.key.ReadText(key);
+                    if (key != prompt->argument) {
+                        return refuse(Format("the prompt '{}' has no argument '{}': it takes '{}'", prompt->name, key, prompt->argument));
+                    }
+                    if (!member.value.ReadText(request)) {
+                        return refuse(Format("'{}' is a string", key));
+                    }
+                    if (request.size() > kPromptRequestMaxBytes) {
+                        return refuse(Format("'{}' is at most {} bytes", key, kPromptRequestMaxBytes));
+                    }
+                }
+            }
+            // One blank line between the parts, whatever line ends the part before
+            String text = prompt->intro;
+            const auto appendPart = [&text](StringView part) {
+                while (!text.empty() && text.back() == '\n') {
+                    text.pop_back();
+                }
+                text.append("\n\n");
+                text.append(part.data(), part.size());
+            };
+            if (!request.empty()) {
+                appendPart(Format("Request: {}", request));
+            }
+            for (const McpPromptRead& read : prompt->reads) {
+                appendPart(table.FindRecipe(read.topic, read.recipe)->text);
+            }
+            return MakeResponse(id, [prompt, &text](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("description", StringView(prompt->description));
+                writer.Key("messages");
+                writer.BeginArray();
+                writer.BeginObject();
+                writer.Key("content");
+                writer.BeginObject();
+                writer.Member("text", StringView(text));
+                writer.Member("type", "text");
+                writer.EndObject();
+                writer.Member("role", "user");
+                writer.EndObject();
+                writer.EndArray();
+                writer.EndObject();
+            });
         }
 
         String AnswerInitialize(const McpTable& table, StringView id, JsonView params) {
@@ -229,6 +617,11 @@ namespace BECore {
                 writer.BeginObject();
                 writer.Key("capabilities");
                 writer.BeginObject();
+                if (!table.GetPrompts().empty()) {
+                    writer.Key("prompts");
+                    writer.BeginObject();
+                    writer.EndObject();
+                }
                 writer.Key("tools");
                 writer.BeginObject();
                 writer.EndObject();
@@ -312,6 +705,10 @@ namespace BECore {
             }));
         } else if (StringView(*method) == McpMethods::kListTools) {
             done(MakeResponse(idText, [&table](JsonWriter& writer) { writer.Raw(table->GetToolsListResult()); }));
+        } else if (!table->GetPrompts().empty() && StringView(*method) == McpMethods::kListPrompts) {
+            done(MakeResponse(idText, [&table](JsonWriter& writer) { writer.Raw(table->GetPromptsListResult()); }));
+        } else if (!table->GetPrompts().empty() && StringView(*method) == McpMethods::kGetPrompt) {
+            done(AnswerPromptsGet(*table, idText, params));
         } else {
             done(MakeError(idText, RpcError::kMethodNotFound, "this method is not served"));
         }

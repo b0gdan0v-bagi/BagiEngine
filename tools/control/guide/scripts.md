@@ -12,6 +12,7 @@ return Spin
 The component `ScriptComponent` runs it on its node: its field `script` is the file's path, its field `error` (read only) the last error. A node holds one `ScriptComponent`, so one script per node: put everything that node does into it. Each component has its own instance, a table that reads the class: a write to `self` stays in the instance.
 
 ## When the engine calls what
+<!-- keywords: luau, script hooks, start, update, stop, save, restore -->
 
 All are optional.
 
@@ -21,6 +22,7 @@ All are optional.
 - `save()` and `restore(state)`: keep state when the file is changed while it runs. The old instance's `save` gives a table, the new one gets it in `restore` after its `start`. Without both, or when `save` gives `nil`, the new code just starts.
 
 ## Its own node and others
+<!-- keywords: script node, self, self:find, other node, component field -->
 
 ```lua
 local Look = {}
@@ -39,6 +41,7 @@ return Look
 A component is an object: read and write its fields, call its methods with `:`. Keep it in `self` in `start` rather than asking every frame.
 
 ## Events
+<!-- keywords: script events, self:on, ActionEvent, button action, handler -->
 
 `self:on(name, handler)` calls `handler(self, event)` on each global event of that name; `self:on(object, member, handler)` on an event member of an object. `event` is a new table of the event's fields. Subscribe in `start`. A handler is called while the component is enabled and its scene active; an event that comes otherwise is lost.
 
@@ -47,6 +50,7 @@ A button sends `ActionEvent`, and `event.action` is the action name the button w
 A script hears no key, swipe or gamepad: a game's controls are buttons (`UIInputClicker`) or nodes with a `ClickableComponent`, which send that event when pressed.
 
 ## A worked mechanic
+<!-- keywords: worked example, mechanic, write a luau script, clicker, score -->
 
 The node slides to the right all the time, and each press of the button whose action is `"Jump"` lifts it by a step:
 
@@ -83,6 +87,7 @@ return Slider
 ```
 
 ## Values
+<!-- keywords: values, numbers, vector, Vec2, Color, enum -->
 
 - Numbers, booleans and texts are Luau's own; an enum is its name as a string.
 - `Vec2`, `Vec3`, `IVec2` are a `vector` (`vector.create(x, y, z)`; `z` 0 for the two-component ones).
@@ -90,6 +95,7 @@ return Slider
 - A math value you read is a copy: assign the whole value back to change it.
 
 ## The roots, paths and lists
+<!-- keywords: bagi.root, bagi.get, bagi.set, roots, paths, lists -->
 
 ```lua
 local game = bagi.root("game")                    -- a root of the control API
@@ -100,6 +106,7 @@ bagi.set(game, "slots[0]", 3)
 The block shows the form only: the roots and their fields differ from game to game, and `script_guide` with no type lists the ones this game has. A list, a map or a pointer is not a value as a member: name an element with `bagi.get` / `bagi.set`, on a component too, as in `bagi.set(canvas, "elements[0].components[0].text", "Score 3")` for a text of a UI canvas. A field wins over a method of the same name. An unknown member is an error, not `nil`. An object that was removed is still a value, and each use of it is the error `stale_handle`.
 
 ## Errors
+<!-- keywords: script error, path:line, code, message, script log -->
 
 - A text that does not compile reads `path:line: message`.
 - An error while running is one error line with path and line, is kept in the component's `error`, and stops that instance: no more calls until `script` is written, the file changes or the component is attached anew. Other scripts go on.
@@ -107,6 +114,7 @@ The block shows the form only: the roots and their fields differ from game to ga
 - `print` writes to the log, which `script_log` gives back.
 
 ## Limits
+<!-- keywords: limits, script limit, memory, too long, read-only, _G -->
 
 - A script reaches no file, network or process. The builtins, their tables and `_G` are read-only: `_G.x = v` is an error, a plain `x = v` or a field of `self` is the way to keep a value.
 - A call that runs too long, and scripts that hold too much memory, end in the error `path:line: script limit: ...`, which `pcall` does not stop. It stops the instance as any error does; after a memory error its `self` is dropped too. Never wait in a loop: do a little each `update`.

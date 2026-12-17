@@ -3,6 +3,7 @@
 #include <BECore/Bindings/BindingData.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Cook/EditableConfigs.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
@@ -17,6 +18,18 @@ namespace BECore {
 
         constexpr StringView kDocumentElement = "Bindings";
         constexpr StringView kXmlExtension = ".xml";
+        constexpr StringView kEditedDocumentName = "the document";
+
+        /// What a save of an edited document must pass: the link the runtime does at load. Kept by type, so a game's own `CookableConfig<BindingsDocument>` is checked too
+        Vector<String> CheckBindingsDocument(const BindingsDocument& document) {
+            const auto linked = LinkBindings(document, kEditedDocumentName);
+            return linked.has_value() ? Vector<String>{} : linked.error();
+        }
+
+        // The editor opens any file whose document element is `Bindings`; no cooker claims them (the games' `.bin` are theirs). Only the lists of the root are renamed:
+        // a machine added whole carries `item` elements in its own lists, which the reflected read takes as well
+        const EditableConfig<BindingsDocument> kBindingsDocument{{.rootElement = kDocumentElement, .listElements = {{"bindings", "binding"}, {"machines", "machine"}}}};
+        const ConfigCheck<BindingsDocument> kBindingsCheck{&CheckBindingsDocument};
 
         std::expected<IntrusivePtr<const LinkedBindings>, Vector<String>> Refuse(StringView documentName, StringView what) {
             return std::unexpected(Vector<String>{Format("Bindings '{}': {}", documentName, what)});

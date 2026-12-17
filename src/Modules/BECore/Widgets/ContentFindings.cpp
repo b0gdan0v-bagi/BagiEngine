@@ -1,5 +1,6 @@
 #include "ContentFindings.h"
 
+#include <EASTL/algorithm.h>
 #include <Generated/ContentFindings.gen.hpp>
 
 namespace BECore {
@@ -12,8 +13,15 @@ namespace BECore {
         }
         if (_kept.size() < ContentFindingLimits::kMaxFindings) {
             _kept.push_back(eastl::move(finding));
-        } else {
-            _truncated = true;
+            return;
+        }
+        _truncated = true;
+        if (finding.severity == ContentSeverity::Error) {
+            const auto lastWarning = eastl::find_if(_kept.rbegin(), _kept.rend(), [](const ContentFinding& kept) { return kept.severity == ContentSeverity::Warning; });
+            if (lastWarning != _kept.rend()) {
+                _kept.erase(eastl::next(lastWarning).base());
+                _kept.push_back(eastl::move(finding));
+            }
         }
     }
 

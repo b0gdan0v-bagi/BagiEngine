@@ -453,6 +453,23 @@ def scene_tree(node: str | int | None = None, limit: int | None = None) -> dict[
 
 @server.tool()
 @reports_errors
+def scene_find(
+    name: str | None = None, component: str | None = None, field: str | None = None, value: bool | int | float | str | None = None, limit: int | None = None
+) -> dict[str, Any]:
+    """Finds the nodes of the active scene that meet every criterion given, instead of reading the whole scene_tree. Answers what scene_tree does:
+    {scene, nodes: [{path, id, layer, name, components}], truncated}; nothing found is an empty `nodes`.
+
+    name: a text the node's name contains (case-sensitive). component: a type name the node holds, as scene_get takes it. field and value (both, and component):
+    a property path of that component, as scene_get's `path`, whose value equals `value`: a number equals a number of any width, a string a string, a bool a
+    bool; no other kind matches, and a component without that path does not match. limit: the most nodes (1 to 5000, default 500).
+    Generated nodes are searched too. Errors: no_scene, invalid_params (no criterion, field without value or component, a value that is no scalar, a bad
+    limit), invalid_path (a malformed field).
+    """
+    return session.call("scene_find", given(name=name, component=component, field=field, value=value, limit=limit))
+
+
+@server.tool()
+@reports_errors
 def scene_get(node: str | int, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
     """Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.
 
@@ -552,12 +569,24 @@ def scene_rename_node(node: str | int, name: str) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_add_component(node: str | int, type: str) -> dict[str, Any]:
+def scene_duplicate_node(node: str | int, name: str | None = None) -> dict[str, Any]:
+    """Copies a node with its components and everything below it, right after it, and answers {id, node} of the COPY.
+
+    The copy is called "<name> (copy)", "<name> (copy 2)" and so on; `name` gives it that name instead (the rules of scene_rename_node), inside the same step.
+    One step of the scene edit history: undo removes the copy, redo brings it back with the same ids. Instead of scene_add_node, scene_add_component and
+    scene_set for each field. The root cannot be copied. Errors: no_scene, node_not_found (also the root), generated_node, interning, invalid_params.
+    """
+    return session.call("scene_duplicate_node", given(node=node, name=name))
+
+
+@server.tool()
+@reports_errors
+def scene_add_component(node: str | int, component: str) -> dict[str, Any]:
     """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, node}.
 
     A node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
     """
-    return session.call("scene_add_component", {"node": node, "type": type})
+    return session.call("scene_add_component", {"node": node, "type": component})
 
 
 @server.tool()
@@ -626,7 +655,7 @@ def scene_put(node: str | int | None, snapshot: dict[str, Any]) -> dict[str, Any
 def undo(steps: int | None = None, document: str | None = None) -> dict[str, Any]:
     """Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (doc_list). Nothing to apply is applied: 0, no error.
 
-    Refused with edit_open while an edit group is open (end it first). Errors: no_scene, edit_open, invalid_params, and for a document not_editor,
+    `dropped: true` says a step whose commands no longer fit the scene (a node it names is gone) was skipped and the rest was taken back. Refused with edit_open while an edit group is open (end it first). Errors: no_scene, edit_open, invalid_params, and for a document not_editor,
     unknown_document, unsupported_kind, not_editable.
     """
     return session.call("undo", given(steps=steps, document=document))
@@ -635,7 +664,7 @@ def undo(steps: int | None = None, document: str | None = None) -> dict[str, Any
 @server.tool()
 @reports_errors
 def redo(steps: int | None = None, document: str | None = None) -> dict[str, Any]:
-    """The reverse of undo, with the same params, answer and errors."""
+    """The reverse of undo, with the same params, answer and errors (`dropped` as there)."""
     return session.call("redo", given(steps=steps, document=document))
 
 
@@ -644,7 +673,7 @@ def redo(steps: int | None = None, document: str | None = None) -> dict[str, Any
 def history(limit: int | None = None, document: str | None = None) -> dict[str, Any]:
     """The newest `limit` (default 50) steps of the scene's edit history, oldest first, with the open edit group ({group}), or of a document's history.
 
-    Reads and changes nothing. Errors: no_scene, invalid_params, and for a document not_editor, unknown_document, unsupported_kind, not_editable.
+    A step of field edits adds `node` (its path, left out when the node is gone), `component` and `edits` ([{path, before, after, truncated?}], the first 8, values cut at 64 bytes; `editsOmitted` counts the rest); other steps have a `label` only. Reads and changes nothing. Errors: no_scene, invalid_params, and for a document not_editor, unknown_document, unsupported_kind, not_editable.
     """
     return session.call("history", given(limit=limit, document=document))
 
@@ -690,34 +719,37 @@ def scene_pick(x: float, y: float) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def scene_save() -> dict[str, Any]:
-    """Writes the active scene to its SceneConfig file (the overlay's when the game runs with content_overlay): {file, notes, persistent, scene}.
+    """Writes the active scene to its SceneConfig file (the overlay's when the game runs with content_overlay): {file, notes, persistent, problems, scene}.
 
-    Writes no node file and no screen (doc_save does). Refused with edit_open while an edit group is open. Errors: no_scene, edit_open, save_failed.
+    problems is {errors, warnings}: the counts of content_validate for the saved scene; errors do not stop the save. Writes no node file and no screen (doc_save does). Refused with edit_open while an edit group is open. Errors: no_scene, edit_open, save_failed.
     """
     return session.call("scene_save", {})
 
 
 @server.tool()
 @reports_errors
-def content_validate(document: str | None = None, cook: bool | None = None) -> dict[str, Any]:
+def content_validate(document: str | None = None, cook: bool | None = None, project: bool | None = None) -> dict[str, Any]:
     """Checks content as a whole and writes nothing: the active scene, or the open document with that id (doc_list), unsaved edits included.
 
-    Answers {document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}; ok is errors == 0. cook adds what the
-    cook finds (use it before a save). Errors: no_scene, invalid_params, and for a document not_editor,
+    Answers {checked, document, errors, findings: [{component, document, field, id, kind, message, node, severity}], ok, truncated, warnings}; ok is
+    errors == 0. cook adds what the cook finds (use it before a save). project (not with document): every loaded scene and, in the editor, every node file,
+    screen and material, in one call; `document` is then "project", `checked` counts what was looked at and each finding's `document` is the scene
+    ("scene:<name>") or document id it stands in (empty in a single check). It reads and writes nothing and leaves no document open that was not;
+    the sprite library and the configs are not checked. Errors: no_scene, invalid_params, and for a document not_editor,
     unknown_document, not_editable, unsupported_kind.
     """
-    return session.call("content_validate", given(document=document, cook=cook))
+    return session.call("content_validate", given(document=document, cook=cook, project=project))
 
 
 @server.tool()
 @reports_errors
-def doc_list(kind: str | None = None) -> dict[str, Any]:
-    """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path}]} sorted by id.
+def doc_list(kind: str | None = None, scope: str | None = None) -> dict[str, Any]:
+    """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 
-    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material). Editor run mode only. Errors: not_editor,
-    invalid_params.
+    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material). scope keeps `game` (the product's content, the default here), `editor` (the
+    editor's own panel configs) or `all`. Editor run mode only. Errors: not_editor, invalid_params.
     """
-    return session.call("doc_list", given(kind=kind))
+    return session.call("doc_list", {"scope": "game" if scope is None else scope, **given(kind=kind)})
 
 
 @server.tool()
@@ -754,6 +786,54 @@ def doc_set(
     hidden, interning), and edit_open for a scene document while another client's edit group is open.
     """
     return session.call("doc_set", given(document=document, path=path, value=value, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_put(
+    document: str, path: str, value: Any, node: str | int | None = None, component: str | None = None, index: int | None = None
+) -> dict[str, Any]:
+    """Replaces what `path` names (a leaf, an object, a list, an element) by JSON, as one history step, all or nothing; answers {changed, dirty, document, path}.
+
+    The address as in doc_get. `value` is read as scene_put reads a snapshot, so it must hold exactly the types the field has (doc_get or doc_snapshot shows them).
+    changed false: the value was held already, no step. Configs, the sprite library, screens and materials (`parameters.<name>`, null takes an item out) take
+    `path` alone; a node file takes `node`, `component` and a whole top-level field of the component. The scene has scene_put. Errors: those of doc_set and
+    invalid_params (a value the field does not read), not_editable.
+    """
+    return session.call("doc_put", given(document=document, path=path, value=value, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_list_insert(
+    document: str,
+    path: str,
+    at: int | None = None,
+    type: str | None = None,
+    value: dict[str, Any] | None = None,
+    node: str | int | None = None,
+    component: str | None = None,
+    index: int | None = None,
+) -> dict[str, Any]:
+    """Adds an element to a list of a document as one history step: `path` ends at the list (`sprites`, `sinks`, `elements[0].children`). Answers {at, dirty, document, path, size}.
+
+    at: the position from 0 (none: the end). type: a class of the list's factory (a logger `sinks` row, a screen's UIElement; with a value that names none of its own, or the same), none for other lists. value: the
+    new element as a file holds it, e.g. a sprite {name, texturePath, srcRect}; none: a default element, which a sprite cannot be (its name is required). A node file with `component` edits a list
+    of it; without one `path` is `components` or `children` of the node. A material has no list. Errors: those of doc_put and not_a_list, out_of_range, unknown_type.
+    """
+    return session.call("doc_list_insert", given(document=document, path=path, at=at, type=type, value=value, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_list_remove(
+    document: str, path: str, at: int, node: str | int | None = None, component: str | None = None, index: int | None = None
+) -> dict[str, Any]:
+    """Removes the element at position `at` (required) of a list of a document, as one history step; undo with the document id brings it back. Answers {at, dirty, document, path, size}.
+
+    The address as in doc_list_insert. Errors: those of doc_list_insert but unknown_type.
+    """
+    return session.call("doc_list_remove", given(document=document, path=path, at=at, node=node, component=component, index=index))
 
 
 @server.tool()
@@ -811,20 +891,34 @@ def call_method(root: str, method: str, arguments: dict[str, Any] | None = None)
 
 @server.tool()
 @reports_errors
-def list_types(base: str | None = None, recursive: bool | None = None, creatable: bool | None = None) -> dict[str, Any]:
-    """Lists the reflected types, sorted by name: the type names a scene_add_component `type`, a scene_list_insert `type` or a snapshot `type` takes.
+def list_types(
+    base: str | None = None,
+    recursive: bool | None = None,
+    creatable: bool | None = None,
+    query: str | None = None,
+    limit: int | None = None,
+    fields: list[str] | None = None,
+) -> dict[str, Any]:
+    """Lists the reflected types in tiers: the type names a scene_add_component `component`, a scene_list_insert `type` or a snapshot `type` takes.
 
-    base: only the types derived from that one (recursive, default true, false for the direct ones). creatable: only those a factory can make. Errors:
-    unknown_type, invalid_params.
+    With no base and no query: {groups: [{base, count}], hint, total}, the factory bases and how many types each holds. With base or query: {total,
+    truncated?, types: [{name}], hint?}, sorted by name (with query: name matches, then field, then help matches, each by name). base: only the types derived from that one (recursive, default true, false for the direct
+    ones). creatable: only those a factory can make. query: a word in a type name, in the name of one of its own fields or in a field's help; a row then
+    says match (name, field or help) and field. limit: rows, 1 to 200, default 50. fields: extra row members, any of parent, purpose, icon, abstract,
+    creatable, fields, methods. Errors: unknown_type, invalid_params (an unknown argument too).
     """
-    return session.call("list_types", given(base=base, recursive=recursive, creatable=creatable))
+    return session.call("list_types", given(base=base, recursive=recursive, creatable=creatable, query=query, limit=limit, fields=fields))
 
 
 @server.tool()
 @reports_errors
-def describe_type(name: str) -> dict[str, Any]:
-    """Describes one reflected type: its fields (with range, read only, hidden), bases, derived types and events. Errors: unknown_type, invalid_params."""
-    return session.call("describe_type", {"name": name})
+def describe_type(name: str, fields: list[str] | None = None) -> dict[str, Any]:
+    """Describes one reflected type: {name, parent?, bases, purpose, icon, abstract, creatable, factoryBase?, derivedCount, allFields}.
+
+    An allFields entry is {name, type, owner, attributes}: range, read only, hidden. fields adds members: methods, allEvents, derived (the direct derived
+    types) and help (the help text of the fields that have one). Errors: unknown_type, invalid_params (an unknown argument too).
+    """
+    return session.call("describe_type", given(name=name, fields=fields))
 
 
 @server.tool()
@@ -881,8 +975,9 @@ def script_write(path: str, text: str) -> dict[str, Any]:
 def script_reload(path: str | None = None) -> dict[str, Any]:
     """Reads the changed script files again and replaces the running code: {scripts: [{path, swapped, error?}]}.
 
-    Only the scripts that a ScriptComponent has started, or failed to start, are listed; a new component reads the file anyway, and script_write has
-    reloaded what it wrote. path: that one script only. swapped: the call replaced the code. Errors: invalid_params, unknown_script (no scene holds that path).
+    Listed: the scripts a ScriptComponent has started or failed to start, and a file that a ScriptComponent names but that has not run yet (the scene is
+    not played): its row has swapped false and, when the file does not read or compile, the error. script_write has reloaded what it wrote. path: that one script only.
+    swapped: the call replaced the code. Errors: invalid_params, unknown_script (no ScriptComponent of a loaded scene names that path).
     """
     return session.call("script_reload", given(path=path))
 

@@ -181,6 +181,19 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ExpectCentred(*nodes[0]));
     }
 
+    TEST_F(SceneAssetDropTest, ANodeFilePlacedByACommandKeepsThePositionOfTheFile) {
+        SceneAssetDrop drop = DropOf(AssetKind::Node, "config/nodes/Box.xml"_intern);
+        drop.keepFilePosition = true;
+        const auto kept = Add(drop);
+        const auto centred = Add(DropOf(AssetKind::Node, "config/nodes/Box.xml"_intern));
+        ASSERT_TRUE(kept) << kept.error().c_str();
+        ASSERT_TRUE(centred) << centred.error().c_str();
+
+        EXPECT_EQ((*kept)->FindTransform()->GetPosition2D(), (Vec2{7.0f, 8.0f}));
+        EXPECT_NE((*centred)->FindTransform()->GetPosition2D(), (Vec2{7.0f, 8.0f}));
+        EXPECT_FALSE((*kept)->IsGenerated());
+    }
+
     TEST_F(SceneAssetDropTest, TheDrawnBoxOfAScaledAndTurnedNodeFileIsCentredOnThePointer) {
         const auto stretched = Add(DropOf(AssetKind::Node, "config/nodes/Stretched.xml"_intern));
         const auto marker = Add(DropOf(AssetKind::Node, "config/nodes/Marker.xml"_intern));

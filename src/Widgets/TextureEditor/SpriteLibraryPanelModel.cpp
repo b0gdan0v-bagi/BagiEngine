@@ -128,6 +128,24 @@ namespace BECore {
         _key.built = false;
     }
 
+    void SpriteLibraryPanelModel::NoteSpriteListChange(size_t at, bool inserted) {
+        if (_selectedIndex < 0) {
+            return;
+        }
+        const size_t selected = static_cast<size_t>(_selectedIndex);
+        if (inserted) {
+            if (at <= selected) {
+                Select(_selectedIndex + 1);
+            }
+            return;
+        }
+        if (at < selected) {
+            Select(_selectedIndex - 1);
+        } else if (at == selected) {
+            Select(std::min(_selectedIndex, static_cast<int>(Library().GetAll().size()) - 1));
+        }
+    }
+
     void SpriteLibraryPanelModel::SelectByName(PoolString name) {
         const Vector<SpriteEntry>& entries = Library().GetAll();
         int found = -1;

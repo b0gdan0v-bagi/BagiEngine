@@ -22,20 +22,35 @@ namespace BECore {
             constexpr StringView kName = "name";
             constexpr StringView kDescription = "description";
             constexpr StringView kInputSchema = "inputSchema";
+            constexpr StringView kProperties = "properties";
             constexpr StringView kRequired = "required";
             constexpr StringView kRun = "run";
             constexpr StringView kRenames = "renames";
+            constexpr StringView kDefaults = "defaults";
             constexpr StringView kWrites = "writes";
             constexpr StringView kEndsGroup = "endsGroup";
+            constexpr StringView kNext = "next";
+            constexpr StringView kNextWhen = "nextWhen";
             constexpr StringView kGuide = "guide";
             constexpr StringView kScriptGuide = "scriptGuide";
             constexpr StringView kHints = "hints";
+            constexpr StringView kRecipes = "recipes";
+            constexpr StringView kTopic = "topic";
+            constexpr StringView kRecipe = "recipe";
+            constexpr StringView kTitle = "title";
+            constexpr StringView kKeywords = "keywords";
+            constexpr StringView kText = "text";
             constexpr StringView kDeniedBuiltIns = "deniedBuiltIns";
+            constexpr StringView kPrompts = "prompts";
+            constexpr StringView kArgument = "argument";
+            constexpr StringView kIntro = "intro";
+            constexpr StringView kReads = "reads";
         }  // namespace Keys
 
         namespace RunNames {
             constexpr StringView kCall = "call";
             constexpr StringView kGuide = "guide";
+            constexpr StringView kHowto = "howto";
             constexpr StringView kImage = "image";
             constexpr StringView kScriptGuide = "scriptGuide";
         }  // namespace RunNames
@@ -50,6 +65,12 @@ namespace BECore {
             const Optional<bool> value = member ? member->AsBool() : std::nullopt;
             out = value.value_or(false);
             return value.has_value();
+        }
+
+        /// An optional text: absent is empty, a member of another type is wrong
+        bool ReadOptionalText(JsonView object, StringView key, String& out) {
+            const Optional<JsonView> member = object.Find(key);
+            return !member || member->ReadText(out);
         }
 
         bool ReadStrings(JsonView array, Vector<String>& out) {
@@ -71,6 +92,9 @@ namespace BECore {
             if (name == RunNames::kGuide) {
                 return McpToolRun::Guide;
             }
+            if (name == RunNames::kHowto) {
+                return McpToolRun::Howto;
+            }
             if (name == RunNames::kImage) {
                 return McpToolRun::Image;
             }
@@ -78,6 +102,29 @@ namespace BECore {
                 return McpToolRun::ScriptGuide;
             }
             return std::nullopt;
+        }
+
+        bool ReadRecipe(JsonView item, McpRecipe& recipe) {
+            const Optional<JsonView> keywords = item.Find(Keys::kKeywords);
+            return ReadMember(item, Keys::kTopic, recipe.topic) && ReadMember(item, Keys::kRecipe, recipe.recipe) && ReadMember(item, Keys::kTitle, recipe.title) && keywords &&
+                   ReadStrings(*keywords, recipe.keywords) && ReadMember(item, Keys::kText, recipe.text);
+        }
+
+        bool ReadPrompt(const McpTable& table, JsonView item, McpPrompt& prompt) {
+            const Optional<JsonView> argument = item.Find(Keys::kArgument);
+            const Optional<JsonView> reads = item.Find(Keys::kReads);
+            if (!ReadMember(item, Keys::kName, prompt.name) || !ReadMember(item, Keys::kTitle, prompt.title) || !ReadMember(item, Keys::kDescription, prompt.description) ||
+                !ReadMember(item, Keys::kIntro, prompt.intro) || !argument || !argument->IsObject() || !ReadMember(*argument, Keys::kName, prompt.argument) ||
+                !ReadMember(*argument, Keys::kDescription, prompt.argumentDescription) || !reads || !reads->IsArray() || reads->Size() == 0) {
+                return false;
+            }
+            for (const JsonView read : reads->Items()) {
+                McpPromptRead& entry = prompt.reads.emplace_back();
+                if (!ReadMember(read, Keys::kTopic, entry.topic) || !ReadMember(read, Keys::kRecipe, entry.recipe) || table.FindRecipe(entry.topic, entry.recipe) == nullptr) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// Reads one item of `tools` into @p tool and appends what `tools/list` says of it to @p list
@@ -95,10 +142,35 @@ namespace BECore {
                 return false;
             }
             tool.run = *parsedRun;
+            if (!ReadOptionalText(item, Keys::kNext, tool.next) || !ReadOptionalText(item, Keys::kNextWhen, tool.nextWhen) || (tool.next.empty() && !tool.nextWhen.empty())) {
+                return false;
+            }
             for (const JsonMember member : renames->Members()) {
                 McpRename& rename = tool.renames.emplace_back();
                 if (!member.key.ReadText(rename.argument) || !member.value.ReadText(rename.param)) {
                     return false;
+                }
+            }
+            if (const Optional<JsonView> defaults = item.Find(Keys::kDefaults)) {
+                if (!defaults->IsObject()) {
+                    return false;
+                }
+                for (const JsonMember member : defaults->Members()) {
+                    McpDefault& entry = tool.defaults.emplace_back();
+                    if (!member.key.ReadText(entry.param) || !member.value.ReadText(entry.text)) {
+                        return false;
+                    }
+                }
+            }
+            // No `properties` member: the tool takes no argument
+            if (const Optional<JsonView> properties = schema->Find(Keys::kProperties)) {
+                if (!properties->IsObject()) {
+                    return false;
+                }
+                for (const JsonMember member : properties->Members()) {
+                    if (!member.key.ReadText(tool.arguments.emplace_back())) {
+                        return false;
+                    }
                 }
             }
             const Optional<JsonView> required = schema->Find(Keys::kRequired);
@@ -113,6 +185,31 @@ namespace BECore {
             list.Member(Keys::kName, StringView(tool.name));
             list.EndObject();
             return true;
+        }
+
+        /// The `result` of `prompts/list`
+        void WritePromptsList(const Vector<McpPrompt>& prompts, String& out) {
+            JsonWriter list(out);
+            list.BeginObject();
+            list.Key("prompts");
+            list.BeginArray();
+            for (const McpPrompt& prompt : prompts) {
+                list.BeginObject();
+                list.Key("arguments");
+                list.BeginArray();
+                list.BeginObject();
+                list.Member(Keys::kDescription, StringView(prompt.argumentDescription));
+                list.Member(Keys::kName, StringView(prompt.argument));
+                list.Member(Keys::kRequired, false);
+                list.EndObject();
+                list.EndArray();
+                list.Member(Keys::kDescription, StringView(prompt.description));
+                list.Member(Keys::kName, StringView(prompt.name));
+                list.Member(Keys::kTitle, StringView(prompt.title));
+                list.EndObject();
+            }
+            list.EndArray();
+            list.EndObject();
         }
 
     }  // namespace
@@ -174,9 +271,38 @@ namespace BECore {
                 table->_topicNames.append(", ");
             }
             table->_topicNames.append(topic.key);
+            table->_topics.push_back(topic.key);
         }
         if (!readTexts(Keys::kHints, table->_hints)) {
             return wrong(Keys::kHints);
+        }
+        // Optional: without recipes the guide is served whole only
+        if (const Optional<JsonView> recipes = root.Find(Keys::kRecipes)) {
+            if (!recipes->IsArray()) {
+                return wrong(Keys::kRecipes);
+            }
+            for (const JsonView item : recipes->Items()) {
+                if (!ReadRecipe(item, table->_recipes.emplace_back())) {
+                    return wrong(Keys::kRecipes);
+                }
+            }
+        }
+        // Optional, and after the recipes: a prompt's reads must name recipes of the table
+        if (const Optional<JsonView> prompts = root.Find(Keys::kPrompts)) {
+            if (!prompts->IsArray()) {
+                return wrong(Keys::kPrompts);
+            }
+            for (const JsonView item : prompts->Items()) {
+                McpPrompt& prompt = table->_prompts.emplace_back();
+                if (!ReadPrompt(*table, item, prompt)) {
+                    return wrong(Keys::kPrompts);
+                }
+                const auto sameName = [&prompt](const McpPrompt& other) { return other.name == prompt.name; };
+                if (std::count_if(table->_prompts.begin(), table->_prompts.end(), sameName) > 1) {
+                    return wrong(Keys::kPrompts);
+                }
+            }
+            WritePromptsList(table->_prompts, table->_promptsList);
         }
         const Optional<JsonView> denied = root.Find(Keys::kDeniedBuiltIns);
         if (!denied || !ReadStrings(*denied, table->_deniedBuiltIns)) {
@@ -211,6 +337,24 @@ namespace BECore {
         for (const Text& entry : _guide) {
             if (StringView(entry.key) == topic) {
                 return &entry.value;
+            }
+        }
+        return nullptr;
+    }
+
+    const McpPrompt* McpTable::FindPrompt(StringView name) const {
+        for (const McpPrompt& prompt : _prompts) {
+            if (StringView(prompt.name) == name) {
+                return &prompt;
+            }
+        }
+        return nullptr;
+    }
+
+    const McpRecipe* McpTable::FindRecipe(StringView topic, StringView recipe) const {
+        for (const McpRecipe& entry : _recipes) {
+            if (StringView(entry.topic) == topic && StringView(entry.recipe) == recipe) {
+                return &entry;
             }
         }
         return nullptr;

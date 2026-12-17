@@ -89,7 +89,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(McpConnectSetupTest, TheProjectNoteNamesTheThreeFiles) {
+    TEST(McpConnectSetupTest, TheProjectNoteNamesEveryFile) {
         for (const ProjectAgentFile& file : kProjectAgentFiles) {
             EXPECT_TRUE(Contains(kMcpConnectProjectNote, file.path)) << String(file.path);
         }

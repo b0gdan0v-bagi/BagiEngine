@@ -27,7 +27,7 @@ _SCENE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 # Written into every new project (the C++ writer does the same, `src/Modules/BECore/FileSystem/ProjectAgentConfig.h`, which a test keeps equal
 # to these): a template folder cannot carry dot names. They point a terminal agent at the editor's MCP server through the shell's
-# `BAGI_MCP_URL` / `BAGI_MCP_TOKEN` and hold no token.
+# `BAGI_MCP_URL` / `BAGI_MCP_TOKEN` and hold no token; `AGENTS.md` tells the agent what the folder is.
 PROJECT_AGENT_HEADER = _BECORE / "FileSystem" / "ProjectAgentConfig.h"
 AGENT_FILES = {
     ".mcp.json": r"""{
@@ -55,6 +55,9 @@ AGENT_FILES = {
 }
 """,
     ".gemini/settings.json": r"""{
+  "context": {
+    "fileName": ["AGENTS.md", "GEMINI.md"]
+  },
   "mcpServers": {
     "bagi-editor": {
       "httpUrl": "$BAGI_MCP_URL",
@@ -64,6 +67,19 @@ AGENT_FILES = {
     }
   }
 }
+""",
+    "AGENTS.md": r"""# This folder is a BagiEngine game
+
+It is a game project: `project.xml`, `config/` (scenes, bindings, node files) and `assets/` (pictures, sounds, screens, scripts). The BagiEngine editor is open on it, and its MCP server `bagi-editor` is connected to this agent.
+
+If the tools of `bagi-editor` are missing, say so and ask the person to press Copy setup in the editor. The shell that started this agent needs BAGI_MCP_URL and BAGI_MCP_TOKEN.
+
+- Start with `guide()` and search with `howto(query)`. The server also offers prompts for the common tasks.
+- Change the game through the tools of the server. Never edit `project.xml`, `config/*.xml`, node files or `.ui.xml` files by hand, and write no engine code.
+- Write scripts with `script_write`.
+- Save only when the person asks.
+""",
+    "CLAUDE.md": r"""@AGENTS.md
 """,
 }
 

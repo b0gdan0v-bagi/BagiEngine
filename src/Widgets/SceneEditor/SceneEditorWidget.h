@@ -18,6 +18,7 @@
 #include <Widgets/SceneEditor/FieldTooltips.h>
 #include <Widgets/SceneEditor/HierarchyPanel.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
+#include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorEdits.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
@@ -35,6 +36,7 @@ namespace BECore {
     class ConfigManager;
     class ContentDocuments;
     class ControlService;
+    class FileSystem;
     class NodeFileImages;
     class NodeFileSync;
     class PrefabOverridesInspector;
@@ -90,6 +92,12 @@ namespace BECore {
             _nodeFileSync = &sync;
         }
 
+        /// The node files of New Node File and Add Node File are read and written through @p fileSystem in place of the program's, for a test whose files lie elsewhere; before
+        /// Initialize, and it outlives the widget
+        void SetNodeFileSystem(const FileSystem& fileSystem) {
+            _nodeFileSystem = &fileSystem;
+        }
+
         /// `editor_selection` is registered on @p service in place of the program's, for a test that owns a `ControlService`; before Initialize, and it outlives the widget
         void SetControlService(ControlService& service) {
             _control = &service;
@@ -112,6 +120,7 @@ namespace BECore {
         void SetInspectedLayer(int32_t layer) override;
         [[nodiscard]] SceneSelectionRead ReadSelection() override;
         [[nodiscard]] bool IsNodeAlive(uint64_t id) const override;
+        [[nodiscard]] bool SaveActiveScene() override;
 
     private:
         bool _open = true;  // the window's close button and its `view.*` command; a closed panel is skipped like a hidden dock tab
@@ -210,6 +219,28 @@ namespace BECore {
          */
         void OnViewportAssetDrop(const ViewportAssetDropEvent& event);
 
+        /// Adds the node of @p drop to @p scene as one step of the edit history and selects and reveals it: the part of the drop that the row `sceneEditor.addNodeFile` shares
+        [[nodiscard]] std::expected<SceneNode*, String> AddNodeOfAsset(Scene& scene, const SceneAssetDrop& drop);
+
+        /// The active scene when a node file may be made in it; else null, with the reason as one toast and the same sentence in the log (an agent reads it with `log_since`).
+        /// Refused in remote mode, while the play session holds the scenes and without a scene
+        [[nodiscard]] Scene* FindSceneForNodeFileRow(StringView row);
+
+        /// `sceneEditor.addNodeFile`: the node file @p ref as an instance at the top of the active scene, where the file puts it, selected and revealed
+        void AddNodeFile(StringView ref);
+
+        /// `sceneEditor.newNodeFile`: the primary selected node becomes the node file @p ref and an instance of it, one step; without a @p ref the dialog opens for it
+        void NewNodeFile(StringView ref);
+
+        /// Answers the New Node File dialog's OK: selects and reveals the instance that took the node's place
+        void OnNodeFileMade(const SceneNodeFileMadeEvent& event);
+
+        [[nodiscard]] const FileSystem& NodeFileSystem() const;
+        [[nodiscard]] NodeFileLoader MakeNodeFileLoader() const;
+
+        /// Lets go of what was kept of the tree, which lost a node to a node file, and selects and reveals @p instance
+        void SelectReplacement(Scene& scene, const SceneNode& instance);
+
         /// Answers a gizmo drag: the transforms are captured at Begin, ahead of the first write, a Commit records the drag as one step and a Cancel records nothing
         void OnTransformEdit(const NodeTransformEditEvent& event);
         /// The same for a drag of a collider handle
@@ -268,8 +299,10 @@ namespace BECore {
         /**
          * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails. Not to be
          * called while the PlaySession blocks the Save: the node files would get what the game did
+         *
+         * @return whether the scene file was written; false for no active scene
          */
-        void SaveScene();
+        bool SaveScene();
 
         /// The primary node when the active scene is the one the selection belongs to and the node is alive in its tree, else null; null in remote mode. The models of the
         /// panel assets are updated before this widget, so its own Update has not yet dropped a node that died or a scene that was replaced
@@ -301,10 +334,11 @@ namespace BECore {
         SceneNode* _uiSelectionNode = nullptr;                 // the node whose canvas `_selectedUIElement` belongs to
         IntrusivePtr<UIElement> _selectedUIElement;            // held, so that a tree edit cannot leave it dangling
         UINodeFileSession _uiFileSession;                      // the elements changed since the last save, whose rects go into their node files
+        const FileSystem* _nodeFileSystem = nullptr;           // null: the program's
         RemoteSceneView _remoteView;
         bool _showsRemote = false;                  // the local selection was dropped for the remote mode that is on
         ConfigManager* _configManager = nullptr;    // null: the program's
-        ControlService* _control = nullptr;         // null: the program's; where `editor_selection` is registered
+        ControlService* _control = nullptr;         // null: the program's; where `editor_selection` and the field help are registered
         IntrusivePtr<UIElement> _inexactUIElement;  // the element whose last edit the layout limits kept from being exact (the inspector warns)
         bool _focusRequested = false;               // a reveal was asked for: the window comes to the front on the next Update (never inside the event), so a background dock tab shows the hierarchy
 

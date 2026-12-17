@@ -1,14 +1,21 @@
+#include <BECore/Config/ContentVersion.h>
 #include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -30,19 +37,28 @@ namespace BECore::Tests {
         constexpr StringView kTransform = "TransformComponent";
         constexpr StringView kNoSuchType = "NoSuchComponent";
         constexpr StringView kNewName = "Fresh";
+        constexpr StringView kTakenRef = "nodes/Taken";
 
         /// What the dialogs told the rest of the editor
         class DialogEvents : public SubscriptionHolder {
         public:
             DialogEvents() {
                 Subscribe<SceneNodeAddedEvent, &DialogEvents::OnNodeAdded>(this);
+                Subscribe<SceneNodeFileMadeEvent, &DialogEvents::OnNodeFileMade>(this);
             }
+
+            int nodeFilesMade = 0;
+            SceneNode* lastInstance = nullptr;
 
             int nodesAdded = 0;
             SceneNode* lastParent = nullptr;
             const Scene* lastScene = nullptr;
 
         private:
+            void OnNodeFileMade(const SceneNodeFileMadeEvent& event) {
+                ++nodeFilesMade;
+                lastInstance = event.instance;
+            }
             void OnNodeAdded(const SceneNodeAddedEvent& event) {
                 ++nodesAdded;
                 lastParent = event.parent;
@@ -61,6 +77,14 @@ namespace BECore::Tests {
 
         void SetUp() override {
             History().Clear();
+            CoreManager::GetPlaySession().BeginEditing();
+            // The files of New Node File: a folder of this test, never the repository's config
+            _folder = TestTempDirectory("BagiEngineSceneDialogsModelTest");
+            RemoveDirectory(_folder);
+            WriteFile(_folder / "root" / "config" / "nodes" / "Taken.xml", Format(R"(<node name="Taken" contentVersion="{}"/>)", kContentVersion));
+            _fileSystem.AddContentRoot(_folder / "root");
+            ASSERT_TRUE(_fileSystem.SetContentOverlay(_folder / "overlay"));
+            _fileSystem.Initialize();
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString(kTwoScenes));
             _manager = New<SceneManager>();
@@ -72,6 +96,7 @@ namespace BECore::Tests {
             _scene = &Require(_manager->GetActiveScene());
             _model = New<SceneDialogsModel>();
             _model->Initialize();
+            _model->SetFileSystem(_fileSystem);
         }
 
         void TearDown() override {
@@ -79,6 +104,8 @@ namespace BECore::Tests {
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             History().Clear();
+            CoreManager::GetPlaySession().Reset();
+            RemoveDirectory(_folder);
         }
 
         static SceneEditHistory& History() {
@@ -107,6 +134,23 @@ namespace BECore::Tests {
             _model->Update();
         }
 
+        void RequestNewNodeFile(SceneNode* node) {
+            SceneNewNodeFileRequestEvent::Emit(_scene, node);
+            _model->Update();
+        }
+
+        void TypeRef(StringView ref) {
+            View().nodeFileRef.assign(ref.data(), ref.size());
+            _model->Update();
+        }
+
+        [[nodiscard]] bool OverlayHas(StringView ref) const {
+            const String file = Format("{}.xml", ref);
+            return PathExists(_folder / "overlay" / "config" / StringView(file));
+        }
+
+        Path _folder;
+        FileSystem _fileSystem;
         IntrusivePtr<SceneManager> _manager;
         Scene* _scene = nullptr;
         IntrusivePtr<SceneDialogsModel> _model;
@@ -273,6 +317,91 @@ namespace BECore::Tests {
             EXPECT_NE(row.label.find(row.typeName), String::npos) << "the label is the icon and the class name";
         }
         EXPECT_TRUE(hasTransform);
+    }
+
+    TEST_F(SceneDialogsModelTest, NewNodeFileOpensWithARefMadeFromTheNodesNameAndTheOkOfAFreeRefIsOffered) {
+        RequestNewNodeFile(&Node("Branch"));
+
+        EXPECT_TRUE(View().nodeFileOpen);
+        EXPECT_EQ(View().nodeFileRef, "nodes/Branch");
+        EXPECT_TRUE(View().canMakeNodeFile);
+        EXPECT_TRUE(View().nodeFileError.empty());
+        EXPECT_FALSE(View().addNodeOpen);
+    }
+
+    TEST_F(SceneDialogsModelTest, ARefThatIsTakenOrNoRefIsRefusedWithALineAndOkChangesNothing) {
+        SceneNode& branch = Node("Branch");
+        RequestNewNodeFile(&branch);
+        for (const StringView refused : {kTakenRef, StringView("bad ref"), StringView("../escape"), StringView("")}) {
+            TypeRef(refused);
+            EXPECT_FALSE(View().canMakeNodeFile) << String(refused).c_str();
+            EXPECT_FALSE(View().nodeFileError.empty()) << String(refused).c_str();
+
+            ASSERT_TRUE(Command(EditorCommandIds::kSceneDialogsNewNodeFile));
+            EXPECT_TRUE(View().nodeFileOpen) << "the dialog stays open to correct the name";
+            EXPECT_EQ(Node("Branch").GetSourceRef(), PoolString());
+            EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        }
+        EXPECT_EQ(_events.nodeFilesMade, 0);
+
+        TypeRef("nodes/Fresh");
+        EXPECT_TRUE(View().canMakeNodeFile);
+        EXPECT_TRUE(View().nodeFileError.empty());
+    }
+
+    TEST_F(SceneDialogsModelTest, OkWritesTheFileAndTheNodeBecomesItsInstanceAsOneStepThatUndoTakesBack) {
+        RequestNewNodeFile(&Node("Branch"));
+        TypeRef("nodes/Fresh");
+
+        ASSERT_TRUE(Command(EditorCommandIds::kSceneDialogsNewNodeFile));
+
+        EXPECT_FALSE(View().nodeFileOpen);
+        EXPECT_TRUE(OverlayHas("nodes/Fresh"));
+        EXPECT_EQ(_events.nodeFilesMade, 1);
+        SceneNode& instance = Node("Branch");
+        EXPECT_EQ(&instance, _events.lastInstance);
+        EXPECT_EQ(instance.GetSourceRef(), "nodes/Fresh"_intern);
+        EXPECT_NE(FindNodeBelow(instance, "Leaf"), nullptr) << "the children went into the file";
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 1u);
+
+        ASSERT_EQ(History().Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Node("Branch").GetSourceRef(), PoolString());
+        EXPECT_NE(FindNodeBelow(Node("Branch"), "Leaf"), nullptr);
+        EXPECT_TRUE(OverlayHas("nodes/Fresh")) << "the file stays after an undo";
+    }
+
+    TEST_F(SceneDialogsModelTest, ANodeThatCannotBecomeAFileOpensTheDialogWithTheReasonAndOkIsOff) {
+        // A leaf below a locked parent: refused, and the dialog says why
+        Node("Branch").SetEditorFlags(EditorFlags::Locked);
+        RequestNewNodeFile(&Node("Leaf"));
+
+        EXPECT_TRUE(View().nodeFileOpen);
+        EXPECT_FALSE(View().canMakeNodeFile);
+        EXPECT_FALSE(View().nodeFileError.empty());
+        ASSERT_TRUE(Command(EditorCommandIds::kSceneDialogsNewNodeFile));
+        EXPECT_EQ(History().GetSteps().GetStepCount(), 0u);
+        EXPECT_FALSE(OverlayHas("nodes/Leaf"));
+    }
+
+    TEST_F(SceneDialogsModelTest, CancelAndAChangedSceneCloseTheNewNodeFileDialog) {
+        RequestNewNodeFile(&Node("Branch"));
+        ASSERT_TRUE(Command(EditorCommandIds::kSceneDialogsCancel));
+        EXPECT_FALSE(View().nodeFileOpen);
+
+        RequestNewNodeFile(&Node("Branch"));
+        ASSERT_TRUE(View().nodeFileOpen);
+        ASSERT_TRUE(History().RemoveNode(*_scene, Node("Branch")));
+        _model->Update();
+        EXPECT_FALSE(View().nodeFileOpen);
+
+        EXPECT_EQ(_events.nodeFilesMade, 0);
+    }
+
+    TEST_F(SceneDialogsModelTest, ARequestForNoNodeOrANodeOfAnotherSceneOpensNoNodeFileDialog) {
+        RequestNewNodeFile(nullptr);
+        EXPECT_FALSE(View().nodeFileOpen);
+        SceneNewNodeFileRequestEvent::Emit(_manager->GetSceneByName("Other"_intern), &Node("Branch"));
+        EXPECT_FALSE(View().nodeFileOpen);
     }
 
     TEST_F(SceneDialogsModelTest, ACommandOfAnotherModelIsNotTaken) {

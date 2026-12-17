@@ -18,8 +18,9 @@ namespace BECore {
      *   path, `error` why the text does not compile or cannot replace the running code: the file is written all the same. A text over the size
      *   limit is `invalid_params`, a failed write `write_failed`. A refused call writes nothing.
      * - `script_reload {path?}` to `{scripts: [{path, swapped, error?}]}`: reads the scripts of every scene again. A script here is a file some
-     *   ScriptComponent has started, or failed to start; with `path` only that one, else `unknown_script`. `swapped` says the call replaced
-     *   the code, which the components take up at their next update; `error` why the file cannot be used.
+     *   ScriptComponent has started, or failed to start, or that a ScriptComponent of a loaded scene names while none has run yet (not played):
+     *   its row has the syntax or read error `content_validate` gives and `swapped` false. With `path` only that one, else `unknown_script`.
+     *   `swapped` says the call replaced the code, which the components take up at their next update; `error` why the file cannot be used.
      * - `script_guide {type?}` to `{text}`: what a script sees of this program's API (ScriptGuide.h); the index when `type` is absent or empty,
      *   else the annotation of that type and of its ancestors. `unknown_type` for a type there is not, `invalid_params` for a `type` that is no string.
      * - `script_profile {enable?, reset?, limit?}` to `{enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls, totalMs,

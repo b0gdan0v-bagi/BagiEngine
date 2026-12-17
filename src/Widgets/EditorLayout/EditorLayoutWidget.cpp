@@ -15,6 +15,7 @@
 #include <Events/RenderEvents.h>
 #include <Games/GameManager.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
+#include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
@@ -28,6 +29,7 @@
 #include <Widgets/ImGuiLayoutText.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelBars.h>
+#include <Widgets/PanelAssets/PanelRootControl.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -112,6 +114,10 @@ namespace BECore {
     }  // namespace
 
     EditorLayoutWidget::~EditorLayoutWidget() {
+        if (_commandControlRegistered) {
+            UnregisterEditorCommandControl(CoreManager::GetControlService());
+            UnregisterPanelRootControl(CoreManager::GetControlService());
+        }
         // ImGuiWidget is created first, so it dies after this widget and the context is alive
         if (_workspaces && ImGui::GetCurrentContext() != nullptr) {
             _workspaces->Shutdown();
@@ -186,6 +192,9 @@ namespace BECore {
         Subscribe<ConsoleCommandSubmittedEvent, &EditorLayoutWidget::OnConsoleCommandSubmitted>(this);
         Subscribe<RenderEvents::ImGuiNewFrameEvent, &EditorLayoutWidget::OnImGuiNewFrame>(this);
         _gameRunner.Connect();
+        RegisterEditorCommandControl(CoreManager::GetControlService(), [this] { return _gameCommands.GetCommands(); });
+        RegisterPanelRootControl(CoreManager::GetControlService());
+        _commandControlRegistered = true;
         return true;
     }
 

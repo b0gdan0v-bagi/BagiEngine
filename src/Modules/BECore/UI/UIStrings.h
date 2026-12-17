@@ -45,6 +45,9 @@ namespace BECore {
         /// Reads `config/UIStrings.xml` through ConfigManager into the table and logs what LoadFromXml() complains about. A missing config is an empty table, with no log
         void Initialize();
 
+        /// A key is any text that is not empty and has no `}` (the end of a `{#key}` reference); what Set() and the file reader hold a key to
+        [[nodiscard]] static bool IsValidKey(StringView key);
+
         /**
          * @brief Sets the text of @p key in @p language. The first language set is the default one until SetDefaultLanguage() says otherwise
          * @return false and nothing changed when @p key is empty or contains `}`, or @p language is empty. A value equal to the current one changes nothing (and keeps the version)

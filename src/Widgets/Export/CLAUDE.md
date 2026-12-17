@@ -7,6 +7,7 @@ The editor's side of the export, desktop and web. The work (build, package, canc
 | `ExportLaunch.{h,cpp}` | the argument lists, the path of the running program, `IExportProcess` / `IExportLauncher` and their SDL implementation |
 | `ExportLog.{h,cpp}` | the output as classified lines, read from the log file; no ImGui |
 | `ExportScenes.{h,cpp}` | the scene names of the game's content; no ImGui |
+| `ExportJobKind.{h,cpp}` | the job kind `export`: an agent's view of the run (below) |
 | `ExportPanelModel.{h,cpp}` | the model of the Export window and its reflected view; no ImGui |
 | `ExportSlots.{h,cpp}` | the slot `exportOutput`, the output list: the one part that draws with ImGui |
 
@@ -31,6 +32,10 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 - **The log** is `export.log` in the editor's user folder, removed and made again by each start, so a cancelled export that is still ending writes on into its own file. Two editors share the name.
 - `export.run` of a desktop result starts the package through the script and does not follow it: only a script that cannot be started is reported. What counts is the platform the export was started with, not the choice now.
 - An unsaved editor document shows a line and does not block the export, which reads the saved files. Documents are asked and the scenes listed when the window opens, when the pointer comes back to it and at a start, not each frame (both allocate).
+
+## Job
+
+`ExportJobKind` (a member of the model, registered in `Initialize()` with `CoreManager::GetControlService()` or the service `SetControlService` names; `.claude/rules/control-jobs-api.md`) is what `job_status` reads. The operation serial moves when `Launch` made a process, so an `export.start` that was refused (a run is going, the script cannot start) is no operation and gets no job. Every read first takes the end and the new output of the process, so the job is true while the window is closed; its lines are the log's by absolute number (`GetDroppedCount() + index`), its cancel is the button's `Cancel()`, its result is `{errors, folder, warnings}`. The model's end ends the job `cancelled`.
 
 ## The server of a web result
 

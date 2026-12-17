@@ -4,6 +4,7 @@
 #include <BECore/Reflection/TypedRef.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
+#include <cmath>
 
 namespace BECore::MaterialEdits {
 
@@ -265,6 +266,149 @@ namespace BECore::MaterialEdits {
             writer.EndObject();
         }
 
+        /// A scalar of a document as the value a leaf write takes
+        std::expected<PropertyValue, ControlError> ScalarOf(JsonView json, StringView path) {
+            if (json.IsBool()) {
+                return PropertyValue(json.AsBool().value_or(false));
+            }
+            if (json.IsNumber()) {
+                const double number = json.AsDouble().value_or(0.0);
+                if (!std::isfinite(number)) {
+                    return Refuse(PropertyErrorCode::out_of_range, Format("'{}': the number is beyond the range of a float", path));
+                }
+                return PropertyValue(number);
+            }
+            if (json.IsString()) {
+                String text;
+                json.ReadText(text);
+                return PropertyValue(std::move(text));
+            }
+            return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes one value: a number, a text or a flag", path));
+        }
+
+        std::expected<void, ControlError> PutParameter(MaterialAsset& asset, const ShaderReflection* shader, StringView name, JsonView json, StringView path) {
+            const ShaderParameter* const declared = FindParameter(shader, name);
+            const auto listed = FindItem(asset.parameters, name);
+            if (declared == nullptr && listed == asset.parameters.end()) {
+                return NotFound(path);
+            }
+            if (json.IsNull()) {
+                if (listed != asset.parameters.end()) {
+                    asset.parameters.erase(listed);
+                }
+                return {};
+            }
+            const uint32_t components = declared != nullptr ? declared->components : kMaxComponents;
+            // What the put does not name is the default of the shader, or of a reader for a name only the asset has
+            MaterialParameter item = declared != nullptr ? MakeItem(*declared) : MaterialParameter{};
+            if (declared == nullptr) {
+                item.name = listed->name;
+            }
+            const auto write = [&item, path](uint32_t component, JsonView number, StringView place) -> std::expected<void, ControlError> {
+                const std::expected<PropertyValue, ControlError> value = ScalarOf(number, place);
+                if (!value) {
+                    return std::unexpected(value.error());
+                }
+                if (const auto written = SetClientProperty(TypedRef::Of(item), kComponentFields[component], *value, false); !written) {
+                    return Refuse(written.error().code, Format("'{}': {}", path, written.error().message));
+                }
+                return {};
+            };
+            if (json.IsNumber()) {
+                if (components != 1) {
+                    return Refuse(PropertyErrorCode::not_a_value, Format("'{}' has components: put an object of them, or null for the default", path));
+                }
+                if (const auto written = write(0, json, path); !written) {
+                    return written;
+                }
+            } else if (json.IsObject()) {
+                uint32_t seen = 0;
+                for (const JsonMember member : json.Members()) {
+                    String key;
+                    member.key.ReadText(key);
+                    const Optional<uint32_t> component = ComponentOf(key);
+                    if (!component || *component >= components) {
+                        return NotFound(Format("{}.{}", path, key));
+                    }
+                    if ((seen & (1u << *component)) != 0) {
+                        return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}': the component '{}' is named twice", path, key)));
+                    }
+                    seen |= 1u << *component;
+                    if (const auto written = write(*component, member.value, Format("{}.{}", path, key)); !written) {
+                        return written;
+                    }
+                }
+            } else {
+                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes null, a number or an object of its components", path));
+            }
+            PutItem(asset, item);
+            return {};
+        }
+
+        std::expected<void, ControlError> PutTexture(MaterialAsset& asset, const ShaderReflection* shader, StringView name, JsonView json, StringView path) {
+            const auto listed = FindItem(asset.textures, name);
+            if (name == kShadowMapTexture || (listed == asset.textures.end() && !HasTexture(shader, name))) {
+                return NotFound(path);
+            }
+            if (json.IsNull()) {
+                if (listed != asset.textures.end()) {
+                    asset.textures.erase(listed);
+                }
+                return {};
+            }
+            if (!json.IsObject()) {
+                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes null or an object of texturePath and spriteId", path));
+            }
+            MaterialTexture item;
+            // The shader's own name, which matched the client's
+            item.name = listed != asset.textures.end() ? listed->name : PoolString::Intern(name);
+            for (const JsonMember member : json.Members()) {
+                String key;
+                member.key.ReadText(key);
+                if (key != kTexturePathField && key != kSpriteIdField) {
+                    return NotFound(Format("{}.{}", path, key));
+                }
+                const std::expected<PropertyValue, ControlError> value = ScalarOf(member.value, Format("{}.{}", path, key));
+                if (!value) {
+                    return std::unexpected(value.error());
+                }
+                if (const auto written = SetClientProperty(TypedRef::Of(item), key, *value, true); !written) {
+                    return Refuse(written.error().code, Format("'{}.{}': {}", path, key, written.error().message));
+                }
+            }
+            PutItem(asset, item);
+            return {};
+        }
+
+        /// Takes the items out whose name is not in @p names
+        template <typename TItem>
+        void KeepNamed(Vector<TItem>& items, const Vector<String>& names) {
+            const auto named = [&names](const TItem& item) { return eastl::find(names.begin(), names.end(), item.name.ToStringView()) != names.end(); };
+            items.erase(eastl::remove_if(items.begin(), items.end(), [&named](const TItem& item) { return !named(item); }), items.end());
+        }
+
+        std::expected<void, ControlError> PutAll(MaterialAsset& asset, const ShaderReflection* shader, bool parameters, JsonView json, StringView path) {
+            if (!json.IsObject()) {
+                return Refuse(PropertyErrorCode::type_mismatch, Format("'{}' takes an object of items by name", path));
+            }
+            Vector<String> names;
+            for (const JsonMember member : json.Members()) {
+                String key;
+                member.key.ReadText(key);
+                const String place = Format("{}.{}", path, key);
+                if (const auto put = parameters ? PutParameter(asset, shader, key, member.value, place) : PutTexture(asset, shader, key, member.value, place); !put) {
+                    return put;
+                }
+                names.push_back(std::move(key));
+            }
+            if (parameters) {
+                KeepNamed(asset.parameters, names);
+            } else {
+                KeepNamed(asset.textures, names);
+            }
+            return {};
+        }
+
         /// Applies to @p into what @p current changed against @p base, name by name
         template <typename TItem>
         void MergeItems(Vector<TItem>& into, const Vector<TItem>& current, const Vector<TItem>& base) {
@@ -428,6 +572,34 @@ namespace BECore::MaterialEdits {
             return Refuse(PropertyErrorCode::not_a_value, Format("'{}' is no single value", path));
         }
         return NotFound(path);
+    }
+
+    std::expected<void, ControlError> Put(MaterialAsset& asset, const ShaderReflection* shader, Span<const ShaderId> shaderNames, StringView path, JsonView value) {
+        const std::expected<Address, ControlError> address = ParseAddress(path);
+        if (!address) {
+            return std::unexpected(address.error());
+        }
+        const StringView first = (*address)[0];
+        if ((first == kParametersPath || first == kTexturesPath) && address->Size() <= 2) {
+            MaterialAsset work = asset;
+            const bool parameters = first == kParametersPath;
+            const std::expected<void, ControlError> put = address->Size() == 1 ? PutAll(work, shader, parameters, value, path)
+                                                          : parameters         ? PutParameter(work, shader, (*address)[1], value, path)
+                                                                               : PutTexture(work, shader, (*address)[1], value, path);
+            if (put) {
+                asset = std::move(work);
+            }
+            return put;
+        }
+        // A leaf: a path that names nothing is not_found whatever the value is
+        if (const std::expected<PropertyValue, ControlError> leaf = Get(asset, shader, path); !leaf) {
+            return std::unexpected(leaf.error());
+        }
+        const std::expected<PropertyValue, ControlError> scalar = ScalarOf(value, path);
+        if (!scalar) {
+            return std::unexpected(scalar.error());
+        }
+        return Set(asset, shader, shaderNames, path, *scalar);
     }
 
     std::expected<void, ControlError> WriteSnapshot(const MaterialAsset& asset, const ShaderReflection* shader, StringView shaderError, StringView path, JsonWriter& writer) {

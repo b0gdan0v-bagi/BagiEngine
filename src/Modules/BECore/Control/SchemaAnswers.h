@@ -53,6 +53,8 @@ namespace BECore {
         BE_CLASS(TypeSchemaField)
 
         BE_REFLECT_FIELD TypeSchemaAttributes attributes;
+        /// The editor's field help (`describe_type` only, and only when a lookup is set); absent for a field with none
+        BE_REFLECT_FIELD Optional<TextView> help;
         BE_REFLECT_FIELD TextView name;
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> type;
     };
@@ -161,6 +163,73 @@ namespace BECore {
 
         BE_REFLECT_FIELD ArenaString name;  // a copy: the builder's list of names is a local of its own
         BE_REFLECT_FIELD Optional<TextView> type;
+    };
+
+    /// A row of the rows tier of `list_types`: the name, and only the members that were asked for (`fields` of the call, or the `query`'s `match` and `field`)
+    struct TypeSchemaRow {
+        BE_CLASS(TypeSchemaRow)
+
+        BE_REFLECT_FIELD Optional<bool> abstract;
+        BE_REFLECT_FIELD Optional<bool> creatable;
+        /// The field a `query` was found by, for a match of `field` or `help`
+        BE_REFLECT_FIELD Optional<TextView> field;
+        /// The number of the type's own fields
+        BE_REFLECT_FIELD Optional<uint64_t> fields;
+        BE_REFLECT_FIELD Optional<TextView> icon;
+        /// Where a `query` was found: `name`, `field` or `help`
+        BE_REFLECT_FIELD Optional<TextView> match;
+        /// The number of the type's own methods
+        BE_REFLECT_FIELD Optional<uint64_t> methods;
+        BE_REFLECT_FIELD TextView name;
+        BE_REFLECT_FIELD Optional<TextView> parent;
+        BE_REFLECT_FIELD Optional<TextView> purpose;
+    };
+
+    /// A factory base of the summary tier of `list_types`: `count` is what `list_types {base}` lists
+    struct ListTypesGroup {
+        BE_CLASS(ListTypesGroup)
+
+        BE_REFLECT_FIELD TextView base;
+        BE_REFLECT_FIELD uint64_t count = 0;
+    };
+
+    /// `list_types` with no `base` and no `query`: the groups, not a list of types; `hint` says how to read on
+    struct ListTypesSummaryAnswer {
+        BE_CLASS(ListTypesSummaryAnswer)
+
+        BE_REFLECT_FIELD ArenaVector<ListTypesGroup> groups;
+        BE_REFLECT_FIELD TextView hint;
+        BE_REFLECT_FIELD uint64_t total = 0;
+    };
+
+    /// `list_types` with a `base` or a `query`: `total` is the number that match, `truncated` is set when `types` holds fewer, and `hint` then says how to narrow
+    struct ListTypesRowsAnswer {
+        BE_CLASS(ListTypesRowsAnswer)
+
+        BE_REFLECT_FIELD Optional<TextView> hint;
+        BE_REFLECT_FIELD uint64_t total = 0;
+        BE_REFLECT_FIELD Optional<bool> truncated;
+        BE_REFLECT_FIELD ArenaVector<TypeSchemaRow> types;
+    };
+
+    /**
+     * @brief The minimal `describe_type`: the head, the bases, every field of the chain and the number of derived types
+     *
+     * The members the schema entry and `describe_type` carry besides these are extras of the call, each absent unless asked for. A field of `allFields`
+     * says by its `owner` whether it is the type's own.
+     */
+    struct TypeSchemaBrief : TypeSchemaHead {
+        BE_CLASS(TypeSchemaBrief)
+
+        BE_REFLECT_FIELD Optional<ArenaVector<TypeSchemaObjectEvent>> allEvents;
+        BE_REFLECT_FIELD ArenaVector<TypeSchemaOwnedField> allFields;
+        BE_REFLECT_FIELD ArenaVector<TextView> bases;
+        /// The direct derived types by name, an extra; `derivedCount` is always there
+        BE_REFLECT_FIELD Optional<ArenaVector<TextView>> derived;
+        BE_REFLECT_FIELD uint64_t derivedCount = 0;
+        BE_REFLECT_FIELD Optional<TextView> factoryBase;
+        /// The type's own methods
+        BE_REFLECT_FIELD Optional<ArenaVector<TypeSchemaMethod>> methods;
     };
 
     /// `list_types`

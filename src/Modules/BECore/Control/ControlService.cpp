@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlEnvelope.h>
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlRoots.h>
@@ -78,8 +79,10 @@ namespace BECore {
         IntrusivePtr<ControlClient> client;  // null for the engine's own request
     };
 
-    ControlService::ControlService() : _roots(MakeUnique<ControlRoots>()), _log(MakeUnique<ControlLog>()), _activity(MakeUnique<ControlActivity>()), _touches(MakeUnique<ControlTouches>()) {
+    ControlService::ControlService()
+        : _roots(MakeUnique<ControlRoots>()), _log(MakeUnique<ControlLog>()), _activity(MakeUnique<ControlActivity>()), _touches(MakeUnique<ControlTouches>()), _jobs(MakeUnique<ControlJobs>()) {
         _freeBuffers.reserve(kMaxFreeBuffers);
+        SetFrameEndHook("jobs", [this] { _jobs->Poll(); });
     }
     ControlService::~ControlService() = default;
 
@@ -501,6 +504,7 @@ namespace BECore {
     }
 
     void ControlService::Drain() {
+        ServeParked(false);
         {
             LockGuard lock(_mutex);
             _notices.swap(_queuedNotices);  // under the same lock as the requests: a request is never seen before the connect of its client
@@ -626,6 +630,13 @@ namespace BECore {
             return;
         }
 
+        if (call->_parked) {
+            call->_parked = false;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(call->_parkSeconds));
+            _parked.push_back({std::move(call), deadline});
+            return;
+        }
+
         if (call->_deferFrames == 0) {
             LOG_ERROR("[ControlService] the handler of '{}' gave no answer", call->GetMethod());
             call->Fail(ControlErrors::kInternalError, "the handler gave no answer");
@@ -675,13 +686,13 @@ namespace BECore {
             }
         }
 
-        if (!_pending) {
-            return;
+        if (_pending && --_pendingFramesLeft == 0) {
+            CompletePending();
         }
-        if (--_pendingFramesLeft > 0) {
-            return;
-        }
+        ServeParked(true);
+    }
 
+    void ControlService::CompletePending() {
         UniquePtr<ControlCall> call = std::move(_pending);
         const ControlCall::DoneFn done = std::move(call->_done);
         if (done) {
@@ -695,6 +706,37 @@ namespace BECore {
             _inFrameEnd = false;
         }
         Settle(std::move(call));  // answered by done, deferred again, or an internal_error
+    }
+
+    void ControlService::ServeParked(bool frameEnded) {
+        if (_parked.empty()) {
+            return;
+        }
+        // A call that stays or parks again goes into the fresh list, so `done` may park, defer or register freely
+        Vector<ParkedCall> waiting = std::move(_parked);
+        _parked.clear();
+        const auto now = std::chrono::steady_clock::now();
+        for (ParkedCall& entry : waiting) {
+            ControlCall& call = *entry.call;
+            if (!(now >= entry.deadline || (call._parkReady && call._parkReady()))) {
+                _parked.push_back(std::move(entry));
+                continue;
+            }
+            UniquePtr<ControlCall> owned = std::move(entry.call);
+            const ControlCall::DoneFn done = std::move(owned->_done);
+            call._parkReady = {};
+            if (done) {
+                const bool wasInFrameEnd = std::exchange(_inFrameEnd, frameEnded);
+                ControlCall* const outer = std::exchange(_currentCall, owned.get());
+                {
+                    ScratchScope scratch;  // as in EndFrame: the answer struct of `done` dies with the reply
+                    done(*owned);
+                }
+                _currentCall = outer;
+                _inFrameEnd = wasInFrameEnd;
+            }
+            Settle(std::move(owned));  // answered by done, parked or deferred again, or an internal_error
+        }
     }
 
     void ControlService::Shutdown() {
@@ -713,6 +755,11 @@ namespace BECore {
         if (_pending) {
             UniquePtr<ControlCall> call = std::move(_pending);
             call->Fail(error);
+        }
+        Vector<ParkedCall> parked = std::move(_parked);
+        _parked.clear();
+        for (ParkedCall& entry : parked) {
+            entry.call->Fail(error);
         }
         while (!_inbox.empty()) {
             UniquePtr<Request> request = std::move(_inbox.front());

@@ -21,8 +21,8 @@ namespace BECore::Tests {
             StringView reason;
         };
 
-        /// Files a cook copies: no reflected type reads them, so there is no cooker
-        constexpr Array<ListedConfig, 40> kCopied = {{
+        /// Files a cook copies: no cooker reads them (a reflected type of the editor may mirror one, but the run-time reader is hand-written, so a `.bin` would replace the XML)
+        constexpr Array<ListedConfig, 41> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},
             {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Game mode never reads "
@@ -58,6 +58,7 @@ namespace BECore::Tests {
             {"StringTablePanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ThemeEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"HistoryPanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"ScenesPanel", "an editor-only panel asset, like HistoryPanel"},
             {"PhysicsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ParticleEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"TodoPanel", "an editor-only panel asset, like FileChangesPanel"},

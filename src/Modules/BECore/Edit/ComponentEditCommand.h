@@ -48,6 +48,9 @@ namespace BECore {
             return _edit.fields.empty();
         }
 
+        /// The node and class, and each field with its sides; a field of a canvas element has the path of the element in `elements[i].children[j]` form
+        void Describe(EditDescription& into) const override;
+
     private:
         /// The index here of the element @p newer is about, which is added when there is none
         [[nodiscard]] size_t AbsorbElement(const EditedElement& newer);

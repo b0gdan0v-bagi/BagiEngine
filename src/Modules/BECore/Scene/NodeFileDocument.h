@@ -45,6 +45,14 @@ namespace BECore {
         [[nodiscard]] EditorDocumentState GetInfo() const override;
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
+        /// With a `component`: a leaf is Set(), else one whole top-level field of the component is replaced (strict, all or nothing). Without one only `layer`
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override;
+        /// With a `component`: a list field of it, as `scene_list_insert` edits one; `value` is the element as a file holds it. Without one the path is the
+        /// node's `components` (`type` or `value.type` names the class) or `children` (`value` is `{name, layer?, type?, components?}`, no `children`); `at`
+        /// counts the entries of the file's list
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override;
+        /// As ListInsert() names the lists; a `<node ref>` entry of `children` goes by its `name`
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override;
 
         /**
          * @brief Writes every leaf of @p writes of the node or component @p where names (its `path` is not used) as one step of the history, without merging
@@ -92,6 +100,13 @@ namespace BECore {
         [[nodiscard]] std::expected<Loaded, ControlError> Load(const ContentAddress& address);
         /// Writes @p writes into one loaded tree and commits it once under @p label
         [[nodiscard]] std::expected<void, ControlError> WriteLeaves(const ContentAddress& where, Span<const ContentWrite> writes, StringView label);
+        /**
+         * @brief Keeps the tree of @p loaded, which an edit changed, as the current form under @p label
+         *
+         * Refused when a nested instance cannot hold the change as an override. The form is loaded once more, so that what is kept is what a load of it
+         * gives; with @p mustLoadAsWritten a load that gives another form than the one written is `invalid_params` (an element the load drops).
+         */
+        [[nodiscard]] std::expected<void, ControlError> CommitLoaded(const Loaded& loaded, StringView label, bool mustLoadAsWritten);
         /// The `<node>` element of @p form that @p path names, or why it is none or cannot be spliced
         [[nodiscard]] std::expected<pugi::xml_node, ControlError> FindFormNode(pugi::xml_node form, StringView path) const;
         /// The normal form of what @p element, the `<node>` of the file or of a form, loads as

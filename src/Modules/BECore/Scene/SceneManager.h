@@ -32,6 +32,20 @@ namespace BECore {
         /// Every loaded scene, the inactive ones too, in the order they were loaded
         [[nodiscard]] Span<const IntrusivePtr<Scene>> GetScenes() const;
 
+        /**
+         * @brief Appends @p scene, which was never in a manager, and Initialize()s it as the loader does; it is not activated
+         *
+         * @return false, with nothing changed, for a null scene or a name a loaded scene has
+         */
+        bool AddScene(IntrusivePtr<Scene> scene);
+
+        /**
+         * @brief Takes @p scene out of the list; it dies unless somebody holds it. For the editor's rollback of a scene it added
+         *
+         * @return false, with nothing changed, for the active scene or one this manager does not hold
+         */
+        bool RemoveScene(Scene& scene);
+
         /// Scene::ClearEditorFlags() of every loaded scene, the inactive ones too. The scene editor calls it when it goes away
         void ClearEditorFlags();
 

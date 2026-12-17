@@ -28,7 +28,17 @@ ROWS = [
     # null is the scene root: the member stays in the request, or the move would be refused as a missing param
     ("scene_move_node", {"node": "Cell", "parent": None}, "scene_move_node", {"node": "Cell", "parent": None}),
     ("scene_rename_node", {"node": "Cell", "name": "Tile"}, "scene_rename_node", {"node": "Cell", "name": "Tile"}),
-    ("scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
+    ("scene_duplicate_node", {"node": "Cell"}, "scene_duplicate_node", {"node": "Cell"}),
+    ("scene_duplicate_node", {"node": 7, "name": "Tile"}, "scene_duplicate_node", {"node": 7, "name": "Tile"}),
+    ("scene_find", {"name": "Cell"}, "scene_find", {"name": "Cell"}),
+    ("scene_find", {"component": "TransformComponent", "limit": 10}, "scene_find", {"component": "TransformComponent", "limit": 10}),
+    # `value` is any JSON scalar: false and 0 are values, not a missing member
+    ("scene_find", {"component": "RectComponent", "field": "width", "value": 0}, "scene_find", {"component": "RectComponent", "field": "width", "value": 0}),
+    ("scene_find", {"component": "SpriteRendererComponent", "field": "visible", "value": False}, "scene_find", {"component": "SpriteRendererComponent", "field": "visible", "value": False}),
+    ("scene_find", {"component": "TextComponent", "field": "text", "value": "Play"}, "scene_find", {"component": "TextComponent", "field": "text", "value": "Play"}),
+    ("scene_find", {"component": "TransformComponent", "field": "x", "value": 1.5}, "scene_find", {"component": "TransformComponent", "field": "x", "value": 1.5}),
+    # the tool says `component` as its neighbours do; the control method keeps its `type` (protocol version 1)
+    ("scene_add_component", {"node": "Cell", "component": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent"}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}),
     ("scene_list_insert", {"node": "Hud", "component": "CanvasComponent", "path": "elements"}, "scene_list_insert", {"node": "Hud", "component": "CanvasComponent", "path": "elements"}),
@@ -67,8 +77,10 @@ ROWS = [
     ("content_validate", {"document": "nodeFile:Tile", "cook": True}, "content_validate", {"document": "nodeFile:Tile", "cook": True}),
     # a given False is sent: only an omitted member is left out
     ("content_validate", {"cook": False}, "content_validate", {"cook": False}),
-    ("doc_list", {}, "doc_list", {}),
-    ("doc_list", {"kind": "uiDocument"}, "doc_list", {"kind": "uiDocument"}),
+    ("content_validate", {"project": True}, "content_validate", {"project": True}),
+    ("content_validate", {"project": False, "cook": True}, "content_validate", {"project": False, "cook": True}),
+    ("doc_list", {}, "doc_list", {"scope": "game"}),
+    ("doc_list", {"kind": "uiDocument", "scope": "all"}, "doc_list", {"kind": "uiDocument", "scope": "all"}),
     ("doc_open", {"path": "config/nodes/Tile.xml"}, "doc_open", {"path": "config/nodes/Tile.xml"}),
     ("doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}, "doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}),
     (
@@ -85,6 +97,25 @@ ROWS = [
         {"document": "nodeFile:Tile", "path": "x", "value": 2.5, "node": "Child", "component": "TransformComponent", "index": 1},
     ),
     ("doc_set", {"document": "config:Foo", "path": "flag", "value": False}, "doc_set", {"document": "config:Foo", "path": "flag", "value": False}),
+    (
+        "doc_put",
+        {"document": "config:Foo", "path": "clearColor", "value": {"r": 1, "g": 0, "b": 0, "a": 1}},
+        "doc_put",
+        {"document": "config:Foo", "path": "clearColor", "value": {"r": 1, "g": 0, "b": 0, "a": 1}},
+    ),
+    (
+        "doc_list_insert",
+        {"document": "library:sprites", "path": "sprites", "at": 0, "value": {"name": "a"}},
+        "doc_list_insert",
+        {"document": "library:sprites", "path": "sprites", "at": 0, "value": {"name": "a"}},
+    ),
+    (
+        "doc_list_insert",
+        {"document": "config:LoggerConfig", "path": "sinks", "type": "FileSink"},
+        "doc_list_insert",
+        {"document": "config:LoggerConfig", "path": "sinks", "type": "FileSink"},
+    ),
+    ("doc_list_remove", {"document": "library:sprites", "path": "sprites", "at": 2}, "doc_list_remove", {"document": "library:sprites", "path": "sprites", "at": 2}),
     ("doc_snapshot", {"document": "library:sprites"}, "doc_snapshot", {"document": "library:sprites"}),
     (
         "doc_snapshot",
@@ -99,7 +130,14 @@ ROWS = [
     ("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 4}}, "call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 4}}),
     ("list_types", {}, "list_types", {}),
     ("list_types", {"base": "IComponent", "recursive": False, "creatable": True}, "list_types", {"base": "IComponent", "recursive": False, "creatable": True}),
+    (
+        "list_types",
+        {"query": "Rect", "limit": 10, "fields": ["parent", "purpose"], "recursive": None},
+        "list_types",
+        {"query": "Rect", "limit": 10, "fields": ["parent", "purpose"]},
+    ),
     ("describe_type", {"name": "TransformComponent"}, "describe_type", {"name": "TransformComponent"}),
+    ("describe_type", {"name": "TransformComponent", "fields": ["methods", "help"]}, "describe_type", {"name": "TransformComponent", "fields": ["methods", "help"]}),
     ("schema", {}, "schema", {}),
     ("script_list", {}, "script_list", {}),
     ("script_read", {"path": "assets/scripts/door.luau"}, "script_read", {"path": "assets/scripts/door.luau"}),

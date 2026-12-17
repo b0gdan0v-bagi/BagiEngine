@@ -18,6 +18,13 @@ namespace BECore {
         Vector<FontFace> faces;
     };
 
+    /// The bounds `TextSettings::FromConfig` holds a file to; a document of the file (`TextConfigShape`) refuses what the reader would skip or cut
+    namespace TextSettingsLimits {
+        inline constexpr uint32_t kMaxPageSize = 8192;  ///< `pageSize` is clamped to `FontAtlas::kMinPageSize` .. this
+        inline constexpr int kMinFaceWeight = 1;        ///< A face outside kMinFaceWeight .. kMaxFaceWeight is skipped
+        inline constexpr int kMaxFaceWeight = 1000;
+    }  // namespace TextSettingsLimits
+
     /// An inclusive range of code points
     struct GlyphRange {
         char32_t first = 0;

@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<PanelAsset id="Scenes" title="Scenes" command="view.scenes" category="Scene" open="false" window="Floating" width="420" height="380">
+  <sources>
+    <item name="scenes" model="ScenesPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelEmptyState" id="nothing" icon="layers" text="No scene is loaded" visible="!scenes.hasRows"/>
+    <element type="PanelTable" id="rows" source="scenes.rows" scrollRows="10" visible="scenes.hasRows">
+      <columns>
+        <item type="Button" id="open" icon="folder-open" tooltip="Open this scene in the editor" command="scene.open" argument="name" enableField="canOpen"/>
+        <item type="Text" id="name" title="Scene" field="name"/>
+        <item type="Text" id="mark" title="" field="mark"/>
+      </columns>
+    </element>
+    <element type="PanelSeparator" id="newLine" title="New scene"/>
+    <element type="PanelInput" id="newName" bind="scenes.newName" hint="Name" width="24" submitCommand="scene.new"/>
+    <element type="PanelInput" id="templateRef" bind="scenes.templateRef" hint="Template (a node file, may stay empty)" width="24" submitCommand="scene.new" tooltip="The ref of a node file, such as nodes/Hud: the new scene starts with an instance of it"/>
+    <element type="PanelText" id="templateError" bind="scenes.templateError" style="Error" wrap="true" visible="scenes.hasTemplateError"/>
+    <element type="PanelButton" id="create" icon="plus" text="Create" command="scene.new" enableWhen="scenes.canCreate" tooltip="Makes an empty scene, opens it and saves it into SceneConfig.xml"/>
+    <element type="PanelText" id="error" bind="scenes.error" style="Error" wrap="true" visible="scenes.hasError"/>
+    <element type="PanelPopup" id="unsaved" title="Unsaved changes" open="scenes.confirmOpen" closeCommand="scene.openCancel">
+      <elements>
+        <element type="PanelText" id="question" bind="scenes.confirmText" wrap="true"/>
+        <element type="PanelRow" id="buttons">
+          <elements>
+            <element type="PanelButton" id="save" icon="save" text="Save" command="scene.openSave"/>
+            <element type="PanelButton" id="discard" icon="undo-2" text="Discard" command="scene.openDiscard" tooltip="Takes the scene back to what its file says"/>
+            <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="scene.openCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

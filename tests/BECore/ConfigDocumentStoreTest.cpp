@@ -4,9 +4,11 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Logger/ConsoleSink.h>
+#include <BECore/ReflectedConfigDocumentTypes.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ConfigEditor/ConfigDocumentSource.h>
@@ -25,6 +27,7 @@ namespace BECore::Tests {
         constexpr StringView kTypedText = "<root>\n    <sinks>\n        <sink type=\"ConsoleSink\" priority=\"1\"/>\n    </sinks>\n</root>\n";
         constexpr StringView kTextText = "<StoreTextConfig value=\"one\"/>\n";
         constexpr StringView kOtherText = "<StoreOtherConfig value=\"one\"/>\n";
+        constexpr StringView kCheckedText = "<DocChecked limit=\"3\" floor=\"1\"/>\n";
         constexpr StringView kChangedText = "<StoreTextConfig value=\"by hand\"/>\n";
 
         const ConfigTextAddress kValue{{}, "value", 0};
@@ -64,6 +67,7 @@ namespace BECore::Tests {
             WriteFile(_dir / "LoggerConfig.xml", kTypedText);
             WriteFile(_dir / "StoreTextConfig.xml", kTextText);
             WriteFile(_dir / "StoreOtherConfig.xml", kOtherText);
+            WriteFile(_dir / "DocChecked.xml", kCheckedText);
             ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
             _manager.Initialize();
             _store.Initialize();
@@ -299,6 +303,55 @@ namespace BECore::Tests {
         EXPECT_TRUE(text.HasUnsavedEdits());
         EXPECT_EQ(text.GetHistory().GetStepCount(), 1u);
         EXPECT_EQ(ReadFile(_dir / "StoreTextConfig.xml"), String(kTextText));
+    }
+
+    TEST_F(ConfigDocumentStoreTest, ARefusedSaveKeepsTheEditsAndTheReasonsUntilAStepOrASaveThatWrites) {
+        ConfigDocumentSession& session = _store.Hold("DocChecked"_intern);
+        ASSERT_NE(session.GetDocument(), nullptr);
+        ASSERT_TRUE(session.HasCheck());
+        const auto set = [&session](int32_t limit) {
+            static_cast<ProbeDocumentChecked*>(Require(session.GetDocument()->GetRoot()).object.Get())->limit = limit;
+            session.GetDocument()->NoteChange();
+        };
+        set(11);
+
+        EXPECT_FALSE(session.Save());
+
+        EXPECT_EQ(session.GetSaveRefusal(), (Vector<String>{"limit 11 is above 10"}));
+        EXPECT_EQ(session.DescribeSaveRefusal(), "limit 11 is above 10");
+        EXPECT_TRUE(session.HasUnsavedEdits());
+        EXPECT_EQ(session.GetHistory().GetStepCount(), 1u);
+        EXPECT_EQ(ReadFile(_dir / "DocChecked.xml"), String(kCheckedText));
+
+        set(7);
+        EXPECT_TRUE(session.GetSaveRefusal().empty()) << "a step ends it";
+        EXPECT_TRUE(session.Save());
+        EXPECT_NE(ReadFile(_dir / "DocChecked.xml").find("limit=\"7\""), String::npos);
+
+        set(12);
+        EXPECT_FALSE(session.Save());
+        EXPECT_FALSE(session.GetSaveRefusal().empty());
+        EXPECT_EQ(session.Undo([](StringView) {}), EditResult::Applied);
+        EXPECT_TRUE(session.GetSaveRefusal().empty());
+        EXPECT_FALSE(session.HasUnsavedEdits()) << "back at what was saved";
+    }
+
+    TEST_F(ConfigDocumentStoreTest, TheRefusalOfAToastIsCutToTheFirstReasonsAndEachOfThemShort) {
+        ConfigDocumentSession& session = _store.Hold("DocChecked"_intern);
+        auto& root = *static_cast<ProbeDocumentChecked*>(Require(session.GetDocument()->GetRoot()).object.Get());
+        root.limit = 11;
+        root.note = String(500, 'x');
+        root.marks = {-1, 2, -3};
+        session.GetDocument()->NoteChange();
+        ASSERT_FALSE(session.Save());
+        ASSERT_EQ(session.GetSaveRefusal().size(), 4u) << "the reasons themselves are whole";
+
+        const String description = session.DescribeSaveRefusal();
+
+        EXPECT_EQ(description.find("limit 11 is above 10; note refused: xxx"), 0u) << description.c_str();
+        EXPECT_NE(description.find("...; mark 0 is negative"), String::npos) << description.c_str();
+        EXPECT_NE(description.find(" (and 1 more)"), String::npos) << description.c_str();
+        EXPECT_LT(description.size(), 300u);
     }
 
 }  // namespace BECore::Tests

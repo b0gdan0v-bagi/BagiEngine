@@ -222,7 +222,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EventControlTest, DescribeTypeListsTheEventMembersAClientReachesByPath) {
-        const ControlReply reply = Ask("describe_type", R"({"name":"EctToggle"})");
+        const ControlReply reply = Ask("describe_type", R"({"name":"EctToggle","fields":["allEvents"]})");
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         const JsonView events = MemberOf(reply.Result(), "allEvents");
         ASSERT_TRUE(events.IsArray());

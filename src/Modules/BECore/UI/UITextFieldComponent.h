@@ -31,9 +31,9 @@ namespace BECore {
         BE_REFLECT_FIELD String placeholder;      ///< shown while the value is empty; may hold `{#key}` and `{var}`
         BE_REFLECT_FIELD uint32_t maxLength = 0;  ///< the most characters an edit makes the value; 0: `UITextEdit::kMaxBytes` alone
         BE_REFLECT_FIELD UITextFilter filter = UITextFilter::Any;
-        BE_REFLECT_FIELD String allowed;                               ///< not empty: only these characters, on top of `filter`
-        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Font)) PoolString font;  ///< a font path; empty: the face of `fontFamily` and `fontWeight`
-        BE_REFLECT_FIELD PoolString fontFamily;
+        BE_REFLECT_FIELD String allowed;                                            ///< not empty: only these characters, on top of `filter`
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(asset(Font)) PoolString font;               ///< a font path; empty: the face of `fontFamily` and `fontWeight`
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(fontFamily)) PoolString fontFamily;  ///< a family of the `families` table of TextConfig.xml; empty is its default family
         BE_REFLECT_FIELD uint16_t fontWeight = 400;
         BE_REFLECT_FIELD UIColor textColor{255, 255, 255, 255};
         BE_REFLECT_FIELD UIColor placeholderColor;  ///< transparent: a fainter `textColor`

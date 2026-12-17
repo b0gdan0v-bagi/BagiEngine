@@ -6,6 +6,8 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/ChildProcess.h>
+#include <Games/GameManager.h>
+#include <Games/IGame.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
 
@@ -35,6 +37,12 @@ namespace BECore {
         String ShellPath() {
             const char* const shell = SDL_getenv(kShellVariable);
             return shell != nullptr ? String(shell) : String();
+        }
+
+        /// Whether the content comes from a package of the editor or an app bundle; both the folder and the hint of a chat read it, so they never disagree
+        bool IsSealedPackage() {
+            const Optional<PackagedContentRoots> packaged = FindPackagedContentRoots(ExecutableDirectory());
+            return packaged && (packaged->editor || packaged->app);
         }
 
         /// The n of a title `<label> <n>`; 0 for any other text
@@ -305,7 +313,13 @@ namespace BECore {
 
     void TerminalChats::Start(Chat& chat, McpTerminalEnvironment environment) {
         TerminalSessionOptions options;
-        options.arguments = _program.empty() ? MakeLauncherArguments(chat.view.kind, ShellPath()) : _program;
+        if (_program.empty()) {
+            const IGame* const game = GameManager::GetInstance().GetSelected();
+            const TerminalAgentHint hint = ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsSealedPackage(), game != nullptr && game->AgentsEditContent());
+            options.arguments = MakeLauncherArguments(chat.view.kind, ShellPath(), hint);
+        } else {
+            options.arguments = _program;
+        }
         options.workingDirectory = WorkingDirectory();
         options.killGraceMs = _killGraceMs;
         options.environment.emplace_back(String(kMcpUrlVariable), std::move(environment.url));
@@ -362,6 +376,10 @@ namespace BECore {
         return String(outermost->View().data(), outermost->View().size());
     }
 
+    TerminalAgentHint ChooseTerminalAgentHint(const Path& project, bool sealedPackage, bool gameEditsContent) {
+        return !project.Empty() || sealedPackage || gameEditsContent ? TerminalAgentHint::Content : TerminalAgentHint::Neutral;
+    }
+
     String TerminalChats::WorkingDirectory() const {
         if (!_workingDirectory.empty()) {
             return _workingDirectory;
@@ -369,9 +387,7 @@ namespace BECore {
         const char* const homeFolder = SDL_GetUserFolder(SDL_FOLDER_HOME);
         const String home = homeFolder != nullptr ? String(homeFolder) : String();
         const FileSystem& fileSystem = CoreManager::GetFileSystem();
-        const Optional<PackagedContentRoots> packaged = FindPackagedContentRoots(ExecutableDirectory());
-        const bool sealed = packaged && (packaged->editor || packaged->app);
-        const String folder = ChooseTerminalChatFolder(fileSystem.GetProjectFolder(), fileSystem.GetContentRoots(), sealed, home);
+        const String folder = ChooseTerminalChatFolder(fileSystem.GetProjectFolder(), fileSystem.GetContentRoots(), IsSealedPackage(), home);
         if (const auto info = GetFileInfo(folder); info && info->kind == FileKind::Directory) {
             return folder;
         }

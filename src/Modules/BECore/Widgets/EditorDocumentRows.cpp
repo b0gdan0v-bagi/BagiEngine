@@ -4,6 +4,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <EASTL/algorithm.h>
 
 namespace BECore {
 
@@ -43,7 +44,21 @@ namespace BECore {
             return state;
         }
 
+        constexpr StringView kEditorPanelsFolder = "config/panels/";
+
+        /// The editor's own configs at the top of the config mount
+        constexpr Array<StringView, 4> kEditorConfigFiles = {"config/EditorConfig.xml", "config/WidgetsConfig.xml", "config/FieldHelpConfig.xml", "config/GameWidgetsConfig.xml"};
+
     }  // namespace
+
+    bool IsEditorOwnedDocument(const EditorDocumentState& state) {
+        const StringView path = state.path;
+        return path.starts_with(kEditorPanelsFolder) || eastl::find(kEditorConfigFiles.begin(), kEditorConfigFiles.end(), path) != kEditorConfigFiles.end();
+    }
+
+    EditorDocumentScope DocumentScopeOf(const EditorDocumentState& state) {
+        return IsEditorOwnedDocument(state) ? EditorDocumentScope::Editor : EditorDocumentScope::Game;
+    }
 
     EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty) {
         EditorDocumentState state;

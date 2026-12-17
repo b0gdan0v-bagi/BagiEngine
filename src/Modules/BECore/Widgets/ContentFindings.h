@@ -24,6 +24,9 @@ namespace BECore {
 
         /// The type name of the component
         BE_REFLECT_FIELD String component;
+        /// Only in the answer of a check of a project: the id of the scene or the document the finding stands in, as `doc_list` spells it; empty
+        /// where one scene or one document was checked
+        BE_REFLECT_FIELD String document;
         /// The property path below the component or the document; the element's name in a finding of the layout
         BE_REFLECT_FIELD String field;
         /// The runtime id of the node
@@ -35,7 +38,8 @@ namespace BECore {
         BE_REFLECT_FIELD ContentSeverity severity = ContentSeverity::Error;
     };
 
-    /// The findings of one check: every one is counted, the first `ContentFindingLimits::kMaxFindings` are kept
+    /// The findings of one check: every one is counted, the first `ContentFindingLimits::kMaxFindings` are kept; once the limit is reached an error
+    /// takes the place of the last warning that is kept, so that warnings never hide errors
     class ContentFindings {
     public:
         void Add(ContentFinding finding);

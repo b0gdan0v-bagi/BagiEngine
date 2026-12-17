@@ -18,6 +18,8 @@ namespace BECore {
         PoolString path;   ///< virtual, such as `assets/pieces/rook.png`
         Vec2 position;     ///< scene units: where the node is centred
         Vec2 textureSize;  ///< the pixels of a dropped texture; unused for another kind
+        /// A node file keeps the position of its own node instead of being centred on @p position: placed by a command, not by a pointer
+        bool keepFilePosition = false;
     };
 
     /// The kinds a scene makes a node of: `Texture`, `Font`, `Sound`, `Node`
@@ -29,7 +31,7 @@ namespace BECore {
      * A texture, a font or a sound becomes a node named after the file with the components that show or play it (a name a sibling has
      * gets a number). A node file (`config/<ref>.xml`) becomes an instance of it (`Scene::InstantiateNode`) under the file's own name, so a
      * Save writes `<node ref>`; the box of its `TransformComponent`, when it has one, is centred on the position as the file's scale and turn show it
-     * (a node without a size is placed there).
+     * (a node without a size is placed there); with `keepFilePosition` it stays where the file puts it.
      *
      * Needs no ImGui; a node file is read only through @p loader.
      *

@@ -13,6 +13,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/PlayControl.h>
 #include <BECore/Device/Device.h>
@@ -53,6 +54,7 @@
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
@@ -87,6 +89,7 @@
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <BECore/Widgets/WidgetManager.h>
+#include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Events/EventsProviderManager.h>
 #include <Events/EventsQueueRegistry.h>
 #include <TaskSystem/TaskManager.h>
@@ -236,6 +239,7 @@ namespace BECore {
         // A client's new names are content only in the editor; a game keeps the pool closed to it
         const auto authoring = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneControl(*_controlService, activeScene, authoring, _sceneEditHistory.get());
+        RegisterSceneFindControl(*_controlService, activeScene);
         RegisterSceneNodeControl(*_controlService, activeScene, _sceneEditHistory.get());
         RegisterSceneSnapshotControl(*_controlService, activeScene);
         RegisterScenePutControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
@@ -247,7 +251,6 @@ namespace BECore {
         RegisterSceneGroupControl(*_controlService, activeScene, *_sceneEditHistory);
         // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
         RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
-        RegisterSceneSaveControl(*_controlService, activeScene, [] { return &GetConfigManager(); });
         RegisterSceneClickControl(*_controlService, activeScene);
         const auto rendererOutput = []() -> Optional<Vec2> {
             const IntrusivePtr<IRenderer>& renderer = GetRenderer();
@@ -256,20 +259,28 @@ namespace BECore {
             }
             return Vec2{renderer->GetOutputWidth(), renderer->GetOutputHeight()};
         };
-        RegisterContentValidateControl(
-            *_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput, _contentDocuments.get(), _editorDocuments.get(), editorRuns});
+        RegisterSceneSaveControl(
+            *_controlService, activeScene, [] { return &GetConfigManager(); },
+            [rendererOutput](Scene& scene) { return CountSceneProblems(scene, &GetConfigManager(), &GetTextureLibrary(), &GetFontAtlasLibrary().GetSettings(), rendererOutput()); });
+        const auto listScenes = [] {
+            const SceneManager* const manager = FindSceneManager();
+            return manager != nullptr ? manager->GetScenes() : Span<const IntrusivePtr<Scene>>();
+        };
+        RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput, _contentDocuments.get(),
+                                                          _editorDocuments.get(), editorRuns, listScenes, [] { return &GetFontAtlasLibrary().GetSettings(); }});
         RegisterInputControl(*_controlService);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);
         RegisterPoolStringsControl(*_controlService, *_poolStringMonitor);
         RegisterClipboardControl(*_controlService);
+        RegisterJobsControl(*_controlService);
         RegisterAudioControl(*_controlService, *_audioManager);
         RegisterAssetControl(*_controlService, *_resourceManager);
         RegisterTutorialControl(*_controlService, *_tutorials);
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
         RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns);
-        _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService);
+        _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService, listScenes);
         _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
         // Before the node files: a material under config/ that does not read would look like a broken node file to them
         _materialDocuments = MakeUnique<MaterialDocumentSource>(*_fileSystem, *_shaderLibrary, *_resourceManager);
@@ -282,6 +293,10 @@ namespace BECore {
         _uiFileDocuments = MakeUnique<UIFileDocumentSource>(*_fileSystem, *_resourceManager, activeScene);
         _uiFileDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_uiFileDocuments));
         _uiFileRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _uiFileDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
+        // Ahead of the Config Editor's source, which leaves the files of the shape registry to this one
+        _xmlShapeDocuments = MakeUnique<XmlShapeDocumentSource>(*_fileSystem);
+        _xmlShapeDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_xmlShapeDocuments));
+        _xmlShapeRowsHandle = MakeUnique<EditorDocumentsHandle>(_editorDocuments->Add([source = _xmlShapeDocuments.get()](Vector<EditorDocumentState>& out) { source->AppendUnsaved(out); }));
         RegisterPlayControl(*_controlService, *_playSession, *_time, [] { return GetWidgetManager().GetMode(); });
     }
 

@@ -404,6 +404,13 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewHistory), 1u);
     }
 
+    TEST_F(MainMenuAssetTest, TheSceneMenuOpensTheScenesPanel) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("scene"));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(FindRow("Scenes")));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewScenes), 1u);
+    }
+
     TEST_F(MainMenuAssetTest, TheGameMenuOpensTheAttachPanel) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("game"));

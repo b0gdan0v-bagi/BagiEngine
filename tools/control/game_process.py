@@ -19,7 +19,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from bagi_control_client import BagiControlClient
 
@@ -93,9 +93,11 @@ def build_game_command(exe: Path, port: int, headless: bool = True, manual_clock
 class GameProcess:
     """One running game. Use it as a context manager or call stop(); the process is killed when it does not quit in time."""
 
-    def __init__(self, command: list[str], cwd: Path | None = None):
+    def __init__(self, command: list[str], cwd: Path | None = None, env: Mapping[str, str] | None = None):
+        """`env` is the whole environment of the game; None leaves it this process's own."""
         self.command = command
         self.cwd = cwd
+        self.env = env
         self._process: subprocess.Popen | None = None
         self._exit_code: int | None = None
         self._log_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows: a killed .bat leaves its child holding the log
@@ -116,7 +118,7 @@ class GameProcess:
     def start(self) -> None:
         try:
             with open(self.log_path, "wb") as log:
-                self._process = subprocess.Popen(self.command, cwd=self.cwd, stdout=log, stderr=subprocess.STDOUT)
+                self._process = subprocess.Popen(self.command, cwd=self.cwd, env=self.env, stdout=log, stderr=subprocess.STDOUT)
         except OSError as error:
             raise GameLaunchError(f"cannot start {self.command[0]}: {error}") from error
 

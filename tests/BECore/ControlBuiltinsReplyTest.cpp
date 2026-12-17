@@ -9,6 +9,7 @@
 #include <BECore/Time/GamePause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIEnvironment.h>
+#include <BECore/Utils/EngineVersion.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
@@ -23,11 +24,11 @@ namespace BECore::Tests {
         /// The text `status` answers for a service with no main window (the test environment has none) on the clock the fixture sets (two frames of
         /// kFrameSeconds); pinned from what the DOM wrote before the writer
         String StatusText(bool manualClock, bool paused) {
-            return Format(R"({{"deltaTime":0.125,"fixedDeltaTime":0.01666666753590107,"frame":2,"log":{{"errors":0,"warnings":0}},"manualClock":{},"paused":{},)"
+            return Format(R"({{"deltaTime":0.125,"engineVersion":"{}","fixedDeltaTime":0.01666666753590107,"frame":2,"log":{{"errors":0,"warnings":0}},"manualClock":{},"paused":{},)"
                           R"("playState":"Play","runMode":"Game","timeScale":1.0,"totalTime":0.25,)"
                           R"("window":{{"density":1.0,"displayScale":1.0,"headless":false,"height":0,"outputHeight":0,"outputWidth":0,)"
                           R"("safeArea":{{"bottom":0.0,"left":0.0,"right":0.0,"top":0.0}},"userScale":1.0,"width":0}}}})",
-                          manualClock, paused);
+                          kEngineVersion, manualClock, paused);
         }
 
         String OkText(StringView id, StringView resultText) {
@@ -95,6 +96,13 @@ namespace BECore::Tests {
         EXPECT_EQ(runModeAfter(RunMode::Game), String("Game"));
 
         widgets.SetWidgetLoader({});
+    }
+
+    TEST_F(ControlBuiltinsReplyTest, StatusNamesTheEngineVersion) {
+        const ControlReply reply(Ask(1, "status"));
+
+        ASSERT_TRUE(reply.View().IsValid());
+        EXPECT_EQ(StringOf(reply.Result(), "engineVersion"), String(kEngineVersion));
     }
 
     TEST_F(ControlBuiltinsReplyTest, StatusWithoutAPauseReportsNotPaused) {

@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
+#include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Games/GameEditorTools.h>
 #include <Games/GameManager.h>
 #include <Generated/AssetPanelWidget.gen.hpp>
@@ -44,6 +45,7 @@ namespace BECore {
     }  // namespace
 
     AssetPanelWidget::~AssetPanelWidget() {
+        _controlHandle.Reset();
         _panelHandle.Reset();
         _barHandle.Reset();
         EndBarFrame();
@@ -126,6 +128,7 @@ namespace BECore {
             NotifyOpenChanged();
             _barHandle.Reset();
             _panelHandle.Reset();
+            _controlHandle.Reset();
             _models.clear();
             return;
         }
@@ -153,6 +156,16 @@ namespace BECore {
         _interpreter.Prepare(_holder.Current());
         SyncModels();
         SyncPanelRegistration(*asset);
+        SyncControlRegistration(*asset);
+    }
+
+    void AssetPanelWidget::SyncControlRegistration(const PanelAsset& asset) {
+        _windowKind = asset.window;
+        _openCommand = asset.command;
+        _commands = CollectPanelCommands(asset);
+        if (!_controlHandle) {
+            _controlHandle = PanelControlRegistry::GetInstance().Register(*this);
+        }
     }
 
     void AssetPanelWidget::SyncPanelRegistration(const PanelAsset& asset) {

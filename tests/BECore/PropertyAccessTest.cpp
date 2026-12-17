@@ -199,6 +199,48 @@ namespace BECore::Tests {
         ExpectRefused(ref, "shade", Uint(99), PropertyErrorCode::out_of_range);
     }
 
+    TEST(PropertyAccessTest, AnEnumRefusalListsTheNamesItTakes) {
+        PaScalars scalars;
+        const TypedRef ref = Ref(scalars);
+
+        const auto byName = SetProperty(ref, "shade", Text("Purple"), {});
+        ASSERT_FALSE(byName.has_value());
+        EXPECT_TRUE(Contains(byName.error().message, "Dark, Mid, Light")) << byName.error().message.c_str();
+        const auto byIndex = SetProperty(ref, "shade", Int(3), {});
+        ASSERT_FALSE(byIndex.has_value());
+        EXPECT_TRUE(Contains(byIndex.error().message, "Dark, Mid, Light")) << byIndex.error().message.c_str();
+    }
+
+    TEST(PropertyAccessTest, AnEnumRefusalOfALongEnumListsTheFirstNamesAndCountsTheRest) {
+        PaWideHolder holder;
+        const TypedRef ref = Ref(holder);
+
+        const auto result = SetProperty(ref, "wide", Text("nope"), {});
+        ASSERT_FALSE(result.has_value());
+        EXPECT_TRUE(Contains(result.error().message, "W00, W01")) << result.error().message.c_str();
+        EXPECT_TRUE(Contains(result.error().message, "W15")) << result.error().message.c_str();
+        EXPECT_FALSE(Contains(result.error().message, "W16")) << result.error().message.c_str();
+        EXPECT_TRUE(Contains(result.error().message, "... 4 more")) << result.error().message.c_str();
+    }
+
+    TEST(PropertyAccessTest, AnIntegerFieldGivenANumberSaysWhatToWrite) {
+        PaScalars scalars;
+        const TypedRef ref = Ref(scalars);
+
+        const auto whole = SetProperty(ref, "i32", Num(1.0), {});
+        ASSERT_FALSE(whole.has_value());
+        EXPECT_EQ(whole.error().code, PropertyErrorCode::type_mismatch);
+        EXPECT_TRUE(Contains(whole.error().message, "decimal point (1.0): write 1")) << whole.error().message.c_str();
+
+        const auto fraction = SetProperty(ref, "u8", Num(2.5), {});
+        ASSERT_FALSE(fraction.has_value());
+        EXPECT_EQ(fraction.error().code, PropertyErrorCode::type_mismatch);
+        EXPECT_TRUE(Contains(fraction.error().message, "fraction (2.5)")) << fraction.error().message.c_str();
+
+        // A floating field keeps taking a whole number
+        ExpectWritten(ref, "f32", Num(1.0), Num(1.0));
+    }
+
     TEST(PropertyAccessTest, AFixedStringThatWouldCutTheTextKeepsItsOldValue) {
         PaScalars scalars;
         scalars.fixedText = "abc";

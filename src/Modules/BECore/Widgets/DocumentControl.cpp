@@ -5,11 +5,14 @@
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/CommandHistory.h>
+#include <BECore/Reflection/PropertyPath.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControlAnswers.h>
+#include <BECore/Widgets/DocumentStartSettings.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
@@ -17,6 +20,9 @@
 namespace BECore {
 
     namespace {
+
+        /// The word of `doc_list`'s `scope` that keeps every row
+        constexpr StringView kAllScopes = "all";
 
         struct DocumentContext : RefCounted {
             DocumentContext(ContentDocuments& sources, const EditorDocuments& editorPanels, EditorRunsProvider provider) : documents(sources), panels(editorPanels), editorRuns(std::move(provider)) {}
@@ -112,6 +118,26 @@ namespace BECore {
             return Refused(ControlErrors::kInvalidParams, Format("'{}' is no document kind", ShownClientText(*name)));
         }
 
+        /// The scope `doc_list` is asked for: `all`, the default, is nothing
+        std::expected<Optional<EditorDocumentScope>, ControlError> ReadScope(JsonView params) {
+            if (!FindParam(params, "scope")) {
+                return std::nullopt;
+            }
+            const std::expected<String, ControlError> name = RequireParamString(params, "scope");
+            if (!name) {
+                return std::unexpected(name.error());
+            }
+            if (StringView(*name) == kAllScopes) {
+                return std::nullopt;
+            }
+            for (const EditorDocumentScope scope : EnumUtils<EditorDocumentScope>::Values()) {
+                if (EditorDocumentScopeName(scope).ToStringView() == StringView(*name)) {
+                    return Optional<EditorDocumentScope>(scope);
+                }
+            }
+            return Refused(ControlErrors::kInvalidParams, Format("'{}' is no document scope: game, editor or {}", ShownClientText(*name), kAllScopes));
+        }
+
         /// The answer's view of @p state, which outlives it
         DocumentRowAnswer MakeRow(const EditorDocumentState& state, bool open) {
             DocumentRowAnswer row;
@@ -122,6 +148,7 @@ namespace BECore {
             row.name = TextView(state.name);
             row.open = open;
             row.path = TextView(state.path);
+            row.scope = EditorDocumentScopeName(DocumentScopeOf(state));
             return row;
         }
 
@@ -129,6 +156,11 @@ namespace BECore {
             const auto kind = ReadKind(call.Params());
             if (!kind) {
                 call.Fail(kind.error());
+                return;
+            }
+            const auto scope = ReadScope(call.Params());
+            if (!scope) {
+                call.Fail(scope.error());
                 return;
             }
             Vector<EditorDocumentState> states = context.panels.Collect();
@@ -143,6 +175,9 @@ namespace BECore {
                 if (!listed) {
                     states.push_back(std::move(file));
                 }
+            }
+            if (*scope) {
+                states.erase(eastl::remove_if(states.begin(), states.end(), [wanted = **scope](const EditorDocumentState& state) { return DocumentScopeOf(state) != wanted; }), states.end());
             }
             eastl::sort(states.begin(), states.end(), [](const EditorDocumentState& a, const EditorDocumentState& b) { return a.id < b.id; });
 
@@ -265,8 +300,139 @@ namespace BECore {
                 writer.Member("path", StringView(address->path));
                 writer.Key("value");
                 WritePropertyValue(writer, *readBack);
+                WriteStartSettingsWarning(writer, target->id);
                 writer.EndObject();
             });
+        }
+
+        /// `at` of a list call; absent when the member is, which an insert takes as the end
+        std::expected<Optional<size_t>, ControlError> ReadPosition(JsonView params) {
+            if (!FindParam(params, "at")) {
+                return Optional<size_t>{};
+            }
+            const auto at = ReadParamCount(params, "at", 0, 0, PropertyPathLimits::kMaxIndex);
+            if (!at) {
+                return std::unexpected(at.error());
+            }
+            return Optional<size_t>{*at};
+        }
+
+        void HandlePut(ControlCall& call, DocumentContext& context) {
+            const auto address = ReadAddress(call.Params(), /*needsPath=*/true);
+            if (!address) {
+                call.Fail(address.error());
+                return;
+            }
+            const Optional<JsonView> value = FindParam(call.Params(), "value");
+            if (!value) {
+                call.Fail(ControlErrors::kInvalidParams, "'value' is required: any JSON value");
+                return;
+            }
+            const auto target = RequireDocument(context, call.Params());
+            if (!target) {
+                call.Fail(target.error());
+                return;
+            }
+            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const std::expected<bool, ControlError> changed = target->document->Put(*address, *value);
+            if (!changed) {
+                call.Fail(changed.error());
+                return;
+            }
+            StampAuthor(call, *target->document, versionBefore);
+            const bool dirty = target->document->GetInfo().dirty;
+            call.Reply([&](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("changed", *changed);
+                writer.Member("dirty", dirty);
+                writer.Member("document", StringView(target->id));
+                writer.Member("path", StringView(address->path));
+                writer.EndObject();
+            });
+        }
+
+        /// The answer of both list methods: where the element went in or came out and how many the list holds
+        void ReplyListEdit(ControlCall& call, const RequestedDocument& target, const ContentAddress& address, const ListEditResult& edit) {
+            const bool dirty = target.document->GetInfo().dirty;
+            call.Reply([&](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("at", static_cast<uint64_t>(edit.at));
+                writer.Member("dirty", dirty);
+                writer.Member("document", StringView(target.id));
+                writer.Member("path", StringView(address.path));
+                writer.Member("size", static_cast<uint64_t>(edit.size));
+                writer.EndObject();
+            });
+        }
+
+        void HandleListInsert(ControlCall& call, DocumentContext& context) {
+            const auto address = ReadAddress(call.Params(), /*needsPath=*/true);
+            if (!address) {
+                call.Fail(address.error());
+                return;
+            }
+            const auto at = ReadPosition(call.Params());
+            if (!at) {
+                call.Fail(at.error());
+                return;
+            }
+            String type;
+            if (FindParam(call.Params(), "type")) {
+                auto text = RequireParamString(call.Params(), "type");
+                if (!text) {
+                    call.Fail(text.error());
+                    return;
+                }
+                type = std::move(*text);
+            }
+            const Optional<JsonView> element = FindParam(call.Params(), "value");
+            if (element && !element->IsObject()) {
+                call.Fail(ControlErrors::kInvalidParams, "'value' has to be an object: the new element as a file holds it");
+                return;
+            }
+            const auto target = RequireDocument(context, call.Params());
+            if (!target) {
+                call.Fail(target.error());
+                return;
+            }
+            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const std::expected<ListEditResult, ControlError> edit = target->document->ListInsert(*address, *at, StringView(type), element);
+            if (!edit) {
+                call.Fail(edit.error());
+                return;
+            }
+            StampAuthor(call, *target->document, versionBefore);
+            ReplyListEdit(call, *target, *address, *edit);
+        }
+
+        void HandleListRemove(ControlCall& call, DocumentContext& context) {
+            const auto address = ReadAddress(call.Params(), /*needsPath=*/true);
+            if (!address) {
+                call.Fail(address.error());
+                return;
+            }
+            const auto at = ReadPosition(call.Params());
+            if (!at) {
+                call.Fail(at.error());
+                return;
+            }
+            if (!*at) {
+                call.Fail(ControlErrors::kInvalidParams, "'at' is required: the position of the element to remove");
+                return;
+            }
+            const auto target = RequireDocument(context, call.Params());
+            if (!target) {
+                call.Fail(target.error());
+                return;
+            }
+            const Optional<uint64_t> versionBefore = HistoryVersion(*target->document);
+            const std::expected<ListEditResult, ControlError> edit = target->document->ListRemove(*address, **at);
+            if (!edit) {
+                call.Fail(edit.error());
+                return;
+            }
+            StampAuthor(call, *target->document, versionBefore);
+            ReplyListEdit(call, *target, *address, *edit);
         }
 
         void HandleSnapshot(ControlCall& call, DocumentContext& context) {
@@ -310,6 +476,7 @@ namespace BECore {
             answer.file = TextView(state.file);
             answer.notes = std::move(*saved);
             answer.persistent = kSavedFilesPersist;
+            answer.warning = StartSettingsWarning(target->id);
             call.ReplyObject(answer);
         }
 
@@ -321,6 +488,12 @@ namespace BECore {
                 }
                 handle(call, *context);
             });
+        }
+
+        bool IsListedScene(ContentDocuments& documents, StringView id) {
+            Vector<EditorDocumentState> rows;
+            documents.AppendFiles(EditorDocumentKind::Scene, rows);
+            return eastl::any_of(rows.begin(), rows.end(), [id](const EditorDocumentState& row) { return StringView(row.id) == id; });
         }
 
     }  // namespace
@@ -336,9 +509,12 @@ namespace BECore {
         if (ContentDocument* const document = documents.Find(id)) {
             return document;
         }
+        // A scene that is listed and not active is no document: the editor's Open Scene row makes it the active one. An id no row has gets the general hint
+        const bool isScene = DocumentIdName(EditorDocumentKind::Scene, id).has_value() && IsListedScene(documents, id);
         return RefuseMissing(
             documents, panels, [id](const EditorDocumentState& row) { return StringView(row.id) == id; },
-            Format("no document '{}' is open: doc_open opens one, doc_list lists them", ShownClientText(id)));
+            isScene ? Format("no document '{}' is open: only the active scene is, and editor_command scene.open (after view.scenes) makes another one active", ShownClientText(id))
+                    : Format("no document '{}' is open: doc_open opens one, doc_list lists them", ShownClientText(id)));
     }
 
     void RegisterDocumentControl(ControlService& service, ContentDocuments& documents, const EditorDocuments& panels, EditorRunsProvider editorRuns) {
@@ -347,6 +523,9 @@ namespace BECore {
         Register(service, "doc_open", context, &HandleOpen);
         Register(service, "doc_get", context, &HandleGet);
         Register(service, "doc_set", context, &HandleSet);
+        Register(service, "doc_put", context, &HandlePut);
+        Register(service, "doc_list_insert", context, &HandleListInsert);
+        Register(service, "doc_list_remove", context, &HandleListRemove);
         Register(service, "doc_snapshot", context, &HandleSnapshot);
         Register(service, "doc_save", context, &HandleSave);
 
@@ -356,13 +535,29 @@ namespace BECore {
         const ControlParamInfo component{"component", "string", false, "Only for a document with nodes: the type name of a component of the node"};
         const ControlParamInfo index{"index", "integer", false, "Which component of that type, from 0; only with 'component'"};
         service.DescribeMethod("doc_list", {"The documents of the editor and the content files that open as documents, with their unsaved and open flags",
-                                            {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"}},
+                                            {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"},
+                                             {"scope", "string", false, "'game' for the content of the product, 'editor' for the editor's own files, 'all' (the default) for both"}},
                                             /*quiet=*/true});
         service.DescribeMethod(
             "doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits", {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"}}});
         service.DescribeMethod("doc_get", {"One value of an open document", {document, path, node, component, index}, /*quiet=*/true});
         const ControlParamInfo value{"value", "any", true, Format("A boolean, a number or a string; a name field takes a new text of at most {} bytes", ReaderLimits::kMaxPoolStringBytes)};
         service.DescribeMethod("doc_set", {"Writes one value of an open document as one undo step; the file changes with doc_save", {document, path, value, node, component, index}});
+        const ControlParamInfo listPath{"path", "string", true, "The property path of the list: it ends at the list, as in scene_list_insert"};
+        const ControlParamInfo position{"at", "integer", false, "A position in the list from 0; an insert takes one up to the size and the end without it"};
+        service.DescribeMethod("doc_put", {"Replaces what a path names (a value, an object, a whole list, an element) by JSON as one undo step, all or nothing; the file changes with doc_save",
+                                           {document, path, {"value", "any", true, "Any JSON value, in the shape doc_snapshot answers for that path"}, node, component, index}});
+        service.DescribeMethod("doc_list_insert", {"Puts an element into a list of an open document as one undo step; the file changes with doc_save",
+                                                   {document,
+                                                    listPath,
+                                                    position,
+                                                    {"type", "string", false, "A class of the list's factory, for a list of several classes"},
+                                                    {"value", "object", false, "The new element as a file holds it; a default element without it"},
+                                                    node,
+                                                    component,
+                                                    index}});
+        service.DescribeMethod("doc_list_remove", {"Takes an element out of a list of an open document as one undo step; the file changes with doc_save",
+                                                   {document, listPath, {"at", "integer", true, "The position of the element, from 0"}, node, component, index}});
         service.DescribeMethod("doc_snapshot", {"An open document, or what an address names in it, as JSON",
                                                 {document, {"path", "string", false, "The part to read; without an address the whole document"}, node, component, index},
                                                 /*quiet=*/true});

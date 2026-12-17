@@ -2,6 +2,7 @@
 
 #include <BECore/Audio/AudioClip.h>
 #include <BECore/Audio/AudioTypes.h>
+#include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Renderer/ITexture.h>
@@ -10,6 +11,7 @@
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/PanelAssets/PanelElements.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/ArtGen/ArtGenJobKinds.h>
 #include <Widgets/ArtGen/ArtGenPanelSlots.h>
 #include <Widgets/ArtGen/ArtGenPresetForm.h>
 #include <Widgets/ArtGen/ArtGenSession.h>
@@ -460,7 +462,8 @@ namespace BECore {
      *
      * The state of a run lives in `ArtGenSession`, which outlives the panel; the model makes its view of it again only when a key moved (the session's
      * `Version()`, whether a service polls, the control API's status, the bridge it started, the end of the bridge's start window), so a steady
-     * `Update` allocates nothing. `Initialize` installs the editor's acceptors in the session and registers its control methods (once per service).
+     * `Update` allocates nothing. `Initialize` installs the editor's acceptors in the session and registers its control methods (once per service). It also registers the job kinds `artgen.run` and
+     * `artgen.setup` (`ArtGenJobKinds.h`), which an agent follows with `job_status`.
      *
      * The preset being edited is the model's `ArtGenPresetForm`: `Update` first applies what the controls wrote into the view (a field that differs from
      * the form, an index that differs from the one shown; a pick loads that preset and drops the edits), then loads the first preset that loads, or a new
@@ -672,6 +675,11 @@ namespace BECore {
         bool _formMessageIsError = false;
         ArtGenPanelSlots _slots{*this};
         EditorProgressHandle _progressSource;
+        ArtGenRunJobKind _runJobKind{*this};
+        ArtGenSetupJobKind _setupJobKind{*this};
+        // After the kinds: a registration ends before the kind it names
+        ControlJobKindHandle _runJobHandle;
+        ControlJobKindHandle _setupJobHandle;
         // What the preset view showed of a value the form does not hold as shown: an edit is a view value that differs from these
         int32_t _shownIndex = -1;
         int32_t _shownWorkflowIndex = -1;

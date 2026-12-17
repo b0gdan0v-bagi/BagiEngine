@@ -1,12 +1,15 @@
 // Every tool of the MCP table is a method the editor registers. A file of its own: two of them come from editor widgets.
 
 #include <BECore/Control/ControlBuiltins.h>
+#include <BECore/Control/ControlJobsControl.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Control/PlayControl.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -14,13 +17,20 @@
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Time/Time.h>
+#include <BECore/UI/UIControl.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <BECore/Widgets/EditorStateControl.h>
 #include <Common/EngineEnvironment.h>
+#include <CoreSDL/SDLScreenshot.h>
 #include <LuauHost/ScriptControl.h>
+#include <Widgets/AssetInspector/AssetFilesControl.h>
+#include <Widgets/AssetInspector/AssetInspectorWidget.h>
+#include <Widgets/EditorLayout/EditorCommandControl.h>
+#include <Widgets/PanelAssets/PanelRootControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportControl.h>
@@ -43,6 +53,7 @@ namespace BECore::Tests {
         const auto editor = [] { return true; };
         RegisterControlBuiltins(service);
         RegisterSceneControl(service, scene, {}, &history);
+        RegisterSceneFindControl(service, scene);
         RegisterSceneNodeControl(service, scene, &history);
         RegisterSceneSnapshotControl(service, scene);
         RegisterSceneStructureControl(service, scene, [] { return false; }, history);
@@ -58,12 +69,23 @@ namespace BECore::Tests {
         RegisterEditorSelectionControl(service);
         RegisterViewportControl(service, viewport);
         RegisterScriptControl(service);
+        RegisterPlayControl(service, CoreManager::GetPlaySession(), CoreManager::GetTime(), [] { return RunMode::Editor; });
+        RegisterUIControl(service);
+        RegisterScreenshotControl(service);
+        RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
+        RegisterPanelRootControl(service);
+        RegisterJobsControl(service);
+        const auto assets = New<AssetInspectorWidget>();
+        RegisterAssetFilesControl(service, *assets);
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {
             const bool registered = std::any_of(methods.begin(), methods.end(), [&tool](const ControlMethodListing& method) { return method.name == tool.name; });
-            EXPECT_EQ(registered, tool.run != McpToolRun::Guide) << tool.name.c_str();
+            EXPECT_EQ(registered, tool.run != McpToolRun::Guide && tool.run != McpToolRun::Howto) << tool.name.c_str();
         }
+        UnregisterAssetFilesControl(service);
+        UnregisterPanelRootControl(service);
+        UnregisterEditorCommandControl(service);
         UnregisterViewportControl(service);
         UnregisterEditorSelectionControl(service);
     }

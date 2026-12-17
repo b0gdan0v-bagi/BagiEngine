@@ -1,15 +1,19 @@
 // The particle presets (ParticleEditor/ParticlePresets): the two files on disk, the game's entry over the engine's, the save by name, and the four the engine ships.
 
+#include <BECore/Cook/EditableConfigs.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Particles/ParticleSimulation.h>
+#include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/ParticleEditor/ParticlePresets.h>
+#include <Widgets/ParticleEditor/ParticlePresetsFile.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -343,6 +347,54 @@ namespace BECore::Tests {
         EXPECT_NE(fire.seed, smoke.seed);
         EXPECT_NE(sparks.seed, confetti.seed);
         EXPECT_NE(fire.seed, sparks.seed);
+    }
+
+    TEST(ParticlePresetsFileTest, BothFilesAreEditableWithTheElementNameTheLibraryReads) {
+        const EditableConfigRegistry& registry = EditableConfigRegistry::GetInstance();
+        for (const StringView stem : {"ParticlePresets", "GameParticlePresets"}) {
+            const EditableConfigEntry& entry = Require(registry.FindByStem(stem));
+            EXPECT_EQ(entry.rootType, "ParticlePresetsFile") << stem.data();
+            EXPECT_EQ(EditableConfigRegistry::ListElementName(entry, "presets"), "preset") << stem.data();
+            EXPECT_TRUE(IsParticlePresetsConfig(PoolString::Intern(stem))) << stem.data();
+        }
+        EXPECT_FALSE(IsParticlePresetsConfig("AudioConfig"_intern));
+        EXPECT_NE(registry.FindCheck("ParticlePresetsFile"), nullptr);
+    }
+
+    TEST(ParticlePresetsFileTest, TheMirrorOfTheShippedFileHoldsWhatTheLibraryReadsOfIt) {
+        EngineEnvironment::EnsureCoreServices();
+        XmlDeserializer reader;
+        ASSERT_TRUE(reader.LoadFromString(ReadShippedConfig("ParticlePresets.xml")));
+        ParticlePresetsFile file;
+        file.Deserialize(reader);
+        ASSERT_FALSE(reader.HasErrors());
+
+        FileSystem files;
+        files.AddContentRoot(Path(__FILE__).Parent().Parent().Parent());
+        files.Initialize();
+        ParticlePresets presets(files);
+        presets.Reload();
+        ASSERT_EQ(file.presets.size(), presets.List().size());
+        for (const ParticlePresetEntry& entry : file.presets) {
+            EXPECT_EQ(SaveEffect(entry.effect), SaveEffect(Require(presets.Find(StringView(entry.name.data(), entry.name.size()))))) << entry.name.c_str();
+        }
+        EXPECT_TRUE(CheckParticlePresetsFile(file).empty());
+    }
+
+    TEST(ParticlePresetsFileTest, TheCheckNamesTheIndexOfAPresetTheLibraryCouldNotSaveOrKeep) {
+        ParticlePresetsFile file;
+        for (const char* name : {"Fire", "a/b", "", "Fire", " Smoke"}) {
+            file.presets.push_back({});
+            file.presets.back().name = name;
+        }
+
+        const Vector<String> reasons = CheckParticlePresetsFile(file);
+
+        ASSERT_EQ(reasons.size(), 4u);
+        EXPECT_NE(reasons[0].find("presets[1].name 'a/b'"), String::npos) << reasons[0].c_str();
+        EXPECT_NE(reasons[1].find("presets[2].name ''"), String::npos) << reasons[1].c_str();
+        EXPECT_NE(reasons[2].find("presets[3].name 'Fire' repeats presets[0]"), String::npos) << reasons[2].c_str();
+        EXPECT_NE(reasons[3].find("presets[4]"), String::npos) << reasons[3].c_str();
     }
 
 }  // namespace BECore::Tests

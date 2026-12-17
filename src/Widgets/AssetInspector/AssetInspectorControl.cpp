@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <EASTL/sort.h>
+#include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorAnswers.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 
@@ -65,11 +66,13 @@ namespace BECore {
         service.DescribeMethod(kOpenMethod, {"Opens or raises the inspector window of a content file, as a double click in the Asset Browser; a scene file shows the Scene Editor",
                                              {{"path", "string", true, "The virtual path of an asset the Asset Browser lists, such as assets/board.png"}}});
         service.DescribeMethod(kListMethod, {"The open asset inspector windows with their unsaved flags", {}, /*quiet=*/true});
+        RegisterAssetFilesControl(service, widget);
     }
 
     void UnregisterAssetInspectorControl(ControlService& service) {
         service.UnregisterHandler(kOpenMethod);
         service.UnregisterHandler(kListMethod);
+        UnregisterAssetFilesControl(service);
     }
 
 }  // namespace BECore

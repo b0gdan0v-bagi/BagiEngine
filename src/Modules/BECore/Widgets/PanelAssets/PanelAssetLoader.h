@@ -54,4 +54,8 @@ namespace BECore {
     /// The checks that need the whole tree, for an asset that was not read from a file; appends to @p issues
     void ValidatePanelAsset(const PanelAsset& asset, const PanelValidationContext& context, Vector<PanelIssue>& issues);
 
+    /// Every command id the asset names, each once, in the order the tree names it: the asset's own `command` first, then the buttons, cells, menu items, popups and
+    /// inputs. It runs the validator's own walk with a predicate that records, so a kind of element that learns to name a command is found here with no change
+    [[nodiscard]] Vector<String> CollectPanelCommands(const PanelAsset& asset);
+
 }  // namespace BECore

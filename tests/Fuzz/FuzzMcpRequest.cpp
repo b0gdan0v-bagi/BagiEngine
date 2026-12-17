@@ -29,12 +29,12 @@ namespace BECore::Fuzz {
         /// Tools over the methods the target registers, one of every way a tool runs
         constexpr StringView kTable = R"({"server":"fuzz","instructions":"i","tools":[
 {"name":"scene_tree","description":"d","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
-{"name":"scene_set","description":"d","inputSchema":{"type":"object","required":["node","value"]},"run":"call","renames":{},"writes":true,"endsGroup":false},
-{"name":"scene_add_node","description":"d","inputSchema":{"type":"object","required":["name"]},"run":"call","renames":{},"writes":true,"endsGroup":false},
-{"name":"scene_move_node","description":"d","inputSchema":{"type":"object","required":["node","parent"]},"run":"call","renames":{},"writes":true,"endsGroup":false},
+{"name":"scene_set","description":"d","inputSchema":{"type":"object","properties":{"node":{},"value":{}},"required":["node","value"]},"run":"call","renames":{},"writes":true,"endsGroup":false},
+{"name":"scene_add_node","description":"d","inputSchema":{"type":"object","properties":{"name":{},"parent":{},"index":{}},"required":["name"]},"run":"call","renames":{},"writes":true,"endsGroup":false},
+{"name":"scene_move_node","description":"d","inputSchema":{"type":"object","properties":{"node":{},"parent":{}},"required":["node","parent"]},"run":"call","renames":{},"writes":true,"endsGroup":false},
 {"name":"undo","description":"d","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":true,"endsGroup":true},
-{"name":"viewport_screenshot","description":"d","inputSchema":{"type":"object"},"run":"image","renames":{"max_size":"maxSize"},"writes":false,"endsGroup":false},
-{"name":"guide","description":"d","inputSchema":{"type":"object"},"run":"guide","renames":{},"writes":false,"endsGroup":false}],
+{"name":"viewport_screenshot","description":"d","inputSchema":{"type":"object","properties":{"max_size":{}}},"run":"image","renames":{"max_size":"maxSize"},"writes":false,"endsGroup":false},
+{"name":"guide","description":"d","inputSchema":{"type":"object","properties":{"topic":{},"recipe":{}}},"run":"guide","renames":{},"writes":false,"endsGroup":false}],
 "guide":{"start":"read the tree first"},"scriptGuide":"how a script runs","hints":{"node_not_found":"read the tree again"},"deniedBuiltIns":["Bash"]})";
 
         constexpr const char* kScene = R"(<SceneManager><scenes><scene type="Scene" name="Fuzz"><nodes>

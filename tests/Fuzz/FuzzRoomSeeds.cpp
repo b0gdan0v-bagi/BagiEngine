@@ -615,6 +615,10 @@ namespace BECore::Fuzz {
             add("doc-get.bin", Request("76", "doc_get", R"({"document":"config:Probe","path":"leaves[0].label"})"));
             add("doc-set.bin", Request("77", "doc_set", R"({"document":"config:Probe","path":"i32","value":7})"));
             add("doc-set-interning.bin", Request("78", "doc_set", R"({"document":"config:Probe","path":"name","value":"fuzz_seed_document"})"));
+            add("doc-put.bin", Request("120", "doc_put", R"({"document":"config:Probe","path":"leaf","value":{"id":9,"label":"put"}})"));
+            add("doc-put-leaf.bin", Request("121", "doc_put", R"({"document":"config:Probe","path":"i32","value":7})"));
+            add("doc-list-insert.bin", Request("122", "doc_list_insert", R"({"document":"config:Probe","path":"leaves","at":1,"value":{"id":4,"label":"in"}})"));
+            add("doc-list-remove.bin", Request("123", "doc_list_remove", R"({"document":"config:Probe","path":"leaves","at":0})"));
             add("doc-snapshot.bin", Request("79", "doc_snapshot", R"({"document":"config:Probe"})"));
             add("doc-save.bin", Request("80", "doc_save", R"({"document":"config:Probe"})"));
             add("doc-get-component.bin", Request("81", "doc_get", R"({"document":"config:Probe","node":"Board/Cell[1]","component":"TransformComponent","index":0,"path":"x"})"));
@@ -633,7 +637,10 @@ namespace BECore::Fuzz {
             add("memory-stats.bin", Request("61", "memory_stats", R"({"sort":"count","frames":5,"reset":false})"));
             add("list-types.bin", Request("22", "list_types", R"({"base":"IWidget","recursive":false,"creatable":true})"));
             add("list-types-bad-flag.bin", Request("23", "list_types", R"({"base":5,"recursive":"yes"})"));
+            add("list-types-query.bin", Request("98", "list_types", R"({"query":"widget","limit":5,"fields":["icon","fields"]})"));
+            add("list-types-bad-limit.bin", Request("99", "list_types", R"({"base":"IWidget","limit":0,"extra":1})"));
             add("describe-type.bin", Request("24", "describe_type", R"({"name":"ProbeState"})"));
+            add("describe-type-fields.bin", Request("100", "describe_type", R"({"name":"ProbeState","fields":["methods","help"]})"));
             add("describe-type-unknown.bin", Request("25", "describe_type", R"({"name":"NoSuchType"})"));
             add("schema.bin", Request("26", "schema"));
             add("get-property.bin", Request("27", "get_property", R"({"root":"state","path":"leaves[0].label"})"));

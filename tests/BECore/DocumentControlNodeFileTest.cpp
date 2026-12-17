@@ -58,12 +58,44 @@ namespace BECore::Tests {
 </node>
 )";
 
+        constexpr const char* kSkeletonNode = R"(<node name="Box" contentVersion="{}">
+  <components>
+    <!-- where it is -->
+    <component type="TransformComponent" x="10" y="20" />
+    <component type="SkeletonComponent" speed="2" />
+  </components>
+</node>
+)";
+
         constexpr StringView kOpen = R"({"path":"config/nodes/Box.xml"})";
         constexpr StringView kDocument = R"({"document":"nodeFile:nodes/Box"})";
         constexpr StringView kGetX = R"({"document":"nodeFile:nodes/Box","component":"TransformComponent","path":"x"})";
         constexpr StringView kSetX = R"({"document":"nodeFile:nodes/Box","component":"TransformComponent","path":"x","value":77})";
 
     }  // namespace
+
+    /// A source that keeps the default Close: a document the scene or the sprite library owns is not the caller's to close
+    class FixedDocumentSource final : public ContentDocumentSource {
+    public:
+        explicit FixedDocumentSource(ContentDocument& document) : _document(document) {}
+
+        [[nodiscard]] EditorDocumentKind GetKind() const override {
+            return EditorDocumentKind::Scene;
+        }
+
+        void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
+
+        [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
+            return &_document;
+        }
+
+        [[nodiscard]] ContentDocument* Find(StringView /*id*/) override {
+            return &_document;
+        }
+
+    private:
+        ContentDocument& _document;
+    };
 
     /// A node file source with a ControlService and document registries of the test's own, wired as CoreManager wires it. Beside the source of the
     /// Config Editor, which is there only with the editor: ConfigDocumentControlTest
@@ -335,6 +367,133 @@ namespace BECore::Tests {
         EXPECT_EQ(Value("doc_get", kGetX), "77.0");
         RemoveFileIfPresent(NodeFile());
         EXPECT_EQ(Call("history", kDocument).ErrorCode(), "not_editable");
+    }
+
+    TEST_F(DocumentControlNodeFileTest, APutAndTheListMethodsEditAComponentOfTheNodeAsOneStepEachAndASaveWritesThemWithTheCommentsOfTheFile) {
+        _original = Format(kSkeletonNode, kContentVersion);
+        WriteFile(NodeFile(), _original);
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        const auto edit = [this](StringView method, StringView rest) { return Call(method, Format(R"({{"document":"nodeFile:nodes/Box","component":"SkeletonComponent",{}}})", rest)); };
+
+        const ControlReply inserted = edit("doc_list_insert", R"("path":"layers")");
+        ASSERT_TRUE(inserted.IsOk()) << inserted.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(inserted.Result(), "size"), Optional<int64_t>(1));
+        EXPECT_EQ(BoolOf(inserted.Result(), "dirty"), Optional<bool>(true));
+        const ControlReply put = edit("doc_put", R"("path":"layers","value":[{"name":"upper"},{"name":"lower","weight":0.5}])");
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(put.Result(), "changed"), Optional<bool>(true));
+        EXPECT_EQ(BoolOf(edit("doc_put", R"("path":"layers","value":[{"name":"upper"},{"name":"lower","weight":0.5}])").Result(), "changed"), Optional<bool>(false));
+        const ControlReply removed = edit("doc_list_remove", R"("path":"layers","at":0)");
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(removed.Result(), "size"), Optional<int64_t>(1));
+        EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","component":"SkeletonComponent","path":"layers[0].name"})"), "\"lower\"");
+
+        EXPECT_EQ(String(edit("doc_list_insert", R"("path":"speed")").ErrorCode()), "not_a_list");
+        EXPECT_EQ(String(edit("doc_list_remove", R"("path":"layers","at":5)").ErrorCode()), "out_of_range");
+        EXPECT_EQ(String(edit("doc_put", R"("path":"layers","value":[{"bogus":1}])").ErrorCode()), "invalid_params");
+        EXPECT_EQ(String(edit("doc_put", R"("path":"state","value":[])").ErrorCode()), "read_only");
+        EXPECT_EQ(String(edit("doc_put", R"("path":"layers[0]","value":{})").ErrorCode()), "type_mismatch");
+
+        // Each is a step of the document that `undo` with its id takes back: the remove, the put, the insert
+        EXPECT_EQ(IntOf(Call("undo", R"({"document":"nodeFile:nodes/Box","steps":3})").Result(), "applied"), Optional<int64_t>(3));
+        EXPECT_EQ(String(Call("doc_get", R"({"document":"nodeFile:nodes/Box","component":"SkeletonComponent","path":"layers[0].name"})").ErrorCode()), "not_found");
+        EXPECT_TRUE(DirtyRows().empty());
+
+        ASSERT_TRUE(edit("doc_put", R"("path":"layers","value":[{"name":"upper","clip":"wave"}])").IsOk());
+        const ControlReply saved = Call("doc_save", kDocument);
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        const String copy = ReadFile(_base / "overlay" / "config" / "nodes" / "Box.xml");
+        EXPECT_NE(copy.find("<!-- where it is -->"), String::npos) << copy.c_str();
+        EXPECT_NE(copy.find(R"(clip="wave")"), String::npos) << copy.c_str();
+    }
+
+    TEST_F(DocumentControlNodeFileTest, TheListMethodsAddAndTakeOutTheComponentsAndChildrenOfANodeBelowTheFileNodeAndAnUndoTakesEachBack) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        const auto call = [this](StringView method, StringView rest) { return Call(method, Format(R"({{"document":"nodeFile:nodes/Box",{}}})", rest)); };
+
+        const ControlReply component = call("doc_list_insert", R"("node":"Lid","path":"components","type":"RectComponent","value":{"width":7})");
+        ASSERT_TRUE(component.IsOk()) << component.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(component.Result(), "at"), Optional<int64_t>(0));
+        EXPECT_EQ(IntOf(component.Result(), "size"), Optional<int64_t>(1));
+        const ControlReply child = call("doc_list_insert", R"("path":"children","at":0,"value":{"name":"Hinge","layer":2})");
+        ASSERT_TRUE(child.IsOk()) << child.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(child.Result(), "size"), Optional<int64_t>(2));
+        EXPECT_EQ(Value("doc_get", R"({"document":"nodeFile:nodes/Box","node":"Lid","component":"RectComponent","path":"width"})"), "7.0");
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"nodeFile:nodes/Box"}));
+
+        EXPECT_EQ(String(call("doc_list_insert", R"("node":"Lid","path":"components","type":"RectComponent")").ErrorCode()), "component_exists");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"children","value":{"layer":1})").ErrorCode()), "invalid_params");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"children","value":{"name":"Deep","children":[]})").ErrorCode()), "invalid_params");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"components","type":"NoSuchComponent")").ErrorCode()), "unknown_type");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"children","at":7,"value":{"name":"X"})").ErrorCode()), "out_of_range");
+        EXPECT_EQ(String(call("doc_list_remove", R"("path":"children","at":7)").ErrorCode()), "out_of_range");
+        EXPECT_EQ(String(call("doc_list_insert", R"("path":"elements")").ErrorCode()), "not_editable");
+
+        const ControlReply removed = call("doc_list_remove", R"("path":"children","at":1)");
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(removed.Result(), "size"), Optional<int64_t>(1));
+        EXPECT_EQ(String(call("doc_get", R"("node":"Lid","path":"layer")").ErrorCode()), "node_not_found");
+
+        EXPECT_EQ(IntOf(Call("undo", R"({"document":"nodeFile:nodes/Box","steps":3})").Result(), "applied"), Optional<int64_t>(3));
+        EXPECT_TRUE(DirtyRows().empty());
+        ASSERT_TRUE(call("doc_list_insert", R"("path":"children","value":{"name":"Hinge"})").IsOk());
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        const String copy = ReadFile(_base / "overlay" / "config" / "nodes" / "Box.xml");
+        EXPECT_NE(copy.find(R"(name="Hinge")"), String::npos) << copy.c_str();
+        EXPECT_NE(copy.find("<!-- where it is -->"), String::npos) << copy.c_str();
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ACleanOpenDocumentIsClosedAndOpensAgainWithNoHistory) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        EXPECT_FALSE(_documents.Close("nodeFile:nodes/Box"));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetX), "77.0");
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        ASSERT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(1));
+
+        EXPECT_TRUE(_documents.Close("nodeFile:nodes/Box"));
+
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box false false"}));
+        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(_documents.Find("nodeFile:nodes/Box"), nullptr);
+        EXPECT_FALSE(_documents.Close("nodeFile:nodes/Box"));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        EXPECT_EQ(Value("doc_get", kGetX), "77.0");
+        EXPECT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(0));
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ADocumentWithUnsavedEditsIsNotClosed) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetX), "77.0");
+
+        EXPECT_FALSE(_documents.Close("nodeFile:nodes/Box"));
+
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box true true"}));
+        EXPECT_EQ(Value("doc_get", kGetX), "77.0");
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"nodeFile:nodes/Box"}));
+        // Not an id of this kind, and an id of another kind
+        EXPECT_FALSE(_documents.Close("Box"));
+        EXPECT_FALSE(_documents.Close("material:nodes/Box"));
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ASourceWithoutACloseKeepsItsDocumentAndTheNextSourceIsAsked) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ContentDocument* const open = _documents.Find("nodeFile:nodes/Box");
+        ASSERT_NE(open, nullptr);
+        ContentDocuments others;
+        FixedDocumentSource fixed(*open);
+        const ContentDocumentsHandle handle = others.Add(fixed);
+        EXPECT_FALSE(others.Close("scene:Main"));
+        EXPECT_EQ(others.Find("scene:Main"), open);
+
+        const ContentDocumentsHandle both = others.Add(*_nodes);
+
+        EXPECT_TRUE(others.Close("nodeFile:nodes/Box"));
+        EXPECT_EQ(_documents.Find("nodeFile:nodes/Box"), nullptr);
     }
 
 }  // namespace BECore::Tests

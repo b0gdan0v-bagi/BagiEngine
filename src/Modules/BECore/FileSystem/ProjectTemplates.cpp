@@ -88,7 +88,7 @@ namespace BECore {
                     return copied;
                 }
             }
-            // A template cannot carry them (its dot names are not copied); one a template does have stays the template's
+            // A template cannot carry the JSON files (its dot names are not copied) and the notes are one text for all templates; one a template does have stays the template's
             for (const ProjectAgentFile& agentFile : kProjectAgentFiles) {
                 if (std::any_of(files.begin(), files.end(), [&agentFile](const String& file) { return StringView(file) == agentFile.path; })) {
                     continue;

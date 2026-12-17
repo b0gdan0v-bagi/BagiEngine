@@ -3,17 +3,19 @@
 A data-only game is a project folder that the program `BagiPlayer` opens. This is what the folder holds and what happens to it when it is opened.
 
 ## The folder
+<!-- keywords: project folder, project.xml, config, assets, files of a project -->
 
 - `project.xml`: the manifest. A folder without one is no project and is not opened.
 - `config/SceneConfig.xml`: the scenes. It takes the place of the program's own scene file as a whole.
 - `config/`: beside it, node files (`config/nodes/<name>.xml`, one node with its components), bindings documents and the other configs of the content.
 - `assets/`: pictures, sounds, screens (`<name>.ui.xml`) and scripts (`assets/scripts/<name>.luau`).
-- `.mcp.json`, `opencode.json`, `.gemini/settings.json`: they connect a terminal agent to the editor's MCP server through the environment and hold no token. Leave them be.
+- `.mcp.json`, `opencode.json`, `.gemini/settings.json`: they connect a terminal agent to the editor's MCP server through the environment and hold no token. Two short notes for agents in the root of the project say the same as this guide. Leave them be.
 - `.bagi-backup/`: the originals that an update of the format kept (below). No part of the game.
 
 A project holds content and no settings of the program. A file of the folder takes the place of the program's file of the same path, so put no program config there (application, window, renderer, editor panels).
 
 ## The manifest
+<!-- keywords: manifest, project.xml, game name, startScene, attributes -->
 
 ```xml
 <project name="My Game" startScene="Main" description="One line about it." engineVersion="0.1.0" contentVersion="1"/>
@@ -27,11 +29,12 @@ A project holds content and no settings of the program. A file of the folder tak
 | `engineVersion` | the engine that wrote the project last | written for you |
 | `contentVersion` | the version of the content format the project was written in last | written for you |
 
-The numbers of the example are only examples. You may edit `name`, `startScene` and `description` with your own file tool while the program does not run.
+The numbers of the example are only examples. Edit `name`, `startScene` and `description` through the document `config:project` (`doc_open(path="project.xml")`, then `doc_set` and `doc_save`; the editor refuses the save under `--content-overlay`, which covers `config/` and `assets/` only). A person may also edit the file while the program does not run.
 
-Never write `engineVersion` or `contentVersion` yourself. Both are written when the project is made and by every save of its content through the tools (a script write included); the update of an older project writes `contentVersion`. Playing writes nothing.
+Never write `engineVersion` or `contentVersion` yourself (the document refuses them: they are read only). Both are written when the project is made and by every save of its content through the tools (a script write included); the update of an older project writes `contentVersion`. Playing writes nothing.
 
 ## Versions
+<!-- keywords: version, contentVersion, older project, .bagi-backup, newer project -->
 
 Content files carry `contentVersion` too. Before a program opens a project it reads the number of the manifest and of each content file:
 
@@ -42,10 +45,10 @@ Content files carry `contentVersion` too. Before a program opens a project it re
 A newer `engineVersion` alone is only a warning in the log.
 
 ## Templates
+<!-- keywords: template, new project, starter, copy a project -->
 
 A new project starts empty or from a template, a ready project folder the program ships: an empty one with one scene, and a few small games made of data and scripts. Making one copies the files of the template into a new or empty folder and writes a manifest with your name for the game, the template's start scene and the current versions.
 
 - A person makes one in the editor of `BagiPlayer`: File, New game...
-- Where this server has the tool project_new, it makes one too; its description lists the templates.
 
 Content is changed with the content tools, never by writing its XML by hand. guide("content") has how.

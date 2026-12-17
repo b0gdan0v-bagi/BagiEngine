@@ -204,6 +204,28 @@ namespace BECore::Tests {
         EXPECT_TRUE(_panels.Collect().empty());
     }
 
+    TEST_F(DocumentControlMaterialTest, DocPutTakesTheItemsOfAMaterialAndTheListMethodsSayItHasNoList) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+
+        const ControlReply put = Call("doc_put", R"({"document":"material:assets/materials/water.material.xml","path":"parameters.tint","value":{"x":1}})");
+
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(put.Result(), "changed"), Optional<bool>(true));
+        EXPECT_EQ(BoolOf(put.Result(), "dirty"), Optional<bool>(true));
+        EXPECT_EQ(Value("doc_get", R"({"document":"material:assets/materials/water.material.xml","path":"parameters.tint.y"})"), "1.0");
+        const ControlReply same = Call("doc_put", R"({"document":"material:assets/materials/water.material.xml","path":"parameters.tint","value":{"x":1,"y":1,"z":1,"w":1}})");
+        EXPECT_EQ(BoolOf(same.Result(), "changed"), Optional<bool>(false));
+        EXPECT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(1));
+        EXPECT_EQ(Value("doc_put", R"({"document":"material:assets/materials/water.material.xml","path":"parameters.tint","value":{"q":1}})"), "not_found");
+
+        const ControlReply insert = Call("doc_list_insert", R"({"document":"material:assets/materials/water.material.xml","path":"parameters","value":{"x":1}})");
+        const ControlReply remove = Call("doc_list_remove", R"({"document":"material:assets/materials/water.material.xml","path":"parameters","at":0})");
+        EXPECT_EQ(String(insert.ErrorCode()), "not_editable");
+        EXPECT_EQ(String(remove.ErrorCode()), "not_editable");
+        EXPECT_NE(String(insert.ErrorMessage()).find("no list"), String::npos) << insert.ErrorMessage().c_str();
+    }
+
     TEST_F(DocumentControlMaterialTest, UndoRedoAndHistoryFollowTheWritesOfAClient) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
@@ -272,6 +294,46 @@ namespace BECore::Tests {
         ASSERT_EQ(broken.size(), 1u);
         EXPECT_FALSE(broken.front().ok);
         EXPECT_EQ(material->GetAsset().blend, BlendMode::Add);
+    }
+
+    TEST_F(DocumentControlMaterialTest, ACleanOpenMaterialIsClosedAndOneWithUnsavedEditsIsNot) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        EXPECT_FALSE(_documents.Close(kId));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetRed), "0.25");
+        EXPECT_FALSE(_documents.Close(kId));
+        EXPECT_EQ(Listed(), (Vector<String>{Format("{} true true", kId)}));
+        EXPECT_EQ(Value("doc_get", kGetRed), "0.25");
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        ASSERT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(1));
+
+        EXPECT_TRUE(_documents.Close(kId));
+
+        EXPECT_EQ(Listed(), (Vector<String>{Format("{} false false", kId)}));
+        EXPECT_EQ(Call("doc_get", kGetRed).ErrorCode(), "unknown_document");
+        EXPECT_FALSE(_documents.Close(kId));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        EXPECT_EQ(Value("doc_get", kGetRed), "0.25");
+        EXPECT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(0));
+    }
+
+    TEST_F(DocumentControlMaterialTest, TheResourceOfAClosedMaterialStaysValidAndFollowsTheFile) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_NO_FATAL_FAILURE(MountForLoaders());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        // Loaded by the open, as the check of a project does it: a component that asks later gets this object
+        const ResourceHandle<MaterialResource> material = Loaded();
+        ASSERT_TRUE(material);
+        ASSERT_EQ(material->GetAsset().parameters.size(), 1u);
+
+        ASSERT_TRUE(_documents.Close(kId));
+
+        EXPECT_EQ(Loaded().GetPtr(), material.GetPtr());
+        EXPECT_EQ(material->GetAsset().parameters.front().x, 0.5f);
+        const Vector<AppliedFileChange> changed = ChangeFile(R"(<Material cull="None"/>)");
+        ASSERT_EQ(changed.size(), 1u);
+        EXPECT_TRUE(changed.front().ok) << changed.front().error.c_str();
+        EXPECT_EQ(material->GetAsset().cull, CullMode::None);
     }
 
 }  // namespace BECore::Tests

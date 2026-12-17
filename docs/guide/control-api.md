@@ -50,17 +50,19 @@ from bagi_session import GameSession  # noqa: E402
 
 A node is named by its path from the scene's root, `Text/Title`, and a component by its type, `TextComponent`. `path` is the field, written with the same name the file and the inspector use ([Config and reflection](config-and-reflection.md) follows one field through all of them). `scene_set` answers with what the field holds after the write.
 
-A path says where a node is, so it can lead to another node after one is added, removed or renamed. `scene_tree` also gives every node an `id`, a number you can pass as `node` instead of the path, and it stays with that node. An id lasts only while the scene is loaded, so write paths into anything you want to run again.
+A path says where a node is, so it can lead to another node after one is added, removed or renamed. `scene_find` lists only the nodes with a given name, component or field value. `scene_tree` also gives every node an `id`, a number you can pass as `node` instead of the path, and it stays with that node. An id lasts only while the scene is loaded, so write paths into anything you want to run again.
+
+A picture, sound, font or model that is not in the game yet comes in with `asset_import` (the editor's control API and its MCP server): it copies the file into `assets/` and answers the path a field takes, because a field never takes a path of this machine and `content_validate` reports one. `asset_list` lists the files the game has by kind.
 
 A write the game refuses changes nothing and raises a `ControlError` whose `code` you can test: here `not_found`, because `TextComponent` has no field `nope`. A wrong type is `type_mismatch`, a number outside a field's range is `out_of_range`. The game's refusal is always a `ControlError`; a `SessionError` is the session's own (no game, a lost connection, a missing executable).
 
-You can change the shape of the scene too. `scene_add_node`, `scene_remove_node`, `scene_move_node` and `scene_rename_node` edit the node tree. `scene_add_component` and `scene_remove_component` edit the components of a node. `scene_list_insert` and `scene_list_remove` add and remove the elements of a list, such as the elements of a UI canvas. For many changes at once, `scene_snapshot` gives a node and everything below it as JSON, and `scene_put` makes the node match your edited copy: values, nodes, components and canvas elements. In the editor each of these changes is a step you can undo.
+You can change the shape of the scene too. `scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node` and `scene_duplicate_node` (a copy of a node and what is below it) edit the node tree. `scene_add_component` and `scene_remove_component` edit the components of a node. `scene_list_insert` and `scene_list_remove` add and remove the elements of a list, such as the elements of a UI canvas. For many changes at once, `scene_snapshot` gives a node and everything below it as JSON, and `scene_put` makes the node match your edited copy: values, nodes, components and canvas elements. In the editor each of these changes is a step you can undo.
 
 A change can be taken back. `undo` and `redo` move along the edit history by `steps`, and `history` lists the steps with the name of the client that made each. To try a change and take it back whole, `edit_begin` opens a group: your writes until `edit_commit` are one step, and `edit_rollback` puts the scene back as it was. `undo`, `redo` and `history` also take a `document` (an id from `doc_list`), so a `doc_set` of a config, a screen, a node file or the sprite library is undone the same way. A group covers the scene only.
 
 A new name is accepted only in the editor run mode (`--editor`). In the Game mode a name has to be one the game already knows, else the call is refused with `interning`. So you build new content in the editor, and keep it with `scene_save`.
 
-After your edits, `content_validate` checks the scene as a whole and writes nothing: a sprite or a file that is not there, what a save would lose, a layout that does not fit. In the editor it can also check a file you edit with the `doc_*` methods: pass its id as `document`.
+After your edits, `content_validate` checks the scene as a whole and writes nothing: a sprite or a file that is not there, what a save would lose, a layout that does not fit. In the editor it can also check a file you edit with the `doc_*` methods: pass its id as `document`, or pass `project` to check every scene and file in one call.
 
 ## Click and look
 

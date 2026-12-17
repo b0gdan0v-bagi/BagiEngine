@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Control/ControlTypes.h>
+#include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Reflection/PropertyAccess.h>
@@ -50,6 +51,25 @@ namespace BECore {
 
         /// Writes the leaf at @p address by the write rules of a client (`SetClientProperty`); a refused write changes nothing
         [[nodiscard]] virtual std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) = 0;
+
+        /**
+         * @brief Replaces what @p address names (a leaf, an object, a whole list, an element) by @p value, read through reflection like a snapshot of the kind
+         *
+         * Strict and all or nothing: a refused call leaves no step and no mark. Answers whether anything changed; a value equal to the held one is no step. A kind that
+         * does not override it answers `not_editable` and says what to use instead.
+         */
+        [[nodiscard]] virtual std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value);
+
+        /**
+         * @brief Puts an element into the list @p address ends at, at @p at (the end when empty)
+         *
+         * @p type names a class of the list's factory (looked up, never interned); @p element is the new element as a file would hold it, a default one without.
+         * One step; a refused call leaves none. A kind that does not override it answers `not_editable`.
+         */
+        [[nodiscard]] virtual std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element);
+
+        /// Takes the element at @p at out of the list @p address ends at, as one step; a kind that does not override it answers `not_editable`
+        [[nodiscard]] virtual std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at);
 
         /// Writes what @p address names, the whole document for an empty path, as exactly one JSON value; after an error the caller drops what was written
         [[nodiscard]] virtual std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) = 0;
@@ -103,6 +123,14 @@ namespace BECore {
 
         /// The open document of the id @p id, or null
         [[nodiscard]] virtual ContentDocument* Find(StringView id) = 0;
+
+        /**
+         * @brief Closes the open document of the id @p id when it has no unsaved edits; true when it did
+         *
+         * For a caller that opened a document itself to read it. A pointer to the document, and its history, is dead afterwards: a window that
+         * got the document through Open() holds one, so only a document the caller found closed may be closed. The default has no document to close.
+         */
+        [[nodiscard]] virtual bool Close(StringView id);
     };
 
     class ContentDocuments;
@@ -159,6 +187,9 @@ namespace BECore {
 
         /// The open document of the id @p id, of the earliest source that has it; null when none does
         [[nodiscard]] ContentDocument* Find(StringView id);
+
+        /// `ContentDocumentSource::Close` of the sources in order, until one closes it; false when none does. No `doc_*` method calls it: a client has no close
+        [[nodiscard]] bool Close(StringView id);
 
     private:
         friend class ContentDocumentsHandle;

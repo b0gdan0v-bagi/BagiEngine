@@ -485,6 +485,9 @@ namespace BECore {
         set.kind = KindOfSet(set);
         job.state = ArtGenSetJobState::Running;
         job.error.clear();
+        if (_run.setName.empty() && _run.id != 0) {
+            _lastSingleRun = std::move(_run);
+        }
         _run = ArtGenRun{};
         _run.id = _nextId++;
         _run.state = ArtGenRunState::Queued;

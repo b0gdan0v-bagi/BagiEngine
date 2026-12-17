@@ -1,4 +1,5 @@
 ## Working on a script
+<!-- keywords: script_write, script_read, script_reload, work on a script, test a script -->
 
 The roots, global events and components differ from game to game: `script_guide()` answers the text above followed by the index of this game's API, and `script_guide(type="TransformComponent")` the fields and the methods of one type and of its ancestors. Do not guess a name.
 

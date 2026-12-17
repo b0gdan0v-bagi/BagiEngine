@@ -115,7 +115,10 @@ namespace BECore {
         session.SetAtlasPacker(&PackAtlasForControl);
         session.SetFrameMeasurer(&MeasureFrameForControl);
         session.SetAcceptBatch(&BeginAcceptBatch, &EndAcceptBatch);
-        session.RegisterControl(_services.control != nullptr ? *_services.control : CoreManager::GetControlService());
+        ControlService& service = _services.control != nullptr ? *_services.control : CoreManager::GetControlService();
+        session.RegisterControl(service);
+        _runJobHandle = service.Jobs().RegisterKind(kArtGenRunJobKind, _runJobKind);
+        _setupJobHandle = service.Jobs().RegisterKind(kArtGenSetupJobKind, _setupJobKind);
         _slots.Register();
         _progressSource = EditorProgressRegistry::GetInstance().Register([this] { return ReadProgress(); });
     }

@@ -114,6 +114,11 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneSave, "scene.save", CATEGORY = Scene);
         /// The inspector's Add Component button: `SceneEditorWidget` asks for the Add Component dialog of the selected node (a locked one gets none)
         BE_EDITOR_COMMAND(kSceneEditorAddComponent, "sceneEditor.addComponent", CATEGORY = Scene);
+        /// New Node File of the primary selected node (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the new node file (`nodes/Hud`), and the node is
+        /// replaced at once by an instance of it; without one the "New Node File" dialog opens for the node
+        BE_EDITOR_COMMAND(kSceneEditorNewNodeFile, "sceneEditor.newNodeFile", CATEGORY = Scene);
+        /// Places a node file as a node at the top of the active scene (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the file (`nodes/Hud`)
+        BE_EDITOR_COMMAND(kSceneEditorAddNodeFile, "sceneEditor.addNodeFile", CATEGORY = Scene);
         /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
         BE_EDITOR_COMMAND(kSceneEditorRenameNode, "sceneEditor.renameNode", CATEGORY = Scene);
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)
@@ -166,15 +171,13 @@ namespace BECore {
         BE_EDITOR_COMMAND(kConsoleShowClient, "console.showClient", CATEGORY = Tools);
         /// The chat windows (programs in pseudo-terminals, one dock window per chat: config/panels/TerminalChatPanel.xml). The `terminal.*` rows are the window's
         /// buttons and popups: the window's own TerminalChatModel runs them (a window has no "active chat", the bus cannot say which one clicked), and none takes an
-        /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. The compose field's: `send` pastes
-        /// its text into the program, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor
-        /// context to it
+        /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. `insertNode`, `insertAsset` and
+        /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (no Enter)
         BE_EDITOR_COMMAND(kTerminalCloseConfirm, "terminal.closeConfirm", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalCloseCancel, "terminal.closeCancel", CATEGORY = Agents);
         /// The chat's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
         BE_EDITOR_COMMAND(kTerminalShowCalls, "terminal.showCalls", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalRevertTab, "terminal.revertTab", CATEGORY = Agents);
-        BE_EDITOR_COMMAND(kTerminalSend, "terminal.send", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertNode, "terminal.insertNode", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertAsset, "terminal.insertAsset", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertContext, "terminal.insertContext", CATEGORY = Agents);
@@ -378,7 +381,19 @@ namespace BECore {
         /// and both popups' `closeCommand`
         BE_EDITOR_COMMAND(kSceneDialogsAddNode, "sceneDialogs.addNode", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDialogsAddComponent, "sceneDialogs.addComponent", CATEGORY = Scene);
+        /// The OK button of the "New Node File" dialog (the same file names it): SceneDialogsModel makes the file of the node the dialog was opened for and takes no argument
+        BE_EDITOR_COMMAND(kSceneDialogsNewNodeFile, "sceneDialogs.newNodeFile", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDialogsCancel, "sceneDialogs.cancel", CATEGORY = Scene);
+        /// Shows and hides the Scenes panel: the `command` of config/panels/ScenesPanel.xml
+        BE_EDITOR_COMMAND(kViewScenes, "view.scenes", CATEGORY = Scene);
+        /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
+        /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
+        /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument
+        BE_EDITOR_COMMAND(kSceneNew, "scene.new", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneOpen, "scene.open", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneOpenSave, "scene.openSave", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneOpenDiscard, "scene.openDiscard", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneOpenCancel, "scene.openCancel", CATEGORY = Scene);
         /// The Layouts and Delete Layout menus of the menu bar (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
         /// (the folder is read again); load and delete take the name of a saved layout as the argument and do nothing for an empty or unknown one
         BE_EDITOR_COMMAND(kLayoutsMenuOpened, "layouts.menuOpened", CATEGORY = View);

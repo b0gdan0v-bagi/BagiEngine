@@ -17,7 +17,9 @@ namespace BECore {
      *
      * It edits the library of its model, which holds the unsaved flag and saves. A client's write is one step of the history here, which joins no other.
      * The panel's edits are in no history, so the model drops the steps at one (`ForgetSteps`). A step applies only to the entry as the step left it, so an
-     * undo or a redo never overwrites a change made by another writer of the library: the step is dropped (`EditResult::StepDropped`).
+     * undo or a redo never overwrites a change made by another writer of the library: the step is dropped (`EditResult::StepDropped`). An added or a removed sprite
+     * is one step too: an undo of an add takes the sprite out only while it is exactly as the step left it, and an undo of a removal puts it back at its position,
+     * or at the end when the list is shorter now.
      */
     class SpriteLibraryDocument final : public ContentDocument {
     public:
@@ -27,6 +29,9 @@ namespace BECore {
         [[nodiscard]] EditorDocumentState GetInfo() const override;
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override;
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override;
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override;
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override;
         [[nodiscard]] std::expected<Vector<String>, ControlError> Save() override;
 
@@ -52,6 +57,8 @@ namespace BECore {
 
     private:
         [[nodiscard]] bool Apply(IEditCommand& command, EditSide side);
+        /// The step of a list edit on one side; the list is changed only when the entry can go in or is still exactly as the step left it
+        [[nodiscard]] bool ApplyListEdit(bool inserted, const SpriteEntry& entry, size_t at, EditSide side);
         /// The picture of a new path may be loadable although an earlier load of it failed
         void NoteTextureChange(const SpriteEntry& before, const SpriteEntry& after);
 

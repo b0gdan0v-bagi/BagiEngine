@@ -5,11 +5,15 @@
   </sources>
   <elements>
     <element type="PanelEmptyState" id="unsupported" icon="circle-alert" text="No terminal on this platform: a chat needs macOS or Linux" visible="!chat.supported"/>
-    <element type="PanelRow" id="agent" visible="chat.hasClient">
+    <element type="PanelRow" id="top" visible="chat.started">
       <elements>
-        <element type="PanelText" id="client" bind="chat.clientText" style="Disabled"/>
-        <element type="PanelButton" id="showCalls" icon="list" text="Show calls" command="terminal.showCalls" tooltip="Open the Console on the Agent category with this chat's calls"/>
-        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="terminal.revertTab" enableWhen="chat.canRevert" tooltip="Take back what this chat's agent changed, if nothing else was done after it"/>
+        <element type="PanelText" id="client" bind="chat.clientText" style="Disabled" visible="chat.hasClient"/>
+        <element type="PanelButton" id="showCalls" icon="list" text="Show calls" command="terminal.showCalls" tooltip="Open the Console on the Agent category with this chat's calls" visible="chat.hasClient"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="terminal.revertTab" enableWhen="chat.canRevert" tooltip="Take back what this chat's agent changed, if nothing else was done after it" visible="chat.hasClient"/>
+        <element type="PanelButton" id="insertNode" icon="box" command="terminal.insertNode" enableWhen="chat.canInsertNode" tooltip="Paste the path of the selected scene node into the program (no Enter)"/>
+        <element type="PanelButton" id="insertAsset" icon="image" command="terminal.insertAsset" enableWhen="chat.canInsertAsset" tooltip="Paste the path of the selected asset into the program (no Enter)"/>
+        <element type="PanelButton" id="insertContext" icon="info" command="terminal.insertContext" enableWhen="chat.canInsertContext" tooltip="Paste the editor's context (the selected node, asset and scene, the git branch) into the program (no Enter)"/>
+        <element type="PanelButton" id="fileTodo" icon="list-checks" command="terminal.fileTodo" tooltip="File a Todo entry about this chat: the Todo panel's New entry gets the chat's name and program in the text"/>
       </elements>
     </element>
     <element type="PanelText" id="mcpNotice" icon="plug" bind="chat.mcpText" style="Warning" wrap="true" visible="chat.hasMcpText"/>
@@ -25,20 +29,6 @@
       </elements>
     </element>
     <element type="PanelSlot" id="screen" name="terminalScreen" visible="chat.started"/>
-    <element type="PanelChild" id="compose" height="7" visible="chat.started">
-      <elements>
-        <element type="PanelInput" id="composeText" bind="chat.composeText" lines="4" hint="Write to the program; Send pastes it"/>
-        <element type="PanelRow" id="composeButtons">
-          <elements>
-            <element type="PanelButton" id="insertNode" icon="box" text="Node path" command="terminal.insertNode" tooltip="Put the path of the selected scene node into the field"/>
-            <element type="PanelButton" id="insertAsset" icon="image" text="Asset path" command="terminal.insertAsset" tooltip="Put the path of the selected asset into the field"/>
-            <element type="PanelButton" id="insertContext" icon="info" text="Editor context" command="terminal.insertContext" tooltip="Put the editor's context (the selected node, asset and scene, the git branch) into the field"/>
-            <element type="PanelButton" id="fileTodo" icon="list-checks" command="terminal.fileTodo" tooltip="File a Todo entry about this chat: the Todo panel's New entry gets the chat's name and program in the text"/>
-            <element type="PanelButton" id="send" icon="send" text="Send" command="terminal.send" enableWhen="chat.canSend" tooltip="Paste the text into this chat's program; it does not press Enter"/>
-          </elements>
-        </element>
-      </elements>
-    </element>
     <element type="PanelPopup" id="closeChat" title="Close chat" open="chat.confirmClose" closeCommand="terminal.closeCancel">
       <elements>
         <element type="PanelText" id="closeText" bind="chat.confirmText" wrap="true"/>

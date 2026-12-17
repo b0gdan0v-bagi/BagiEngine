@@ -64,6 +64,9 @@ namespace BECore {
                 return std::unexpected(Format("'{}' cannot be instantiated", drop.path.CStr()));
             }
             node->SetGenerated(false);
+            if (drop.keepFilePosition) {
+                return node.Get();
+            }
             if (const IntrusivePtr<TransformComponent> transform = node->GetComponent<TransformComponent>()) {
                 // Where the middle of the box is seen from a position of (0, 0): the file's scale and turn move it about the pivot. The node is at the top of
                 // the scene, so its parent's space is the scene's

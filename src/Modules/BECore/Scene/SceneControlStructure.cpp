@@ -292,6 +292,63 @@ namespace BECore {
             ReportAndReply(call, service, *named->node);
         }
 
+        void HandleSceneDuplicateNode(ControlCall& call, ControlService& service, StructureSource& source) {
+            auto ref = RequireParamNode(call.Params());
+            if (!ref) {
+                call.Fail(ref.error());
+                return;
+            }
+            Optional<String> name;
+            if (FindParam(call.Params(), "name")) {
+                auto read = ReadNodeName(call.Params());
+                if (!read) {
+                    call.Fail(read.error());
+                    return;
+                }
+                name = std::move(*read);
+            }
+            const auto scene = RequireActiveScene(source.find);
+            if (!scene) {
+                call.Fail(scene.error());
+                return;
+            }
+            const auto named = RequireSceneNode(**scene, std::move(*ref));
+            if (!named) {
+                call.Fail(named.error());
+                return;
+            }
+            if (const auto authored = RequireAuthoredNode(*named); !authored) {
+                call.Fail(authored.error());
+                return;
+            }
+            Optional<PoolString> pooled;
+            if (name) {
+                const auto known = RequireClientName(*name, source.IsAuthoring());
+                if (!known) {
+                    call.Fail(known.error());
+                    return;
+                }
+                pooled = *known;
+            }
+            // The copy and its name are one step, nested into the group of the caller when one is open
+            if (pooled) {
+                source.history.BeginGroup(**scene, Format("Duplicate {}", named->node->GetName().CStr()));
+            }
+            const IntrusivePtr<SceneNode> copy = source.history.DuplicateNode(**scene, *named->node);
+            if (copy && pooled) {
+                source.history.RenameNode(**scene, *copy, *pooled);
+            }
+            if (pooled) {
+                source.history.EndGroup();
+            }
+            if (!copy) {
+                call.Fail(ControlErrors::kInternalError, "the node was not duplicated");
+                return;
+            }
+            SceneEvents::SceneStructureEditedEvent::Emit(*scene);
+            ReportAndReply(call, service, *copy);
+        }
+
     }  // namespace
 
     void RegisterSceneStructureControl(ControlService& service, SceneProvider activeScene, SceneAuthoringProvider authoring, SceneEditHistory& history) {
@@ -300,6 +357,7 @@ namespace BECore {
         service.RegisterHandler("scene_remove_node", [&service, source](ControlCall& call) { HandleSceneRemoveNode(call, service, *source); });
         service.RegisterHandler("scene_move_node", [&service, source](ControlCall& call) { HandleSceneMoveNode(call, service, *source); });
         service.RegisterHandler("scene_rename_node", [&service, source](ControlCall& call) { HandleSceneRenameNode(call, service, *source); });
+        service.RegisterHandler("scene_duplicate_node", [&service, source](ControlCall& call) { HandleSceneDuplicateNode(call, service, *source); });
 
         const ControlParamInfo node{"node", "any", true, "The path (a string) or the id (an integer) of the node, as in scene_get"};
         const ControlParamInfo name{"name", "string", true, "The name of the node; outside the editor run mode one the program knows"};
@@ -310,6 +368,9 @@ namespace BECore {
         service.DescribeMethod("scene_move_node", {"Gives a node of the active scene another parent or place, as an undoable edit",
                                                    {node, {"parent", "any", true, "The path or the id of the new parent; null for the scene root"}, index}});
         service.DescribeMethod("scene_rename_node", {"Renames a node of the active scene, as an undoable edit", {node, name}});
+        service.DescribeMethod("scene_duplicate_node",
+                               {"Copies a node of the active scene with what is below it, right after it, as one undoable edit; answers the copy",
+                                {node, {"name", "string", false, "The name of the copy, which is called 'Name (copy)' without it; outside the editor run mode one the program knows"}}});
     }
 
 }  // namespace BECore

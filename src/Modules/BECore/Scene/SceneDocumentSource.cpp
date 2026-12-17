@@ -15,25 +15,30 @@ namespace BECore {
     /// The active scene as a document; the scene is asked for in each call
     class SceneDocument final : public ContentDocument {
     public:
-        SceneDocument(SceneProvider activeScene, SceneAuthoringProvider authoring, SceneEditHistory& history, ConfigManagerProvider configs, ControlService& service)
-            : _activeScene(std::move(activeScene)), _authoring(std::move(authoring)), _history(history), _configs(std::move(configs)), _service(service) {}
+        SceneDocument(SceneProvider activeScene, SceneAuthoringProvider authoring, SceneEditHistory& history, ConfigManagerProvider configs, ControlService& service, SceneListProvider scenes)
+            : _activeScene(std::move(activeScene)), _authoring(std::move(authoring)), _history(history), _configs(std::move(configs)), _service(service), _scenes(std::move(scenes)) {}
 
         [[nodiscard]] Scene* FindScene() const {
             return _activeScene ? _activeScene() : nullptr;
         }
 
         /// The row of the scene config for a scene named @p name; without a config manager it names no file
-        [[nodiscard]] EditorDocumentState MakeState(StringView name) const {
+        [[nodiscard]] EditorDocumentState MakeState(StringView name, bool dirty) const {
             const ConfigManager* const configs = _configs ? _configs() : nullptr;
             if (configs == nullptr) {
-                return MakeDocumentRow(EditorDocumentKind::Scene, name, _history.IsDirty());
+                return MakeDocumentRow(EditorDocumentKind::Scene, name, dirty);
             }
-            return MakeConfigDocument(*configs, EditorDocumentKind::Scene, name, _history.IsDirty(), ConfigNames::scene);
+            return MakeConfigDocument(*configs, EditorDocumentKind::Scene, name, dirty, ConfigNames::scene);
+        }
+
+        /// The scenes that have a row besides the active one
+        [[nodiscard]] Span<const IntrusivePtr<Scene>> ListScenes() const {
+            return _scenes ? _scenes() : Span<const IntrusivePtr<Scene>>();
         }
 
         [[nodiscard]] EditorDocumentState GetInfo() const override {
             const Scene* const scene = FindScene();
-            return MakeState(scene != nullptr ? scene->GetName().ToStringView() : StringView());
+            return MakeState(scene != nullptr ? scene->GetName().ToStringView() : StringView(), _history.IsDirty());
         }
 
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override {
@@ -91,6 +96,19 @@ namespace BECore {
             }
             ReportNodeTouched(_service, *target->at.node.node, type, field);
             return {};
+        }
+
+        // The scene has its own methods for these, which also carry the edit group and the touch record
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& /*address*/, JsonView /*value*/) override {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "a scene is put with scene_put"));
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& /*address*/, Optional<size_t> /*at*/, StringView /*type*/, Optional<JsonView> /*element*/) override {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "the lists of a scene are edited with scene_list_insert"));
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& /*address*/, size_t /*at*/) override {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "the lists of a scene are edited with scene_list_remove"));
         }
 
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
@@ -169,22 +187,32 @@ namespace BECore {
         SceneEditHistory& _history;
         mutable ConfigManagerProvider _configs;
         ControlService& _service;
+        mutable SceneListProvider _scenes;
     };
 
-    SceneDocumentSource::SceneDocumentSource(SceneProvider activeScene, SceneAuthoringProvider authoring, SceneEditHistory& history, ConfigManagerProvider configs, ControlService& service)
-        : _document(MakeUnique<SceneDocument>(std::move(activeScene), std::move(authoring), history, std::move(configs), service)) {}
+    SceneDocumentSource::SceneDocumentSource(SceneProvider activeScene, SceneAuthoringProvider authoring, SceneEditHistory& history, ConfigManagerProvider configs, ControlService& service,
+                                             SceneListProvider scenes)
+        : _document(MakeUnique<SceneDocument>(std::move(activeScene), std::move(authoring), history, std::move(configs), service, std::move(scenes))) {}
 
     SceneDocumentSource::~SceneDocumentSource() = default;
 
     void SceneDocumentSource::AppendFiles(Vector<EditorDocumentState>& out) {
-        if (_document->FindScene() != nullptr) {
-            out.push_back(_document->GetInfo());
+        const Scene* const active = _document->FindScene();
+        if (active == nullptr) {
+            return;
+        }
+        out.push_back(_document->GetInfo());
+        // The edit history is the active scene's alone: another scene has no unsaved edits of its own
+        for (const IntrusivePtr<Scene>& scene : _document->ListScenes()) {
+            if (scene.Get() != active) {
+                out.push_back(_document->MakeState(scene->GetName().ToStringView(), /*dirty=*/false));
+            }
         }
     }
 
     std::expected<ContentDocument*, ControlError> SceneDocumentSource::Open(StringView path) {
         // The path of the row, which depends on the file of the config only
-        if (path.empty() || StringView(_document->MakeState({}).path) != path) {
+        if (path.empty() || StringView(_document->MakeState({}, false).path) != path) {
             return nullptr;
         }
         if (_document->FindScene() == nullptr) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The tools the editor's own MCP server and the remote gateway serve: `build_server` makes an MCP server of a `Profile` (tools/control/CLAUDE.md,
-"The tool profiles"). The editor's server is generated from the `APP` profile (export_mcp.py); `tools/agentremote/` builds the `REMOTE` one.
+"The tool profiles"). The editor's server is generated from the `APP` profile (export_mcp.py): no Python program serves it; `tools/agentremote/` builds
+the `REMOTE` one.
 
 A profile serves exactly the tools it names in bagi_mcp_tools.py. The content tools are those of tools/control/bagi_mcp.py, called as they are, over a
 control connection of the profile's own named `agentchat`, made at the first call (the editor may start later) and again after a loss.
@@ -15,37 +16,47 @@ import threading
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Annotated, Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import bagi_mcp_artgen  # noqa: E402
-import bagi_mcp_files  # noqa: E402
-import bagi_mcp_scripts  # noqa: E402
 import bagi_guide  # noqa: E402
 import bagi_hints  # noqa: E402
 import bagi_mcp  # noqa: E402
 import bagi_scripts  # noqa: E402
-from bagi_mcp_group import DEFAULT_LABEL, TurnGroup  # noqa: E402
+from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_mcp_tools import (  # noqa: E402
     APP_TOOLS,
     CONTENT_TOOLS,
     GROUP_ENDING_TOOLS,
     GUIDE_TOOLS,
+    HOWTO_TOOLS,
     REMOTE_TOOLS,
     SCENE_WRITE_TOOLS,
     SERVER_NAME,
 )
-from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError, HandshakeError  # noqa: E402
 from bagi_session import GameSession, SessionError  # noqa: E402
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
+from pydantic import Field  # noqa: E402
 
-# What the editor's activity journal calls this connection
+# What the editor's activity journal calls the connection of a tool server
 CLIENT_NAME = "agentchat"
 
 NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start the editor with --control, then try again"
 
+# The call classes and the context, which both instructions of the editor's own server say alike; test_native_profile.py checks that every tool they
+# name is served
+_APP_CLASSES = """\
+Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
+Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
+Acts in the editor: editor_command, editor_panel_set, play, step, stop.
+Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never loop without wait. An answer may carry `next`: the call that likely follows.
+Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
+Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the game's files.
+"""
+
+# What a client of the remote gateway is told: the content tools alone
 REMOTE_INSTRUCTIONS = """\
 Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
@@ -53,23 +64,25 @@ Context: editor_selection (what is selected), viewport_screenshot (the Viewport'
 Not served: image generation, the game's files, scripts, edit groups, running the game.
 """
 
-# The scripts of the editor's own server, which does not play the game
-_APP_SCRIPTS = "Scripts: script_guide (the API, read it first), script_list, script_read, script_write (a Luau file under assets/, on disk at once and not undone), script_reload, script_log. The game is not run from here: ask the person to press Play, then read script_log."
-
-# The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py)
-APP_INSTRUCTIONS = f"""\
-Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) and writes its Luau scripts, through its control API.
-Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
-{_APP_SCRIPTS}
-Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
-Not served: image generation, the game's files, edit groups, running the game.
-"""
-
 # No host, port or reason: they are the gateway's own, and the person at the other end can act on none of them
 REMOTE_NOT_REACHABLE = (
     "the editor is not reachable: open the project's page and keep it visible (a hidden tab runs no frame), or start the editor with --control, "
     "then try again (a write that was under way may have been applied, so read before repeating it)"
 )
+
+# The editor's own MCP server, which the editor serves itself (tools/control/export_mcp.py)
+APP_INSTRUCTIONS = f"""\
+The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of your running BagiEngine editor, through its control API.
+Call guide() first; guide("tools") says what each tool takes and answers. Look for what to do with howto(query), then read the hit with guide(topic, recipe).
+{_APP_CLASSES}Each scene or doc write is its own step of the editor's history; undo takes one back.
+"""
+
+# The editor's own chat over that server: a turn of the chat is one history step
+CHAT_INSTRUCTIONS = f"""\
+The content (scenes, node files, screens, configs, sprites), the Luau scripts and the commands of the running BagiEngine editor, through its control API.
+Call guide() first; guide("tools") says what each tool takes and answers. Look for what to do with howto(query), then read the hit with guide(topic, recipe).
+{_APP_CLASSES}The scene and doc writes of a turn are one step of the editor's history: the server opens it at your first write and commits it when the turn ends or before undo, redo and the saves.
+"""
 
 
 @dataclass(frozen=True)
@@ -85,8 +98,8 @@ class Profile:
 
 
 REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, bagi_guide.EDITOR, remote=True)
-# What the editor's own server is generated from; no Python program serves it. Like the gateway it sees no end of a turn
-APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.APP, remote=True)
+# What the editor's own server is generated from. Like the gateway it sees no end of a turn
+APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.NATIVE, remote=True)
 
 # The session of the call that runs in this thread or task
 _CALL_SESSION: ContextVar[GameSession | None] = ContextVar("bagi_mcp_call_session", default=None)
@@ -105,20 +118,28 @@ class SessionRouter:
 
 
 class EditorLink:
-    """The control connection of the tool server to one editor, made when a tool first needs it.
+    """The control connection of a tool server to one editor, made when a tool first needs it.
 
-    A client may send tool calls together and the server runs a tool on a worker thread, but the control connection is one request and
-    one answer at a time (BagiControlClient is not thread-safe): every tool holds `lock` for the whole call, so calls queue instead of mixing up ids."""
+    The model's program may send tool calls together and the SDK runs a tool on a worker thread, but the control connection is one request and
+    one answer at a time (BagiControlClient is not thread-safe): every tool holds `lock` for the whole call, so calls queue instead of mixing up ids.
 
-    def __init__(
-        self, host: str, port: int, label: str = DEFAULT_LABEL, profile: Profile = APP, client_factory: Callable[..., BagiControlClient] = BagiControlClient
-    ) -> None:
+    It has no edit group: a server that owns a turn's group overrides the three hooks below."""
+
+    def __init__(self, host: str, port: int, profile: Profile = APP, client_factory: Callable[..., BagiControlClient] = BagiControlClient) -> None:
         self.host = host
         self.port = port
         self.profile = profile
         self.session = GameSession(client_name=CLIENT_NAME, client_factory=client_factory)
-        self.group = None if profile.remote else TurnGroup(self.session.call, label)
         self.lock = threading.RLock()
+
+    def before_scene_write(self) -> None:
+        """Called, connected, before a tool of SCENE_WRITE_TOOLS."""
+
+    def before_group_ending(self) -> None:
+        """Called, connected, before a tool of GROUP_ENDING_TOOLS."""
+
+    def after_connect(self) -> None:
+        """Called after each new connection, which has no edit group of the earlier one."""
 
     def ensure_connected(self) -> None:
         """Connects when there is no connection (never made, or dropped by a loss); an editor that is not there is a ToolError that says what to do."""
@@ -129,8 +150,7 @@ class EditorLink:
                 self.session.connect(self.host, self.port)
             except (SessionError, ControlError, HandshakeError, ConnectionClosed, OSError) as error:
                 raise ToolError(self.profile.not_reachable.format(host=self.host, port=self.port, reason=error)) from error
-            if self.group is not None:
-                self.group.forget()  # the editor rolled back the group of a connection that was lost
+            self.after_connect()
 
     def call(self, method: str, params: dict[str, Any]) -> Any:
         """A control call that connects again after a loss, for a tool that has to end what it began."""
@@ -144,8 +164,8 @@ class EditorLink:
 
 
 def served(current_link: Callable[[], EditorLink], tool: Callable[..., Any], name: str) -> Callable[..., Any]:
-    """The tool as the server serves it: on the link of this call, connected first and, for the tools named in bagi_mcp_tools.py, with the turn's
-    group opened or committed first. It keeps the signature and the docstring, so the model sees the schema of the tool."""
+    """The tool as the server serves it: on the link of this call, connected first and, for the tools named in bagi_mcp_tools.py, with the link's
+    turn group hooks run first. It keeps the signature and the docstring, so the model sees the schema of the tool."""
 
     @functools.wraps(tool)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -154,11 +174,10 @@ def served(current_link: Callable[[], EditorLink], tool: Callable[..., Any], nam
             routed = _CALL_SESSION.set(link.session)
             try:
                 link.ensure_connected()
-                if link.group is not None:
-                    if name in SCENE_WRITE_TOOLS:
-                        link.group.before_write()
-                    elif name in GROUP_ENDING_TOOLS:
-                        link.group.before_ending()
+                if name in SCENE_WRITE_TOOLS:
+                    link.before_scene_write()
+                elif name in GROUP_ENDING_TOOLS:
+                    link.before_group_ending()
                 return tool(*args, **kwargs)
             except ToolError as error:
                 if link.profile.remote and not link.session.is_connected:  # lost during the call: the reason is about the gateway's side
@@ -170,14 +189,15 @@ def served(current_link: Callable[[], EditorLink], tool: Callable[..., Any], nam
     return wrapper
 
 
-def reports_refusals(tool: Callable[..., Any]) -> Callable[..., Any]:
-    """The tool with every refusal of a rule or of the editor turned into a ToolError that says `code: message` and, for a known code, what to do."""
+def reports_refusals(tool: Callable[..., Any], also: tuple[type[Exception], ...] = ()) -> Callable[..., Any]:
+    """The tool with every refusal of a rule or of the editor turned into a ToolError that says `code: message` and, for a known code, what to do.
+    `also` names the refusals of a tool this module does not know."""
 
     @functools.wraps(tool)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return tool(*args, **kwargs)
-        except (bagi_mcp_artgen.ToolRefused, ControlError, SessionError, bagi_guide.GuideError) as error:
+        except (ControlError, SessionError, bagi_guide.GuideError, *also) as error:
             raise ToolError(bagi_hints.explain(error)) from error
 
     return wrapper
@@ -188,44 +208,8 @@ def link_call(current_link: Callable[[], EditorLink]) -> Callable[[str, dict[str
     return lambda method, params: current_link().session.call(method, params)
 
 
-def make_artgen_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The three art tools over the link's control calls. The logic and every refusal are in bagi_mcp_artgen.py; these only name them for the model."""
-
-    call = link_call(current_link)
-
-    @reports_refusals
-    def generate_image(preset: str, subject: str, count: int = bagi_mcp_artgen.MAX_COUNT, seed: int | None = None) -> dict[str, Any]:
-        """Starts a run of images of a named preset of generate_status that is free (`free: true`, kind `image`); it never spends money.
-
-        subject: what to draw, at most 500 characters. count: how many variants, 1 to 4. seed: optional, the same seed repeats a result.
-        Answers {started, run} at once; follow the run with generate_status. The art service must be connected: when it is not, the person starts it in
-        the Generate panel. A run of the person's own in work is never cancelled (the editor answers artgen_busy).
-        """
-        return bagi_mcp_artgen.generate_image(call, preset, subject, count, seed)
-
-    @reports_refusals
-    def generate_status(wait_seconds: float = 0) -> dict[str, Any]:
-        """The art service, the presets (name, kind, `free`) and the run in work or the last one: {service, presets, run}.
-
-        run: {id, state (Idle, Queued, Running, Done, Failed, Cancelled), preset, subject, count, image, step, steps, error, variants: [{seed, path, kind}]},
-        or null when there was none. wait_seconds (at most 20) waits for a queued or running run to end, looking once a second; this call blocks until then, and every other tool waits for it.
-        """
-        return bagi_mcp_artgen.generate_status(call, wait_seconds)
-
-    @reports_refusals
-    def accept_image(seed: int, sprite: str, replace: bool = False) -> dict[str, Any]:
-        """Takes the variant `seed` of the finished run into the game as the sprite `sprite` (1 to 64 of A-Z a-z 0-9 _ -); only when the person asked for it.
-
-        It writes the image into the game's assets and the sprite library; it does not put it on a node. An existing sprite of that name is refused unless
-        replace is true. Answers {sprite, texturePath, width, height}.
-        """
-        return bagi_mcp_artgen.accept_image(call, seed, sprite, replace)
-
-    return {"generate_image": generate_image, "generate_status": generate_status, "accept_image": accept_image}
-
-
 def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The script tools over the link's control calls; the logic is bagi_scripts.py's and bagi_mcp_scripts.py's."""
+    """`script_guide` over the link's control calls; the logic is bagi_scripts.py's."""
 
     call = link_call(current_link)
 
@@ -238,28 +222,11 @@ def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
         """
         return bagi_scripts.script_guide(call, type)
 
-    @reports_refusals
-    def script_run(frames: int = bagi_mcp_scripts.DEFAULT_FRAMES, clicks: list[str] | None = None, watch: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        """Checks the scripts by running the game in the editor for a moment: Play, a few frames, the clicks, `frames` frames, Stop. It always stops.
-
-        frames: 1 to 600, default 120 (two seconds; in an editor with a window they are frames of the real clock, so what grows with time is only
-        near that). clicks: at most 8 names of visible buttons, as the elements of the scene's canvases are named, pressed one after another
-        before the frames. watch: at most 16 of {node, component, path}, fields read at the end of the run as scene_get reads them.
-        Answers {frames, errors: [{node, script, error}], watched: [{node, component, path, value}], log: [{level, message}], dropped}: errors are the
-        script components that failed, log what scripts printed and their errors, dropped how many lines are left out; `unchecked` counts script
-        components over the limit, whose errors are only in the log.
-        Stop brings the scene back as it was before the run, node ids included: what the scripts and the clicks changed is gone. A canvas that comes
-        from a `source` file is read from that file again, so an unsaved edit of its elements is lost. It ends the turn's edit step.
-        Refused when the game already runs (it is the person's) and outside the editor; a click that cannot be made (not_found, not_clickable) ends
-        the run with that error.
-        """
-        return bagi_mcp_scripts.script_run(lambda method, params: current_link().call(method, params), frames, clicks, watch)
-
-    return {"script_guide": script_guide, "script_run": script_run}
+    return {"script_guide": script_guide}
 
 
 def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The four context tools. The two control methods are called as they are; the files tools and their refusals are bagi_mcp_files.py's."""
+    """The two context tools, control methods of the same names called as they are."""
 
     call = link_call(current_link)
 
@@ -277,57 +244,241 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
 
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
         """
-        answer = call("viewport_screenshot", {"maxSize": max_size})
-        try:
-            return Image(data=base64.b64decode(answer["png_base64"], validate=True), format="png")
-        except (KeyError, TypeError, ValueError, binascii.Error) as error:
-            raise ToolError("the editor's picture of the Viewport could not be read") from error
+        return _picture(call("viewport_screenshot", {"maxSize": max_size}), "the Viewport")
+
+    return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot}
+
+
+def _picture(answer: Any, of: str) -> Image:
+    """The PNG of a control method's `png_base64` as an image."""
+    try:
+        return Image(data=base64.b64decode(answer["png_base64"], validate=True), format="png")
+    except (KeyError, TypeError, ValueError, binascii.Error) as error:
+        raise ToolError(f"the editor's picture of {of} could not be read") from error
+
+
+def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the editor's command table and the models of its panels, control methods of the same names. The descriptions are short on
+    purpose: the guide topics `commands` and `panels` have the rest."""
+
+    call = link_call(current_link)
 
     @reports_refusals
-    def view_variant(seed: int, max_size: int = bagi_mcp_files.DEFAULT_VIEW_SIZE) -> list[str | Image]:
-        """Shows the picture of the variant `seed` of the art run in work or the last one (see generate_status), to judge it before accept_image.
+    def editor_commands(group: str | None = None, query: str | None = None, id: str | None = None) -> dict[str, Any]:
+        """The command rows of the editor (menus, toolbar, palette). No argument: the groups and their counts. group or query: the rows {id, label}, at most 50.
 
-        max_size: the longer side is shrunk to at most this many pixels (64 to 1024, default 512). Answers {seed, width, height, shownWidth, shownHeight} and the image.
+        id: one row, with its argument, chord, enabled, the panel it belongs to and, for a long row, the bindings to watch. A row that is the person's alone is not listed.
         """
-        png, description = bagi_mcp_files.view_variant(call, seed, max_size)
-        return [json.dumps(description), Image(data=png, format="png")]
+        params = {name: value for name, value in (("group", group), ("query", query), ("id", id)) if value is not None}
+        return call("editor_commands", params)
 
     @reports_refusals
-    def game_docs(path: str = "") -> dict[str, Any]:
-        """The game's markdown docs, read only: with no path the names of the docs, with a path that doc.
+    def editor_command(id: str, argument: str | int | float | None = None) -> dict[str, Any]:
+        """Runs a command row as a click does and answers after the frame it ran in: {command, ran, panel?}.
 
-        path: relative, `/`-separated: README.md, CLAUDE.md, docs/<...>.md or <folder>/CLAUDE.md, also under engine/. Nothing else is served (no source, config, hidden file or link).
-        A doc over 64 KiB is cut (`truncated`).
+        ran means emitted, not changed: read the effect with the state tools. argument: a string, or a number for a number row. A closed panel's button is panel_closed. A long row (export, generate) adds started, watch and, when the panel took it, job: follow the job with job_status(id, wait=30).
         """
-        return bagi_mcp_files.game_docs(call, path)
+        params: dict[str, Any] = {"id": id}
+        if argument is not None:
+            params["argument"] = argument
+        return call("editor_command", params)
 
-    return {"editor_selection": editor_selection, "viewport_screenshot": viewport_screenshot, "view_variant": view_variant, "game_docs": game_docs}
+    @reports_refusals
+    def editor_panels(id: str | None = None, bind: str | None = None, since: str | None = None) -> dict[str, Any]:
+        """The editor's panels and their fields. No argument: the panels {id, open, title}. id: the controls (bind, kind, value, enabled, shown, help), read-outs, state and a version.
+
+        bind: one binding, a table's rows too. since: a version; waits a few frames for it to move. A panel that is the person's alone is not listed.
+        """
+        params = {name: value for name, value in (("id", id), ("bind", bind), ("since", since)) if value is not None}
+        return call("editor_panels", params)
+
+    @reports_refusals
+    def editor_panel_set(id: str, bind: str, value: str | bool | int | float) -> dict[str, Any]:
+        """Sets one field of an open panel as typing in it does and answers after the frame: {bind, id, value, version}, the value read back.
+
+        value: a string for a text or a choice, a boolean for a check box, a number for a number (clamped). Buttons run with editor_command.
+        """
+        return call("editor_panel_set", {"id": id, "bind": bind, "value": value})
+
+    return {"editor_commands": editor_commands, "editor_command": editor_command, "editor_panels": editor_panels, "editor_panel_set": editor_panel_set}
+
+
+def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the content files of the game, control methods of the same names; a member left out is not sent."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def asset_list(kind: str | None = None, folder: str | None = None, name: str | None = None, limit: int | None = None) -> dict[str, Any]:
+        """Lists the content files of the game by kind: {assets: [{kind, path, sprites?}], total, truncated}, sorted by path.
+
+        kind: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config or Other. folder: a virtual folder, every file below it. name: a text the file name contains.
+        limit: 1 to 500, default 200. A picture's `sprites` are the library entries that use it. Scripts are script_list's.
+        """
+        return call("asset_list", bagi_mcp.given(kind=kind, folder=folder, name=name, limit=limit))
+
+    @reports_refusals
+    def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None) -> dict[str, Any]:
+        """Copies a picture, sound, font or model of this machine into the game's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+
+        source: the absolute path of the file. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
+        the name of a sprite entry for the whole file. Never replaces a file. `path` is what a field takes; a field never takes a path of this machine.
+        """
+        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite))
+
+    return {"asset_list": asset_list, "asset_import": asset_import}
+
+
+def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the long operations a command started, control methods of the same names (`control-jobs-api.md`). `wait` of `job_status` is bounded
+    below the call timeout of the server (30 s of 120), so a waiting call never ends in "may still run"."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def job_status(id: str, wait: Annotated[float, Field(ge=0, le=30)] = 0, since: int | None = None) -> dict[str, Any]:
+        """Reads a job that editor_command started (export, generate): {id, kind, state, text, fraction?, lines, logNext, result?, error?, client, elapsedSeconds, waited}.
+
+        state: running, succeeded, failed or cancelled. wait: seconds to wait for the end, 0 to 30; poll with it and never loop without it. since: the logNext of an earlier answer, for the lines after it.
+        """
+        params: dict[str, Any] = {"id": id, "wait": wait}
+        if since is not None:
+            params["since"] = since
+        return call("job_status", params)
+
+    @reports_refusals
+    def job_cancel(id: str) -> dict[str, Any]:
+        """Asks a job to cancel, as the panel's Cancel does, and answers {id, state}; the state may still be running: follow it with job_status.
+
+        A job that has ended answers its state, no error.
+        """
+        return call("job_cancel", {"id": id})
+
+    @reports_refusals
+    def job_list() -> dict[str, Any]:
+        """Lists the jobs of this editor run, the running first: {jobs: [{id, kind, state, text, fraction?, client, elapsedSeconds}]}."""
+        return call("job_list", {})
+
+    return {"job_status": job_status, "job_cancel": job_cancel, "job_list": job_list}
+
+
+def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools that play the game of the editor and look at it, control methods of the names they carry. Not `bagi_mcp`'s: those name `launch_game`,
+    a headless game and a software renderer, which this server has not."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def play() -> dict[str, Any]:
+        """Starts the game from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
+
+        It acts at once: step to let the game move. Refused with not_editor in the Game run mode.
+        """
+        return call("play", {})
+
+    @reports_refusals
+    def stop() -> dict[str, Any]:
+        """Stops the game and brings the scenes back as they were at play, dropping what the game did to them. Answers {playState}.
+
+        Refused with not_editor in the Game run mode.
+        """
+        return call("stop", {})
+
+    @reports_refusals
+    def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
+        """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them.
+
+        The editor runs on its real clock: the call waits until that many frames are drawn and ignores dt. Keep frames to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+        """
+        params: dict[str, Any] = {"frames": frames}
+        if dt is not None:
+            params["dt"] = dt
+        return call("step", params)
+
+    @reports_refusals
+    def status() -> dict[str, Any]:
+        """The editor's clock (frame, time, manual clock), playState, runMode, window, engineVersion and `log`: the warnings and errors logged since its start."""
+        return call("status", {})
+
+    @reports_refusals
+    def screenshot(max_size: int | None = None) -> Image:
+        """A picture of the whole editor window as it is presented, panels included. The Viewport's own picture is viewport_screenshot.
+
+        max_size: the longer side is shrunk to at most this many pixels (16 to 4096, default 1024). Refused with capture_failed when the renderer cannot read the frame back.
+        """
+        return _picture(call("screenshot", {} if max_size is None else {"maxSize": max_size}), "the window")
+
+    @reports_refusals
+    def ui_tree() -> dict[str, Any]:
+        """The in-game UI of the active scene: {scene, canvases} with the elements, their rects and layout issues, as of the last drawn frame. The guide names the fields."""
+        return call("ui_tree", {})
+
+    @reports_refusals
+    def log_mark() -> dict[str, Any]:
+        """A mark of the editor's log now: {mark, warnings, errors}. Take it before a run and pass `mark` to log_since afterwards."""
+        return call("log_mark", {})
+
+    @reports_refusals
+    def log_since(mark: int, level: str = "warning") -> dict[str, Any]:
+        """The warnings and errors logged since a mark of log_mark (0 is the start): {lines, warnings, errors, dropped, next, truncated?}, the newest 200 lines.
+
+        level: "warning" (warnings and errors) or "error". errors 0 and dropped 0 is a clean run; `next` is the mark for the next check.
+        """
+        return call("log_since", {"mark": mark, "level": level})
+
+    return {tool.__name__: tool for tool in (play, stop, step, status, screenshot, ui_tree, log_mark, log_since)}
 
 
 def make_guide_tool(profile: str) -> Callable[..., str]:
     """The `guide` tool over the topics of one profile of bagi_guide.py."""
 
     @reports_refusals
-    def guide(topic: str = "start") -> str:
+    def guide(topic: str = "start", recipe: str = "") -> str:
         """How to use these tools; read it first. No topic: what the engine is, the workflow and the list of topics.
 
         topic: "content", "bindings" and the others the start topic lists.
+        recipe: one section of the topic, named as howto gives it; empty is the whole topic.
         """
-        return bagi_guide.read(topic, profile)
+        return bagi_guide.read(topic, profile, recipe or None)
 
     return guide
 
 
-def build_server(profile: Profile, current_link: Callable[[], EditorLink]) -> MCPServer:
-    """The server of a profile. `current_link` answers, on the thread that runs a tool, the link of that call."""
+def make_howto_tool(profile: str) -> Callable[..., str]:
+    """The `howto` tool over the recipes of one profile of bagi_guide.py: the editor's own server answers it in C++ from the table, this one is the definition
+    the table is exported from and the rule the C++ answer is held to."""
+
+    @reports_refusals
+    def howto(query: str) -> str:
+        """Searches the guide's recipes for what to do.
+
+        query: words of what you want to do.
+        """
+        return json.dumps(bagi_guide.howto(profile, query), sort_keys=True)
+
+    return howto
+
+
+def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra_tools: dict[str, Callable[..., Any]] | None = None) -> MCPServer:
+    """The server of a profile. `current_link` answers, on the thread that runs a tool, the link of that call. `extra_tools` are the tools of the
+    profile that this module does not define, by name."""
     if not isinstance(bagi_mcp.session, SessionRouter):
         bagi_mcp.session = SessionRouter(bagi_mcp.session)
     server = MCPServer(SERVER_NAME, instructions=profile.instructions, subscriptions=False if profile.remote else None)
-    own_tools = {**make_artgen_tools(current_link), **make_script_tools(current_link), **make_context_tools(current_link)}
+    own_tools = {
+        **make_script_tools(current_link),
+        **make_context_tools(current_link),
+        **make_command_tools(current_link),
+        **make_job_tools(current_link),
+        **make_asset_tools(current_link),
+        **make_run_tools(current_link),
+        **(extra_tools or {}),
+    }
     guide = make_guide_tool(profile.guide)
+    howto = make_howto_tool(profile.guide)
     for name in profile.tools:
-        if name in GUIDE_TOOLS:
-            server.add_tool(guide, name=name)  # not `served`: it reads no editor
+        if name in GUIDE_TOOLS or name in HOWTO_TOOLS:
+            server.add_tool(guide if name in GUIDE_TOOLS else howto, name=name)  # not `served`: they read no editor
             continue
         tool = getattr(bagi_mcp, name) if name in CONTENT_TOOLS else own_tools[name]
         server.add_tool(served(current_link, tool, name), name=name)

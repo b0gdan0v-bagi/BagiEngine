@@ -14,6 +14,7 @@
 #include <Widgets/Feedback/UIMotion.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #include <Widgets/PanelAssets/PanelBars.h>
+#include <Widgets/PanelAssets/PanelControl.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
 
 namespace BECore {
@@ -58,9 +59,12 @@ namespace BECore {
      * **Not offered.** An asset whose `command` the editor's host does not offer (`EditorHost.h`) is a panel the host cannot run: it stays closed, makes no model and no
      * window, and its command does nothing.
      *
+     * **Control.** An offered asset that read with no issue once joins `PanelControlRegistry` (`IPanelControl`) for the widget's life, with the commands it names made
+     * again at every reload; a panel the host does not offer never joins. A fading-out window counts as closed there, a `Bar` and a `Dialogs` host as open.
+     *
      * A click is emitted as `EditorCommandEvent` after the window is closed, never inside the walk (`PanelInterpreter`). Editor only.
      */
-    class AssetPanelWidget : public IWidget, public IPanelBar, public IEditorPanel {
+    class AssetPanelWidget : public IWidget, public IPanelBar, public IEditorPanel, public IPanelControl {
         BE_CLASS(AssetPanelWidget)
     public:
         AssetPanelWidget() = default;
@@ -95,6 +99,39 @@ namespace BECore {
             return _holder;
         }
 
+        [[nodiscard]] const String& GetPanelId() const override {
+            return _asset;
+        }
+
+        [[nodiscard]] const String& GetPanelTitle() const override {
+            return _titleText;
+        }
+
+        [[nodiscard]] PanelWindowKind GetWindowKind() const override {
+            return _windowKind;
+        }
+
+        [[nodiscard]] bool IsPanelOpen() const override {
+            return _open || _windowKind == PanelWindowKind::Dialogs || _windowKind == PanelWindowKind::Bar;
+        }
+
+        [[nodiscard]] const String& GetOpenCommand() const override {
+            return _openCommand;
+        }
+
+        [[nodiscard]] Span<const String> GetPanelCommands() const override {
+            return {_commands.data(), _commands.size()};
+        }
+
+        /// Null until the asset joined the control registry, like the other `IPanelControl` answers
+        [[nodiscard]] const PanelAsset* GetPanelAsset() const override {
+            return _controlHandle ? _holder.Current().Get() : nullptr;
+        }
+
+        [[nodiscard]] const PanelDataSources& GetPanelSources() const override {
+            return _sources;
+        }
+
     private:
         /// A model and the registration of its object; the handle is declared last so it unregisters before the model dies
         struct ModelEntry {
@@ -125,6 +162,8 @@ namespace BECore {
         void SyncBarRegistration(bool bar);
         /// Keeps a `Docked` asset, and no other kind, in EditorPanelRegistry under the asset's id
         void SyncPanelRegistration(const PanelAsset& asset);
+        /// Joins `PanelControlRegistry` and takes the kind, the open command and the command list from @p asset; a reload makes them again
+        void SyncControlRegistration(const PanelAsset& asset);
         /// The `EndUpdate` of a bar frame whose `Update` ran, once
         void EndBarFrame();
         void SyncTitle();
@@ -174,9 +213,14 @@ namespace BECore {
         bool _barFrameOpen = false;
         /// The id the panel is registered under in EditorPanelRegistry
         String _panelId;
-        /// Declared last, as the next one: they unregister before the members the bar and the panel use are gone
+        /// What `IPanelControl` answers, taken from the last asset that read with no issue
+        PanelWindowKind _windowKind = PanelWindowKind::Docked;
+        String _openCommand;
+        Vector<String> _commands;
+        /// Declared last, as the next ones: they unregister before the members the bar, the panel and the control registry read are gone
         PanelBarHandle _barHandle;
         EditorPanelHandle _panelHandle;
+        PanelControlHandle _controlHandle;
     };
 
 }  // namespace BECore

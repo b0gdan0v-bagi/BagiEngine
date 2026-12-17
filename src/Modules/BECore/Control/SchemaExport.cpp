@@ -5,6 +5,7 @@
 #include <BECore/Control/ReflectionControl.h>
 #include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Utils/AsciiText.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -158,14 +159,18 @@ namespace BECore {
             return result;
         }
 
-        void FillEntry(TypeSchemaEntry& entry, const TypeInfo& info, const TypeRegistry& registry) {
-            FillHead(entry, info, registry);
+        void FillFactoryBase(Optional<TextView>& target, const TypeInfo& info, const TypeRegistry& registry) {
             if (info.factoryBase != 0) {
                 const TypeInfo* base = registry.Find(info.factoryBase);
                 if (base != nullptr) {
-                    entry.factoryBase = ToText(base->Name());
+                    target = ToText(base->Name());
                 }
             }
+        }
+
+        void FillEntry(TypeSchemaEntry& entry, const TypeInfo& info, const TypeRegistry& registry) {
+            FillHead(entry, info, registry);
+            FillFactoryBase(entry.factoryBase, info, registry);
             entry.fields.reserve(info.fields.size());
             for (const FieldDesc& field : info.fields) {
                 entry.fields.push_back(MakeField(field));
@@ -175,6 +180,150 @@ namespace BECore {
                 entry.methods.push_back(MakeMethod(method));
             }
         }
+
+        /// The help of a field of @p info, asked with the described class for the fields of its parents too: the lookup walks up from it, so a class's own entry wins as in the editor
+        void AddHelp(TypeSchemaField& field, const TypeInfo& info, const FieldHelpLookup& help) {
+            if (!help) {
+                return;
+            }
+            if (const StringView text = help(info.Name(), field.name.View()); !text.empty()) {
+                field.help = TextView(text);
+            }
+        }
+
+        ArenaVector<TypeSchemaObjectEvent> MakeAllEvents(const TypeInfo& info, const TypeRegistry& registry) {
+            const Vector<EventFieldRef> allEvents = registry.AllEvents(info);
+            ArenaVector<TypeSchemaObjectEvent> events;
+            events.reserve(allEvents.size());
+            for (const EventFieldRef& ref : allEvents) {
+                TypeSchemaObjectEvent& entry = events.emplace_back();
+                entry.name = ToText(ref.event->name);
+                entry.owner = ToText(ref.owner->Name());
+                entry.emit = ref.event->clientEmit && ref.event->emitFrom != nullptr;
+                if (const TypeInfo* payload = registry.Find(ref.event->payload); payload != nullptr) {
+                    entry.payload = ToText(payload->Name());
+                    entry.interns = TypeInterns(*payload, registry);
+                }
+            }
+            return events;
+        }
+
+        /// The fields of the chain, each with its owner; @p help adds the help texts it has
+        ArenaVector<TypeSchemaOwnedField> MakeAllFields(const TypeInfo& info, const TypeRegistry& registry, const FieldHelpLookup& help) {
+            const Vector<FieldRef> allFields = registry.AllFields(info);
+            ArenaVector<TypeSchemaOwnedField> fields;
+            fields.reserve(allFields.size());
+            for (const FieldRef& ref : allFields) {
+                TypeSchemaOwnedField& entry = fields.emplace_back();
+                static_cast<TypeSchemaField&>(entry) = MakeField(*ref.field);
+                AddHelp(entry, info, help);
+                entry.owner = ToText(ref.owner->Name());
+            }
+            return fields;
+        }
+
+        ArenaVector<TypeSchemaMethod> MakeOwnMethods(const TypeInfo& info) {
+            ArenaVector<TypeSchemaMethod> methods;
+            methods.reserve(info.methods.size());
+            for (const MethodDesc& method : info.methods) {
+                methods.push_back(MakeMethod(method));
+            }
+            return methods;
+        }
+
+        ArenaVector<TextView> MakeBases(const TypeInfo& info, const TypeRegistry& registry) {
+            const Vector<const TypeInfo*> bases = registry.Bases(info);
+            ArenaVector<TextView> names;
+            names.reserve(bases.size());
+            for (const TypeInfo* base : bases) {
+                names.push_back(ToText(base->Name()));
+            }
+            return names;
+        }
+
+        bool ContainsIgnoreCase(StringView text, StringView needle) {
+            if (needle.size() > text.size()) {
+                return false;
+            }
+            for (size_t start = 0; start + needle.size() <= text.size(); ++start) {
+                if (AsciiText::EqualsIgnoreCase(text.substr(start, needle.size()), needle)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// Where a `list_types` query was found in a type, in the order of preference: the order of the rows
+        CORE_ENUM(QueryMatch, uint8_t, Name, Field, Help)
+
+        struct QueryHit {
+            const TypeInfo* info = nullptr;
+            QueryMatch match = QueryMatch::Name;
+            /// The own field that matched, for `Field` and `Help`
+            const FieldDesc* field = nullptr;
+        };
+
+        Optional<QueryHit> FindQuery(const TypeInfo& info, StringView query, const FieldHelpLookup& help) {
+            if (ContainsIgnoreCase(info.Name(), query)) {
+                return QueryHit{&info, QueryMatch::Name, nullptr};
+            }
+            for (const FieldDesc& field : info.fields) {
+                if (ContainsIgnoreCase(field.name, query)) {
+                    return QueryHit{&info, QueryMatch::Field, &field};
+                }
+            }
+            if (help) {
+                for (const FieldDesc& field : info.fields) {
+                    if (ContainsIgnoreCase(help(info.Name(), field.name), query)) {
+                        return QueryHit{&info, QueryMatch::Help, &field};
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+
+        TextView MatchName(QueryMatch match) {
+            switch (match) {
+                case QueryMatch::Name:
+                    return TextView("name");
+                case QueryMatch::Field:
+                    return TextView("field");
+                case QueryMatch::Help:
+                    return TextView("help");
+            }
+            return TextView("name");
+        }
+
+        void FillRow(TypeSchemaRow& row, const TypeInfo& info, const TypeRegistry& registry, const ListTypesColumns& columns) {
+            row.name = ToText(info.Name());
+            if (columns.parent) {
+                if (const TypeInfo* parent = registry.Parent(info); parent != nullptr) {
+                    row.parent = ToText(parent->Name());
+                }
+            }
+            if (columns.purpose) {
+                row.purpose = ToText(PurposeName(info.meta.purpose));
+            }
+            if (columns.icon) {
+                row.icon = ToText(info.meta.icon);
+            }
+            if (columns.abstract) {
+                row.abstract = info.isAbstract;
+            }
+            if (columns.creatable) {
+                row.creatable = IsCreatable(info);
+            }
+            if (columns.fields) {
+                row.fields = static_cast<uint64_t>(info.fields.size());
+            }
+            if (columns.methods) {
+                row.methods = static_cast<uint64_t>(info.methods.size());
+            }
+        }
+
+        constexpr StringView kSummaryHint = "Read on with list_types(base=<group>) for the types of a group, or list_types(query=<text>) for the types whose name, field or help holds the text";
+        constexpr StringView kTruncatedHint = "More types match than rows are shown: narrow it with query, a more derived base, or raise limit (at most 200)";
+        constexpr StringView kEmptyHint = "No type matches: try another query or base; list_types with no argument lists the groups";
 
     }  // namespace
 
@@ -239,35 +388,38 @@ namespace BECore {
         return entry;
     }
 
-    TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry) {
+    TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry, const FieldHelpLookup& help) {
         TypeSchemaDescribed described;
         FillEntry(described, info, registry);
-        const Vector<const TypeInfo*> bases = registry.Bases(info);
-        described.bases.reserve(bases.size());
-        for (const TypeInfo* base : bases) {
-            described.bases.push_back(ToText(base->Name()));
+        for (TypeSchemaField& field : described.fields) {
+            AddHelp(field, info, help);
         }
+        described.bases = MakeBases(info, registry);
         described.derived = NamesOf(registry.Derived(info, false));
-        const Vector<EventFieldRef> allEvents = registry.AllEvents(info);
-        described.allEvents.reserve(allEvents.size());
-        for (const EventFieldRef& ref : allEvents) {
-            TypeSchemaObjectEvent& entry = described.allEvents.emplace_back();
-            entry.name = ToText(ref.event->name);
-            entry.owner = ToText(ref.owner->Name());
-            entry.emit = ref.event->clientEmit && ref.event->emitFrom != nullptr;
-            if (const TypeInfo* payload = registry.Find(ref.event->payload); payload != nullptr) {
-                entry.payload = ToText(payload->Name());
-                entry.interns = TypeInterns(*payload, registry);
-            }
-        }
-        const Vector<FieldRef> allFields = registry.AllFields(info);
-        described.allFields.reserve(allFields.size());
-        for (const FieldRef& ref : allFields) {
-            TypeSchemaOwnedField& entry = described.allFields.emplace_back();
-            static_cast<TypeSchemaField&>(entry) = MakeField(*ref.field);
-            entry.owner = ToText(ref.owner->Name());
-        }
+        described.allEvents = MakeAllEvents(info, registry);
+        described.allFields = MakeAllFields(info, registry, help);
         return described;
+    }
+
+    TypeSchemaBrief DescribeTypeBrief(const TypeInfo& info, const TypeRegistry& registry, const DescribeTypeSections& sections, const FieldHelpLookup& help) {
+        TypeSchemaBrief brief;
+        FillHead(brief, info, registry);
+        FillFactoryBase(brief.factoryBase, info, registry);
+        brief.bases = MakeBases(info, registry);
+        const FieldHelpLookup noHelp;
+        brief.allFields = MakeAllFields(info, registry, sections.help ? help : noHelp);
+        const Vector<const TypeInfo*>& derived = registry.Derived(info, false);
+        brief.derivedCount = static_cast<uint64_t>(derived.size());
+        if (sections.derived) {
+            brief.derived = NamesOf(derived);
+        }
+        if (sections.methods) {
+            brief.methods = MakeOwnMethods(info);
+        }
+        if (sections.allEvents) {
+            brief.allEvents = MakeAllEvents(info, registry);
+        }
+        return brief;
     }
 
     ListTypesAnswer MakeListTypesAnswer(const TypeRegistry& registry, const ListTypesFilter& filter) {
@@ -284,6 +436,71 @@ namespace BECore {
             FillHead(row, *info, registry);
             row.fields = static_cast<uint64_t>(info->fields.size());
             row.methods = static_cast<uint64_t>(info->methods.size());
+        }
+        return answer;
+    }
+
+    ListTypesSummaryAnswer MakeListTypesSummary(const TypeRegistry& registry, const ListTypesFilter& filter) {
+        const auto countOf = [&filter](const Vector<const TypeInfo*>& infos) {
+            uint64_t count = 0;
+            for (const TypeInfo* info : infos) {
+                count += (!filter.creatableOnly || IsCreatable(*info)) ? 1 : 0;
+            }
+            return count;
+        };
+        ListTypesSummaryAnswer answer;
+        answer.total = countOf(registry.All());
+        answer.hint = TextView(kSummaryHint);
+        answer.groups.reserve(registry.FactoryBases().size());
+        for (const TypeInfo* base : registry.FactoryBases()) {
+            const uint64_t count = countOf(registry.Derived(*base, true));
+            if (count == 0) {
+                continue;
+            }
+            ListTypesGroup& group = answer.groups.emplace_back();
+            group.base = ToText(base->Name());
+            group.count = count;
+        }
+        return answer;
+    }
+
+    ListTypesRowsAnswer MakeListTypesRows(const TypeRegistry& registry, const ListTypesFilter& filter, StringView query, size_t limit, const ListTypesColumns& columns, const FieldHelpLookup& help) {
+        const Vector<const TypeInfo*>& source = filter.base != nullptr ? registry.Derived(*filter.base, filter.recursive) : registry.All();
+        ArenaVector<QueryHit> hits;
+        hits.reserve(source.size());
+        for (const TypeInfo* info : source) {
+            if (filter.creatableOnly && !IsCreatable(*info)) {
+                continue;
+            }
+            if (query.empty()) {
+                hits.push_back(QueryHit{info, QueryMatch::Name, nullptr});
+            } else if (const Optional<QueryHit> hit = FindQuery(*info, query, help)) {
+                hits.push_back(*hit);
+            }
+        }
+        // Names are unique, so the order is total and no stable sort is needed
+        eastl::sort(hits.begin(), hits.end(), [](const QueryHit& a, const QueryHit& b) { return a.match != b.match ? a.match < b.match : a.info->Name() < b.info->Name(); });
+
+        ListTypesRowsAnswer answer;
+        answer.total = static_cast<uint64_t>(hits.size());
+        const size_t shown = eastl::min(limit, hits.size());
+        answer.types.reserve(shown);
+        for (size_t i = 0; i < shown; ++i) {
+            const QueryHit& hit = hits[i];
+            TypeSchemaRow& row = answer.types.emplace_back();
+            FillRow(row, *hit.info, registry, columns);
+            if (!query.empty()) {
+                row.match = MatchName(hit.match);
+                if (hit.field != nullptr) {
+                    row.field = ToText(hit.field->name);
+                }
+            }
+        }
+        if (shown < hits.size()) {
+            answer.truncated = true;
+            answer.hint = TextView(kTruncatedHint);
+        } else if (hits.empty()) {
+            answer.hint = TextView(kEmptyHint);
         }
         return answer;
     }

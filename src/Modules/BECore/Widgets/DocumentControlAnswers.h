@@ -22,6 +22,8 @@ namespace BECore {
         /// Whether `doc_get` and the other methods that take a document reach it now
         BE_REFLECT_FIELD bool open = false;
         BE_REFLECT_FIELD TextView path;
+        /// `game` for the product's content, `editor` for the editor's own files (`IsEditorOwnedDocument`)
+        BE_REFLECT_FIELD PoolString scope;
     };
 
     /// `doc_list`
@@ -42,6 +44,8 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<String> notes;
         /// False when the file lives only as long as the program does
         BE_REFLECT_FIELD bool persistent = true;
+        /// Only for a config the program reads at its start (DocumentStartSettings.h)
+        BE_REFLECT_FIELD Optional<TextView> warning;
     };
 
 }  // namespace BECore

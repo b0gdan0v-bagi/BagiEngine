@@ -14,7 +14,7 @@ namespace BECore {
      * @brief The `.ui.xml` screens as documents of the `doc_*` methods (`.claude/rules/control-document-api.md`)
      *
      * Lists the screen files of the `assets` mount point and the open documents. `Open` takes the virtual path of one as the disk spells it and keeps
-     * the document, with its edits, as long as the source; a screen that does not load is `not_editable` and is not kept. A save drops the file from
+     * the document, with its edits, as long as the source or until Close(); a screen that does not load is `not_editable` and is not kept. A save drops the file from
      * the resource cache, so a later load reads it, and notes the canvases of the active scene that show it, which keep the old elements.
      */
     class UIFileDocumentSource final : public ContentDocumentSource {
@@ -30,6 +30,7 @@ namespace BECore {
         void AppendFiles(Vector<EditorDocumentState>& out) override;
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
         [[nodiscard]] ContentDocument* Find(StringView id) override;
+        [[nodiscard]] bool Close(StringView id) override;
 
         /// Appends the `editor_state` row of every open document with unsaved edits
         void AppendUnsaved(Vector<EditorDocumentState>& out) const;

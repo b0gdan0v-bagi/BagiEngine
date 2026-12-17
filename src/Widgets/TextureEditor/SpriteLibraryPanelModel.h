@@ -136,6 +136,10 @@ namespace BECore {
         void Select(int index);
         void SelectByName(PoolString name);
 
+        /// A sprite came to or left the list at @p at (a client's add, remove, undo or redo; the library is changed already): the selection stays on its sprite, and
+        /// when the selected one left it moves to the one that took its place
+        void NoteSpriteListChange(size_t at, bool inserted);
+
         [[nodiscard]] int GetSelectedIndex() const {
             return _selectedIndex;
         }

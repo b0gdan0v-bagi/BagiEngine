@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Control/FieldHelpLookup.h>
 #include <BECore/Control/SchemaAnswers.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/TypeDesc.h>
@@ -21,6 +22,28 @@ namespace BECore {
         bool creatableOnly = false;
     };
 
+    /// The optional members of a row of `MakeListTypesRows`; `name` is always there (`match` and `field` follow the query)
+    struct ListTypesColumns {
+        bool parent = false;
+        bool purpose = false;
+        bool icon = false;
+        bool abstract = false;
+        bool creatable = false;
+        /// The number of own fields
+        bool fields = false;
+        /// The number of own methods
+        bool methods = false;
+    };
+
+    /// The extras of `DescribeTypeBrief`
+    struct DescribeTypeSections {
+        bool methods = false;
+        bool allEvents = false;
+        bool derived = false;
+        /// `help` of the fields of `allFields` that the lookup has a text for
+        bool help = false;
+    };
+
     // The reflection registry as the answer structs of `SchemaAnswers.h`: what `list_types`, `describe_type` and `schema` answer, and what `tools/schema` turns into XSD.
     //
     // Pure over a registry, so a test builds its own and no control service is needed. Every list is sorted by name (fields and
@@ -36,11 +59,25 @@ namespace BECore {
     [[nodiscard]] TypeSchemaEntry MakeTypeSchemaEntry(const TypeInfo& info, const TypeRegistry& registry);
 
     /// `describe_type`: the entry of @p info plus `bases` (nearest first), `derived` (direct, by name), `allFields` and `allEvents` (the chain's, each with its `owner`;
-    /// the events are the members a client reaches by `root` and `path`, in the order of `TypeRegistry::AllEvents`, `[]` for a type with none). `schema` entries do not list them
-    [[nodiscard]] TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry);
+    /// the events are the members a client reaches by `root` and `path`, in the order of `TypeRegistry::AllEvents`, `[]` for a type with none). `schema` entries do not list them.
+    /// With a @p help lookup every field of `fields` and `allFields` that it has a text for carries `help` (a view of the lookup's text: it must outlive the answer)
+    [[nodiscard]] TypeSchemaDescribed DescribeTypeSchema(const TypeInfo& info, const TypeRegistry& registry, const FieldHelpLookup& help = {});
 
     /// `list_types`: one row per type, `fields` and `methods` the number of own fields and methods
     [[nodiscard]] ListTypesAnswer MakeListTypesAnswer(const TypeRegistry& registry, const ListTypesFilter& filter);
+
+    /// `list_types` with no `base` and no `query`: one group per factory base of the registry, `count` the types of its whole subtree and `total` the types of the registry.
+    /// Only `filter.creatableOnly` applies to it; a group with no type left is left out
+    [[nodiscard]] ListTypesSummaryAnswer MakeListTypesSummary(const TypeRegistry& registry, const ListTypesFilter& filter);
+
+    /// `list_types` with a `base` or a `query`: the types of @p filter (a type's name, or with a non-empty @p query where it is found), at most @p limit rows with the members of @p columns.
+    /// @p query is an ASCII case-insensitive substring of the name, of the name of an own field and, with a @p help lookup, of the help text of an own field; the rows are sorted by where
+    /// it was found (name, field, help) and then by name. Without a query they are sorted by name
+    [[nodiscard]] ListTypesRowsAnswer MakeListTypesRows(const TypeRegistry& registry, const ListTypesFilter& filter, StringView query, size_t limit, const ListTypesColumns& columns,
+                                                        const FieldHelpLookup& help = {});
+
+    /// `describe_type`: the minimal answer of @p info plus the extras of @p sections. `help` needs @p help (a view of its text, which must outlive the answer)
+    [[nodiscard]] TypeSchemaBrief DescribeTypeBrief(const TypeInfo& info, const TypeRegistry& registry, const DescribeTypeSections& sections, const FieldHelpLookup& help = {});
 
     /// `schema`: `version`, `types`, `events` (the dispatchable ones: `emit` is whether a client may emit it, `interns` whether it needs a root that allows interning), `factories` and `roots`; a root
     /// with no object has no `type`

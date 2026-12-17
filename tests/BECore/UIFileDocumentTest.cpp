@@ -3,6 +3,8 @@
 
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/JsonStreamSerializer.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/UI/UIDocument.h>
@@ -153,6 +155,31 @@ namespace BECore::Tests {
                 return {};
             }
             return std::move(*saved);
+        }
+
+        /// `changed` or `same` for a put that was taken, or the code of the refusal
+        String Put(StringView path, StringView json) {
+            JsonTape tape;
+            EXPECT_TRUE(tape.Parse(json).has_value()) << String(json).c_str();
+            const std::expected<bool, ControlError> changed = _document->Put(At(path), JsonView(tape, 0));
+            return changed ? String(*changed ? "changed" : "same") : String(changed.error().code);
+        }
+
+        /// `<at> of <size>` of an insert that was taken, or the code of the refusal; @p json is the `value` when it is not empty
+        String Insert(StringView path, Optional<size_t> at, StringView type = {}, StringView json = {}) {
+            JsonTape tape;
+            Optional<JsonView> element;
+            if (!json.empty()) {
+                EXPECT_TRUE(tape.Parse(json).has_value()) << String(json).c_str();
+                element = JsonView(tape, 0);
+            }
+            const std::expected<ListEditResult, ControlError> inserted = _document->ListInsert(At(path), at, type, element);
+            return inserted ? Format("{} of {}", inserted->at, inserted->size) : String(inserted.error().code);
+        }
+
+        String Remove(StringView path, size_t at) {
+            const std::expected<ListEditResult, ControlError> removed = _document->ListRemove(At(path), at);
+            return removed ? Format("{} of {}", removed->at, removed->size) : String(removed.error().code);
         }
 
         Optional<EditResult> Undo() {
@@ -414,6 +441,136 @@ namespace BECore::Tests {
         EXPECT_EQ(saved.error().code, "save_failed");
         EXPECT_TRUE(_document->HasUnsavedEdits());
         EXPECT_EQ(ReadFile(File()), kScreen);
+    }
+
+    TEST_F(UIFileDocumentTest, APutReplacesAListAnElementAndALeafAsOneStepEach) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Put("elements[0].children", R"([{"type":"UIElement","name":"Lives","x":"1"}])"), "changed");
+        EXPECT_EQ(Read("elements[0].children[0].name"), "\"Lives\"");
+        EXPECT_EQ(Read("elements[0].children[1].name"), "not_found");
+        ASSERT_EQ(Put("elements[0].children[0]", R"({"type":"UIElement","name":"Coins"})"), "changed");
+        EXPECT_EQ(Read("elements[0].children[0].name"), "\"Coins\"");
+        ASSERT_EQ(Put("elements[0].name", "\"Main\""), "changed");
+        EXPECT_EQ(Read("elements[0].name"), "\"Main\"");
+
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Read("elements[0].name"), "\"Hud\"");
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Read("elements[0].children[0].name"), "\"Lives\"");
+        EXPECT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Read("elements[0].children[0].name"), "\"Score\"");
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Redo(), EditResult::Applied);
+        EXPECT_EQ(Read("elements[0].children[0].name"), "\"Lives\"");
+    }
+
+    TEST_F(UIFileDocumentTest, APutOfWhatTheScreenHoldsIsNoStep) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Put("elements[0]", Snapshot("elements[0]")), "same");
+        EXPECT_EQ(Put("elements[0].children", Snapshot("elements[0].children")), "same");
+        EXPECT_EQ(Put("elements[0].name", "\"Hud\""), "same");
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+    }
+
+    TEST_F(UIFileDocumentTest, ARefusedPutChangesNothingAndLeavesNoStep) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Put("variants", "[]"), "not_editable");
+        EXPECT_EQ(Put("variants[0].when", "\"x\""), "not_editable");
+        EXPECT_EQ(Put("elements[0].children", R"([{"type":"UIElement","bogus":1}])"), "invalid_params");
+        EXPECT_EQ(Put("elements[0].children", R"([{"type":"UIWheel"}])"), "invalid_params");
+        EXPECT_EQ(Put("elements[0].children", R"({"name":"x"})"), "invalid_params");
+        EXPECT_EQ(Put("elements[7]", "{}"), "out_of_range");
+        EXPECT_EQ(Put("elements[0].nothing.deeper", "{}"), "not_found");
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+        EXPECT_EQ(Read(kScoreText), "\"Score\"");
+    }
+
+    TEST_F(UIFileDocumentTest, AnElementIsInsertedWithATypeOrAValueAndTakenOut) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Insert("elements", {}, "UIElement"), "1 of 2");
+        EXPECT_EQ(Insert("elements", 0, "UIElement", R"({"name":"First"})"), "0 of 3");
+        EXPECT_EQ(Insert("elements[2].children", {}, {}, R"({"type":"UIElement","name":"Inner","x":"3"})"), "0 of 1");
+        EXPECT_EQ(Read("elements[0].name"), "\"First\"");
+        EXPECT_EQ(Read("elements[2].children[0].name"), "\"Inner\"");
+        EXPECT_EQ(Insert("elements[2].children[0].components", {}, "UITextComponent"), "0 of 1");
+
+        EXPECT_EQ(Remove("elements", 0), "0 of 2");
+        EXPECT_EQ(Remove("elements[1].children", 0), "0 of 0");
+        EXPECT_EQ(Read("elements[0].name"), "\"Hud\"");
+        for (int step = 0; step < 6; ++step) {
+            EXPECT_EQ(Undo(), EditResult::Applied) << step;
+        }
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Read("elements[1].name"), "not_found");
+        EXPECT_EQ(Redo(), EditResult::Applied);
+        EXPECT_EQ(Read("elements[1].name"), "\"\"");
+    }
+
+    TEST_F(UIFileDocumentTest, ARefusedListEditChangesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Insert("variants", {}), "not_editable");
+        EXPECT_EQ(Remove("variants", 0), "not_editable");
+        EXPECT_EQ(Insert("elements[0].name", {}), "not_a_list");
+        EXPECT_EQ(Insert("elements", 5, "UIElement"), "out_of_range");
+        EXPECT_EQ(Insert("elements", {}, "UIWheel"), "unknown_type");
+        EXPECT_EQ(Insert("elements", {}), "type_mismatch");
+        EXPECT_EQ(Insert("elements", {}, "UIElement", R"({"type":"UIStack"})"), "invalid_params");
+        EXPECT_EQ(Insert("elements", {}, {}, R"({"type":"UIElement","bogus":1})"), "invalid_params");
+        EXPECT_EQ(Remove("elements", 4), "out_of_range");
+        EXPECT_EQ(Remove("elements[0].name", 0), "not_a_list");
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+    }
+
+    TEST_F(UIFileDocumentTest, ASecondComponentOfAClassIsRefusedAndNoStepIsLeft) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const String before = Snapshot();
+
+        EXPECT_EQ(Insert("elements[0].children[0].components", {}, "UITextComponent"), "component_exists");
+        EXPECT_EQ(Insert("elements[0].children[0].components", 0, {}, R"({"type":"UITextComponent","text":"Again"})"), "component_exists");
+        const char* const twoOfAClass = R"([{"type":"UITextComponent","text":"A"},{"type":"UITextComponent","text":"B"}])";
+        EXPECT_EQ(Put("elements[0].children[0].components", twoOfAClass), "invalid_params");
+        EXPECT_EQ(Put("elements[0].children[0]", Format(R"({{"type":"UIElement","name":"Score","components":{}}})", twoOfAClass)), "invalid_params");
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Undo(), EditResult::NothingToDo);
+        EXPECT_EQ(Snapshot(), before);
+    }
+
+    TEST_F(UIFileDocumentTest, ASaveWritesAnAddedElementAndKeepsTheCommentsAndWhatDoesNotLoad) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        ASSERT_EQ(Insert("elements[0].children", 0, {}, R"({"type":"UIElement","name":"Lives","x":"1"})"), "0 of 2");
+        ASSERT_EQ(Insert("elements", {}, "UIElement", R"({"name":"Footer"})"), "1 of 2");
+        ASSERT_EQ(Insert("elements", 1, "UIElement", R"({"name":"Gone"})"), "1 of 3");
+        ASSERT_EQ(Remove("elements", 1), "1 of 2");
+        EXPECT_TRUE(Save().empty());
+
+        const String saved = ReadFile(File());
+        EXPECT_NE(saved.find("<!-- the head-up display -->"), String::npos);
+        EXPECT_NE(saved.find(R"(name="Off" enabled="false" x="99")"), String::npos);
+        EXPECT_NE(saved.find(R"(text="Ignored")"), String::npos);
+        EXPECT_NE(saved.find(R"(name="Lives")"), String::npos);
+        EXPECT_NE(saved.find(R"(name="Score")"), String::npos);
+        EXPECT_EQ(saved.find(R"(name="Gone")"), String::npos);
+        EXPECT_NE(saved.find(R"(name="Hud" y="16" x="16")"), String::npos);
+        // What the file loads as is what the document holds
+        const String held = Snapshot();
+        _document = MakeUnique<UIFileDocument>(_fileSystem, PoolString::Intern(kScreenPath));
+        EXPECT_EQ(Snapshot(), held);
+        EXPECT_EQ(Read("elements[1].name"), "\"Footer\"");
+        EXPECT_FALSE(_document->HasUnsavedEdits());
     }
 
 }  // namespace BECore::Tests

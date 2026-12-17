@@ -1,5 +1,7 @@
 #pragma once
 
+#include <BECore/Cook/EditableConfigs.h>
+#include <BECore/Format/Format.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/RefCounted.h>
@@ -75,5 +77,76 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD ContextDecl context;
         BE_REFLECT_FIELD Vector<IntrusivePtr<ProbeDocumentItem>> items;
     };
+
+    /// A part of a config whose fields are protected in different ways
+    struct ProbeDocumentPart {
+        BE_CLASS(ProbeDocumentPart)
+
+        BE_REFLECT_FIELD int32_t shown = 1;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) int32_t fixed = 2;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) int32_t secret = 3;
+    };
+
+    /// A part with nothing protected, for a list of data
+    struct ProbeDocumentSize {
+        BE_CLASS(ProbeDocumentSize)
+
+        BE_REFLECT_FIELD int32_t width = 1;
+        BE_REFLECT_FIELD int32_t height = 2;
+    };
+
+    /// A root with no factory list: a protected field, an object that holds protected ones and lists of values and of objects
+    struct ProbeDocumentGuarded {
+        BE_CLASS(ProbeDocumentGuarded)
+
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) int32_t locked = 1;
+        BE_REFLECT_FIELD ProbeDocumentPart part;
+        BE_REFLECT_FIELD Vector<ProbeDocumentPart> parts;
+        BE_REFLECT_FIELD Vector<int32_t> marks;
+        BE_REFLECT_FIELD Vector<ProbeDocumentSize> sizes;
+    };
+
+    /// A file whose hand-written reader takes `<list><row/></list>`, which `EditableConfig` names beside a list that it leaves as the reflected load writes it
+    struct ProbeDocumentRows {
+        BE_CLASS(ProbeDocumentRows)
+
+        BE_REFLECT_FIELD int32_t limit = 3;
+        BE_REFLECT_FIELD Vector<ProbeDocumentSize> list;
+        BE_REFLECT_FIELD Vector<int32_t> marks;
+    };
+
+    /// A document whose type has a check that refuses a limit above 10, a floor below 0, a note and a negative mark (a reason may carry text of the file); the stem `DocChecked` opens as it in the
+    /// program's registry
+    struct ProbeDocumentChecked {
+        BE_CLASS(ProbeDocumentChecked)
+
+        BE_REFLECT_FIELD int32_t limit = 3;
+        BE_REFLECT_FIELD int32_t floor = 1;
+        BE_REFLECT_FIELD String note;
+        BE_REFLECT_FIELD Vector<int32_t> marks;
+    };
+
+    inline Vector<String> RefuseCheckedDocument(const ProbeDocumentChecked& root) {
+        Vector<String> reasons;
+        if (root.limit > 10) {
+            reasons.push_back(Format("limit {} is above 10", root.limit));
+        }
+        if (root.floor < 0) {
+            reasons.push_back(Format("floor {} is below 0", root.floor));
+        }
+        if (!root.note.empty()) {
+            reasons.push_back(Format("note refused: {}", root.note));
+        }
+        for (size_t i = 0; i < root.marks.size(); ++i) {
+            if (root.marks[i] < 0) {
+                reasons.push_back(Format("mark {} is negative", i));
+            }
+        }
+        return reasons;
+    }
+
+    // Inline: every test file that includes this header shares the one registration
+    inline const EditableConfig<ProbeDocumentChecked> kCheckedDocument{{.stem = "DocChecked"}};
+    inline const ConfigCheck<ProbeDocumentChecked> kCheckedDocumentCheck{&RefuseCheckedDocument};
 
 }  // namespace BECore::Tests

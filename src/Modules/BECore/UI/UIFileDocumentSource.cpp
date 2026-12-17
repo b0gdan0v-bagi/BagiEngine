@@ -80,6 +80,16 @@ namespace BECore {
         return path ? FindOpen(*path) : nullptr;
     }
 
+    bool UIFileDocumentSource::Close(StringView id) {
+        const Optional<StringView> path = DocumentIdName(EditorDocumentKind::UIDocument, id);
+        const UIFileDocument* const open = path ? FindOpen(*path) : nullptr;
+        if (open == nullptr || open->HasUnsavedEdits()) {
+            return false;
+        }
+        _documents.erase(eastl::find_if(_documents.begin(), _documents.end(), [open](const auto& document) { return document.get() == open; }));
+        return true;
+    }
+
     void UIFileDocumentSource::AppendUnsaved(Vector<EditorDocumentState>& out) const {
         for (const auto& document : _documents) {
             if (document->HasUnsavedEdits()) {

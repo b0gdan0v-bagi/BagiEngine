@@ -153,6 +153,29 @@ namespace BECore {
             object.base = std::move(current);
         }
 
+        bool HasElement(pugi::xml_node list) {
+            return static_cast<bool>(list.find_child([](pugi::xml_node child) { return child.type() == pugi::node_element; }));
+        }
+
+        /// Patches the root, and gives the elements of a list the file spells by hand (`EditableConfig`) their name where the patch wrote them as `item`. A list that
+        /// had elements keeps the name of the first, as `XmlFieldDiff` does for every list; this is for one that was empty or absent
+        void PatchRoot(ReflectedConfigDocument::Object& object, const Vector<EditableListElement>& listElements) {
+            Vector<bool> hadElements;
+            for (const EditableListElement& list : listElements) {
+                hadElements.push_back(HasElement(object.node.child(String(list.field).c_str())));
+            }
+            Patch(object);
+            for (size_t i = 0; i < listElements.size(); ++i) {
+                if (hadElements[i]) {
+                    continue;
+                }
+                const String element(listElements[i].element);
+                for (pugi::xml_node child : object.node.child(String(listElements[i].field).c_str()).children(kGenericElementName.data())) {
+                    child.set_name(element.c_str());
+                }
+            }
+        }
+
     }  // namespace
 
     std::expected<ReflectedConfigDocument::Element, String> ReflectedConfigDocument::LoadElement(pugi::xml_node node, const TypeInfo& type) {
@@ -170,35 +193,54 @@ namespace BECore {
         return element;
     }
 
-    std::expected<ReflectedConfigDocument, String> ReflectedConfigDocument::Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry, const ContentRootRegistry& roots) {
-        const ContentCooker* cooker = registry.Find(stem);
+    std::expected<ReflectedConfigDocument, String> ReflectedConfigDocument::Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry, const ContentRootRegistry& roots,
+                                                                                 const EditableConfigRegistry& editable) {
+        StringView rootTypeName;
+        MakeRootFunction* makeRoot = nullptr;
+        const EditableConfigEntry* editableEntry = nullptr;
         StringView scopeName = stem;
-        if (cooker == nullptr) {
-            if (const Optional<ContentDocumentRef> document = roots.FindDocument(stem)) {
-                const ContentRootFolder& folder = document->root->types[document->typeIndex];
-                cooker = &folder.cooker;
-                scopeName = folder.cooker.stem;
-                // The object is the one element of the part, not the document element
-                const StringView part = PartName(document->root->part);
-                if (root) {
-                    const pugi::xml_node object = root.child(String(part).c_str()).child(String(cooker->rootType).c_str());
-                    if (!object) {
-                        return std::unexpected(Format("no <{}> object", part));
-                    }
-                    root = object;
+        bool found = false;
+        if (const ContentCooker* cooker = registry.Find(stem)) {
+            found = true;
+            rootTypeName = cooker->rootType;
+            makeRoot = cooker->makeRoot;
+        } else if (const Optional<ContentDocumentRef> document = roots.FindDocument(stem)) {
+            const ContentRootFolder& folder = document->root->types[document->typeIndex];
+            found = true;
+            rootTypeName = folder.cooker.rootType;
+            makeRoot = folder.cooker.makeRoot;
+            scopeName = folder.cooker.stem;
+            // The object is the one element of the part, not the document element
+            const StringView part = PartName(document->root->part);
+            if (root) {
+                const pugi::xml_node object = root.child(String(part).c_str()).child(String(rootTypeName).c_str());
+                if (!object) {
+                    return std::unexpected(Format("no <{}> object", part));
                 }
+                root = object;
+            }
+        } else {
+            // A config no cooker claims: by its stem, else by the name of its document element
+            editableEntry = editable.FindByStem(stem);
+            if (editableEntry == nullptr && root) {
+                editableEntry = editable.FindByRootElement(root.name());
+            }
+            if (editableEntry != nullptr) {
+                found = true;
+                rootTypeName = editableEntry->rootType;
+                makeRoot = editableEntry->makeRoot;
             }
         }
-        if (cooker == nullptr) {
+        if (!found) {
             return std::unexpected(String("no reflected type is registered for this config"));
         }
-        if (cooker->makeRoot == nullptr) {
+        if (makeRoot == nullptr) {
             return std::unexpected(String("its reader is written by hand"));
         }
         const TypeRegistry& types = TypeRegistry::GetInstance();
-        const TypeInfo* rootType = types.Find(cooker->rootType);
+        const TypeInfo* rootType = types.Find(rootTypeName);
         if (rootType == nullptr || rootType->serialize == nullptr || rootType->deserialize == nullptr || rootType->acceptVisitor == nullptr) {
-            return std::unexpected(Format("the type '{}' is not reflected in this program", cooker->rootType));
+            return std::unexpected(Format("the type '{}' is not reflected in this program", rootTypeName));
         }
         if (!root) {
             return std::unexpected(String("the config has no XML document"));
@@ -206,7 +248,10 @@ namespace BECore {
 
         ReflectedConfigDocument document;
         document._stem = String(scopeName);
-        document._makeRoot = cooker->makeRoot;
+        document._makeRoot = makeRoot;
+        if (editableEntry != nullptr) {
+            document._listElements = editableEntry->listElements;
+        }
 
         bool hasOwnFields = false;
         for (const FieldRef& ref : types.AllFields(*rootType)) {
@@ -216,7 +261,7 @@ namespace BECore {
                 if (base == nullptr) {
                     return std::unexpected(Format("the base type of the list '{}' is not reflected", field.name));
                 }
-                document._lists.push_back(List{field.name, field.factoryElementName, base, EditableTypes(*base), {}});
+                document._lists.push_back(List{field.name, field.factoryElementName, base, EditableTypes(*base), {}, root, {}});
                 continue;
             }
             Vector<const TypeInfo*> seen;
@@ -229,7 +274,7 @@ namespace BECore {
         // The root first: the `<context>` its elements' values read is a field of it
         const ValueLinkScope scope(scopeName);
         if (hasOwnFields) {
-            Object& object = document._root.emplace(Object{root, rootType, cooker->makeRoot(), nullptr, {}});
+            Object& object = document._root.emplace(Object{root, rootType, makeRoot(), nullptr, {}});
             if (const auto loaded = LoadRoot(object, document._lists); !loaded) {
                 return std::unexpected(loaded.error());
             }
@@ -371,6 +416,27 @@ namespace BECore {
         return {};
     }
 
+    pugi::xml_node ReflectedConfigDocument::MakeNode(List& list, size_t at) {
+        const String listName(list.name);
+        const String elementName(list.elementName);
+        pugi::xml_node container = list.host.child(listName.c_str());
+        if (!container) {
+            container = list.host.append_child(listName.c_str());
+        }
+        // Next to the nearest element that has a node, so the others keep their places
+        for (size_t before = at; before-- > 0;) {
+            if (list.elements[before].node) {
+                return container.insert_child_after(elementName.c_str(), list.elements[before].node);
+            }
+        }
+        for (size_t after = at + 1; after < list.elements.size(); ++after) {
+            if (list.elements[after].node) {
+                return container.insert_child_before(elementName.c_str(), list.elements[after].node);
+            }
+        }
+        return container.append_child(elementName.c_str());
+    }
+
     ReflectedConfigDocument::Element* ReflectedConfigDocument::FindElement(const ConfigObjectAddress& address, const TypeInfo& type) {
         if (!address.list || *address.list >= _lists.size() || address.element >= _lists[*address.list].elements.size()) {
             return nullptr;
@@ -453,11 +519,165 @@ namespace BECore {
             case ConfigEditKind::Type:
                 applied = ApplyType(static_cast<const ConfigTypeCommand&>(command), side);
                 break;
+            case ConfigEditKind::List:
+                applied = ApplyList(static_cast<const ConfigListCommand&>(command), side);
+                break;
             case ConfigEditKind::Text:  // of a config edited as text, which no object stands for
                 break;
         }
         UpdateDirty();
         return applied;
+    }
+
+    OwnedObject ReflectedConfigDocument::MakeLike(const Object& object) const {
+        return _root && &*_root == &object ? _makeRoot() : TypeRegistry::GetInstance().Create(*object.type);
+    }
+
+    bool ReflectedConfigDocument::LoadField(const Object& object, const FieldDesc& field, const String& text) {
+        const ValueLinkScope scope(_stem);
+        if (const auto declared = DeclareContext(); !declared) {
+            LOG_WARNING("[ReflectedConfigDocument] The root of '{}' cannot be read again: {}", _stem, declared.error());
+            return false;
+        }
+        return LoadReflectedField(RefOf(object), field, text);
+    }
+
+    std::expected<ReflectedConfigDocument::Element, String> ReflectedConfigDocument::MakeElement(const List& list, const TypeInfo& type, IDeserializer* data) {
+        const ValueLinkScope scope(_stem);
+        if (auto declared = DeclareContext(); !declared) {
+            return std::unexpected(declared.error());
+        }
+        // What an empty node of the type loads as is what a save measures the element against
+        pugi::xml_document empty;
+        const String elementName(list.elementName);
+        pugi::xml_node node = empty.append_child(elementName.c_str());
+        SetAttribute(node, kTypeAttribute, type.Name());
+        std::expected<Element, String> element = LoadElement(node, type);
+        if (!element) {
+            return element;
+        }
+        element->node = {};
+        element->writtenType = nullptr;
+        if (data != nullptr) {
+            StringView named;
+            data->ReadAttributeView(kTypeAttribute, named);
+            if (!element->hasEnabledField) {
+                data->ReadAttribute(kEnabledAttribute, element->enabled);
+            }
+            type.deserialize(element->object.Get(), *data);
+            data->FinishLoad();
+            if (data->HasErrors()) {
+                const DeserializeError& error = data->GetErrors().front();
+                return std::unexpected(error.path.empty() ? error.errorMessage : Format("{}: {}", error.path, error.errorMessage));
+            }
+        }
+        return element;
+    }
+
+    void ReflectedConfigDocument::EraseElement(size_t list, size_t at) {
+        List& owner = _lists[list];
+        if (owner.elements[at].node) {
+            owner.detached.push_back({owner.elements[at].node, at});
+        }
+        owner.elements.erase(owner.elements.begin() + at);
+    }
+
+    bool ReflectedConfigDocument::RestoreElement(size_t list, size_t at, const ConfigElementState& state) {
+        List& owner = _lists[list];
+        if (at > owner.elements.size() || eastl::find(owner.types.begin(), owner.types.end(), state.type) == owner.types.end()) {
+            return false;
+        }
+        std::expected<Element, String> element = std::unexpected(String());
+        // The node of the element is still in the DOM when no save went between: read from it, as a change of type does, so the comments and attributes stay
+        const auto taken = eastl::find_if(owner.detached.rbegin(), owner.detached.rend(), [at](const Detached& held) { return held.at == at; });
+        const ValueLinkScope scope(_stem);
+        if (taken != owner.detached.rend()) {
+            element = LoadElement(taken->node, *state.type);
+            if (element) {
+                const StringView written = taken->node.attribute(kTypeAttribute).value();
+                const auto named = eastl::find_if(owner.types.begin(), owner.types.end(), [written](const TypeInfo* candidate) { return candidate->Name() == written; });
+                element->writtenType = named != owner.types.end() ? *named : nullptr;
+            }
+        }
+        const bool reusesNode = element.has_value();
+        if (!element) {
+            element = MakeElement(owner, *state.type, nullptr);
+        }
+        if (!element) {
+            LOG_WARNING("[ReflectedConfigDocument] {}[{}] cannot be made again: {}", owner.name, at, element.error());
+            return false;
+        }
+        for (const ReflectedFieldText& field : state.fields) {
+            if (!LoadReflectedField(RefOf(*element), *field.field, field.text)) {
+                return false;
+            }
+        }
+        element->enabled = state.enabled;
+        Capture(*element);
+        owner.elements.insert(owner.elements.begin() + at, std::move(*element));
+        if (reusesNode) {
+            owner.detached.erase(eastl::next(taken).base());
+        }
+        return true;
+    }
+
+    std::expected<void, String> ReflectedConfigDocument::InsertElement(size_t list, size_t at, const TypeInfo& type, IDeserializer* data) {
+        List& owner = _lists[list];
+        if (at > owner.elements.size()) {
+            return std::unexpected(Format("the list '{}' takes a position up to {}", owner.name, owner.elements.size()));
+        }
+        if (eastl::find(owner.types.begin(), owner.types.end(), &type) == owner.types.end()) {
+            return std::unexpected(RefusalOf(type.Name(), *owner.base));
+        }
+        std::expected<Element, String> element = MakeElement(owner, type, data);
+        if (!element) {
+            return std::unexpected(element.error());
+        }
+        // What was edited ahead of this is a step of its own
+        RecordFields();
+        Capture(*element);
+        ConfigElementState state{element->type, element->enabled, element->captured.Texts()};
+        owner.elements.insert(owner.elements.begin() + at, std::move(*element));
+        if (_history != nullptr) {
+            const ConfigObjectAddress address{list, at};
+            EditStep step{Format("Add {} to {}", type.Name(), owner.name), {}, {}};
+            step.commands.push_back(MakeUnique<ConfigListCommand>(address, std::move(state), true));
+            _history->Push(eastl::move(step));
+        }
+        UpdateDirty();
+        return {};
+    }
+
+    void ReflectedConfigDocument::RemoveElement(size_t list, size_t at) {
+        List& owner = _lists[list];
+        if (at >= owner.elements.size()) {
+            return;
+        }
+        RecordFields();
+        if (_history != nullptr) {
+            const Element& element = owner.elements[at];
+            const ConfigObjectAddress address{list, at};
+            EditStep step{Format("Remove {}", NameOf(address)), {}, {}};
+            step.commands.push_back(MakeUnique<ConfigListCommand>(address, ConfigElementState{element.type, element.enabled, element.captured.Texts()}, false));
+            _history->Push(eastl::move(step));
+        }
+        EraseElement(list, at);
+        UpdateDirty();
+    }
+
+    bool ReflectedConfigDocument::ApplyList(const ConfigListCommand& command, EditSide side) {
+        const ConfigObjectAddress& address = command.GetAddress();
+        if (!address.list || *address.list >= _lists.size()) {
+            return false;
+        }
+        if (command.Holds(side)) {
+            return RestoreElement(*address.list, address.element, command.GetElement());
+        }
+        if (FindElement(address, *command.GetElement().type) == nullptr) {
+            return false;
+        }
+        EraseElement(*address.list, address.element);
+        return true;
     }
 
     void ReflectedConfigDocument::NoteChange() {
@@ -466,16 +686,26 @@ namespace BECore {
     }
 
     void ReflectedConfigDocument::UpdateDirty() {
-        _dirty =
-            (_root && DiffersFromLoad(*_root)) || eastl::any_of(_lists.begin(), _lists.end(), [](const List& list) { return eastl::any_of(list.elements.begin(), list.elements.end(), &IsChanged); });
+        _dirty = (_root && DiffersFromLoad(*_root)) || eastl::any_of(_lists.begin(), _lists.end(), [](const List& list) {
+                     // A taken-out element's node is still in the DOM until Save, so a list with one differs; a new element differs through IsChanged (it was never written)
+                     return !list.detached.empty() || eastl::any_of(list.elements.begin(), list.elements.end(), &IsChanged);
+                 });
     }
 
     void ReflectedConfigDocument::Apply() {
         if (_root) {
-            Patch(*_root);
+            PatchRoot(*_root, _listElements);
         }
         for (List& list : _lists) {
-            for (Element& element : list.elements) {
+            for (const Detached& taken : list.detached) {
+                taken.node.parent().remove_child(taken.node);
+            }
+            list.detached.clear();
+            for (size_t i = 0; i < list.elements.size(); ++i) {
+                Element& element = list.elements[i];
+                if (!element.node) {
+                    element.node = MakeNode(list, i);
+                }
                 if (element.type != element.writtenType) {
                     SetAttribute(element.node, kTypeAttribute, element.type->Name());
                     element.writtenType = element.type;

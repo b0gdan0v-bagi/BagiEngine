@@ -9,9 +9,10 @@ SERVER_NAME = "bagi"
 
 # The content editing tools of tools/control/bagi_mcp.py (tools/control/CLAUDE.md, "Content editing") and the readers a model needs before it writes.
 # The `script_*` ones are the only way the agent writes code: a `.luau` under assets/, which the editor's own path check holds it to.
-# No screenshot: it is the editor window; the Viewport's picture is `viewport_screenshot` of the context tools.
+# No screenshot here: it is the editor window and only the editor's own server serves it (EDITOR_RUN_TOOLS); the Viewport's picture is `viewport_screenshot`.
 CONTENT_TOOLS = (
     "scene_tree",
+    "scene_find",
     "scene_get",
     "scene_set",
     "scene_set_node",
@@ -19,6 +20,7 @@ CONTENT_TOOLS = (
     "scene_remove_node",
     "scene_move_node",
     "scene_rename_node",
+    "scene_duplicate_node",
     "scene_add_component",
     "scene_remove_component",
     "scene_list_insert",
@@ -34,6 +36,9 @@ CONTENT_TOOLS = (
     "doc_open",
     "doc_get",
     "doc_set",
+    "doc_put",
+    "doc_list_insert",
+    "doc_list_remove",
     "doc_snapshot",
     "doc_save",
     "list_types",
@@ -57,16 +62,20 @@ SCENE_WRITE_TOOLS = (
     "scene_remove_node",
     "scene_move_node",
     "scene_rename_node",
+    "scene_duplicate_node",
     "scene_add_component",
     "scene_remove_component",
     "scene_list_insert",
     "scene_list_remove",
     "scene_put",
     "doc_set",
+    "doc_put",
+    "doc_list_insert",
+    "doc_list_remove",
 )
 
-# The tools the editor refuses while a group is open, its owner included, and `script_run`, whose Play ends a group: the server commits the turn's
-# group before them
+# The tools the editor refuses while a group is open, its owner included, and `script_run`, whose Play ends a group: a server that opens the turn's group
+# commits it before them
 GROUP_ENDING_TOOLS = ("undo", "redo", "scene_save", "doc_save", "script_run")
 
 # The tools of bagi_mcp_artgen.py over the editor's art session
@@ -78,18 +87,58 @@ SCRIPT_TOOLS = ("script_guide", "script_run")
 # What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
 # a picture of a variant of the current art run and the game's docs (bagi_mcp_files.py)
 CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
+# The editor's selection and the Viewport's picture (control methods of the same names): the context every served profile has
+EDITOR_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
+
+# The command table of the editor and the models of its panels (control methods of the same names): the rows the menus, the toolbar and the palette run,
+# and the fields their panels show. A panel field is no scene edit, so neither panel tool is a write or ends a group
+COMMAND_TOOLS = ("editor_commands", "editor_command", "editor_panels", "editor_panel_set")
+
+# The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
+JOB_TOOLS = ("job_status", "job_cancel", "job_list")
+
+# The content files by kind and a file of this machine brought into `assets/` (control methods of the same names, registered with `asset_open` by the
+# Asset Inspector widget): neither is a scene edit, so neither writes the scene or ends a group. Editor-only: the gateway serves no such method
+ASSET_TOOLS = ("asset_list", "asset_import")
+
+# Playing, looking at the game and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
+# `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
+EDITOR_RUN_TOOLS = ("play", "stop", "step", "status", "screenshot", "ui_tree", "log_mark", "log_since")
+
+# What ends an open edit group of the editor's own chat: a Play commits it, and a command may do the same or move the history
+NATIVE_GROUP_ENDING_TOOLS = ("play", "stop", "editor_command")
+
+# What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the gateway's own disk
+# at a path the other end names, and no script tool: nothing at the other end of a network writes the editor's code
+REMOTE_TOOLS = tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + EDITOR_CONTEXT_TOOLS + ("guide",)
 
 # How to use the tools, for a model that has no file of the repository. Served with no editor connected
 GUIDE_TOOLS = ("guide",)
 
-# What a client of the remote gateway gets: no art tool (the art service of the editor's machine), no file tool, which opens a file on the
-# gateway's own disk at a path the other end names, and no script tool: nothing at the other end of a network writes the editor's code
-REMOTE_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
-REMOTE_TOOLS = tuple(name for name in CONTENT_TOOLS if not name.startswith("script_")) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
+# The search over the guide's recipes: the editor's own server alone serves it, with no editor connected like `guide`
+HOWTO_TOOLS = ("howto",)
 
-# What the editor's own MCP server gets (tools/control/export_mcp.py), for a program on the editor's machine: the scripts too, but no `script_run`
-# (it does not play the game), and no art or file tool
-APP_TOOLS = CONTENT_TOOLS + ("script_guide",) + REMOTE_CONTEXT_TOOLS + GUIDE_TOOLS
+# CONTENT_TOOLS the editor's own server leaves out: the whole reflection is 285 KB, so its `list_types` and `describe_type` answer in tiers and the
+# gateway keeps `schema`
+NATIVE_OMITTED_TOOLS = ("schema",)
+
+# What the editor's own MCP server gets, for a program on the editor's machine: the scripts too, and the commands and the play of the editor itself (no
+# `script_run`), but no art or file tool
+APP_TOOLS = (
+    tuple(name for name in CONTENT_TOOLS if name not in NATIVE_OMITTED_TOOLS)
+    + ("script_guide",)
+    + ASSET_TOOLS
+    + EDITOR_CONTEXT_TOOLS
+    + COMMAND_TOOLS
+    + JOB_TOOLS
+    + EDITOR_RUN_TOOLS
+    + GUIDE_TOOLS
+    + HOWTO_TOOLS
+)
+
+# The tools the editor's own server does not serve (the art run, the script runner, the file tools of bagi_mcp_artgen.py, _scripts.py and _files.py): with the
+# tools of the local server and APP_TOOLS they are every tool a text of the editor's own server could name wrongly (test_export_mcp.py)
+SIDECAR_ONLY_TOOLS = ("script_run", "game_docs", "view_variant", "generate_image", "generate_status", "accept_image")
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

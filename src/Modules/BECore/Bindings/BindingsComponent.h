@@ -40,7 +40,7 @@ namespace BECore {
         BindingsComponent() = default;
         ~BindingsComponent() override;
 
-        BE_REFLECT_FIELD PoolString _document;  ///< the name of a bindings config
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(drawer(config)) PoolString _document;  ///< the name of a bindings config
         /// For the inspector and a tool to read: one per machine of what runs. The component writes it when a state changes, and no scene file holds it
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) Vector<BindingCurrentState> _machines;
 

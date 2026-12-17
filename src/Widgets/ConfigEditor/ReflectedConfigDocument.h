@@ -2,8 +2,10 @@
 
 #include <BECore/Cook/ContentCooker.h>
 #include <BECore/Cook/ContentRoot.h>
+#include <BECore/Cook/EditableConfigs.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/ReflectedEditState.h>
+#include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Types/Types.h>
@@ -17,9 +19,10 @@ namespace BECore {
     /**
      * @brief A config opened as live reflected objects over its XML document, and the writer of their changes back into it
      *
-     * A config opens so when its stem has a cooker that makes its root object (`CookableConfig`). It is read as the cook reads it
+     * A config opens so when its stem has a cooker that makes its root object (`CookableConfig`) or an `EditableConfig` names it. It is read as the cook reads it
      * (strict values, a `ValueLinkScope` of the stem), and the elements of the root's factory lists are objects of their own,
-     * disabled ones included.
+     * disabled ones included. A list takes elements and gives them up (`InsertElement`, `RemoveElement`): the DOM changes at `Apply` alone, so the file
+     * keeps every other element, comment and attribute as written.
      *
      * **Loading runs no hooks.** The objects are made and deserialized, never initialized: `Initialize` would start what the program
      * already runs (a sink subscribes to the log, a `FileSink` truncates its file). So a config that holds a pointer anywhere but in
@@ -50,13 +53,21 @@ namespace BECore {
             bool hasEnabledField = false;           ///< The type reflects `enabled`: that field is the one control, and it writes the attribute
         };
 
+        /// The node of an element that was taken out of the document and is still in the DOM until the next `Apply`
+        struct Detached {
+            pugi::xml_node node;
+            size_t at = 0;  ///< Where the element stood when it was taken out
+        };
+
         /// A factory list of the root
         struct List {
             StringView name;         ///< The field of the root, also the element of the document that holds the list
             StringView elementName;  ///< The elements of it the loader reads
             const TypeInfo* base = nullptr;
             Vector<const TypeInfo*> types;  ///< What an element can be, sorted by name
-            Vector<Element> elements;       ///< In the order of the document
+            Vector<Element> elements;       ///< In the order of the document; an element with no node is new, and `Apply` makes its node
+            pugi::xml_node host;            ///< The element of the DOM that holds the list's own element: `Apply` makes it when the file has none
+            Vector<Detached> detached;      ///< Taken out since the last `Apply`, which removes their nodes
         };
 
         /**
@@ -66,12 +77,16 @@ namespace BECore {
          * then @p root is its `<asset>` element and the object is the element of the folder's type inside the part the root names, which
          * the edits write back into; the other parts and the comments of the document stay as written.
          *
+         * After those, a config that @p editable names (`EditableConfig`, by @p stem, else by the name of @p root) opens as its type, though no
+         * cooker reads it: the file stays XML for its hand-written reader, and a list the registry names is written back with the file's own element name.
+         *
          * The error is why the config cannot be edited as objects: no reflected type for the stem, a type this document cannot hold,
          * a content document without its object, or the first error of the read (an unknown or missing `type`, a malformed value).
          * Unknown keys are no error.
          */
         [[nodiscard]] static std::expected<ReflectedConfigDocument, String> Open(StringView stem, pugi::xml_node root, const ContentCookRegistry& registry = ContentCookRegistry::GetInstance(),
-                                                                                 const ContentRootRegistry& roots = ContentRootRegistry::GetInstance());
+                                                                                 const ContentRootRegistry& roots = ContentRootRegistry::GetInstance(),
+                                                                                 const EditableConfigRegistry& editable = EditableConfigRegistry::GetInstance());
 
         /// The object of the root's own fields (its factory lists stay empty in it); null when the root has lists only
         [[nodiscard]] const Object* GetRoot() const {
@@ -100,6 +115,18 @@ namespace BECore {
          */
         [[nodiscard]] bool ApplyEdit(const ConfigEditCommand& command, EditSide side);
 
+        /**
+         * @brief Puts a new element of @p type into the list @p list at @p at (at most the size), as one step
+         *
+         * The element is what an empty node of that type loads as, with @p data (the reader's current scope: `enabled`, then the fields, a key left out
+         * the default) read over it when given. The DOM is not touched before `Apply`, which writes the element's node at its place among the others.
+         * The error is why it cannot be made: a type the list does not offer, or the first error of the read; the document is then as it was.
+         */
+        std::expected<void, String> InsertElement(size_t list, size_t at, const TypeInfo& type, IDeserializer* data = nullptr);
+
+        /// Takes the element at @p at out of the list @p list as one step; `Apply` removes its node. A position past the last element is a no-op
+        void RemoveElement(size_t list, size_t at);
+
         /// Sets whether the element is enabled; for an element without @ref Element::hasEnabledField
         void SetEnabled(size_t list, size_t element, bool enabled);
 
@@ -110,6 +137,16 @@ namespace BECore {
          * was. Not while a visitor walks the element's object, which this destroys.
          */
         std::expected<void, String> ChangeType(size_t list, size_t element, const TypeInfo& type);
+
+        /// A new object of the type of @p object (a root or an element of this document) with every field at its default: a place to read a value into before the object itself is touched
+        [[nodiscard]] OwnedObject MakeLike(const Object& object) const;
+
+        /**
+         * @brief Replaces @p field of @p object by what @p text, written by the `save` of that field, holds, as an undo does: under the document's link scope
+         *
+         * False, with the field as it was, when the text is refused. Records nothing: `NoteChange` after it makes the step.
+         */
+        [[nodiscard]] bool LoadField(const Object& object, const FieldDesc& field, const String& text);
 
         /// Records the edit and compares every object with its load again: after an edit, not once a frame (it serializes them all)
         void NoteChange();
@@ -143,10 +180,21 @@ namespace BECore {
         [[nodiscard]] bool ApplyFields(const ConfigFieldsCommand& command, EditSide side);
         [[nodiscard]] bool ApplyEnabled(const ConfigEnabledCommand& command, EditSide side);
         [[nodiscard]] bool ApplyType(const ConfigTypeCommand& command, EditSide side);
+        [[nodiscard]] bool ApplyList(const ConfigListCommand& command, EditSide side);
+
+        /// An element of @p type that is what an empty node of it loads as, with no node of its own
+        [[nodiscard]] std::expected<Element, String> MakeElement(const List& list, const TypeInfo& type, IDeserializer* data);
+        /// Puts @p state back as the element at @p at: from the node still in the DOM when this list was taken out at that position, else as a new one
+        [[nodiscard]] bool RestoreElement(size_t list, size_t at, const ConfigElementState& state);
+        /// Takes the element out of the vector and leaves its node to the next `Apply`
+        void EraseElement(size_t list, size_t at);
+        /// The node of the element at @p at of @p list, made in the DOM next to its neighbours'
+        [[nodiscard]] static pugi::xml_node MakeNode(List& list, size_t at);
         void UpdateDirty();
 
         String _stem;
         MakeRootFunction* _makeRoot = nullptr;
+        Vector<EditableListElement> _listElements;  // what the file calls the elements of lists of the root, from its `EditableConfig`
         Optional<Object> _root;
         Vector<List> _lists;
         ReflectedFieldLayouts _layouts;  // of the captured states

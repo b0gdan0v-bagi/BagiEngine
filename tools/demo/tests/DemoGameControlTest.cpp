@@ -138,4 +138,10 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(BECore::Tests::Require(ActionsText(Control())), Format("[{},{},{},{},{}]", kToShowcase, kToDemo, kToBoard, kToPhysics, ToStress()));
     }
 
+#if BE_WITH_EDITOR
+    TEST_F(DemoGameControlTest, TheDemoAsksAgentsToEditItsContent) {
+        EXPECT_TRUE(GameManager::GetInstance().GetActive()->AgentsEditContent());
+    }
+#endif
+
 }  // namespace BECore::Demo::Tests

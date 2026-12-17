@@ -141,7 +141,7 @@ namespace BECore {
         Persist();
     }
 
-    // Answers with no panel open. Nothing is pasted and no Enter is pressed: the person reads the id in the field and sends it
+    // Answers with no panel open. The id is pasted into the program once its screen is quiet and no Enter is pressed: the person reads it there and submits it
     void TerminalChatsWidget::OnStartAgentRequest(const TodoStartAgentRequestEvent& event) {
         if (!_active) {
             EditorToastEvent::Emit(ToastLevel::Warning, kNotSupportedText);
@@ -156,7 +156,7 @@ namespace BECore {
             EditorToastEvent::Emit(ToastLevel::Warning, added.error());
             return;
         }
-        AddWindow(*added, true).GetModel().Insert(event.entryId);
+        AddWindow(*added, true).GetModel().PasteWhenQuiet(event.entryId);
         Persist();
     }
 

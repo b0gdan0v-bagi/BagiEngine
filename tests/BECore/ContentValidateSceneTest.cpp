@@ -14,6 +14,11 @@ namespace BECore::Tests {
 
         class ContentValidateSceneTest : public ContentValidateFixture {
         protected:
+            void SetUp() override {
+                ContentValidateFixture::SetUp();
+                _text.families.push_back(FontFamily{"Known"_intern, {FontFace{400, "assets/ok.ttf"_intern}}});
+            }
+
             /// The bytes of SceneConfig and the text of the document the program holds
             Pair<String, String> SceneConfigNow() const {
                 XmlNode root = _configs.GetConfig(ConfigNames::scene);
@@ -26,6 +31,16 @@ namespace BECore::Tests {
   <component type="UICanvasComponent" scaleMode="ConstantPixelSize"><elements>
     <element type="UIElement" name="Tiny" x="10" y="10" width="8" height="8"><components><component type="UIInputClicker" action="ContentValidateTiny"/></components></element>
     <element type="UIElement" name="Orphan" region="nowhere" width="80" height="80"/>
+  </elements></component>
+</components></node>
+)";
+
+        constexpr StringView kUnknownFamilies = R"(
+<node name="Label"><components><component type="TextComponent" fontFamily="Nope"/></components></node>
+<node name="Hud"><components>
+  <component type="UICanvasComponent"><elements>
+    <element type="UIElement" name="Title" width="200" height="60"><components><component type="UITextComponent" fontFamily="Nope"/></components></element>
+    <element type="UIElement" name="Input" width="200" height="60"><components><component type="UITextFieldComponent" fontFamily="Nope"/></components></element>
   </elements></component>
 </components></node>
 )";
@@ -146,6 +161,82 @@ namespace BECore::Tests {
     TEST_F(ContentValidateSceneTest, WithoutAnOutputSizeTheLayoutIsOneUncheckedWarning) {
         ASSERT_NO_FATAL_FAILURE(Start(kCanvas));
         _fallbackOutput.reset();
+
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Warning Unchecked ||"});
+    }
+
+    TEST_F(ContentValidateSceneTest, AnUnknownFontFamilyIsAReferenceErrorInEveryTextThatNamesOne) {
+        ASSERT_NO_FATAL_FAILURE(Start(kUnknownFamilies));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference Label|TextComponent|fontFamily", "Error Reference Hud|UICanvasComponent|elements[0].components[0].fontFamily",
+                                                    "Error Reference Hud|UICanvasComponent|elements[1].components[0].fontFamily"}));
+        EXPECT_EQ(MessageOf(answer, "Error Reference Label|TextComponent|fontFamily"), "the font family 'Nope' is not in the families of TextConfig.xml");
+    }
+
+    TEST_F(ContentValidateSceneTest, AnAbsolutePathOfThisMachineIsAReferenceErrorWhereverTheFileIs) {
+        const String texture = String((Root() / "assets/ok.png").View());
+        const String sound = String((Root() / "assets/ok.wav").View());
+        ASSERT_NO_FATAL_FAILURE(Start(Format(R"(
+<node name="Sprite"><components><component type="SpriteRendererComponent" texturePath="{}"/></components></node>
+<node name="Voice"><components><component type="AudioSourceComponent" clip="{}"/></components></node>
+<node name="Inside"><components><component type="SpriteRendererComponent" texturePath="assets/ok.png"/></components></node>
+<node name="Windows"><components><component type="SpriteRendererComponent" texturePath="C:\art\x.png"/></components></node>
+)",
+                                             texture, sound)));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference Sprite|SpriteRendererComponent|texturePath", "Error Reference Voice|AudioSourceComponent|clip",
+                                                    "Error Reference Windows|SpriteRendererComponent|texturePath"}));
+        const String message = MessageOf(answer, "Error Reference Sprite|SpriteRendererComponent|texturePath");
+        EXPECT_TRUE(StringView(message).starts_with("the Texture file '")) << message.c_str();
+        EXPECT_TRUE(StringView(message).ends_with("' is outside the content: it is a path of this machine; bring the file in with asset_import and name its path under assets/")) << message.c_str();
+        EXPECT_NE(MessageOf(answer, "Error Reference Windows|SpriteRendererComponent|texturePath").find("is outside the content"), String::npos) << "a drive path needs no disk";
+    }
+
+    TEST_F(ContentValidateSceneTest, AKnownOrAnEmptyFontFamilyIsClean) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(
+<node name="Known"><components><component type="TextComponent" fontFamily="Known"/></components></node>
+<node name="Empty"><components><component type="TextComponent"/></components></node>
+)"));
+
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{});
+    }
+
+    TEST_F(ContentValidateSceneTest, AnEmptyFamilyIsCleanWhereTheTableHasNoFamiliesAndANamedOneIsNot) {
+        _text.families.clear();
+        ASSERT_NO_FATAL_FAILURE(Start(R"(
+<node name="Empty"><components><component type="TextComponent"/></components></node>
+<node name="Named"><components><component type="TextComponent" fontFamily="Known"/></components></node>
+)"));
+
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error Reference Named|TextComponent|fontFamily"});
+    }
+
+    TEST_F(ContentValidateSceneTest, AFontPathBesideAnUnknownFamilyIsStillReported) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Label"><components><component type="TextComponent" fontPath="assets/ok.ttf" fontFamily="Nope"/></components></node>)"));
+
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error Reference Label|TextComponent|fontFamily"});
+    }
+
+    TEST_F(ContentValidateSceneTest, ABindingsDocumentThatIsNoConfigIsAReferenceError) {
+        ASSERT_NO_FATAL_FAILURE(Start(R"(
+<node name="Missing"><components><component type="BindingsComponent" document="NoSuchBindings"/></components></node>
+<node name="Present"><components><component type="BindingsComponent" document="TextureLibrary"/></components></node>
+<node name="Unset"><components><component type="BindingsComponent"/></components></node>
+)"));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), Vector<String>{"Error Reference Missing|BindingsComponent|document"});
+        EXPECT_EQ(MessageOf(answer, "Error Reference Missing|BindingsComponent|document"), "the config 'NoSuchBindings' does not exist");
+    }
+
+    TEST_F(ContentValidateSceneTest, WithoutTextSettingsTheFamiliesAreOneUncheckedWarning) {
+        ASSERT_NO_FATAL_FAILURE(Start(kUnknownFamilies));
+        RegisterContentValidateControl(_service, {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }, [this] { return _fallbackOutput; }});
 
         EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Warning Unchecked ||"});
     }

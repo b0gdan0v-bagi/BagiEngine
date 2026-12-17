@@ -18,6 +18,7 @@
 #include <Common/FreshText.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
 #include <Games/GameControl.h>
 #include <Generated/ReflectionControlTest.gen.hpp>
 #include <gtest/gtest.h>
@@ -649,18 +650,50 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(ReflectionControlTest, ListTypesListsEveryTypeSortedByName) {
+    namespace {
+
+        /// The row of the named type in a `types` answer; not valid when there is none
+        JsonView RowOf(const ControlReply& reply, StringView name) {
+            for (const JsonView row : ResultMember(reply, "types").Items()) {
+                if (StringOf(row, "name") == name) {
+                    return row;
+                }
+            }
+            return JsonView();
+        }
+
+    }  // namespace
+
+    TEST_F(ReflectionControlTest, ListTypesWithNoArgumentIsTheSummaryOfTheFactoryBases) {
         const ControlReply reply = Ask("list_types");
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-        const Vector<String> names = TypeNames(reply);
-        EXPECT_TRUE(Contains(names, "RcBox"));
-        EXPECT_TRUE(Contains(names, "RcTool"));
-        for (size_t i = 1; i < names.size(); ++i) {
-            EXPECT_LT(StringView(names[i - 1]), StringView(names[i]));
+        EXPECT_EQ(IntOf(reply.Result(), "total"), static_cast<int64_t>(TypeRegistry::GetInstance().All().size()));
+        EXPECT_FALSE(StringOf(reply.Result(), "hint").empty());
+        EXPECT_FALSE(ResultMember(reply, "types").IsValid()) << "the summary is no list of types";
+        const JsonView groups = ResultMember(reply, "groups");
+        ASSERT_TRUE(groups.IsArray());
+        String previous;
+        bool sawWidget = false;
+        for (const JsonView group : groups.Items()) {
+            const String base = StringOf(group, "base");
+            EXPECT_LT(previous, base);
+            previous = base;
+            const ControlReply rows = Ask("list_types", Named("base", base));
+            EXPECT_EQ(IntOf(group, "count"), IntOf(rows.Result(), "total")) << base.c_str();
+            sawWidget = sawWidget || base == "IWidget";
         }
+        EXPECT_TRUE(sawWidget);
+        EXPECT_EQ(Ask("list_types", R"({"fields":["icon"],"limit":3})").Result().Raw(), reply.Result().Raw()) << "arguments of the rows tier alone do not leave the summary";
     }
 
-    TEST_F(ReflectionControlTest, ListTypesWithABaseListsItsDerivedTypes) {
+    TEST_F(ReflectionControlTest, TheSummaryHonoursCreatable) {
+        const ControlReply all = Ask("list_types");
+        const ControlReply creatable = Ask("list_types", R"({"creatable":true})");
+        ASSERT_TRUE(creatable.IsOk()) << creatable.ErrorMessage().c_str();
+        EXPECT_LT(IntOf(creatable.Result(), "total").value_or(0), IntOf(all.Result(), "total").value_or(0));
+    }
+
+    TEST_F(ReflectionControlTest, ListTypesWithABaseListsItsDerivedTypesSortedByName) {
         // The registry's own hierarchy: IWidget is a factory base with derived widgets
         const ControlReply reply = Ask("list_types", Named("base", "IWidget"));
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
@@ -668,6 +701,10 @@ namespace BECore::Tests {
         EXPECT_FALSE(names.empty());
         EXPECT_FALSE(Contains(names, "IWidget"));
         EXPECT_FALSE(Contains(names, "RcBox"));
+        for (size_t i = 1; i < names.size(); ++i) {
+            EXPECT_LT(StringView(names[i - 1]), StringView(names[i]));
+        }
+        EXPECT_EQ(RowOf(reply, names[0]).Size(), 1U) << "a row is the name alone";
 
         const Vector<String> directNames = TypeNames(Ask("list_types", R"({"base":"IWidget","recursive":false})"));
         EXPECT_FALSE(directNames.empty());
@@ -675,10 +712,63 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReflectionControlTest, ListTypesCreatableOnlyDropsAbstractAndUnregisteredTypes) {
-        const Vector<String> creatable = TypeNames(Ask("list_types", R"({"creatable":true})"));
-        const Vector<String> all = TypeNames(Ask("list_types"));
-        EXPECT_LT(creatable.size(), all.size());
-        EXPECT_FALSE(Contains(creatable, "RcBox"));
+        EXPECT_TRUE(Contains(TypeNames(Ask("list_types", R"({"query":"RcBox","limit":200})")), "RcBox"));
+        EXPECT_FALSE(Contains(TypeNames(Ask("list_types", R"({"query":"RcBox","creatable":true,"limit":200})")), "RcBox"));
+    }
+
+    TEST_F(ReflectionControlTest, AQueryFindsByTypeNameOrFieldNameIgnoringCase) {
+        const ControlReply byName = Ask("list_types", R"({"query":"rcbox","limit":200})");
+        ASSERT_TRUE(byName.IsOk()) << byName.ErrorMessage().c_str();
+        const JsonView box = RowOf(byName, "RcBox");
+        ASSERT_TRUE(box.IsValid());
+        EXPECT_EQ(StringOf(box, "match"), "name");
+        EXPECT_FALSE(MemberOf(box, "field").IsValid());
+
+        const ControlReply byField = Ask("list_types", R"({"query":"HUGE","limit":200})");
+        const JsonView withField = RowOf(byField, "RcBox");
+        ASSERT_TRUE(withField.IsValid());
+        EXPECT_EQ(StringOf(withField, "match"), "field");
+        EXPECT_EQ(StringOf(withField, "field"), "huge");
+    }
+
+    TEST_F(ReflectionControlTest, AQueryWithABaseLooksOnlyBelowIt) {
+        EXPECT_FALSE(RowOf(Ask("list_types", R"({"base":"IWidget","query":"rcbox","limit":200})"), "RcBox").IsValid());
+    }
+
+    TEST_F(ReflectionControlTest, LimitCutsTheRowsAndTruncatedSaysSo) {
+        const ControlReply cut = Ask("list_types", R"({"base":"IWidget","limit":2})");
+        ASSERT_TRUE(cut.IsOk()) << cut.ErrorMessage().c_str();
+        EXPECT_EQ(TypeNames(cut).size(), 2U);
+        EXPECT_GT(IntOf(cut.Result(), "total").value_or(0), 2);
+        EXPECT_EQ(BoolOf(cut.Result(), "truncated"), true);
+        EXPECT_FALSE(StringOf(cut.Result(), "hint").empty());
+
+        const ControlReply whole = Ask("list_types", R"({"base":"IWidget","limit":200})");
+        EXPECT_FALSE(MemberOf(whole.Result(), "truncated").IsValid());
+        EXPECT_EQ(TypeNames(whole).size(), static_cast<size_t>(IntOf(whole.Result(), "total").value_or(-1)));
+    }
+
+    TEST_F(ReflectionControlTest, FieldsAddMembersToTheRows) {
+        const ControlReply reply = Ask("list_types", R"({"query":"RcBox","fields":["parent","purpose","icon","abstract","creatable","fields","methods"],"limit":200})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const JsonView box = RowOf(reply, "RcBox");
+        ASSERT_TRUE(box.IsValid());
+        EXPECT_EQ(StringOf(box, "purpose"), "common");
+        EXPECT_EQ(BoolOf(box, "abstract"), false);
+        EXPECT_EQ(BoolOf(box, "creatable"), false);
+        EXPECT_EQ(IntOf(box, "fields"), static_cast<int64_t>(Require(TypeRegistry::GetInstance().Find("RcBox")).fields.size()));
+        EXPECT_EQ(IntOf(box, "methods"), 0);
+        EXPECT_TRUE(MemberOf(box, "icon").IsValid());
+        EXPECT_FALSE(MemberOf(box, "parent").IsValid()) << "RcBox has no parent";
+
+        const ControlReply some = Ask("list_types", R"({"query":"RcBox","fields":["fields"],"limit":200})");
+        EXPECT_FALSE(MemberOf(RowOf(some, "RcBox"), "purpose").IsValid());
+        EXPECT_TRUE(MemberOf(RowOf(some, "RcBox"), "fields").IsValid());
+    }
+
+    TEST_F(ReflectionControlTest, AnEmptyQueryAndNoFieldsAreAsAbsent) {
+        EXPECT_EQ(Ask("list_types", R"({"query":"","fields":[]})").Result().Raw(), Ask("list_types").Result().Raw());
+        EXPECT_EQ(Ask("list_types", R"({"base":"IWidget","query":"","fields":[]})").Result().Raw(), Ask("list_types", Named("base", "IWidget")).Result().Raw());
     }
 
     TEST_F(ReflectionControlTest, ListTypesRefusesAnUnknownBaseAndBadParams) {
@@ -688,33 +778,81 @@ namespace BECore::Tests {
         EXPECT_EQ(Ask("list_types", R"({"creatable":1})").ErrorCode(), "invalid_params");
     }
 
-    TEST_F(ReflectionControlTest, DescribeTypeAnswersTheTypeWithItsFieldsAndMethods) {
+    TEST_F(ReflectionControlTest, ListTypesRefusesWhatItDoesNotTake) {
+        const ControlReply unknown = Ask("list_types", R"({"bsae":"IWidget"})");
+        EXPECT_EQ(unknown.ErrorCode(), "invalid_params");
+        const String message = unknown.ErrorMessage();
+        for (const char* name : {"base", "recursive", "creatable", "query", "limit", "fields"}) {
+            EXPECT_NE(message.find(name), String::npos) << "the message names " << name << ": " << message.c_str();
+        }
+        for (const char* limit : {"0", "201", "-1", "\"x\"", "1.5", "true", "null"}) {
+            EXPECT_EQ(Ask("list_types", Format(R"({{"base":"IWidget","limit":{}}})", limit)).ErrorCode(), "invalid_params") << limit;
+        }
+        EXPECT_EQ(Ask("list_types", Format(R"({{"query":"{}"}})", String(65, 'a'))).ErrorCode(), "invalid_params");
+        EXPECT_TRUE(Ask("list_types", Format(R"({{"query":"{}"}})", String(64, 'a'))).IsOk());
+        EXPECT_EQ(Ask("list_types", R"({"query":5})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Ask("list_types", R"({"query":null})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Ask("list_types", R"({"base":"IWidget","fields":["nope"]})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Ask("list_types", R"({"base":"IWidget","fields":"icon"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Ask("list_types", R"({"base":"IWidget","fields":[1]})").ErrorCode(), "invalid_params");
+        const ControlReply badField = Ask("list_types", R"({"base":"IWidget","fields":["nope"]})");
+        EXPECT_NE(badField.ErrorMessage().find("methods"), String::npos) << "the message lists the names it takes";
+    }
+
+    TEST_F(ReflectionControlTest, DescribeTypeAnswersTheMinimalTypeAndExtrasComeByFields) {
         const ControlReply reply = Ask("describe_type", Named("name", "RcTool"));
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
         const JsonView result = reply.Result();
         ASSERT_TRUE(result.IsValid());
         EXPECT_EQ(StringOf(result, "name"), "RcTool");
-        const JsonView methods = MemberOf(result, "methods");
-        ASSERT_TRUE(methods.IsArray());
-        EXPECT_GT(methods.Size(), 0U);
-        EXPECT_TRUE(MemberOf(result, "allFields").IsValid());
+        EXPECT_TRUE(MemberOf(result, "allFields").IsArray());
+        EXPECT_TRUE(MemberOf(result, "derivedCount").IsValid());
+        for (const StringView key : {StringView("fields"), StringView("methods"), StringView("allEvents"), StringView("derived")}) {
+            EXPECT_FALSE(MemberOf(result, key).IsValid()) << String(key).c_str();
+        }
 
         const TypeRegistry& registry = TypeRegistry::GetInstance();
         const TypeInfo* info = registry.Find("RcTool");
         ASSERT_NE(info, nullptr);
-        EXPECT_EQ(String(result.Raw()), WrittenText(DescribeTypeSchema(*info, registry)));
+        EXPECT_EQ(String(result.Raw()), WrittenText(DescribeTypeBrief(*info, registry, {}, service.GetFieldHelp())));
+
+        const ControlReply withMethods = Ask("describe_type", R"({"name":"RcTool","fields":["methods"]})");
+        ASSERT_TRUE(withMethods.IsOk()) << withMethods.ErrorMessage().c_str();
+        const JsonView methods = MemberOf(withMethods.Result(), "methods");
+        ASSERT_TRUE(methods.IsArray());
+        EXPECT_GT(methods.Size(), 0U);
+        EXPECT_FALSE(MemberOf(withMethods.Result(), "allEvents").IsValid());
+
+        const ControlReply all = Ask("describe_type", R"({"name":"RcTool","fields":["methods","allEvents","derived","help"]})");
+        DescribeTypeSections everything;
+        everything.methods = everything.allEvents = everything.derived = everything.help = true;
+        EXPECT_EQ(String(all.Result().Raw()), WrittenText(DescribeTypeBrief(*info, registry, everything, service.GetFieldHelp())));
+        EXPECT_EQ(Ask("describe_type", R"({"name":"RcTool","fields":[]})").Result().Raw(), result.Raw());
     }
 
     TEST_F(ReflectionControlTest, DescribeTypeRefusesAnUnknownTypeAndBadParams) {
         EXPECT_EQ(Ask("describe_type", Named("name", kClientType)).ErrorCode(), "unknown_type");
         EXPECT_EQ(Ask("describe_type").ErrorCode(), "invalid_params");
         EXPECT_EQ(Ask("describe_type", R"({"name":5})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Ask("describe_type", R"({"name":"RcTool","fields":["nope"]})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Ask("describe_type", R"({"name":"RcTool","fields":"methods"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Ask("describe_type", R"({"name":"RcTool","fields":[3]})").ErrorCode(), "invalid_params");
+
+        const ControlReply unknown = Ask("describe_type", R"({"name":"RcTool","limit":3})");
+        EXPECT_EQ(unknown.ErrorCode(), "invalid_params");
+        EXPECT_NE(unknown.ErrorMessage().find("fields"), String::npos) << "the message names what it takes";
+        const ControlReply badName = Ask("describe_type", R"({"name":"RcTool","fields":["nope"]})");
+        EXPECT_NE(badName.ErrorMessage().find("allEvents"), String::npos);
     }
 
     TEST_F(ReflectionControlTest, ATypeNameFromAClientIsNeverInterned) {
         EXPECT_FALSE(PoolString::Find(kClientType).has_value());
         (void)Ask("describe_type", Named("name", kClientType));
         (void)Ask("list_types", Named("base", kClientType));
+        (void)Ask("list_types", Named("query", kClientType));
+        (void)Ask("describe_type", Format(R"({{"name":"RcTool","fields":["{}"]}})", kClientType));
+        (void)Ask("list_types", Format(R"({{"query":"x","fields":["{}"]}})", kClientType));
+        (void)Ask("list_types", Format(R"({{"{}":1}})", kClientType));
         EXPECT_FALSE(PoolString::Find(kClientType).has_value());
     }
 

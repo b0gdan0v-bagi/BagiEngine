@@ -88,10 +88,6 @@ namespace BECore::Tests {
             bool* answer = nullptr;
         };
 
-        TerminalChatPanelView& ViewOf(TerminalChatModel& model) {
-            return *static_cast<TerminalChatPanelView*>(model.GetObject().Address());
-        }
-
     }  // namespace
 
     class TerminalChatWindowTest : public ::testing::Test {
@@ -227,6 +223,26 @@ namespace BECore::Tests {
             Settle();
         }
 
+        /// The drawn icon-only button whose label ends with @p idPart (`##<id>` of the asset), in a window whose name holds @p windowPart
+        void ClickIcon(StringView windowPart, StringView idPart) {
+            const ImGuiItemRecord* item = nullptr;
+            for (const ImGuiItemRecord& candidate : _index.Items()) {
+                if (candidate.visible && candidate.label != candidate.window && Contains(candidate.window, windowPart) && StringView(candidate.label).ends_with(idPart)) {
+                    item = &candidate;
+                    break;
+                }
+            }
+            ASSERT_NE(item, nullptr) << String(idPart).c_str();
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(item->CenterX(), item->CenterY());
+            Frame();
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMouseButtonEvent(0, false);
+            Frame();
+            Settle();
+        }
+
         TerminalChatId AddByEvent(TerminalLauncherKind kind) {
             const size_t before = _widget->GetChats().GetCount();
             TerminalChatRequestEvent::Emit(kind);
@@ -245,7 +261,7 @@ namespace BECore::Tests {
         ImGuiItemIndex _index;
     };
 
-    TEST_F(TerminalChatWindowTest, TwoWindowsHaveScreensAndFieldsOfTheirOwn) {
+    TEST_F(TerminalChatWindowTest, AClickInOneWindowPastesIntoItsOwnProgramOnly) {
         ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
         const TerminalChatId first = AddByEvent(TerminalLauncherKind::Shell);
         const TerminalChatId second = AddByEvent(TerminalLauncherKind::Shell);
@@ -255,16 +271,13 @@ namespace BECore::Tests {
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(first, "ready") && ScreenHas(second, "ready"); }));
         EXPECT_EQ(Chat(first).title, "Shell 1");
         EXPECT_EQ(Chat(second).title, "Shell 2");
-
-        ViewOf(Model(first)).composeText = "to the first";
-        ViewOf(Model(second)).composeText = "kept for the second";
+        AssetSelectedEvent::Emit("assets/ball.png"_intern);
         Settle();
-        ASSERT_NO_FATAL_FAILURE(ClickButton("###chat1", "Send"));
 
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(first, "to the first"); })) << ScreenText(Require(_widget->GetChats().GetSession(first)).GetView()).c_str();
-        EXPECT_FALSE(ScreenHas(second, "to the first")) << "a window's Send reaches its own program only";
-        EXPECT_EQ(ViewOf(Model(second)).composeText, "kept for the second");
-        EXPECT_TRUE(ViewOf(Model(first)).composeText.empty());
+        ASSERT_NO_FATAL_FAILURE(ClickIcon("###chat1", "##insertAsset"));
+
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(first, "assets/ball.png"); })) << ScreenText(Require(_widget->GetChats().GetSession(first)).GetView()).c_str();
+        EXPECT_FALSE(ScreenHas(second, "assets/ball.png")) << "a window's button reaches its own program only";
     }
 
     TEST_F(TerminalChatWindowTest, StartMcpAndBeginAsksTheServerAndThenStartsTheProgram) {
@@ -387,7 +400,7 @@ namespace BECore::Tests {
         EXPECT_EQ(LoadTerminalSettings(_file).chats.size(), 1u) << "a mode switch destroys the widget, and the windows come back at the next one";
     }
 
-    TEST_F(TerminalChatWindowTest, TheTodoCardsStartAgentOpensAWindowOfTheRememberedKindWithTheIdInItsFieldAndPastesNothing) {
+    TEST_F(TerminalChatWindowTest, TheTodoCardsStartAgentOpensAWindowOfTheRememberedKindAndTheIdReachesItsProgramWithNoEnter) {
         ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
         AddByEvent(TerminalLauncherKind::Claude);
         Settle();
@@ -398,9 +411,8 @@ namespace BECore::Tests {
         ASSERT_EQ(_widget->GetChats().GetCount(), 2u);
         const TerminalChatId id = _widget->GetChats().GetView(1).id;
         EXPECT_EQ(Chat(id).kind, TerminalLauncherKind::Claude);
-        EXPECT_EQ(ViewOf(Model(id)).composeText, "fix-the-board");
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
-        EXPECT_FALSE(ScreenHas(id, "fix-the-board")) << "the person reads the id in the field and sends it";
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "fix-the-board"); }));
+        EXPECT_TRUE(ScreenHas(id, "ready"));
     }
 
     TEST_F(TerminalChatWindowTest, AStartAgentWithNoEntryIdIsAToastAndOpensNothing) {
@@ -427,13 +439,15 @@ namespace BECore::Tests {
     }
 
     TEST_F(TerminalChatWindowTest, AWindowOpenedAfterAnAssetWasSelectedStillKnowsIt) {
-        ASSERT_NO_FATAL_FAILURE(Start("exec cat", true));
+        ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
         AssetSelectedEvent::Emit("assets/ball.png"_intern);
         const TerminalChatId id = AddByEvent(TerminalLauncherKind::Shell);
+        Settle();
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
 
         EXPECT_TRUE(Model(id).RunCommand("terminal.insertAsset", ""));
 
-        EXPECT_EQ(ViewOf(Model(id)).composeText, "assets/ball.png");
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(id, "assets/ball.png"); })) << ScreenText(Require(_widget->GetChats().GetSession(id)).GetView()).c_str();
     }
 
     TEST_F(TerminalChatWindowTest, ANewWindowDocksBesideThePreviousOne) {

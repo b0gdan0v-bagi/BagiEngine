@@ -150,8 +150,9 @@ def read_store(name: str, env_file: str | None = None) -> str | None:
     return done.stdout
 
 
-def write_store(name: str, content: str, env_file: str | None = None) -> str:
-    done = _todo(env_file, "--actor", "perf", "plan", "put", name, "--file", "-", "--kind", PLAN_KIND, text=content)
+def write_store(name: str, content: str, env_file: str | None = None, actor: str = "perf", kind: str = PLAN_KIND) -> str:
+    """Writes the plan `name` as `actor` (the store's journal names who wrote it); another tool that keeps its baseline the same way passes its own."""
+    done = _todo(env_file, "--actor", actor, "plan", "put", name, "--file", "-", "--kind", kind, text=content)
     if done.returncode != 0:
         detail = _reason(done)
         if NO_RIGHT_RE.search(detail):

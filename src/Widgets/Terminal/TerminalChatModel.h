@@ -14,10 +14,16 @@ namespace BECore {
     /// How many frames a begin waits for the MCP server it asked to start before it gives up with a toast
     inline constexpr uint32_t kMcpStartWaitFrames = 120;
 
+    /// How many frames the program's screen must stay unchanged, after it wrote something, before `PasteWhenQuiet` pastes: an agent draws its input box
+    /// and then waits, and a text pasted earlier would land before it exists
+    inline constexpr uint32_t kPastePendingQuietFrames = 30;
+    /// How many frames of a running program `PasteWhenQuiet` waits for a quiet screen before it pastes anyway (a program that never stops drawing)
+    inline constexpr uint32_t kPastePendingWaitFrames = 600;
+
     /**
      * @brief What `TerminalChatPanel.xml` binds to: the lines about one chat's program, the MCP notice and the flags of its buttons
      *
-     * Written by `TerminalChatModel` only; the asset has no input of its own besides the compose field (the keys go to the screen slot).
+     * Written by `TerminalChatModel` only; the asset has no input of its own (the keys go to the screen slot).
      */
     struct TerminalChatPanelView {
         BE_CLASS(TerminalChatPanelView)
@@ -47,10 +53,11 @@ namespace BECore {
         BE_REFLECT_FIELD String clientText;
         /// Revert would take back at least one step now
         BE_REFLECT_FIELD bool canRevert = false;
-        /// The compose field's text, written by its binding
-        BE_REFLECT_FIELD String composeText;
-        /// The program runs and `composeText` is not blank: Send does something
-        BE_REFLECT_FIELD bool canSend = false;
+        /// The program runs and, for the node, the Scene Editor has a selection, for the asset, one was picked: the insert button pastes something. The
+        /// context button needs only the running program (the branch, game and scene are always there to paste)
+        BE_REFLECT_FIELD bool canInsertNode = false;
+        BE_REFLECT_FIELD bool canInsertAsset = false;
+        BE_REFLECT_FIELD bool canInsertContext = false;
     };
 
     /**
@@ -68,8 +75,9 @@ namespace BECore {
      * Commands (`EditorCommandIds`, run by the window on its own model): `terminal.begin` asks the server to start when it does not listen
      * (`StartMcpServerRequestEvent`, synchronous) and calls `TerminalChats::Begin`; a begin the server has not answered yet is tried again for
      * `kMcpStartWaitFrames` frames, then a toast says it did not start. `closeConfirm` / `closeCancel` answer the close popup, `showCalls` opens the Console
-     * on the chat's client, `revertTab` takes back the steps it authored (`TerminalRevert`), `send` pastes the compose field into the program (no Enter),
-     * `insertNode`, `insertAsset` and `insertContext` append to the field, `fileTodo` asks the Todo panel for a new entry about the chat
+     * on the chat's client, `revertTab` takes back the steps it authored (`TerminalRevert`), `insertNode`, `insertAsset` and `insertContext` paste the
+     * selected node's path, the last picked asset's path or the editor's context into the program (`TerminalSession::Paste`: bracketed only when the program
+     * asked, never an Enter) and give the screen the keyboard, `fileTodo` asks the Todo panel for a new entry about the chat
      * (`TodoNewEntryRequestEvent`: its title and program, nothing else; the panel is never created or opened from here).
      */
     class TerminalChatModel : public IPanelModel, public SubscriptionHolder {
@@ -93,8 +101,10 @@ namespace BECore {
         /// The asset the last selection named: a window opened after the selection has no event to learn it from
         void SetSelectedAsset(StringView path);
 
-        /// Appends @p piece to the compose field (the Todo card's Start agent puts an entry's id there); nothing is sent
-        void Insert(StringView piece);
+        /// Pastes @p text into the program once its screen has been quiet for `kPastePendingQuietFrames` after it wrote something, or after
+        /// `kPastePendingWaitFrames` of a running program (the Todo card's Start agent hands the entry's id over this way); no Enter. Replaces a text still
+        /// waiting. A program that ended or a chat that closed drops it with a toast
+        void PasteWhenQuiet(String text);
 
         /// The chat is gone from the list
         [[nodiscard]] bool IsClosed() const;
@@ -121,23 +131,34 @@ namespace BECore {
         void SyncState(const TerminalChatView& chat);
         void SyncNotice(const TerminalChatView& chat);
         void SyncClient(const TerminalChatView& chat);
-        void SyncCanSend();
+        void SyncCanInsert(const TerminalChatView& chat);
+        void PastePendingWhenQuiet(const TerminalChatView& chat);
+        void DropPendingPaste();
         void ShowCalls();
         void RevertChat();
-        void Send();
         void InsertNode();
         void InsertAsset();
         /// Reads the git branch from files: for a click, never from `Update`
         void InsertContext();
+        /// Pastes @p text into the running program, no Enter, and gives the screen the keyboard; nothing when the program does not run or the text is empty
+        void PasteIntoProgram(StringView text);
+        [[nodiscard]] TerminalSession* FindRunningSession();
         void FileTodo();
         void OnAssetSelected(const AssetSelectedEvent& event);
 
         TerminalChatPanelView _view;
         TerminalChats* _chats = nullptr;
         TerminalChatId _id = 0;
-        /// The asset of the last `AssetSelectedEvent` and the rest of the editor context, which the compose field's inserts read
+        /// The asset of the last `AssetSelectedEvent` and the rest of the editor context, which the insert buttons read
         TodoContextSource _context;
         uint32_t _beginWaitFrames = 0;
+        /// The text `PasteWhenQuiet` waits to paste; empty when none, so a steady frame costs one test
+        String _pendingPaste;
+        uint64_t _lastScreenRevision = 0;
+        bool _screenRevisionKnown = false;
+        bool _sawOutput = false;
+        uint32_t _quietFrames = 0;
+        uint32_t _pendingWaitFrames = 0;
         bool _screenFocus = false;
         bool _consoleFocus = false;
         // What the view was last made from, so a steady frame formats nothing

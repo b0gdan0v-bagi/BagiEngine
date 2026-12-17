@@ -15,6 +15,7 @@ namespace BECore {
     CORE_ENUM(McpToolRun, uint8_t,
               Call,         ///< the control method of the tool's name
               Guide,        ///< the guide topics of the table, with no editor
+              Howto,        ///< a search over the recipes of the table, with no editor
               Image,        ///< the control method, whose `png_base64` is answered as an image
               ScriptGuide)  ///< the control method, whose `text` is answered as it is, after the table's script guide when the call names no `type`
 
@@ -24,17 +25,60 @@ namespace BECore {
         String param;
     };
 
+    /// A text argument the call carries when the client gave none or `null`; its name is the same for the client and the control method (no rename)
+    struct McpDefault {
+        String param;
+        String text;
+    };
+
     /// What a call of one tool needs; its name, description and schema are only listed
     struct McpTool {
         String name;
         McpToolRun run = McpToolRun::Call;
         Vector<McpRename> renames;
+        Vector<McpDefault> defaults;
+        /// The names of the schema's `properties`, in its order: the only arguments a call may carry
+        Vector<String> arguments;
         /// The arguments the schema requires: a `null` one of them is sent, any other `null` argument is left out
         Vector<String> required;
         /// Changes content, so a turn or an issued client opens its edit group before it
         bool writes = false;
         /// Splits the history: the group of a turn or an issued client is committed before it
         bool endsGroup = false;
+        /// The call that likely follows; a successful object answer of a `Call` row carries it as its member `next`. Not listed
+        String next;
+        /// The member of the answer that must be there, neither `null` nor `false`, for `next` to be added; empty: every success
+        String nextWhen;
+    };
+
+    /// One `## ` section of a guide topic: what an agent searches for (`howto`) and reads (`guide(topic, recipe)`)
+    struct McpRecipe {
+        String topic;
+        /// The section's name as a slug, unique in its topic
+        String recipe;
+        String title;
+        Vector<String> keywords;
+        /// The section with its heading line
+        String text;
+    };
+
+    /// A recipe of the table that a prompt carries into its message
+    struct McpPromptRead {
+        String topic;
+        String recipe;
+    };
+
+    /// One prompt of `prompts/list`: a short intro plus the texts of guide recipes, put together when it is asked for
+    struct McpPrompt {
+        String name;
+        String title;
+        String description;
+        /// The one argument a client may give: the person's own words about the task
+        String argument;
+        String argumentDescription;
+        String intro;
+        /// The recipes whose texts follow the intro, in order; every one is a recipe of the table
+        Vector<McpPromptRead> reads;
     };
 
     /**
@@ -86,6 +130,27 @@ namespace BECore {
         /// The text of a guide topic, null for a topic that is none
         [[nodiscard]] const String* FindTopic(StringView topic) const;
 
+        /// Every recipe of every topic, in the order of the table; none when the table has no `recipes`
+        [[nodiscard]] const Vector<McpRecipe>& GetRecipes() const {
+            return _recipes;
+        }
+
+        /// The recipe @p recipe of @p topic, null for a pair that is none
+        [[nodiscard]] const McpRecipe* FindRecipe(StringView topic, StringView recipe) const;
+
+        /// The prompts of the table, in its order; none when the table has no `prompts`, which is also when the server advertises none
+        [[nodiscard]] const Vector<McpPrompt>& GetPrompts() const {
+            return _prompts;
+        }
+
+        /// The prompt called @p name, null for a name that is none
+        [[nodiscard]] const McpPrompt* FindPrompt(StringView name) const;
+
+        /// The `result` of `prompts/list`, as JSON text
+        [[nodiscard]] const String& GetPromptsListResult() const {
+            return _promptsList;
+        }
+
         /// How a script runs, which goes in front of the index a `ScriptGuide` tool answers
         [[nodiscard]] const String& GetScriptGuide() const {
             return _scriptGuide;
@@ -94,6 +159,11 @@ namespace BECore {
         /// The names of the topics, `, ` between them
         [[nodiscard]] const String& GetTopicNames() const {
             return _topicNames;
+        }
+
+        /// The names of the topics, in the order of the table
+        [[nodiscard]] const Vector<String>& GetTopics() const {
+            return _topics;
         }
 
         /// What to do after a refusal with @p code, null for a code with no hint
@@ -108,8 +178,12 @@ namespace BECore {
         Vector<McpTool> _tools;
         Vector<Text> _guide;
         Vector<Text> _hints;
+        Vector<McpRecipe> _recipes;
+        Vector<McpPrompt> _prompts;
         Vector<String> _deniedBuiltIns;
+        Vector<String> _topics;
         String _toolsList;
+        String _promptsList;
         String _topicNames;
         String _serverName;
         String _instructions;

@@ -11,7 +11,7 @@ import pytest
 import bagi_guide
 import bagi_scripts
 
-PROSE = bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip()
+PROSE = bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip())
 
 
 class FakeProgram:

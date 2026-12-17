@@ -130,6 +130,15 @@ namespace BECore::Tests {
             ControlService _service;
         };
 
+        /// The rows of a `script_reload` answer
+        Vector<JsonView> ReloadRows(const ControlReply& reply) {
+            Vector<JsonView> rows;
+            for (const JsonView row : MemberOf(reply.Result(), "scripts").Items()) {
+                rows.push_back(row);
+            }
+            return rows;
+        }
+
         /// The lines of a `script_log` answer as `level message`
         Vector<String> LinesOf(const ControlReply& reply) {
             Vector<String> lines;
@@ -288,6 +297,46 @@ namespace BECore::Tests {
         EXPECT_TRUE(Has(error, "assets/live.luau:1: at load")) << error.c_str();
         Frame();
         EXPECT_EQ(TakeNotes(), "new");
+    }
+
+    TEST_F(ScriptControlTest, AScriptThatNothingStartedYetReportsItsSyntaxErrorToAReload) {
+        WriteScript("broken.luau", "function S:start() end end");
+        Load(ScriptNode("Actor", "broken.luau"));
+        EngineEnvironment::UseSceneManager(_manager);
+
+        const ControlReply broken = Call("script_reload", Params("assets/broken.luau"));
+
+        ASSERT_TRUE(broken.IsOk()) << String(broken.Text()).c_str();
+        const Vector<JsonView> rows = ReloadRows(broken);
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_EQ(StringOf(rows[0], "path"), "assets/broken.luau");
+        EXPECT_EQ(BoolOf(rows[0], "swapped"), Optional<bool>(false));
+        EXPECT_TRUE(Has(StringOf(rows[0], "error"), "assets/broken.luau:2:")) << StringOf(rows[0], "error").c_str();
+
+        WriteScript("broken.luau", "function S:start() end");
+        const ControlReply mended = Call("script_reload", Params("assets/broken.luau"));
+        ASSERT_TRUE(mended.IsOk()) << String(mended.Text()).c_str();
+        const Vector<JsonView> mendedRows = ReloadRows(mended);
+        ASSERT_EQ(mendedRows.size(), 1u);
+        EXPECT_EQ(StringOf(mendedRows[0], "error"), "");
+
+        EXPECT_EQ(Call("script_reload", Params("assets/nobody.luau")).ErrorCode(), "unknown_script");
+    }
+
+    TEST_F(ScriptControlTest, AReloadWithoutAPathListsTheUnstartedFileOncePerPathAndMissingOnesToo) {
+        WriteScript("twice.luau", "function S:start() end end");
+        Load(Format("{}{}{}", ScriptNode("A", "twice.luau"), ScriptNode("B", "twice.luau"), ScriptNode("C", "gone.luau")));
+        EngineEnvironment::UseSceneManager(_manager);
+
+        const ControlReply reply = Call("script_reload");
+
+        ASSERT_TRUE(reply.IsOk()) << String(reply.Text()).c_str();
+        const Vector<JsonView> rows = ReloadRows(reply);
+        ASSERT_EQ(rows.size(), 2u) << String(reply.Text()).c_str();
+        EXPECT_EQ(StringOf(rows[0], "path"), "assets/gone.luau");
+        EXPECT_TRUE(Has(StringOf(rows[0], "error"), "there is no script file")) << StringOf(rows[0], "error").c_str();
+        EXPECT_EQ(StringOf(rows[1], "path"), "assets/twice.luau");
+        EXPECT_FALSE(StringOf(rows[1], "error").empty());
     }
 
     TEST_F(ScriptControlTest, TheLogHoldsThePrintsAndTheErrorsOfScriptsAfterAMark) {

@@ -44,8 +44,16 @@ namespace BECore::Tests {
         protected:
             void SetUp() override {
                 ContentValidateFixture::SetUp();
-                RegisterContentValidateControl(_service, {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }, [this] { return _fallbackOutput; }, &_documents,
-                                                          &_panels, [this] { return _isEditor; }});
+                _text.families.push_back(FontFamily{"Known"_intern, {FontFace{400, "assets/ok.ttf"_intern}}});
+                RegisterContentValidateControl(_service, {[this] { return _active; },
+                                                          [this] { return _provided; },
+                                                          [this] { return &_library; },
+                                                          [this] { return _fallbackOutput; },
+                                                          &_documents,
+                                                          &_panels,
+                                                          [this] { return _isEditor; },
+                                                          {},
+                                                          [this] { return &_text; }});
                 RegisterDocumentControl(_service, _documents, _panels, [this] { return _isEditor; });
             }
 
@@ -166,6 +174,24 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsUnsaved("uiDocument:assets/ui/ok.ui.xml"));
     }
 
+    TEST_F(ContentValidateDocumentsTest, AnUnknownFontFamilyIsFoundInAScreenAndInANodeFile) {
+        Write("assets/ui/text.ui.xml", R"(<screen><elements>
+  <element type="UIElement" name="Title"><components><component type="UITextComponent" fontFamily="Nope"/></components></element>
+  <element type="UIElement" name="Fine"><components><component type="UITextComponent" fontFamily="Known"/></components></element>
+</elements></screen>)");
+        WriteNodeFile("Box", R"(<component type="TextComponent" fontFamily="Nope"/>
+<component type="UICanvasComponent"><elements>
+  <element type="UIElement" name="Input"><components><component type="UITextFieldComponent" fontFamily="Nope"/></components></element>
+</elements></component>)");
+        ASSERT_NO_FATAL_FAILURE(StartDocuments(""));
+        Done("doc_open", R"({"path":"assets/ui/text.ui.xml"})");
+        Done("doc_open", kOpenBox);
+
+        EXPECT_EQ(BriefsOf(Validate(R"({"document":"uiDocument:assets/ui/text.ui.xml"})")), (Vector<String>{"Error Reference ||elements[0].components[0].fontFamily", "Warning Unchecked ||"}));
+        const ContentValidateAnswer node = Validate(kCheckBox);
+        EXPECT_EQ(BriefsOf(node), (Vector<String>{"Error Reference |TextComponent|fontFamily", "Error Reference |UICanvasComponent|elements[0].components[0].fontFamily", "Warning Unchecked ||"}));
+    }
+
     TEST_F(ContentValidateDocumentsTest, TheSceneDocumentIsCheckedAsTheActiveSceneIs) {
         ASSERT_NO_FATAL_FAILURE(StartDocuments(R"(<node name="Hero"><components><component type="SpriteRendererComponent" spriteId="gone"/></components></node>)"));
 
@@ -226,6 +252,22 @@ namespace BECore::Tests {
         const ContentValidateAnswer answer = Validate(R"({"document":"library:sprites"})");
 
         EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference ||sprites[1].texturePath", "Error Reference ||sprites[2].atlas.source.texturePath"}));
+    }
+
+    TEST_F(ContentValidateDocumentsTest, ASpriteWhoseTextureIsAFileOfThisMachineIsReportedByTheLibraryCheck) {
+        ASSERT_NO_FATAL_FAILURE(Start(""));
+        SpriteEntry outside;
+        outside.name = "outside"_intern;
+        outside.texturePath = PoolString::Intern(String((Root() / "assets/ok.png").View()));
+        _library.AddOrUpdate(std::move(outside));
+        Fuzz::MemoryDocumentSource libraries(EditorDocumentKind::Library);
+        libraries.Add("sprites", TypedRef{}).opened = true;
+        const ContentDocumentsHandle handle = _documents.Add(libraries);
+
+        const ContentValidateAnswer answer = Validate(R"({"document":"library:sprites"})");
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference ||sprites[1].texturePath", "Error Reference ||sprites[2].texturePath"}));
+        EXPECT_NE(MessageOf(answer, "Error Reference ||sprites[2].texturePath").find("is outside the content"), String::npos);
     }
 
     TEST_F(ContentValidateDocumentsTest, ADocumentIsRefusedAsTheDocMethodsRefuseIt) {

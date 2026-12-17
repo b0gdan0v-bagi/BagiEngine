@@ -1,0 +1,416 @@
+#include <BECore/Audio/AudioDecode.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Format/Format.h>
+#include <BECore/Resource/TextureLibrary.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <EASTL/algorithm.h>
+#include <EASTL/sort.h>
+#include <Widgets/ArtGen/ArtGenAccept.h>
+#include <Widgets/AssetBrowser/AssetImport.h>
+#include <Widgets/TextureEditor/SpriteImage.h>
+#include <gtest/gtest.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr uint32_t kPictureWidth = 6;
+        constexpr uint32_t kPictureHeight = 4;
+        constexpr uint32_t kSampleRate = 8000;
+        constexpr size_t kSampleCount = 80;
+
+        /// The bytes of a file that only begins like a font or a model: an import judges those by their first bytes
+        String MagicFile(StringView magic) {
+            return Format("{}{}", magic, "............");
+        }
+
+        /// What a save of the library writes: its sprites into the file the test reads back
+        struct LibrarySave {
+            TextureLibrary* library = nullptr;
+            Path file;
+            bool succeed = true;
+            int calls = 0;
+
+            bool operator()() {
+                ++calls;
+                if (!succeed) {
+                    return false;
+                }
+                XmlDocument document;
+                return document.LoadFromString("<config/>") && library->WriteInto(document.GetRoot().GetPugiNode()) && document.SaveToFile(file);
+            }
+        };
+
+        struct EvictLog {
+            Vector<String> paths;
+
+            void operator()(StringView path) {
+                paths.push_back(String(path));
+            }
+        };
+
+    }  // namespace
+
+    /// The import over a temporary game and engine laid out as a game is, and a folder of sources outside both
+    class AssetImportTest : public ::testing::Test {
+    protected:
+        void SetUp() override {
+            _dir = TestTempDirectory("assetimport");
+            MakeEmptyDirectory(_dir);
+            MakeDirectory(_dir / "game" / "assets");
+            MakeDirectory(_dir / "game" / "config");
+            MakeDirectory(_dir / "game" / "engine" / "assets");
+            MakeDirectory(_dir / "game" / "engine" / "config");
+            MakeDirectory(_dir / "src");
+            _save.library = &_library;
+            _save.file = _dir / "library.xml";
+        }
+
+        void TearDown() override {
+            RemoveDirectory(_dir);
+        }
+
+        /// Made after the files are laid out: a folder that appears later is in no layer
+        const FileSystem& Files() {
+            if (!_made) {
+                _fileSystem.AddContentRoot(_dir / "game" / "engine");
+                _fileSystem.AddContentRoot(_dir / "game");
+                _fileSystem.Initialize();
+                _made = true;
+            }
+            return _fileSystem;
+        }
+
+        [[nodiscard]] Path InGame(StringView file) const {
+            return _dir / "game" / file;
+        }
+
+        /// A source file of @p text outside the content; its absolute path
+        String Source(StringView name, StringView text) {
+            const Path file = _dir / "src" / name;
+            WriteFile(file, text);
+            return String(file.View());
+        }
+
+        String PictureSource(StringView name) {
+            RgbaImage image;
+            image.width = kPictureWidth;
+            image.height = kPictureHeight;
+            image.pixels.assign(static_cast<size_t>(kPictureWidth) * kPictureHeight * kBytesPerPixel, 200);
+            const Path file = _dir / "src" / name;
+            EXPECT_TRUE(SaveRgbaPng(file, image).has_value());
+            return String(file.View());
+        }
+
+        String SoundSource(StringView name) {
+            const auto wav = EncodeWav(Vector<float>(kSampleCount, 0.25f), AudioFormat{kSampleRate, 1}, WavSampleFormat::Pcm16);
+            EXPECT_TRUE(wav.has_value());
+            return Source(name, StringView(reinterpret_cast<const char*>(wav->data()), wav->size()));
+        }
+
+        std::expected<AssetImported, AssetImportError> Import(const AssetImportRequest& request) {
+            return ImportAsset(Files(), request, AssetImportServices{&_library, _save, _evicted});
+        }
+
+        /// Every file and folder under the game with its size: what a refusal must leave as it was
+        Vector<String> Snapshot() {
+            Vector<String> entries;
+            for (const StringView root : {StringView("game"), StringView("src")}) {
+                const Path folder = _dir / root;
+                const auto walked = WalkDirectory(folder.View(), WalkMode::Tree, [&](StringView relative, FileKind kind) {
+                    const Optional<FileInfo> info = GetFileInfo((folder / relative).View());
+                    entries.push_back(Format("{}/{} {} {}", root, relative, static_cast<int>(kind), info ? info->size : 0));
+                    return true;
+                });
+                EXPECT_TRUE(walked.has_value());
+            }
+            eastl::sort(entries.begin(), entries.end());
+            return entries;
+        }
+
+        /// The import is refused with @p code and a sentence that holds @p part, and the disk, the library, the saves and the cache are as they were
+        void ExpectRefused(const AssetImportRequest& request, AssetImportCode code, StringView part = {}) {
+            Files();
+            const Vector<String> before = Snapshot();
+            const size_t sprites = _library.GetAll().size();
+            const auto imported = Import(request);
+            ASSERT_FALSE(imported.has_value()) << "imported " << request.source.c_str() << " as " << imported->path.c_str();
+            EXPECT_EQ(imported.error().code, code) << imported.error().message.c_str();
+            EXPECT_NE(imported.error().message.find(String(part)), String::npos) << imported.error().message.c_str() << " lacks " << String(part).c_str();
+            EXPECT_EQ(Snapshot(), before);
+            EXPECT_EQ(_library.GetAll().size(), sprites);
+            EXPECT_EQ(_save.calls, 0);
+            EXPECT_TRUE(_evicted.paths.empty());
+        }
+
+        static AssetImportRequest Request(StringView source, StringView folder = {}, StringView name = {}, StringView sprite = {}) {
+            return AssetImportRequest{String(source), String(folder), String(name), String(sprite)};
+        }
+
+        Path _dir;
+        FileSystem _fileSystem;
+        bool _made = false;
+        TextureLibrary _library;
+        LibrarySave _save;
+        EvictLog _evicted;
+    };
+
+    TEST_F(AssetImportTest, EachKindLandsUnderItsDefaultFolder) {
+        const String picture = PictureSource("hero.png");
+        const String sound = SoundSource("boom.wav");
+        const String font = Source("serif.ttf", MagicFile(StringView("\0\1\0\0", 4)));
+        const String model = Source("rock.glb", MagicFile("glTF"));
+
+        const auto png = Import(Request(picture));
+        const auto wav = Import(Request(sound));
+        const auto ttf = Import(Request(font));
+        const auto glb = Import(Request(model));
+
+        ASSERT_TRUE(png.has_value()) << png.error().message.c_str();
+        ASSERT_TRUE(wav.has_value()) << wav.error().message.c_str();
+        ASSERT_TRUE(ttf.has_value()) << ttf.error().message.c_str();
+        ASSERT_TRUE(glb.has_value()) << glb.error().message.c_str();
+        EXPECT_EQ(png->path, "assets/textures/hero.png");
+        EXPECT_EQ(png->kind, AssetKind::Texture);
+        EXPECT_EQ(png->width, kPictureWidth);
+        EXPECT_EQ(png->height, kPictureHeight);
+        EXPECT_EQ(wav->path, "assets/sounds/boom.wav");
+        EXPECT_EQ(wav->kind, AssetKind::Sound);
+        EXPECT_FALSE(wav->width.has_value());
+        EXPECT_EQ(ttf->path, "assets/fonts/serif.ttf");
+        EXPECT_EQ(ttf->kind, AssetKind::Font);
+        EXPECT_EQ(glb->path, "assets/models/rock.glb");
+        EXPECT_EQ(glb->kind, AssetKind::Model);
+        EXPECT_EQ(ReadFileBytes(InGame("assets/textures/hero.png")), ReadFileBytes(Path(picture)));
+        EXPECT_EQ(png->bytes, ReadFileBytes(Path(picture)).size());
+        EXPECT_EQ(ReadFile(InGame("assets/fonts/serif.ttf")), ReadFile(Path(font)));
+        EXPECT_EQ(_evicted.paths.size(), 4u);
+        EXPECT_EQ(_evicted.paths.front(), "assets/textures/hero.png");
+        EXPECT_EQ(_save.calls, 0);
+        EXPECT_EQ(_library.GetAll().size(), 0u);
+    }
+
+    TEST_F(AssetImportTest, TheFolderAndTheNameAreTheCallers) {
+        const String picture = PictureSource("Shot 1.PNG");
+
+        const auto imported = Import(Request(picture, "assets/ui/icons/", "hero.v2"));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/ui/icons/hero.v2.png");
+        EXPECT_TRUE(IsFile(InGame("assets/ui/icons/hero.v2.png")));
+        EXPECT_TRUE(IsFile(Path(picture)));
+        EXPECT_TRUE(Import(Request(SoundSource("a.wav"), "assets")).has_value());
+        EXPECT_TRUE(IsFile(InGame("assets/a.wav")));
+    }
+
+    TEST_F(AssetImportTest, ASourceThroughASymbolicLinkIsReadAndItsNameIsNotNeeded) {
+        const String picture = PictureSource("real.png");
+        CreateSymlink(_dir / "src" / "link.png", Path(picture));
+
+        const auto imported = Import(Request(String((_dir / "src" / "link.png").View())));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->path, "assets/textures/link.png");
+        EXPECT_EQ(ReadFileBytes(InGame("assets/textures/link.png")), ReadFileBytes(Path(picture)));
+    }
+
+    TEST_F(AssetImportTest, ASpriteEntryIsStoredAndSaved) {
+        const String picture = PictureSource("hero.png");
+
+        const auto imported = Import(Request(picture, "", "", "Hero"));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(imported->sprite, "Hero");
+        EXPECT_TRUE(imported->savedLibrary);
+        EXPECT_EQ(_save.calls, 1);
+        const SpriteEntry* entry = _library.GetSprite("Hero"_intern);
+        ASSERT_NE(entry, nullptr);
+        EXPECT_EQ(entry->texturePath.ToStringView(), "assets/textures/hero.png");
+        EXPECT_EQ(entry->srcRect.w, static_cast<float>(kPictureWidth));
+        EXPECT_EQ(entry->srcRect.h, static_cast<float>(kPictureHeight));
+        const String saved = ReadFile(_save.file);
+        EXPECT_NE(saved.find("Hero"), String::npos) << saved.c_str();
+        EXPECT_NE(saved.find("assets/textures/hero.png"), String::npos) << saved.c_str();
+    }
+
+    TEST_F(AssetImportTest, AFailedSaveOfTheLibraryRemovesTheCopyAndKeepsTheLibrary) {
+        const String picture = PictureSource("hero.png");
+        _save.succeed = false;
+        Files();
+        const Vector<String> before = Snapshot();
+
+        const auto imported = Import(Request(picture, "", "", "Hero"));
+
+        ASSERT_FALSE(imported.has_value());
+        EXPECT_EQ(imported.error().code, AssetImportCode::ImportFailed);
+        EXPECT_NE(imported.error().message.find("removed"), String::npos) << imported.error().message.c_str();
+        EXPECT_FALSE(IsFile(InGame("assets/textures/hero.png")));
+        EXPECT_EQ(_library.GetSprite("Hero"_intern), nullptr);
+        EXPECT_EQ(_save.calls, 1);
+        // The folder the call made is the only thing that stays
+        for (const String& entry : Snapshot()) {
+            EXPECT_TRUE(eastl::find(before.begin(), before.end(), entry) != before.end() || entry.find("game/assets/textures ") != String::npos) << entry.c_str();
+        }
+    }
+
+    TEST_F(AssetImportTest, TheCheckWritesNothingAndSaysWhereTheFileWouldLand) {
+        const String picture = PictureSource("hero.png");
+        Files();
+        const Vector<String> before = Snapshot();
+
+        const auto plan = CheckAssetImport(Files(), Request(picture, "assets/ui", "", "Hero"), &_library);
+
+        ASSERT_TRUE(plan.has_value()) << plan.error().message.c_str();
+        EXPECT_EQ(plan->path, "assets/ui/hero.png");
+        EXPECT_EQ(plan->target, InGame("assets/ui/hero.png"));
+        EXPECT_EQ(plan->kind, AssetKind::Texture);
+        EXPECT_EQ(plan->sprite, "Hero");
+        EXPECT_EQ(Snapshot(), before);
+    }
+
+    TEST_F(AssetImportTest, ASourceThatIsNoUsableFileIsRefused) {
+        const String picture = PictureSource("hero.png");
+        MakeDirectory(_dir / "src" / "folder.png");
+
+        ExpectRefused(Request("hero.png"), AssetImportCode::InvalidParams, "absolute");
+        ExpectRefused(Request(""), AssetImportCode::InvalidParams, "absolute");
+        ExpectRefused(Request(String((_dir / "src" / "missing.png").View())), AssetImportCode::SourceNotFound, "missing.png");
+        ExpectRefused(Request(String((_dir / "src" / "folder.png").View())), AssetImportCode::SourceNotFound, "folder.png");
+    }
+
+    TEST_F(AssetImportTest, AFileTooBigIsRefusedBeforeItIsRead) {
+        const String big = Source("big.png", "x");
+        ResizeFile(Path(big), kMaxImportBytes + 1);
+
+        ExpectRefused(Request(big), AssetImportCode::InvalidParams, "an import takes");
+    }
+
+    TEST_F(AssetImportTest, AKindThatIsNotImportedNamesTheRightDoor) {
+        ExpectRefused(Request(Source("run.luau", "print(1)")), AssetImportCode::UnsupportedAsset, "script_write");
+        ExpectRefused(Request(Source("run.lua", "print(1)")), AssetImportCode::UnsupportedAsset, "script_write");
+        ExpectRefused(Request(Source("menu.ui.xml", "<ui/>")), AssetImportCode::UnsupportedAsset, "doc_*");
+        ExpectRefused(Request(Source("SceneConfig.xml", "<scene/>")), AssetImportCode::UnsupportedAsset, "scene_*");
+        ExpectRefused(Request(Source("hero.png.artgen.json", "{}")), AssetImportCode::UnsupportedAsset);
+        ExpectRefused(Request(Source("notes.txt", "x")), AssetImportCode::UnsupportedAsset, ".glb");
+        ExpectRefused(Request(Source("noext", "x")), AssetImportCode::UnsupportedAsset);
+    }
+
+    TEST_F(AssetImportTest, AFileThatIsNotWhatItsExtensionSaysIsRefused) {
+        ExpectRefused(Request(Source("fake.png", "this is text")), AssetImportCode::UnsupportedAsset, "picture");
+        ExpectRefused(Request(Source("fake.wav", "this is text")), AssetImportCode::UnsupportedAsset, "sound");
+        ExpectRefused(Request(Source("fake.ttf", "this is text")), AssetImportCode::UnsupportedAsset, "font");
+        ExpectRefused(Request(Source("fake.otf", "")), AssetImportCode::UnsupportedAsset, "font");
+        ExpectRefused(Request(Source("fake.glb", "gl")), AssetImportCode::UnsupportedAsset, "glTF");
+    }
+
+    TEST_F(AssetImportTest, AFolderOutsideTheAssetsIsRefused) {
+        const String picture = PictureSource("hero.png");
+
+        for (const char* folder : {"assets/../config", "../assets", "assets/..", "config", "config/ui", "assets2", "assetsx/ui", "/abs/assets", "assets\\ui", "assets//ui", "assets/a b",
+                                   "assets/ui/./x", "assets/.hidden", "C:/assets", "textures", "a/assets", "/"}) {
+            ExpectRefused(Request(picture, folder), AssetImportCode::InvalidParams, "assets");
+        }
+        ExpectRefused(Request(picture, "assets/a/b/c/d/e/f/g/h/i"), AssetImportCode::InvalidParams, "deep");
+        EXPECT_TRUE(Import(Request(picture, "assets/a/b/c/d/e/f/g/h")).has_value());
+    }
+
+    TEST_F(AssetImportTest, ANameThatIsNoFileNameIsRefused) {
+        const String picture = PictureSource("hero.png");
+        const String spaced = PictureSource("my photo.png");
+
+        for (const char* name : {"a b", "a/b", "..", ".x", "x.", "a..b", "a\\b", "ü", "a:b"}) {
+            ExpectRefused(Request(picture, "", name), AssetImportCode::InvalidParams, "name");
+        }
+        ExpectRefused(Request(picture, "", String(kMaxImportNameLength + 1, 'a')), AssetImportCode::InvalidParams, "name");
+        ExpectRefused(Request(spaced), AssetImportCode::InvalidParams, "give name");
+        EXPECT_TRUE(Import(Request(spaced, "", "my_photo")).has_value());
+    }
+
+    TEST_F(AssetImportTest, ANameAnyLayerHasIsRefusedAndNothingIsReplaced) {
+        const String picture = PictureSource("hero.png");
+        WriteFile(InGame("assets/textures/hero.png"), "game");
+        WriteFile(_dir / "game" / "engine" / "assets" / "textures" / "moon.png", "engine");
+        WriteFile(InGame("assets/textures/Star.png"), "case");
+
+        ExpectRefused(Request(picture), AssetImportCode::AssetExists, "taken");
+        ExpectRefused(Request(picture, "", "moon"), AssetImportCode::AssetExists, "taken");
+        ExpectRefused(Request(picture, "", "star"), AssetImportCode::AssetExists, "taken");
+        ExpectRefused(Request(picture, "", "STAR"), AssetImportCode::AssetExists, "taken");
+        EXPECT_EQ(ReadFile(InGame("assets/textures/hero.png")), "game");
+        EXPECT_TRUE(Import(Request(picture, "", "other")).has_value());
+    }
+
+    TEST_F(AssetImportTest, ASpriteNameTheLibraryHasIsRefusedBeforeAnythingIsWritten) {
+        const String picture = PictureSource("hero.png");
+        SpriteEntry taken;
+        taken.name = "Hero"_intern;
+        taken.texturePath = "assets/old.png"_intern;
+        _library.AddOrUpdate(taken);
+
+        ExpectRefused(Request(picture, "", "", "Hero"), AssetImportCode::SpriteExists, "Hero");
+    }
+
+    TEST_F(AssetImportTest, ASpriteEntryThatCannotBeMadeIsRefused) {
+        const String picture = PictureSource("hero.png");
+        const String sound = SoundSource("boom.wav");
+
+        ExpectRefused(Request(sound, "", "", "Boom"), AssetImportCode::InvalidParams, "picture");
+        ExpectRefused(Request(picture, "", "", "a b"), AssetImportCode::InvalidParams, "sprite name");
+        ExpectRefused(Request(picture, "", "", "a.b"), AssetImportCode::InvalidParams, "sprite name");
+        ExpectRefused(Request(picture, "", "", String(kMaxSpriteNameLength + 1, 'a')), AssetImportCode::InvalidParams, "sprite name");
+
+        const auto withoutLibrary = ImportAsset(Files(), Request(picture, "", "", "Hero"), AssetImportServices{nullptr, _save, _evicted});
+        ASSERT_FALSE(withoutLibrary.has_value());
+        EXPECT_EQ(withoutLibrary.error().code, AssetImportCode::InvalidParams);
+        EXPECT_FALSE(IsFile(InGame("assets/textures/hero.png")));
+    }
+
+    TEST_F(AssetImportTest, AFolderThatIsALinkNeverLeadsTheWriteOutsideTheAssets) {
+        const String picture = PictureSource("hero.png");
+        MakeDirectory(_dir / "outside");
+        CreateSymlink(InGame("assets/shared"), _dir / "outside");
+
+        ExpectRefused(Request(picture, "assets/shared"), AssetImportCode::ImportFailed, "symbolic link");
+        ExpectRefused(Request(picture, "assets/shared/deeper"), AssetImportCode::ImportFailed, "symbolic link");
+        EXPECT_FALSE(PathExists(_dir / "outside" / "hero.png"));
+        EXPECT_FALSE(PathExists(_dir / "outside" / "deeper"));
+    }
+
+    TEST_F(AssetImportTest, WithAContentOverlayTheFileLandsInTheOverlay) {
+        const String picture = PictureSource("hero.png");
+        FileSystem overlaid;
+        overlaid.AddContentRoot(_dir / "game" / "engine");
+        overlaid.AddContentRoot(_dir / "game");
+        const auto set = overlaid.SetContentOverlay(_dir / "overlay");
+        ASSERT_TRUE(set.has_value()) << set.error().c_str();
+        overlaid.Initialize();
+
+        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted});
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_TRUE(IsFile(_dir / "overlay" / "assets" / "textures" / "hero.png"));
+        EXPECT_FALSE(PathExists(InGame("assets/textures/hero.png")));
+        EXPECT_TRUE(overlaid.Exists("assets/textures/hero.png"));
+    }
+
+    TEST_F(AssetImportTest, ANameTheOverlayHasIsTaken) {
+        const String picture = PictureSource("hero.png");
+        WriteFile(_dir / "overlay" / "assets" / "textures" / "hero.png", "overlay");
+        FileSystem overlaid;
+        overlaid.AddContentRoot(_dir / "game" / "engine");
+        overlaid.AddContentRoot(_dir / "game");
+        ASSERT_TRUE(overlaid.SetContentOverlay(_dir / "overlay").has_value());
+        overlaid.Initialize();
+
+        const auto imported = ImportAsset(overlaid, Request(picture), AssetImportServices{&_library, _save, _evicted});
+
+        ASSERT_FALSE(imported.has_value());
+        EXPECT_EQ(imported.error().code, AssetImportCode::AssetExists);
+        EXPECT_EQ(ReadFile(_dir / "overlay" / "assets" / "textures" / "hero.png"), "overlay");
+    }
+
+}  // namespace BECore::Tests

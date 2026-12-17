@@ -1,6 +1,7 @@
 #include "SDLMainWindow.h"
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Cook/EditableConfigs.h>
 #include <BECore/MainWindow/WindowTitle.h>
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Utils/ScopeGuard.h>
@@ -8,9 +9,11 @@
 #include <CoreSDL/SDLWebCanvas.h>
 #include <CoreSDL/SDLWebTextInput.h>
 #include <CoreSDL/SDLWindowConfig.h>
+#include <CoreSDL/SDLWindowFile.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SDLEvents.h>
 #include <Generated/SDLWindowConfig.gen.hpp>
+#include <Generated/SDLWindowFile.gen.hpp>
 #include <cmath>
 
 namespace BECore {
@@ -20,6 +23,9 @@ namespace BECore {
         constexpr const char* kHeadlessVideoDriver = "dummy";
         constexpr const char* kHintEnabled = "1";
         constexpr int kOffscreenPosition = -16000;  // beyond any arrangement of displays
+
+        // Here and not in a file of its own: a test executable links the module as a plain library, and only the objects it names are kept
+        const EditableConfig<SDLWindowFile> kSDLWindowFile{{.stem = "SDLWindowConfig"}};
 
         bool IsSameRect(const Rect& a, const Rect& b) {
             return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;

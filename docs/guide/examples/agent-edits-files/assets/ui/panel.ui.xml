@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- A panel of two elements; the agent adds a third. -->
+<ui>
+  <elements>
+    <element type="UIElement" name="Panel" anchor="Center" width="360" height="200" color="30,36,60,255" cornerRadius="12">
+      <children>
+        <!-- the title stays as written -->
+        <element type="UIElement" name="Title" anchor="Top" y="16" width="320" height="40">
+          <components>
+            <component type="UITextComponent" text="Hello" align="Center" verticalAlign="Center" wrap="false"/>
+          </components>
+        </element>
+        <element type="UIElement" name="Hint" anchor="Bottom" y="-16" width="320" height="32">
+          <components>
+            <component type="UITextComponent" text="Press a button" align="Center" verticalAlign="Center" wrap="false"/>
+          </components>
+        </element>
+      </children>
+    </element>
+  </elements>
+</ui>

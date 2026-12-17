@@ -140,6 +140,16 @@ namespace BECore {
         RebuildIndex(_entries.size());
     }
 
+    bool TextureLibrary::Insert(SpriteEntry entry, size_t at) {
+        if (entry.name.Empty() || at > _entries.size() || GetSprite(entry.name) != nullptr) {
+            return false;
+        }
+        ++_revision;
+        _entries.insert(_entries.begin() + at, eastl::move(entry));
+        RebuildIndex(_entries.size());
+        return true;
+    }
+
     bool TextureLibrary::Rename(PoolString from, PoolString to) {
         const SpriteEntry* entry = GetSprite(from);
         if (entry == nullptr || to.Empty()) {

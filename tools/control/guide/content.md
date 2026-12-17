@@ -1,6 +1,7 @@
 # Editing content
 
 ## Addresses
+<!-- keywords: path, address, node path, node id, name with slash -->
 
 - A node is a path of names from below the scene root, joined by `/`: `Board/Cell[2]`. `[n]` is the n-th child of that name counted from 0; without it the first. Inside a name write `\/`, `\[` and `\\`.
 - Or the number `id` that scene_tree lists, which stays through renames and moves but not across a restart. A string is always a path, so `"7"` is a node named 7.
@@ -8,24 +9,33 @@
 - A field is a property path: `x`, `color.r`. A list inside a component is a path that ends at the list: `elements`, `elements[0].children`.
 
 ## Read before you write
+<!-- keywords: read first, scene_get, describe_type, before writing, field value -->
 
-- scene_tree() lists the nodes of the active scene with their components. scene_get(node, component) reads the fields of one component, scene_snapshot(node) a node and what is below it as JSON.
-- list_types(base="IComponent", creatable=True) lists the components that can be added; describe_type(name) gives a type's fields, their kinds and enum values. schema() is everything at once, and big.
+- scene_tree() lists the nodes of the active scene with their components; scene_find(name, component, field, value) lists only the nodes that match, so look for a node with it instead of reading the whole tree. scene_get(node, component) reads the fields of one component, scene_snapshot(node) a node and what is below it as JSON.
+- list_types(base="IComponent", creatable=True) lists the components that can be added; describe_type(name) gives a type's fields, their kinds and enum values. With no argument list_types answers only the groups; ask with `base`.
 
 ## Write
+<!-- keywords: write, edit scene, set field, add node, remove node, move node, undo -->
 
-- Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_set_node sets the draw layer: a higher one is drawn above.
+- Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with its components and children as one step (and names the copy): use it instead of add_node, add_component and a scene_set per field. scene_set_node sets the draw layer: a higher one is drawn above.
 - Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
 - Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size.
+- A colour is four integers 0 to 255: scene_set takes one leaf, `path="color.r"` with `value=200` (then `g`, `b`, `a`), and refuses the whole `color`. scene_put takes it whole, `"color": {"r": 200, "g": 40, "b": 40, "a": 255}`. A UI element's `color` string "r,g,b,a" is another thing (below).
 - List elements: scene_list_insert (with `type` for a list that holds several classes) and scene_list_remove.
 - A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.
 - History: undo(), redo(), history().
 
-## UI
+## UI screens and elements
+<!-- keywords: ui, screen, canvas, UICanvasComponent, element, text, image, button -->
 
 A screen is a `UICanvasComponent` on a node, and its `elements` are a tree. Its `space` is `Screen` (over the window) or `SceneView` (inside the scene's view). Sizes are units of a reference resolution (`referenceWidth`, `referenceHeight`) that is scaled to the screen.
 
 An element (`UIElement`, or a subclass: list_types(base="UIElement")) is a box with a name. What it shows or does comes from its `components` (list_types(base="UIComponent")): `UITextComponent` draws `text`, `UIImageComponent` a `sprite`, `UIInputClicker` makes it a button that emits `action` with `value`; toggles, sliders and text fields have components of their own.
+
+A screen that lives in a `.ui.xml` file is a document: doc_list_insert on `elements[0].children` adds an element to it and doc_save writes the file (topic `content`, "Other documents").
+
+## UI layout
+<!-- keywords: ui layout, anchor, x y width height, fontSize, color, stack -->
 
 Layout members of an element:
 
@@ -33,6 +43,9 @@ Layout members of an element:
 - `x`, `y`: offsets from the anchor; `width`, `height`: sizes. All four are strings, "240" or "90%"
 - `fontSize`: a number; `cornerRadius`: a string; `color`: the fill of the box as "r,g,b,a" (transparent by default)
 - `layout` set to `Stack` lays the `children` out in a row or a column (`direction`)
+
+## A UI button
+<!-- keywords: ui button, UIInputClicker, add a button, scene_put elements, button json -->
 
 A button, as an entry of `elements` for scene_put:
 
@@ -45,19 +58,42 @@ A button, as an entry of `elements` for scene_put:
  ]}
 ```
 
+## UI member paths
+<!-- keywords: ui paths, scene_set element, elements[0], style, anchor path -->
+
 With scene_set the members of an element have longer paths: `elements[0].style.anchor`, `elements[0].style.width.value`, `elements[0].style.fontSize`, `elements[0].color.r`, `elements[0].components[0].text`.
 
 ## Physics
+<!-- keywords: physics, body, collider, rigid body, 2d, 3d, world -->
 
 - One node of the scene holds `PhysicsWorld2DComponent` (2D) or `PhysicsWorld3DComponent` (3D).
 - A body is `TransformComponent` (the position), `RigidBodyComponent` (`bodyType`: `Static`, `Kinematic` or `Dynamic`) and a collider. `BoxColliderComponent` takes the size of the node's `RectComponent` unless its `size` is set; list_types(base="ColliderComponent") lists the others.
 - A 2D body is seen only with something that draws it, such as `QuadRendererComponent` (`color`).
 
 ## Other documents
+<!-- keywords: doc_open, node file, screen, material, config, add an element to a screen, add a component to a node, other documents -->
 
-doc_list() names what can be edited besides the active scene: node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. Only existing files are edited: no tool creates a scene, a node file or a screen. A bindings document is not edited this way (topic `bindings`).
+doc_list() names what can be edited besides the active scene (the product's content; `scope="editor"` lists the editor's own panel configs): node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. Only existing files are edited: no tool creates a scene, a node file or a screen. A bindings document (rules only, topic `bindings`), the particle preset files (the engine's `config/ParticlePresets.xml` and a game's GameParticlePresets file: `presets` with `name` and `effect`; doc_put takes the whole `presets` list, below it doc_set a leaf) and the window config (`config/SDLWindowConfig.xml`: `window`) are edited this way. doc_open makes no file: a game with no GameParticlePresets file has none to open.
+
+Which tool changes what: doc_set one leaf; doc_put replaces a leaf, an object, a list or an element by JSON, all or nothing; doc_list_insert and doc_list_remove add and take out a list element. Per kind: a config (its objects and lists, and the elements of a factory list such as `sinks`) and the sprite library take all of them. A screen takes them at any depth (`elements[0].children`, `elements[0].components`, an element whole; not `variants`: edit the file). A node file takes them with `node` and `component` for a field or a list of a component, and without `component` doc_list_insert / doc_list_remove add and take out the node's `components` (a class) and `children` (a name, no children inside); `at` counts the entries of the file. A material has no list: doc_put `parameters.<name>`, `textures.<name>` or the whole object, `null` takes an item out. The scene has its own scene_put and scene_list_insert.
+
+## Strings, fonts and the manifest
+<!-- keywords: strings, UIStrings, translation, fonts, TextConfig, manifest, startScene -->
+
+Three files that are no type of the engine are documents of a declared shape: the strings (doc_open(path="config/<file>.xml") of the game's `UIStrings`, id `config:UIStrings`: `default`, `languages[0].id`, `languages[0].strings[3].text`), the fonts (`config/TextConfig.xml`, `config:TextConfig`: `pageSize`, `families[1].faces[0].path`, `preload[0].to`) and the manifest (`project.xml`, `config:project`: `name`, `startScene`, `description`). doc_set a leaf; doc_list_insert and doc_list_remove take a list element (`languages[0].strings`, `families[1].faces`). The check runs at doc_save (`save_failed`, the file untouched) and in content_validate. A save of strings or fonts changes the file, not the running game: it reads them at its start. A game that has no strings file has no strings document: doc_open makes no file.
+
+## Add a sprite to the library
+<!-- keywords: sprite, add sprite, sprite library, library:sprites, doc_list_insert -->
+
+doc_list_insert(document="library:sprites", path="sprites", value={"name": "badge", "texturePath": "assets/skeleton/puppet.png", "srcRect": {"x": 0, "y": 0, "w": 32, "h": 32}}) adds the entry at the end (`at` puts it elsewhere). The `name` is required and unused, else `out_of_range`; the library is open with no doc_open. doc_list_remove(document="library:sprites", path="sprites", at=2) takes one out, `undo(document="library:sprites")` brings it back, doc_save writes the library. A put of `sprites[i]` or of its `srcRect` changes an entry.
+
+## Add a logger sink
+<!-- keywords: logger, sink, add sink, LoggerConfig, factory list, type -->
+
+doc_open(path="config/LoggerConfig.xml"), then doc_list_insert(document="config:LoggerConfig", path="sinks", type="FileSink", value={"filename": "game.log", "minLevel": "Warning"}) adds a sink; `type` is a name of the list's factory (list_types(base="ILogSink", creatable=True) lists the classes), an unknown one is `unknown_type`. A `value` leaves the fields it does not name at their defaults. doc_list_remove(path="sinks", at=i) takes one out; doc_save keeps every other element, comment and attribute of the file as written.
 
 ## Check and save
+<!-- keywords: validate, content_validate, save, scene_save, edit group -->
 
 - content_validate(cook=True) checks the active scene, unsaved edits included: each finding names the node and says what is wrong (a button too small to touch, a text that does not fit, a body without a world). Fix the errors.
 - scene_save() writes the active scene, doc_save(document) a document. Both say which file they wrote.

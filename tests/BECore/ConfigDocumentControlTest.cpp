@@ -4,19 +4,24 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Cook/EditableConfigs.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/ReflectedConfigDocumentTypes.h>
 #include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/SceneControlUndo.h>
 #include <BECore/Widgets/ContentDocuments.h>
+#include <BECore/Widgets/ContentValidateControl.h>
 #include <BECore/Widgets/DocumentControl.h>
 #include <BECore/Widgets/EditorDocuments.h>
+#include <BECore/Widgets/XmlShapeDocumentSource.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <EASTL/sort.h>
 #include <Widgets/ConfigEditor/ConfigEditorPanelModel.h>
 #include <gtest/gtest.h>
 
@@ -31,6 +36,23 @@ namespace BECore::Tests {
         constexpr StringView kSetLevel = R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","value":"Warning"})";
         constexpr StringView kGetLevel = R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel"})";
         constexpr StringView kSaveLogger = R"({"document":"config:LoggerConfig"})";
+        constexpr StringView kOpenAudio = R"({"path":"config/AudioConfig.xml"})";
+        constexpr StringView kPutMusic = R"({"document":"config:AudioConfig","path":"music","value":{"volume":0.5,"muted":true}})";
+
+        // A config no cooker claims, whose hand-written reader takes `<list><row/></list>`: in the program's registry, which the panel's model asks
+        const EditableConfig<ProbeDocumentRows> kRowsDocument{{.stem = "DocRows", .listElements = {{"list", "row"}}}};
+        constexpr StringView kCheckedText = "<DocChecked limit=\"3\" floor=\"1\"/>\n";
+        constexpr StringView kSetLimit = R"({"document":"config:DocChecked","path":"limit","value":11})";
+        constexpr StringView kSaveChecked = R"({"document":"config:DocChecked"})";
+        // A config of the program's shape registry, which the source of shaped documents serves and the Config Editor's source leaves to it
+        const XmlShape& ShapedConfigShape() {
+            static const XmlShape shape{.attributes = {{.name = "value"}}};
+            return shape;
+        }
+
+        const XmlShapedConfig kShapedDocument{{.stem = "DocShaped", .rootElement = "DocShaped", .shape = &ShapedConfigShape()}};
+        constexpr StringView kShapedText = "<DocShaped value=\"one\"/>\n";
+        constexpr StringView kRowsText = "<DocRows limit=\"4\">\n  <!-- kept -->\n  <list/>\n</DocRows>\n";
 
     }  // namespace
 
@@ -48,6 +70,7 @@ namespace BECore::Tests {
             _overlay = _base / "overlay";
             WriteFile(_root / "config" / "LoggerConfig.xml", ReadShippedConfig("LoggerConfig.xml"));
             WriteFile(_root / "config" / "DocTextConfig.xml", kTextText);
+            WriteFile(_root / "config" / "AudioConfig.xml", ReadShippedConfig("AudioConfig.xml"));
             WriteFile(_root / "config" / "TextureLibrary.xml", "<TextureLibrary>\n  <sprites />\n</TextureLibrary>\n");
             WriteFile(_root / "config" / "SceneConfig.xml", Format("<SceneManager contentVersion=\"{}\"/>\n", kContentVersion));
             WriteFile(_root / "config" / "nodes" / "DocNode.xml", Format("<node name=\"DocNode\" contentVersion=\"{}\"/>\n", kContentVersion));
@@ -58,12 +81,13 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _sourceHandle.Reset();
+            _shapeHandle.Reset();
             _panelHandle.Reset();
             _model.Reset();
             RemoveDirectory(_base);
         }
 
-        void Start(bool withOverlay = false) {
+        void Start(bool withOverlay = false, bool withShapes = false) {
             _fileSystem.AddContentRoot(_root);
             if (withOverlay) {
                 ASSERT_TRUE(_fileSystem.SetContentOverlay(_overlay));
@@ -74,9 +98,16 @@ namespace BECore::Tests {
             _model->Initialize();
             _model->UseConfigManager(&_manager);
             _model->Update();
+            if (withShapes) {
+                // Ahead of the Config Editor's source, as CoreManager registers it
+                _shapeSource = MakeUnique<XmlShapeDocumentSource>(_fileSystem);
+                _shapeHandle = _documents.Add(*_shapeSource);
+            }
             _sourceHandle = _documents.Add(_model->GetDocumentSource());
             _panelHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _model->AppendDocuments(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
+            RegisterContentValidateControl(_service,
+                                           {[] { return nullptr; }, [this] { return &_manager; }, [] { return nullptr; }, [] { return std::nullopt; }, &_documents, &_panels, [] { return true; }});
             RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
             _client = _service.OpenLocalClient("tool");
         }
@@ -117,6 +148,8 @@ namespace BECore::Tests {
         ConfigManager _manager{_fileSystem};
         IntrusivePtr<ConfigEditorPanelModel> _model;
         ContentDocuments _documents;
+        UniquePtr<XmlShapeDocumentSource> _shapeSource;
+        ContentDocumentsHandle _shapeHandle;
         ContentDocumentsHandle _sourceHandle;
         EditorDocuments _panels;
         EditorDocumentsHandle _panelHandle;
@@ -134,8 +167,57 @@ namespace BECore::Tests {
         for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
             rows.push_back(Format("{} {} {}", StringOf(item, "id"), StringOf(item, "path"), BoolOf(item, "open").value_or(true)));
         }
-        EXPECT_EQ(rows, (Vector<String>{"config:DocTextConfig config/DocTextConfig.xml false", "config:LoggerConfig config/LoggerConfig.xml false"}));
+        EXPECT_EQ(rows,
+                  (Vector<String>{"config:AudioConfig config/AudioConfig.xml false", "config:DocTextConfig config/DocTextConfig.xml false", "config:LoggerConfig config/LoggerConfig.xml false"}));
         EXPECT_EQ(Call("doc_open", R"({"path":"config/DocWater.material.xml"})").ErrorCode(), "unknown_document");
+    }
+
+    TEST_F(ConfigDocumentControlTest, AFileOfTheShapeRegistryIsOneRowAndTheShapedDocumentOpensIt) {
+        WriteFile(_root / "config" / "DocShaped.xml", kShapedText);
+        ASSERT_NO_FATAL_FAILURE(Start(/*withOverlay=*/false, /*withShapes=*/true));
+
+        const ControlReply reply = Call("doc_list", R"({"kind":"config"})");
+        size_t shaped = 0;
+        for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
+            shaped += StringOf(item, "id") == "config:DocShaped" ? 1 : 0;
+        }
+        EXPECT_EQ(shaped, 1u);
+        const ControlReply opened = Call("doc_open", R"({"path":"config/DocShaped.xml"})");
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(opened.Result(), "id"), "config:DocShaped");
+        EXPECT_EQ(Get(R"({"document":"config:DocShaped","path":"value"})"), "\"one\"");
+        // The Config Editor's own source does not take it: the panel's model holds no session of it
+        EXPECT_EQ(_model->GetDocumentSource().Find("config:DocShaped"), nullptr);
+    }
+
+    TEST_F(ConfigDocumentControlTest, TheScopeSeparatesTheEditorsOwnFilesFromTheGamesContent) {
+        WriteFile(_root / "config" / "panels" / "ConsolePanel.xml", ReadShippedConfig("panels/ConsolePanel.xml"));
+        WriteFile(_root / "config" / "EditorConfig.xml", ReadShippedConfig("EditorConfig.xml"));
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const auto rows = [this](StringView params) {
+            Vector<String> ids;
+            const ControlReply reply = Call("doc_list", params);
+            for (const JsonView item : MemberOf(reply.Result(), "documents").Items()) {
+                if (StringOf(item, "kind") == "config") {
+                    ids.push_back(Format("{} {}", StringOf(item, "id"), StringOf(item, "scope")));
+                }
+            }
+            return ids;
+        };
+
+        const Vector<String> editor = {"config:ConsolePanel editor", "config:EditorConfig editor"};
+        const Vector<String> game = {"config:AudioConfig game", "config:DocTextConfig game", "config:LoggerConfig game"};
+        EXPECT_EQ(rows(R"({"scope":"editor"})"), editor);
+        EXPECT_EQ(rows(R"({"scope":"game"})"), game);
+        Vector<String> everything = game;
+        everything.insert(everything.end(), editor.begin(), editor.end());
+        eastl::sort(everything.begin(), everything.end());
+        EXPECT_EQ(rows({}), everything);
+        EXPECT_EQ(rows(R"({"scope":"all"})"), everything);
+        EXPECT_EQ(Call("doc_list", R"({"scope":"Editor"})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_list", R"({"scope":1})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(StringOf(Call("doc_open", kOpenAudio).Result(), "scope"), "game");
     }
 
     TEST_F(ConfigDocumentControlTest, AClientReadsWritesAndSavesOneLineOfAConfig) {
@@ -166,6 +248,108 @@ namespace BECore::Tests {
         EXPECT_NE(changed[0].find("minLevel=\"Warning\""), String::npos) << changed[0].c_str();
     }
 
+    TEST_F(ConfigDocumentControlTest, APutOfAnObjectIsOneStepThatTheDocumentsUndoTakesBackAndASaveWrites) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const Path audioFile = _root / "config" / "AudioConfig.xml";
+        const String before = ReadFile(audioFile);
+        ASSERT_TRUE(Call("doc_open", kOpenAudio).IsOk());
+
+        const ControlReply put = Call("doc_put", kPutMusic);
+
+        ASSERT_TRUE(put.IsOk()) << put.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(put.Result(), "changed"), true);
+        EXPECT_EQ(BoolOf(put.Result(), "dirty"), true);
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:AudioConfig"}));
+        EXPECT_EQ(RawOf(MemberOf(Call("doc_snapshot", R"({"document":"config:AudioConfig","path":"music"})").Result(), "value"), "volume"), "0.5");
+        EXPECT_EQ(BoolOf(Call("doc_put", kPutMusic).Result(), "changed"), false) << "the value held is no step";
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:AudioConfig","path":"music","value":{"volume":9}})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:AudioConfig","path":"music"})").ErrorCode(), "invalid_params") << "'value' is required";
+
+        ASSERT_TRUE(Call("doc_save", R"({"document":"config:AudioConfig"})").IsOk());
+
+        const Vector<String> changed = ChangedLines(before, ReadFile(audioFile));
+        ASSERT_EQ(changed.size(), 1u);
+        EXPECT_NE(changed[0].find("volume=\"0.5\""), String::npos) << changed[0].c_str();
+        EXPECT_NE(changed[0].find("muted=\"true\""), String::npos) << changed[0].c_str();
+        EXPECT_TRUE(DirtyRows().empty());
+
+        ASSERT_TRUE(Call("undo", R"({"document":"config:AudioConfig"})").IsOk());
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:AudioConfig"})) << "the step is back and the file is as it was saved";
+        EXPECT_EQ(Get(R"({"document":"config:AudioConfig","path":"music.volume"})"), "1.0");
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASinkIsAddedAndRemovedThroughTheListMethodsAndASaveKeepsTheRestOfTheFile) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const String before = ReadFile(LoggerFile());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        const ControlReply added = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","at":1,"type":"ConsoleSink"})");
+        ASSERT_TRUE(added.IsOk()) << added.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(added.Result(), "at"), "1");
+        EXPECT_EQ(RawOf(added.Result(), "size"), "5");
+        EXPECT_EQ(BoolOf(added.Result(), "dirty"), true);
+        const ControlReply data = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","value":{"type":"FileSink","filename":"a.log","priority":3}})");
+        ASSERT_TRUE(data.IsOk()) << data.ErrorMessage().c_str();
+        const ControlReply removed = Call("doc_list_remove", R"({"document":"config:LoggerConfig","path":"sinks","at":2})");
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(removed.Result(), "size"), "5");
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[1].type"})"), "\"ConsoleSink\"");
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"Nothing"})").ErrorCode(), "unknown_type");
+        EXPECT_EQ(Call("doc_list_remove", R"({"document":"config:LoggerConfig","path":"sinks","at":9})").ErrorCode(), "out_of_range");
+        EXPECT_EQ(ReadFile(LoggerFile()), before) << "an edit stays in memory";
+
+        ASSERT_TRUE(Call("undo", R"({"document":"config:LoggerConfig","steps":3})").IsOk());
+        EXPECT_TRUE(DirtyRows().empty()) << "back at the file as loaded";
+        ASSERT_TRUE(Call("redo", R"({"document":"config:LoggerConfig","steps":3})").IsOk());
+        ASSERT_TRUE(Call("doc_save", kSaveLogger).IsOk());
+
+        const String after = ReadFile(LoggerFile());
+        EXPECT_NE(after.find("filename=\"a.log\""), String::npos) << after.c_str();
+        EXPECT_NE(after.find("<!-- Output sink runs first"), String::npos) << "the comments stay";
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].filename"})"), "\"a.log\"");
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASinkTakesTheClassInTypeAndItsFieldsInValue) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+
+        const ControlReply added = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"FileSink","value":{"filename":"game.log","minLevel":"Warning"}})");
+        ASSERT_TRUE(added.IsOk()) << added.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(added.Result(), "at"), "4");
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].type"})"), "\"FileSink\"");
+        EXPECT_EQ(Get(R"({"document":"config:LoggerConfig","path":"sinks[4].filename"})"), "\"game.log\"");
+
+        const ControlReply same = Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"FileSink","value":{"type":"FileSink","filename":"b.log"}})");
+        EXPECT_TRUE(same.IsOk()) << same.ErrorMessage().c_str();
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:LoggerConfig","path":"sinks","type":"ConsoleSink","value":{"type":"FileSink","filename":"c.log"}})").ErrorCode(), "invalid_params")
+            << "two classes are no choice";
+    }
+
+    TEST_F(ConfigDocumentControlTest, TheStartSettingsAnswerAWarningAndStayWritable) {
+        WriteFile(_root / "config" / "ApplicationConfig.xml", ReadShippedConfig("ApplicationConfig.xml"));
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/ApplicationConfig.xml"})").IsOk());
+        const String before = ReadFile(_root / "config" / "ApplicationConfig.xml");
+
+        const ControlReply set = Call("doc_set", R"({"document":"config:ApplicationConfig","path":"headless","value":true})");
+        const ControlReply saved = Call("doc_save", R"({"document":"config:ApplicationConfig"})");
+
+        ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        EXPECT_NE(StringOf(set.Result(), "warning").find("next start"), String::npos);
+        EXPECT_NE(StringOf(saved.Result(), "warning").find("next start"), String::npos);
+        EXPECT_NE(ReadFile(_root / "config" / "ApplicationConfig.xml"), before) << "the write is not refused";
+
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        const ControlReply other = Call("doc_set", kSetLevel);
+        const ControlReply otherSaved = Call("doc_save", kSaveLogger);
+        ASSERT_TRUE(other.IsOk()) << other.ErrorMessage().c_str();
+        ASSERT_TRUE(otherSaved.IsOk()) << otherSaved.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(other.Result(), "warning"), "");
+        EXPECT_EQ(RawOf(otherSaved.Result(), "warning"), "");
+    }
+
     TEST_F(ConfigDocumentControlTest, AConfigTakesNoNodeInAnAddress) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
@@ -173,6 +357,53 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_get", R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","node":"Board"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("doc_set", R"({"document":"config:LoggerConfig","path":"sinks[0].minLevel","value":"Error","component":"A"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("doc_snapshot", R"({"document":"config:LoggerConfig","node":1})").ErrorCode(), "invalid_params");
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(ConfigDocumentControlTest, ASaveTheCheckOfTheTypeRefusesWritesNothingAndKeepsTheEditsUntilTheyAreUndone) {
+        WriteFile(_root / "config" / "DocChecked.xml", kCheckedText);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const Path file = _root / "config" / "DocChecked.xml";
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/DocChecked.xml"})").IsOk());
+        ASSERT_TRUE(Call("doc_set", kSetLimit).IsOk());
+        ASSERT_TRUE(Call("doc_set", R"({"document":"config:DocChecked","path":"floor","value":-2})").IsOk());
+
+        const ControlReply refused = Call("doc_save", kSaveChecked);
+
+        EXPECT_EQ(refused.ErrorCode(), "save_failed");
+        EXPECT_NE(refused.ErrorMessage().find("limit 11 is above 10"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_NE(refused.ErrorMessage().find("floor -2 is below 0"), String::npos) << refused.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFile(file), String(kCheckedText)) << "a refused save writes nothing";
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"config:DocChecked"}));
+        EXPECT_EQ(Get(R"({"document":"config:DocChecked","path":"limit"})"), "11") << "the edits stay";
+
+        const ControlReply checked = Call("content_validate", kSaveChecked);
+        ASSERT_TRUE(checked.IsOk()) << checked.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(checked.Result(), "errors"), Optional<int64_t>(2));
+        EXPECT_NE(RawOf(checked.Result(), "findings").find("limit 11 is above 10"), String::npos);
+
+        ASSERT_TRUE(Call("undo", R"({"document":"config:DocChecked","steps":2})").IsOk());
+        EXPECT_TRUE(DirtyRows().empty()) << "back at the file as loaded";
+        EXPECT_EQ(IntOf(Call("content_validate", kSaveChecked).Result(), "errors"), Optional<int64_t>(0));
+        ASSERT_TRUE(Call("doc_set", kSetLimit).IsOk());
+        EXPECT_EQ(Call("doc_save", kSaveChecked).ErrorCode(), "save_failed");
+        ASSERT_TRUE(Call("doc_set", R"({"document":"config:DocChecked","path":"limit","value":8})").IsOk());
+        EXPECT_TRUE(Call("doc_save", kSaveChecked).IsOk()) << "fixing the value is the other way out";
+        EXPECT_TRUE(DirtyRows().empty());
+    }
+
+    TEST_F(ConfigDocumentControlTest, ACleanDocumentOfACheckedTypeSavesAndValidatesAsAnyOther) {
+        WriteFile(_root / "config" / "DocChecked.xml", kCheckedText);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/DocChecked.xml"})").IsOk());
+        ASSERT_TRUE(Call("doc_set", R"({"document":"config:DocChecked","path":"limit","value":9})").IsOk());
+
+        EXPECT_EQ(IntOf(Call("content_validate", kSaveChecked).Result(), "errors"), Optional<int64_t>(0));
+        ASSERT_TRUE(Call("doc_save", kSaveChecked).IsOk());
+
+        const Vector<String> changed = ChangedLines(String(kCheckedText), ReadFile(_root / "config" / "DocChecked.xml"));
+        ASSERT_EQ(changed.size(), 1u);
+        EXPECT_NE(changed[0].find("limit=\"9\""), String::npos) << changed[0].c_str();
         EXPECT_TRUE(DirtyRows().empty());
     }
 
@@ -387,6 +618,25 @@ namespace BECore::Tests {
 
         EXPECT_EQ(IntOf(redone.Result(), "applied"), Optional<int64_t>(1));
         EXPECT_EQ(Get(kGetLevel), "\"Warning\"");
+    }
+
+    TEST_F(ConfigDocumentControlTest, AConfigNoCookerClaimsIsOpenedAndASavedInsertIsWrittenWithTheNameOfItsFile) {
+        const Path file = _root / "config" / "DocRows.xml";
+        WriteFile(file, kRowsText);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const ControlReply opened = Call("doc_open", R"({"path":"config/DocRows.xml"})");
+        ASSERT_TRUE(opened.IsOk()) << opened.ErrorMessage().c_str();
+
+        const ControlReply added = Call("doc_list_insert", R"({"document":"config:DocRows","path":"list","value":{"width":7}})");
+        ASSERT_TRUE(added.IsOk()) << added.ErrorMessage().c_str();
+        EXPECT_EQ(ReadFile(file), kRowsText) << "an edit stays in memory";
+        ASSERT_TRUE(Call("doc_save", R"({"document":"config:DocRows"})").IsOk());
+
+        const String after = ReadFile(file);
+        EXPECT_NE(after.find("<row width=\"7\""), String::npos) << after.c_str();
+        EXPECT_EQ(after.find("<item"), String::npos) << "the file's own name, not the reflected one: " << after.c_str();
+        EXPECT_NE(after.find("<!-- kept -->"), String::npos) << after.c_str();
+        EXPECT_EQ(Get(R"({"document":"config:DocRows","path":"list[0].width"})"), "7");
     }
 
 }  // namespace BECore::Tests

@@ -25,7 +25,8 @@ namespace BECore {
         /// (McpServer::BeginTurn()). Empty admits no holder of its own
         String token;
 
-        /// How long a call waits for the editor before it is answered with a refusal; the call itself stays queued
+        /// How long a call waits for the editor before it is answered with a refusal; the call itself stays queued. The longest wait a tool asks for (`job_status`:
+        /// kMaxJobWaitSeconds) is far below it and is parked in the service, so a waiting tool neither times out nor holds the calls behind it.
         std::chrono::milliseconds callTimeout{120'000};
 
         /// Where the calls are recorded (McpJournal); an empty folder keeps the file away, the Console lines stay
