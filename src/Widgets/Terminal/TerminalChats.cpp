@@ -10,6 +10,8 @@
 #include <Games/IGame.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorHost.h>
 
 namespace BECore {
 
@@ -315,7 +317,8 @@ namespace BECore {
         TerminalSessionOptions options;
         if (_program.empty()) {
             const IGame* const game = GameManager::GetInstance().GetSelected();
-            const TerminalAgentHint hint = ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsSealedPackage(), game != nullptr && game->AgentsEditContent());
+            const bool offersProjects = IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView());
+            const TerminalAgentHint hint = ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsSealedPackage(), game != nullptr && game->AgentsEditContent(), offersProjects);
             options.arguments = MakeLauncherArguments(chat.view.kind, ShellPath(), hint);
         } else {
             options.arguments = _program;
@@ -376,7 +379,10 @@ namespace BECore {
         return String(outermost->View().data(), outermost->View().size());
     }
 
-    TerminalAgentHint ChooseTerminalAgentHint(const Path& project, bool sealedPackage, bool gameEditsContent) {
+    TerminalAgentHint ChooseTerminalAgentHint(const Path& project, bool sealedPackage, bool gameEditsContent, bool offersProjects) {
+        if (project.Empty() && sealedPackage && !offersProjects) {
+            return TerminalAgentHint::NoProject;
+        }
         return !project.Empty() || sealedPackage || gameEditsContent ? TerminalAgentHint::Content : TerminalAgentHint::Neutral;
     }
 

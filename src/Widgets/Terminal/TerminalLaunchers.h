@@ -23,8 +23,18 @@ namespace BECore {
         "Start with guide() and howto(query); its prompts list the common tasks. Change the content only through the tools of that server: do not edit content files by hand "
         "and do not change engine code. If the tools are missing or cannot do the task, say so and ask.";
 
-    /// Which of the two texts a chat starts with
-    CORE_ENUM(TerminalAgentHint, uint8_t, Neutral, Content)
+    /// The hint of a chat in an editor that has no projects at all (a sealed package that offers no `project.new`: the demo's editor app): the content hint, and
+    /// what that editor lacks, where a save goes and where a game of one's own is made. No URL or page: none is published yet. Same text rules as
+    /// `kEditorContentAgentHint`, so no apostrophes
+    inline constexpr StringView kEditorNoProjectAgentHint =
+        "You run inside the BagiEngine editor, and your task is the content that is open in it: scenes, screens, configs and scripts. The MCP server bagi-editor is connected. "
+        "Start with guide() and howto(query); its prompts list the common tasks. Change the content only through the tools of that server: do not edit content files by hand "
+        "and do not change engine code. This editor has no projects: its File menu has no New game, no Open project and no export, so never send the person to them. "
+        "What is saved stays in this editor for this engine version only, and an update starts again from the shipped content: say so when the person wants to keep a result. "
+        "A game of their own is made in the plain BagiEngine editor, a separate program. If the tools are missing or cannot do the task, say so and ask.";
+
+    /// Which of the three texts a chat starts with
+    CORE_ENUM(TerminalAgentHint, uint8_t, Neutral, Content, NoProject)
 
     /// The text of @p hint
     [[nodiscard]] StringView GetTerminalAgentHint(TerminalAgentHint hint);

@@ -135,6 +135,21 @@ def test_every_server_says_what_the_format_of_a_project_is(profile):
     assert "`startScene`" in text and "`contentVersion`" in text and ".bagi-backup/" in text and "update the editor" in text
 
 
+@pytest.mark.parametrize("profile", PROFILES)
+def test_the_format_names_the_new_game_menu_only_with_the_command_check(profile):
+    text = bagi_guide.read("format", profile)
+
+    assert "File, New game" in text and "demo's" in text
+    # only the editor's own server has the tool editor_commands to name
+    assert ('editor_commands(id="project.new")' in text and "`available`" in text) == (profile == NATIVE)
+
+
+def test_the_limits_of_the_native_server_say_the_demo_editor_has_no_projects():
+    text = bagi_guide.read("limits", NATIVE)
+
+    assert "no projects at all" in text and "plain BagiEngine editor" in text and "http" not in text
+
+
 def test_a_topic_of_the_local_server_alone_is_unknown_to_the_editor():
     assert bagi_guide.read("testing", LOCAL)
     with pytest.raises(GuideError):
