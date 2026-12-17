@@ -22,6 +22,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shots"))
 
+import bagi_project  # noqa: E402
 import eval_agent  # noqa: E402
 import eval_journal  # noqa: E402
 import eval_scenarios  # noqa: E402
@@ -40,6 +41,9 @@ from game_process import (  # noqa: E402
 CLIENT_NAME = "eval"  # what the editor's activity journal calls this runner's control connection
 EDITOR_FLAGS = ("--editor", "--mcp", "--mcp-port=0")  # the MCP's own port is the system's: nothing to collide with
 OVERLAY_FLAG = "--content-overlay="
+PROJECT_FLAG = "--project="  # `kProjectFlag`: the folder the editor opens as the game
+PROJECT_FOLDER = "project"
+PROJECT_NAME = "Eval project"
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps the token and the journal
 ADDRESS_PATTERN = "MCP: listening on "  # followed by the URL, up to the end of the word
 TOKEN_FILE = "mcp-token"
@@ -142,6 +146,7 @@ def validate_scenario(
             eval_scenarios.run_solution(session.client, expanded)
             after = eval_scenarios.judge(session.client, expanded)
             result.problems.extend(f"the solution leaves a check failing: {failure}" for failure in after.failures)
+            result.problems.extend(f"the solution breaks a file it must leave: {failure}" for failure in session.changed_untouched())
     except (RunnerError, GameLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
         result.error = str(error)
     finally:  # also on Ctrl+C: the folder holds the bearer token
@@ -161,6 +166,8 @@ class EditorSession:
         self.wait_for_mcp = wait_for_mcp
         self.editor_dir = folder / "editor"
         self.overlay = folder / "overlay"
+        self.project_dir = folder / PROJECT_FOLDER
+        self.untouched_before: dict[str, bytes | None] = {}
         self.url = ""
         self.token = ""
         self.client: BagiControlClient | None = None
@@ -170,6 +177,9 @@ class EditorSession:
     def __enter__(self) -> "EditorSession":
         self.editor_dir.mkdir(parents=True, exist_ok=True)
         try:
+            if self.item.project is not None:
+                bagi_project.create_project(self.project_dir, PROJECT_NAME, template=self.item.project)
+                self.untouched_before = eval_scenarios.read_files(self.project_dir, self.item.untouched)
             self._start()
         except BaseException:
             self.close()
@@ -183,7 +193,7 @@ class EditorSession:
         environment = {**os.environ, EDITOR_DIR_VARIABLE: str(self.editor_dir)}
         for attempt in range(2):  # free_port() frees the port before the editor binds it: once more when someone took it meanwhile
             port = free_port()
-            flags = [*EDITOR_FLAGS, f"{OVERLAY_FLAG}{self.overlay}", *self.item.flags]
+            flags = [*EDITOR_FLAGS, f"{OVERLAY_FLAG}{self.overlay}", *([f"{PROJECT_FLAG}{self.project_dir}"] if self.item.project else []), *self.item.flags]
             command = build_game_command(self.exe, port, headless=True, manual_clock=False, extra=flags)
             self._process = GameProcess(command, cwd=self.exe.parent, env=environment)
             self._process.start()
@@ -198,6 +208,10 @@ class EditorSession:
         if self.wait_for_mcp:
             self.url = self._wait_for_address()
             self.token = self._read_token()
+
+    def changed_untouched(self) -> list[str]:
+        """What the agent (or a solution) wrote by hand into the files the scenario holds fixed; the editor's own writes go to the overlay."""
+        return eval_scenarios.changed_files(self.untouched_before, self.project_dir)
 
     def _wait_for_address(self) -> str:
         process = self._process
@@ -276,8 +290,8 @@ def _measure(exe: Path, item: eval_scenarios.EvalScenario, agent: eval_agent.Age
             result.toolsListBytes = _tools_list_bytes(session.url, session.token, timeouts.call)
             _run_agent(item, agent, session, folder, result)
             report = eval_scenarios.judge(session.client, item)
-            result.failures = report.failures
-            result.passed = report.passed and not result.timedOut
+            result.failures = [*report.failures, *session.changed_untouched()]
+            result.passed = not result.failures and not result.timedOut
     finally:
         result.editorProblems = session.problems
         result.journal = eval_journal.read_journal(session.editor_dir)
@@ -305,15 +319,18 @@ def _tools_list_bytes(url: str, token: str, timeout: float) -> int:
 def _run_agent(item: eval_scenarios.EvalScenario, settings: eval_agent.AgentSettings, session: EditorSession, folder: Path, result: ScenarioResult) -> None:
     config_path = folder / "mcp-config.json"
     eval_agent.write_mcp_config(config_path, session.url, session.token, settings.server_name)
-    command = eval_agent.build_command(settings, item.prompt, config_path, session.url)
-    workdir = folder / "agent"  # empty: the agent has no file of this repository to read
+    in_project = item.project is not None
+    command = eval_agent.build_command(settings, item.prompt, config_path, session.url, in_project)
+    # A project run is in the project folder, as a person's agent is; otherwise the folder is empty: the agent has no file of this repository to read.
+    workdir = session.project_dir if in_project else folder / "agent"
     workdir.mkdir(exist_ok=True)
+    environment = eval_agent.agent_environment(os.environ, (session.url, session.token) if in_project else None)
     stream_path, error_path = folder / STREAM_FILE, folder / ERROR_FILE
     # The output goes to files, not pipes: nothing has to read it while the agent runs, and what a killed agent wrote stays readable.
     with open(stream_path, "wb") as stream, open(error_path, "wb") as errors:
         try:
             process = subprocess.Popen(
-                command, cwd=workdir, env=eval_agent.agent_environment(os.environ), stdin=subprocess.DEVNULL, stdout=stream, stderr=errors, **_own_group()
+                command, cwd=workdir, env=environment, stdin=subprocess.DEVNULL, stdout=stream, stderr=errors, **_own_group()
             )
         except OSError as error:
             raise RunnerError(f"cannot start the agent {command[0]}: {error}") from error

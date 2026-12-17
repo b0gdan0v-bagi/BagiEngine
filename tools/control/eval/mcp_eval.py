@@ -34,6 +34,7 @@ from game_process import preset_executable  # noqa: E402
 EXIT_OK, EXIT_FAILED, EXIT_BAD_INPUT, EXIT_REGRESSION, EXIT_SKIPPED = 0, 1, 2, 3, 77
 SKIP_PREFIX = "skip:"
 DEFAULT_GAME = "BagiStress"
+PROJECT_GAME = "BagiPlayer"  # the one game whose editor opens a project folder (`ProjectGame`) that the templates' bindings name
 DEFAULT_BUDGET_USD = 0.50  # the cap of one scenario run (`--max-budget-usd` of the CLI); the price line is this times the runs
 SCENARIO_FOLDER = Path(__file__).resolve().parent / "scenarios"
 DEFAULT_SCRATCH = Path(tempfile.gettempdir()) / "bagi-mcp-eval"  # outside every git work tree: the folders hold the MCP token
@@ -48,7 +49,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--exe", help="the editor executable (a BagiStress, or a game, built with the editor)")
     parser.add_argument("--preset", help="the build preset whose executable is meant (with --game)")
-    parser.add_argument("--game", default=DEFAULT_GAME, help=f"the game of --preset (default {DEFAULT_GAME})")
+    parser.add_argument("--game", help=f"the game of --preset (default {DEFAULT_GAME}, and {PROJECT_GAME} for scenarios that work in a project folder)")
     parser.add_argument("--scenarios", default=str(SCENARIO_FOLDER), help="the folder of the scenario files")
     parser.add_argument("--group", help="comma-separated groups (the file stems)")
     parser.add_argument("--only", help="comma-separated scenario ids")
@@ -100,11 +101,21 @@ def select(args: argparse.Namespace) -> tuple[list[eval_scenarios.EvalScenario],
     return chosen, known
 
 
-def executable(args: argparse.Namespace) -> Path:
+def game_of(args: argparse.Namespace, chosen: list[eval_scenarios.EvalScenario]) -> str:
+    """The game of --preset: the given one, else the editor the chosen scenarios need (project scenarios and the others do not share one)."""
+    if args.game:
+        return args.game
+    with_project = {item.project is not None for item in chosen}
+    if len(with_project) > 1:
+        raise InputError(f"scenarios that work in a project folder need {PROJECT_GAME} and the others {DEFAULT_GAME}: run them apart (--group), or name --game")
+    return PROJECT_GAME if with_project == {True} else DEFAULT_GAME
+
+
+def executable(args: argparse.Namespace, chosen: list[eval_scenarios.EvalScenario]) -> Path:
     if args.exe:
         path = Path(args.exe)
     elif args.preset:
-        path = preset_executable(args.preset, args.game)
+        path = preset_executable(args.preset, game_of(args, chosen))
     else:
         raise InputError("give --exe PATH or --preset P (with --game G)")
     return path
@@ -168,9 +179,9 @@ def run(args: argparse.Namespace) -> int:
     if args.list:
         list_scenarios(chosen)
         return EXIT_OK
-    exe = executable(args)
+    exe = executable(args, chosen)
     if not exe.is_file():
-        print(f"{SKIP_PREFIX} no executable {exe} (build the editor: cmake --build --preset <preset> --target {args.game})")
+        print(f"{SKIP_PREFIX} no executable {exe} (build the editor: cmake --build --preset <preset> --target {exe.stem})")
         return EXIT_SKIPPED
     if args.validate:
         return validate(exe, chosen, args)

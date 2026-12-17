@@ -201,6 +201,49 @@ def test_the_agent_does_not_see_the_variables_that_point_at_an_editor(editor, sc
     assert result.passed and result.journal.calls == 1  # the editor used its own folder, not the one of the environment
 
 
+PROJECT_FILE = "config/SceneConfig.xml"
+
+
+def project_scenario(**changes) -> EvalScenario:
+    return scenario(project="echo-bells", untouched=[PROJECT_FILE, "assets/scripts/echo_bells.luau"], **changes)
+
+
+def test_a_project_run_opens_the_project_in_the_editor_and_works_in_its_folder(editor, scratch, agent):
+    checks = [Check("status", {"pointers": {"/project": "{tmp}/project"}}), NODE_CHECK]
+    result = eval_runner.run_scenario(editor, project_scenario(checks=checks), agent, scratch, QUICK)
+    assert result.passed, result.failures
+    assert "AGENTS.md here: yes" in result.agent.finalText  # the agent's working folder is the project made from the template
+    assert "mcp variables are the config's: yes" in result.agent.finalText  # `.mcp.json` reads these two
+    assert "editor variables seen: yes" in result.agent.finalText
+
+
+def test_an_agent_that_edits_a_listed_file_by_hand_fails_even_when_the_checks_pass(editor, scratch, agent, monkeypatch):
+    monkeypatch.setenv("FAKE_AGENT_MODE", "edit")
+    monkeypatch.setenv("FAKE_AGENT_EDIT", PROJECT_FILE)
+    checks = [Check("status", {"pointers": {"/project": "{tmp}/project"}})]  # holds whatever the agent does
+    result = eval_runner.run_scenario(editor, project_scenario(checks=checks), agent, scratch, QUICK)
+    assert result.error is None and not result.passed
+    assert len(result.failures) == 1 and PROJECT_FILE in result.failures[0] and "changed by hand" in result.failures[0]
+
+
+def test_an_agent_that_edits_a_file_not_listed_is_not_judged_for_it(editor, scratch, agent, monkeypatch):
+    monkeypatch.setenv("FAKE_AGENT_MODE", "edit")
+    monkeypatch.setenv("FAKE_AGENT_EDIT", "notes.txt")
+    checks = [Check("status", {"pointers": {"/project": "{tmp}/project"}})]
+    assert eval_runner.run_scenario(editor, project_scenario(checks=checks), agent, scratch, QUICK).passed
+
+
+def test_a_scenario_without_a_project_runs_as_before(editor, scratch, agent):
+    result = eval_runner.run_scenario(editor, scenario(checks=[Check("status", {"pointers": {"/project": None}}), NODE_CHECK]), agent, scratch, QUICK)
+    assert result.passed, result.failures
+    assert "AGENTS.md here: no" in result.agent.finalText and "editor variables seen: no" in result.agent.finalText
+
+
+def test_validate_proves_a_project_scenario(editor, scratch):
+    result = eval_runner.validate_scenario(editor, project_scenario(), scratch, QUICK)
+    assert result.ok and result.problems == [] and result.error is None
+
+
 def test_the_flags_the_overlay_and_the_scratch_folder_reach_the_editor(editor, scratch, agent):
     checks = [
         Check("status", {"pointers": {"/overlay": "{tmp}/overlay", "/extra": "{tmp}/extra"}}),

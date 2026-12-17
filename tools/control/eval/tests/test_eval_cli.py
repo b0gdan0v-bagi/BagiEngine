@@ -4,12 +4,14 @@ import io
 import json
 import shlex
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 import eval_baseline
 import eval_report
+import eval_scenarios
 import mcp_eval
 import perf_baseline
 from fake_executable import run_script, write_executable
@@ -182,3 +184,14 @@ def test_an_unreadable_store_leaves_a_run_with_no_baseline_and_an_update_writes_
 
 def test_the_default_threshold_is_the_reports(tmp_path):
     assert mcp_eval.parse_arguments([]).threshold_percent == eval_report.DEFAULT_THRESHOLD_PERCENT
+
+
+def test_the_game_of_a_preset_is_the_one_that_opens_a_project_when_every_scenario_works_in_one(tmp_path):
+    plain = eval_scenarios.load_all(write_scenarios(tmp_path / "a", SCENARIO))[0]
+    in_project = replace(plain, project="echo-bells", untouched=["config/SceneConfig.xml"])
+    args = mcp_eval.parse_arguments(["--preset", "p"])
+    assert mcp_eval.game_of(args, [plain]) == "BagiStress"
+    assert mcp_eval.game_of(args, [in_project]) == "BagiPlayer"
+    assert mcp_eval.game_of(mcp_eval.parse_arguments(["--preset", "p", "--game", "Mine"]), [in_project]) == "Mine"
+    with pytest.raises(mcp_eval.InputError, match="run them apart"):
+        mcp_eval.game_of(args, [plain, in_project])

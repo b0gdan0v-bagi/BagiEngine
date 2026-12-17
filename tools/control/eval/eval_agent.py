@@ -1,8 +1,10 @@
 """The agent side of the MCP eval: the command that starts a model agent, and the reader of what the agent printed.
 
-The default agent is the `claude` CLI (`-p`, stream-json) allowed one MCP server and no built-in tool. A scenario's
-`--agent-command` replaces it (the tests use a fake). Nothing here starts a process, and no token is on a command line:
-the MCP config that holds it is a file with mode 0600. Standard library only.
+The default agent is the `claude` CLI (`-p`, stream-json) allowed one MCP server and no built-in tool. In a project folder
+(`in_project`) it works as a person's agent does: the built-in file tools are allowed and the server comes from the folder's own
+`.mcp.json` through `BAGI_MCP_URL` / `BAGI_MCP_TOKEN`. A scenario's `--agent-command` replaces it (the tests use a fake). Nothing here
+starts a process, and no token is on a command line: the MCP config that holds it is a file with mode 0600, and the project mode's
+token is in the agent's environment. Standard library only.
 """
 
 import json
@@ -24,6 +26,8 @@ CANNOT_RULE = (
 PLACEHOLDERS = ("{prompt}", "{mcp_config}", "{model}", "{url}")
 # What would let the agent find an editor other than the one it was given.
 HIDDEN_ENVIRONMENT = ("BAGI_EDITOR_DIR", "BAGI_MCP_URL", "BAGI_MCP_TOKEN")
+URL_VARIABLE, TOKEN_VARIABLE = "BAGI_MCP_URL", "BAGI_MCP_TOKEN"  # what the project's `.mcp.json` reads (`ProjectAgentConfig.h`)
+PROJECT_TOOLS = ("Read", "Edit", "Write", "Bash")  # the file tools of a person's agent, which the eval then holds to the editor's tools
 CONFIG_FILE_MODE = 0o600
 ERROR_TEXT_CHARS = 300
 UNFINISHED_TEXT = "the stream ended with no result event"
@@ -70,12 +74,16 @@ def write_mcp_config(path: Path, url: str, token: str, server_name: str) -> None
     os.chmod(path, CONFIG_FILE_MODE)  # an existing file keeps the mode it had
 
 
-def build_command(settings: AgentSettings, prompt: str, mcp_config_path: Path, url: str = "") -> list[str]:
+def build_command(settings: AgentSettings, prompt: str, mcp_config_path: Path, url: str = "", in_project: bool = False) -> list[str]:
     """The argument list of one agent run. The prompt is one argument whatever it holds: behind `--` in the default command, and a
-    custom command is split before the placeholders are replaced. `url` is only for a custom command's `{url}`."""
+    custom command is split before the placeholders are replaced. `url` is only for a custom command's `{url}`. `in_project` is the
+    mode of a project folder: no `--mcp-config` (the folder's `.mcp.json` is read), the file tools allowed, the project's own and
+    local settings and memory files read (`AGENTS.md`), never the person's."""
     if settings.command_template is not None:
         values = {"{prompt}": prompt, "{mcp_config}": str(mcp_config_path), "{model}": settings.model, "{url}": url}
         return [_replaced(argument, values) for argument in shlex.split(settings.command_template)]
+    if in_project:
+        return _project_command(settings, prompt)
     command = [
         DEFAULT_COMMAND,
         "-p",
@@ -95,9 +103,12 @@ def build_command(settings: AgentSettings, prompt: str, mcp_config_path: Path, u
     return [*command, "--append-system-prompt", CANNOT_RULE, "--", prompt]
 
 
-def agent_environment(environ: Mapping[str, str]) -> dict[str, str]:
-    """The runner's environment without what points at an editor, so the agent has the one it was given and no other (the CLI keeps its login)."""
-    return {name: value for name, value in environ.items() if name not in HIDDEN_ENVIRONMENT}
+def agent_environment(environ: Mapping[str, str], editor: tuple[str, str] | None = None) -> dict[str, str]:
+    """The runner's environment without what points at an editor, so the agent has the one it was given and no other (the CLI keeps its login).
+    `editor` is the `(url, token)` of a project run, which a person's shell carries: the pair is set, the person's own editor folder stays hidden."""
+    if editor is None:
+        return {name: value for name, value in environ.items() if name not in HIDDEN_ENVIRONMENT}
+    return {**{name: value for name, value in environ.items() if name not in HIDDEN_ENVIRONMENT}, URL_VARIABLE: editor[0], TOKEN_VARIABLE: editor[1]}
 
 
 def parse_stream(lines: Iterable[str]) -> AgentRun:
@@ -140,6 +151,23 @@ def parse_stream(lines: Iterable[str]) -> AgentRun:
     if not run.finished:
         run.errorText = UNFINISHED_TEXT
     return run
+
+
+def _project_command(settings: AgentSettings, prompt: str) -> list[str]:
+    command = [
+        DEFAULT_COMMAND,
+        "-p",
+        "--output-format", "stream-json",
+        "--verbose",
+        "--allowedTools", ",".join([*PROJECT_TOOLS, f"mcp__{settings.server_name}"]),
+        "--permission-mode", "acceptEdits",
+        "--setting-sources", "project,local",
+        "--disable-slash-commands",
+        "--model", settings.model,
+    ]
+    if settings.max_budget_usd is not None:
+        command += ["--max-budget-usd", str(settings.max_budget_usd)]
+    return [*command, "--append-system-prompt", CANNOT_RULE, "--", prompt]
 
 
 def _replaced(argument: str, values: dict[str, str]) -> str:

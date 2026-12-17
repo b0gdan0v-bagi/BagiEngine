@@ -38,6 +38,27 @@ def test_the_default_command_limits_the_agent_to_the_editors_mcp_and_holds_no_to
     assert TOKEN not in " ".join(command)
 
 
+def test_the_project_command_differs_from_the_default_one_flag_by_flag():
+    settings = AgentSettings(model="sonnet", max_budget_usd=0.5, server_name="ed")
+    default = build(settings)
+    command = eval_agent.build_command(settings, "Put a red square in the scene.", Path("/scratch/mcp.json"), URL, in_project=True)
+
+    for gone in ("--mcp-config", "--strict-mcp-config", "--tools", "--setting-sources"):
+        assert gone in default
+    assert "--mcp-config" not in command and "--strict-mcp-config" not in command and "--tools" not in command  # the folder's own `.mcp.json` is read
+    assert command[command.index("--setting-sources") + 1] == "project,local"  # the project's `AGENTS.md`, never the person's memory
+    assert command[command.index("--allowedTools") + 1].split(",") == ["Read", "Edit", "Write", "Bash", "mcp__ed"]
+    assert command[command.index("--permission-mode") + 1] == "acceptEdits"
+    assert command[command.index("--model") + 1] == "sonnet" and command[command.index("--max-budget-usd") + 1] == "0.5"
+    assert command[-2:] == ["--", "Put a red square in the scene."] and eval_agent.CANNOT_PREFIX in command[command.index("--append-system-prompt") + 1]
+    assert TOKEN not in " ".join(command)
+
+
+def test_a_custom_command_is_the_same_in_a_project():
+    settings = AgentSettings(command_template="agent {mcp_config} -- {prompt}")
+    assert eval_agent.build_command(settings, "p", Path("/c.json"), URL, in_project=True) == ["agent", "/c.json", "--", "p"]
+
+
 def test_no_budget_flag_without_a_budget():
     assert "--max-budget-usd" not in build(AgentSettings())
 
@@ -88,6 +109,11 @@ def test_the_agent_environment_lacks_what_points_at_an_editor():
     environ = {"PATH": "/bin", "HOME": "/home/x", "BAGI_EDITOR_DIR": "/e", "BAGI_MCP_URL": URL, "BAGI_MCP_TOKEN": TOKEN}
     assert eval_agent.agent_environment(environ) == {"PATH": "/bin", "HOME": "/home/x"}
     assert "BAGI_EDITOR_DIR" in environ
+
+
+def test_a_project_run_gets_its_own_editor_variables_and_still_not_the_persons_folder():
+    environ = {"PATH": "/bin", "BAGI_EDITOR_DIR": "/e", "BAGI_MCP_URL": "http://other/mcp", "BAGI_MCP_TOKEN": "other"}
+    assert eval_agent.agent_environment(environ, (URL, TOKEN)) == {"PATH": "/bin", "BAGI_MCP_URL": URL, "BAGI_MCP_TOKEN": TOKEN}
 
 
 # --- the stream ---
