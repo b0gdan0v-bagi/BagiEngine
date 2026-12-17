@@ -76,7 +76,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 | `edit_rollback` | `{force?}` | `{canRedo, canUndo, count, dirty, dropped, label, position, restored, scene}` |
 | `scene_pick` | `{x, y}` | `{hit, id, node}` |
 | `scene_click` | `{node, button?, which?}` | `{consumed, id, node, outputX, outputY, takenBy}` |
-| `scene_save` | none | `{file, notes, persistent, scene}` |
+| `scene_save` | none | `{file, notes, persistent, problems?, scene}` |
 
 `scene_tree`, `scene_get`, `scene_snapshot`, `history` and `scene_pick` are quiet (not in the activity journal), the writes (`scene_set`, `scene_set_node`, the node, component and list methods, `scene_put`, `undo`, `redo`, `scene_save`), the three `edit_*` and `scene_click` are not.
 
@@ -231,7 +231,7 @@ Clicks a node by name through `UIInput`, as `click_at` clicks a point: a point o
 - It writes the **live** scene: in the Game mode what gameplay changed in authored nodes is saved too, not only what `scene_set` and `scene_set_node` wrote. The editor's Locked and Hidden flags are never saved.
 - **While the scenes are edited** a value that only a draw of the scene wrote (a component that sets up what it shows in `OnDraw`) is left out and the file keeps what was authored; any other write is saved (`Edit/CLAUDE.md`, "What a draw writes"). `scene_get` and `scene_snapshot` still show the live values.
 - **A node file that changed** (`doc_save`, the editor's Save, a change on disk) counts for an instance once the scenes took it in: until then the instance is compared with the file it was made from, so no old value becomes an override (`Edit/CLAUDE.md`, "A changed node file").
-- `file` is the real file written (the overlay's, when one is set); `notes` are the writer's lines (a node written inline, also a nested instance alone while the one around it stays a reference; a node left out; a `<scene>` that could not be edited and was rewritten whole), also logged as warnings. `persistent` is false in a web page: the file lives in the page's memory and is gone on a reload.
+- `file` is the real file written (the overlay's, when one is set); `notes` are the writer's lines (a node written inline, also a nested instance alone while the one around it stays a reference; a node left out; a `<scene>` that could not be edited and was rewritten whole), also logged as warnings. `persistent` is false in a web page: the file lives in the page's memory and is gone on a reload. `problems` is `{errors, warnings}`: the counts of `content_validate` for the saved scene without `cook` (`control-validate-api.md`; `CountSceneProblems`, handed to the method by `CoreManager` because `Scene/` does not include `Widgets/`); errors never stop the save, and the member is left out where the program has no such check.
 - After the write it sends `SceneEvents::SceneSavedEvent`. The Scene Editor then clears its unsaved mark for the active scene, unless canvas edits of its own still wait to go into node files.
 
 ## Codes

@@ -5,6 +5,8 @@
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
@@ -14,6 +16,7 @@
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/Widgets/ContentValidateControl.h>
 #include <Common/ContentBinaryFiles.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
@@ -65,6 +68,8 @@ namespace BECore::Tests {
   </component>
 </components></node>)";
 
+        constexpr float kOutputWidth = 1280.0f;
+        constexpr float kOutputHeight = 720.0f;
         constexpr float kEditedX = 77.0f;
         constexpr int32_t kEditedLayer = 3;
         constexpr float kEditedTitleX = 33.0f;
@@ -82,7 +87,9 @@ namespace BECore::Tests {
                 WriteFile(PanelFile(), PanelText());
                 RegisterSceneControl(_service, [this] { return _active; });
                 RegisterSceneNodeControl(_service, [this] { return _active; });
-                RegisterSceneSaveControl(_service, [this] { return _active; }, [this] { return _provided; });
+                RegisterSceneSaveControl(
+                    _service, [this] { return _active; }, [this] { return _provided; },
+                    [this](Scene& scene) { return CountSceneProblems(scene, _provided, &_library, Vec2{kOutputWidth, kOutputHeight}); });
                 Subscribe<SceneEvents::SceneSavedEvent, &SceneSaveControlTest::OnSaved>(this);
             }
 
@@ -101,6 +108,13 @@ namespace BECore::Tests {
 
             static String PanelText() {
                 return Format(kPanelFile, kContentVersion);
+            }
+
+            /// The scene file with the content version a check of content asks for; use before Start
+            void StampSceneConfig() const {
+                String text(kSceneConfig);
+                text.replace(text.find("<SceneManager>"), StringView("<SceneManager>").size(), Format("<SceneManager contentVersion=\"{}\">", kContentVersion));
+                WriteFile(ConfigFile(), text);
             }
 
             Path OverlayFile() const {
@@ -131,6 +145,7 @@ namespace BECore::Tests {
             Path _folder;
             FileSystem _fileSystem;
             ConfigManager _configs{_fileSystem};
+            TextureLibrary _library;
             IntrusivePtr<SceneManager> _manager;
             Scene* _active = nullptr;            // what the providers give
             ConfigManager* _provided = nullptr;  // the same
@@ -201,6 +216,42 @@ namespace BECore::Tests {
         Scene& main = Require(reloaded->GetSceneByName("Main"_intern));
         EXPECT_EQ(Require(FindNodeBelow(main.GetRootNode(), "Panel")).GetSourceRef(), "nodes/Panel"_intern);
         EXPECT_EQ(AuthoredNodesText(main.GetRootNode()), AuthoredNodesText(_active->GetRootNode()));
+    }
+
+    TEST_F(SceneSaveControlTest, AScenePassingTheCheckAnswersNoProblems) {
+        StampSceneConfig();
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply reply = Call("scene_save");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "problems"), R"({"errors":0,"warnings":0})");
+    }
+
+    TEST_F(SceneSaveControlTest, ABrokenSceneIsSavedAndTheProblemsAreCounted) {
+        StampSceneConfig();
+        ASSERT_NO_FATAL_FAILURE(Start());
+        auto sprite = New<SpriteRendererComponent>();
+        sprite->_spriteId = "ghost"_intern;
+        Require(FindNodeBelow(_active->GetRootNode(), "Box")).AddComponent(sprite);
+        ASSERT_TRUE(Call("scene_set", R"({"node":"Box","component":"TransformComponent","path":"x","value":77})").IsOk());
+
+        const ControlReply reply = Call("scene_save");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "problems"), R"({"errors":1,"warnings":0})");
+        EXPECT_NE(ReadFile(ConfigFile()).find("x=\"77\""), String::npos) << "the file is written all the same";
+        EXPECT_EQ(_saved, Vector<const Scene*>{_active});
+    }
+
+    TEST_F(SceneSaveControlTest, WithoutAProviderTheAnswerHasNoProblems) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        RegisterSceneSaveControl(_service, [this] { return _active; }, [this] { return _provided; });
+
+        const ControlReply reply = Call("scene_save");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(reply.Result(), "problems"), "");
     }
 
     TEST_F(SceneSaveControlTest, WithAContentOverlayTheOriginalStaysAndTheAnswerNamesTheCopy) {

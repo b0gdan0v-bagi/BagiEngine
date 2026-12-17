@@ -21,22 +21,25 @@ namespace BECore {
         constexpr StringView kDocumentParam = "document";
 
         /// What a check of the request reads; what is missing is a finding, so that an answer without errors does not claim more than was checked
-        ContentCheckSources MakeCheckSources(ContentValidateSources& sources, ContentFindings& findings) {
+        ContentCheckSources MakeCheckSources(ConfigManager* configs, const TextureLibrary* library, Optional<Vec2> fallbackOutput, ContentFindings& findings) {
             ContentCheckSources check;
-            check.configs = sources.configs ? sources.configs() : nullptr;
+            check.configs = configs;
             if (check.configs != nullptr) {
                 check.references.files = &check.configs->GetFileSystem();
             } else {
                 findings.AddUnchecked("there is no config manager: no file was checked");
             }
-            check.references.library = sources.library ? sources.library() : nullptr;
+            check.references.library = library;
             if (check.references.library == nullptr) {
                 findings.AddUnchecked("there is no TextureLibrary: no sprite name was checked");
             }
-            if (sources.fallbackOutput) {
-                check.fallbackOutput = sources.fallbackOutput();
-            }
+            check.fallbackOutput = fallbackOutput;
             return check;
+        }
+
+        ContentCheckSources MakeCheckSources(ContentValidateSources& sources, ContentFindings& findings) {
+            return MakeCheckSources(sources.configs ? sources.configs() : nullptr, sources.library ? sources.library() : nullptr, sources.fallbackOutput ? sources.fallbackOutput() : std::nullopt,
+                                    findings);
         }
 
         struct ValidateParams {
@@ -154,6 +157,16 @@ namespace BECore {
         }
 
     }  // namespace
+
+    SceneSaveProblems CountSceneProblems(Scene& scene, ConfigManager* configs, const TextureLibrary* library, Optional<Vec2> fallbackOutput) {
+        ContentFindings findings;
+        const ContentCheckSources check = MakeCheckSources(configs, library, fallbackOutput, findings);
+        ValidateSceneContent(scene, check, findings);
+        SceneSaveProblems counts;
+        counts.errors = findings.GetErrorCount();
+        counts.warnings = findings.GetWarningCount();
+        return counts;
+    }
 
     void RegisterContentValidateControl(ControlService& service, ContentValidateSources sources) {
         service.RegisterHandler("content_validate", [held = eastl::move(sources)](ControlCall& call) mutable { HandleContentValidate(call, held); });

@@ -690,9 +690,9 @@ def scene_pick(x: float, y: float) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def scene_save() -> dict[str, Any]:
-    """Writes the active scene to its SceneConfig file (the overlay's when the game runs with content_overlay): {file, notes, persistent, scene}.
+    """Writes the active scene to its SceneConfig file (the overlay's when the game runs with content_overlay): {file, notes, persistent, problems, scene}.
 
-    Writes no node file and no screen (doc_save does). Refused with edit_open while an edit group is open. Errors: no_scene, edit_open, save_failed.
+    problems is {errors, warnings}: the counts of content_validate for the saved scene; errors do not stop the save. Writes no node file and no screen (doc_save does). Refused with edit_open while an edit group is open. Errors: no_scene, edit_open, save_failed.
     """
     return session.call("scene_save", {})
 

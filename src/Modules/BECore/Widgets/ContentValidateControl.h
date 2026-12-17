@@ -9,9 +9,11 @@
 
 namespace BECore {
 
+    class ConfigManager;
     class ContentDocuments;
     class ControlService;
     class EditorDocuments;
+    class Scene;
     class TextureLibrary;
 
     /// The library whose sprite names the check takes, asked on every request; null while there is none
@@ -34,6 +36,12 @@ namespace BECore {
         /// While it is empty or answers false the param `document` is `not_editor`
         EditorRunsProvider editorRuns;
     };
+
+    /**
+     * @brief The counts of the findings that `content_validate` without `document` and `cook` gives for @p scene, over the same sources: @p configs, @p library and
+     * @p fallbackOutput are each null or empty when the program has none, and what is missing counts as a warning, as it does there
+     */
+    [[nodiscard]] SceneSaveProblems CountSceneProblems(Scene& scene, ConfigManager* configs, const TextureLibrary* library, Optional<Vec2> fallbackOutput);
 
     /**
      * @brief Registers the control API method `content_validate`: a check of content as a whole, which writes nothing

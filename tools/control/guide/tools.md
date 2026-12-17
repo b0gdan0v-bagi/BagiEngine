@@ -152,8 +152,9 @@ The newest `limit` (default 50) steps of the scene's edit history, oldest first,
 ## scene_save
 <!-- keywords: scene_save, save scene, write to disk, save -->
 
-Writes the active scene to its SceneConfig file (the overlay's when the game runs with `content_overlay`). Answers `{file, notes, persistent, scene}`.
+Writes the active scene to its SceneConfig file (the overlay's when the game runs with `content_overlay`). Answers `{file, notes, persistent, problems, scene}`.
 
+- `problems` is `{errors, warnings}`, the counts of `content_validate` for the saved scene; errors do not stop the save, so read it (`content_validate` lists them).
 - Writes no node file and no screen (`doc_save` does). Refused with `edit_open` while an edit group is open.
 - Errors: `no_scene`, `edit_open`, `save_failed`.
 
