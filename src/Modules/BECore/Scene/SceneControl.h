@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstddef>

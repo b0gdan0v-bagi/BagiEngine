@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/XmlShape.h>
