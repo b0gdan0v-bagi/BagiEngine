@@ -65,19 +65,22 @@ float4 fsMain(VertexOutput input) : SV_Target {
     const float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
     const float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
 
-    // No edge: the centre texel as it was read, with no conversion either way
+    // One return, no early one: SPIR-V Cross wraps a function that returns early in do { ... } while (false), and SwiftShader (the WebGL of
+    // a machine without a GPU, and of the browser smoke) hangs the page on that loop around this many branches
+    float3 color;
     if (lumaMax - lumaMin < max(kContrastFloor, lumaMax * kContrastRelative)) {
-        return float4(source.SampleLevel(input.uv, 0.0).rgb, 1.0);
+        // No edge: the centre texel as it was read, with no conversion either way
+        color = source.SampleLevel(input.uv, 0.0).rgb;
+    } else {
+        float2 dir = float2(-((lumaNW + lumaNE) - (lumaSW + lumaSE)), (lumaNW + lumaSW) - (lumaNE + lumaSE));
+        const float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * (0.25 * kReduceMul), kReduceMin);
+        const float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+        dir = clamp(dir * rcpDirMin, float2(-kSpanMax), float2(kSpanMax)) * texel;
+
+        const float3 rgbA = 0.5 * (Tap(input.uv + dir * (1.0 / 3.0 - 0.5)) + Tap(input.uv + dir * (2.0 / 3.0 - 0.5)));
+        const float3 rgbB = rgbA * 0.5 + 0.25 * (Tap(input.uv + dir * -0.5) + Tap(input.uv + dir * 0.5));
+        const float lumaB = dot(rgbB, kLuma);
+        color = SrgbToLinear((lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB);
     }
-
-    float2 dir = float2(-((lumaNW + lumaNE) - (lumaSW + lumaSE)), (lumaNW + lumaSW) - (lumaNE + lumaSE));
-    const float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * (0.25 * kReduceMul), kReduceMin);
-    const float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
-    dir = clamp(dir * rcpDirMin, float2(-kSpanMax), float2(kSpanMax)) * texel;
-
-    const float3 rgbA = 0.5 * (Tap(input.uv + dir * (1.0 / 3.0 - 0.5)) + Tap(input.uv + dir * (2.0 / 3.0 - 0.5)));
-    const float3 rgbB = rgbA * 0.5 + 0.25 * (Tap(input.uv + dir * -0.5) + Tap(input.uv + dir * 0.5));
-    const float lumaB = dot(rgbB, kLuma);
-    const float3 result = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
-    return float4(SrgbToLinear(result), 1.0);
+    return float4(color, 1.0);
 }
