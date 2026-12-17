@@ -96,6 +96,12 @@ namespace BECore {
         return scene.InsertNode(eastl::move(node), parent, _place.index) ? restored : nullptr;
     }
 
+    NodeSnapshot NodeSnapshot::Reparented(uint64_t parent) const {
+        NodeSnapshot copy = *this;
+        copy._place.parent = parent;
+        return copy;
+    }
+
     void NodeSnapshot::HandOver(const SceneNode& old, SceneNode& fresh) {
         fresh.RestoreRuntimeId(old.GetRuntimeId(), {});
         fresh.SetEditorFlags(old.GetEditorFlags());

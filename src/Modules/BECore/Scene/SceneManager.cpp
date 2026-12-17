@@ -1,6 +1,7 @@
 #include "SceneManager.h"
 
 #include <BECore/Memory/MemTag.h>
+#include <EASTL/algorithm.h>
 #include <Generated/SceneManager.gen.hpp>
 
 namespace BECore {
@@ -65,6 +66,30 @@ namespace BECore {
 
     Span<const IntrusivePtr<Scene>> SceneManager::GetScenes() const {
         return {_scenes.data(), _scenes.size()};
+    }
+
+    bool SceneManager::AddScene(IntrusivePtr<Scene> scene) {
+        if (!scene || GetSceneByName(scene->GetName()) != nullptr) {
+            return false;
+        }
+        BE_MEM_TAG(Scene);
+        scene->Initialize();
+        _scenes.push_back(eastl::move(scene));
+        return true;
+    }
+
+    bool SceneManager::RemoveScene(Scene& scene) {
+        if (&scene == _activeScene) {
+            return false;
+        }
+        const auto found = eastl::find_if(_scenes.begin(), _scenes.end(), [&scene](const IntrusivePtr<Scene>& held) { return held.Get() == &scene; });
+        if (found == _scenes.end()) {
+            return false;
+        }
+        // The scene dies after the list has let go of it, not inside the erase
+        const IntrusivePtr<Scene> removed = *found;
+        _scenes.erase(found);
+        return true;
     }
 
     void SceneManager::ClearEditorFlags() {
