@@ -36,12 +36,14 @@ namespace BECore {
     [[nodiscard]] String ChooseTerminalChatFolder(const Path& project, const Vector<Path>& contentRoots, bool sealedPackage, StringView home);
 
     /**
-     * @brief What a chat's agent is told: `Content` (the task is the open content, `kEditorContentAgentHint`) when a @p project is open, the content comes from a
-     * sealed package, or the selected game says its content is the task (@p gameEditsContent, `IGame::AgentsEditContent`); else `Neutral`.
+     * @brief What a chat's agent is told: `NoProject` (`kEditorNoProjectAgentHint`) when no @p project is open, the content comes from a sealed package and the
+     * editor offers no projects (@p offersProjects false: the demo's editor app), whatever the game says; else `Content` (the task is the open content,
+     * `kEditorContentAgentHint`) when a project is open, the content is sealed, or the selected game says so (@p gameEditsContent, `IGame::AgentsEditContent`); else `Neutral`.
      *
-     * The folder cannot decide it: the demo and a developer's chat both start in the engine's checkout.
+     * The folder cannot decide it: the demo and a developer's chat both start in the engine's checkout. @p offersProjects is the `project.new` command, the one
+     * that shows File > New game, so the hint never names a menu the editor lacks.
      */
-    [[nodiscard]] TerminalAgentHint ChooseTerminalAgentHint(const Path& project, bool sealedPackage, bool gameEditsContent);
+    [[nodiscard]] TerminalAgentHint ChooseTerminalAgentHint(const Path& project, bool sealedPackage, bool gameEditsContent, bool offersProjects);
 
     /// What a chat shows, and nothing the program must not see: the token is in the session's environment only
     struct TerminalChatView {
