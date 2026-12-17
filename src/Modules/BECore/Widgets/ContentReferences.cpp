@@ -1,5 +1,6 @@
 #include "ContentReferences.h"
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
@@ -7,6 +8,7 @@
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Text/TextSettings.h>
 
 namespace BECore {
 
@@ -14,6 +16,7 @@ namespace BECore {
 
         constexpr StringView kXmlExtension = ".xml";
         constexpr StringView kBinaryExtension = ".bin";
+        constexpr int kFamilyCheckWeight = 400;
 
         bool IsFileAt(const FileSystem& files, StringView virtualPath) {
             const Path file = files.ResolvePath(virtualPath);
@@ -78,8 +81,13 @@ namespace BECore {
                 if (value.Empty() || _fields.empty()) {
                     return false;
                 }
-                if (_fields.back()->drawer == kSpriteDrawerName) {
+                const StringView drawer = _fields.back()->drawer;
+                if (drawer == kSpriteDrawerName) {
                     CheckSprite(name, value);
+                } else if (drawer == kFontFamilyDrawerName) {
+                    CheckFontFamily(name, value);
+                } else if (drawer == kConfigDrawerName) {
+                    CheckConfig(name, value);
                 } else {
                     CheckAsset(name, value.ToStringView());
                 }
@@ -140,6 +148,24 @@ namespace BECore {
                     Report(name, Format("the sprite '{}' is not in the TextureLibrary", ShownClientText(sprite.ToStringView())));
                 } else if (_sources.files != nullptr && !IsTextureThere(*_sources.files, entry->texturePath)) {
                     Report(name, Format("the texture file '{}' of the sprite '{}' does not exist", ShownClientText(entry->texturePath.ToStringView()), ShownClientText(sprite.ToStringView())));
+                }
+            }
+
+            void CheckFontFamily(StringView name, PoolString family) {
+                if (_sources.text == nullptr) {
+                    return;
+                }
+                // The rule a draw uses, so that the check never disagrees with it; the weight does not decide whether the family is known
+                bool known = true;
+                static_cast<void>(_sources.text->ResolveFontPath(family, kFamilyCheckWeight, &known));
+                if (!known) {
+                    Report(name, Format("the font family '{}' is not in the families of TextConfig.xml", ShownClientText(family.ToStringView())));
+                }
+            }
+
+            void CheckConfig(StringView name, PoolString config) {
+                if (_sources.configs != nullptr && !_sources.configs->HasConfig(config)) {
+                    Report(name, Format("the config '{}' does not exist", ShownClientText(config.ToStringView())));
                 }
             }
 

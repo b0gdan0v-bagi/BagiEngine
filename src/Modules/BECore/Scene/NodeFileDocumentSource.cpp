@@ -105,6 +105,16 @@ namespace BECore {
         return ref ? FindOpen(*ref) : nullptr;
     }
 
+    bool NodeFileDocumentSource::Close(StringView id) {
+        const Optional<StringView> ref = DocumentIdName(EditorDocumentKind::NodeFile, id);
+        const NodeFileDocument* const open = ref ? FindOpen(*ref) : nullptr;
+        if (open == nullptr || open->HasUnsavedEdits()) {
+            return false;
+        }
+        _documents.erase(eastl::find_if(_documents.begin(), _documents.end(), [open](const auto& document) { return document.get() == open; }));
+        return true;
+    }
+
     void NodeFileDocumentSource::AppendUnsaved(Vector<EditorDocumentState>& out) const {
         for (const auto& document : _documents) {
             if (document->HasUnsavedEdits()) {

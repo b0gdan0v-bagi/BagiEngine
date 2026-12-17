@@ -24,6 +24,7 @@ namespace BECore {
             constexpr StringView kName = "name";
             constexpr StringView kDescription = "description";
             constexpr StringView kInputSchema = "inputSchema";
+            constexpr StringView kProperties = "properties";
             constexpr StringView kRequired = "required";
             constexpr StringView kRun = "run";
             constexpr StringView kRenames = "renames";
@@ -128,6 +129,17 @@ namespace BECore {
                 McpRename& rename = tool.renames.emplace_back();
                 if (!member.key.ReadText(rename.argument) || !member.value.ReadText(rename.param)) {
                     return false;
+                }
+            }
+            // No `properties` member: the tool takes no argument
+            if (const Optional<JsonView> properties = schema->Find(Keys::kProperties)) {
+                if (!properties->IsObject()) {
+                    return false;
+                }
+                for (const JsonMember member : properties->Members()) {
+                    if (!member.key.ReadText(tool.arguments.emplace_back())) {
+                        return false;
+                    }
                 }
             }
             const Optional<JsonView> required = schema->Find(Keys::kRequired);

@@ -38,8 +38,8 @@ namespace BECore::Tests {
         /// A table of its own for the cases about recipes: the committed one has the whole guide, a test wants a few known sections. The recipes member and the closing brace follow
         constexpr const char* kRecipeTableHead = R"({
   "server":"t","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"scriptGuide":"s",
-  "tools":[{"name":"guide","description":"d","run":"guide","inputSchema":{"type":"object"},"renames":{},"writes":false,"endsGroup":false},
-           {"name":"howto","description":"d","run":"howto","inputSchema":{"type":"object"},"renames":{},"writes":false,"endsGroup":false}],
+  "tools":[{"name":"guide","description":"d","run":"guide","inputSchema":{"type":"object","properties":{"topic":{},"recipe":{}}},"renames":{},"writes":false,"endsGroup":false},
+           {"name":"howto","description":"d","run":"howto","inputSchema":{"type":"object","properties":{"query":{}}},"renames":{},"writes":false,"endsGroup":false}],
   "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{},"deniedBuiltIns":[])";
 
         constexpr const char* kTwoRecipes = R"(,"recipes":[
@@ -63,9 +63,10 @@ namespace BECore::Tests {
         constexpr const char* kNextTableTail = R"(],
   "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{"boom":"Try again."},"deniedBuiltIns":[]})";
 
-        /// A tool row of `run` with the extra members @p extra (JSON members with their leading comma, empty for none)
-        String ToolRow(StringView name, StringView run, StringView extra) {
-            return Format(R"({{"name":"{}","description":"d","run":"{}","inputSchema":{{"type":"object"}},"renames":{{}},"writes":false,"endsGroup":false{}}})", name, run, extra);
+        /// A tool row of `run` with the extra members @p extra (JSON members with their leading comma, empty for none) and the schema's @p properties (a JSON object)
+        String ToolRow(StringView name, StringView run, StringView extra, StringView properties = "{}") {
+            return Format(R"({{"name":"{}","description":"d","run":"{}","inputSchema":{{"type":"object","properties":{}}},"renames":{{}},"writes":false,"endsGroup":false{}}})", name, run, properties,
+                          extra);
         }
 
         class McpProtocolTest : public ::testing::Test {
@@ -355,6 +356,64 @@ namespace BECore::Tests {
         EXPECT_EQ(_recorded, R"({"maxSize":64})");
     }
 
+    TEST_F(McpProtocolTest, AnArgumentTheSchemaLacksRefusesTheCallAndPostsNothing) {
+        const String before = ContentOf(CallTool("history"), "text");
+        const ControlReply refused = CallTool("scene_add_node", R"({"name":"Fresh","bogus":1})");
+        EXPECT_TRUE(IsToolError(refused));
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_node has no argument 'bogus'; it takes: index, name, parent");
+        EXPECT_EQ(ContentOf(CallTool("history"), "text"), before);
+        EXPECT_EQ(ErrorCodeOf(refused), 0);
+
+        // A `null` value is a member too
+        EXPECT_TRUE(IsToolError(CallTool("scene_add_node", R"({"name":"Fresh","bogus":null})")));
+    }
+
+    TEST_F(McpProtocolTest, ARefusalOfAnArgumentGoesBeforeTheGuardAndForEveryKindOfRow) {
+        size_t guarded = 0;
+        const auto guard = [&guarded](const McpTool&, FunctionRef<void()> post) {
+            ++guarded;
+            post();
+        };
+        Send(R"({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"scene_add_node","arguments":{"name":"Fresh","bogus":1}}})", guard);
+        EXPECT_TRUE(IsToolError(ControlReply(Require(_response))));
+        EXPECT_EQ(guarded, 0u);
+
+        const ControlReply noArguments = CallTool("status", R"({"verbose":true})");
+        EXPECT_TRUE(IsToolError(noArguments));
+        EXPECT_EQ(ContentOf(noArguments, "text"), "invalid_params: status has no argument 'verbose'; it takes: none");
+
+        const ControlReply guide = CallTool("guide", R"({"topic":"start","page":2})");
+        EXPECT_TRUE(IsToolError(guide));
+        EXPECT_EQ(ContentOf(guide, "text"), "invalid_params: guide has no argument 'page'; it takes: recipe, topic");
+        EXPECT_TRUE(IsToolError(CallTool("howto", R"({"query":"move a node","limit":1})")));
+        EXPECT_TRUE(IsToolError(CallTool("script_guide", R"({"kind":"x"})")));
+        EXPECT_TRUE(IsToolError(CallTool("viewport_screenshot", R"({"extra":1})")));
+    }
+
+    TEST_F(McpProtocolTest, ARenamedArgumentIsKnownByTheNameOfTheToolAndTheMethodsNameIsRefused) {
+        Record("viewport_screenshot");
+        CallTool("viewport_screenshot", R"({"max_size":64})");
+        EXPECT_EQ(_recorded, R"({"maxSize":64})");
+
+        _recorded.clear();
+        const ControlReply refused = CallTool("viewport_screenshot", R"({"maxSize":64})");
+        EXPECT_TRUE(IsToolError(refused));
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: viewport_screenshot has no argument 'maxSize'; it takes: max_size");
+        EXPECT_TRUE(_recorded.empty());
+    }
+
+    TEST_F(McpProtocolTest, AddComponentTakesComponentAsItsSiblingsDoAndSendsTheMethodsType) {
+        Record("scene_add_component");
+        CallTool("scene_add_component", R"({"node":"Cell","component":"SpriteRendererComponent"})");
+        EXPECT_EQ(_recorded, R"({"node":"Cell","type":"SpriteRendererComponent"})");
+
+        _recorded.clear();
+        const ControlReply refused = CallTool("scene_add_component", R"({"node":"Cell","type":"SpriteRendererComponent"})");
+        EXPECT_TRUE(IsToolError(refused));
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_component has no argument 'type'; it takes: component, node");
+        EXPECT_TRUE(_recorded.empty());
+    }
+
     TEST_F(McpProtocolTest, ARefusalOfTheEditorIsAResultTheModelReadsWithTheHint) {
         const ControlReply reply = CallTool("scene_get", R"({"node":"Nope","component":"TransformComponent"})");
         EXPECT_TRUE(IsToolError(reply));
@@ -411,8 +470,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(McpProtocolTest, TheGuideAndHowtoRowsAddNoNextEvenWhenTheTableGivesOne) {
-        const String guide = ToolRow("guide", "guide", R"(,"next":"n")");
-        const String howto = ToolRow("howto", "howto", R"(,"next":"n")");
+        const String guide = ToolRow("guide", "guide", R"(,"next":"n")", R"({"topic":{}})");
+        const String howto = ToolRow("howto", "howto", R"(,"next":"n")", R"({"query":{}})");
         ASSERT_NO_FATAL_FAILURE(UseNextTable(guide + "," + howto));
         EXPECT_EQ(ContentOf(CallTool("guide", R"({"topic":"tools"})"), "text"), "# Tools\n");
         const String answer = ContentOf(CallTool("howto", R"({"query":"anything"})"), "text");

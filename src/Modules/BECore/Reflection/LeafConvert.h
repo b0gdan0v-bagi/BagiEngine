@@ -45,6 +45,23 @@ namespace BECore {
     }
 
     /**
+     * @brief The refusal of a `double` given to an integer field: says what it is and what to write
+     *
+     * The rule is not rounding: a whole `1.0` is refused too, because a JSON number with a point or an exponent is a number and not an
+     * integer (Luau and the readers rely on it), so the reason shows the integer the writer meant.
+     */
+    [[nodiscard]] inline LeafRefusal IntegerGotNumber(StringView subject, double number) {
+        constexpr double kExactIntegerBound = 9007199254740992.0;  // below it every whole double is an exact integer
+        if (std::isfinite(number) && std::fabs(number) < kExactIntegerBound) {
+            if (number == std::trunc(number)) {
+                return {PropertyErrorCode::type_mismatch, Format("the {} takes an integer, got a number with a decimal point ({:.1f}): write {}", subject, number, static_cast<int64_t>(number))};
+            }
+            return {PropertyErrorCode::type_mismatch, Format("the {} takes an integer, got a number with a fraction ({}): write a whole number", subject, number)};
+        }
+        return {PropertyErrorCode::type_mismatch, Format("the {} takes an integer, got a number that is not a whole number of this size: write an integer", subject)};
+    }
+
+    /**
      * @brief @p value as a `T`, a bool or a number; never wrapped, never rounded to an integer
      *
      * A bool takes a `bool`. An integer takes an `int64_t` or a `uint64_t` that fits (a `double` is a mismatch even when whole). A
@@ -69,6 +86,9 @@ namespace BECore {
                     return std::unexpected(LeafRefusal{PropertyErrorCode::out_of_range, Format("{} does not fit the {}", *unsignedValue, subject)});
                 }
                 return static_cast<T>(*unsignedValue);
+            }
+            if (const double* number = std::get_if<double>(&value)) {
+                return std::unexpected(IntegerGotNumber(subject, *number));
             }
             return std::unexpected(LeafMismatch(subject, "an integer", value));
         } else {

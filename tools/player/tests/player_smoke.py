@@ -254,7 +254,9 @@ def recipe_calls() -> list[tuple[str, dict]]:
     """The calls of the guide topic `project` as (tool, arguments), so what runs here is the text an agent reads."""
     code = re.search(r"^```python\n(.*?)^```", bagi_guide.read("project", bagi_guide.LOCAL), re.DOTALL | re.MULTILINE)
     check(code is not None, "the guide topic project has no python block")
-    return [(line.value.func.id, {word.arg: ast.literal_eval(word.value) for word in line.value.keywords}) for line in ast.parse(code[1]).body]
+    calls = [(line.value.func.id, {word.arg: ast.literal_eval(word.value) for word in line.value.keywords}) for line in ast.parse(code[1]).body]
+    # The tool says `component`; the control method it sends to keeps `type`
+    return [(tool, {("type" if tool == "scene_add_component" and key == "component" else key): value for key, value in arguments.items()}) for tool, arguments in calls]
 
 
 def make_recipe_project(folder: Path, calls: list[tuple[str, dict]]) -> list[tuple[str, dict]]:

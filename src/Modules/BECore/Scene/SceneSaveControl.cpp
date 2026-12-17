@@ -13,7 +13,7 @@ namespace BECore {
 
     namespace {
 
-        void HandleSceneSave(ControlCall& call, SceneProvider& activeScene, ConfigManagerProvider& configManager) {
+        void HandleSceneSave(ControlCall& call, SceneProvider& activeScene, ConfigManagerProvider& configManager, SceneProblemsProvider& problems) {
             Scene* const scene = activeScene ? activeScene() : nullptr;
             if (scene == nullptr) {
                 call.Fail(SceneControlErrors::kNoScene, "there is no active scene");
@@ -29,6 +29,9 @@ namespace BECore {
             answer.file = String(configManager()->GetConfigFilePath(ConfigNames::scene).View());
             answer.notes = std::move(*notes);
             answer.persistent = kSavedFilesPersist;
+            if (problems) {
+                answer.problems = problems(*scene);
+            }
             answer.scene = TextView(scene->GetName().ToStringView());
             call.ReplyObject(answer);
         }
@@ -48,8 +51,9 @@ namespace BECore {
         return std::move(*notes);
     }
 
-    void RegisterSceneSaveControl(ControlService& service, SceneProvider activeScene, ConfigManagerProvider configs) {
-        service.RegisterHandler("scene_save", [scene = std::move(activeScene), manager = std::move(configs)](ControlCall& call) mutable { HandleSceneSave(call, scene, manager); });
+    void RegisterSceneSaveControl(ControlService& service, SceneProvider activeScene, ConfigManagerProvider configs, SceneProblemsProvider problems) {
+        service.RegisterHandler(
+            "scene_save", [scene = std::move(activeScene), manager = std::move(configs), counts = std::move(problems)](ControlCall& call) mutable { HandleSceneSave(call, scene, manager, counts); });
         service.DescribeMethod("scene_save", {"Saves the active scene into its SceneConfig file, as the Save of the program's editor does; node files are not written", {}});
     }
 

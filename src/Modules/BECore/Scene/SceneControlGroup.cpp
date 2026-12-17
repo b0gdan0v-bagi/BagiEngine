@@ -19,8 +19,8 @@ namespace BECore {
         /// The methods that write what a group's commands address, whatever their params. A new method that writes the scene is added here, or a client
         /// could change the scene under another's open group. `doc_set` is not here: it writes the scene only for a document of kind `scene`, which AskGate reads
         constexpr StringView kWriteMethods[] = {
-            "scene_set",           "scene_set_node",         "scene_add_node",    "scene_remove_node", "scene_move_node", "scene_rename_node",
-            "scene_add_component", "scene_remove_component", "scene_list_insert", "scene_list_remove", "scene_put",       "artgen_accept",
+            "scene_set",         "scene_set_node",    "scene_add_node", "scene_remove_node", "scene_move_node",      "scene_rename_node", "scene_add_component", "scene_remove_component",
+            "scene_list_insert", "scene_list_remove", "scene_put",      "artgen_accept",     "scene_duplicate_node",
         };
 
         /// The methods no client may call while a group is open, its owner included: an undo would take back what the group's commands address, and a save

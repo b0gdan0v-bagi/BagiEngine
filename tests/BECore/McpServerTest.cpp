@@ -33,7 +33,7 @@ namespace BECore::Tests {
         /// The table of a server that serves a job's status next to `poke`
         constexpr const char* kJobTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
-                     {"name":"job_status","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
+                     {"name":"job_status","description":"","inputSchema":{"type":"object","properties":{"id":{},"wait":{}}},"run":"call","renames":{},"writes":false,"endsGroup":false}],
             "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
 
         /// A job kind the test ends by hand

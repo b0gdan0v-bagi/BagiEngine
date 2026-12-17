@@ -32,6 +32,9 @@ namespace BECore {
     /// The scene the methods work on, asked on every request; null while there is none
     using SceneProvider = MoveOnlyFunction<Scene*()>;
 
+    /// Every loaded scene, the inactive ones too, asked on every request (`SceneManager::GetScenes()`); empty while there is no manager
+    using SceneListProvider = MoveOnlyFunction<Span<const IntrusivePtr<Scene>>()>;
+
     /// Whether the program is being authored, asked on every request that depends on it: only then does a client's new name go into the PoolString pool,
     /// which never frees
     using SceneAuthoringProvider = MoveOnlyFunction<bool()>;

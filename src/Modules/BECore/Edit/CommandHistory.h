@@ -14,6 +14,23 @@ namespace BECore {
     /// What a call of CommandHistory that applies steps did
     CORE_ENUM(EditResult, uint8_t, NothingToDo, Applied, StepDropped)
 
+    /// What a command tells a reader about itself (a control client's `history`); nothing here is used to apply it
+    struct EditDescription {
+        /// One field, as the text its file form holds on either side
+        struct Change {
+            String path;
+            StringView before;
+            StringView after;
+        };
+
+        /// `SceneNode::GetRuntimeId()` of the node the command acts on; 0 for none
+        uint64_t node = 0;
+        /// The class name of the component, static storage; empty for none
+        StringView component;
+        /// The views look at the command and live as long as it does
+        Vector<Change> changes;
+    };
+
     /**
      * @brief One change inside a step of a CommandHistory: what it takes to bring one thing to either side
      *
@@ -42,6 +59,9 @@ namespace BECore {
         [[nodiscard]] virtual bool HasNoChange() const {
             return false;
         }
+
+        /// Adds to @p into what this command changes, for a reader; a command that has nothing to say leaves it as it is
+        virtual void Describe(EditDescription& /*into*/) const {}
     };
 
     /// What one undo takes back

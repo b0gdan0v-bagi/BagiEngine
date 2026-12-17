@@ -456,6 +456,24 @@ namespace BECore {
             }
         }
 
+        /// The refusal of the first member of @p arguments that the schema of @p tool lacks; empty when every member is known. It names what the tool takes, so the model can mend the call
+        String RefuseUnknownArgument(StringView id, const McpTool& tool, JsonView arguments) {
+            String key;
+            for (const JsonMember member : arguments.Members()) {
+                member.key.ReadText(key);
+                if (std::find(tool.arguments.begin(), tool.arguments.end(), key) != tool.arguments.end()) {
+                    continue;
+                }
+                String takes;
+                for (const String& argument : tool.arguments) {
+                    takes.append(takes.empty() ? "" : ", ");
+                    takes.append(argument);
+                }
+                return MakeTextResult(id, Format("invalid_params: {} has no argument '{}'; it takes: {}", tool.name, key, takes.empty() ? String("none") : takes), true);
+            }
+            return {};
+        }
+
         void CallTool(const IntrusivePtr<McpTable>& table, StringView id, JsonView params, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done, McpCallGuard& guard) {
             const Optional<String> name = GetParamString(params, "name");
             if (!name) {
@@ -473,6 +491,10 @@ namespace BECore {
             const McpTool* tool = table->FindTool(*name);
             if (tool == nullptr) {
                 done(MakeError(id, RpcError::kInvalidParams, "there is no tool of this name; tools/list names them"));
+                return;
+            }
+            if (String refusal = RefuseUnknownArgument(id, *tool, arguments); !refusal.empty()) {
+                done(std::move(refusal));
                 return;
             }
             if (tool->run == McpToolRun::Guide) {

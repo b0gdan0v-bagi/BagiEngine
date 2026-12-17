@@ -481,7 +481,7 @@ def test_the_native_server_says_it_can_play_where_the_gateway_and_the_chat_say_t
 def test_the_native_scripts_ending_keeps_the_first_three_steps_of_the_chats():
     def steps(profile: str) -> str:
         text = bagi_guide.read("scripts", profile)
-        return text[text.index("## Working on a script") : text.index("4. To try it")]
+        return text[text.index("## Working on a script") : text.index("\n4. ")]
 
     assert steps(NATIVE) == steps(APP)
 

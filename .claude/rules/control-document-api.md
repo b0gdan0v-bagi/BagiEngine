@@ -33,14 +33,14 @@ paths:
 | `doc_list` | `{kind?}` | `{documents: [row]}` sorted by `id` |
 | `doc_open` | `{path}` | the row |
 | `doc_get` | `{document, path, node?, component?, index?}` | `{document, path, value}` |
-| `doc_set` | `{document, path, value, node?, component?, index?}` | `{dirty, document, path, value}`, the value read back |
+| `doc_set` | `{document, path, value, node?, component?, index?}` | `{dirty, document, path, value, warning?}`, the value read back |
 | `doc_snapshot` | `{document, path?, node?, component?, index?}` | `{document, value}`: the whole document, or what the address names |
-| `doc_save` | `{document}` | `{document, file, notes, persistent}` |
+| `doc_save` | `{document}` | `{document, file, notes, persistent, warning?}` |
 
 A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state` (`control-editor-api.md`) plus `open`, which says the methods that take a `document` reach it now.
 
 - **`doc_list`** merges the rows of `editor_state` with the files of every source by `id`; where both have one, the panel's row stays. `kind` (a kind name of `editor_state`) keeps one kind.
-- **Order of use.** `doc_open` takes the virtual path (the `path` of a row) and answers the `id` the other methods take as `document`. Opening an open document keeps its edits. There is no close: a source says how long a document stays open.
+- **Order of use.** `doc_open` takes the virtual path (the `path` of a row) and answers the `id` the other methods take as `document`. Opening an open document keeps its edits. There is no close for a client: a source says how long a document stays open. Code of the program that opened a document only to read it closes it with `ContentDocuments::Close` (no unsaved edits, and no window may hold it: the `content_validate` of a project does).
 - **The address** inside a document is `path` and, for a kind with nodes, `node`, `component` and `index`, with the forms of the scene methods (`control-scene-api.md`, "Node ids"). Each kind says which it takes and answers the others with `invalid_params`; a wrong type, or `index` without `component`, is `invalid_params` for every kind.
 - **Edit groups** (`control-scene-api.md`, "Edit groups") cover the scene's history alone. While another client's group is open `doc_set` of a `scene` document is `edit_open`, and `doc_save` of a `scene` or `nodeFile` document is `edit_open` for everyone, the group's owner too; the other kinds pass.
 - **Undo** (`control-scene-api.md`, "Undo, redo and history"): `undo`, `redo` and `history` take the id as `document`. A step of a `doc_set` carries the client's name; a `doc_set` that changes nothing records none.
@@ -96,6 +96,7 @@ A **row** is `{dirty, file, id, kind, name, open, path}`: a row of `editor_state
 - **`doc_open`** takes a config that opens as reflected objects. One edited as text is `not_editable` with the panel's reason; a content file (a scene, a node file) and the sprite library's file are none of this source's.
 - **Open** lasts as long as the panel's model: a mode switch ends it, with the unsaved edits. A change of the file on disk keeps the document open and drops its edits. The config the panel merely shows is not open.
 - **The address** is `path` alone, a property path (`ConfigDocumentAccess.h`): a path whose first name is a factory list of the root goes into an element (`sinks[0].minLevel`), any other into the root's object. `type` of an element is read only, `enabled` reads and writes a bool; no element is added or removed. A snapshot is the shape `JsonDeserializer` reads: root fields, and each list as an array of elements with `type`, `enabled` and fields.
+- **Start settings:** `config:ApplicationConfig` stays writable, and the answers of `doc_set` and `doc_save` for it carry `warning` (`DocumentStartSettings.h`, the list of such configs is there): its fields (`headless`, `mode`, `renderer`, `fileWatch`) are read when the program starts, so the running editor does not change and a saved `mode` or `headless` changes the next start. No other document has the member.
 - **Shared with the panel:** a write shows there, is one undo step of the config's history, and Ctrl+Z or a client's `undo` takes it back (the editor's Ctrl+Z reaches the scene's steps and the config's, no other document's). `doc_save` is the panel's Save (a failure also shows its toast); with nothing unsaved it writes nothing.
 
 ## The sprite library (kind `library`)

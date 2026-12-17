@@ -13,6 +13,7 @@ SERVER_NAME = "bagi"
 # No screenshot here: it is the editor window and only the editor's own server serves it (EDITOR_RUN_TOOLS); the Viewport's picture is `viewport_screenshot`.
 CONTENT_TOOLS = (
     "scene_tree",
+    "scene_find",
     "scene_get",
     "scene_set",
     "scene_set_node",
@@ -20,6 +21,7 @@ CONTENT_TOOLS = (
     "scene_remove_node",
     "scene_move_node",
     "scene_rename_node",
+    "scene_duplicate_node",
     "scene_add_component",
     "scene_remove_component",
     "scene_list_insert",
@@ -58,6 +60,7 @@ SCENE_WRITE_TOOLS = (
     "scene_remove_node",
     "scene_move_node",
     "scene_rename_node",
+    "scene_duplicate_node",
     "scene_add_component",
     "scene_remove_component",
     "scene_list_insert",

@@ -10,6 +10,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Text/TextSettings.h>
 #include <BECore/Widgets/ContentValidateAnswers.h>
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <Common/ControlTestSupport.h>
@@ -42,7 +43,9 @@ namespace BECore::Tests {
             Write("assets/ui/ok.ui.xml", R"(<screen><elements>
   <element type="UIElement" name="Logo"><components><component type="UIImageComponent" sprite="ok"/></components></element>
 </elements></screen>)");
-            RegisterContentValidateControl(_service, {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }, [this] { return _fallbackOutput; }});
+            RegisterContentValidateControl(
+                _service,
+                {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }, [this] { return _fallbackOutput; }, nullptr, nullptr, {}, {}, [this] { return &_text; }});
         }
 
         void TearDown() override {
@@ -66,8 +69,12 @@ namespace BECore::Tests {
         /// Writes SceneConfig with the scene Main of the node elements @p nodes, whose element has @p sceneAttributes besides, mounts the root and loads
         /// it. Use through ASSERT_NO_FATAL_FAILURE
         void Start(StringView nodes, StringView sceneAttributes = {}) {
-            Write("config/SceneConfig.xml",
-                  Format(R"(<SceneManager contentVersion="{}"><scenes><scene type="Scene" name="Main" {}><nodes>{}</nodes></scene></scenes></SceneManager>)", kContentVersion, sceneAttributes, nodes));
+            StartScenes(Format(R"(<scene type="Scene" name="Main" {}><nodes>{}</nodes></scene>)", sceneAttributes, nodes));
+        }
+
+        /// Start() with the `<scene>` elements @p scenes, of which `Main` is the active scene. Use through ASSERT_NO_FATAL_FAILURE
+        void StartScenes(StringView scenes) {
+            Write("config/SceneConfig.xml", Format(R"(<SceneManager contentVersion="{}"><scenes>{}</scenes></SceneManager>)", kContentVersion, scenes));
             _fileSystem.AddContentRoot(Root());
             _fileSystem.Initialize();
             OnFileSystemReady();
@@ -132,6 +139,7 @@ namespace BECore::Tests {
         FileSystem _fileSystem;
         ConfigManager _configs{_fileSystem};
         TextureLibrary _library;
+        TextSettings _text = TextSettings::Default();  // a test that needs families fills them
         IntrusivePtr<SceneManager> _manager;
         Scene* _active = nullptr;            // what the providers give
         ConfigManager* _provided = nullptr;  // the same

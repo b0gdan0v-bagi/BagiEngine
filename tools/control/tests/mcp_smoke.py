@@ -149,7 +149,7 @@ async def check_scripts(call, overlay: Path) -> None:
     check(read == SCRIPT_TEXT, f"script_read gave another text: {read!r}")
 
     await call("scene_add_node", {"name": SCRIPT_NODE_NAME})
-    await call("scene_add_component", {"node": SCRIPT_NODE_NAME, "type": "ScriptComponent"})
+    await call("scene_add_component", {"node": SCRIPT_NODE_NAME, "component": "ScriptComponent"})
     await call("scene_set", {"node": SCRIPT_NODE_NAME, "component": "ScriptComponent", "path": "script", "value": SCRIPT_PATH})
 
     check((await answer("play"))["playState"] == "Play", "play did not start the game")

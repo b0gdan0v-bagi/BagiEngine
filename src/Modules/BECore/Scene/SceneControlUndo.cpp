@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneControlNode.h>
 #include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneControlUndoAnswers.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentUndoControl.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
@@ -21,6 +22,69 @@ namespace BECore {
 
         /// The newest steps `history` lists when the client names no limit
         constexpr size_t kDefaultHistorySteps = 50;
+
+        /// The fields a step of `history` lists, and the bytes of each value: a step may hold a whole list or a long text
+        constexpr size_t kMaxHistoryEdits = 8;
+        constexpr size_t kMaxHistoryValueBytes = 64;
+
+        /// @p text up to kMaxHistoryValueBytes, not cut inside a UTF-8 sequence
+        TextView CutValue(StringView text, bool& cut) {
+            if (text.size() <= kMaxHistoryValueBytes) {
+                return TextView(text);
+            }
+            cut = true;
+            size_t end = kMaxHistoryValueBytes;
+            while (end > 0 && (static_cast<uint8_t>(text[end]) & 0xC0U) == 0x80U) {
+                --end;
+            }
+            return TextView(text.substr(0, end));
+        }
+
+        /// What the commands of @p step say about the fields they edit; the node and the class are the first command's that has any
+        void DescribeStep(const EditStep& step, Scene& scene, SceneHistoryStepAnswer& answer) {
+            EditDescription description;
+            for (const UniquePtr<IEditCommand>& command : step.commands) {
+                EditDescription one;
+                command->Describe(one);
+                if (one.changes.empty()) {
+                    continue;
+                }
+                if (description.component.empty()) {
+                    description.node = one.node;
+                    description.component = one.component;
+                }
+                for (EditDescription::Change& change : one.changes) {
+                    description.changes.push_back(eastl::move(change));
+                }
+            }
+            if (description.component.empty()) {
+                return;
+            }
+            answer.component = TextView(description.component);
+            if (const SceneNode* const node = FindNodeByRuntimeId(scene.GetRootNode(), description.node)) {
+                String path;
+                AppendSceneNodePath(path, *node);
+                answer.node = eastl::move(path);
+            }
+            Vector<SceneHistoryEditAnswer> edits;
+            for (EditDescription::Change& change : description.changes) {
+                if (edits.size() == kMaxHistoryEdits) {
+                    break;
+                }
+                SceneHistoryEditAnswer& edit = edits.emplace_back();
+                bool cut = false;
+                edit.path = eastl::move(change.path);
+                edit.before = CutValue(change.before, cut);
+                edit.after = CutValue(change.after, cut);
+                if (cut) {
+                    edit.truncated = true;
+                }
+            }
+            if (description.changes.size() > edits.size()) {
+                answer.editsOmitted = description.changes.size() - edits.size();
+            }
+            answer.edits = eastl::move(edits);
+        }
 
         /// What the handlers of one registration share
         struct UndoSource : RefCounted {
@@ -171,6 +235,7 @@ namespace BECore {
                     answer.author = TextView(StringView(step.author));
                     answer.index = index;
                     answer.label = TextView(StringView(step.label));
+                    DescribeStep(step, **scene, answer);
                     answer.WriteJson(writer);
                 }
                 writer.EndArray();

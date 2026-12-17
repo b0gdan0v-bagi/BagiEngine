@@ -171,9 +171,9 @@ def reference_steps(task: Task) -> list[list[Any]]:
     return [
         ["script_guide", {}],
         ["scene_add_node", {"name": task.node}],
-        ["scene_add_component", {"node": task.node, "type": TRANSFORM}],
+        ["scene_add_component", {"node": task.node, "component": TRANSFORM}],
         ["script_write", {"path": task.script, "text": task.solution}],
-        ["scene_add_component", {"node": task.node, "type": SCRIPT_COMPONENT}],
+        ["scene_add_component", {"node": task.node, "component": SCRIPT_COMPONENT}],
         ["scene_set", {"node": task.node, "component": SCRIPT_COMPONENT, "path": "script", "value": task.script}],
         ["script_run", {"frames": RUN_FRAMES, "clicks": list(task.clicks)}],
         ["content_validate", {}],

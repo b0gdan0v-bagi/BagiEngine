@@ -16,6 +16,25 @@ namespace BECore {
         /// Digits of the largest index (`kMaxIndex`)
         constexpr size_t kMaxIndexDigits = 10;
 
+        /// Names an enum refusal lists before it says how many more there are, so the answer of a long enum stays small
+        constexpr size_t kMaxEnumNamesListed = 16;
+
+        /// `Dark, Mid, Light`, or the first `kMaxEnumNamesListed` and `... N more`
+        String ListEnumNames(const StringView* names, size_t count) {
+            String list;
+            const size_t shown = count < kMaxEnumNamesListed ? count : kMaxEnumNamesListed;
+            for (size_t i = 0; i < shown; ++i) {
+                if (i > 0) {
+                    list += ", ";
+                }
+                list.append(names[i].data(), names[i].size());
+            }
+            if (shown < count) {
+                list += Format(", ... {} more", count - shown);
+            }
+            return list;
+        }
+
         bool ParseDigits(StringView digits, uint64_t& out) {
             if (digits.empty() || digits.size() > kMaxIndexDigits) {
                 return false;
@@ -210,16 +229,16 @@ namespace BECore {
                         }
                     }
                     if (chosen == enumCount) {
-                        return Fail(PropertyErrorCode::out_of_range, Format("the text is not one of the {} names of the enum", enumCount));
+                        return Fail(PropertyErrorCode::out_of_range, Format("the text is not one of the {} names of the enum: {}", enumCount, ListEnumNames(enumNames, enumCount)));
                     }
                 } else if (const int64_t* signedIndex = std::get_if<int64_t>(_value)) {
                     if (*signedIndex < 0 || static_cast<uint64_t>(*signedIndex) >= enumCount) {
-                        return Fail(PropertyErrorCode::out_of_range, Format("index {} is not below the {} values of the enum", *signedIndex, enumCount));
+                        return Fail(PropertyErrorCode::out_of_range, Format("index {} is not below the {} values of the enum: {}", *signedIndex, enumCount, ListEnumNames(enumNames, enumCount)));
                     }
                     chosen = static_cast<size_t>(*signedIndex);
                 } else if (const uint64_t* unsignedIndex = std::get_if<uint64_t>(_value)) {
                     if (*unsignedIndex >= enumCount) {
-                        return Fail(PropertyErrorCode::out_of_range, Format("index {} is not below the {} values of the enum", *unsignedIndex, enumCount));
+                        return Fail(PropertyErrorCode::out_of_range, Format("index {} is not below the {} values of the enum: {}", *unsignedIndex, enumCount, ListEnumNames(enumNames, enumCount)));
                     }
                     chosen = static_cast<size_t>(*unsignedIndex);
                 } else {

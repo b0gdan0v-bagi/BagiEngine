@@ -9,6 +9,7 @@
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -50,6 +51,7 @@ namespace BECore::Tests {
         const auto editor = [] { return true; };
         RegisterControlBuiltins(service);
         RegisterSceneControl(service, scene, {}, &history);
+        RegisterSceneFindControl(service, scene);
         RegisterSceneNodeControl(service, scene, &history);
         RegisterSceneSnapshotControl(service, scene);
         RegisterSceneStructureControl(service, scene, [] { return false; }, history);

@@ -14,9 +14,9 @@ MAX_NEXT = 120
 
 # The note of an argument that several tools share
 NODE = "a node path (string) or id (number), as scene_tree lists them"
-INDEX = "which of several of that type, from 0"
-DOCUMENT = "id of a document, from doc_list"
-DOC_NODE = "scene or node file: a node path or id, as scene_tree lists them"
+INDEX = "of several of that type, from 0"
+DOCUMENT = "a document id from doc_list"
+DOC_NODE = "scene or node file: a node path or id"
 DOC_ONLY = "scene or node file only"
 LIST_PATH = "path that ends at the list: elements, elements[0].children"
 EDIT_PATH = "address: field names joined by dots, [i] for a list element"
@@ -52,6 +52,17 @@ TEXTS: dict[str, Text] = {
         "Lists the nodes of the active scene depth first: path, id, layer, name and component types.",
         {"limit": "most nodes, 1 to 5000, default 500", "node": "list only this node and what is below it"},
     ),
+    "scene_find": Text(
+        "Finds the nodes of the active scene by name, component or a field's value; answers as scene_tree.",
+        {
+            "name": "text the node's name contains",
+            "component": "a type name the node holds",
+            "field": "path in component; needs value",
+            "value": "equals the field: number, string or bool",
+            "limit": "most nodes, 1 to 5000, default 500",
+        },
+        next="scene_get reads a found node's component.",
+    ),
     "scene_get": Text(
         "Reads a component of a node, or one field of it with `path`.",
         {"node": NODE, "component": "a type name, e.g. TransformComponent", "index": INDEX, "path": "one field: x, color.r; none: every saved field"},
@@ -72,9 +83,14 @@ TEXTS: dict[str, Text] = {
         {"node": NODE, "parent": "a node path or id; null is the scene root", "index": "place among its children; none: the last"},
     ),
     "scene_rename_node": Text("Renames a node; paths through the old name may name another node after.", {"node": NODE}),
+    "scene_duplicate_node": Text(
+        "Copies a node with its components and children right after it and answers the copy; one history step.",
+        {"node": NODE, "name": "name of the copy; none: 'Name (copy)'"},
+        next="scene_set or scene_rename_node changes the copy.",
+    ),
     "scene_add_component": Text(
         "Adds a component of a creatable type with its default fields; scene_set then writes them.",
-        {"node": NODE, "type": "a creatable type, from list_types"},
+        {"node": NODE, "component": "a creatable type, from list_types"},
         next="scene_set writes its fields, scene_get reads them.",
     ),
     "scene_remove_component": Text("Removes a component of a node by its type; one history step.", {"node": NODE, "component": "a type name", "index": INDEX}),
@@ -101,16 +117,16 @@ TEXTS: dict[str, Text] = {
         "Makes a node and what is below it match an edited snapshot, all or nothing; one history step.",
         {"node": "a node path or id; null is the scene root", "snapshot": "an entry of a scene_snapshot answer"},
     ),
-    "undo": Text("Takes back steps of the scene's edit history, or of one document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
-    "redo": Text("Re-applies undone steps of the scene's edit history, or of one document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
+    "undo": Text("Takes back steps of the scene's edit history, or of one document's; dropped: a step that no longer fits was skipped.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
+    "redo": Text("Re-applies undone steps of the scene's edit history, or of one document's; dropped: as undo.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
     "history": Text(
-        "Lists the newest steps of the scene's edit history, oldest first, or of one document's.",
+        "Lists the newest steps of the scene's edit history, oldest first, or of one document's; a field edit names node, component and its edits (path, before, after).",
         {"limit": "most steps, default 50", "document": DOCUMENT + "; none: the scene"},
     ),
     "scene_save": Text("Writes the active scene to its file; refused while an edit group is open."),
     "content_validate": Text(
-        "Checks the active scene or a document as a whole, unsaved edits included; writes nothing.",
-        {"cook": "also run the cook; use it before a save", "document": DOCUMENT + "; none: the scene"},
+        "Checks the active scene, a document or with `project` the whole project, unsaved edits included; writes nothing.",
+        {"cook": "also run the cook; use it before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document, not with document"},
     ),
     "doc_list": Text(
         "Lists the content documents the editor can edit: id, kind, path and whether unsaved.",
@@ -135,7 +151,7 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_save": Text("Writes the unsaved edits of a document to its file.", {"document": DOCUMENT}),
     "list_types": Text(
-        "Lists reflected type names in tiers: groups and counts, or rows of the types that scene_add_component and snapshots take as `type`.",
+        "Lists reflected type names in tiers: groups and counts, or rows of types scene_add_component takes as `component`; scene_list_insert and snapshots as `type`.",
         {
             "base": "only types derived from this one; with none and no query: groups and counts",
             "creatable": "only types a factory can make",

@@ -9,6 +9,7 @@ The history of an editor's changes. No ImGui, no window: a test records and appl
 - **A step is data.** A command names what it changes and never keeps a pointer to it. The history applies nothing itself: `Undo`, `Redo` and `JumpTo` take a function that applies one command to one `EditSide`; it must not call the history back.
 - **Push records, it does not apply**: the change is already made. A step that changes nothing is ignored and leaves the redo tail alone; any other push drops the tail.
 - **Merging** makes one step of a gesture: a step with the same non-empty target as the open top step joins it (`IEditCommand::Absorb`: the earliest `Before` to the latest `After`). The top step is open until `Seal`, an undo, a redo or a jump, and the step at the saved point takes nothing. A joined step that ends where it began is removed.
+- **`IEditCommand::Describe`** tells a reader (node, class, each field with its sides) for the control `history`; the default says nothing, and it never applies.
 - **The saved point** is a position, so undo and redo come back to it. It is unreachable once its step was in a dropped tail, fell off the cap (`kMaxSteps`, the oldest step goes), or a step failed.
 - **A failed command** (what it names is gone) drops its whole step after the others have run, with one warning; the call answers `StepDropped`. A jump goes on and ends at the state it was asked for; the document then matches no saved point until the next save.
 

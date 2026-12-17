@@ -15,9 +15,11 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNode.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <LuauHost/LuauVm.h>
+#include <LuauHost/ScriptComponent.h>
 #include <LuauHost/ScriptGuide.h>
 #include <LuauHost/ScriptLog.h>
 #include <LuauHost/ScriptProfiler.h>
@@ -48,11 +50,53 @@ namespace BECore {
             bool swapped = false;
         };
 
+        /// A file some ScriptComponent names that no class holds yet, with what reading it gave
+        struct UnstartedScript {
+            String path;
+            String error;
+        };
+
         struct ReloadedScripts {
             /// What the views of `scripts` point into
             Vector<IntrusivePtr<ScriptClass>> classes;
+            Vector<UnstartedScript> unstarted;
             Vector<ReloadedScript> scripts;
         };
+
+        void CollectAttachedPaths(const SceneNode& node, Vector<String>& paths) {
+            if (const IntrusivePtr<ScriptComponent> script = node.GetComponent<ScriptComponent>(); script && !script->_script.empty()) {
+                paths.push_back(script->_script);
+            }
+            for (const IntrusivePtr<SceneNode>& child : node.GetChildren()) {
+                CollectAttachedPaths(*child, paths);
+            }
+        }
+
+        /// The files the components of the loaded scenes name, once each, which no class holds: nothing runs while a scene is edited, so the error is read here
+        void CollectUnstarted(const SceneManager& scenes, const Vector<IntrusivePtr<ScriptClass>>& classes, Optional<StringView> path, Vector<UnstartedScript>& out) {
+            Vector<String> attached;
+            for (const IntrusivePtr<Scene>& scene : scenes.GetScenes()) {
+                CollectAttachedPaths(scene->GetRootNode(), attached);
+            }
+            eastl::sort(attached.begin(), attached.end());
+            attached.erase(eastl::unique(attached.begin(), attached.end()), attached.end());
+
+            for (String& file : attached) {
+                const StringView name(file);
+                const auto held = [name](const IntrusivePtr<ScriptClass>& scriptClass) { return StringView(scriptClass->GetPath()) == name; };
+                if ((path && name != *path) || eastl::any_of(classes.begin(), classes.end(), held)) {
+                    continue;
+                }
+                UnstartedScript script{.path = eastl::move(file)};
+                // Said as `content_validate` says it (ScriptComponent::ReportProblems)
+                if (const auto source = ReadScriptSource(script.path); !source) {
+                    script.error = source.error();
+                } else if (const Optional<String> syntaxError = LuauVm::CheckSyntax(script.path, *source)) {
+                    script.error = *syntaxError;
+                }
+                out.push_back(eastl::move(script));
+            }
+        }
 
         /// Reads again the files of the classes the scenes hold, of @p path only when one is given; one entry per path, sorted
         ReloadedScripts ReloadScripts(Optional<StringView> path) {
@@ -64,6 +108,7 @@ namespace BECore {
                         system->GetRuntime().CollectClasses(reloaded.classes, path);
                     }
                 }
+                CollectUnstarted(*scenes, reloaded.classes, path, reloaded.unstarted);
             }
             eastl::sort(reloaded.classes.begin(), reloaded.classes.end(), [](const IntrusivePtr<ScriptClass>& a, const IntrusivePtr<ScriptClass>& b) { return a->GetPath() < b->GetPath(); });
 
@@ -78,6 +123,11 @@ namespace BECore {
                     script.error = scriptClass->GetReadError();
                 }
             }
+            // `reloaded.unstarted` is complete, so these views stay put
+            for (const UnstartedScript& script : reloaded.unstarted) {
+                reloaded.scripts.push_back({.path = script.path, .error = script.error});
+            }
+            eastl::sort(reloaded.scripts.begin(), reloaded.scripts.end(), [](const ReloadedScript& a, const ReloadedScript& b) { return a.path < b.path; });
             return reloaded;
         }
 
@@ -93,7 +143,7 @@ namespace BECore {
 
             const ReloadedScripts reloaded = ReloadScripts(path ? Optional<StringView>(StringView(*path)) : Optional<StringView>());
             if (path && reloaded.scripts.empty()) {
-                call.Fail(kUnknownScript, Format("no scene runs the script '{}'", ShownClientText(*path)));
+                call.Fail(kUnknownScript, Format("no scene holds the script '{}'", ShownClientText(*path)));
                 return;
             }
 
