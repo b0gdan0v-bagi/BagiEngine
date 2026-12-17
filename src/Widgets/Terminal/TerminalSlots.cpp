@@ -72,10 +72,6 @@ namespace BECore {
         _slot = slots.Register(kSlotName, [this] { DrawTerminal(); });
     }
 
-    void TerminalSlots::SetBottomReserveEm(float em) {
-        _bottomReserveEm = em;
-    }
-
     void TerminalSlots::SetSession(TerminalSession* session) {
         if (session != _session) {
             _session = session;
@@ -87,8 +83,6 @@ namespace BECore {
         if (_session == nullptr) {
             return;
         }
-        // The block under the screen is sized in em of the panel's own font, so the reserve is read before the mono font is pushed
-        const float reserve = _bottomReserveEm > 0.0f ? _bottomReserveEm * ImGui::GetFontSize() + ImGui::GetStyle().ItemSpacing.y : 0.0f;
         const ScopedMonoFont monoFont;
         ImVec2 available = ImGui::GetContentRegionAvail();
         const float cellWidth = std::max(ImGui::GetFontBaked()->GetCharAdvance(kMeasuredCharacter), 1.0f);
@@ -96,7 +90,7 @@ namespace BECore {
         if (available.x < cellWidth || available.y < cellHeight) {
             return;
         }
-        available.y = std::max(available.y - reserve, kMinScreenRows * cellHeight);
+        available.y = std::max(available.y, kMinScreenRows * cellHeight);
 
         if (_focusRequested) {
             _focusRequested = false;

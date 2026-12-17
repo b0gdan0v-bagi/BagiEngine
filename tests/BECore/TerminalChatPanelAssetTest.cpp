@@ -24,7 +24,7 @@
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/TerminalChatModel.h>
 #include <Widgets/Terminal/TerminalChats.h>
-#include <Widgets/Terminal/TerminalCompose.h>
+#include <Widgets/Terminal/TerminalInsert.h>
 #include <Widgets/Terminal/TerminalSlots.h>
 #include <Widgets/Todo/TodoEvents.h>
 #include <gtest/gtest.h>
@@ -214,7 +214,6 @@ namespace BECore::Tests {
             TerminalChatModel* model = _model.Get();
             _handle = _sources.Register("chat", [model] { return model->GetObject(); });
             _screen.Register(_panelSlots);
-            _screen.SetBottomReserveEm(kTerminalComposeHeightEm);
             _model->BeginIfServerListens();
             Settle();
         }
@@ -237,17 +236,12 @@ namespace BECore::Tests {
             return Require(_chats.GetSession(_id));
         }
 
-        /// What the field's binding does while a person types
-        void SetCompose(StringView text) {
-            static_cast<TerminalChatPanelView*>(_model->GetObject().Address())->composeText = String(text);
-            Settle();
-        }
-
         /// The Scene Editor's selection: one node with this path
         void SelectNode(StringView path) {
             SceneSelectedNode node;
             node.path = String(path);
             _host.selection.nodes = {node};
+            _host.inspected.hasSelection = true;
             if (!_hostHandle) {
                 _hostHandle = SceneEditorHostRegistry::GetInstance().Register(_host);
             }
@@ -715,202 +709,188 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(recorder.toasts[0], "Nothing to revert now")) << recorder.toasts[0].c_str();
     }
 
-    TEST_F(TerminalChatPanelAssetTest, SendPastesIntoThisChatOnlyClearsTheFieldAndGivesTheScreenTheFocus) {
+    TEST_F(TerminalChatPanelAssetTest, ANodePathIsPastedIntoAProgramThatAskedForBracketedPasteWithTheBracketsAndTheScreenGetsTheKeyboard) {
+        ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; printf '\\033[?2004h'; echo ready; exec cat -v", true));
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
+        SelectNode("Root/Ball");
+        ImGui::SetWindowFocus(nullptr);
+        Settle();
+        ASSERT_TRUE(View().canInsertNode);
+
+        ASSERT_NO_FATAL_FAILURE(Click("##insertNode"));
+
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "^[[200~Root/Ball^[[201~"); })) << ScreenText(Session().GetView()).c_str();
+        const ImGuiWindow* focused = ImGui::GetCurrentContext()->NavWindow;
+        ASSERT_NE(focused, nullptr);
+        EXPECT_TRUE(Contains(focused->Name, "##terminal"));
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, ANodePathIsPastedAsPlainTextWithNoEnterIntoAProgramThatDidNotAsk) {
+        ASSERT_NO_FATAL_FAILURE(Open("stty -echo; echo ready; read line; echo first:$line", true));
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
+        SelectNode("Root/Ball");
+
+        ASSERT_NO_FATAL_FAILURE(Click("##insertNode"));
+        Settle();
+        EXPECT_FALSE(ScreenHas(Session(), "first:")) << "the line is not submitted: no Enter was pressed";
+
+        Session().SendKey(TerminalKey::Enter);
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "first:Root/Ball"); })) << ScreenText(Session().GetView()).c_str();
+        EXPECT_FALSE(Contains(ScreenText(Session().GetView()), "200~"));
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, AClickInAWindowPastesIntoThisChatOnly) {
         ASSERT_NO_FATAL_FAILURE(Open(kEchoProgram, true));
         const TerminalChatId other = AddChat();
         ASSERT_EQ(_chats.Begin(other), TerminalBeginResult::Started);
         TerminalSession& own = Session();
         TerminalSession& foreign = Require(_chats.GetSession(other));
         ASSERT_TRUE(FramesUntil([&] { return ScreenHas(own, "ready") && ScreenHas(foreign, "ready"); }));
+        SelectNode("Root/Ball");
 
-        SetCompose("hello chat\n");
-        EXPECT_TRUE(View().canSend);
-        ImGui::SetWindowFocus(nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("##insertNode"));
+
+        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(own, "Root/Ball"); })) << ScreenText(own.GetView()).c_str();
+        EXPECT_FALSE(ScreenHas(foreign, "Root/Ball")) << "the other chat gets nothing";
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, TheInsertButtonsAreEnabledOnlyWhileTheProgramRunsAndTheirTextExists) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", false));
+        SelectNode("Root/Ball");
+        AssetSelectedEvent::Emit("config/Thing.xml"_intern);
         Settle();
-        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
-        EXPECT_TRUE(_model->TakeScreenFocusRequest());
-        _screen.RequestFocus();
+        EXPECT_FALSE(View().canInsertNode) << "not begun";
+        EXPECT_FALSE(View().canInsertAsset);
+        EXPECT_FALSE(View().canInsertContext);
+
+        _listening = true;
+        ASSERT_TRUE(_model->RunCommand("terminal.begin", ""));
         Settle();
+        EXPECT_TRUE(View().canInsertNode);
+        EXPECT_TRUE(View().canInsertAsset);
+        EXPECT_TRUE(View().canInsertContext);
 
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(own, "hello chat"); })) << ScreenText(own.GetView()).c_str();
-        EXPECT_FALSE(ScreenHas(foreign, "hello")) << "the other chat gets nothing";
-        EXPECT_TRUE(View().composeText.empty());
-        EXPECT_FALSE(View().canSend);
-        const ImGuiWindow* focused = ImGui::GetCurrentContext()->NavWindow;
-        ASSERT_NE(focused, nullptr);
-        EXPECT_TRUE(Contains(focused->Name, "##terminal"));
-    }
+        _host.inspected.hasSelection = false;
+        Settle();
+        EXPECT_FALSE(View().canInsertNode) << "no selection";
+        EXPECT_TRUE(View().canInsertAsset);
+        EXPECT_TRUE(View().canInsertContext) << "the context always has the branch, the game and the scene";
 
-    TEST_F(TerminalChatPanelAssetTest, AProgramThatAskedForBracketedPasteGetsTheBracketsAndOneThatDidNotGetsNone) {
-        ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; printf '\\033[?2004h'; echo ready; exec cat -v", true));
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
-        SetCompose("one");
-        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "^[[200~one^[[201~"); })) << ScreenText(Session().GetView()).c_str();
-    }
+        _hostHandle.Reset();
+        Settle();
+        EXPECT_FALSE(View().canInsertNode) << "no Scene Editor";
 
-    TEST_F(TerminalChatPanelAssetTest, AProgramThatDidNotAskGetsThePlainTextAndATrailingLineBreakIsNotSent) {
-        ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; echo ready; dd bs=1 count=4 2>/dev/null | od -An -c; echo finished", true));
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
-
-        SetCompose("one\n");
-        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
-        SetCompose("X");
-        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
-
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "finished"); })) << ScreenText(Session().GetView()).c_str();
-        const String screen = ScreenText(Session().GetView());
-        EXPECT_TRUE(Contains(screen, "o n e X")) << "the line break after `one` was cut: " << screen.c_str();
-        EXPECT_FALSE(Contains(screen, "200~"));
-    }
-
-    TEST_F(TerminalChatPanelAssetTest, BlankTextAndAnEndedProgramSendNothing) {
-        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
-        SetCompose(" \t\n ");
-        EXPECT_FALSE(View().canSend);
-        Recorder recorder;
-        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
-        EXPECT_EQ(View().composeText, " \t\n ") << "nothing was sent, so nothing was cleared";
-        EXPECT_TRUE(recorder.toasts.empty());
-
-        ASSERT_NO_FATAL_FAILURE(SetCompose("later"));
-        EXPECT_TRUE(View().canSend);
         _chats.SetProgram(Script("exit 0"));
         ASSERT_TRUE(_model->RunCommand("terminal.begin", ""));
         ASSERT_TRUE(FramesUntil([&] { return View().exited; }));
-        EXPECT_EQ(View().composeText, "later") << "the text stays with the window";
-        EXPECT_FALSE(View().canSend);
-        EXPECT_TRUE(_model->RunCommand("terminal.send", ""));
-        EXPECT_EQ(View().composeText, "later");
+        EXPECT_FALSE(View().canInsertAsset) << "the program ended";
+        EXPECT_FALSE(View().canInsertContext);
     }
 
-    TEST_F(TerminalChatPanelAssetTest, TheInsertsAppendTheNodeAndTheAssetAfterOneSpace) {
+    TEST_F(TerminalChatPanelAssetTest, ANewWindowWithNoAssetPickedHasTheAssetButtonOff) {
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
-        SelectNode("Root/Ball");
-        AssetSelectedEvent::Emit("config/Thing.xml"_intern);
-        SetCompose("look at");
-
-        EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
-        EXPECT_EQ(View().composeText, "look at Root/Ball");
-        EXPECT_TRUE(_model->RunCommand("terminal.insertAsset", ""));
-        EXPECT_EQ(View().composeText, "look at Root/Ball config/Thing.xml");
-        EXPECT_TRUE(View().canSend);
+        EXPECT_FALSE(View().canInsertAsset);
+        EXPECT_TRUE(View().canInsertContext);
     }
 
-    TEST_F(TerminalChatPanelAssetTest, NothingSelectedIsAWarningAndTheFieldStaysAsItWas) {
-        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
-        SetCompose("keep");
+    TEST_F(TerminalChatPanelAssetTest, AClickOnADisabledInsertButtonSendsNothing) {
+        ASSERT_NO_FATAL_FAILURE(Open(kEchoProgram, true));
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
+        ASSERT_FALSE(View().canInsertNode);
+        Recorder recorder;
+
+        ASSERT_NO_FATAL_FAILURE(Click("##insertNode"));
+        ASSERT_NO_FATAL_FAILURE(Click("##insertAsset"));
+        Settle();
+
+        EXPECT_TRUE(recorder.toasts.empty()) << "a disabled button runs no command: it would have said there is no node";
+        EXPECT_EQ(ScreenText(Session().GetView()).find("Root"), String::npos);
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, NoNodeAndNoAssetAreAToastAndNothingIsPasted) {
+        ASSERT_NO_FATAL_FAILURE(Open(kEchoProgram, true));
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
         Recorder recorder;
 
         EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
         EXPECT_TRUE(_model->RunCommand("terminal.insertAsset", ""));
         SelectNode("");
         EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
+        Settle();
 
-        EXPECT_EQ(View().composeText, "keep");
         ASSERT_EQ(recorder.toasts.size(), 3u);
         EXPECT_TRUE(Contains(recorder.toasts[0], "No node selected")) << recorder.toasts[0].c_str();
         EXPECT_TRUE(Contains(recorder.toasts[1], "No asset selected")) << recorder.toasts[1].c_str();
         EXPECT_TRUE(Contains(recorder.toasts[2], "No node selected")) << "a node with no path is none";
+        EXPECT_EQ(ScreenText(Session().GetView()).find("select"), String::npos);
+        EXPECT_FALSE(_model->TakeScreenFocusRequest());
     }
 
-    TEST_F(TerminalChatPanelAssetTest, TheContextHasTheNodeAndTheAssetAndNoLog) {
-        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+    TEST_F(TerminalChatPanelAssetTest, AnInsertCommandOfAProgramThatDoesNotRunDoesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", false));
         SelectNode("Root/Ball");
-        AssetSelectedEvent::Emit("config/Thing.xml"_intern);
-        LOG_WARNING("A line the context must not carry");
-        SetCompose("see:");
-
-        EXPECT_TRUE(_model->RunCommand("terminal.insertContext", ""));
-
-        const String& text = View().composeText;
-        EXPECT_TRUE(Contains(text, "see: {")) << text.c_str();
-        EXPECT_TRUE(Contains(text, "\"node\":\"Root/Ball\"")) << text.c_str();
-        EXPECT_TRUE(Contains(text, "\"asset\":\"config/Thing.xml\"")) << text.c_str();
-        EXPECT_FALSE(Contains(text, "\"log\"")) << text.c_str();
-        EXPECT_LE(text.size(), kTerminalComposeMaxBytes);
-    }
-
-    TEST_F(TerminalChatPanelAssetTest, AnInsertThatWouldPassTheCapIsAWarningAndChangesNothing) {
-        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
-        SelectNode("Root/Ball");
-        const String full(kTerminalComposeMaxBytes - 5, 'a');
-        SetCompose(full);
         Recorder recorder;
 
         EXPECT_TRUE(_model->RunCommand("terminal.insertNode", ""));
         EXPECT_TRUE(_model->RunCommand("terminal.insertContext", ""));
 
-        EXPECT_EQ(View().composeText, full);
-        ASSERT_EQ(recorder.toasts.size(), 2u);
-        EXPECT_TRUE(Contains(recorder.toasts[0], "2047")) << recorder.toasts[0].c_str();
+        EXPECT_TRUE(recorder.toasts.empty());
+        EXPECT_FALSE(_model->TakeScreenFocusRequest());
     }
 
-    TEST_F(TerminalChatPanelAssetTest, TheComposeFieldsCapIsTheSharedInputBufferAndTheBlockIsAsHighAsTheSlotReserves) {
-        EXPECT_EQ(PanelInterpreter::kInputBufferSize - 1, kTerminalComposeMaxBytes);
-        const PanelElement* element = FindElement(_asset->elements, "compose");
-        ASSERT_NE(element, nullptr);
-        const PanelChild* compose = element->Cast<PanelChild>();
-        ASSERT_NE(compose, nullptr);
-        EXPECT_EQ(compose->height, kTerminalComposeHeightEm);
+    TEST_F(TerminalChatPanelAssetTest, TheContextPastedHasTheNodeAndTheAssetAndNoLog) {
+        ASSERT_NO_FATAL_FAILURE(Open(kEchoProgram, true));
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
+        SelectNode("Root/Ball");
+        AssetSelectedEvent::Emit("config/Thing.xml"_intern);
+        LOG_WARNING("A line the context must not carry");
+
+        EXPECT_TRUE(_model->RunCommand("terminal.insertContext", ""));
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "config/Thing.xml"); })) << ScreenText(Session().GetView()).c_str();
+
+        const String screen = ScreenText(Session().GetView());
+        EXPECT_TRUE(Contains(screen, "Root/Ball")) << screen.c_str();
+        EXPECT_FALSE(Contains(screen, "\"log\"")) << screen.c_str();
+        EXPECT_FALSE(Contains(screen, "must not carry"));
     }
 
-    TEST_F(TerminalChatPanelAssetTest, TheComposeBlockIsUnderTheScreenAndInsideTheWindow) {
+    TEST_F(TerminalChatPanelAssetTest, ThereIsNoSendCommandAndNoComposeFieldInTheAsset) {
         ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
 
-        const ImGuiItemRecord* send = Find("Send");
-        ASSERT_NE(send, nullptr);
+        EXPECT_FALSE(_model->RunCommand("terminal.send", ""));
+        for (const StringView id : {"composeText", "send", "compose"}) {
+            EXPECT_EQ(FindElement(_asset->elements, id), nullptr) << String(id).c_str();
+        }
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, TheTopRowHoldsTheIconButtonsInsideTheWindowAboveTheScreen) {
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+
         const ImGuiWindow* screen = nullptr;
-        const ImGuiWindow* compose = nullptr;
         for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
             if (window->ParentWindow != nullptr && Contains(window->Name, "##terminal")) {
                 screen = window;
             }
-            if (window->ParentWindow != nullptr && Contains(window->Name, "##compose") && !Contains(window->Name, "##composeText")) {
-                compose = window;
-            }
         }
         ASSERT_NE(screen, nullptr);
-        ASSERT_NE(compose, nullptr);
-        EXPECT_LE(send->maxY, compose->Pos.y + compose->Size.y);
-        EXPECT_FALSE(compose->ScrollbarY) << "the block is high enough for the field and the buttons";
-        EXPECT_LE(screen->Pos.y + screen->Size.y, send->minY);
-        EXPECT_LE(send->maxY, kWindowSize.y);
-        EXPECT_LE(send->maxX, kWindowSize.x);
-        EXPECT_NE(Find("Node path"), nullptr);
-        EXPECT_NE(Find("Asset path"), nullptr);
-        EXPECT_NE(Find("Editor context"), nullptr);
-    }
-
-    TEST_F(TerminalChatPanelAssetTest, ClickingSendPastesTheFieldIntoTheProgramAndClearsIt) {
-        ASSERT_NO_FATAL_FAILURE(Open(kEchoProgram, true));
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
-        SetCompose("typed in the field");
-        ASSERT_TRUE(View().canSend);
-
-        ASSERT_NO_FATAL_FAILURE(Click("Send"));
-
-        EXPECT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "typed in the field"); })) << ScreenText(Session().GetView()).c_str();
-        EXPECT_TRUE(View().composeText.empty());
-    }
-
-    TEST_F(TerminalChatPanelAssetTest, ClickingAnInsertButtonPutsTheSelectionIntoTheField) {
-        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
-        SelectNode("Root/Ball");
-
-        ASSERT_NO_FATAL_FAILURE(Click("Node path"));
-
-        EXPECT_EQ(View().composeText, "Root/Ball");
-    }
-
-    TEST_F(TerminalChatPanelAssetTest, TheComposeRowHasAnIconButtonThatFilesATodoEntry) {
-        const PanelElement* element = FindElement(_asset->elements, "fileTodo");
-        ASSERT_NE(element, nullptr);
-        const PanelButton* button = element->Cast<PanelButton>();
-        ASSERT_NE(button, nullptr);
-        EXPECT_EQ(button->command, "terminal.fileTodo");
-        EXPECT_TRUE(button->text.empty()) << "icon only: a chat window may be narrow";
-        EXPECT_FALSE(button->icon.empty());
+        for (const StringView id : {"##insertNode", "##insertAsset", "##insertContext", "##fileTodo", "Show calls", "Revert"}) {
+            const ImGuiItemRecord* button = Find(id);
+            ASSERT_NE(button, nullptr) << String(id).c_str();
+            EXPECT_LE(button->maxY, screen->Pos.y) << String(id).c_str() << ": above the screen";
+            EXPECT_LE(button->maxX, kWindowSize.x);
+            EXPECT_GE(button->minX, 0.0f);
+        }
+        for (const StringView id : {"insertNode", "insertAsset", "insertContext", "fileTodo"}) {
+            const PanelElement* element = FindElement(_asset->elements, id);
+            ASSERT_NE(element, nullptr) << String(id).c_str();
+            const PanelButton* button = element->Cast<PanelButton>();
+            ASSERT_NE(button, nullptr);
+            EXPECT_TRUE(button->text.empty()) << "icon only: a chat window may be narrow";
+            EXPECT_FALSE(button->icon.empty());
+            EXPECT_FALSE(button->tooltip.empty());
+        }
+        EXPECT_LE(screen->Pos.y + screen->Size.y, kWindowSize.y);
+        EXPECT_GT(screen->Size.y, kWindowSize.y * 0.5f) << "with no field under it the screen fills the window";
     }
 
     TEST_F(TerminalChatPanelAssetTest, FilingATodoEntryEmitsTheChatsTitleAndProgramAndNothingElseAndNeverOpensThePanel) {

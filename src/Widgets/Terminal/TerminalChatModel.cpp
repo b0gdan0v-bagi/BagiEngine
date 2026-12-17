@@ -12,7 +12,7 @@
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Terminal/PtyProcess.h>
-#include <Widgets/Terminal/TerminalCompose.h>
+#include <Widgets/Terminal/TerminalInsert.h>
 #include <Widgets/Terminal/TerminalRevert.h>
 #include <Widgets/Todo/TodoEvents.h>
 
@@ -165,7 +165,6 @@ namespace BECore {
         const PoolString closeCancel = EditorCommandIds::kTerminalCloseCancel;
         const PoolString showCalls = EditorCommandIds::kTerminalShowCalls;
         const PoolString revertChat = EditorCommandIds::kTerminalRevertTab;
-        const PoolString send = EditorCommandIds::kTerminalSend;
         const PoolString insertNode = EditorCommandIds::kTerminalInsertNode;
         const PoolString insertAsset = EditorCommandIds::kTerminalInsertAsset;
         const PoolString insertContext = EditorCommandIds::kTerminalInsertContext;
@@ -185,8 +184,6 @@ namespace BECore {
             ShowCalls();
         } else if (id == revertChat.ToStringView()) {
             RevertChat();
-        } else if (id == send.ToStringView()) {
-            Send();
         } else if (id == insertNode.ToStringView()) {
             InsertNode();
         } else if (id == insertAsset.ToStringView()) {
@@ -246,7 +243,7 @@ namespace BECore {
             _view.confirmText = pending ? Format("The program of \"{}\" is still running. Close the chat and end it?", chat.title) : String();
         }
         SyncClient(chat);
-        SyncCanSend();
+        SyncCanInsert(chat);
         SyncNotice(chat);
 
         if (chat.phase == _shownPhase && chat.exitCode == _shownExitCode && chat.message == _shownMessage) {
@@ -305,10 +302,18 @@ namespace BECore {
         _view.canRevert = FindRevertableSteps(CoreManager::GetSceneEditHistory(), scene, chat.clientName) > 0;
     }
 
-    void TerminalChatModel::SyncCanSend() {
-        const TerminalChatView* const chat = _chats->Find(_id);
-        const bool running = chat != nullptr && chat->phase == TerminalSessionPhase::Running;
-        _view.canSend = running && !TrimComposeText(_view.composeText).empty();
+    // Asked each frame (no event says the selection moved); `GetInspected` copies a few fields and allocates nothing
+    void TerminalChatModel::SyncCanInsert(const TerminalChatView& chat) {
+        const bool running = chat.phase == TerminalSessionPhase::Running;
+        bool node = false;
+        if (running) {
+            const ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
+            node = host != nullptr && host->GetInspected().hasSelection;
+        }
+        const bool asset = running && !_context.GetAsset().empty();
+        _view.canInsertNode = node;
+        _view.canInsertAsset = asset;
+        _view.canInsertContext = running;
     }
 
     void TerminalChatModel::ShowCalls() {
@@ -332,52 +337,54 @@ namespace BECore {
         EditorToastEvent::Emit(ToastLevel::Info, Format("Reverted what {} did: {} step(s)", _view.clientText, count));
     }
 
-    void TerminalChatModel::Send() {
+    TerminalSession* TerminalChatModel::FindRunningSession() {
         TerminalSession* const session = _chats != nullptr ? _chats->GetSession(_id) : nullptr;
-        const StringView text = TrimComposeText(_view.composeText);
-        if (session == nullptr || session->GetState().phase != TerminalSessionPhase::Running || text.empty()) {
+        return session != nullptr && session->GetState().phase == TerminalSessionPhase::Running ? session : nullptr;
+    }
+
+    void TerminalChatModel::PasteIntoProgram(StringView text) {
+        TerminalSession* const session = FindRunningSession();
+        if (session == nullptr || text.empty()) {
             return;
         }
         // No Enter: the person reads what arrived in the program and submits it there
         session->Paste(text);
-        _view.composeText.clear();
-        SyncCanSend();
         _screenFocus = true;
     }
 
     void TerminalChatModel::InsertNode() {
+        if (FindRunningSession() == nullptr) {
+            return;
+        }
         ISceneEditorHost* const host = SceneEditorHostRegistry::GetInstance().Get();
         const SceneSelectionRead selection = host != nullptr ? host->ReadSelection() : SceneSelectionRead{};
         if (selection.nodes.empty() || selection.nodes.back().path.empty()) {
             EditorToastEvent::Emit(ToastLevel::Warning, kNoNodeText);
             return;
         }
-        Insert(selection.nodes.back().path);
+        PasteIntoProgram(selection.nodes.back().path);
     }
 
     void TerminalChatModel::InsertAsset() {
+        if (FindRunningSession() == nullptr) {
+            return;
+        }
         if (_context.GetAsset().empty()) {
             EditorToastEvent::Emit(ToastLevel::Warning, kNoAssetText);
             return;
         }
-        Insert(_context.GetAsset());
+        PasteIntoProgram(_context.GetAsset());
     }
 
     void TerminalChatModel::InsertContext() {
-        const size_t used = _view.composeText.size();
-        Insert(BuildComposeContext(_context.Gather(), used < kTerminalComposeMaxBytes ? kTerminalComposeMaxBytes - used : 0));
+        if (FindRunningSession() == nullptr) {
+            return;
+        }
+        PasteIntoProgram(BuildInsertContext(_context.Gather(), kTerminalInsertContextMaxBytes));
     }
 
     void TerminalChatModel::SetSelectedAsset(StringView path) {
         _context.SetAsset(String(path));
-    }
-
-    void TerminalChatModel::Insert(StringView piece) {
-        if (InsertIntoCompose(_view.composeText, piece) == ComposeInsert::TooLong) {
-            EditorToastEvent::Emit(ToastLevel::Warning, Format("The field holds at most {} bytes: nothing was added", kTerminalComposeMaxBytes));
-            return;
-        }
-        SyncCanSend();
     }
 
     // The event carries the title and the program and nothing else: the scrollback and the MCP client name (next to its token) stay here. The Todo panel is
