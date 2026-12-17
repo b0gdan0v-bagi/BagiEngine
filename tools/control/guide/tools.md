@@ -13,6 +13,16 @@ Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], tru
 - `node`: list only that node and what is below it. `limit`: the most nodes, 1 to 5000, default 500; `truncated` says some are left out.
 - Errors: `no_scene`, `node_not_found`, `invalid_params` (a bad path, id or limit).
 
+## scene_find
+<!-- keywords: scene_find, find node, search nodes, nodes by name, nodes by component, nodes with a value -->
+
+Finds the nodes of the active scene that meet every criterion given, instead of reading the whole `scene_tree`. Answers what `scene_tree` does: `{scene, nodes: [{path, id, layer, name, components}], truncated}`; nothing found is an empty `nodes`.
+
+- `name`: a text the node's name contains (case-sensitive). `component`: a type name the node holds, as `scene_get` takes it.
+- `field` and `value` (both, and `component`): a property path of that component, as the `path` of `scene_get`, whose value equals `value`. A number equals a number of any width (`3` finds a float `3.0`), a string a string, a bool a bool; no other kind matches, and a component without that path does not match.
+- `limit`: the most nodes, 1 to 5000, default 500; `truncated` says some are left out. Generated nodes are searched too.
+- Errors: `no_scene`, `invalid_params` (no criterion, `field` without `value` or `component`, a `value` that is no scalar, a bad `limit`), `invalid_path` (a malformed `field`).
+
 ## scene_get
 <!-- keywords: scene_get, read component, fields of a component, component value -->
 
@@ -75,6 +85,16 @@ Renames a node and answers `{id, node}`: the path after the change.
 - `name` is not empty, not all spaces, with no control character; namesakes are allowed.
 - Paths that went through the old name may name another node now: list the tree again.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.
+
+## scene_duplicate_node
+<!-- keywords: scene_duplicate_node, duplicate node, copy node, clone node -->
+
+Copies a node with its components and everything below it, right after it. Answers `{id, node}` of the **copy**.
+
+- The copy is called `Name (copy)`, `Name (copy 2)` and so on; `name` gives it that name instead (the rules of `scene_rename_node`), inside the same step.
+- One step of the scene edit history: `undo` removes the copy, `redo` brings it back with the same ids. It replaces `scene_add_node`, `scene_add_component` and a `scene_set` per field.
+- The scene root cannot be copied.
+- Errors: `no_scene`, `node_not_found` (also the root), `generated_node`, `interning`, `invalid_params`.
 
 ## scene_add_component
 <!-- keywords: scene_add_component, add component, attach component, new component -->
@@ -165,8 +185,10 @@ Writes the active scene to its SceneConfig file (the overlay's when the game run
 
 Checks content as a whole and writes nothing: the active scene, or the open document with that id (`doc_list`), unsaved edits included.
 
-- Answers `{document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.
+- Answers `{checked, document, errors, findings: [{component, document, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.
 - `cook` adds what the cook finds (use it before a save).
+- `project` (not with `document`) checks every loaded scene and, in the editor, every node file, screen and material in one call: `document` is `project`, `checked` counts what was looked at, and the `document` of a finding is the scene (`scene:<name>`) or document it stands in (empty in a single check). A document it had to open is closed again, so `doc_list` says the same after; a document you opened and edited is checked with its edits. The sprite library and the configs are not checked. It runs on the main thread: a large project takes a moment. Use it before the last `scene_save`.
+- Findings: errors come first, the list is cut at a limit (`truncated`), `errors` and `warnings` count all.
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`.
 
 ## doc_list
@@ -276,7 +298,7 @@ Writes a whole Luau script file, new or over the old one, and answers `{path, fi
 
 Reads the changed script files again and replaces the running code: `{scripts: [{path, swapped, error?}]}`.
 
-- Listed: the scripts a ScriptComponent has started or failed to start, and a file that a ScriptComponent names but that has not run yet (the scene is not played): its row has the syntax or read error and `swapped: false`. `script_write` has reloaded what it wrote.
+- Listed: the scripts a ScriptComponent has started or failed to start, and a file that a ScriptComponent names but that has not run yet (the scene is not played): its row has `swapped: false` and, when the file does not read or compile, the `error`. `script_write` has reloaded what it wrote.
 - `path`: that one script only. `swapped`: the call replaced the code.
 - Errors: `invalid_params`, `unknown_script` (no ScriptComponent of a loaded scene names that path).
 

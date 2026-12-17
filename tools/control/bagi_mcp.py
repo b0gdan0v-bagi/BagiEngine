@@ -453,6 +453,23 @@ def scene_tree(node: str | int | None = None, limit: int | None = None) -> dict[
 
 @server.tool()
 @reports_errors
+def scene_find(
+    name: str | None = None, component: str | None = None, field: str | None = None, value: bool | int | float | str | None = None, limit: int | None = None
+) -> dict[str, Any]:
+    """Finds the nodes of the active scene that meet every criterion given, instead of reading the whole scene_tree. Answers what scene_tree does:
+    {scene, nodes: [{path, id, layer, name, components}], truncated}; nothing found is an empty `nodes`.
+
+    name: a text the node's name contains (case-sensitive). component: a type name the node holds, as scene_get takes it. field and value (both, and component):
+    a property path of that component, as scene_get's `path`, whose value equals `value`: a number equals a number of any width, a string a string, a bool a
+    bool; no other kind matches, and a component without that path does not match. limit: the most nodes (1 to 5000, default 500).
+    Generated nodes are searched too. Errors: no_scene, invalid_params (no criterion, field without value or component, a value that is no scalar, a bad
+    limit), invalid_path (a malformed field).
+    """
+    return session.call("scene_find", given(name=name, component=component, field=field, value=value, limit=limit))
+
+
+@server.tool()
+@reports_errors
 def scene_get(node: str | int, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
     """Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.
 
@@ -548,6 +565,18 @@ def scene_rename_node(node: str | int, name: str) -> dict[str, Any]:
     Paths that went through the old name may name another node now: list the tree again. Errors: no_scene, node_not_found, generated_node, interning, invalid_params.
     """
     return session.call("scene_rename_node", {"node": node, "name": name})
+
+
+@server.tool()
+@reports_errors
+def scene_duplicate_node(node: str | int, name: str | None = None) -> dict[str, Any]:
+    """Copies a node with its components and everything below it, right after it, and answers {id, node} of the COPY.
+
+    The copy is called "<name> (copy)", "<name> (copy 2)" and so on; `name` gives it that name instead (the rules of scene_rename_node), inside the same step.
+    One step of the scene edit history: undo removes the copy, redo brings it back with the same ids. Instead of scene_add_node, scene_add_component and
+    scene_set for each field. The root cannot be copied. Errors: no_scene, node_not_found (also the root), generated_node, interning, invalid_params.
+    """
+    return session.call("scene_duplicate_node", given(node=node, name=name))
 
 
 @server.tool()
@@ -699,14 +728,17 @@ def scene_save() -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def content_validate(document: str | None = None, cook: bool | None = None) -> dict[str, Any]:
+def content_validate(document: str | None = None, cook: bool | None = None, project: bool | None = None) -> dict[str, Any]:
     """Checks content as a whole and writes nothing: the active scene, or the open document with that id (doc_list), unsaved edits included.
 
-    Answers {document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}; ok is errors == 0. cook adds what the
-    cook finds (use it before a save). Errors: no_scene, invalid_params, and for a document not_editor,
+    Answers {checked, document, errors, findings: [{component, document, field, id, kind, message, node, severity}], ok, truncated, warnings}; ok is
+    errors == 0. cook adds what the cook finds (use it before a save). project (not with document): every loaded scene and, in the editor, every node file,
+    screen and material, in one call; `document` is then "project", `checked` counts what was looked at and each finding's `document` is the scene
+    ("scene:<name>") or document id it stands in (empty in a single check). It reads and writes nothing and leaves no document open that was not;
+    the sprite library and the configs are not checked. Errors: no_scene, invalid_params, and for a document not_editor,
     unknown_document, not_editable, unsupported_kind.
     """
-    return session.call("content_validate", given(document=document, cook=cook))
+    return session.call("content_validate", given(document=document, cook=cook, project=project))
 
 
 @server.tool()
@@ -896,7 +928,7 @@ def script_reload(path: str | None = None) -> dict[str, Any]:
     """Reads the changed script files again and replaces the running code: {scripts: [{path, swapped, error?}]}.
 
     Listed: the scripts a ScriptComponent has started or failed to start, and a file that a ScriptComponent names but that has not run yet (the scene is
-    not played): its row has the syntax or read error and swapped false. script_write has reloaded what it wrote. path: that one script only.
+    not played): its row has swapped false and, when the file does not read or compile, the error. script_write has reloaded what it wrote. path: that one script only.
     swapped: the call replaced the code. Errors: invalid_params, unknown_script (no ScriptComponent of a loaded scene names that path).
     """
     return session.call("script_reload", given(path=path))

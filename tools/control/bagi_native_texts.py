@@ -52,6 +52,17 @@ TEXTS: dict[str, Text] = {
         "Lists the nodes of the active scene depth first: path, id, layer, name and component types.",
         {"limit": "most nodes, 1 to 5000, default 500", "node": "list only this node and what is below it"},
     ),
+    "scene_find": Text(
+        "Finds the nodes of the active scene by name, component or a field's value; answers as scene_tree.",
+        {
+            "name": "text the node's name contains",
+            "component": "a type name the node holds",
+            "field": "path in component; needs value",
+            "value": "equals the field: number, string or bool",
+            "limit": "most nodes, 1 to 5000, default 500",
+        },
+        next="scene_get reads a found node's component.",
+    ),
     "scene_get": Text(
         "Reads a component of a node, or one field of it with `path`.",
         {"node": NODE, "component": "a type name, e.g. TransformComponent", "index": INDEX, "path": "one field: x, color.r; none: every saved field"},
@@ -72,6 +83,11 @@ TEXTS: dict[str, Text] = {
         {"node": NODE, "parent": "a node path or id; null is the scene root", "index": "place among its children; none: the last"},
     ),
     "scene_rename_node": Text("Renames a node; paths through the old name may name another node after.", {"node": NODE}),
+    "scene_duplicate_node": Text(
+        "Copies a node with its components and children right after it and answers the copy; one history step.",
+        {"node": NODE, "name": "name of the copy; none: 'Name (copy)'"},
+        next="scene_set or scene_rename_node changes the copy.",
+    ),
     "scene_add_component": Text(
         "Adds a component of a creatable type with its default fields; scene_set then writes them.",
         {"node": NODE, "component": "a creatable type, from list_types"},
@@ -109,8 +125,8 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_save": Text("Writes the active scene to its file; refused while an edit group is open."),
     "content_validate": Text(
-        "Checks the active scene or a document as a whole, unsaved edits included; writes nothing.",
-        {"cook": "also run the cook; use it before a save", "document": DOCUMENT + "; none: the scene"},
+        "Checks the active scene, a document or with `project` the whole project, unsaved edits included; writes nothing.",
+        {"cook": "also run the cook; use it before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document, not with document"},
     ),
     "doc_list": Text(
         "Lists the content documents the editor can edit: id, kind, path and whether unsaved.",

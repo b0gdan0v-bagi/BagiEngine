@@ -28,6 +28,15 @@ ROWS = [
     # null is the scene root: the member stays in the request, or the move would be refused as a missing param
     ("scene_move_node", {"node": "Cell", "parent": None}, "scene_move_node", {"node": "Cell", "parent": None}),
     ("scene_rename_node", {"node": "Cell", "name": "Tile"}, "scene_rename_node", {"node": "Cell", "name": "Tile"}),
+    ("scene_duplicate_node", {"node": "Cell"}, "scene_duplicate_node", {"node": "Cell"}),
+    ("scene_duplicate_node", {"node": 7, "name": "Tile"}, "scene_duplicate_node", {"node": 7, "name": "Tile"}),
+    ("scene_find", {"name": "Cell"}, "scene_find", {"name": "Cell"}),
+    ("scene_find", {"component": "TransformComponent", "limit": 10}, "scene_find", {"component": "TransformComponent", "limit": 10}),
+    # `value` is any JSON scalar: false and 0 are values, not a missing member
+    ("scene_find", {"component": "RectComponent", "field": "width", "value": 0}, "scene_find", {"component": "RectComponent", "field": "width", "value": 0}),
+    ("scene_find", {"component": "SpriteRendererComponent", "field": "visible", "value": False}, "scene_find", {"component": "SpriteRendererComponent", "field": "visible", "value": False}),
+    ("scene_find", {"component": "TextComponent", "field": "text", "value": "Play"}, "scene_find", {"component": "TextComponent", "field": "text", "value": "Play"}),
+    ("scene_find", {"component": "TransformComponent", "field": "x", "value": 1.5}, "scene_find", {"component": "TransformComponent", "field": "x", "value": 1.5}),
     # the tool says `component` as its neighbours do; the control method keeps its `type` (protocol version 1)
     ("scene_add_component", {"node": "Cell", "component": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent"}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent"}),
@@ -68,6 +77,8 @@ ROWS = [
     ("content_validate", {"document": "nodeFile:Tile", "cook": True}, "content_validate", {"document": "nodeFile:Tile", "cook": True}),
     # a given False is sent: only an omitted member is left out
     ("content_validate", {"cook": False}, "content_validate", {"cook": False}),
+    ("content_validate", {"project": True}, "content_validate", {"project": True}),
+    ("content_validate", {"project": False, "cook": True}, "content_validate", {"project": False, "cook": True}),
     ("doc_list", {}, "doc_list", {}),
     ("doc_list", {"kind": "uiDocument"}, "doc_list", {"kind": "uiDocument"}),
     ("doc_open", {"path": "config/nodes/Tile.xml"}, "doc_open", {"path": "config/nodes/Tile.xml"}),
