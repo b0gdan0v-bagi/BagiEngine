@@ -1,6 +1,6 @@
 """
 Cleans a `.glb` for the engine in Blender (tools/artgen/model3d/CLAUDE.md, "Cleanup in Blender"): decimates it to a triangle budget,
-caps the size of the images and exports one `.glb` again. Run
+keeps the joints and the influences within what the engine reads, caps the size of the images and exports one `.glb` again. Run
 headless by artgen_blender.py,
 
     blender --background --factory-startup --python blender_clean.py -- --input A.glb --output B.glb [--triangles N] [--settings F]
@@ -30,6 +30,8 @@ RATIO_ROUNDS = 3
 RATIO_AIM = 0.97
 BAND_LOW = 0.9
 MIN_RATIO = 0.001
+# The names a group of vertices selects by in the operators of the weights (the deform bones only: the exporter writes no other).
+DEFORM_GROUPS = "BONE_DEFORM"
 
 # The kinds of data a clean makes, removed when it is done so that a session of Blender MCP keeps its own scene.
 DATA_KINDS = ("objects", "meshes", "armatures", "materials", "images", "actions", "node_groups", "textures")
@@ -158,6 +160,120 @@ def _limit_images(images, side):
     return scaled
 
 
+def _deform_names(armature):
+    return {bone.name for bone in armature.data.bones if bone.use_deform}
+
+
+def _bound_meshes(armature, meshes):
+    return [obj for obj in meshes if any(m.type == "ARMATURE" and m.object == armature for m in obj.modifiers)]
+
+
+def _weights_of(armature, bound):
+    """The total weight of each deform bone over the meshes bound to the armature, and the most influences one vertex has."""
+    names = _deform_names(armature)
+    totals = dict.fromkeys(names, 0.0)
+    most = 0
+    for obj in bound:
+        groups = [group.name for group in obj.vertex_groups]
+        for vertex in obj.data.vertices:
+            count = 0
+            for entry in vertex.groups:
+                name = groups[entry.group]
+                if name in totals and entry.weight > 0.0:
+                    totals[name] += entry.weight
+                    count += 1
+            most = max(most, count)
+    return totals, most
+
+
+def _depth(bone):
+    depth = 0
+    while bone.parent is not None:
+        bone = bone.parent
+        depth += 1
+    return depth
+
+
+def _choose_bones_to_drop(armature, totals, max_joints):
+    """The deform bones that leave: the ones with the least weight first (deeper ones before shallower on a tie), each into its
+    nearest ancestor that stays. A bone with no deform ancestor cannot be merged and stays."""
+    bones = armature.data.bones
+    deform = set(totals)
+    weight = dict(totals)
+    dropped = []
+    while len(deform) > max_joints:
+        candidates = [name for name in deform if _nearest_alive(bones[name], deform) is not None]
+        if not candidates:
+            raise CleanError(f"{armature.name} keeps {len(deform)} joints: bones with no parent cannot be merged")
+        name = min(candidates, key=lambda n: (weight[n], -_depth(bones[n]), n))
+        parent = _nearest_alive(bones[name], deform)
+        weight[parent.name] += weight[name]
+        deform.discard(name)
+        dropped.append(name)
+    return dropped
+
+
+def _nearest_alive(bone, alive):
+    parent = bone.parent
+    while parent is not None and parent.name not in alive:
+        parent = parent.parent
+    return parent
+
+
+def _merge_dropped(armature, bound, dropped):
+    """Adds the weights of each dropped bone to the group of its nearest kept ancestor, deletes the dropped groups and makes the
+    bones non-deform, so that the exporter leaves them out."""
+    bones = armature.data.bones
+    gone = set(dropped)
+    kept_parent = {}
+    for name in dropped:
+        parent = bones[name].parent
+        while parent is not None and (parent.name in gone or not parent.use_deform):
+            parent = parent.parent
+        kept_parent[name] = parent.name
+    for obj in bound:
+        names = [group.name for group in obj.vertex_groups]
+        moves = []
+        for vertex in obj.data.vertices:
+            for entry in vertex.groups:
+                name = names[entry.group]
+                if name in kept_parent:
+                    moves.append((vertex.index, kept_parent[name], entry.weight))
+        for index, target, weight in moves:
+            group = obj.vertex_groups.get(target) or obj.vertex_groups.new(name=target)
+            group.add([index], weight, "ADD")
+        for name in dropped:
+            group = obj.vertex_groups.get(name)
+            if group:
+                obj.vertex_groups.remove(group)
+    for name in dropped:
+        bones[name].use_deform = False
+
+
+def _limit_influences(bound, limit):
+    """At most `limit` influences per vertex, weights summing to 1: the exporter writes JOINTS_0 only, and the engine loses the
+    influences of a second set."""
+    for obj in bound:
+        with _context_of(obj):
+            bpy.ops.object.vertex_group_limit_total(group_select_mode=DEFORM_GROUPS, limit=limit)
+            bpy.ops.object.vertex_group_normalize_all(group_select_mode=DEFORM_GROUPS, lock_active=False)
+
+
+def _reduce_skins(armatures, meshes, settings):
+    before = after = most = 0
+    for armature in armatures:
+        bound = _bound_meshes(armature, meshes)
+        totals, influences = _weights_of(armature, bound)
+        before += len(totals)
+        most = max(most, influences)
+        dropped = _choose_bones_to_drop(armature, totals, settings["maxJoints"])
+        if dropped:
+            _merge_dropped(armature, bound, dropped)
+        after += len(totals) - len(dropped)
+        _limit_influences(bound, settings["influencesPerVertex"])
+    return {"before": before, "after": after}, most
+
+
 def _bounds_of(meshes):
     """The box of the meshes in the glTF's axes (Y up), as the engine sees the file."""
     low = [float("inf")] * 3
@@ -207,6 +323,7 @@ def _clean_imported(input, output, settings):
         raise CleanError(f"Blender could not import {input.name}")
     objects = [obj for obj in bpy.data.objects if obj not in existing]
     meshes = [obj for obj in objects if obj.type == "MESH"]
+    armatures = [obj for obj in objects if obj.type == "ARMATURE"]
     if not meshes:
         raise CleanError(f"{input.name} holds no mesh")
 
@@ -214,6 +331,7 @@ def _clean_imported(input, output, settings):
     images = _images_of(meshes)
     side_before = max((max(image.size) for image in images), default=0)
     shape_keys = _drop_shape_keys(meshes)
+    joints, influences = _reduce_skins(armatures, meshes, settings)
     _decimate(meshes, settings["triangleBudget"])
     scaled = _limit_images(images, settings["maxTextureSide"])
 
@@ -231,6 +349,8 @@ def _clean_imported(input, output, settings):
         "blender": bpy.app.version_string,
         "settings": settings,
         "triangles": {"before": triangles_before, "after": sum(_triangles_of(obj) for obj in meshes)},
+        "joints": joints,
+        "mostInfluencesBefore": influences,
         "images": {
             "count": len(images),
             "scaled": scaled,

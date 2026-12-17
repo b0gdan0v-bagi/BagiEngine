@@ -63,11 +63,11 @@ def settings_file(folder, **change):
 
 @pytest.fixture(scope="module")
 def models(tmp_path_factory):
-    """The heavy and small models, made once for the module."""
+    """The heavy, skinned and small models, made once for the module."""
     if BLENDER is None:
         pytest.skip("no Blender found")
     folder = tmp_path_factory.mktemp("models")
-    run = blender("--python", str(MODELS_SCRIPT), "--", "--out", str(folder), "heavy", "small")
+    run = blender("--python", str(MODELS_SCRIPT), "--", "--out", str(folder), "heavy", "skinned", "small")
     assert run.returncode == 0, run.stderr.decode("utf-8", "replace")[-600:]
     return folder
 
@@ -78,6 +78,14 @@ def heavy(models, tmp_path_factory):
     report, code = clean(models / "heavy.glb", target)
     assert code == 0, report
     return report, Glb(models / "heavy.glb"), Glb(target), target
+
+
+@pytest.fixture(scope="module")
+def skinned(models, tmp_path_factory):
+    target = tmp_path_factory.mktemp("skinned") / "skinned.glb"
+    report, code = clean(models / "skinned.glb", target)
+    assert code == 0, report
+    return report, Glb(models / "skinned.glb"), Glb(target), target
 
 
 def engine_metrics(path):
@@ -153,3 +161,44 @@ def test_a_failure_is_a_report_line_and_a_non_zero_exit(models, tmp_path, name, 
     report, code = clean(tmp_path / name, tmp_path / "out.glb", *extra)
     assert code != 0 and report["ok"] is False and said in report["error"]
     assert not (tmp_path / "out.glb").exists()
+
+
+# --- joints and influences
+
+
+@needs_blender
+def test_a_skin_over_the_limit_comes_out_within_it(skinned):
+    report, original, cleaned, target = skinned
+    limit = report["settings"]["maxJoints"]
+    assert original.joints() == [200]
+    assert cleaned.joints() == [limit]
+    assert report["joints"] == {"before": 200, "after": limit}
+    assert engine_metrics(target)["joints"] == limit
+
+
+@needs_blender
+def test_every_vertex_has_at_most_four_influences_that_sum_to_one(skinned):
+    report, original, cleaned, _ = skinned
+    assert report["mostInfluencesBefore"] == 6
+    assert any("JOINTS_1" in sets for _, _, sets in original.vertex_influences())
+    for influences, error, sets in cleaned.vertex_influences():
+        assert influences <= report["settings"]["influencesPerVertex"]
+        assert error < WEIGHT_ERROR
+        assert sets == ["JOINTS_0"]
+
+
+@needs_blender
+def test_the_clip_animates_only_nodes_that_exist_and_the_kept_joints(skinned):
+    _, original, cleaned, _ = skinned
+    assert len(cleaned.json["animations"]) == len(original.json["animations"]) == 1
+    joints = set(cleaned.skins()[0]["joints"])
+    (animated,) = cleaned.animated_nodes()
+    assert animated and set(animated) <= joints
+    assert max(animated) < len(cleaned.json["nodes"])
+
+
+@needs_blender
+def test_a_skin_within_the_limit_keeps_its_joints(models, tmp_path):
+    report, code = clean(models / "skinned.glb", tmp_path / "skinned.glb", "--settings", str(settings_file(tmp_path, maxJoints=256)))
+    assert code == 0 and report["joints"] == {"before": 200, "after": 200}
+    assert Glb(tmp_path / "skinned.glb").joints() == [200]
