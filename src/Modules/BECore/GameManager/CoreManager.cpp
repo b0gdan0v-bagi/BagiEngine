@@ -54,6 +54,7 @@
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneControlGroup.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
@@ -237,6 +238,7 @@ namespace BECore {
         // A client's new names are content only in the editor; a game keeps the pool closed to it
         const auto authoring = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneControl(*_controlService, activeScene, authoring, _sceneEditHistory.get());
+        RegisterSceneFindControl(*_controlService, activeScene);
         RegisterSceneNodeControl(*_controlService, activeScene, _sceneEditHistory.get());
         RegisterSceneSnapshotControl(*_controlService, activeScene);
         RegisterScenePutControl(*_controlService, activeScene, authoring, *_sceneEditHistory);
