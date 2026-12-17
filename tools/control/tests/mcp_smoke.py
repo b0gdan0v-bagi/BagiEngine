@@ -224,6 +224,8 @@ async def check_context(call) -> None:
     panels = await answer("editor_panels")
     check(panels["panels"], f"editor_panels lists no panel: {panels}")
     check("playState" in await answer("status"), "status answers no playState")
+    listed = await answer("asset_list", {"kind": "Texture", "limit": 1})
+    check("total" in listed and "assets" in listed, f"asset_list answers {listed}")
 
     row = await answer("editor_commands", {"id": LONG_COMMAND})
     if row["available"]:

@@ -277,6 +277,32 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
     return {"editor_commands": editor_commands, "editor_command": editor_command, "editor_panels": editor_panels, "editor_panel_set": editor_panel_set}
 
 
+def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
+    """The tools over the content files of the game, control methods of the same names; a member left out is not sent."""
+
+    call = link_call(current_link)
+
+    @reports_refusals
+    def asset_list(kind: str | None = None, folder: str | None = None, name: str | None = None, limit: int | None = None) -> dict[str, Any]:
+        """Lists the content files of the game by kind: {assets: [{kind, path, sprites?}], total, truncated}, sorted by path.
+
+        kind: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config or Other. folder: a virtual folder, every file below it. name: a text the file name contains.
+        limit: 1 to 500, default 200. A picture's `sprites` are the library entries that use it. Scripts are script_list's.
+        """
+        return call("asset_list", bagi_mcp.given(kind=kind, folder=folder, name=name, limit=limit))
+
+    @reports_refusals
+    def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None) -> dict[str, Any]:
+        """Copies a picture, sound, font or model of this machine into the game's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+
+        source: the absolute path of the file. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
+        the name of a sprite entry for the whole file. Never replaces a file. `path` is what a field takes; a field never takes a path of this machine.
+        """
+        return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite))
+
+    return {"asset_list": asset_list, "asset_import": asset_import}
+
+
 def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
     """The tools over the long operations a command started, control methods of the same names (`control-jobs-api.md`). `wait` of `job_status` is bounded
     below the call timeout of the server (30 s of 120), so a waiting call never ends in "may still run"."""
@@ -418,6 +444,7 @@ def build_server(profile: Profile, current_link: Callable[[], EditorLink], extra
         **make_context_tools(current_link),
         **make_command_tools(current_link),
         **make_job_tools(current_link),
+        **make_asset_tools(current_link),
         **make_run_tools(current_link),
         **(extra_tools or {}),
     }
