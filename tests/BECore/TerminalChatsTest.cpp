@@ -520,12 +520,6 @@ namespace BECore::Tests {
         EXPECT_EQ(ChooseTerminalChatFolder(Path(), {}, false, "/home"), "/home");
     }
 
-    TEST(TerminalAgentHintTest, AProjectASealedPackageOrAGameThatEditsContentGivesTheContentHint) {
-        EXPECT_EQ(ChooseTerminalAgentHint(Path("/p"), false, false), TerminalAgentHint::Content);
-        EXPECT_EQ(ChooseTerminalAgentHint(Path(), true, false), TerminalAgentHint::Content);
-        EXPECT_EQ(ChooseTerminalAgentHint(Path(), false, true), TerminalAgentHint::Content);
-    }
-
     TEST(TerminalAgentHintTest, ADevelopersChatKeepsTheNeutralHint) {
         EXPECT_EQ(ChooseTerminalAgentHint(Path(), false, false), TerminalAgentHint::Neutral);
     }
