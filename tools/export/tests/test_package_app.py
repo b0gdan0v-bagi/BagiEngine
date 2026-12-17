@@ -108,6 +108,20 @@ def test_the_package_is_a_bundle_and_its_zip(tmp_path):
     }
 
 
+def test_the_editor_app_of_the_demo_has_its_own_bundle_id():
+    assert package_app.editor_bundle_id("BagiDemo") == "dev.bagi.demoeditor"
+    assert package_app.editor_bundle_id("BagiPlayer") == "dev.bagiengine.editor"
+
+
+def test_the_editor_app_takes_the_bundle_id_of_its_target(tmp_path, monkeypatch):
+    monkeypatch.setitem(package_app.EDITOR_BUNDLE_IDS, TARGET, "dev.bagi.own")
+    out = make(MacGame(tmp_path), tmp_path / "out")
+
+    plist = plistlib.loads((out / "BagiEngine.app" / "Contents" / "Info.plist").read_bytes())
+
+    assert plist["CFBundleIdentifier"] == "dev.bagi.own"
+
+
 def test_the_plist_names_the_program_the_version_and_the_oldest_system(tmp_path):
     game = MacGame(tmp_path)
     roots = []

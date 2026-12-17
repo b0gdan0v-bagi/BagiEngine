@@ -90,6 +90,8 @@ The signature has no identity and nothing is notarised, so a downloaded app is o
 
 **Publish:** `app_target.py --publish <page> [--file ZIP]` (no `--file`: `$TODO_PUBLISH_FILE`) uploads a zip that this command made and signed, and neither builds nor signs: the people who try it get the bytes that were tried. The pipeline `macos` of `pipelines.toml` builds the demo's **editor** app (`--app --chat --zip-name`, not a game's app), has the owner try it and publishes it to `demo-macos`. Before any upload it refuses a file that is no zip of one `<Name>.app` with `Contents/Info.plist` and an executable in `Contents/MacOS/`, then the gate of the APK (`tools/alltests/publish_gate.py`: no `todo/` branch, the worktree at `TODO_BUILD_SHA`, a green full run, run when the commit has none). It goes through the Drive to `site_upload.MACOS_APP` with the access `approved` (`tools/web/DEPLOY.md`, "A site page"); exit 0, 1 a refusal (one `error:` line), 2 a bad argument.
 
+**Bundle ids:** a game's app `dev.bagiengine.<target>` ("A game's app"); the editor's app `dev.bagiengine.editor`, except a target in `EDITOR_BUNDLE_IDS` of `package_app.py`: `BagiDemo` gets `dev.bagi.demoeditor`, which the site's page `demo-macos` expects, so the demo's editor app shares no settings or permissions with a plain editor on the Mac. A new page gets a row there, never a guess from the name.
+
 **The icon** of either app is `<game root>/macos/AppIcon.icns` when the game has one, else `macos/AppIcon.icns` here, copied before the bundle is signed.
 
 ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").

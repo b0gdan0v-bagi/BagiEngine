@@ -25,6 +25,9 @@ from package_desktop import CONTENT_FOLDER, ENGINE_FOLDER, GAME_FOLDER, MARKER_N
 APP_NAME = "BagiEngine"
 BUNDLE_NAME = f"{APP_NAME}.app"  # the editor's
 BUNDLE_ID = "dev.bagiengine.editor"
+# The editor app of a target that has its own page on the site: the site checks CFBundleIdentifier against the page's id, and an
+# own id keeps its settings and permissions apart from the plain editor's. A target not listed gets BUNDLE_ID, never a guessed one.
+EDITOR_BUNDLE_IDS = {"BagiDemo": "dev.bagi.demoeditor"}
 # A game's app is named after its target, in the bundle id too
 GAME_ID_PREFIX = "dev.bagiengine."
 # The content readers use floating std::from_chars, which Apple's libc++ has from this version
@@ -111,6 +114,10 @@ def game_bundle_id(name: str) -> str:
     return GAME_ID_PREFIX + slug
 
 
+def editor_bundle_id(target: str) -> str:
+    return EDITOR_BUNDLE_IDS.get(target, BUNDLE_ID)
+
+
 def game_application_config(manifest: Manifest) -> bytes:
     """The application config of a game's app: the file the game reads, set to draw over Metal and to start the game."""
     sources = [root / "config" / APPLICATION_CONFIG_NAME for root in (manifest.game_root, manifest.engine_root)]
@@ -177,7 +184,7 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, game: boo
     resources = app / "Contents" / "Resources"
     binaries_folder.mkdir(parents=True)
     resources.mkdir()
-    plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=game_bundle_id(app.stem) if game else BUNDLE_ID,
+    plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=game_bundle_id(app.stem) if game else editor_bundle_id(manifest.executable.name),
                        documents_usage=None if game else DOCUMENTS_USAGE)
     (app / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
     binaries = []
