@@ -60,6 +60,15 @@ namespace BECore::Tests {
         EXPECT_EQ(name->ToStringView(), "Level 2");
     }
 
+    TEST_F(SceneCatalogTest, ANameInAnotherScriptIsGood) {
+        const IntrusivePtr<SceneManager> manager = TwoScenes();
+
+        const auto name = ValidateSceneName(*manager, "Сцена 2");
+
+        ASSERT_TRUE(name.has_value()) << name.error().c_str();
+        EXPECT_EQ(name->ToStringView(), "Сцена 2");
+    }
+
     TEST_F(SceneCatalogTest, ABadNameIsASentenceAndNothingIsInterned) {
         const IntrusivePtr<SceneManager> manager = TwoScenes();
         const String control = FreshText("tab") + "\tx";

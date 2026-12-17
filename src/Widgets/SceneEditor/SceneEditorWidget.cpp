@@ -816,8 +816,8 @@ namespace BECore {
         _edits.SealFinishedGesture();
         RemoteSession* const remote = FindRemote();
         // Also while the window is closed: a switch of the active scene (the Scenes panel) leaves the selection in a scene that is no longer shown, and the other panels follow it
-        if (remote == nullptr && _lastScene != nullptr && FindActiveScene() != _lastScene) {
-            Scene* const active = FindActiveScene();
+        Scene* const active = FindActiveScene();
+        if (remote == nullptr && _lastScene != nullptr && active != _lastScene) {
             AdoptScene(active);
             AnnounceSelection(active);
             AnnounceUIElement(active);

@@ -21,8 +21,8 @@ namespace BECore {
         constexpr const char* kNameAttribute = "name";
         constexpr const char* kViewWidthAttribute = "viewWidth";
         constexpr const char* kViewHeightAttribute = "viewHeight";
-        constexpr char kFirstPrintable = ' ';
-        constexpr char kDelete = '\x7f';
+        constexpr unsigned char kFirstPrintable = ' ';
+        constexpr unsigned char kDelete = 0x7f;
 
         void CollectRuntimeIds(const SceneNode& node, Vector<uint64_t>& out) {
             out.push_back(node.GetRuntimeId());
@@ -46,7 +46,11 @@ namespace BECore {
         if (text.size() > ReaderLimits::kMaxPoolStringBytes) {
             return std::unexpected(Format("A scene name is at most {} bytes: a longer one would not load back.", ReaderLimits::kMaxPoolStringBytes));
         }
-        if (eastl::any_of(text.begin(), text.end(), [](char c) { return c < kFirstPrintable || c == kDelete; })) {
+        if (eastl::any_of(text.begin(), text.end(), [](char c) {
+                // The bytes of a UTF-8 letter are above 0x7f: compared as signed they would look like control characters
+                const auto byte = static_cast<unsigned char>(c);
+                return byte < kFirstPrintable || byte == kDelete;
+            })) {
             return std::unexpected(String("A scene name has no control characters."));
         }
         if (text.front() == ' ' || text.back() == ' ') {

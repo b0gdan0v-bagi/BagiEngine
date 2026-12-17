@@ -216,7 +216,7 @@ namespace BECore {
         // The scene is in the file and the list from now on; a failed save leaves nothing of it
         if (!Host()->SaveActiveScene()) {
             scenes.SetActiveScene(previous->GetName());
-            static_cast<void>(scenes.RemoveScene(*made));
+            scenes.RemoveScene(*made);
             Fail(Format("The scene '{}' could not be saved, so it was not made.", name.ToStringView()));
             return;
         }

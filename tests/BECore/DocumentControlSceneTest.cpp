@@ -234,6 +234,16 @@ namespace BECore::Tests {
         EXPECT_NE(String(Call("doc_open", kOpen).Result().Raw()).find("scene:Main"), String::npos) << "the path still names the active scene";
     }
 
+    TEST_F(DocumentControlSceneTest, AnUnknownSceneIdGetsTheGeneralRefusalWithoutTheSwitchHint) {
+        WriteFile(ConfigFile(), kThreeScenes);
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply reply = Call("doc_get", R"({"document":"scene:Nowhere","node":"Box","path":"layer"})");
+
+        EXPECT_EQ(reply.ErrorCode(), "unknown_document");
+        EXPECT_EQ(String(reply.ErrorMessage()).find("scene.open"), String::npos);
+    }
+
     TEST_F(DocumentControlSceneTest, WithoutAListProviderOnlyTheActiveSceneHasARow) {
         WriteFile(ConfigFile(), kThreeScenes);
         ASSERT_NO_FATAL_FAILURE(Start());

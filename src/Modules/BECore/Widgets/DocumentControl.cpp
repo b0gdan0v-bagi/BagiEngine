@@ -324,6 +324,12 @@ namespace BECore {
             });
         }
 
+        bool IsListedScene(ContentDocuments& documents, StringView id) {
+            Vector<EditorDocumentState> rows;
+            documents.AppendFiles(EditorDocumentKind::Scene, rows);
+            return eastl::any_of(rows.begin(), rows.end(), [id](const EditorDocumentState& row) { return StringView(row.id) == id; });
+        }
+
     }  // namespace
 
     std::expected<void, ControlError> RequireEditorRuns(EditorRunsProvider& editorRuns) {
@@ -337,8 +343,8 @@ namespace BECore {
         if (ContentDocument* const document = documents.Find(id)) {
             return document;
         }
-        // A scene that is listed and not active is no document: the editor's Open Scene row makes it the active one
-        const bool isScene = DocumentIdName(EditorDocumentKind::Scene, id).has_value();
+        // A scene that is listed and not active is no document: the editor's Open Scene row makes it the active one. An id no row has gets the general hint
+        const bool isScene = DocumentIdName(EditorDocumentKind::Scene, id).has_value() && IsListedScene(documents, id);
         return RefuseMissing(
             documents, panels, [id](const EditorDocumentState& row) { return StringView(row.id) == id; },
             isScene ? Format("no document '{}' is open: only the active scene is, and editor_command scene.open (after view.scenes) makes another one active", ShownClientText(id))
