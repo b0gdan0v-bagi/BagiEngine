@@ -75,6 +75,8 @@ The order of the steps matters:
 
 **`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--game`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Chat"`, so the app opens the Chat workspace of the Desktop layout (the chat windows and the Viewport); nothing is connected until a chat begins (its Begin button starts the MCP server first when it is off) (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). It is an option, not the default: the guide's editor app and its smoke tests use the Desktop layout's menus. `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of `BagiEngine-<engine version>-macos-arm64.zip`, so a CI job can name the file it hands on.
 
+**Versions in `Info.plist`** (the editor's and a game's app): `CFBundleShortVersionString` is the engine version, which people see; `CFBundleVersion` is the commit count of HEAD (`git rev-list --count`) of the game's repository (the engine's for the editor), the rule of the APK's version code (`tools/mobile/apk_target.py`). The site orders a page's apps by it, refuses one that is not a whole number above its newest and names the file after it, so a dotted version is refused (422). Outside a git checkout it is 1.
+
 The signature has no identity and nothing is notarised, so a downloaded app is opened past Gatekeeper by hand. The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
 
 ## A game's app

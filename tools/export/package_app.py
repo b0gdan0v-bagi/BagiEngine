@@ -137,7 +137,16 @@ def engine_version(engine_root: Path) -> str:
         raise PackageError(f"cannot read the engine version: {error}") from error
 
 
-def info_plist(executable: str, version: str, *, name: str, bundle_id: str, documents_usage: str | None) -> str:
+def commit_count(root: Path) -> int:
+    """CFBundleVersion: the number of commits of HEAD of the repository holding `root`, the rule of the APK's version code
+    (tools/mobile/apk_target.py). The site orders a page's apps by it and refuses one that is not a whole number above its newest,
+    so the dotted engine version cannot stand here. Outside a git checkout it is 1, which the site takes only on an empty page."""
+    completed = subprocess.run(["git", "-C", str(root), "rev-list", "--count", "HEAD"], capture_output=True, text=True, check=False)
+    count = completed.stdout.strip()
+    return int(count) if completed.returncode == 0 and count.isdigit() and int(count) > 0 else 1
+
+
+def info_plist(executable: str, version: str, build: int, *, name: str, bundle_id: str, documents_usage: str | None) -> str:
     # Written by hand: plistlib needs pyexpat, which a Homebrew Python can lack (scenes.py)
     values = {
         "CFBundleDevelopmentRegion": "en",
@@ -149,7 +158,7 @@ def info_plist(executable: str, version: str, *, name: str, bundle_id: str, docu
         "CFBundleName": name,
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version,
-        "CFBundleVersion": version,
+        "CFBundleVersion": str(build),
         "LSMinimumSystemVersion": MINIMUM_SYSTEM,
     }
     if documents_usage:
@@ -162,13 +171,13 @@ def info_plist(executable: str, version: str, *, name: str, bundle_id: str, docu
             "</dict>\n</plist>\n")
 
 
-def _assemble(manifest: Manifest, app: Path, version: str, game: bool, checkpoint: Callable[[], None]) -> list[Path]:
+def _assemble(manifest: Manifest, app: Path, version: str, build: int, game: bool, checkpoint: Callable[[], None]) -> list[Path]:
     """Makes the bundle and returns its binaries, the libraries first and the executable last."""
     binaries_folder = app / "Contents" / "MacOS"
     resources = app / "Contents" / "Resources"
     binaries_folder.mkdir(parents=True)
     resources.mkdir()
-    plist = info_plist(manifest.executable.name, version, name=app.stem, bundle_id=game_bundle_id(app.stem) if game else BUNDLE_ID,
+    plist = info_plist(manifest.executable.name, version, build, name=app.stem, bundle_id=game_bundle_id(app.stem) if game else BUNDLE_ID,
                        documents_usage=None if game else DOCUMENTS_USAGE)
     (app / "Contents" / "Info.plist").write_text(plist, encoding="utf-8")
     binaries = []
@@ -271,13 +280,14 @@ def write_platform(content: Path, overlay: Path, release_url: str | None, chat: 
 
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner, otool: Otool = otool_output,
             game: bool = False, release: bool = False, release_url: str | None = None, chat: bool = False, archive_name: str | None = None,
-            checkpoint: Callable[[], None] = lambda: None) -> Path:
+            checkpoint: Callable[[], None] = lambda: None, build_number: Callable[[Path], int] = commit_count) -> Path:
     """Makes the app bundle and its zip from the manifest's target and returns `out_dir`, resolved.
 
     Without `game` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `game` it
     is the app of the game, named after its executable, and `release` ships cooked config. `chat` (the editor's app only) has the editor
     open the Chat workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
-    `otool` reads the binaries, `checkpoint` raises to give the export up. Whatever fails or raises, a package that was in
+    `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives CFBundleVersion from the root of the
+    game's repository (the engine's for the editor). Whatever fails or raises, a package that was in
     `out_dir` stays as it was."""
     if release_url is not None:
         check_release_url(release_url)
@@ -287,6 +297,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         raise PackageError("--chat is the editor's: a game's app opens its own game")
     manifest = package_desktop.read_manifest(manifest_file)
     version = engine_version(manifest.engine_root)
+    build = build_number(manifest.game_root if game else manifest.engine_root)
     # Read before anything is written, so a game without a usable file is refused at once
     game_config = game_application_config(manifest) if game else b""
     name = manifest.executable.name if game else APP_NAME
@@ -300,7 +311,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         # First: it makes what a killed export leaves behind replaceable
         (partial / MARKER_NAME).write_text(f"{bundle}/Contents/MacOS/{manifest.executable.name}\n", encoding="utf-8")
         app = partial / bundle
-        binaries = _assemble(manifest, app, version, game, checkpoint)
+        binaries = _assemble(manifest, app, version, build, game, checkpoint)
         _relocate(binaries, runner, otool)
         # Before the cook: the system kills a program whose binary changed after it was signed
         for binary in binaries:
