@@ -953,6 +953,27 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(McpProtocolTest, TheCommittedTableOffersTheFourPromptsAndEachCarriesItsRecipesUnderTheBudget) {
+        // MAX_MESSAGE_BYTES of tools/control/bagi_native_prompts.py
+        constexpr size_t kMessageBudget = 6000;
+        const ControlReply listed = Request("prompts/list");
+        Vector<String> names;
+        for (const JsonView prompt : MemberOf(listed.Result(), "prompts").Items()) {
+            names.push_back(StringOf(prompt, "name"));
+        }
+        EXPECT_EQ(names, (Vector<String>{"change-the-scene", "add-an-object", "check-and-save", "write-a-script"}));
+
+        for (const McpPrompt& prompt : _table->GetPrompts()) {
+            const ControlReply reply = Request("prompts/get", Format(R"({{"name":"{}"}})", prompt.name));
+            const String text = StringOf(MemberOf(*MemberOf(reply.Result(), "messages").Items().begin(), "content"), "text");
+            EXPECT_LE(text.size(), kMessageBudget) << prompt.name.c_str();
+            EXPECT_TRUE(StringView(text).starts_with(prompt.intro)) << prompt.name.c_str();
+            for (const McpPromptRead& read : prompt.reads) {
+                EXPECT_NE(text.find(Require(_table->FindRecipe(read.topic, read.recipe)).text), String::npos) << prompt.name.c_str() << " lacks " << read.recipe.c_str();
+            }
+        }
+    }
+
     TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {
         ASSERT_FALSE(_table->GetScriptGuide().empty());
         const String head = "{}\n\n## This game's API\n"_format(_table->GetScriptGuide());

@@ -79,6 +79,7 @@ def build() -> dict[str, Any]:
     import bagi_hints
     import bagi_native_mcp
     import bagi_native_prompt
+    import bagi_native_prompts
     import bagi_native_texts
     import bagi_scripts
     from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
@@ -116,6 +117,7 @@ def build() -> dict[str, Any]:
             {"topic": item.topic, "recipe": item.recipe, "title": item.title, "keywords": list(item.keywords), "text": item.text}
             for item in bagi_guide.recipes(profile.guide)
         ],
+        "prompts": prompt_rows(bagi_native_prompts, {(item.topic, item.recipe) for item in bagi_guide.recipes(profile.guide)}),
         "scriptGuide": bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip()),
         "hints": bagi_hints.hints_for(True),
         "deniedBuiltIns": list(DENIED_BUILT_INS),
@@ -124,9 +126,30 @@ def build() -> dict[str, Any]:
     return content
 
 
+def prompt_rows(source: Any, recipes: set[tuple[str, str]]) -> list[dict[str, Any]]:
+    """The rows of `prompts` from the module @p source (`PROMPTS`, `ARGUMENT`, `ARGUMENT_DESCRIPTION`). Raises ExportError for a read that names no
+    recipe of @p recipes, as the C++ table would refuse the file."""
+    rows = []
+    for prompt in source.PROMPTS:
+        for topic, recipe in prompt.reads:
+            if (topic, recipe) not in recipes:
+                raise ExportError(f"prompt {prompt.name} reads {topic}/{recipe}, a recipe the guide of the editor lacks")
+        rows.append(
+            {
+                "name": prompt.name,
+                "title": prompt.title,
+                "description": prompt.description,
+                "argument": {"name": source.ARGUMENT, "description": source.ARGUMENT_DESCRIPTION},
+                "intro": prompt.intro,
+                "reads": [{"topic": topic, "recipe": recipe} for topic, recipe in prompt.reads],
+            }
+        )
+    return rows
+
+
 def served_texts(content: dict[str, Any]) -> Iterator[tuple[str, str]]:
-    """Every text of the file a model reads, with where it is: the guide, the hints, the tools' descriptions, notes of arguments and `next`, the instructions
-    and the chat's two texts and the script guide. The recipes repeat the guide and are left out."""
+    """Every text of the file a model reads, with where it is: the guide, the hints, the tools' descriptions, notes of arguments and `next`, the instructions,
+    the prompts' own texts, the chat's two texts and the script guide. The recipes repeat the guide and are left out."""
     for topic, text in content["guide"].items():
         yield f"guide topic {topic}", text
     for code, text in content["hints"].items():
@@ -136,6 +159,11 @@ def served_texts(content: dict[str, Any]) -> Iterator[tuple[str, str]]:
         yield from ((f"{place} of tool {tool['name']}", text) for place, text in _schema_descriptions(tool["inputSchema"]))
         if "next" in tool:
             yield f"next of tool {tool['name']}", tool["next"]
+    for prompt in content["prompts"]:
+        yield f"title of prompt {prompt['name']}", prompt["title"]
+        yield f"description of prompt {prompt['name']}", prompt["description"]
+        yield f"intro of prompt {prompt['name']}", prompt["intro"]
+        yield f"argument note of prompt {prompt['name']}", prompt["argument"]["description"]
     yield "instructions", content["instructions"]
     yield "chat instructions", content["chat"]["instructions"]
     yield "chat system prompt", content["chat"]["systemPrompt"]

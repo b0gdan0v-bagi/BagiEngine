@@ -232,6 +232,8 @@ def planted(place: str, text: str) -> dict:
         "instructions": lambda: content.__setitem__("instructions", content["instructions"] + text),
         "chat": lambda: content["chat"].__setitem__("systemPrompt", content["chat"]["systemPrompt"] + text),
         "script guide": lambda: content.__setitem__("scriptGuide", content["scriptGuide"] + text),
+        "prompt intro": lambda: content["prompts"][0].__setitem__("intro", content["prompts"][0]["intro"] + text),
+        "prompt description": lambda: content["prompts"][0].__setitem__("description", content["prompts"][0]["description"] + text),
     }
     where[place]()
     return content
@@ -241,7 +243,7 @@ def test_the_committed_table_names_no_tool_the_editors_own_server_lacks():
     export_mcp.check_names(table())
 
 
-@pytest.mark.parametrize("place", ["topic", "hint", "description", "argument", "next", "instructions", "chat", "script guide"])
+@pytest.mark.parametrize("place", ["topic", "hint", "description", "argument", "next", "instructions", "chat", "script guide", "prompt intro", "prompt description"])
 def test_a_text_that_names_a_tool_of_another_server_refuses_the_export_with_the_place_and_the_name(place):
     with pytest.raises(export_mcp.ExportError) as refused:
         export_mcp.check_names(planted(place, " Then call launch_game(editor=True)."))
@@ -284,3 +286,25 @@ def test_every_tool_the_sidecar_serves_is_one_of_the_names_the_check_knows():
         served = {tool.name for tool in asyncio.run(agentchat_mcp.build_server(profile, lambda: None).list_tools())}
         assert served <= known, sorted(served - known)
     assert not set(SIDECAR_ONLY_TOOLS) & set(APP_TOOLS)
+
+
+def test_the_file_has_the_prompts_of_the_python_list_with_their_one_optional_argument():
+    import bagi_native_prompts
+
+    rows = table()["prompts"]
+
+    assert [row["name"] for row in rows] == [prompt.name for prompt in bagi_native_prompts.PROMPTS]
+    for row in rows:
+        assert row["argument"]["name"] == bagi_native_prompts.ARGUMENT
+        assert row["reads"] and all(set(read) == {"topic", "recipe"} for read in row["reads"])
+
+
+def test_a_read_of_a_missing_recipe_refuses_the_export_with_the_bad_text_code(monkeypatch, tmp_path, capsys):
+    import bagi_native_prompts
+
+    broken = bagi_native_prompts.Prompt("broken", "T", "D.", "I.", (("tools", "no_such_recipe"),))
+    monkeypatch.setattr(bagi_native_prompts, "PROMPTS", (broken,))
+    monkeypatch.setattr(export_mcp, "OUTPUT", tmp_path / "editor.json")
+
+    assert export_mcp.main([]) == export_mcp.EXIT_BAD_TEXT
+    assert "broken" in capsys.readouterr().err and not (tmp_path / "editor.json").exists()
