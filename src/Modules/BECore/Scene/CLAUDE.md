@@ -42,6 +42,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 - **The expansion is done on a copy:** the cached document of `ConfigManager` keeps its references. To read the **file**: `LoadSceneDocument`.
 - **A cooked `SceneConfig.bin`** is read as it is (`LoadSceneManagerFromBinary`; `Config/CLAUDE.md`, "Binary configs").
 - **Runtime instantiation:** `Scene::InstantiateNode` (`Scene.h`). `SceneNode::GetSourceRef()` names the node file of an instance; a copy keeps it.
+- **A node file from a live node:** `NodeFileEdit/CLAUDE.md`.
 
 ## Saving
 
@@ -57,7 +58,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`. Everyt
 
 ## Node file documents
 
-`NodeFileDocument`: a node file edited as data for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`. Nested instances are expanded for a request, kept as `<node ref>` when saved. A save patches the file as "Saving" does (`PatchNodeElement`, removals too); a change on disk of it or of a file it nests is read, the unsaved fields moved onto it, and it reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
+`NodeFileDocument`: a node file edited as data for the `doc_*` methods (`.claude/rules/control-document-api.md`), over `XmlFileDocument`. Nested instances are expanded for a request, kept as `<node ref>` when saved. A save patches the file as "Saving" does; a change on disk of it or of a file it nests is read, the unsaved fields moved onto it, and it reaches edited scenes (`Edit/CLAUDE.md`, "A changed node file").
 
 For a window over it: `GetRevision()` moves exactly when the current form does (no I/O), `PeekHistory()` reads no file, `MakeView()` is a detached node of the current form, and `SetMany(where, writes)` writes several leaves as one step, or none when one is refused. `ChangeForm(where, change, label)` splices into the form of one node, one step; refused below a `<node ref>` and when it would not load as written. `NodeFileWrites` turns the difference of a live component or node and the file's into those writes. `GetFileText()` / `RestoreFileText()` give and put back the file's bytes: the layout a save drops.
 
