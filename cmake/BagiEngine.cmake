@@ -496,6 +496,13 @@ function(be_link_engine TARGET_NAME)
         $<LINK_LIBRARY:WHOLE_ARCHIVE,PhysicsModule>
     )
 
+    # The main thread's stack of macOS and Linux (8 MB) on Windows too, whose default is 1 MB: a script's re-entry into C++ is bounded by
+    # Luau's count of nested C calls, which an unoptimised Debug frame of cl outgrows long before that count, and ends as a crash, not
+    # as the script's "stack overflow" error
+    if(WIN32)
+        target_link_options(${TARGET_NAME} PRIVATE "LINKER:/STACK:8388608")
+    endif()
+
     # ScriptComponent registers in a static initializer as well: every game can name it in a scene file
     target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,LuauHostModule>)
 

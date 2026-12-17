@@ -80,7 +80,10 @@ target_include_directories(BagiBox2dDeterminismScene PUBLIC ${BOX2D_SHARED_DIR})
 target_link_libraries(BagiBox2dDeterminismScene PUBLIC box2d)
 target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOAT_OPTION})
 
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene)
+# RuntimeModule whole: the panel models register in static initializers, and the shipped panels name models no test names (cl emits an
+# inline vtable in every unit that uses it, so nothing else pulls such a model's object out of the archive)
+be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene
+    WHOLE_ARCHIVE RuntimeModule)
 
 # The cook of the textures exists on a desktop only
 if(TARGET TextureCookModule)
