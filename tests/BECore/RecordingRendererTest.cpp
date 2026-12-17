@@ -122,7 +122,7 @@ namespace BECore::Tests {
     }
 
     TEST(RecordingRendererTest, TheOutputClearColorIsOpaqueBlackUntilARendererKeepsOne) {
-        const RecordingRenderer renderer;
+        const RecordingRenderer renderer{};
 
         EXPECT_TRUE(ColorsEqual(renderer.GetOutputClearColor(), Color{0, 0, 0, 255}));
     }
