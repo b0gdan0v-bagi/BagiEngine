@@ -743,13 +743,13 @@ def content_validate(document: str | None = None, cook: bool | None = None, proj
 
 @server.tool()
 @reports_errors
-def doc_list(kind: str | None = None) -> dict[str, Any]:
-    """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path}]} sorted by id.
+def doc_list(kind: str | None = None, scope: str | None = None) -> dict[str, Any]:
+    """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 
-    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material). Editor run mode only. Errors: not_editor,
-    invalid_params.
+    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material). scope keeps `game` (the product's content, the default here), `editor` (the
+    editor's own panel configs) or `all`. Editor run mode only. Errors: not_editor, invalid_params.
     """
-    return session.call("doc_list", given(kind=kind))
+    return session.call("doc_list", {"scope": "game" if scope is None else scope, **given(kind=kind)})
 
 
 @server.tool()
@@ -786,6 +786,54 @@ def doc_set(
     hidden, interning), and edit_open for a scene document while another client's edit group is open.
     """
     return session.call("doc_set", given(document=document, path=path, value=value, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_put(
+    document: str, path: str, value: Any, node: str | int | None = None, component: str | None = None, index: int | None = None
+) -> dict[str, Any]:
+    """Replaces what `path` names (a leaf, an object, a list, an element) by JSON, as one history step, all or nothing; answers {changed, dirty, document, path}.
+
+    The address as in doc_get. `value` is read as scene_put reads a snapshot, so it must hold exactly the types the field has (doc_get or doc_snapshot shows them).
+    changed false: the value was held already, no step. Configs, the sprite library, screens and materials (`parameters.<name>`, null takes an item out) take
+    `path` alone; a node file takes `node`, `component` and a whole top-level field of the component. The scene has scene_put. Errors: those of doc_set and
+    invalid_params (a value the field does not read), not_editable.
+    """
+    return session.call("doc_put", given(document=document, path=path, value=value, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_list_insert(
+    document: str,
+    path: str,
+    at: int | None = None,
+    type: str | None = None,
+    value: dict[str, Any] | None = None,
+    node: str | int | None = None,
+    component: str | None = None,
+    index: int | None = None,
+) -> dict[str, Any]:
+    """Adds an element to a list of a document as one history step: `path` ends at the list (`sprites`, `sinks`, `elements[0].children`). Answers {at, dirty, document, path, size}.
+
+    at: the position from 0 (none: the end). type: a class of the list's factory (a logger `sinks` row, a screen's UIElement; with a value that names none of its own, or the same), none for other lists. value: the
+    new element as a file holds it, e.g. a sprite {name, texturePath, srcRect}; none: a default element, which a sprite cannot be (its name is required). A node file with `component` edits a list
+    of it; without one `path` is `components` or `children` of the node. A material has no list. Errors: those of doc_put and not_a_list, out_of_range, unknown_type.
+    """
+    return session.call("doc_list_insert", given(document=document, path=path, at=at, type=type, value=value, node=node, component=component, index=index))
+
+
+@server.tool()
+@reports_errors
+def doc_list_remove(
+    document: str, path: str, at: int, node: str | int | None = None, component: str | None = None, index: int | None = None
+) -> dict[str, Any]:
+    """Removes the element at position `at` (required) of a list of a document, as one history step; undo with the document id brings it back. Answers {at, dirty, document, path, size}.
+
+    The address as in doc_list_insert. Errors: those of doc_list_insert but unknown_type.
+    """
+    return session.call("doc_list_remove", given(document=document, path=path, at=at, node=node, component=component, index=index))
 
 
 @server.tool()

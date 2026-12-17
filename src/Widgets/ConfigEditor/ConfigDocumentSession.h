@@ -94,14 +94,27 @@ namespace BECore {
         /// Reads the file again, then `Reset`; a file that cannot be read leaves the loaded XML, which is opened instead
         void Reload();
 
+        /// Whether the type of the objects has a check (`ConfigCheck`, `EditableConfigRegistry`), which `Save` and `content_validate` run
+        [[nodiscard]] bool HasCheck() const;
+
+        /// The reasons that check gives for the objects as they are now; empty when it finds none, and for a config edited as text
+        [[nodiscard]] Vector<String> RunCheck() const;
+
         /**
          * @brief Writes the edits into the config and saves its file, asking for an error toast when it cannot
          *
-         * The steps stay, so a saved edit can be taken back; a text config that opens as objects after the save loses them. After a save that cannot write
-         * the file the config is unsaved until one succeeds.
+         * The check of the document's type runs first: a refusal writes nothing and keeps the edits and the steps (`GetSaveRefusal`). The steps stay after
+         * a save, so a saved edit can be taken back; a text config that opens as objects after the save loses them. After a save that cannot write the
+         * file the config is unsaved until one succeeds.
          * @return false when the file was not written
          */
         bool Save();
+
+        /// The reasons the last `Save` was refused for; empty after a save that wrote, after any step since the refusal and after `Reset`
+        [[nodiscard]] const Vector<String>& GetSaveRefusal() const;
+
+        /// The refusal as one line for a toast or an error: the first reasons, each cut short, since a reason may carry text of a file or a client
+        [[nodiscard]] String DescribeSaveRefusal() const;
 
         /**
          * @brief Takes a value of a config edited as text, as one step
@@ -126,6 +139,7 @@ namespace BECore {
         };
 
         void Open();
+        [[nodiscard]] const ConfigCheckFunction* FindCheck() const;
         [[nodiscard]] Optional<TextValue> FindTextValue(const ConfigTextAddress& address) const;
         /// Makes @p value what a Save writes there: staged, or nothing staged when the file holds it
         void Stage(const TextValue& at, StringView value);
@@ -140,6 +154,8 @@ namespace BECore {
         CommandHistory _history;                      // of the one mode the config is edited in
         Optional<ReflectedConfigDocument> _document;  // holds node handles into the config's XML
         String _textModeNote;
+        Vector<String> _saveRefusal;
+        uint64_t _refusalVersion = 0;  // of `_history` when `_saveRefusal` was made: a step moves it
         uint32_t _openCount = 0;
         bool _unwritten = false;  // a save put the edits into the XML and could not write the file
         bool _makingOwnChange = false;

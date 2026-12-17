@@ -49,7 +49,7 @@ NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start 
 # name is served
 _APP_CLASSES = """\
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
-Write: the scene_* tools that change the scene, doc_set, script_write; save (scene_save, doc_save) only when asked.
+Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
 Acts in the editor: editor_command, editor_panel_set, play, step, stop.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never loop without wait. An answer may carry `next`: the call that likely follows.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.

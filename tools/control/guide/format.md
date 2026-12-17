@@ -29,9 +29,9 @@ A project holds content and no settings of the program. A file of the folder tak
 | `engineVersion` | the engine that wrote the project last | written for you |
 | `contentVersion` | the version of the content format the project was written in last | written for you |
 
-The numbers of the example are only examples. You may edit `name`, `startScene` and `description` with your own file tool while the program does not run.
+The numbers of the example are only examples. Edit `name`, `startScene` and `description` through the document `config:project` (`doc_open(path="project.xml")`, then `doc_set` and `doc_save`; the editor refuses the save under `--content-overlay`, which covers `config/` and `assets/` only). A person may also edit the file while the program does not run.
 
-Never write `engineVersion` or `contentVersion` yourself. Both are written when the project is made and by every save of its content through the tools (a script write included); the update of an older project writes `contentVersion`. Playing writes nothing.
+Never write `engineVersion` or `contentVersion` yourself (the document refuses them: they are read only). Both are written when the project is made and by every save of its content through the tools (a script write included); the update of an older project writes `contentVersion`. Playing writes nothing.
 
 ## Versions
 <!-- keywords: version, contentVersion, older project, .bagi-backup, newer project -->

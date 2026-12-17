@@ -35,6 +35,14 @@ A game writes "on this event, when this holds, call this method" in a `<Bindings
 - The level `event` is the delivered event (or the payload of a member) in `when` and `args`. The linker adds it after the document's levels, so a document declares no level of that name, and one whose bindings or transitions have an `on` does not fill the context to its limit. It is nothing to subscribe to or call on, and a named formula cannot read it: the formulas are checked against the document's context alone.
 - `id` is optional and unique; a message names the binding by it.
 
+## Editing a document
+
+The editor's `doc_*` methods open any file whose document element is `Bindings`, whatever its stem: `BindingsLibrary.cpp` registers an `EditableConfig<BindingsDocument>` by root element (`Cook/CLAUDE.md`, "Editable configs") and a `ConfigCheck<BindingsDocument>` that runs `LinkBindings`. The check is kept by type, so a game's own `CookableConfig<BindingsDocument>` gets it too. `doc_save` refuses a document that does not link (`save_failed` with the problems, the file untouched, the edits kept) and `content_validate` lists the same problems; the types a document names must be registered in the editor's program, so the editor of a game that lacks one reads the file as text.
+
+- `bindings` and `machines` are lists of the root, written `<binding>` and `<machine>`; `states`, `enter`, `exit` and `transitions` of a machine added whole are written `item`, which the reader takes as well.
+- `context` and `formulas` are accessor types without members: a path cannot name them (`not_a_value`) and `doc_put` of either is refused. The rules, machines and states are the editable part, and a save keeps the `<context>` and the `<formulas>` as written.
+- A save writes a changed top-level field whole (`bindings` or `machines`), so the layout of a machine after an edit is the writer's, not the file's.
+
 ## State machines
 
 ```xml

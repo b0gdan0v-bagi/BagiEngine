@@ -16,7 +16,6 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kEngineVersionAttribute = "engineVersion";
         constexpr StringView kContentFolder = "config";
         constexpr StringView kContentExtension = ".xml";
 

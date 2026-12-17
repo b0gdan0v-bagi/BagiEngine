@@ -36,6 +36,9 @@ CONTENT_TOOLS = (
     "doc_open",
     "doc_get",
     "doc_set",
+    "doc_put",
+    "doc_list_insert",
+    "doc_list_remove",
     "doc_snapshot",
     "doc_save",
     "list_types",
@@ -66,6 +69,9 @@ SCENE_WRITE_TOOLS = (
     "scene_list_remove",
     "scene_put",
     "doc_set",
+    "doc_put",
+    "doc_list_insert",
+    "doc_list_remove",
 )
 
 # The tools the editor refuses while a group is open, its owner included, and `script_run`, whose Play ends a group: a server that opens the turn's group

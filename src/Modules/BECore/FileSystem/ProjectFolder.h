@@ -21,6 +21,11 @@ namespace BECore {
     inline constexpr StringView kProjectManifestElement = "project";
     inline constexpr StringView kProjectStartSceneAttribute = "startScene";
 
+    /// The other attributes of the manifest; `engineVersion` is written by a save of any file of the project (StampProjectManifest), like `contentVersion` (ContentVersion.h)
+    inline constexpr StringView kProjectNameAttribute = "name";
+    inline constexpr StringView kProjectDescriptionAttribute = "description";
+    inline constexpr StringView kEngineVersionAttribute = "engineVersion";
+
     /// `--project=<dir>`
     inline constexpr StringView kProjectFlag = "--project";
 

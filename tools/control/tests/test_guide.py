@@ -480,3 +480,24 @@ def test_the_native_scripts_ending_keeps_the_first_three_steps_of_the_chats():
 def test_the_other_profiles_read_every_ending_they_read_before():
     assert "scene_tree() shows the active scene" in bagi_guide.read("start", EDITOR)
     assert "undo() takes a change back" in bagi_guide.read("content", APP) and "undo() takes a change back" in bagi_guide.read("content", NATIVE)
+
+
+def test_not_editable_hint_no_longer_sends_bindings_to_a_file():
+    hint = HINTS["not_editable"]
+    assert "written as a file" not in hint
+    assert "No tool writes rules" not in bagi_guide.read("bindings", EDITOR)
+
+
+def test_not_editable_hint_no_longer_promises_a_file_for_text_strings_and_the_manifest():
+    hint = HINTS["not_editable"]
+    assert "project.xml" not in hint and "string table" not in hint
+    assert "take doc_set only" not in hint and "a material has no list" in hint
+
+
+def test_the_guide_names_the_documents_of_strings_fonts_and_the_manifest():
+    content = bagi_guide.read("content", EDITOR)
+    for name in ("config:UIStrings", "config:TextConfig", "config:project"):
+        assert name in content
+    assert "languages[0].strings[3].text" in content and "families[1].faces" in content
+    assert "config:project" in bagi_guide.read("format", EDITOR)
+    assert "No manifest" not in bagi_guide.read("limits", NATIVE)

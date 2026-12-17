@@ -1,6 +1,7 @@
 #include "ContentSnapshot.h"
 
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Reflection/TypeRegistry.h>
@@ -42,6 +43,10 @@ namespace BECore {
             return json;
         }
 
+        std::unexpected<ControlError> Refused(PropertyErrorCode code, String message) {
+            return std::unexpected(MakePropertyControlError({code, std::move(message)}));
+        }
+
     }  // namespace
 
     std::expected<void, ControlError> WriteSnapshotPart(StringView object, const TypeInfo& type, const PropertyPath& path, StringView shownPath, JsonWriter& writer) {
@@ -55,6 +60,108 @@ namespace BECore {
         }
         WriteJson(writer, *found);
         return {};
+    }
+
+    std::expected<String, ControlError> ReplaceAtPath(StringView whole, const PropertyPath& path, StringView raw) {
+        JsonTape replacement;
+        if (const auto parsed = replacement.Parse(raw); !parsed) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("the value is no JSON: {}", parsed.error().message)));
+        }
+        if (path.segments.empty()) {
+            return String(raw);
+        }
+        JsonTape tape;
+        if (const auto parsed = tape.Parse(whole); !parsed) {
+            return std::unexpected(MakeControlError(ControlErrors::kInternalError, Format("the object cannot be written as JSON: {}", parsed.error().message)));
+        }
+        JsonView at(tape, 0);
+        for (size_t i = 0; i < path.segments.size(); ++i) {
+            const PathSegment& segment = path.segments[i];
+            const bool last = i + 1 == path.segments.size();
+            const String place = FormatPropertyPath(path.segments, i + 1);
+            if (segment.kind == PathSegmentKind::Field) {
+                if (!at.IsObject()) {
+                    return Refused(PropertyErrorCode::invalid_path, Format("'{}': the value above is no object", place));
+                }
+                const Optional<JsonView> member = at.Find(segment.text);
+                if (!member && last) {
+                    // The object's closing brace is its last byte: a new member goes in front of it
+                    String key;
+                    JsonWriter keyWriter(key);
+                    keyWriter.Value(StringView(segment.text));
+                    const StringView object = at.Raw();
+                    const size_t close = static_cast<size_t>(object.data() - whole.data()) + object.size() - 1;
+                    String made(whole.data(), close);
+                    made += at.Size() == 0 ? "" : ",";
+                    made += key;
+                    made += ":";
+                    made.append(raw.data(), raw.size());
+                    made.append(whole.data() + close, whole.size() - close);
+                    return made;
+                }
+                if (!member) {
+                    return Refused(PropertyErrorCode::not_found, Format("'{}' is not in the value", place));
+                }
+                at = *member;
+            } else if (segment.kind == PathSegmentKind::Index) {
+                if (!at.IsArray()) {
+                    return Refused(PropertyErrorCode::invalid_path, Format("'{}': the value above is no list", place));
+                }
+                if (segment.index >= at.Size()) {
+                    return Refused(PropertyErrorCode::out_of_range, Format("'{}': the list holds {}", place, at.Size()));
+                }
+                uint32_t position = 0;
+                for (const JsonView item : at.Items()) {
+                    if (position++ == segment.index) {
+                        at = item;
+                        break;
+                    }
+                }
+            } else {
+                return Refused(PropertyErrorCode::invalid_path, Format("'{}': a map is not put by key", place));
+            }
+        }
+        const StringView old = at.Raw();
+        const size_t from = static_cast<size_t>(old.data() - whole.data());
+        String made(whole.data(), from);
+        made.append(raw.data(), raw.size());
+        made.append(whole.data() + from + old.size(), whole.size() - from - old.size());
+        return made;
+    }
+
+    std::expected<String, ControlError> ElementOfType(JsonView element, StringView type) {
+        if (type.empty()) {
+            return String(element.Raw());
+        }
+        const auto invalid = [](String message) { return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message))); };
+        if (!element.IsObject()) {
+            return invalid("'value' is an object when 'type' is given");
+        }
+        String quoted;
+        JsonWriter quotedWriter(quoted);
+        quotedWriter.Value(type);
+        if (const Optional<JsonView> own = element.Find("type")) {
+            if (own->Raw() != StringView(quoted)) {
+                return invalid(Format("'type' is '{}' and the 'type' of 'value' names another class", type));
+            }
+            return String(element.Raw());
+        }
+        const StringView raw = element.Raw();
+        String made("{\"type\":");
+        made += quoted;
+        made += element.Size() == 0 ? "" : ",";
+        made.append(raw.data() + 1, raw.size() - 1);
+        return made;
+    }
+
+    void SetUpClientReader(IDeserializer& reader) {
+        reader.SetDiagnostics(DiagnosticsMode::Error);
+        reader.SetPoolNameMode(PoolNameMode::Intern);
+    }
+
+    ControlError UnreadValueError(StringView place, const IDeserializer& reader) {
+        const DeserializeError& first = reader.GetErrors().front();
+        return MakeControlError(ControlErrors::kInvalidParams, Format("{}: the value does not read: {}: {}", place, first.path, first.errorMessage));
     }
 
 }  // namespace BECore

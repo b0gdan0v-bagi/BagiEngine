@@ -1,0 +1,10 @@
+<UIStrings default="en">
+  <language id="en">
+    <string key="panel.title" text="Hello"/>
+    <string key="panel.ok" text="OK"/>
+  </language>
+  <language id="ru">
+    <string key="panel.title" text="Привет"/>
+    <string key="panel.ok" text="Готово"/>
+  </language>
+</UIStrings>

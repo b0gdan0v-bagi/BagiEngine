@@ -57,7 +57,7 @@ namespace BECore::Tests {
         /// The params of a call about the document of the active scene: what the gate treats as a write to the scene
         constexpr StringView kSceneDocument = R"({"document":"scene:Main"})";
 
-        constexpr StringView kStubbed[] = {"doc_set", "artgen_accept", "doc_save", "scene_save"};
+        constexpr StringView kStubbed[] = {"doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "artgen_accept", "doc_save", "scene_save"};
 
         class SceneControlGroupTest : public ::testing::Test {
         protected:
@@ -341,9 +341,9 @@ namespace BECore::Tests {
 
     TEST_F(SceneControlGroupTest, AnotherClientsWriteIsRefusedWhateverTheMethodAndChangesNothingWhileTheOwnersGoIn) {
         // Every name of the gate's list must be a registered method, or the call below is unknown_method
-        const StringView writes[] = {"scene_set",           "scene_set_node",         "scene_add_node",    "scene_remove_node", "scene_move_node", "scene_rename_node",
-                                     "scene_add_component", "scene_remove_component", "scene_list_insert", "scene_list_remove", "scene_put",       "doc_set",
-                                     "artgen_accept",       "scene_duplicate_node"};
+        const StringView writes[] = {
+            "scene_set",         "scene_set_node", "scene_add_node", "scene_remove_node", "scene_move_node", "scene_rename_node", "scene_add_component", "scene_remove_component", "scene_list_insert",
+            "scene_list_remove", "scene_put",      "doc_set",        "doc_put",           "doc_list_insert", "doc_list_remove",   "artgen_accept",       "scene_duplicate_node"};
         _history.MarkSaved();
         ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
         ExpectOk(_alpha, "scene_set_node", R"({"node":"Thing","layer":3})");
@@ -412,6 +412,20 @@ namespace BECore::Tests {
         EXPECT_EQ(_stubCalls, 6);
         ExpectOk(_alpha, "doc_set", kSceneDocument);
         EXPECT_EQ(_stubCalls, 7);
+    }
+
+    TEST_F(SceneControlGroupTest, AnotherClientsDocPutAndListEditsAreRefusedOnlyForADocumentOfTheScene) {
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+
+        for (const StringView method : {"doc_put", "doc_list_insert", "doc_list_remove"}) {
+            EXPECT_EQ(Beta(method, kSceneDocument).ErrorCode(), "edit_open") << String(method).c_str();
+            for (const StringView id : {"config:x", "library:sprites", "nodeFile:x", "uiDocument:x", "material:x"}) {
+                ExpectOk(_beta, method, Format(R"({{"document":"{}"}})", id));
+            }
+            ExpectOk(_beta, method, "{}");
+            ExpectOk(_alpha, method, kSceneDocument);
+        }
+        EXPECT_EQ(_stubCalls, 21);
     }
 
     TEST_F(SceneControlGroupTest, DocSaveIsRefusedToEveryoneOnlyForADocumentTheScenesRead) {

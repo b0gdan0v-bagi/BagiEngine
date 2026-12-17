@@ -271,6 +271,81 @@ namespace BECore::Tests {
         EXPECT_EQ(Value("doc_get", kGetX), "40.0");
     }
 
+    TEST_F(DocumentControlUIFileTest, APutAndTheListMethodsAreOneStepEachAndUndoTakesThemBack) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        const String first = Call("doc_snapshot", kDocument).Text().data();
+
+        const ControlReply inserted = Call("doc_list_insert", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","path":"elements","at":0,"type":"UIElement"})");
+        ASSERT_TRUE(inserted.IsOk()) << inserted.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(inserted.Result(), "at"), Optional<int64_t>(0));
+        EXPECT_EQ(IntOf(inserted.Result(), "size"), Optional<int64_t>(2));
+        EXPECT_EQ(BoolOf(inserted.Result(), "dirty"), Optional<bool>(true));
+        const ControlReply named = Call("doc_put", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","path":"elements[0].name","value":"Top"})");
+        ASSERT_TRUE(named.IsOk()) << named.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(named.Result(), "changed"), Optional<bool>(true));
+        const ControlReply children =
+            Call("doc_put", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","path":"elements[1].children","value":[{"type":"UIElement","name":"Coin","x":"3"}]})");
+        ASSERT_TRUE(children.IsOk()) << children.ErrorMessage().c_str();
+        const ControlReply same = Call("doc_put", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","path":"elements[0].name","value":"Top"})");
+        EXPECT_EQ(BoolOf(same.Result(), "changed"), Optional<bool>(false));
+        const ControlReply removed = Call("doc_list_remove", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","path":"elements","at":0})");
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(removed.Result(), "size"), Optional<int64_t>(1));
+        EXPECT_EQ(Value("doc_get", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","path":"elements[0].children[0].name"})"), "\"Coin\"");
+
+        // The put that changed nothing is no step: four undos, and the fifth finds nothing
+        EXPECT_EQ(IntOf(Call("undo", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","steps":4})").Result(), "applied"), Optional<int64_t>(4));
+        EXPECT_EQ(IntOf(Call("undo", kDocument).Result(), "applied"), Optional<int64_t>(0));
+        EXPECT_EQ(Call("doc_snapshot", kDocument).Text(), StringView(first));
+        EXPECT_EQ(ListedScreens(), (Vector<String>{"uiDocument:assets/ui/doc_control_screen.ui.xml true false"}));
+    }
+
+    TEST_F(DocumentControlUIFileTest, ASaveOfAddedElementsWritesThemIntoTheOverlay) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_TRUE(Call("doc_list_insert", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","path":"elements","value":{"type":"UIElement","name":"Footer"}})").IsOk());
+        ASSERT_TRUE(Call("doc_list_insert", R"({"document":"uiDocument:assets/ui/doc_control_screen.ui.xml","path":"elements[0].components","type":"UITextComponent","value":{"text":"Hi"}})").IsOk());
+
+        const ControlReply saved = Call("doc_save", kDocument);
+
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        const String copy = ReadFile(_base / "overlay" / "assets" / "ui" / "doc_control_screen.ui.xml");
+        EXPECT_NE(copy.find(R"(name="Footer")"), String::npos) << copy.c_str();
+        EXPECT_NE(copy.find(R"(text="Hi")"), String::npos) << copy.c_str();
+        EXPECT_NE(copy.find(R"(name="Hud" x="16" width="240" height="120")"), String::npos) << copy.c_str();
+        EXPECT_EQ(ReadFile(ScreenFile()), kScreen);
+    }
+
+    TEST_F(DocumentControlUIFileTest, ARefusedPutOrListEditNamesItsCodeAndLeavesNoStepAndNoMark) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        const auto call = [this](StringView method, StringView rest) {
+            return String(Call(method, Format(R"({{"document":"uiDocument:assets/ui/doc_control_screen.ui.xml",{}}})", rest)).ErrorCode());
+        };
+
+        EXPECT_EQ(call("doc_list_insert", R"("path":"elements[0].name")"), "not_a_list");
+        EXPECT_EQ(call("doc_list_insert", R"("path":"elements","at":9,"type":"UIElement")"), "out_of_range");
+        EXPECT_EQ(call("doc_list_insert", R"("path":"elements","type":"UIWheel")"), "unknown_type");
+        EXPECT_EQ(call("doc_list_insert", R"("path":"elements")"), "type_mismatch");
+        EXPECT_EQ(call("doc_list_insert", R"("path":"elements","value":{"type":"UIElement","bogus":1})"), "invalid_params");
+        EXPECT_EQ(
+            call("doc_list_insert", R"("path":"elements","value":{"type":"UIElement","name":"Twice","components":[{"type":"UITextComponent","text":"a"},{"type":"UITextComponent","text":"b"}]})"),
+            "invalid_params");
+        EXPECT_EQ(call("doc_list_insert", R"("path":"elements[0].children","value":{"type":"UIElement","components":[{"type":"UITextComponent"},{"type":"UITextComponent"}]})"), "invalid_params");
+        EXPECT_EQ(call("doc_list_insert", R"("path":"variants","type":"UIElement")"), "not_editable");
+        EXPECT_EQ(call("doc_list_remove", R"("path":"elements","at":3)"), "out_of_range");
+        EXPECT_EQ(call("doc_list_remove", R"("path":"variants","at":0)"), "not_editable");
+        EXPECT_EQ(call("doc_put", R"("path":"elements[0].children","value":[{"type":"UIElement","bogus":1}])"), "invalid_params");
+        EXPECT_EQ(call("doc_put", R"("path":"variants","value":[])"), "not_editable");
+        EXPECT_EQ(call("doc_put", R"("path":"elements[3]","value":{})"), "out_of_range");
+        EXPECT_EQ(call("doc_put", R"("path":"elements[0].name")"), "invalid_params");
+        EXPECT_EQ(call("doc_put", R"("node":"Hud","path":"elements[0].name","value":"x")"), "invalid_params");
+
+        EXPECT_EQ(ListedScreens(), (Vector<String>{"uiDocument:assets/ui/doc_control_screen.ui.xml true false"}));
+        EXPECT_EQ(IntOf(Call("undo", kDocument).Result(), "applied"), Optional<int64_t>(0));
+    }
+
     TEST_F(DocumentControlUIFileTest, ACleanOpenScreenIsClosedAndOneWithUnsavedEditsIsNot) {
         ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
         constexpr StringView kId = "uiDocument:assets/ui/doc_control_screen.ui.xml";

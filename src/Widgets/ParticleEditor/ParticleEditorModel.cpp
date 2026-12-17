@@ -10,9 +10,11 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/Time.h>
+#include <Events/ConfigEvents.h>
 #include <Events/SceneEvents.h>
 #include <Generated/ParticleEditorModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/ParticleEditor/ParticlePresetsFile.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 
 namespace BECore {
@@ -42,6 +44,7 @@ namespace BECore {
         Subscribe<ScenesWillRestoreEvent, &ParticleEditorModel::OnSceneObjectsReplaced>(this);
         Subscribe<SceneEvents::SceneStructureEditedEvent, &ParticleEditorModel::OnSceneObjectsReplaced>(this);
         Subscribe<SceneEditAppliedEvent, &ParticleEditorModel::OnEditApplied>(this);
+        Subscribe<ConfigEvents::ConfigChangedEvent, &ParticleEditorModel::OnConfigChanged>(this);
         _effectSource = PanelDataSources::GetInstance().Register(kEffectSource, [this] { return _emitter ? TypedRef::Of(_emitter->_effect) : TypedRef{}; });
     }
 
@@ -79,6 +82,13 @@ namespace BECore {
     void ParticleEditorModel::OnEditApplied(const SceneEditAppliedEvent&) {
         // An undo or a redo wrote the scene: what the open edit would diff is not the panel's change
         DropEdit();
+    }
+
+    void ParticleEditorModel::OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event) {
+        // A save of a preset file through the config documents, or a change of it on disk, while the panel is open or not: an edit in memory is no change of the file
+        if (event.cause != ConfigEvents::ConfigChangeCause::Edited && IsParticlePresetsConfig(event.name)) {
+            _presets.Reload();
+        }
     }
 
     void ParticleEditorModel::OnOpenChanged(bool open) {

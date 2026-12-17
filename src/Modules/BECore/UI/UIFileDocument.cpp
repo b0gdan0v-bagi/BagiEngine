@@ -1,8 +1,12 @@
 #include "UIFileDocument.h"
 
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
+#include <BECore/Control/JsonTape.h>
+#include <BECore/Control/JsonView.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Reflection/XmlFieldDiff.h>
 #include <BECore/Reflection/XmlSerializer.h>
@@ -11,6 +15,7 @@
 #include <BECore/Widgets/ContentReferences.h>
 #include <BECore/Widgets/ContentSnapshot.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/XmlListPatch.h>
 #include <EASTL/algorithm.h>
 
 namespace BECore {
@@ -24,6 +29,7 @@ namespace BECore {
         constexpr const char* kComponentsName = "components";
         constexpr const char* kComponentName = "component";
         constexpr const char* kTypeName = "type";
+        constexpr StringView kVariantsName = "variants";
 
         /// Remembers where in the document each error of a load is
         class PlacingDeserializer final : public XmlDeserializer {
@@ -76,6 +82,21 @@ namespace BECore {
             return XmlFieldDiff::CompactText(serializer.GetRootNode());
         }
 
+        /// The elements of a form as the text two forms are compared by; the variants are left out, which no write reaches
+        String ElementsOf(StringView form) {
+            pugi::xml_document document;
+            if (!document.load_buffer(form.data(), form.size(), pugi::parse_default, pugi::encoding_utf8)) {
+                return {};
+            }
+            const pugi::xml_node elements = document.document_element().child(kElementsName);
+            return elements ? XmlFieldDiff::CompactText(elements) : String();
+        }
+
+        /// Whether a load of @p written kept every element of it: one it drops (a second component of a class) would be reported as done and be none
+        bool LoadKeepsElements(StringView written, StringView kept) {
+            return ElementsOf(written) == ElementsOf(kept);
+        }
+
         /// Loads a text a serializer wrote into @p out; false when it loads with an error
         bool LoadContent(StringView form, UIScreenContent& out) {
             XmlDeserializer deserializer;
@@ -92,6 +113,65 @@ namespace BECore {
             serializer.Finish();
         }
 
+        std::unexpected<ControlError> NotEditable(String message) {
+            return std::unexpected(MakeControlError(ControlErrors::kNotEditable, std::move(message)));
+        }
+
+        std::unexpected<ControlError> InvalidParams(String message) {
+            return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
+        }
+
+        /// The path of a write; the variants take none (nothing writes them)
+        std::expected<PropertyPath, ControlError> ParseWritePath(StringView text) {
+            std::expected<PropertyPath, PathError> path = ParsePropertyPath(text);
+            if (!path) {
+                return std::unexpected(MakePropertyControlError({path.error().code, path.error().message}));
+            }
+            if (!path->segments.empty() && path->segments.front().kind == PathSegmentKind::Field && StringView(path->segments.front().text) == kVariantsName) {
+                return NotEditable("the variants of a screen take no write over the document methods: edit the file");
+            }
+            return std::move(*path);
+        }
+
+        /// Whether @p path ends at the `components` of an element
+        bool EndsAtComponents(StringView path) {
+            const std::expected<PropertyPath, PathError> parsed = ParsePropertyPath(path);
+            return parsed && !parsed->segments.empty() && parsed->segments.back().kind == PathSegmentKind::Field && StringView(parsed->segments.back().text) == kComponentsName;
+        }
+
+        /// Whether a `components` array anywhere in @p value holds two entries of one class: the read of the content drops the second, so a put would answer done and keep one
+        bool HoldsTwoOfAClass(JsonView value) {
+            if (value.IsArray()) {
+                for (const JsonView item : value.Items()) {
+                    if (HoldsTwoOfAClass(item)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (!value.IsObject()) {
+                return false;
+            }
+            for (const JsonMember member : value.Members()) {
+                if (member.key.TextEquals(kComponentsName) && member.value.IsArray()) {
+                    Vector<String> classes;
+                    for (const JsonView item : member.value.Items()) {
+                        String type;
+                        if (const Optional<JsonView> named = item.Find(kTypeName); named && named->ReadText(type)) {
+                            if (eastl::find(classes.begin(), classes.end(), type) != classes.end()) {
+                                return true;
+                            }
+                            classes.push_back(std::move(type));
+                        }
+                    }
+                }
+                if (HoldsTwoOfAClass(member.value)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// Whether a factory list loads @p element: one that is switched off is skipped
         bool IsLoaded(pugi::xml_node element) {
             XmlDeserializer deserializer;
@@ -102,24 +182,84 @@ namespace BECore {
             return enabled;
         }
 
-        void PatchElements(pugi::xml_node list, pugi::xml_node current, pugi::xml_node base);
+        /// The elements of a factory list a form holds, as the nodes and as the texts two forms are compared by
+        struct FormList {
+            Vector<pugi::xml_node> nodes;
+            Vector<String> texts;
+            Vector<String> keys;  // what makes two elements the same one changed: the class and the name
+        };
 
-        /// Patches the components of an element by type: an element holds one of each, the first of the file that is switched on
-        void PatchComponents(pugi::xml_node list, pugi::xml_node current, pugi::xml_node base) {
-            pugi::xml_node was = base.child(kComponentName);
-            for (pugi::xml_node now = current.child(kComponentName); now && was; now = now.next_sibling(kComponentName), was = was.next_sibling(kComponentName)) {
-                const StringView type = now.attribute(kTypeName).value();
-                const pugi::xml_node element =
-                    list.find_child([type](pugi::xml_node child) { return StringView(child.name()) == kComponentName && StringView(child.attribute(kTypeName).value()) == type && IsLoaded(child); });
-                if (element) {
-                    XmlFieldDiff::PatchChangedFields(now, was, element);
+        FormList ReadFormList(pugi::xml_node wrapper, const char* elementName) {
+            FormList list;
+            for (pugi::xml_node child = wrapper.child(elementName); child; child = child.next_sibling(elementName)) {
+                list.nodes.push_back(child);
+                list.texts.push_back(XmlFieldDiff::CompactText(child));
+                list.keys.push_back(Format("{}\n{}", child.attribute(kTypeName).value(), child.attribute("name").value()));
+            }
+            return list;
+        }
+
+        bool SameType(pugi::xml_node a, pugi::xml_node b) {
+            return StringView(a.attribute(kTypeName).value()) == StringView(b.attribute(kTypeName).value());
+        }
+
+        void PatchElement(pugi::xml_node element, pugi::xml_node current, pugi::xml_node base);
+
+        /**
+         * @brief Patches the list `<wrapper><element/>...</wrapper>` of @p owner, an element of the file, from the lists of the two forms
+         *
+         * An element of a form is the one of the file that loads, so the file's elements that do not (`enabled="false"`) are no part of the
+         * list and stay where they are. @p byType: an element holds one component of each class (the first of the file that loads), so the
+         * file's element of a form component is found by its `type`, not by its place.
+         */
+        void PatchFactoryList(pugi::xml_node owner, const char* wrapperName, const char* elementName, pugi::xml_node current, pugi::xml_node base, bool byType) {
+            const FormList now = ReadFormList(current, elementName);
+            const FormList was = ReadFormList(base, elementName);
+            if (now.texts == was.texts) {
+                return;
+            }
+            const pugi::xml_node holder = owner.child(wrapperName);
+            Vector<pugi::xml_node> files;
+            if (byType) {
+                for (const pugi::xml_node& form : was.nodes) {
+                    const StringView type = form.attribute(kTypeName).value();
+                    files.push_back(
+                        holder.find_child([&](pugi::xml_node child) { return StringView(child.name()) == elementName && StringView(child.attribute(kTypeName).value()) == type && IsLoaded(child); }));
+                }
+                // A form component the file does not have is not the file this form was read from: the check of the save finds that
+                if (eastl::any_of(files.begin(), files.end(), [](pugi::xml_node file) { return !file; })) {
+                    return;
+                }
+            } else {
+                for (pugi::xml_node child = holder.child(elementName); child; child = child.next_sibling(elementName)) {
+                    if (IsLoaded(child)) {
+                        files.push_back(child);
+                    }
                 }
             }
+            PatchListRuns(
+                {now.texts, was.texts, files, now.keys, was.keys}, holder, [&] { return owner.append_child(wrapperName); },
+                [&](size_t wasIndex, size_t nowIndex) {
+                    const pugi::xml_node file = files[wasIndex];
+                    const pugi::xml_node after = now.nodes[nowIndex];
+                    const pugi::xml_node before = was.nodes[wasIndex];
+                    if (!SameType(after, before)) {
+                        // What the new class leaves out would load as its own defaults, not as the old class's values: made anew
+                        pugi::xml_node parent = file.parent();
+                        parent.insert_copy_before(after, file);
+                        parent.remove_child(file);
+                    } else if (byType) {
+                        XmlFieldDiff::PatchChangedFields(after, before, file);
+                    } else {
+                        PatchElement(file, after, before);
+                    }
+                },
+                [&](pugi::xml_node piece, size_t nowIndex) { piece.append_copy(now.nodes[nowIndex]); });
         }
 
         /// Edits @p element, an element of the file, by what differs between its two forms
         void PatchElement(pugi::xml_node element, pugi::xml_node current, pugi::xml_node base) {
-            // Its own fields: the two lists are walked here, because a list patched whole would drop what the file holds and does not load
+            // Its own fields: the two lists are patched below, because a list patched whole would drop what the file holds and does not load
             pugi::xml_document currentCopy;
             pugi::xml_document baseCopy;
             pugi::xml_node currentFields = currentCopy.append_copy(current);
@@ -129,24 +269,8 @@ namespace BECore {
                 baseFields.remove_child(list);
             }
             XmlFieldDiff::PatchChangedFields(currentFields, baseFields, element);
-            PatchElements(element.child(kChildrenName), current.child(kChildrenName), base.child(kChildrenName));
-            PatchComponents(element.child(kComponentsName), current.child(kComponentsName), base.child(kComponentsName));
-        }
-
-        /// Patches a list of elements: the forms hold the elements of the file that load, in its order
-        void PatchElements(pugi::xml_node list, pugi::xml_node current, pugi::xml_node base) {
-            pugi::xml_node element = list.child(kElementName);
-            pugi::xml_node was = base.child(kElementName);
-            for (pugi::xml_node now = current.child(kElementName); now && was; now = now.next_sibling(kElementName), was = was.next_sibling(kElementName)) {
-                while (element && !IsLoaded(element)) {
-                    element = element.next_sibling(kElementName);
-                }
-                if (!element) {
-                    return;
-                }
-                PatchElement(element, now, was);
-                element = element.next_sibling(kElementName);
-            }
+            PatchFactoryList(element, kChildrenName, kElementName, current.child(kChildrenName), base.child(kChildrenName), /*byType=*/false);
+            PatchFactoryList(element, kComponentsName, kComponentName, current.child(kComponentsName), base.child(kComponentsName), /*byType=*/true);
         }
 
     }  // namespace
@@ -200,13 +324,19 @@ namespace BECore {
         return FormOf(content);
     }
 
-    void UIFileDocument::PatchRoot(pugi::xml_node root, StringView current, StringView base) {
+    void PatchScreenForms(pugi::xml_node root, StringView current, StringView base) {
         pugi::xml_document currentForm;
         pugi::xml_document baseForm;
-        ParseForm(currentForm, current);
-        ParseForm(baseForm, base);
+        // Forms are what a serializer wrote, so they parse
+        [[maybe_unused]] const pugi::xml_parse_result currentParsed = currentForm.load_buffer(current.data(), current.size(), pugi::parse_default, pugi::encoding_utf8);
+        [[maybe_unused]] const pugi::xml_parse_result baseParsed = baseForm.load_buffer(base.data(), base.size(), pugi::parse_default, pugi::encoding_utf8);
+        ASSERT(currentParsed && baseParsed);
         // The variants take no write, so the elements alone can differ
-        PatchElements(root.child(kElementsName), currentForm.document_element().child(kElementsName), baseForm.document_element().child(kElementsName));
+        PatchFactoryList(root, kElementsName, kElementName, currentForm.document_element().child(kElementsName), baseForm.document_element().child(kElementsName), /*byType=*/false);
+    }
+
+    void UIFileDocument::PatchRoot(pugi::xml_node root, StringView current, StringView base) {
+        PatchScreenForms(root, current, base);
     }
 
     Optional<String> UIFileDocument::RewriteRoot(pugi::xml_node /*root*/, StringView /*form*/) {
@@ -215,7 +345,7 @@ namespace BECore {
     }
 
     String UIFileDocument::TakeInChange(pugi::xml_node /*root*/, StringView /*current*/, StringView /*base*/, const String& loaded) {
-        // No merge: the forms pair elements by their place, which the change may have moved
+        // No merge: the patch of a list is against the elements of the file the forms were read from, which the change may have moved
         constexpr StringView kDroppedNote = "the file changed on disk while the document had unsaved edits: they were dropped";
         LOG_WARNING("{}: {}", LogName(), kDroppedNote);
         NoteForNextSave(kDroppedNote);
@@ -271,6 +401,140 @@ namespace BECore {
             return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
         }
         Commit(FormOf(reloaded), Format("Set {}", address.path));
+        return {};
+    }
+
+    std::expected<bool, ControlError> UIFileDocument::Put(const ContentAddress& address, JsonView value) {
+        UIScreenContent content;
+        if (auto loaded = Load(address, content); !loaded) {
+            return std::unexpected(std::move(loaded.error()));
+        }
+        const std::expected<PropertyPath, ControlError> path = ParseWritePath(address.path);
+        if (!path) {
+            return std::unexpected(path.error());
+        }
+        const String held(GetForm());
+        if (const Optional<PropertyValue> scalar = ScalarPropertyValue(value); scalar && GetProperty(TypedRef::Of(content), *path)) {
+            if (auto written = Set(address, *scalar); !written) {
+                return std::unexpected(std::move(written.error()));
+            }
+            return GetForm() != held;
+        }
+        // The whole content with the value spliced in, read into a new one: a refused read has changed nothing, and an element goes in whole
+        String whole;
+        JsonWriter wholeWriter(whole);
+        WriteContent(content, wholeWriter);
+        const std::expected<String, ControlError> spliced = ReplaceAtPath(whole, *path, value.Raw());
+        if (!spliced) {
+            return std::unexpected(spliced.error());
+        }
+        JsonTape wholeTape;
+        if (wholeTape.Parse(*spliced) && HoldsTwoOfAClass(JsonView(wholeTape, 0))) {
+            return InvalidParams(Format("'{}': an element holds one component of each class", address.path));
+        }
+        JsonDeserializer reader;
+        SetUpClientReader(reader);
+        UIScreenContent fresh;
+        if (!reader.Load(StringView(*spliced))) {
+            return InvalidParams(Format("'{}': the screen with this value does not parse", address.path));
+        }
+        fresh.Deserialize(reader);
+        reader.FinishLoad();
+        if (reader.HasErrors()) {
+            return std::unexpected(UnreadValueError(address.path, reader));
+        }
+        // No write reaches the variants, and a form of them that a file reads back differently must not become a difference
+        fresh.variants = content.variants;
+        UIScreenContent reloaded;
+        if (!LoadContent(FormOf(fresh), reloaded)) {
+            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this value", address.path)}));
+        }
+        String form = FormOf(reloaded);
+        if (!LoadKeepsElements(FormOf(fresh), form)) {
+            return InvalidParams(Format("'{}': the screen does not keep this value as written (an element holds one component of each class)", address.path));
+        }
+        if (form == held) {
+            return false;
+        }
+        Commit(std::move(form), Format("Put {}", address.path));
+        return true;
+    }
+
+    std::expected<ListEditResult, ControlError> UIFileDocument::ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) {
+        UIScreenContent content;
+        if (auto loaded = Load(address, content); !loaded) {
+            return std::unexpected(std::move(loaded.error()));
+        }
+        if (const auto path = ParseWritePath(address.path); !path) {
+            return std::unexpected(path.error());
+        }
+        std::expected<ListEditResult, PropertyError> inserted;
+        if (element) {
+            const std::expected<String, ControlError> given = ElementOfType(*element, type);
+            if (!given) {
+                return std::unexpected(given.error());
+            }
+            // The read drops the second of two components of one class, so the insert would answer done and keep one: the check of `Put`
+            JsonTape givenTape;
+            if (givenTape.Parse(*given) && HoldsTwoOfAClass(JsonView(givenTape, 0))) {
+                return InvalidParams(Format("'{}': an element holds one component of each class", address.path));
+            }
+            JsonDeserializer reader;
+            SetUpClientReader(reader);
+            if (!reader.Load(StringView(*given))) {
+                return InvalidParams(Format("'{}': 'value' does not parse", address.path));
+            }
+            inserted = InsertLoadedListElement(TypedRef::Of(content), address.path, at, reader);
+            reader.FinishLoad();
+            // The refusal of the list comes first: a list that takes no data reads none of the keys. What the load reports refuses the edit too
+            if (inserted && reader.HasErrors()) {
+                return std::unexpected(UnreadValueError(address.path, reader));
+            }
+        } else {
+            inserted = InsertListElement(TypedRef::Of(content), address.path, at, type);
+        }
+        if (!inserted) {
+            return std::unexpected(MakePropertyControlError(inserted.error()));
+        }
+        if (auto kept = Keep(content, address.path, Format("Insert into {}", address.path), EndsAtComponents(address.path)); !kept) {
+            return std::unexpected(std::move(kept.error()));
+        }
+        return *inserted;
+    }
+
+    std::expected<ListEditResult, ControlError> UIFileDocument::ListRemove(const ContentAddress& address, size_t at) {
+        UIScreenContent content;
+        if (auto loaded = Load(address, content); !loaded) {
+            return std::unexpected(std::move(loaded.error()));
+        }
+        if (const auto path = ParseWritePath(address.path); !path) {
+            return std::unexpected(path.error());
+        }
+        const std::expected<ListEditResult, PropertyError> removed = RemoveListElement(TypedRef::Of(content), address.path, at);
+        if (!removed) {
+            return std::unexpected(MakePropertyControlError(removed.error()));
+        }
+        if (auto kept = Keep(content, address.path, Format("Remove from {}", address.path), /*intoComponents=*/false); !kept) {
+            return std::unexpected(std::move(kept.error()));
+        }
+        return *removed;
+    }
+
+    std::expected<void, ControlError> UIFileDocument::Keep(const UIScreenContent& content, StringView path, StringView label, bool intoComponents) {
+        // Loaded once more, as Set does: what is kept is what a load of it gives
+        const String written = FormOf(content);
+        UIScreenContent reloaded;
+        if (!LoadContent(written, reloaded)) {
+            return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the screen does not load with this change", path)}));
+        }
+        String kept = FormOf(reloaded);
+        if (!LoadKeepsElements(written, kept)) {
+            if (intoComponents) {
+                return std::unexpected(MakePropertyControlError({PropertyErrorCode::component_exists, Format("path '{}': the element holds a component of that class already", path)}));
+            }
+            return InvalidParams(Format("'{}': the screen does not keep this change as written (an element holds one component of each class)", path));
+        }
+        Commit(std::move(kept), label);
         return {};
     }
 

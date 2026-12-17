@@ -309,6 +309,29 @@ namespace BECore::Tests {
         EXPECT_EQ(library.GetAll()[0].name.ToStringView(), "A");
     }
 
+    TEST(TextureLibraryTest, InsertPutsAnEntryAtAPositionAndRefusesAnEmptyOrATakenNameOrAPositionPastTheEnd) {
+        TextureLibrary library;
+        library.AddOrUpdate(MakeEntry("A", "a.png", Rect(1, 2, 3, 4)));
+        library.AddOrUpdate(MakeEntry("B", "b.png", Rect(5, 6, 7, 8)));
+        const uint32_t revision = library.GetRevision();
+
+        EXPECT_TRUE(library.Insert(MakeEntry("C", "c.png", Rect(9, 10, 11, 12)), 1));
+        EXPECT_TRUE(library.Insert(MakeEntry("D", "d.png", Rect(1, 1, 1, 1)), 3));
+        const uint32_t inserted = library.GetRevision();
+        EXPECT_FALSE(library.Insert(MakeEntry("A", "x.png", Rect()), 0));
+        EXPECT_FALSE(library.Insert(MakeEntry("", "x.png", Rect()), 0));
+        EXPECT_FALSE(library.Insert(MakeEntry("E", "x.png", Rect()), 5));
+
+        ASSERT_EQ(library.GetAll().size(), 4u);
+        EXPECT_NE(revision, inserted);
+        EXPECT_EQ(library.GetRevision(), inserted) << "a refused insert changes nothing";
+        const char* const expected[] = {"A", "C", "B", "D"};
+        for (size_t i = 0; i < 4; ++i) {
+            EXPECT_EQ(library.GetAll()[i].name.ToStringView(), expected[i]);
+            EXPECT_EQ(library.GetSprite(library.GetAll()[i].name), &library.GetAll()[i]) << "the name index follows the positions";
+        }
+    }
+
     /// The name index grows past its first size while entries are added one by one, and a Remove shifts the positions it points at
     TEST(TextureLibraryTest, EveryNameIsFoundAfterTheIndexGrowsAndAfterARemove) {
         constexpr size_t kCount = 40;

@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Widgets/ContentCheck.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
+#include <BECore/Widgets/XmlShape.h>
 #include <Widgets/ConfigEditor/ConfigDocumentAccess.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
 
@@ -14,10 +15,11 @@ namespace BECore {
 
     namespace {
 
-        /// Whether the config @p name, of the document element @p root, is a file of this source: the sprite library and the content files are others'
+        /// Whether the config @p name, of the document element @p root, is a file of this source: the sprite library, the content files and the files
+        /// that have a shape (`XmlShapeDocumentSource`: one id is one row) are others'
         bool IsSourceFile(PoolString name, const XmlNode& root) {
             // No node for a `.bin`, which takes no edit
-            return root && name != ConfigNames::textureLibrary && !IsContentRoot(root.GetPugiNode().name());
+            return root && name != ConfigNames::textureLibrary && !IsContentRoot(root.GetPugiNode().name()) && XmlShapeRegistry::GetInstance().FindByStem(name.ToStringView()) == nullptr;
         }
 
         EditorDocumentState MakeState(const ConfigManager& manager, PoolString name, const ConfigDocumentSession* session) {
@@ -53,6 +55,39 @@ namespace BECore {
             return written;
         }
 
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            std::expected<bool, ControlError> changed = PutConfigValue(Session(), address.path, value);
+            if (changed && *changed) {
+                _written();
+            }
+            return changed;
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            std::expected<ListEditResult, ControlError> inserted = InsertConfigListElement(Session(), address.path, at, type, element);
+            if (inserted) {
+                _written();
+            }
+            return inserted;
+        }
+
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override {
+            if (auto taken = RequirePathAddress(address); !taken) {
+                return std::unexpected(taken.error());
+            }
+            std::expected<ListEditResult, ControlError> removed = RemoveConfigListElement(Session(), address.path, at);
+            if (removed) {
+                _written();
+            }
+            return removed;
+        }
+
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override {
             if (auto taken = RequirePathAddress(address); !taken) {
                 return taken;
@@ -73,6 +108,10 @@ namespace BECore {
             const bool saved = session.Save();
             _written();
             if (!saved) {
+                // The reasons are the check's, and the edits stay: a client undoes or fixes the value and saves again
+                if (!session.GetSaveRefusal().empty()) {
+                    return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the config '{}' is not written: {}", _name.ToStringView(), session.DescribeSaveRefusal())));
+                }
                 return std::unexpected(MakeControlError(ContentDocumentErrors::kSaveFailed, Format("the file of the config '{}' cannot be written", _name.ToStringView())));
             }
             return Vector<String>();

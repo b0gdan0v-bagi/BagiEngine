@@ -61,6 +61,11 @@ namespace BECore {
         [[nodiscard]] EditorDocumentState GetInfo() const override;
         [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& address) override;
         [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& address, const PropertyValue& value) override;
+        /// A parameter or a texture by name, or the whole `parameters` / `textures` (`MaterialEdits::Put`); a leaf takes a scalar
+        [[nodiscard]] std::expected<bool, ControlError> Put(const ContentAddress& address, JsonView value) override;
+        /// A material has no list: its items are named, so these two say what to use
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListInsert(const ContentAddress& address, Optional<size_t> at, StringView type, Optional<JsonView> element) override;
+        [[nodiscard]] std::expected<ListEditResult, ControlError> ListRemove(const ContentAddress& address, size_t at) override;
         [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& address, JsonWriter& writer) override;
         [[nodiscard]] std::expected<void, ControlError> Validate(const ContentCheckSources& sources, ContentFindings& findings) override;
 
@@ -77,6 +82,9 @@ namespace BECore {
 
         /// The asset of the current form, after Refresh() and for an @p address of a path alone
         [[nodiscard]] std::expected<MaterialAsset, ControlError> Load(const ContentAddress& address);
+
+        /// Write() with the step labelled `<verb> <path>`
+        [[nodiscard]] std::expected<void, ControlError> Store(MaterialAsset asset, StringView verb, StringView path);
 
         ShaderLibrary& _shaders;
         PoolString _path;

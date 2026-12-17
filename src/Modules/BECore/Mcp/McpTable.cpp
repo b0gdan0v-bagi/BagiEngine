@@ -26,6 +26,7 @@ namespace BECore {
             constexpr StringView kRequired = "required";
             constexpr StringView kRun = "run";
             constexpr StringView kRenames = "renames";
+            constexpr StringView kDefaults = "defaults";
             constexpr StringView kWrites = "writes";
             constexpr StringView kEndsGroup = "endsGroup";
             constexpr StringView kNext = "next";
@@ -148,6 +149,17 @@ namespace BECore {
                 McpRename& rename = tool.renames.emplace_back();
                 if (!member.key.ReadText(rename.argument) || !member.value.ReadText(rename.param)) {
                     return false;
+                }
+            }
+            if (const Optional<JsonView> defaults = item.Find(Keys::kDefaults)) {
+                if (!defaults->IsObject()) {
+                    return false;
+                }
+                for (const JsonMember member : defaults->Members()) {
+                    McpDefault& entry = tool.defaults.emplace_back();
+                    if (!member.key.ReadText(entry.param) || !member.value.ReadText(entry.text)) {
+                        return false;
+                    }
                 }
             }
             // No `properties` member: the tool takes no argument

@@ -376,6 +376,27 @@ namespace BECore::Tests {
         EXPECT_EQ(_recorded, R"({"maxSize":64})");
     }
 
+    TEST_F(McpProtocolTest, ADefaultOfTheRowIsSentUnlessTheClientGaveTheArgument) {
+        const String row = ToolRow("probe", "call", R"(,"defaults":{"scope":"game"})", R"({"kind":{"type":"string"},"scope":{"type":"string"}})");
+        ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
+        Record("probe");
+        CallTool("probe", R"({"kind":"config"})");
+        EXPECT_EQ(_recorded, R"({"kind":"config","scope":"game"})");
+
+        CallTool("probe", R"({"scope":"all"})");
+        EXPECT_EQ(_recorded, R"({"scope":"all"})");
+
+        CallTool("probe", R"({"scope":null})");
+        EXPECT_EQ(_recorded, R"({"scope":"game"})");
+    }
+
+    TEST_F(McpProtocolTest, ATableRefusesADefaultThatIsNoText) {
+        for (const StringView extra : {StringView(R"(,"defaults":{"scope":1})"), StringView(R"(,"defaults":[])")}) {
+            const auto table = McpTable::Parse(String(kNextTableHead) + ToolRow("probe", "call", extra) + kNextTableTail);
+            EXPECT_FALSE(table.has_value()) << extra.data();
+        }
+    }
+
     TEST_F(McpProtocolTest, AnArgumentTheSchemaLacksRefusesTheCallAndPostsNothing) {
         const String before = ContentOf(CallTool("history"), "text");
         const ControlReply refused = CallTool("scene_add_node", R"({"name":"Fresh","bogus":1})");

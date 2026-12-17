@@ -18,6 +18,11 @@ namespace BECore {
             static constexpr auto material = "material"_intern;
         };
 
+        struct ScopeNames {
+            static constexpr auto game = "game"_intern;
+            static constexpr auto editor = "editor"_intern;
+        };
+
     }  // namespace
 
     PoolString EditorDocumentKindName(EditorDocumentKind kind) {
@@ -37,6 +42,16 @@ namespace BECore {
                 return KindNames::material;
         }
         return KindNames::scene;
+    }
+
+    PoolString EditorDocumentScopeName(EditorDocumentScope scope) {
+        switch (scope) {
+            case EditorDocumentScope::Game:
+                return ScopeNames::game;
+            case EditorDocumentScope::Editor:
+                return ScopeNames::editor;
+        }
+        return ScopeNames::game;
     }
 
     EditorDocumentsHandle::~EditorDocumentsHandle() {

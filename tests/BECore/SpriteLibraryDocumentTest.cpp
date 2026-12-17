@@ -129,6 +129,26 @@ namespace BECore::Tests {
             return ids;
         }
 
+        /// A call of the list or put methods on the library; `extra` is the JSON members after `path`, with the comma
+        ControlReply Edit(StringView method, StringView extra) {
+            return Call(method, Format(R"({{"document":"library:sprites","path":"sprites"{}}})", extra));
+        }
+
+        /// "ok" with the position and the size it answers, or the code of the refusal
+        String InsertCode(StringView extra) {
+            const ControlReply reply = Edit("doc_list_insert", extra);
+            return reply.IsOk() ? Format("ok {} {}", IntOf(reply.Result(), "at").value_or(-1), IntOf(reply.Result(), "size").value_or(-1)) : String(reply.ErrorCode());
+        }
+
+        /// The names of the library in its order
+        Vector<String> Names() const {
+            Vector<String> names;
+            for (const SpriteEntry& entry : _library.GetAll()) {
+                names.push_back(String(entry.name.ToStringView()));
+            }
+            return names;
+        }
+
         const SpriteEntry& Entry(PoolString name) const {
             const SpriteEntry* const entry = _library.GetSprite(name);
             EXPECT_NE(entry, nullptr);
@@ -490,6 +510,202 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(history.Result(), "count"), Optional<int64_t>(0));
         EXPECT_EQ(IntOf(undone.Result(), "applied"), Optional<int64_t>(0));
         EXPECT_EQ(Get("sprites[0].srcRect.w"), "16.0");
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, AnInsertAddsASpriteAtTheEndOrAtAPositionAndUndoAndRedoBringItAndTakeItAway) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        constexpr StringView kBishop = R"(,"value":{"name":"bishop","texturePath":"assets/bishop.png","srcRect":{"x":1,"y":2,"w":3,"h":4}})";
+
+        EXPECT_EQ(InsertCode(kBishop), "ok 2 3");
+        EXPECT_EQ(InsertCode(R"(,"at":0,"value":{"name":"pawn","texturePath":"assets/pawn.png"})"), "ok 0 4");
+
+        EXPECT_EQ(Names(), (Vector<String>{"pawn", "queen", "rook", "bishop"}));
+        EXPECT_EQ(Get("sprites[3].srcRect.h"), "4.0");
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 2u);
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
+
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "rook", "bishop"}));
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "rook"}));
+        EXPECT_TRUE(DirtyRows().empty());
+        ASSERT_EQ(Redo(), EditResult::Applied);
+        ASSERT_EQ(Redo(), EditResult::Applied);
+        EXPECT_EQ(Names(), (Vector<String>{"pawn", "queen", "rook", "bishop"}));
+        EXPECT_EQ(Get("sprites[3].srcRect.w"), "3.0");
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, AnInsertOfATakenOrAnEmptyNameOrABadValueChangesNothing) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":"queen"})"), "out_of_range");
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":""})"), "out_of_range");
+        EXPECT_EQ(InsertCode(""), "out_of_range") << "a default sprite has no name";
+        EXPECT_EQ(InsertCode(R"(,"at":3,"value":{"name":"pawn"})"), "out_of_range");
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":"pawn","colour":"red"})"), "invalid_params") << "an unknown key";
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":"pawn","srcRect":{"x":"wide"}})"), "invalid_params");
+        EXPECT_EQ(InsertCode(R"(,"type":"Sprite","value":{"name":"pawn"})"), "invalid_params");
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":"pawn","atlas":{"name":"a","pack":{"padding":2}}})"), "read_only");
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":"pawn","atlas":{"name":"no way"}})"), "out_of_range");
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"library:sprites","path":"sprites[0]","value":{"name":"pawn"}})").ErrorCode(), "not_a_list");
+
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "rook"}));
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(DirtyRows().empty());
+        EXPECT_EQ(InsertCode(R"(,"value":{"name":"pawn","atlas":{"name":"set"}})"), "ok 2 3");
+        EXPECT_EQ(Get("sprites[2].atlas.name"), "\"set\"");
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, ARemoveTakesTheSpriteOutAndUndoPutsItBackAtItsPlaceWithItsAtlasLink) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const String rookBefore = Get("sprites[1].atlas.source.texturePath");
+
+        const ControlReply removed = Edit("doc_list_remove", R"(,"at":0)");
+
+        ASSERT_TRUE(removed.IsOk()) << removed.ErrorMessage().c_str();
+        EXPECT_EQ(IntOf(removed.Result(), "size"), Optional<int64_t>(1));
+        EXPECT_EQ(Names(), (Vector<String>{"rook"}));
+        EXPECT_EQ(Edit("doc_list_remove", R"(,"at":1)").ErrorCode(), "out_of_range");
+        EXPECT_EQ(Edit("doc_list_remove", "").ErrorCode(), "invalid_params") << "a remove requires at";
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 1u);
+
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "rook"}));
+        EXPECT_EQ(Get("sprites[1].atlas.source.texturePath"), rookBefore);
+        EXPECT_TRUE(DirtyRows().empty());
+        ASSERT_EQ(Redo(), EditResult::Applied);
+        EXPECT_EQ(Names(), (Vector<String>{"rook"}));
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"}));
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, AStepOfAListEditIsDroppedWhenItsSpriteWasChangedOrItsNameTakenSince) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_EQ(InsertCode(R"(,"value":{"name":"pawn","texturePath":"assets/pawn.png"})"), "ok 2 3");
+        SpriteEntry changed = Entry("pawn"_intern);
+        changed.texturePath = "assets/pawn_2.png"_intern;
+        _library.AddOrUpdate(changed);
+
+        EXPECT_EQ(Undo(), EditResult::StepDropped) << "the sprite is not as the step left it";
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "rook", "pawn"}));
+
+        ASSERT_EQ(Edit("doc_list_remove", R"(,"at":0)").IsOk(), true);
+        SpriteEntry newcomer;
+        newcomer.name = kQueen;
+        _library.AddOrUpdate(newcomer);
+        EXPECT_EQ(Undo(), EditResult::StepDropped) << "the name is another sprite's now";
+        EXPECT_TRUE(Entry(kQueen).texturePath.Empty());
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, APutReplacesASpriteOrItsRectInOneStepAndAnEqualValueIsNoStep) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply rect = Call("doc_put", R"({"document":"library:sprites","path":"sprites[0].srcRect","value":{"x":1,"y":2,"w":30,"h":40}})");
+        ASSERT_TRUE(rect.IsOk()) << rect.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(rect.Result(), "changed"), Optional<bool>(true));
+        EXPECT_EQ(BoolOf(rect.Result(), "dirty"), Optional<bool>(true));
+        EXPECT_EQ(Get("sprites[0].srcRect.w"), "30.0");
+        const ControlReply equal = Call("doc_put", R"({"document":"library:sprites","path":"sprites[0].srcRect","value":{"x":1,"y":2,"w":30,"h":40}})");
+        EXPECT_EQ(BoolOf(equal.Result(), "changed"), Optional<bool>(false));
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 1u);
+
+        const ControlReply whole = Call("doc_put", R"({"document":"library:sprites","path":"sprites[0]","value":{"name":"castle","texturePath":"assets/castle.png"}})");
+        ASSERT_TRUE(whole.IsOk()) << whole.ErrorMessage().c_str();
+        EXPECT_EQ(Names(), (Vector<String>{"castle", "rook"}));
+        EXPECT_EQ(Get("sprites[0].srcRect.w"), "0.0") << "what the value leaves out is the default";
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 2u);
+
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Get("sprites[0].name"), "\"queen\"");
+        EXPECT_EQ(Get("sprites[0].srcRect.w"), "30.0");
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(Get("sprites[0].srcRect.w"), "8.0");
+        EXPECT_TRUE(DirtyRows().empty());
+        ASSERT_EQ(Redo(), EditResult::Applied);
+        ASSERT_EQ(Redo(), EditResult::Applied);
+        EXPECT_EQ(Names(), (Vector<String>{"castle", "rook"}));
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, APutRefusedByTheRulesOfAWriteLeavesNoStepAndNothingChanged) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const auto put = [this](StringView path, StringView value) { return Call("doc_put", Format(R"({{"document":"library:sprites","path":"{}","value":{}}})", path, value)).ErrorCode(); };
+
+        EXPECT_EQ(put("sprites[1].srcRect", R"({"x":0,"y":0,"w":9,"h":9})"), "read_only") << "a packed sprite's rect points into its atlas";
+        EXPECT_EQ(put("sprites[1]", R"({"name":"rook","texturePath":"assets/other.png"})"), "read_only");
+        EXPECT_EQ(put("sprites[0]", R"({"name":"queen","atlas":{"name":"a","source":{"texturePath":"x"}}})"), "read_only");
+        EXPECT_EQ(put("sprites[0]", R"({"name":"rook"})"), "out_of_range") << "a taken name";
+        EXPECT_EQ(put("sprites[0]", R"({"name":""})"), "out_of_range");
+        EXPECT_EQ(put("sprites[0]", R"({"name":"queen","extra":1})"), "invalid_params");
+        EXPECT_EQ(put("sprites[0].srcRect", R"({"x":"a"})"), "invalid_params");
+        EXPECT_EQ(put("sprites[0].srcRect", "[1]"), "invalid_params");
+        EXPECT_EQ(put("sprites[0].name", R"({"a":1})"), "type_mismatch");
+        EXPECT_EQ(put("sprites", "[]"), "not_editable");
+        EXPECT_EQ(put("sprites[5]", "{}"), "not_found");
+
+        EXPECT_EQ(Document().GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(DirtyRows().empty());
+        EXPECT_EQ(Get("sprites[0].srcRect.w"), "8.0");
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, APackedSpriteTakesAPutOfItsWholeValueWithANewName) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply reply = Call("doc_put", R"({"document":"library:sprites","path":"sprites[1]","value":{"name":"tower","texturePath":"assets/atlases/pieces.png",)"
+                                                   R"("srcRect":{"x":1,"y":2,"w":3,"h":4},"atlas":{"name":"pieces","source":{"texturePath":"assets/rook.png",)"
+                                                   R"("rect":{"x":0,"y":0,"w":3,"h":4}}}}})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(Names(), (Vector<String>{"queen", "tower"}));
+        EXPECT_EQ(Get("sprites[1].atlas.source.texturePath"), "\"assets/rook.png\"");
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, APutOfAScalarIsAWriteOfThatLeaf) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply reply = Call("doc_put", R"({"document":"library:sprites","path":"sprites[0].srcRect.w","value":16})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "changed"), Optional<bool>(true));
+        EXPECT_EQ(Entry(kQueen).srcRect.w, 16.0f);
+        EXPECT_EQ(Call("doc_put", R"({"document":"library:sprites","path":"sprites[1].srcRect.w","value":16})").ErrorCode(), "read_only");
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, AnAddedSpriteIsSavedIntoTheFileAtItsPlaceInTheList) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*withOverlay=*/true));
+        ASSERT_EQ(InsertCode(R"(,"at":1,"value":{"name":"bishop","texturePath":"assets/bishop.png","srcRect":{"x":0,"y":0,"w":5,"h":6}})"), "ok 1 3");
+
+        const ControlReply saved = Call("doc_save", kSaveParams);
+
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        const String text = ReadFile(_overlay / "config" / "TextureLibrary.xml");
+        const size_t queen = text.find("name=\"queen\"");
+        const size_t bishop = text.find("name=\"bishop\"");
+        const size_t rook = text.find("name=\"rook\"");
+        ASSERT_NE(bishop, String::npos) << text.c_str();
+        EXPECT_TRUE(queen < bishop && bishop < rook) << "the order of the list is the order of the file";
+        EXPECT_NE(text.find("<!-- The pieces -->"), String::npos);
+        EXPECT_TRUE(DirtyRows().empty());
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"library:sprites"})) << "the saved file holds the sprite";
+    }
+
+    TEST_F(SpriteLibraryDocumentTest, ThePanelsSelectionStaysOnItsSpriteThroughAnInsertAndARemoveBeforeIt) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _model->SelectByName("rook"_intern);
+        _model->Update();
+        ASSERT_EQ(_model->GetSelectedIndex(), 1);
+
+        ASSERT_EQ(InsertCode(R"(,"at":0,"value":{"name":"pawn"})"), "ok 0 3");
+        EXPECT_EQ(_model->GetSelectedIndex(), 2);
+        ASSERT_EQ(InsertCode(R"(,"value":{"name":"bishop"})"), "ok 3 4");
+        EXPECT_EQ(_model->GetSelectedIndex(), 2) << "an insert after it moves nothing";
+        ASSERT_TRUE(Edit("doc_list_remove", R"(,"at":1)").IsOk());
+        EXPECT_EQ(_model->GetSelectedIndex(), 1);
+        ASSERT_EQ(Undo(), EditResult::Applied);
+        EXPECT_EQ(_model->GetSelectedIndex(), 2);
+        ASSERT_TRUE(Edit("doc_list_remove", R"(,"at":2)").IsOk());
+        _model->Update();
+        ASSERT_NE(_model->GetSelected(), nullptr);
+        EXPECT_EQ(_model->GetSelected()->name, "bishop"_intern) << "the selected sprite left: the one that took its place";
     }
 
 }  // namespace BECore::Tests

@@ -1,3 +1,4 @@
+#include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControl.h>
@@ -18,6 +19,52 @@ namespace BECore::Tests {
         EditorDocumentState PanelRow(StringView id, EditorDocumentKind kind, StringView path, bool dirty) {
             return {.id = String(id), .kind = kind, .name = String(id), .dirty = dirty, .path = String(path), .file = Format("/panel/{}", path)};
         }
+
+        /// A kind that overrides none of the new virtuals: what an existing kind answers until it learns them
+        class BareDocument final : public ContentDocument {
+        public:
+            [[nodiscard]] EditorDocumentState GetInfo() const override {
+                return {.id = "library:Bare", .kind = EditorDocumentKind::Library, .name = "Bare", .path = "config/Bare.xml", .file = "/memory/config/Bare.xml"};
+            }
+
+            [[nodiscard]] std::expected<PropertyValue, ControlError> Get(const ContentAddress& /*address*/) override {
+                return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "no"));
+            }
+
+            [[nodiscard]] std::expected<void, ControlError> Set(const ContentAddress& /*address*/, const PropertyValue& /*value*/) override {
+                return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "no"));
+            }
+
+            [[nodiscard]] std::expected<void, ControlError> WriteSnapshot(const ContentAddress& /*address*/, JsonWriter& /*writer*/) override {
+                return std::unexpected(MakeControlError(ControlErrors::kNotEditable, "no"));
+            }
+
+            [[nodiscard]] std::expected<Vector<String>, ControlError> Save() override {
+                return Vector<String>{};
+            }
+        };
+
+        class BareSource final : public ContentDocumentSource {
+        public:
+            [[nodiscard]] EditorDocumentKind GetKind() const override {
+                return EditorDocumentKind::Library;
+            }
+
+            void AppendFiles(Vector<EditorDocumentState>& out) override {
+                out.push_back(_document.GetInfo());
+            }
+
+            [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override {
+                return StringView(_document.GetInfo().path) == path ? &_document : nullptr;
+            }
+
+            [[nodiscard]] ContentDocument* Find(StringView id) override {
+                return StringView(_document.GetInfo().id) == id ? &_document : nullptr;
+            }
+
+        private:
+            BareDocument _document;
+        };
 
         Vector<String> TextsOf(JsonView documents, StringView key) {
             Vector<String> texts;
@@ -57,6 +104,13 @@ namespace BECore::Tests {
             return CallControlText(_service, 1, method, params);
         }
 
+        ControlReply CallAs(const IntrusivePtr<ControlClient>& client, StringView method, StringView params) {
+            ControlReply reply;
+            _service.Post(MakeRequestText(1, method, params), [&reply](const String& text) { reply = ControlReply(StringView(text)); }, client);
+            _service.Drain();
+            return reply;
+        }
+
         Fuzz::ProbeState _state = Fuzz::MakeFilledProbe();
         Vector<EditorDocumentState> _rows;
         bool _editorRuns = true;
@@ -82,8 +136,8 @@ namespace BECore::Tests {
         AddConfig().opened = true;
         _editorRuns = false;
 
-        for (const StringView method : {"doc_list", "doc_open", "doc_get", "doc_set", "doc_snapshot", "doc_save"}) {
-            EXPECT_EQ(Call(method, R"({"document":"config:App","path":"i32","value":1})").ErrorCode(), "not_editor") << method.data();
+        for (const StringView method : {"doc_list", "doc_open", "doc_get", "doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "doc_snapshot", "doc_save"}) {
+            EXPECT_EQ(Call(method, R"({"document":"config:App","path":"i32","value":1,"at":0})").ErrorCode(), "not_editor") << method.data();
         }
         EXPECT_NE(_state.i32, 1);
     }
@@ -127,7 +181,7 @@ namespace BECore::Tests {
 
         const ControlReply reply = Call("doc_open", R"({"path":"config/App.xml"})");
 
-        EXPECT_EQ(reply.Result().Raw(), R"({"dirty":false,"file":"/memory/config/App.xml","id":"config:App","kind":"config","name":"App","open":true,"path":"config/App.xml"})");
+        EXPECT_EQ(reply.Result().Raw(), R"({"dirty":false,"file":"/memory/config/App.xml","id":"config:App","kind":"config","name":"App","open":true,"path":"config/App.xml","scope":"game"})");
         EXPECT_TRUE(Call("doc_get", R"({"document":"config:App","path":"i32"})").IsOk());
     }
 
@@ -273,6 +327,130 @@ namespace BECore::Tests {
         EXPECT_EQ(TextsOf(MemberOf(Call("doc_list").Result(), "documents"), "id"), (Vector<String>{"config:App"}));
     }
 
+    TEST_F(DocumentControlTest, APutWritesALeafOrAnObjectAsOneStepNamingItsClient) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+        const IntrusivePtr<ControlClient> tool = _service.OpenLocalClient("tool");
+
+        const ControlReply leaf = CallAs(tool, "doc_put", R"({"document":"config:App","path":"i32","value":5})");
+        const ControlReply object = CallAs(tool, "doc_put", R"({"document":"config:App","path":"leaf","value":{"id":9,"weight":2,"label":"put"}})");
+
+        EXPECT_EQ(leaf.Result().Raw(), R"({"changed":true,"dirty":true,"document":"config:App","path":"i32"})");
+        EXPECT_EQ(object.Result().Raw(), R"({"changed":true,"dirty":true,"document":"config:App","path":"leaf"})");
+        EXPECT_EQ(_state.i32, 5);
+        EXPECT_EQ(_state.leaf.id, 9);
+        EXPECT_EQ(_state.leaf.label, "put");
+        ASSERT_EQ(document.history.GetPosition(), 2u);
+        EXPECT_EQ(document.history.GetStep(0).author, "tool");
+        EXPECT_EQ(document.history.GetStep(1).author, "tool");
+    }
+
+    TEST_F(DocumentControlTest, APutOfTheValueHeldOrOneThatIsRefusedLeavesNoStep) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+
+        const ControlReply same = Call("doc_put", Format(R"({{"document":"config:App","path":"i32","value":{}}})", _state.i32));
+        EXPECT_EQ(BoolOf(same.Result(), "changed"), false);
+        EXPECT_EQ(BoolOf(same.Result(), "dirty"), false);
+
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:App","path":"i32","value":"text"})").ErrorCode(), "type_mismatch");
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:App","path":"leaf","value":{"id":"nine"}})").ErrorCode(), "invalid_params");
+        EXPECT_EQ(Call("doc_put", R"({"document":"config:App","path":"nowhere","value":1})").ErrorCode(), "not_found");
+
+        EXPECT_EQ(document.history.GetPosition(), 0u);
+        EXPECT_FALSE(document.info.dirty);
+        EXPECT_EQ(_state.leaf.id, 7);
+    }
+
+    TEST_F(DocumentControlTest, AListInsertTakesALoadedElementOrADefaultOne) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+        const IntrusivePtr<ControlClient> tool = _service.OpenLocalClient("tool");
+
+        const ControlReply loaded = CallAs(tool, "doc_list_insert", R"({"document":"config:App","path":"leaves","at":1,"value":{"id":40,"label":"added"}})");
+        const ControlReply defaulted = Call("doc_list_insert", R"({"document":"config:App","path":"leaves"})");
+
+        EXPECT_TRUE(loaded.IsOk()) << loaded.ErrorCode().c_str() << ": " << loaded.ErrorMessage().c_str();
+        EXPECT_EQ(loaded.Result().Raw(), R"({"at":1,"dirty":true,"document":"config:App","path":"leaves","size":4})");
+        EXPECT_EQ(defaulted.Result().Raw(), R"({"at":4,"dirty":true,"document":"config:App","path":"leaves","size":5})");
+        ASSERT_EQ(_state.leaves.size(), 5u);
+        EXPECT_EQ(_state.leaves[1].id, 40);
+        EXPECT_EQ(_state.leaves[1].label, "added");
+        EXPECT_EQ(_state.leaves[4].id, 0);
+        ASSERT_EQ(document.history.GetPosition(), 2u);
+        EXPECT_EQ(document.history.GetStep(0).author, "tool");
+    }
+
+    TEST_F(DocumentControlTest, AListRemoveTakesTheElementOutAndARefusedOneChangesNothing) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+
+        const ControlReply removed = Call("doc_list_remove", R"({"document":"config:App","path":"leaves","at":0})");
+
+        EXPECT_EQ(removed.Result().Raw(), R"({"at":0,"dirty":true,"document":"config:App","path":"leaves","size":2})");
+        EXPECT_EQ(_state.leaves.size(), 2u);
+        EXPECT_EQ(Call("doc_list_remove", R"({"document":"config:App","path":"leaves","at":2})").ErrorCode(), "out_of_range");
+        EXPECT_EQ(Call("doc_list_remove", R"({"document":"config:App","path":"i32","at":0})").ErrorCode(), "not_a_list");
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:App","path":"leaves","type":"Leaf"})").ErrorCode(), "type_mismatch");
+        EXPECT_EQ(Call("doc_list_insert", R"({"document":"config:App","path":"leaves","at":9})").ErrorCode(), "out_of_range");
+        EXPECT_EQ(_state.leaves.size(), 2u);
+        EXPECT_EQ(document.history.GetPosition(), 1u);
+    }
+
+    TEST_F(DocumentControlTest, TheStepsOfAPutAndOfTheListEditsAreUndoneByTheDocument) {
+        MemoryDocument& document = AddConfig();
+        document.opened = true;
+        ASSERT_TRUE(Call("doc_put", R"({"document":"config:App","path":"leaf","value":{"id":9}})").IsOk());
+        ASSERT_TRUE(Call("doc_list_remove", R"({"document":"config:App","path":"leaves","at":0})").IsOk());
+
+        ASSERT_TRUE(document.JumpTo(0).has_value());
+
+        EXPECT_EQ(_state.leaf.id, 7);
+        EXPECT_EQ(_state.leaves.size(), 3u);
+        EXPECT_EQ(_state.leaves[0].label, "first");
+    }
+
+    TEST_F(DocumentControlTest, TheNewMethodsRefuseWrongParams) {
+        AddConfig().opened = true;
+        const auto refuses = [this](StringView method, StringView params) { EXPECT_EQ(Call(method, params).ErrorCode(), "invalid_params") << method.data() << " " << params.data(); };
+
+        refuses("doc_put", R"({"document":"config:App","path":"i32"})");
+        refuses("doc_put", R"({"document":"config:App","value":1})");
+        refuses("doc_put", R"({"path":"i32","value":1})");
+        refuses("doc_put", R"({"document":"config:App","path":"i32","value":1,"node":true})");
+        refuses("doc_list_remove", R"({"document":"config:App","path":"leaves"})");
+        refuses("doc_list_remove", R"({"document":"config:App","path":"leaves","at":-1})");
+        refuses("doc_list_remove", R"({"document":"config:App","path":"leaves","at":"0"})");
+        refuses("doc_list_insert", R"({"document":"config:App","path":"leaves","at":1.5})");
+        refuses("doc_list_insert", R"({"document":"config:App","path":"leaves","value":5})");
+        refuses("doc_list_insert", R"({"document":"config:App","path":"leaves","value":[]})");
+        refuses("doc_list_insert", R"({"document":"config:App","path":"leaves","type":3})");
+        refuses("doc_list_insert", R"({"document":"config:App","value":{}})");
+        EXPECT_EQ(_state.leaves.size(), 3u);
+    }
+
+    TEST_F(DocumentControlTest, AKindThatOverridesNoneOfTheNewMethodsIsNotEditableAndSaysWhatToUse) {
+        BareSource bare;
+        ContentDocumentsHandle handle = _documents.Add(bare);
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/Bare.xml"})").IsOk());
+
+        const ControlReply put = Call("doc_put", R"({"document":"library:Bare","path":"x","value":1})");
+        const ControlReply insert = Call("doc_list_insert", R"({"document":"library:Bare","path":"x"})");
+        const ControlReply remove = Call("doc_list_remove", R"({"document":"library:Bare","path":"x","at":0})");
+
+        EXPECT_EQ(put.ErrorCode(), "not_editable");
+        EXPECT_NE(put.ErrorMessage().find("doc_set"), String::npos) << put.ErrorMessage().c_str();
+        EXPECT_EQ(insert.ErrorCode(), "not_editable");
+        EXPECT_EQ(remove.ErrorCode(), "not_editable");
+        EXPECT_NE(remove.ErrorMessage().find("library"), String::npos);
+    }
+
+    TEST_F(DocumentControlTest, TheNewMethodsOfADocumentThatIsUnknownAreUnknownDocument) {
+        for (const StringView method : {"doc_put", "doc_list_insert", "doc_list_remove"}) {
+            EXPECT_EQ(Call(method, R"({"document":"config:App","path":"i32","value":{},"at":0})").ErrorCode(), "unknown_document") << method.data();
+        }
+    }
+
     TEST_F(DocumentControlTest, OnlyTheReadsStayOutOfTheActivityJournal) {
         Vector<String> quiet;
         Vector<String> acting;
@@ -282,7 +460,7 @@ namespace BECore::Tests {
         }
 
         EXPECT_EQ(quiet, (Vector<String>{"doc_get", "doc_list", "doc_snapshot"}));
-        EXPECT_EQ(acting, (Vector<String>{"doc_open", "doc_save", "doc_set"}));
+        EXPECT_EQ(acting, (Vector<String>{"doc_list_insert", "doc_list_remove", "doc_open", "doc_put", "doc_save", "doc_set"}));
     }
 
 }  // namespace BECore::Tests

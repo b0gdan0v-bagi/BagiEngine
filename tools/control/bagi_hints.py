@@ -68,9 +68,9 @@ HINTS: dict[str, str] = {
     "edit_open": f"An edit group is open: end it with edit_commit or edit_rollback ({LOCAL_ONLY}), or wait until its owner does.",
     "no_edit": f"No edit group is open: open one with edit_begin ({LOCAL_ONLY}).",
     "unknown_document": "List the documents with doc_list and open one with doc_open.",
-    "not_editable": "This takes no edit this way; the message says why. A bindings document is written as a file (guide topic bindings), a panel's read-out is changed by what it shows.",
+    "not_editable": "This kind takes no edit this way; the message says why (the scene: scene_put and scene_list_*; a material has no list: doc_put its items; a screen's `variants`: edit the file; a file with no document: guide topic content). A bindings document's `context` and `formulas` are file-only (guide topic bindings); a panel's read-out is changed by what it shows.",
     "unsupported_kind": "This kind of document has no editor now: doc_list shows what there is.",
-    "save_failed": "Nothing was written; the program's log says why.",
+    "save_failed": "Nothing was written; the message says why (a check of the document names what to fix; otherwise the program's log).",
     # Objects and methods
     "unknown_script": "No such script: list the script files again, and reload only a script that a ScriptComponent of a scene holds.",
     "write_failed": "Nothing was written; the message says why.",

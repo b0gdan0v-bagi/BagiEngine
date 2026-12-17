@@ -14,12 +14,16 @@ MAX_NEXT = 120
 
 # The note of an argument that several tools share
 NODE = "a node path (string) or id (number), as scene_tree lists them"
-INDEX = "of several of that type, from 0"
-DOCUMENT = "a document id from doc_list"
-DOC_NODE = "scene or node file: a node path or id"
-DOC_ONLY = "scene or node file only"
+INDEX = "which of several of that type, from 0"
+DOCUMENT = "id from doc_list"
+DOC_NODE = "scene/node file: path or id"
+DOC_ONLY = "scene/node file only"
 LIST_PATH = "path that ends at the list: elements, elements[0].children"
-EDIT_PATH = "address: field names joined by dots, [i] for a list element"
+LIST_PATH_DOC = "list path: sprites, sinks, elements[0].children, a node's components"
+EDIT_PATH = "field names joined by dots, [i] for a list element"
+WRITE_NODE = "node file: a path below its node"
+WRITE_COMPONENT = "node file: a component type"
+WRITE_INDEX = "of several of the type"
 
 
 @dataclass(frozen=True)
@@ -130,7 +134,10 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_list": Text(
         "Lists the content documents the editor can edit: id, kind, path and whether unsaved.",
-        {"kind": "scene, nodeFile, config, library, uiDocument or material"},
+        {
+            "kind": "scene, nodeFile, config, library, uiDocument or material",
+            "scope": "game (default: the product's), editor (the editor's own panel files) or all",
+        },
     ),
     "doc_open": Text(
         "Opens an existing content file and answers its row; the row's id is the `document` of the other doc tools.",
@@ -144,6 +151,27 @@ TEXTS: dict[str, Text] = {
     "doc_set": Text(
         "Writes one value of a document as one history step; it stays in memory until doc_save.",
         {"document": DOCUMENT, "path": EDIT_PATH, "value": "the new value", "node": DOC_NODE, "component": DOC_ONLY, "index": INDEX},
+    ),
+    "doc_put": Text(
+        "Replaces a leaf, an object, a list or an element of a document by JSON, as one history step, all or nothing.",
+        {"document": DOCUMENT, "path": EDIT_PATH, "value": "JSON of the field's own types, as doc_snapshot shows", "node": WRITE_NODE, "component": WRITE_COMPONENT, "index": WRITE_INDEX},
+    ),
+    "doc_list_insert": Text(
+        "Adds an element to a list of a document (a sprite, a sink, a screen element) as one history step.",
+        {
+            "document": DOCUMENT,
+            "path": LIST_PATH_DOC,
+            "at": "position from 0; none: the end",
+            "type": "a class of the list's factory (a sink); else none",
+            "value": "the new element as a file holds it; none: a default one",
+            "node": WRITE_NODE,
+            "component": WRITE_COMPONENT,
+            "index": WRITE_INDEX,
+        },
+    ),
+    "doc_list_remove": Text(
+        "Removes the element at a position of a list of a document, as one history step.",
+        {"document": DOCUMENT, "path": LIST_PATH_DOC, "at": "position from 0", "node": WRITE_NODE, "component": WRITE_COMPONENT, "index": WRITE_INDEX},
     ),
     "doc_snapshot": Text(
         "Reads a document, or what an address names, as JSON.",

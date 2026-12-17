@@ -25,6 +25,8 @@ namespace BECore {
         constexpr const char* kTexturesName = "textures";
         constexpr const char* kItemName = "item";
         constexpr const char* kNameName = "name";
+        constexpr StringView kNoListMessage =
+            "a material has no list: parameters and textures are items by name; doc_put parameters.<name> or textures.<name> adds or replaces one, null takes one out";
 
         /// The normal form of @p asset: the element a writer of a material makes, its items by name
         String FormOf(MaterialAsset asset) {
@@ -228,13 +230,42 @@ namespace BECore {
         return Write(std::move(*asset), address.path);
     }
 
+    std::expected<bool, ControlError> MaterialDocument::Put(const ContentAddress& address, JsonView value) {
+        std::expected<MaterialAsset, ControlError> asset = Load(address);
+        if (!asset) {
+            return std::unexpected(std::move(asset.error()));
+        }
+        const Interface shader = FindInterface(*asset);
+        const Vector<ShaderId> names = GetShaderNames();
+        if (auto put = MaterialEdits::Put(*asset, shader.shader, {names.data(), names.size()}, address.path, value); !put) {
+            return std::unexpected(std::move(put.error()));
+        }
+        const String held(GetForm());
+        if (auto stored = Store(std::move(*asset), "Put", address.path); !stored) {
+            return std::unexpected(std::move(stored.error()));
+        }
+        return GetForm() != held;
+    }
+
+    std::expected<ListEditResult, ControlError> MaterialDocument::ListInsert(const ContentAddress& /*address*/, Optional<size_t> /*at*/, StringView /*type*/, Optional<JsonView> /*element*/) {
+        return std::unexpected(MakeControlError(ControlErrors::kNotEditable, String(kNoListMessage)));
+    }
+
+    std::expected<ListEditResult, ControlError> MaterialDocument::ListRemove(const ContentAddress& /*address*/, size_t /*at*/) {
+        return std::unexpected(MakeControlError(ControlErrors::kNotEditable, String(kNoListMessage)));
+    }
+
     std::expected<void, ControlError> MaterialDocument::Write(MaterialAsset asset, StringView path) {
+        return Store(std::move(asset), "Set", path);
+    }
+
+    std::expected<void, ControlError> MaterialDocument::Store(MaterialAsset asset, StringView verb, StringView path) {
         // What is kept is what a load of it gives: a text XML cannot hold would leave a file that does not read
         const std::expected<MaterialAsset, Vector<String>> reloaded = ReadMaterialAsset(FormOf(std::move(asset)));
         if (!reloaded) {
             return std::unexpected(MakePropertyControlError({PropertyErrorCode::out_of_range, Format("'{}': the material does not load with this value", path)}));
         }
-        Commit(FormOf(*reloaded), Format("Set {}", path));
+        Commit(FormOf(*reloaded), Format("{} {}", verb, path));
         return {};
     }
 

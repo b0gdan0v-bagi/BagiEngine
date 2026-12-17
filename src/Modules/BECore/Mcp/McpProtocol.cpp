@@ -425,6 +425,12 @@ namespace BECore {
                 writer.Key(rename == tool.renames.end() ? StringView(key) : StringView(rename->param));
                 writer.Raw(member.value.Raw());
             }
+            for (const McpDefault& entry : tool.defaults) {
+                const Optional<JsonView> held = arguments.Find(entry.param);
+                if (!held || held->IsNull()) {
+                    writer.Member(entry.param, StringView(entry.text));
+                }
+            }
             writer.EndObject();
             writer.EndObject();
             return text;

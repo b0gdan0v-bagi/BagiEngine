@@ -18,6 +18,9 @@ namespace BECore {
     class Scene;
     class SceneNode;
     struct SceneEditAppliedEvent;
+    namespace ConfigEvents {
+        struct ConfigChangedEvent;
+    }
     struct SceneSelectionChangedEvent;
 
     /// A preset as the cells of a row of the Presets table
@@ -108,6 +111,7 @@ namespace BECore {
         void OnSelectionChanged(const SceneSelectionChangedEvent& event);
         void OnSceneObjectsReplaced();
         void OnEditApplied(const SceneEditAppliedEvent& event);
+        void OnConfigChanged(const ConfigEvents::ConfigChangedEvent& event);
 
         /// Finds the node and its emitter again in the active scene; drops them (and an open edit) when they are gone. Returns the scene while an emitter is held
         Scene* Resolve();

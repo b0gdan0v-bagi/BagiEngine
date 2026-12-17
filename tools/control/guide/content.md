@@ -32,6 +32,8 @@ A screen is a `UICanvasComponent` on a node, and its `elements` are a tree. Its 
 
 An element (`UIElement`, or a subclass: list_types(base="UIElement")) is a box with a name. What it shows or does comes from its `components` (list_types(base="UIComponent")): `UITextComponent` draws `text`, `UIImageComponent` a `sprite`, `UIInputClicker` makes it a button that emits `action` with `value`; toggles, sliders and text fields have components of their own.
 
+A screen that lives in a `.ui.xml` file is a document: doc_list_insert on `elements[0].children` adds an element to it and doc_save writes the file (topic `content`, "Other documents").
+
 ## UI layout
 <!-- keywords: ui layout, anchor, x y width height, fontSize, color, stack -->
 
@@ -69,9 +71,26 @@ With scene_set the members of an element have longer paths: `elements[0].style.a
 - A 2D body is seen only with something that draws it, such as `QuadRendererComponent` (`color`).
 
 ## Other documents
-<!-- keywords: doc_open, node file, ui.xml, config, sprite library, other documents -->
+<!-- keywords: doc_open, node file, screen, material, config, add an element to a screen, add a component to a node, other documents -->
 
-doc_list() names what can be edited besides the active scene: node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. Only existing files are edited: no tool creates a scene, a node file or a screen. A bindings document is not edited this way (topic `bindings`).
+doc_list() names what can be edited besides the active scene (the product's content; `scope="editor"` lists the editor's own panel configs): node files (a node that several places share), `.ui.xml` screens, configs and the sprite library. doc_open(path) opens one, then doc_get, doc_set, doc_snapshot and doc_save with its `id`; history(document=...) and undo(document=...) are its history. Only existing files are edited: no tool creates a scene, a node file or a screen. A bindings document (rules only, topic `bindings`), the particle preset files (the engine's `config/ParticlePresets.xml` and a game's GameParticlePresets file: `presets` with `name` and `effect`; doc_put takes the whole `presets` list, below it doc_set a leaf) and the window config (`config/SDLWindowConfig.xml`: `window`) are edited this way. doc_open makes no file: a game with no GameParticlePresets file has none to open.
+
+Which tool changes what: doc_set one leaf; doc_put replaces a leaf, an object, a list or an element by JSON, all or nothing; doc_list_insert and doc_list_remove add and take out a list element. Per kind: a config (its objects and lists, and the elements of a factory list such as `sinks`) and the sprite library take all of them. A screen takes them at any depth (`elements[0].children`, `elements[0].components`, an element whole; not `variants`: edit the file). A node file takes them with `node` and `component` for a field or a list of a component, and without `component` doc_list_insert / doc_list_remove add and take out the node's `components` (a class) and `children` (a name, no children inside); `at` counts the entries of the file. A material has no list: doc_put `parameters.<name>`, `textures.<name>` or the whole object, `null` takes an item out. The scene has its own scene_put and scene_list_insert.
+
+## Strings, fonts and the manifest
+<!-- keywords: strings, UIStrings, translation, fonts, TextConfig, manifest, startScene -->
+
+Three files that are no type of the engine are documents of a declared shape: the strings (doc_open(path="config/<file>.xml") of the game's `UIStrings`, id `config:UIStrings`: `default`, `languages[0].id`, `languages[0].strings[3].text`), the fonts (`config/TextConfig.xml`, `config:TextConfig`: `pageSize`, `families[1].faces[0].path`, `preload[0].to`) and the manifest (`project.xml`, `config:project`: `name`, `startScene`, `description`). doc_set a leaf; doc_list_insert and doc_list_remove take a list element (`languages[0].strings`, `families[1].faces`). The check runs at doc_save (`save_failed`, the file untouched) and in content_validate. A save of strings or fonts changes the file, not the running game: it reads them at its start. A game that has no strings file has no strings document: doc_open makes no file.
+
+## Add a sprite to the library
+<!-- keywords: sprite, add sprite, sprite library, library:sprites, doc_list_insert -->
+
+doc_list_insert(document="library:sprites", path="sprites", value={"name": "badge", "texturePath": "assets/skeleton/puppet.png", "srcRect": {"x": 0, "y": 0, "w": 32, "h": 32}}) adds the entry at the end (`at` puts it elsewhere). The `name` is required and unused, else `out_of_range`; the library is open with no doc_open. doc_list_remove(document="library:sprites", path="sprites", at=2) takes one out, `undo(document="library:sprites")` brings it back, doc_save writes the library. A put of `sprites[i]` or of its `srcRect` changes an entry.
+
+## Add a logger sink
+<!-- keywords: logger, sink, add sink, LoggerConfig, factory list, type -->
+
+doc_open(path="config/LoggerConfig.xml"), then doc_list_insert(document="config:LoggerConfig", path="sinks", type="FileSink", value={"filename": "game.log", "minLevel": "Warning"}) adds a sink; `type` is a name of the list's factory (list_types(base="ILogSink", creatable=True) lists the classes), an unknown one is `unknown_type`. A `value` leaves the fields it does not name at their defaults. doc_list_remove(path="sinks", at=i) takes one out; doc_save keeps every other element, comment and attribute of the file as written.
 
 ## Check and save
 <!-- keywords: validate, content_validate, save, scene_save, edit group -->

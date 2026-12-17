@@ -345,7 +345,7 @@ EXPECTED_TOOLS = {
     "scene_set_node", "scene_add_node", "scene_remove_node", "scene_move_node", "scene_rename_node", "scene_duplicate_node", "scene_add_component", "scene_remove_component",
     "scene_list_insert", "scene_list_remove", "scene_snapshot", "scene_put", "undo", "redo", "history", "edit_begin", "edit_commit", "edit_rollback",
     "scene_pick", "scene_save",
-    "content_validate", "doc_list", "doc_open", "doc_get", "doc_set", "doc_snapshot", "doc_save",
+    "content_validate", "doc_list", "doc_open", "doc_get", "doc_set", "doc_put", "doc_list_insert", "doc_list_remove", "doc_snapshot", "doc_save",
     "get_property", "set_property", "call_method", "list_types", "describe_type", "schema",
     "guide", "project_new",
     "script_guide", "script_list", "script_read", "script_write", "script_reload", "script_log", "script_profile",

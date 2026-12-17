@@ -24,7 +24,7 @@ A field that is `enabled: false` or `shown: false` refuses the write (`control_d
 ## Out of reach
 <!-- keywords: out of reach, table cells, panel_denied, node name, layer, string table -->
 
-Out of reach: a table's cells, and what a panel draws by hand (the string table's rows, the Config Editor's tree, the sprite list). Read those with `editor_state`, `doc_open`, `doc_snapshot` and the scene tools. The scene inspector's name and layer fields are refused (`panel_denied`): a node's name and layer are set with the scene tools, inside an edit group.
+Out of reach: a table's cells, and what a panel draws by hand (the string table's rows, the Config Editor's tree, the sprite list). The panel and the document `config:UIStrings` are two editors of one file: the panel's Save is refused while the document has unsaved edits, so save or undo one before the other. Read those with `editor_state`, `doc_open`, `doc_snapshot` and the scene tools. The scene inspector's name and layer fields are refused (`panel_denied`): a node's name and layer are set with the scene tools, inside an edit group.
 
 ## Example: adding a string key
 <!-- keywords: string key, add a string, StringTablePanel, strings.keyInput, example -->
