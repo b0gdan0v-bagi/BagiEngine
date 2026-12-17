@@ -65,7 +65,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        constexpr TerminalAgentHint kHints[] = {TerminalAgentHint::Neutral, TerminalAgentHint::Content};
+        constexpr TerminalAgentHint kHints[] = {TerminalAgentHint::Neutral, TerminalAgentHint::Content, TerminalAgentHint::NoProject};
 
         /// The Claude start line of @p hint: the server and the settings do not depend on it
         String ExpectedClaudeLine(StringView hint) {
@@ -88,14 +88,18 @@ namespace BECore::Tests {
                   (Vector<String>{String("/bin/zsh"), String("-l"), String("-i"), String("-c"), ExpectedClaudeLine(kEditorAgentHint)}));
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Claude, "/bin/zsh", TerminalAgentHint::Content),
                   (Vector<String>{String("/bin/zsh"), String("-l"), String("-i"), String("-c"), ExpectedClaudeLine(kEditorContentAgentHint)}));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Claude, "/bin/zsh", TerminalAgentHint::NoProject),
+                  (Vector<String>{String("/bin/zsh"), String("-l"), String("-i"), String("-c"), ExpectedClaudeLine(kEditorNoProjectAgentHint)}));
         EXPECT_EQ(kProjectAgentServerName, "bagi-editor") << "the project's .mcp.json declares the same server, the one the settings turn off";
     }
 
     TEST(TerminalLaunchersTest, OpenCodeAndGeminiGetTheHintAsTheirFirstPrompt) {
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::Neutral).back(), Format("exec opencode --prompt '{}'", kEditorAgentHint));
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::Content).back(), Format("exec opencode --prompt '{}'", kEditorContentAgentHint));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::NoProject).back(), Format("exec opencode --prompt '{}'", kEditorNoProjectAgentHint));
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash", TerminalAgentHint::Neutral).back(), Format("exec gemini -i '{}'", kEditorAgentHint));
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash", TerminalAgentHint::Content).back(), Format("exec gemini -i '{}'", kEditorContentAgentHint));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash", TerminalAgentHint::NoProject).back(), Format("exec gemini -i '{}'", kEditorNoProjectAgentHint));
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash", TerminalAgentHint::Content).size(), 5u) << "still one fixed argument after -c";
     }
 
@@ -112,6 +116,7 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(GetTerminalAgentHint(TerminalAgentHint::Neutral), kEditorAgentHint);
         EXPECT_EQ(GetTerminalAgentHint(TerminalAgentHint::Content), kEditorContentAgentHint);
+        EXPECT_EQ(GetTerminalAgentHint(TerminalAgentHint::NoProject), kEditorNoProjectAgentHint);
     }
 
     TEST(TerminalLaunchersTest, TheContentHintIsReadableByTheEvalWithoutACppParser) {
@@ -120,10 +125,21 @@ namespace BECore::Tests {
     }
 
     TEST(TerminalLaunchersTest, TheContentHintNamesTheServerTheToolsAndTheTwoRefusals) {
-        for (const StringView part : {StringView("bagi-editor"), StringView("guide("), StringView("by hand"), StringView("engine code")}) {
-            EXPECT_NE(kEditorContentAgentHint.find(part), StringView::npos) << String(part).c_str();
+        for (const StringView hint : {kEditorContentAgentHint, kEditorNoProjectAgentHint}) {
+            for (const StringView part : {StringView("bagi-editor"), StringView("guide("), StringView("by hand"), StringView("engine code")}) {
+                EXPECT_NE(hint.find(part), StringView::npos) << String(part).c_str();
+            }
         }
         EXPECT_EQ(kEditorAgentHint.find("by hand"), StringView::npos) << "the neutral hint says nothing about who edits what";
+    }
+
+    TEST(TerminalLaunchersTest, TheNoProjectHintIsEvalSafeNamesNoUrlAndOwnsTheMissingMenuItems) {
+        EXPECT_EQ(kEditorNoProjectAgentHint.find('"'), StringView::npos);
+        EXPECT_EQ(kEditorNoProjectAgentHint.find('\\'), StringView::npos);
+        EXPECT_EQ(kEditorNoProjectAgentHint.find("http"), StringView::npos) << "no download page of the plain editor is published yet";
+        EXPECT_NE(kEditorNoProjectAgentHint.find("New game"), StringView::npos);
+        EXPECT_EQ(kEditorContentAgentHint.find("New game"), StringView::npos);
+        EXPECT_EQ(kEditorAgentHint.find("New game"), StringView::npos);
     }
 
     TEST(TerminalLaunchersTest, QuoteForShellWrapsInSingleQuotesAndEscapesAnEmbeddedOne) {
@@ -150,7 +166,7 @@ namespace BECore::Tests {
 
     TEST(TerminalLaunchersTest, WhatTheShellReadsIsTheTextWhateverItHolds) {
         for (const StringView text : {StringView("it's a 'test'"), StringView("a b  c"), StringView("$HOME `id` $(id) \\ \"x\" ; & | > *"), StringView("line1\nline2"),
-                                      StringView(R"({"url":"${BAGI_MCP_URL}","Authorization":"Bearer ${BAGI_MCP_TOKEN}"})"), kEditorAgentHint, kEditorContentAgentHint}) {
+                                      StringView(R"({"url":"${BAGI_MCP_URL}","Authorization":"Bearer ${BAGI_MCP_TOKEN}"})"), kEditorAgentHint, kEditorContentAgentHint, kEditorNoProjectAgentHint}) {
             EXPECT_EQ(ThroughShell(text), String(text)) << String(text).c_str();
         }
     }

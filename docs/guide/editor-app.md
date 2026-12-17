@@ -11,6 +11,21 @@ The first part of this page is for you, who build the zip. The rest is for the p
 
 **The Windows package has not been built or run on Windows yet.** What this page says about Windows comes from the code, so a step there may go differently. Say so when you send the zip.
 
+## Which editor app is this
+
+Two apps carry the editor. This page is about the first one. Look at the **File** menu to tell them apart.
+
+| | The plain editor (this page) | The editor app of the demo |
+|---|---|---|
+| Built with | `--target BagiPlayer`, step 1 | `--target BagiDemo --app --chat`, on a Mac only; the download of the demo's page of the site |
+| **File** menu | **New game...**, **Open project...** and **Quit** | **Quit** only |
+| Projects | makes and opens projects, which stay outside the app | has none: no template to start from, nothing to open |
+| What you save | into your project | into this app's own folder, for this version of the app only |
+
+The demo's editor app is a showcase: you change the demo's content and ask the agent for changes, and you do not make a game in it. A save goes to `~/Library/Application Support/BagiEngine/Player/no-project/<engine version>/`. Only that version of the app reads the folder. After an update the old changes are out of sight and the content starts again from what the new app ships; the old folder stays on disk, so you can still copy a file out of it.
+
+A game of your own is made in the plain editor, which the rest of this page builds. The agent of the demo's editor app knows this and says so when you ask it for a game.
+
 ## 1. Make the package
 
 Each zip is made on the system it is for: the Mac one on a Mac, the Windows one on a Windows PC. Make both from the same release tag or commit, so they carry the same version.
@@ -108,7 +123,7 @@ The editor draws with Vulkan, which your graphics driver brings. On a PC whose d
 
 ## 4. Make a project
 
-A project is an ordinary folder with your game in it. It lies outside the app, and outside the `BagiEngine` folder on Windows.
+In the plain editor, a project is an ordinary folder with your game in it. It lies outside the app, and outside the `BagiEngine` folder on Windows. The demo's editor app has no **New game...** and no **Open project...**: see "Which editor app is this".
 
 - **File**, then **New game...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
 - **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
@@ -132,7 +147,7 @@ The editor looks for `claude` on the `PATH` and in the usual install folders; a 
 
 ## Update it
 
-Your projects are not inside the package, so they stay. **On a Mac**, unzip the new version and put it in **Applications** over the old one. **On Windows**, delete the old `BagiEngine` folder and extract the new zip, so that no file of the old version stays behind.
+Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.) **On a Mac**, unzip the new version and put it in **Applications** over the old one. **On Windows**, delete the old `BagiEngine` folder and extract the new zip, so that no file of the old version stays behind.
 
 A newer version may bring an older project up to date when it opens it, and keeps the old files in the project's `.bagi-backup` folder. An older one refuses a project whose files are in a newer format than it knows.
 

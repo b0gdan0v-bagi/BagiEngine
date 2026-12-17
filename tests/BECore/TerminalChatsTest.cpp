@@ -521,13 +521,28 @@ namespace BECore::Tests {
     }
 
     TEST(TerminalAgentHintTest, ADevelopersChatKeepsTheNeutralHint) {
-        EXPECT_EQ(ChooseTerminalAgentHint(Path(), false, false), TerminalAgentHint::Neutral);
+        EXPECT_EQ(ChooseTerminalAgentHint(Path(), false, false, true), TerminalAgentHint::Neutral);
+    }
+
+    TEST(TerminalAgentHintTest, AnEditorWithNoProjectsInASealedPackageGetsNoProjectWhateverTheGameSays) {
+        EXPECT_EQ(ChooseTerminalAgentHint(Path(), true, false, false), TerminalAgentHint::NoProject);
+        EXPECT_EQ(ChooseTerminalAgentHint(Path(), true, true, false), TerminalAgentHint::NoProject);
+    }
+
+    TEST(TerminalAgentHintTest, AnOpenProjectIsContentEvenWhereTheEditorOffersNoProjects) {
+        EXPECT_EQ(ChooseTerminalAgentHint(Path("/e"), true, false, false), TerminalAgentHint::Content);
+        EXPECT_EQ(ChooseTerminalAgentHint(Path("/e"), true, true, false), TerminalAgentHint::Content);
+    }
+
+    TEST(TerminalAgentHintTest, WithoutASealedPackageMissingProjectsChangeNothing) {
+        EXPECT_EQ(ChooseTerminalAgentHint(Path(), false, false, false), TerminalAgentHint::Neutral);
+        EXPECT_EQ(ChooseTerminalAgentHint(Path(), false, true, false), TerminalAgentHint::Content);
     }
 
     TEST(TerminalAgentHintTest, EveryCombinationWithAFactIsContent) {
         for (int mask = 1; mask < 8; ++mask) {
             const Path project = (mask & 1) != 0 ? Path("/e") : Path();
-            EXPECT_EQ(ChooseTerminalAgentHint(project, (mask & 2) != 0, (mask & 4) != 0), TerminalAgentHint::Content) << mask;
+            EXPECT_EQ(ChooseTerminalAgentHint(project, (mask & 2) != 0, (mask & 4) != 0, true), TerminalAgentHint::Content) << mask;
         }
     }
 

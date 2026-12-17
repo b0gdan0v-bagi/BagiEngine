@@ -114,6 +114,8 @@ namespace BECore {
                 return kEditorAgentHint;
             case TerminalAgentHint::Content:
                 return kEditorContentAgentHint;
+            case TerminalAgentHint::NoProject:
+                return kEditorNoProjectAgentHint;
         }
         return kEditorAgentHint;
     }
