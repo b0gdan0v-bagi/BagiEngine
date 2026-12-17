@@ -5,6 +5,8 @@ A preset whose workflow's inputs say `"kind": "model"` makes `.glb` files. The r
 ## A model preset
 
 - It takes no `size`, `checks`, `regenerate`, `reference`, `accept` or `atlas`, and a request no `reference` or `extra`: nothing reads them for a model, so they are refused rather than ignored.
+- **`cleanup`** (optional; absent is no cleanup): `{}` for the defaults of `export_settings.json` or `{"triangles": N}` (1 to `MAX_CLEANUP_TRIANGLES`); any other key is refused, and so is the key on a picture or a sound preset. A variant is then written as the generator's `<stem>_<seed>.raw.glb`, cleaned into `<stem>_<seed>.glb` and judged by the engine on that one; the provenance gets `cleanup` (`ok`, the report or `error`, `raw`: file, bytes, sha256). The raw file is no pick (`artgen_picks.find` skips `*.raw.glb`).
+- A cleanup that fails is data, not an error of the run: the raw bytes stay as the variant and `checks` is `{passed: false, failed: ["cleanup"], error}` with no engine call, so the Generate panel drops it like a refused file. A run whose preset asks for a cleanup and finds no Blender is refused before the generator is asked anything.
 - The engine has no model workflow: a game brings its own (`artgen/workflows/`). Only the fake generator runs one today, since the health check of ComfyUI reports no `model` kind (the setup installs nothing for it).
 
 ## The verdict
@@ -19,7 +21,7 @@ The engine judges a model, not Python: `artgen_model.check_model` runs `<program
 
 **The engine program** is any game executable: `--engine` of `artgen.py generate` and `check`, else `engineProgram` of the git-ignored `../local.json`. Without one a variant has no `checks` and `check` refuses a `.glb`. A program built before the mode starts the game instead, and the time limit ends it.
 
-The bridge takes `--engine` (else the same setting) once at its start and judges every run with it: a request of the control API never names a program to run.
+The bridge takes `--engine` and `--blender` (else the same settings) once at its start and uses them for every run: a request of the control API never names a program to run.
 
 ## Cleanup in Blender
 
@@ -40,6 +42,8 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 **`export_settings.json`** is the only place of the numbers, read by the pipeline and by a Blender MCP session: `triangleBudget` (what a preset's `triangles` or `--triangles` replaces), `maxJoints` (the engine's `kMaxSkinJoints`; a test keeps them equal), `influencesPerVertex`, `maxTextureSide` and `gltf`, the keyword arguments of the export operator. Read the operator's properties in the Blender at hand before adding one (`bpy.ops.export_scene.gltf.get_rna_type().properties`) and never hardcode an enum.
 
 **Blender MCP.** A session loads the same file by its path (`importlib.util.spec_from_file_location`, so that `__file__` is set; the settings are found beside it) and calls `clean(input, output, triangles=None, settings=None)`, which returns the report (`main()` runs only under `--` with `--input`).
+
+`artgen.py clean <in.glb> --out <out.glb> [--triangles N] [--blender P] [--engine P]` cleans a given file and prints the triangles and joints before and after and the engine's verdict (exit 1: the cleanup failed or the engine refuses the result; 2: a refusal such as no Blender or `--out` the input). `generate` and the bridge take `--blender`.
 
 **Which Blender.** `artgen_blender.find_blender(explicit)` takes the first existing executable file of: `explicit` (`--blender`), `blenderProgram` of the git-ignored `../local.json`, `blender` on `PATH`, the standard places (`/Applications/Blender.app/Contents/MacOS/Blender`, the newest `Program Files\Blender Foundation\Blender *\blender.exe`, `/usr/bin/blender`, `/snap/bin/blender`); a name that is no file falls through to the next. `clean_model` runs the script with a time limit and answers `{ok, report}` or `{ok: false, error}`, raising nothing; Blender writes a temporary name beside the target, moved on success, so a failure leaves no half file.
 

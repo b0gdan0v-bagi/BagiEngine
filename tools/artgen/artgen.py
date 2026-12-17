@@ -8,7 +8,9 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--count 4] [--seed N] [--out <folder>] [--name <stem>] [--json]
                                             [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
-                                            [--engine <a game executable>]
+                                            [--engine <a game executable>] [--blender <Blender>]
+    python3 tools/artgen/artgen.py clean    <in.glb> --out <out.glb> [--triangles N] [--blender <Blender>] [--engine <a game executable>]
+                                            [--json]
     python3 tools/artgen/artgen.py check    <png|glb>... [--preset <name or file> [--game-root <game repository>]] [--json]
                                             [--engine <a game executable>]
     python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
@@ -22,6 +24,11 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
 channel, 1 when one fails or cannot be read, 2 for a file or preset that cannot be opened. A `.glb` is judged by the engine
 program instead (tools/artgen/model3d/CLAUDE.md): `--engine`, else `engineProgram` of local.json, and exit 2 without one.
+
+`clean` makes a `.glb` the engine takes out of a heavy or over-jointed one in headless Blender (tools/artgen/model3d/CLAUDE.md): it
+says the triangles and joints before and after and the engine's verdict on the result (`not checked` without `--engine` or
+`engineProgram`). Exit 0, 1 (the cleanup failed or the engine refuses the result), 2 (a refusal: no such file, not a `.glb`, no
+Blender, `--out` the input, a bad `--triangles`). A preset's `cleanup` makes `generate` do the same to each model, with `--blender`.
 
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
 `--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
@@ -65,6 +72,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import artgen_blender  # noqa: E402
 import artgen_checks  # noqa: E402
 import artgen_ci  # noqa: E402
 import artgen_import  # noqa: E402
@@ -172,6 +180,7 @@ def cmd_generate(args):
     request = artgen_service.Request(
         preset, args.subject, args.count, args.seed, out_dir, args.name, reference_of_args(args), Path(args.game_root),
         min_pass=args.min_pass, extra=args.extra, max_cost=args.max_cost, engine_program=artgen_model.engine_program(args.engine),
+        blender_program=artgen_blender.find_blender(args.blender),
     )
     cancel = threading.Event()
 
@@ -206,6 +215,41 @@ def cmd_generate(args):
         wanted, _ = artgen_service.regeneration_of(request)
         if passing < wanted:
             print(f"only {passing} of the {wanted} wanted images pass their checks", flush=True)
+    return EXIT_OK
+
+
+def cmd_clean(args):
+    """A given `.glb` through the cleanup of artgen_blender; the refusals (exit 2) are found before Blender starts."""
+    source, target = Path(args.file), Path(args.out)
+    refusal = None
+    if not source.is_file():
+        refusal = f"there is no file at {source}"
+    elif not is_model(source):
+        refusal = f"{source.name} is not a {artgen_model.MODEL_SUFFIX}: only a binary glTF is cleaned"
+    elif not is_model(target):
+        refusal = f"--out must name a {artgen_model.MODEL_SUFFIX} file, not {target.name}"
+    elif target.resolve() == source.resolve():
+        refusal = "--out is the input file: the original is never overwritten"
+    elif args.triangles is not None and not 1 <= args.triangles <= artgen_preset.MAX_CLEANUP_TRIANGLES:
+        refusal = f"--triangles must be 1 to {artgen_preset.MAX_CLEANUP_TRIANGLES}"
+    blender = artgen_blender.find_blender(args.blender)
+    if refusal is None and blender is None:
+        refusal = f"no Blender found: pass --blender or set \"{artgen_blender.BLENDER_SETTING}\" in local.json"
+    if refusal:
+        print(f"error: {refusal}", file=sys.stderr)
+        return EXIT_USAGE
+    answer = artgen_blender.clean_model(blender, source, target, triangles=args.triangles)
+    engine = artgen_model.engine_program(args.engine)
+    verdict = artgen_model.check_model(engine, target) if answer["ok"] and engine else None
+    if args.json:
+        print(json.dumps({"ok": answer["ok"], "out": str(target), **{k: v for k, v in answer.items() if k != "ok"}, "checks": verdict}, indent=2))
+    elif not answer["ok"]:
+        print(f"error: the cleanup failed: {answer['error']}", file=sys.stderr)
+    else:
+        print(f"{target}: {artgen_blender.summary(answer['report'])}", flush=True)
+        print(check_line(target, verdict) if verdict else f"{target}: not checked (no engine program: pass --engine)", flush=True)
+    if not answer["ok"] or (verdict is not None and not verdict["passed"]):
+        return EXIT_FAILED
     return EXIT_OK
 
 
@@ -376,6 +420,14 @@ def main(argv=None):
             p.add_argument("--reference-mode", help=f"how the picture is used (default {DEFAULT_REFERENCE_MODE})")
             p.add_argument("--reference-weight", type=float, help="how strongly the picture holds, above 0 and below 1 (higher keeps more)")
             p.add_argument("--engine", help="the game executable that judges a model (default: engineProgram of local.json)")
+            p.add_argument("--blender", help="the Blender program that cleans a model (default: blenderProgram of local.json, PATH)")
+    clean = sub.add_parser("clean", help="make a .glb the engine takes: decimate it and keep its skin within the limits, in headless Blender")
+    clean.add_argument("file", help="the .glb to clean")
+    clean.add_argument("--out", required=True, help="where the cleaned .glb is written")
+    clean.add_argument("--triangles", type=int, help="the triangle budget (default: triangleBudget of model3d/export_settings.json)")
+    clean.add_argument("--blender", help="the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
+    clean.add_argument("--engine", help="the game executable that judges the result (default: engineProgram of local.json)")
+    clean.add_argument("--json", action="store_true")
     check = sub.add_parser("check", help="run the checks of a cut-out on PNG files, or the engine's on .glb files")
     check.add_argument("files", nargs="+", metavar="file")
     check.add_argument("--engine", help="the game executable that judges a .glb (default: engineProgram of local.json)")
@@ -411,7 +463,7 @@ def main(argv=None):
     stock.add_argument("--dry-run", action="store_true", help="check and list, change nothing in the game")
     args = parser.parse_args(argv)
     try:
-        commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "pipeline": cmd_pipeline,
+        commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "clean": cmd_clean, "pipeline": cmd_pipeline,
                     "accept": cmd_accept, "stock": cmd_stock}
         return commands[args.command](args)
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError, artgen_ci.PipelineError) as error:

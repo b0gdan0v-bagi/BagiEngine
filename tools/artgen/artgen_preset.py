@@ -39,6 +39,10 @@ REGENERATE_NAMES = ("extra", "minPass")
 MAX_EXTRA = 16
 # What only a picture has so far: a model preset refuses each
 MODEL_REFUSED_KEYS = ("size", CHECKS_KEY, "regenerate", REFERENCE_KEY, "accept", "atlas")
+# A model preset's key: the cleanup in Blender (model3d/CLAUDE.md), an object of CLEANUP_NAMES; absent is no cleanup
+CLEANUP_KEY = "cleanup"
+CLEANUP_NAMES = ("triangles",)
+MAX_CLEANUP_TRIANGLES = 1_000_000
 # The length of a sound in seconds, a param of a sound preset
 DURATION_INPUT = "duration"
 # What a preset is called on disk and in a request: a safe file name on every platform
@@ -72,6 +76,7 @@ class Preset:
     reference: dict | None = None  # the checked `reference` of the file (artgen_reference.parse_reference), None when it has none
     checks: dict | None = None  # the thresholds of the cut-out checks (defaults merged with the file's), None when off or for no image
     regenerate: dict | None = None  # {"minPass": int | None, "extra": int} of the file, None when it has none
+    cleanup: dict | None = None  # the `cleanup` of a model preset ({} is the settings file's defaults), None when it has none
 
     @property
     def duration(self):
@@ -116,6 +121,19 @@ def _parse_regenerate(value, label):
     return {"minPass": min_pass, "extra": extra}
 
 
+def _parse_cleanup(value, label):
+    where = f"{label}: \"{CLEANUP_KEY}\""
+    if not isinstance(value, dict):
+        raise PresetError(f"{where} must be an object (empty for the defaults of model3d/export_settings.json)")
+    for name in value:
+        if name not in CLEANUP_NAMES:
+            raise PresetError(f"{where} has no key '{name}' (it has: {', '.join(CLEANUP_NAMES)})")
+    triangles = value.get("triangles")
+    if "triangles" in value and (type(triangles) is not int or not 1 <= triangles <= MAX_CLEANUP_TRIANGLES):
+        raise PresetError(f"{where}: \"triangles\" must be an integer from 1 to {MAX_CLEANUP_TRIANGLES}")
+    return dict(value)
+
+
 def parse_preset(data, name, game_root=None, label=None, path=None, source=SOURCE_GAME, file_hash=None):
     """Checks a preset's content (from a file or a draft of the editor) and makes the Preset. `label` names it in every error."""
     import artgen_providers  # a provider's module builds on this one
@@ -142,6 +160,11 @@ def parse_preset(data, name, game_root=None, label=None, path=None, source=SOURC
         for key in MODEL_REFUSED_KEYS:
             if key in data:
                 raise PresetError(f"{label}: a model has no \"{key}\"")
+    cleanup = None
+    if CLEANUP_KEY in data:
+        if kind != KIND_MODEL:
+            raise PresetError(f"{label}: only a model has a \"{CLEANUP_KEY}\"")
+        cleanup = _parse_cleanup(data[CLEANUP_KEY], label)
     reference = None
     if REFERENCE_KEY in data:
         if kind != KIND_IMAGE:
@@ -182,6 +205,7 @@ def parse_preset(data, name, game_root=None, label=None, path=None, source=SOURC
         reference=reference,
         checks=checks,
         regenerate=regenerate,
+        cleanup=cleanup,
     )
 
 

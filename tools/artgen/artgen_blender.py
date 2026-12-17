@@ -135,3 +135,13 @@ def clean_model(program, source, target, triangles=None, timeout=CLEAN_TIMEOUT_S
     finally:
         _discard(part)
     return {"ok": True, "report": report}
+
+
+def summary(report):
+    """What a cleanup changed, in one line: `triangles 300000 -> 19800, joints 200 -> 128`."""
+    parts = []
+    for key in ("triangles", "joints"):
+        counts = report.get(key)
+        if isinstance(counts, dict) and "before" in counts and "after" in counts:
+            parts.append(f"{key} {counts['before']} -> {counts['after']}")
+    return ", ".join(parts) or "cleaned"
