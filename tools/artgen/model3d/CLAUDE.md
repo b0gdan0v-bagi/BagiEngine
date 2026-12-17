@@ -41,6 +41,8 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 
 **Blender MCP.** A session loads the same file by its path (`importlib.util.spec_from_file_location`, so that `__file__` is set; the settings are found beside it) and calls `clean(input, output, triangles=None, settings=None)`, which returns the report (`main()` runs only under `--` with `--input`).
 
+**Which Blender.** `artgen_blender.find_blender(explicit)` takes the first existing executable file of: `explicit` (`--blender`), `blenderProgram` of the git-ignored `../local.json`, `blender` on `PATH`, the standard places (`/Applications/Blender.app/Contents/MacOS/Blender`, the newest `Program Files\Blender Foundation\Blender *\blender.exe`, `/usr/bin/blender`, `/snap/bin/blender`); a name that is no file falls through to the next. `clean_model` runs the script with a time limit and answers `{ok, report}` or `{ok: false, error}`, raising nothing; Blender writes a temporary name beside the target, moved on success, so a failure leaves no half file.
+
 ## Picks of a CI run
 
 A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.

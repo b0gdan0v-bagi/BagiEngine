@@ -3,7 +3,6 @@ blender_models.py, so nothing binary is committed. Skipped without Blender; ever
 stand-in program in test_artgen_cleanup.py."""
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -15,6 +14,7 @@ import pytest
 ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
+import artgen_blender  # noqa: E402
 import artgen_model  # noqa: E402
 from glb_reader import Glb  # noqa: E402
 from test_artgen_headless import debug_stress_executable  # noqa: E402
@@ -29,15 +29,7 @@ RUN_LIMIT_S = 300
 # A collapse is approximate: a total from this share of the budget up to the budget is what the correction brings it to
 BAND_LOW = 0.8
 WEIGHT_ERROR = 1e-4
-STANDARD_PLACES = ("/Applications/Blender.app/Contents/MacOS/Blender",)
-
-
-def find_blender():
-    program = shutil.which("blender")
-    return program or next((place for place in STANDARD_PLACES if os.access(place, os.X_OK)), None)
-
-
-BLENDER = find_blender()
+BLENDER = artgen_blender.find_blender()
 needs_blender = pytest.mark.skipif(BLENDER is None, reason="no Blender found")
 
 
@@ -106,6 +98,16 @@ def test_the_budget_in_the_settings_is_what_the_engine_takes():
 
 
 # --- decimate, maps, settings
+
+
+@needs_blender
+def test_the_host_side_runs_the_script_and_answers_its_report(models, tmp_path):
+    answer = artgen_blender.clean_model(BLENDER, models / "heavy.glb", tmp_path / "heavy.glb", triangles=5000, timeout=RUN_LIMIT_S)
+    assert answer["ok"] is True and answer["report"]["settings"]["triangleBudget"] == 5000
+    assert answer["report"]["triangles"]["after"] == Glb(tmp_path / "heavy.glb").triangles()
+    assert [path.name for path in tmp_path.iterdir()] == ["heavy.glb"]
+    failed = artgen_blender.clean_model(BLENDER, tmp_path / "missing.glb", tmp_path / "out.glb", timeout=RUN_LIMIT_S)
+    assert failed["ok"] is False and "is not a file" in failed["error"] and not (tmp_path / "out.glb").exists()
 
 
 @needs_blender
