@@ -41,6 +41,11 @@ namespace BECore {
             return {EditorArgumentKind::Text, true, meaning, {}};
         }
 
+        /// An argument the row can do without
+        constexpr EditorCommandArgument OptionalText(StringView meaning) {
+            return {EditorArgumentKind::Text, false, meaning, {}};
+        }
+
         constexpr EditorCommandArgument Number(StringView meaning) {
             return {EditorArgumentKind::Number, true, meaning, {}};
         }
@@ -71,6 +76,8 @@ namespace BECore {
             {"stringTable.select", Text("a string key")},
             {"themeEditor.setColor", Text("a token and a colour, as in `panel #223344`")},
             {"sceneDialogs.addComponent", Text("the class name of the component")},
+            {"scene.open", Text("the name of a loaded scene (`doc_list` kind scene)")},
+            {"scene.new", OptionalText("the name of the new scene; without one the Scenes panel's name field")},
             {"layouts.load", Text("the name of a saved layout")},
             {"layouts.delete", Text("the name of a saved layout")},
             {"gamePanel.perform", Integer("the index of a row of the game's actions, a whole number")},

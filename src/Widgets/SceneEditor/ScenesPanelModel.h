@@ -22,6 +22,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool start = false;
         /// Its Open button is enabled
         BE_REFLECT_FIELD bool canOpen = false;
+        /// What the table shows of `active` and `start`: "Open", "Start", both or empty
+        BE_REFLECT_FIELD String mark;
     };
 
     /**
@@ -33,6 +35,8 @@ namespace BECore {
         BE_CLASS(ScenesView)
 
         BE_REFLECT_FIELD Vector<SceneRow> rows;
+        /// At least one scene is loaded
+        BE_REFLECT_FIELD bool hasRows = false;
         /// The name of the scene Create makes
         BE_REFLECT_FIELD String newName;
         BE_REFLECT_FIELD bool canCreate = false;

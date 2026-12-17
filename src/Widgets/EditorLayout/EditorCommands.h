@@ -308,6 +308,8 @@ namespace BECore {
         inline constexpr auto kSceneDialogsAddNode = "sceneDialogs.addNode"_intern;
         inline constexpr auto kSceneDialogsAddComponent = "sceneDialogs.addComponent"_intern;
         inline constexpr auto kSceneDialogsCancel = "sceneDialogs.cancel"_intern;
+        /// Shows and hides the Scenes panel: the `command` of config/panels/ScenesPanel.xml
+        inline constexpr auto kViewScenes = "view.scenes"_intern;
         /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
         /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
         /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument

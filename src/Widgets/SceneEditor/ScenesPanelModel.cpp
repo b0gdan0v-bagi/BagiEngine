@@ -22,6 +22,10 @@ namespace BECore {
         constexpr StringView kNoEditorText = "There is no Scene Editor here: scenes are switched and made there.";
         constexpr StringView kNoSceneText = "Open a scene first: a new scene takes the view size of the open one.";
 
+        constexpr StringView kOpenMark = "Open";
+        constexpr StringView kStartMark = "Start";
+        constexpr StringView kOpenStartMark = "Open, Start";
+
         ISceneEditorHost* Host() {
             return SceneEditorHostRegistry::GetInstance().Get();
         }
@@ -78,7 +82,10 @@ namespace BECore {
             row.active = scene.Get() == _rowActive;
             row.start = !_view.startScene.empty() && StringView(_view.startScene.data(), _view.startScene.size()) == name;
             row.canOpen = !row.active;
+            const StringView mark = row.active ? (row.start ? kOpenStartMark : kOpenMark) : (row.start ? kStartMark : StringView());
+            row.mark.assign(mark.data(), mark.size());
         }
+        _view.hasRows = !_view.rows.empty();
     }
 
     void ScenesPanelModel::Update() {

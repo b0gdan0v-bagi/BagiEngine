@@ -113,6 +113,9 @@
       asset="HistoryPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="ScenesPanel" />
+    <widget
+      type="AssetPanelWidget"
       asset="PhysicsPanel" />
     <widget
       type="AssetPanelWidget"

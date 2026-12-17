@@ -106,4 +106,18 @@ namespace BECore::Tests {
         EXPECT_EQ(GetCommandGroup("single"), "single");
     }
 
+    TEST(EditorCommandAccessTest, OpenSceneNeedsTheNameAndNewSceneCanDoWithoutOneAndNeitherIsRefused) {
+        const EditorCommandArgument* open = FindCommandArgument("scene.open");
+        const EditorCommandArgument* make = FindCommandArgument("scene.new");
+        ASSERT_NE(open, nullptr);
+        ASSERT_NE(make, nullptr);
+        EXPECT_EQ(open->kind, EditorArgumentKind::Text);
+        EXPECT_TRUE(open->required);
+        EXPECT_EQ(make->kind, EditorArgumentKind::Text);
+        EXPECT_FALSE(make->required);
+        for (const StringView id : {"view.scenes", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard", "scene.openCancel"}) {
+            EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
+        }
+    }
+
 }  // namespace BECore::Tests

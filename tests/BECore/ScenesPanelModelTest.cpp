@@ -1,10 +1,14 @@
 // The model of the Scenes panel: the list, New and Open, the question about unsaved changes (Widgets/SceneEditor/ScenesPanelModel).
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/FakeControlEndpoint.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
@@ -14,13 +18,19 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTheme.h>
+#include <Widgets/PanelAssets/AssetPanelWidget.h>
 #include <Widgets/RemoteEditor/RemoteSession.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ScenesPanelModel.h>
 #include <gtest/gtest.h>
+#include <imgui.h>
 
 namespace BECore::Tests {
 
@@ -33,6 +43,10 @@ namespace BECore::Tests {
 </scenes></SceneManager>)";
 
         constexpr StringView kAddress = "ws://127.0.0.1:8765";
+        constexpr StringView kPanelConfigName = "ScenesPanel";
+        constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr int kSettleFrames = 4;
 
         IntrusivePtr<SceneManager> LoadManager() {
             XmlDeserializer deserializer;
@@ -148,7 +162,10 @@ namespace BECore::Tests {
 
     TEST_F(ScenesPanelModelTest, TheTableListsEveryLoadedSceneAndTheActiveOneCannotBeOpened) {
         ASSERT_EQ(View().rows.size(), 3u);
+        EXPECT_TRUE(View().hasRows);
         EXPECT_TRUE(Require(Row("Main")).active);
+        EXPECT_EQ(Require(Row("Main")).mark, "Open");
+        EXPECT_TRUE(Require(Row("Menu")).mark.empty());
         EXPECT_FALSE(Require(Row("Main")).canOpen);
         EXPECT_FALSE(Require(Row("Menu")).active);
         EXPECT_TRUE(Require(Row("Menu")).canOpen);
@@ -391,6 +408,104 @@ namespace BECore::Tests {
 
         EXPECT_NE(Row("FromClient"), nullptr);
         EXPECT_TRUE(Require(Row("FromClient")).canOpen);
+    }
+
+    /// The shipped asset hosted by a real `AssetPanelWidget`, which makes the model it names
+    class ScenesPanelAssetTest : public ScenesPanelModelTest {
+    protected:
+        void SetUp() override {
+            ASSERT_NO_FATAL_FAILURE(ScenesPanelModelTest::SetUp());
+            _dir = TestTempDirectory("scenes_asset_panel");
+            MakeEmptyDirectory(_dir);
+            const Path shipped = Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "ScenesPanel.xml";
+            WriteFile(_dir / "ScenesPanel.xml", ReadFile(shipped));
+            ASSERT_TRUE(_configFiles.Mount(MountPoints::config, _dir));
+            _config.Initialize();
+
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = kDisplaySize;
+            io.IniFilename = nullptr;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            _fonts = LoadImGuiFonts(io, _buffers);
+            SetActiveImGuiFonts(_fonts);
+            ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+            _index.Arm(*ImGui::GetCurrentContext());
+
+            _widget = New<AssetPanelWidget>();
+            _widget->SetConfigManager(_config);
+            _widget->SetAsset(kPanelConfigName);
+            const UniquePtr<IDeserializer> deserializer = _config.CreateDeserializer(PoolString::Intern(kPanelConfigName));
+            ASSERT_TRUE(deserializer);
+            ASSERT_TRUE(_widget->Initialize(*deserializer));
+            ASSERT_TRUE(_widget->GetHolder().Issues().empty());
+            Settle();
+        }
+
+        void TearDown() override {
+            _widget.Reset();
+            _index.Disarm();
+            ImGui::DestroyContext();
+            SetActiveImGuiFonts({});
+            RemoveDirectory(_dir);
+            ScenesPanelModelTest::TearDown();
+        }
+
+        void Frame() {
+            ImGui::GetIO().DeltaTime = kFrameSeconds;
+            ImGui::NewFrame();
+            _widget->Update();
+            ImGui::Render();
+        }
+
+        void Settle() {
+            for (int i = 0; i < kSettleFrames; ++i) {
+                Frame();
+            }
+        }
+
+        /// The Open buttons of the table, in the order of the rows
+        Vector<ImGuiItemRecord> OpenButtons() {
+            Vector<ImGuiItemRecord> buttons;
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && StringView(item.label).find("##open") != StringView::npos) {
+                    buttons.push_back(item);
+                }
+            }
+            return buttons;
+        }
+
+        void ClickAt(const ImGuiItemRecord& item) {
+            ImGuiIO& io = ImGui::GetIO();
+            io.AddMousePosEvent(item.CenterX(), item.CenterY());
+            Frame();
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+            Frame();
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+            Settle();
+        }
+
+        Path _dir;
+        FileSystem _configFiles;
+        ConfigManager _config{_configFiles};
+        ImGuiFontBuffers _buffers;
+        ImGuiFonts _fonts;
+        ImGuiItemIndex _index;
+        IntrusivePtr<AssetPanelWidget> _widget;
+    };
+
+    TEST_F(ScenesPanelAssetTest, TheOpenButtonOfARowOpensThatSceneAndTheRowOfTheOpenSceneHasNoLiveButton) {
+        EXPECT_TRUE(OpenButtons().empty()) << "hidden until its command";
+        EditorCommandEvent::Emit(EditorCommandIds::kViewScenes);
+        Settle();
+        const Vector<ImGuiItemRecord> buttons = OpenButtons();
+        ASSERT_EQ(buttons.size(), 3u);
+
+        ClickAt(buttons[0]);
+        EXPECT_EQ(ActiveName(), "Main") << "the row of the open scene is disabled";
+
+        ClickAt(buttons[1]);
+        EXPECT_EQ(ActiveName(), "Menu");
     }
 
 }  // namespace BECore::Tests
