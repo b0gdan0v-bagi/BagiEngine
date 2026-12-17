@@ -118,6 +118,47 @@ branches = ["main"]
 env = { TODO_PUBLISH_FILE = "${artifacts.app.package}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
 steps = ["${python} tools/export/app_target.py --publish demo-macos"]
 
+# The plain editor app for macOS (tools/export/CLAUDE.md, "The macOS app"): the program that makes a game of one's own, File > New game and Open project work;
+# the demo's app of pipeline macos has neither. Built, tried by the owner while the tests run, and then the same zip goes to the page editor-macos of the
+# engine's site. A todo/ branch gets the build only: it is never published.
+[pipelines.editor]
+title = "The plain editor app for macOS"
+
+[pipelines.editor.jobs.app]
+title = "The signed editor app"
+runs-on = ["macos"]
+timeout-minutes = 90
+keep = ["build/", ".venv/"]
+# Not `python -m venv .venv`: the worktree is shared with demo.web, whose web_target.py links the main checkout's .venv here,
+# and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
+steps = [
+    "bash CI/setup_venv.sh --no-login",
+    "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --zip-name BagiEngine-macos-arm64.zip --out dist/BagiPlayer-macos",
+]
+artifacts = { package = "dist/BagiPlayer-macos/BagiEngine-macos-arm64.zip" }
+
+# The same job as of pipeline demo: a result recorded for the commit there is taken, not run twice
+[pipelines.editor.jobs.tests]
+title = "Every test of the commit"
+runs-on = ["macos"]
+branches = ["main"]
+timeout-minutes = 180
+steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} --wait --show-output"]
+
+[pipelines.editor.jobs.try]
+title = "Check the editor app"
+needs = ["app"]
+branches = ["main"]
+gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the Desktop layout opens with File > New game... Make a project from a template with Open after creating ticked, press Play and see the game run; File > Open project... opens it again. The demo's content is not in this app. Approve: once the tests are green the zip goes to the page editor-macos of the site.", files = ["app.package"] }
+
+[pipelines.editor.jobs.publish]
+title = "To the page editor-macos"
+needs = ["try", "tests"]
+runs-on = ["macos"]
+branches = ["main"]
+env = { TODO_PUBLISH_FILE = "${artifacts.app.package}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
+steps = ["${python} tools/export/app_target.py --publish editor-macos"]
+
 # The demo as a program for Windows: the folder of the package.
 [pipelines.desktop]
 title = "BagiDemo for Windows"
