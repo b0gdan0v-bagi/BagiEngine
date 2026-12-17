@@ -76,7 +76,7 @@ If the tools of `bagi-editor` are missing, say so and ask the person to press Co
     inline constexpr StringView kProjectClaudeMd = R"md(@AGENTS.md
 )md";
 
-    /// Written into every new project by code: a template folder cannot carry them, for both writers of a project and the packaging skip names that start with a dot
+    /// Written by code: a template cannot carry the JSON files (the writers and the packaging skip dot names), and the two notes are one text for every template
     inline constexpr Array<ProjectAgentFile, 5> kProjectAgentFiles{{
         {".mcp.json", kClaudeMcpJson},
         {"opencode.json", kOpenCodeJson},
