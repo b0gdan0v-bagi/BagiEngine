@@ -465,13 +465,13 @@ Now take the scene as it was before that save, move `Lower` above `Upper` inside
 
 You do not have to write the file first. Build the node in the scene, then right-click it in the hierarchy and choose **New Node File...**. A window asks for the name of the file; it starts with `nodes/` and the node's name, and you can change it. The name has letters, digits, `_` and `-`, with `/` between folders. **OK** stays off, with the reason under the field, when the name is taken or the node cannot become a file.
 
-On **OK** the editor writes `config/nodes/<name>.xml` into your overlay at once, with the node and everything below it, and puts an instance of that file where the node was. The instance is selected, and from then on it is an ordinary instance: change the file and it follows, change it in the scene and the change is an override.
+On **OK** the editor writes `config/nodes/<name>.xml` at once, into your content overlay or project folder when one is set, else into the top layer of `config`, with the node and everything below it, and puts an instance of that file where the node was. The instance is selected, and from then on it is an ordinary instance: change the file and it follows, change it in the scene and the change is an override.
 
 The replacement is one step of the undo history. **Undo** gives you the original node back, with its children. The file stays on disk: the history holds changes to the scene, not files, and another scene may already use the file. Delete it yourself if you do not want it.
 
 Some nodes cannot become a file, and the menu item says why: the root of the scene, a node the engine made at run time, a locked node, and a node that is an instance or lies inside one. An instance already has a file: change that file with **Apply to prefab**. A node whose children the file could not say as written is refused too, instead of being saved as something else.
 
-The other way round, the command palette has **Add Node File**: it takes a name such as `nodes/Badge` and puts an instance at the top of the scene, where the file places it.
+The other way round, drag the node file from the Asset Browser onto the viewport: an instance is added to the scene, where the file places it. An agent does the same with the editor command `sceneEditor.addNodeFile` and a reference such as `nodes/Badge`.
 
 ## Where the file is found
 
