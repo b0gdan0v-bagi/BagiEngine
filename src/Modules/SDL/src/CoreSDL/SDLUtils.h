@@ -32,6 +32,14 @@ namespace BECore {
          */
         [[nodiscard]] static SDL_WindowFlags ApplyStartOptions(SDL_WindowFlags flags, const WindowStartOptions& options);
 
+        /**
+         * @brief The backend the window is started for: what the command line asked, or the SDL GPU API when it did not and the config names that renderer.
+         *
+         * The window is made before the renderer is created, so without this a config that draws over Metal would still get SDL_WINDOW_VULKAN
+         * and fail on a Mac that has no Vulkan driver. An explicit choice is a measurement of that backend and is never replaced.
+         */
+        [[nodiscard]] static RenderBackendChoice WindowBackendFor(RenderBackendChoice requested, bool configNamesSdlGpuApi);
+
         /// Every flag name `GetWindowFlagValue` knows, sorted.
         static Vector<String> GetWindowFlagNames();
 

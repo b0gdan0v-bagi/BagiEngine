@@ -72,6 +72,22 @@ namespace BECore::Tests {
 #endif
     }
 
+    TEST(SDLWindowFlagsTest, AConfigThatNamesTheSdlGpuRendererStartsTheWindowForItAndAnExplicitChoiceStays) {
+        EXPECT_EQ(SDLUtils::WindowBackendFor(RenderBackendChoice::Auto, true), RenderBackendChoice::SdlGpuApi);
+        EXPECT_EQ(SDLUtils::WindowBackendFor(RenderBackendChoice::Auto, false), RenderBackendChoice::Auto);
+        for (const RenderBackendChoice explicitChoice : {RenderBackendChoice::Vulkan, RenderBackendChoice::SdlGpu, RenderBackendChoice::Software}) {
+            EXPECT_EQ(SDLUtils::WindowBackendFor(explicitChoice, true), explicitChoice);
+        }
+
+        // A Mac without a Vulkan driver gets a window it can make: the shipped flags lose the Vulkan one for this run
+        const SDL_WindowFlags flags = SDLUtils::ApplyStartOptions(kShippedFlags, {.backend = SDLUtils::WindowBackendFor(RenderBackendChoice::Auto, true)});
+#if defined(SDL_PLATFORM_APPLE)
+        EXPECT_FALSE(Has(flags, SDL_WINDOW_VULKAN));
+#else
+        EXPECT_TRUE(Has(flags, SDL_WINDOW_VULKAN));
+#endif
+    }
+
     TEST(SDLWindowFlagsTest, TheSoftwareBackendLeavesTheFlagsOfTheConfig) {
         EXPECT_EQ(SDLUtils::ApplyStartOptions(kShippedFlags, {.backend = RenderBackendChoice::Software}), kShippedFlags);
     }
