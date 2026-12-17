@@ -4,7 +4,7 @@ The generation service's link to the editor (tools/artgen/CLAUDE.md, "The editor
 pulls requests of the Generate panel and runs them with artgen_service.
 
     python3 tools/artgen/artgen_bridge.py [--host 127.0.0.1] [--port 8765] [--generator comfyui|fake] [--url URL] [--exit-with-editor]
-                                          [--engine <a game executable>]
+                                          [--engine <a game executable>] [--blender <Blender>]
 
 Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `artgen_poll` with the
 providers' statuses and the game's presets; the answer gives the game root, a new request once and a cancel once. A request runs on
@@ -13,7 +13,7 @@ the generator of its preset's provider, on a worker thread; its progress, each i
 panel (`setup`: Plan, Install, Start, Stop of the local generator, artgen_setup.py) runs the same way and reports with
 `artgen_setup_report`. The contract is the editor's (src/Widgets/ArtGen/CLAUDE.md in the engine). Ctrl+C stops the bridge and
 cancels a run in work; `--exit-with-editor` (the panel's Start the service) also ends it when the editor goes away. `--engine`
-judges the models of every run (tools/artgen/model3d/CLAUDE.md).
+judges the models of every run and `--blender` cleans them (tools/artgen/model3d/CLAUDE.md).
 """
 
 import argparse
@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "control"))
 
+import artgen_blender  # noqa: E402
 import artgen_comfyui  # noqa: E402
 import artgen_model  # noqa: E402
 import artgen_preset  # noqa: E402
@@ -145,9 +146,10 @@ class Bridge:
     reported. The client, the generators (artgen_providers.Providers, or a single generator) and the clock are injected, so a test
     drives it without sockets or a GPU."""
 
-    def __init__(self, client, generators, clock=time.monotonic, log=print, setup=None, ledger=None, engine_program=None):
+    def __init__(self, client, generators, clock=time.monotonic, log=print, setup=None, ledger=None, engine_program=None, blender_program=None):
         self.client = client
         self.engine_program = engine_program  # judges the models of every run; never taken from a request
+        self.blender_program = blender_program  # cleans them (artgen_blender.py); never taken from a request either: it is run
         self.ledger = ledger or artgen_spend.Ledger()  # of what paid providers spend
         self.providers = generators if isinstance(generators, artgen_providers.Providers) else artgen_providers.Providers([generators])
         self._probes = {}  # generator -> its StatusProbe: one generator may serve several providers
@@ -292,7 +294,7 @@ class Bridge:
             service_request = artgen_service.Request(
                 preset, request.get("subject", ""), int(request.get("count") or 1), request.get("seed"), out_dir, name,
                 request.get("reference"), Path(self.game_root), min_pass=optional_int(request, "minPass"), extra=optional_int(request, "extra"),
-                max_cost=request.get("maxCost"), engine_program=self.engine_program,
+                max_cost=request.get("maxCost"), engine_program=self.engine_program, blender_program=self.blender_program,
             )
             artgen_service.generate(service_request, generator, progress, cancel, ledger=self.ledger)
         except Cancelled:
@@ -376,7 +378,8 @@ class Bridge:
             self._reports = queue.Queue()
 
 
-def serve(host, port, generators, log=print, setup=None, exit_with_editor=False, clock=time.monotonic, engine_program=None):
+def serve(host, port, generators, log=print, setup=None, exit_with_editor=False, clock=time.monotonic, engine_program=None,
+          blender_program=None):
     announced = False
     waiting_since = clock()
     while True:
@@ -394,7 +397,7 @@ def serve(host, port, generators, log=print, setup=None, exit_with_editor=False,
             continue
         log(f"connected to the editor on {host}:{port}")
         announced = False
-        bridge = Bridge(client, generators, log=log, setup=setup, engine_program=engine_program)
+        bridge = Bridge(client, generators, log=log, setup=setup, engine_program=engine_program, blender_program=blender_program)
         try:
             waiting_for_panel = False
             while True:
@@ -433,6 +436,7 @@ def main(argv=None):
     parser.add_argument("--exit-with-editor", action="store_true", help="exit when the editor goes away (the panel started this bridge)")
     parser.add_argument("--log", type=Path, help="append the bridge's lines to this file (the panel starts it without a console)")
     parser.add_argument("--engine", help="the game executable that judges a model (default: engineProgram of local.json)")
+    parser.add_argument("--blender", help="the Blender program that cleans a model (default: blenderProgram of local.json, PATH)")
     args = parser.parse_args(argv)
     if args.log:
         args.log.parent.mkdir(parents=True, exist_ok=True)
@@ -443,7 +447,7 @@ def main(argv=None):
     try:
         providers = artgen_providers.make_providers(args.generator, args.url)
         serve(args.host, args.port, providers, setup=setup, exit_with_editor=args.exit_with_editor,
-              engine_program=artgen_model.engine_program(args.engine))
+              engine_program=artgen_model.engine_program(args.engine), blender_program=artgen_blender.find_blender(args.blender))
     except KeyboardInterrupt:
         return 0
     return 0

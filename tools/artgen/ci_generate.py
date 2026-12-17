@@ -52,6 +52,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import artgen  # noqa: E402
+import artgen_blender  # noqa: E402
 import artgen_ci  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
@@ -277,6 +278,7 @@ def requests_of(args, items, count, presets, folder):
     seed = args.seed
     if seed is None and not plain:
         seed = random.randrange(artgen_service.SEED_RANGE)
+    blender = artgen_blender.find_blender()
     requests = []
     for item in items:
         preset = presets[item.preset]
@@ -287,7 +289,7 @@ def requests_of(args, items, count, presets, folder):
         for first in range(0, count, artgen_service.MAX_COUNT):
             size = min(count - first, artgen_service.MAX_COUNT)
             requests.append(artgen_service.Request(preset, item.text, size, seed, folder, item.name, reference, game_root,
-                                                   extra=None if plain else 0))
+                                                   extra=None if plain else 0, blender_program=blender))
             if seed is not None:
                 seed += size
     return requests

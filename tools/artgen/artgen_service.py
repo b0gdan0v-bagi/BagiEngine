@@ -4,6 +4,7 @@ that many images on disk, each with its provenance file. The editor bridge and t
 to a generator themselves. What a job becomes on a generator is the provider's (artgen_generators.py).
 """
 
+import hashlib
 import json
 import random
 import re
@@ -11,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+import artgen_blender
 import artgen_checks
 import artgen_model
 import artgen_preset
@@ -33,6 +35,10 @@ MAX_SEED_PROBES = 1000
 # What a file of each kind is called when the generator's own name has no extension
 DEFAULT_SUFFIXES = {artgen_preset.KIND_IMAGE: ".png", artgen_preset.KIND_AUDIO: ".flac", artgen_preset.KIND_MODEL: artgen_model.MODEL_SUFFIX}
 OUTPUT_SUFFIXES = tuple(DEFAULT_SUFFIXES.values())
+# The generator's own file of a model that is cleaned, kept beside the cleaned one (`<stem>_<seed>.raw.glb`)
+RAW_SUFFIX = ".raw" + artgen_model.MODEL_SUFFIX
+# The name of the check in a variant's `failed` when its cleanup failed
+CLEANUP_CHECK_NAME = "cleanup"
 
 
 @dataclass
@@ -51,6 +57,7 @@ class Request:
     extra: int | None = None
     max_cost: float | None = None  # USD this run may spend on a paid provider; can only lower the limit of a run (artgen_spend.py)
     engine_program: str | Path | None = None  # judges the files of a model preset (artgen_model.py); None: no verdict
+    blender_program: str | Path | None = None  # cleans the files of a model preset with a `cleanup` (artgen_blender.py)
 
 
 @dataclass
@@ -81,6 +88,11 @@ def check_request(request):
         raise RequestError(f"min_pass must be 1 to the count ({request.count}), not {request.min_pass}")
     if request.extra is not None and not 0 <= request.extra <= artgen_preset.MAX_EXTRA:
         raise RequestError(f"extra must be 0 to {artgen_preset.MAX_EXTRA}, not {request.extra}")
+    if request.preset.cleanup is not None and not request.blender_program:
+        raise RequestError(
+            f"the preset '{request.preset.name}' asks for a cleanup in Blender and none is found: "
+            f"pass --blender or set \"{artgen_blender.BLENDER_SETTING}\" in tools/artgen/local.json"
+        )
     if request.extra:
         if request.preset.kind == artgen_preset.KIND_MODEL:
             raise RequestError("extra is for an image: a model is not made again when its check fails")
@@ -114,7 +126,7 @@ def free_seed(out_dir, stem, start):
     none is free in MAX_SEED_PROBES seeds or before SEED_LIMIT. A file already there is never written over: an earlier run's
     image, or a variant the editor's more-run drew its own seeds for."""
     for seed in range(start, min(start + MAX_SEED_PROBES, SEED_LIMIT)):
-        names = [f"{stem}_{seed}{suffix}" for suffix in OUTPUT_SUFFIXES] + [f"{stem}_{seed}{PROVENANCE_SUFFIX}"]
+        names = [f"{stem}_{seed}{suffix}" for suffix in OUTPUT_SUFFIXES + (RAW_SUFFIX,)] + [f"{stem}_{seed}{PROVENANCE_SUFFIX}"]
         if not any((Path(out_dir) / name).exists() for name in names):
             return seed
     return None
@@ -135,6 +147,19 @@ def prepare_reference(request):
     return reference, tuple(JobReference(picture.data, picture.sha256, picture.extension, mode, weight) for picture in resolved)
 
 
+def clean_variant(request, raw_bytes, raw_path, path):
+    """Writes the generator's model as `raw_path` and cleans it into `path` (artgen_blender.py); the `cleanup` record of the
+    provenance: {"ok", the script's report or "error", "raw": {file, bytes, sha256}}. A cleanup that fails is data, not an error of
+    the run: the raw bytes are written as the variant itself, so what was waited or paid for is kept."""
+    raw_path.write_bytes(raw_bytes)
+    raw = {"file": raw_path.name, "bytes": len(raw_bytes), "sha256": hashlib.sha256(raw_bytes).hexdigest()}
+    answer = artgen_blender.clean_model(request.blender_program, raw_path, path, triangles=request.preset.cleanup.get("triangles"))
+    if not answer["ok"]:
+        path.write_bytes(raw_bytes)
+        return {"ok": False, "error": answer["error"], "raw": raw}
+    return {**answer["report"], "raw": raw}
+
+
 def job_of(preset, subject, references=(), file_prefix="artgen"):
     """The provider-neutral job of a preset and a subject."""
     return Job(
@@ -149,9 +174,9 @@ def job_of(preset, subject, references=(), file_prefix="artgen"):
     )
 
 
-def provenance_of(request, job, seed, output, generator_info, now=None, reference=None, cost=None, file=None):
+def provenance_of(request, job, seed, output, generator_info, now=None, reference=None, cost=None, file=None, cleanup=None):
     """The record of the first image of `output`. `reference` is the checked reference of the run (prepare_reference), `cost` what a
-    paid provider is charged for it, `file` where the image was written."""
+    paid provider is charged for it, `file` where the image was written, `cleanup` the record of clean_variant."""
     preset = request.preset
     capabilities = artgen_providers.spec_of(preset.provider, preset.name).capabilities
     image = output.images[0]
@@ -200,8 +225,13 @@ def provenance_of(request, job, seed, output, generator_info, now=None, referenc
         info = flac_info(image.data)
         record["sampleRate"], record["channels"], record["seconds"] = info if info else (None, None, None)
     elif preset.kind == artgen_preset.KIND_MODEL:
-        # The engine judges the written file; without a program there is no verdict and no key
-        if request.engine_program and file:
+        # The engine judges the written file (the cleaned one); without a program there is no verdict and no key. A model whose
+        # cleanup failed is judged by that alone: its raw file is no variant to take
+        if cleanup is not None:
+            record["cleanup"] = cleanup
+        if cleanup is not None and not cleanup["ok"]:
+            record["checks"] = {"passed": False, "failed": [CLEANUP_CHECK_NAME], "error": cleanup["error"]}
+        elif request.engine_program and file:
             record["checks"] = artgen_model.check_model(request.engine_program, file)
     elif preset.checks is not None:
         # No alpha channel (an icon) gives no verdict and no key; a picture that cannot be read is a verdict with an error, never a failed run
@@ -302,8 +332,12 @@ def generate(request, generator, on_progress=None, cancel=None, rng=random, ledg
             image = output.images[0]
             suffix = Path(image.name).suffix.lower() or DEFAULT_SUFFIXES[request.preset.kind]
             path = out_dir / f"{stem}_{seed}{suffix}"
-            path.write_bytes(image.data)
-            provenance = provenance_of(request, job, seed, output, info, reference=reference, cost=cost, file=path)
+            cleanup = None
+            if request.preset.cleanup is not None:
+                cleanup = clean_variant(request, image.data, path.with_name(f"{stem}_{seed}{RAW_SUFFIX}"), path)
+            else:
+                path.write_bytes(image.data)
+            provenance = provenance_of(request, job, seed, output, info, reference=reference, cost=cost, file=path, cleanup=cleanup)
             provenance_path = path.with_name(path.stem + PROVENANCE_SUFFIX)
             provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
             results.append(Result(path, provenance_path, seed, provenance, extra))

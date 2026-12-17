@@ -106,12 +106,17 @@ def read_pick(path):
     return Pick(path, provenance_path, provenance, kind, subject, seed, preset, data)
 
 
+def is_raw(path):
+    """The generator's own file of a cleaned model: its hash is in the cleaned file's provenance, so it is no pick."""
+    return path.name.lower().endswith(artgen_service.RAW_SUFFIX)
+
+
 def find(folder):
     """Every picture, sound and model under `folder` at any depth with its provenance, by path (the order of every later step and of
     `--name`). A PicksRefused names the file that lacks a usable provenance, or says that the folder holds no pick."""
     root = Path(folder)
     suffixes = IMAGE_SUFFIXES + AUDIO_SUFFIXES + MODEL_SUFFIXES
-    files = sorted((path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in suffixes),
+    files = sorted((path for path in root.rglob("*") if path.is_file() and path.suffix.lower() in suffixes and not is_raw(path)),
                    key=lambda path: path.relative_to(root).as_posix())
     if not files:
         raise PicksRefused(f"{root} holds no picked picture, sound or model")

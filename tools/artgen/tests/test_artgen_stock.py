@@ -2,6 +2,7 @@
 takes a file through the real editor (the Debug BagiStress) is skipped when that build is missing or has no editor."""
 
 import contextlib
+import hashlib
 import json
 import subprocess
 import sys
@@ -19,6 +20,7 @@ import artgen_stock  # noqa: E402
 import headless_check  # noqa: E402
 from artgen_generators import tiny_glb  # noqa: E402
 from test_artgen_headless import debug_stress_executable  # noqa: E402
+from test_artgen_cleanup import CLEANED, CLEANS, REPORT, blender_in  # noqa: E402
 from test_artgen_import import ImportEditor  # noqa: E402
 from test_artgen_model import REFUSES, stand_in  # noqa: E402
 
@@ -117,6 +119,92 @@ def test_the_staged_file_carries_its_attribution_to_the_accept(game, model, tmp_
     assert record["attribution"] == {key: FIELDS[key] for key in artgen_stock.FIELDS}
     assert editor.runs[0]["variants"][0]["kind"] == "model"
     assert [params for _, params, _ in editor.accepts] == [{"seed": 0, "name": "zz_stock_rook"}]
+
+
+# --- --clean
+
+
+@pytest.fixture
+def blender(tmp_path):
+    (tmp_path / "blender").mkdir()
+    return blender_in(tmp_path / "blender")
+
+
+@pytest.fixture
+def editor(tmp_path, monkeypatch):
+    fake = ImportEditor(tmp_path)
+    monkeypatch.setattr(artgen_import, "launch_editor", lambda exe, root: contextlib.nullcontext(fake))
+    return fake
+
+
+def test_a_cleaned_stock_model_is_staged_with_its_attribution_and_its_cleanup(game, model, blender, editor, capsys):
+    original = model.read_bytes()
+    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean", "--blender", str(blender))) == artgen.EXIT_OK, capsys.readouterr().err
+    assert "triangles 9000 -> 800" in capsys.readouterr().out
+    staged = game / artgen_stock.STAGE_FOLDER / "zz_stock_rook.glb"
+    assert staged.read_bytes() == CLEANED and model.read_bytes() == original
+    record = json.loads(staged.with_name("zz_stock_rook.artgen.json").read_text(encoding="utf-8"))
+    assert record["attribution"]["author"] == "Jane Doe"
+    assert record["cleanup"]["triangles"] == REPORT["triangles"]
+    assert record["cleanup"]["raw"] == {"file": "Rook.glb", "bytes": len(original), "sha256": hashlib.sha256(original).hexdigest()}
+    assert everything_under(game / artgen_stock.STAGE_FOLDER) == ["zz_stock_rook.artgen.json", "zz_stock_rook.glb"]
+
+
+def test_the_engine_judges_the_cleaned_file_and_not_the_original(game, model, blender, editor, tmp_path, monkeypatch, capsys):
+    asked = []
+
+    def check_model(program, path):
+        asked.append(Path(path).read_bytes())
+        return {"passed": True, "failed": [], "metrics": {"triangles": 800}}
+
+    monkeypatch.setattr(artgen.artgen_model, "check_model", check_model)
+    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean", "--blender", str(blender))) == artgen.EXIT_OK, capsys.readouterr().err
+    assert asked == [CLEANED]
+    staged = game / artgen_stock.STAGE_FOLDER / "zz_stock_rook.artgen.json"
+    assert json.loads(staged.read_text(encoding="utf-8"))["checks"]["passed"] is True
+
+
+def test_a_failing_cleanup_is_exit_1_and_stages_nothing(game, model, tmp_path, editor, capsys):
+    (tmp_path / "blender").mkdir()
+    failing = blender_in(tmp_path / "blender", "print('ARTGEN_CLEAN {\"ok\": false, \"error\": \"no armature\"}'); sys.exit(1)")
+    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean", "--blender", str(failing))) == artgen.EXIT_FAILED
+    assert "no armature" in capsys.readouterr().err
+    assert not (game / "artgen").exists() and editor.runs == []
+
+
+def test_the_budget_reaches_the_script(game, model, tmp_path, editor, capsys):
+    (tmp_path / "blender").mkdir()
+    record = tmp_path / "args.json"
+    body = f"import json\njson.dump(sys.argv, open({str(record)!r}, 'w'))\n"
+    recording = blender_in(tmp_path / "blender", body + CLEANS)
+    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean", "--blender", str(recording), "--triangles", "1234")) == artgen.EXIT_OK
+    args = json.loads(record.read_text(encoding="utf-8"))
+    assert args[args.index("--triangles") + 1] == "1234"
+
+
+@pytest.mark.parametrize("flags", [["--triangles", "100"], ["--blender", "blender"], ["--clean", "--triangles", "0"]])
+def test_the_budget_and_the_program_belong_to_clean_and_the_budget_is_in_range(game, model, capsys, flags):
+    assert artgen.main(arguments(model, game, "--dry-run", *flags)) == artgen.EXIT_USAGE
+    assert capsys.readouterr().err.startswith("error: ")
+
+
+def test_clean_without_a_blender_is_refused_before_the_editor_starts(game, model, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(artgen.artgen_blender, "find_blender", lambda explicit=None: None)
+    launched = []
+    monkeypatch.setattr(artgen_import, "launch_editor", lambda exe, root: launched.append(exe))
+    assert artgen.main(arguments(model, game, "--exe", "editor", "--clean")) == artgen.EXIT_USAGE
+    assert "no Blender" in capsys.readouterr().err
+    assert launched == [] and not (game / "artgen").exists()
+
+
+def test_a_dry_run_with_clean_finds_blender_and_runs_nothing(game, model, tmp_path, capsys):
+    ran = tmp_path / "ran.txt"
+    (tmp_path / "blender").mkdir()
+    program = blender_in(tmp_path / "blender", f"open({str(ran)!r}, 'w').write('x')")
+    before = everything_under(game)
+    assert artgen.main(arguments(model, game, "--dry-run", "--clean", "--blender", str(program))) == artgen.EXIT_OK
+    assert "cleaned first" in capsys.readouterr().out
+    assert not ran.exists() and everything_under(game) == before
 
 
 def test_the_editors_row_is_one_the_release_bundle_takes(model, tmp_path, capsys):
