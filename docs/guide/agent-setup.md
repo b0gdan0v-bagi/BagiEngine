@@ -157,7 +157,7 @@ Treat it as a password. Delete the file to get a new one.
 
 ### Let a terminal agent find the editor by itself
 
-A new project already holds the files that tell a terminal agent where the editor is: `.mcp.json` for Claude Code, `opencode.json` for opencode and `.gemini/settings.json` for Gemini CLI. They name the server `bagi-editor` and read the address and the token from two environment variables, so they hold no secret and may be committed. The engine's own checkout has the Claude file too, for an agent started beside `BagiDemo` or `BagiPlayer`.
+A new project already holds the files that tell a terminal agent where the editor is: `.mcp.json` for Claude Code, `opencode.json` for opencode and `.gemini/settings.json` for Gemini CLI. They name the server `bagi-editor` and read the address and the token from two environment variables, so they hold no secret and may be committed. The folder also holds `AGENTS.md`, a short note that says what the folder is and that the agent changes the game through the editor's tools, not by editing its files; opencode reads it, Gemini CLI is set to read it, and Claude Code reads it through the one-line `CLAUDE.md`. The engine's own checkout has the Claude file too, for an agent started beside `BagiDemo` or `BagiPlayer`.
 
 Open a terminal in the project folder and paste the two `export` lines of **Copy setup**. The `claude mcp add` line is not needed there:
 

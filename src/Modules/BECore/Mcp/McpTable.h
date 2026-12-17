@@ -55,6 +55,25 @@ namespace BECore {
         String text;
     };
 
+    /// A recipe of the table that a prompt carries into its message
+    struct McpPromptRead {
+        String topic;
+        String recipe;
+    };
+
+    /// One prompt of `prompts/list`: a short intro plus the texts of guide recipes, put together when it is asked for
+    struct McpPrompt {
+        String name;
+        String title;
+        String description;
+        /// The one argument a client may give: the person's own words about the task
+        String argument;
+        String argumentDescription;
+        String intro;
+        /// The recipes whose texts follow the intro, in order; every one is a recipe of the table
+        Vector<McpPromptRead> reads;
+    };
+
     /**
      * @brief What the editor's MCP server serves: `assets/mcp/editor.json`, generated from the Python tool definitions
      * (tools/control/CLAUDE.md, "The editor's own MCP server").
@@ -121,6 +140,19 @@ namespace BECore {
         /// The recipe @p recipe of @p topic, null for a pair that is none
         [[nodiscard]] const McpRecipe* FindRecipe(StringView topic, StringView recipe) const;
 
+        /// The prompts of the table, in its order; none when the table has no `prompts`, which is also when the server advertises none
+        [[nodiscard]] const Vector<McpPrompt>& GetPrompts() const {
+            return _prompts;
+        }
+
+        /// The prompt called @p name, null for a name that is none
+        [[nodiscard]] const McpPrompt* FindPrompt(StringView name) const;
+
+        /// The `result` of `prompts/list`, as JSON text
+        [[nodiscard]] const String& GetPromptsListResult() const {
+            return _promptsList;
+        }
+
         /// How a script runs, which goes in front of the index a `ScriptGuide` tool answers
         [[nodiscard]] const String& GetScriptGuide() const {
             return _scriptGuide;
@@ -149,9 +181,11 @@ namespace BECore {
         Vector<Text> _guide;
         Vector<Text> _hints;
         Vector<McpRecipe> _recipes;
+        Vector<McpPrompt> _prompts;
         Vector<String> _deniedBuiltIns;
         Vector<String> _topics;
         String _toolsList;
+        String _promptsList;
         String _topicNames;
         String _serverName;
         String _instructions;

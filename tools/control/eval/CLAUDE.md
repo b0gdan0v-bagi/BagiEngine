@@ -11,7 +11,7 @@ Measures how well a **model agent** uses the editor's own MCP server (`src/Modul
 | `eval_journal.py` | `read_journal`: the editor's MCP journal as `JournalSummary` |
 | `eval_report.py` | `compare` against a record, the report text |
 | `eval_baseline.py` | The record, and the baseline plan in the store or a local file |
-| `scenarios/<group>.jsonl` | The set: `scenes-ui`, `assets`, `gameplay-play`, `navigation`, `project-config`, `editor-commands` (the command rows and panel fields: add a string key, game speed, open a panel, a check box) |
+| `scenarios/<group>.jsonl` | The set: `scenes-ui`, `assets`, `gameplay-play`, `navigation`, `project-config`, `editor-commands` (the command rows and panel fields: add a string key, game speed, open a panel, a check box), `orientation` (the project mode below) |
 | `tests/` | `fake_editor.py` and `fake_agent.py` are the doubles; `test_scenarios_set.py` needs no executable |
 
 ## A scenario
@@ -21,8 +21,13 @@ One JSON object per line, UTF-8; an unknown member, a duplicate id, a `group` th
 - `id` (`[a-z0-9-]+`, unique over all files), `group`, `title`, `prompt`: what a person types, never a tool name. `flags`: extra editor flags; `{tmp}` in any string is the scenario's scratch folder.
 - `setup`: control calls (`{method, params?}`) that must answer no error; the editor starts with the scene of `BagiStress`, a scenario that needs another builds it here.
 - `checks`: control reads judged by `scenario.evaluate` (`result`, `equal`, `pointers`, `error` of `tools/control/CLAUDE.md`, "Scenario files"), never by the agent's words. A question scenario is judged by a state change that proves the answer (rename a node to the answer).
+- `project` and `untouched` (together, or neither): the project mode, below. `project` is a template id of `bagi_project.template_ids()`, `untouched` the project-relative files the agent must leave byte for byte; a file the template lacks, a path that leaves the folder, an empty list and a duplicate are refused as vacuous.
 - `solution`: control calls that make the checks pass with no model; `budget.calls`: what a good run may call (twice the solution, at least 4).
 - Every solution call is a tool the editor's MCP serves (a test): the `gameplay-play` group is served since `editor-mcp-command-bridge`, so its baseline is from before and needs a new paid run by the owner, and `editor-commands` has no baseline yet. A scenario that needs what the MCP lacks stays in and fails at the baseline: the umbrella's gaps show by turning to passed.
+
+## The project mode
+
+The default run hides everything of a person's setup: no built-in tool, only the editor's MCP, an empty working folder. A scenario with `project` runs as a person's agent does, to measure whether it orients itself (the task is the open content, not the files): the runner makes the project from the template in the scratch folder (`create_project`, so it holds `AGENTS.md` and `.mcp.json`), starts the editor with `--project=<it>` (so with `BagiPlayer`: `--preset` without `--game` picks it for a group that works in projects, and refuses a mix; `ProjectGame` is what the templates' bindings name), and runs the agent in that folder. `eval_agent.build_command(in_project=True)` has no `--mcp-config`, `--strict-mcp-config`, `--tools ""` or `--setting-sources ""`: the server comes from the folder's own `.mcp.json` through `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` in the agent's environment (the person's `BAGI_EDITOR_DIR` stays hidden), `Read` `Edit` `Write` `Bash` are allowed, and the project's and local settings are read, the person's are not. `--content-overlay` stays, so the editor's own saves go to the overlay and any change of a project file is by hand: it is judged after the checks, and a changed or deleted `untouched` file fails the scenario whatever the checks say. `--validate` also fails a solution that changes one. Not proven without a model: that `claude -p` accepts the folder's `.mcp.json` unasked (the first paid run says; the fallback is `--mcp-config` of that file).
 
 ## Running
 
@@ -32,7 +37,7 @@ python3 tools/control/eval/mcp_eval.py --preset macos-debug --validate        # 
 python3 tools/control/eval/mcp_eval.py --list
 ```
 
-`--exe PATH` or `--preset P --game G` (default `BagiStress`) names an editor build; `--only ids`, `--model` (`haiku`, `sonnet` on request), `--repeat N` (medians), `--max-budget-usd` (cap per scenario), `--json FILE`, `--keep`, `--scratch DIR` (outside every git work tree: the folders hold the MCP token). `--agent-command` replaces `claude` (placeholders `{prompt}` `{mcp_config}` `{model}` `{url}`; cost not known, nothing asked). No terminal and no `--yes`, or a `no`, is exit 2. Each scenario gets its own headless editor (`--editor --mcp --mcp-port=0 --content-overlay`, own `BAGI_EDITOR_DIR`), stopped after; the agent sees that editor's MCP only, with no built-in tool, and not `BAGI_EDITOR_DIR`.
+`--exe PATH` or `--preset P --game G` (default `BagiStress`, `BagiPlayer` for a project group) names an editor build; `--only ids`, `--model` (`haiku`, `sonnet` on request), `--repeat N` (medians), `--max-budget-usd` (cap per scenario), `--json FILE`, `--keep`, `--scratch DIR` (outside every git work tree: the folders hold the MCP token). `--agent-command` replaces `claude` (placeholders `{prompt}` `{mcp_config}` `{model}` `{url}`; cost not known, nothing asked). No terminal and no `--yes`, or a `no`, is exit 2. Each scenario gets its own headless editor (`--editor --mcp --mcp-port=0 --content-overlay`, own `BAGI_EDITOR_DIR`), stopped after; in the default mode the agent sees that editor's MCP only, with no built-in tool, and not `BAGI_EDITOR_DIR`.
 
 Exit codes: 0 no regression; 3 a regression (a scenario that passed now fails, or fewer passes); 1 a run that could not be carried out (an editor that did not start; `--validate`: a scenario not proven); 2 bad input; 77 skipped (no executable, no `claude`).
 

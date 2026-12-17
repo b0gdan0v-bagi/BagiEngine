@@ -102,6 +102,7 @@ namespace BECore::Tests {
 
     TEST_F(ProjectTemplatesTest, AProjectHoldsTheAgentFilesBeforeItsManifestAndKeepsTheTemplatesOwn) {
         WriteFile(_game / "opencode.json", "{\"mine\": true}\n");
+        WriteFile(_game / "AGENTS.md", "mine\n");
 
         const auto made = CreateProjectFromTemplate(_game, _target, "Game");
 
@@ -109,6 +110,8 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(_target / ".mcp.json"), kClaudeMcpJson);
         EXPECT_EQ(ReadFile(_target / ".gemini" / "settings.json"), kGeminiSettingsJson);
         EXPECT_EQ(ReadFile(_target / "opencode.json"), "{\"mine\": true}\n");
+        EXPECT_EQ(ReadFile(_target / "AGENTS.md"), "mine\n");
+        EXPECT_EQ(ReadFile(_target / "CLAUDE.md"), kProjectClaudeMd);
     }
 
     TEST_F(ProjectTemplatesTest, ARefusalWritesNothing) {

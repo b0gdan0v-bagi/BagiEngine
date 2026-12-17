@@ -27,6 +27,10 @@ namespace BECore::Tests {
             return rest;
         }
 
+        bool IsJsonFile(const ProjectAgentFile& file) {
+            return file.path.ends_with(".json");
+        }
+
         size_t LongestTokenRun(StringView text) {
             size_t longest = 0;
             size_t run = 0;
@@ -41,6 +45,9 @@ namespace BECore::Tests {
 
     TEST(ProjectAgentConfigTest, EveryTextIsAnObjectWithTheEditorsServer) {
         for (const ProjectAgentFile& file : kProjectAgentFiles) {
+            if (!IsJsonFile(file)) {
+                continue;
+            }
             JsonTape tape;
             ASSERT_TRUE(tape.Parse(file.text).has_value()) << String(file.path).c_str();
             const JsonView root(tape, 0);
@@ -52,9 +59,24 @@ namespace BECore::Tests {
 
     TEST(ProjectAgentConfigTest, TheFilesHoldTheVariableAndNoSecret) {
         for (const ProjectAgentFile& file : kProjectAgentFiles) {
+            if (!IsJsonFile(file)) {
+                continue;
+            }
             EXPECT_NE(file.text.find(kTokenVariable), StringView::npos) << String(file.path).c_str();
             EXPECT_LT(LongestTokenRun(WithoutVariableNames(file.text)), kTokenLikeRun) << String(file.path).c_str();
         }
+    }
+
+    TEST(ProjectAgentConfigTest, TheAgentsNoteNamesTheServerAndTheGuideAndHoldsNoSecret) {
+        EXPECT_NE(kProjectAgentsMd.find(kProjectAgentServerName), StringView::npos);
+        EXPECT_NE(kProjectAgentsMd.find("guide("), StringView::npos);
+        EXPECT_EQ(kProjectAgentsMd.back(), '\n');
+        EXPECT_LT(LongestTokenRun(WithoutVariableNames(kProjectAgentsMd)), kTokenLikeRun);
+    }
+
+    TEST(ProjectAgentConfigTest, ClaudesNoteImportsTheAgentsNoteAndGeminiReadsIt) {
+        EXPECT_EQ(kProjectClaudeMd, "@AGENTS.md\n");
+        EXPECT_NE(kGeminiSettingsJson.find("\"fileName\": [\"AGENTS.md\""), StringView::npos);
     }
 
     TEST(ProjectAgentConfigTest, TheDefaultAddressIsTheEditorsMcpPort) {

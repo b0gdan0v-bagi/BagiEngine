@@ -30,6 +30,12 @@ namespace BECore::Tests {
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
             "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
 
+        constexpr const char* kPromptTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
+            "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
+            "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[],
+            "recipes":[{"topic":"tools","recipe":"undo","title":"Undo","keywords":[],"text":"## Undo\n"}],
+            "prompts":[{"name":"p","title":"T","description":"D","argument":{"name":"request","description":"R"},"intro":"I","reads":[{"topic":"tools","recipe":"undo"}]}]})";
+
         /// The table of a server that serves a job's status next to `poke`
         constexpr const char* kJobTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
@@ -150,6 +156,20 @@ namespace BECore::Tests {
         EXPECT_NE(response.find(R"({\"poked\":true})"), String::npos) << response.c_str();
         EXPECT_EQ(_pokes, 1);
         EXPECT_EQ(_caller, "mcp");
+    }
+
+    TEST_F(McpServerTest, PromptsAreServedWithTheTokenAndWithNoEditorCallPosted) {
+        auto table = McpTable::Parse(kPromptTable);
+        ASSERT_TRUE(table.has_value()) << table.error().c_str();
+        McpServer server(_service, *table, Settings());
+        const uint16_t port = Start(server);
+        constexpr StringView list = R"({"jsonrpc":"2.0","id":4,"method":"prompts/list"})";
+
+        const String listed = Post(port, list);
+        EXPECT_TRUE(HasHttpStatus(listed, HttpStatus::kOk)) << listed.c_str();
+        EXPECT_NE(listed.find(R"("name":"p")"), String::npos) << listed.c_str();
+        EXPECT_TRUE(HasHttpStatus(Post(port, list, "0123456789abcdee"), HttpStatus::kUnauthorized));
+        EXPECT_EQ(_pokes, 0);
     }
 
     TEST_F(McpServerTest, ANotificationIsAcceptedWithNoBody) {

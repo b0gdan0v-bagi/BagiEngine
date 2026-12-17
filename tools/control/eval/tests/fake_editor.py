@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """A stand-in for the headless editor of the MCP eval: the control API of a tiny scene and the editor's MCP server over HTTP.
 
-    fake_editor.py --editor --control --control-port=N --mcp --mcp-port=0 --content-overlay=DIR [--fake-extra=TEXT]
+    fake_editor.py --editor --control --control-port=N --mcp --mcp-port=0 --content-overlay=DIR [--project=DIR] [--fake-extra=TEXT]
 
 It keeps one list of node names that both servers change, so a check read over the control API sees what an agent did over the MCP.
 Like the real editor it logs `MCP: listening on http://127.0.0.1:N/mcp`, writes a private `mcp-token` and appends a line per `tools/call`
 to `<BAGI_EDITOR_DIR>/journal/mcp-fake.jsonl`; the token is never logged.
 
-Control methods: ping, client_hello, status (the flags it was given), scene_tree, scene_add_node, quit. MCP tools: scene_tree, scene_add_node.
+Control methods: ping, client_hello, status (the flags it was given, `project` too), scene_tree, scene_add_node, quit. MCP tools: scene_tree, scene_add_node.
 Environment: FAKE_EDITOR_EXIT exits at once (code 3); FAKE_EDITOR_PORT_TAKEN_FILE names a file, and the first start that finds it missing creates it and fails
 as a game whose control port was taken; FAKE_EDITOR_WARN logs a warning line. It quits on `quit`, or after WATCHDOG_SECONDS.
 """
@@ -136,7 +136,7 @@ def main() -> int:
         if method == "client_hello":
             return {"id": 1, "name": (params or {}).get("name")}
         if method == "status":
-            return {"overlay": flag_value(args, "content-overlay"), "extra": flag_value(args, "fake-extra")}
+            return {"overlay": flag_value(args, "content-overlay"), "extra": flag_value(args, "fake-extra"), "project": flag_value(args, "project")}
         if method == "scene_tree":
             return scene.tree()
         if method == "scene_add_node":

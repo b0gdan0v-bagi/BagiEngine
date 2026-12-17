@@ -46,6 +46,13 @@ namespace BECore::Tests {
   {"topic":"tools","recipe":"scene_set","title":"Setting a field","keywords":["set","field"],"text":"## Setting a field\nUse scene_set.\n"},
   {"topic":"tools","recipe":"undo","title":"Undo","keywords":["undo"],"text":"## Undo\nUse scene_undo.\n"}])";
 
+        /// The `prompts` member over kTwoRecipes: one prompt that reads a recipe and one that reads both
+        constexpr const char* kTwoPrompts = R"(,"prompts":[
+  {"name":"set-it","title":"Set a field","description":"Sets a field.","argument":{"name":"request","description":"What to set"},"intro":"Set a field of a node.",
+   "reads":[{"topic":"tools","recipe":"scene_set"}]},
+  {"name":"set-and-undo","title":"Set, then undo","description":"Both.","argument":{"name":"request","description":"What to do"},"intro":"Do and undo.",
+   "reads":[{"topic":"tools","recipe":"undo"},{"topic":"tools","recipe":"scene_set"}]}])";
+
         /// The recipes of the `howto` cases, in the order of the table. Between the two halves comes `codes`, whose first line is built in the test
         constexpr const char* kHowtoFirstRecipes = R"(,"recipes":[
   {"topic":"tools","recipe":"move_node","title":"Moving a node","keywords":["move node","reparent"],"text":"## Moving a node\nUse scene_move_node to reparent.\n"},
@@ -112,6 +119,19 @@ namespace BECore::Tests {
                 const auto table = McpTable::Parse(json);
                 ASSERT_TRUE(table.has_value()) << table.error().c_str();
                 _table = *table;
+            }
+
+            /// Serves kTwoRecipes and the `prompts` member @p prompts (JSON with its comma) from a small table; false when the table is refused
+            bool UsePromptTable(const char* prompts) {
+                String json(kRecipeTableHead);
+                json.append(kTwoRecipes);
+                json.append(prompts);
+                json.append("}");
+                const auto table = McpTable::Parse(json);
+                if (table) {
+                    _table = *table;
+                }
+                return table.has_value();
             }
 
             /// The `howto` table: the first line of the body of `codes` is 159 bytes and a two-byte character that ends at byte 161
@@ -636,6 +656,112 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(McpProtocolTest, PromptsAreListedInTheOrderOfTheTableAndTheInitializeAdvertisesThem) {
+        ASSERT_TRUE(UsePromptTable(kTwoPrompts));
+        _service.Shutdown();
+
+        const ControlReply listed = Request("prompts/list");
+        const JsonView prompts = MemberOf(listed.Result(), "prompts");
+        ASSERT_EQ(prompts.Size(), 2u);
+        Vector<String> names;
+        for (const JsonView prompt : prompts.Items()) {
+            names.push_back(StringOf(prompt, "name"));
+            EXPECT_FALSE(StringOf(prompt, "title").empty());
+            EXPECT_FALSE(StringOf(prompt, "description").empty());
+            const JsonView argument = *MemberOf(prompt, "arguments").Items().begin();
+            EXPECT_EQ(StringOf(argument, "name"), "request");
+            EXPECT_EQ(BoolOf(argument, "required"), false);
+        }
+        EXPECT_EQ(names, (Vector<String>{"set-it", "set-and-undo"}));
+
+        const ControlReply init = Request("initialize", R"({"protocolVersion":"2025-11-25"})");
+        EXPECT_TRUE(MemberOf(MemberOf(init.Result(), "capabilities"), "prompts").IsObject());
+    }
+
+    TEST_F(McpProtocolTest, APromptIsTheIntroTheRequestAndTheTextsOfItsRecipesInOrder) {
+        ASSERT_TRUE(UsePromptTable(kTwoPrompts));
+        _service.Shutdown();
+
+        const auto textOf = [this](StringView params) {
+            const ControlReply reply = Request("prompts/get", params);
+            const JsonView message = *MemberOf(reply.Result(), "messages").Items().begin();
+            EXPECT_EQ(StringOf(message, "role"), "user");
+            EXPECT_EQ(StringOf(MemberOf(message, "content"), "type"), "text");
+            return StringOf(MemberOf(message, "content"), "text");
+        };
+        EXPECT_EQ(textOf(R"({"name":"set-it"})"), "Set a field of a node.\n\n## Setting a field\nUse scene_set.\n");
+        EXPECT_EQ(textOf(R"({"name":"set-and-undo","arguments":{"request":"make it 5"}})"), "Do and undo.\n\nRequest: make it 5\n\n## Undo\nUse scene_undo.\n\n## Setting a field\nUse scene_set.\n");
+        // The request is the person's text: braces and quotes stay as written
+        EXPECT_EQ(textOf(R"({"name":"set-it","arguments":{"request":"{}{0} \"q\""}})"), "Set a field of a node.\n\nRequest: {}{0} \"q\"\n\n## Setting a field\nUse scene_set.\n");
+        EXPECT_EQ(textOf(R"({"name":"set-it","arguments":{}})"), textOf(R"({"name":"set-it"})"));
+        const ControlReply described = Request("prompts/get", R"({"name":"set-it"})");
+        EXPECT_EQ(StringOf(described.Result(), "description"), "Sets a field.");
+    }
+
+    TEST_F(McpProtocolTest, APromptGetThatIsNoneOfTheTablesPromptsIsInvalidParamsThatNamesThem) {
+        ASSERT_TRUE(UsePromptTable(kTwoPrompts));
+        const String tooLong = Format(R"({{"name":"set-it","arguments":{{"request":"{}"}}}})", String(2001, 'a'));
+        const String atLimit = Format(R"({{"name":"set-it","arguments":{{"request":"{}"}}}})", String(2000, 'a'));
+        const StringView bad[] = {R"({})",
+                                  R"({"name":3})",
+                                  R"({"name":"nothing"})",
+                                  R"({"name":"set-it","arguments":[]})",
+                                  R"({"name":"set-it","arguments":{"other":"x"}})",
+                                  R"({"name":"set-it","arguments":{"request":5}})",
+                                  R"({"name":"set-it","arguments":{"request":null}})",
+                                  tooLong};
+        for (const StringView params : bad) {
+            const ControlReply reply = Request("prompts/get", params);
+            EXPECT_EQ(ErrorCodeOf(reply), -32602) << params.data();
+            EXPECT_NE(StringOf(MemberOf(reply.View(), "error"), "message").find("set-it, set-and-undo"), String::npos) << params.data();
+        }
+        EXPECT_EQ(ErrorCodeOf(Request("prompts/get", atLimit)), 0);
+        const ControlReply noParams = Request("prompts/get");
+        EXPECT_EQ(ErrorCodeOf(noParams), -32602);
+    }
+
+    TEST_F(McpProtocolTest, ATableWithoutPromptsKeepsTheMethodsUnservedAndAdvertisesNone) {
+        ASSERT_NO_FATAL_FAILURE(UseRecipeTable(kTwoRecipes));
+
+        EXPECT_TRUE(_table->GetPrompts().empty());
+        EXPECT_EQ(ErrorCodeOf(Request("prompts/list")), -32601);
+        EXPECT_EQ(ErrorCodeOf(Request("prompts/get", R"({"name":"set-it"})")), -32601);
+        const ControlReply init = Request("initialize", R"({"protocolVersion":"2025-11-25"})");
+        EXPECT_FALSE(MemberOf(init.Result(), "capabilities").Find("prompts"));
+    }
+
+    TEST_F(McpProtocolTest, APromptTheTableCannotServeIsAWrongTable) {
+        constexpr StringView complete = R"({"name":"p","title":"T","description":"D","argument":{"name":"request","description":"R"},"intro":"I","reads":[{"topic":"tools","recipe":"undo"}]})";
+        const auto parses = [](StringView prompts) {
+            String json(kRecipeTableHead);
+            json.append(kTwoRecipes);
+            json.append(Format(R"(,"prompts":[{}]}})", prompts));
+            const auto table = McpTable::Parse(json);
+            if (!table) {
+                EXPECT_NE(table.error().find("'prompts'"), String::npos) << table.error().c_str();
+            }
+            return table.has_value();
+        };
+        EXPECT_TRUE(parses(complete));
+        for (const StringView member : {StringView("name"), StringView("title"), StringView("description"), StringView("argument"), StringView("intro"), StringView("reads")}) {
+            // Renaming the member leaves the item with a key the parser never reads
+            String item(complete);
+            item.replace(item.find(Format("\"{}\":", member)), member.size() + 2, "\"other\"");
+            EXPECT_FALSE(parses(item)) << member.data();
+        }
+        EXPECT_FALSE(parses(Format("{},{}", complete, complete))) << "a duplicate name";
+        String noReads(complete);
+        const String oneRead = R"([{"topic":"tools","recipe":"undo"}])";
+        noReads.replace(noReads.find(oneRead), oneRead.size(), "[]");
+        EXPECT_FALSE(parses(noReads)) << "empty reads";
+        String missing(complete);
+        missing.replace(missing.find("undo"), 4, "redo");
+        EXPECT_FALSE(parses(missing)) << "a read that names no recipe";
+        String noArgumentName(complete);
+        noArgumentName.replace(noArgumentName.find(R"("name":"request")"), String(R"("name":"request")").size(), R"("other":"request")");
+        EXPECT_FALSE(parses(noArgumentName));
+    }
+
     TEST_F(McpProtocolTest, HowtoRanksTheTitleAboveTheKeywordsAboveTheTextAndKeepsTheTableOrderOfATie) {
         ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
         _service.Shutdown();
@@ -824,6 +950,27 @@ namespace BECore::Tests {
                 break;
             }
             EXPECT_TRUE(found) << golden.query.data();
+        }
+    }
+
+    TEST_F(McpProtocolTest, TheCommittedTableOffersTheFourPromptsAndEachCarriesItsRecipesUnderTheBudget) {
+        // MAX_MESSAGE_BYTES of tools/control/bagi_native_prompts.py
+        constexpr size_t kMessageBudget = 6000;
+        const ControlReply listed = Request("prompts/list");
+        Vector<String> names;
+        for (const JsonView prompt : MemberOf(listed.Result(), "prompts").Items()) {
+            names.push_back(StringOf(prompt, "name"));
+        }
+        EXPECT_EQ(names, (Vector<String>{"change-the-scene", "add-an-object", "check-and-save", "write-a-script"}));
+
+        for (const McpPrompt& prompt : _table->GetPrompts()) {
+            const ControlReply reply = Request("prompts/get", Format(R"({{"name":"{}"}})", prompt.name));
+            const String text = StringOf(MemberOf(*MemberOf(reply.Result(), "messages").Items().begin(), "content"), "text");
+            EXPECT_LE(text.size(), kMessageBudget) << prompt.name.c_str();
+            EXPECT_TRUE(StringView(text).starts_with(prompt.intro)) << prompt.name.c_str();
+            for (const McpPromptRead& read : prompt.reads) {
+                EXPECT_NE(text.find(Require(_table->FindRecipe(read.topic, read.recipe)).text), String::npos) << prompt.name.c_str() << " lacks " << read.recipe.c_str();
+            }
         }
     }
 
