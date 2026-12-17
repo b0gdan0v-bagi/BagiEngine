@@ -15,9 +15,10 @@ namespace BECore::Tests {
         // The `node`, `component` and `index` of those three tools (a node file takes them) took 820 bytes of the first and of the total.
         // scene_find, scene_duplicate_node and the `project` param of content_validate took 1395 bytes of both.
         // asset_list and asset_import (the row, its notes and the next of the import) took 1150 bytes of both.
-        constexpr size_t kToolsListBudget = 24020;
+        // model_check (its row and tool) took 260 bytes of the first and of the total.
+        constexpr size_t kToolsListBudget = 24280;
         constexpr size_t kInstructionsBudget = 1250;
-        constexpr size_t kTotalBudget = 25270;
+        constexpr size_t kTotalBudget = 25490;
 
         constexpr const char* kHowToCut = "Both texts are loaded into every turn of every agent. Cut before raising a budget (tools/control/CLAUDE.md, \"The editor's own MCP "
                                           "server\"): move prose to tools/control/guide/tools.md, shorten the row of tools/control/bagi_native_texts.py, then run "

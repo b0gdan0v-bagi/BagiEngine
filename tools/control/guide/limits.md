@@ -5,7 +5,7 @@ When the person asks for one of these, say so and say what they do themselves. D
 ## Files, scenes and projects
 <!-- keywords: cannot, limits, import, new file, project, quit -->
 
-- A file of this machine comes into the assets with `asset_import` (topic `content`, recipe "Bring a file in"): a picture, sound, font or model, never a replacement of a file. Another kind of file, and a file you do not have a path to, is the person's: ask them.
+- A file of this machine comes into the assets with `asset_import` (topic `content`, recipe "Bring a file in"): a picture, sound, font or model (a `.glb` is read by the engine's import first, `model_check` checks one without importing), never a replacement of a file. Another kind of file, and a file you do not have a path to, is the person's: ask them.
 - No creating a screen or a config from nothing: doc_open edits only a file that exists. Make the nodes of the scene instead, or ask the person to create the file. A node file only from a node of the scene (`sceneEditor.newNodeFile`, topic `nodefiles`).
 - No new project, no quitting the editor and no opening another project: those rows are the person's.
 - The manifest is a document (`doc_open(path="project.xml")`, topic `format`): its name, start scene and description, not the stamped versions, and not under `--content-overlay`. A bindings document that exists takes rules (topic `bindings`); none creates one, but you can point a `BindingsComponent` at it.
