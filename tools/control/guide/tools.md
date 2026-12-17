@@ -276,9 +276,9 @@ Writes a whole Luau script file, new or over the old one, and answers `{path, fi
 
 Reads the changed script files again and replaces the running code: `{scripts: [{path, swapped, error?}]}`.
 
-- Only the scripts that a ScriptComponent has started, or failed to start, are listed; a new component reads the file anyway, and `script_write` has reloaded what it wrote.
+- Listed: the scripts a ScriptComponent has started or failed to start, and a file that a ScriptComponent names but that has not run yet (the scene is not played): its row has the syntax or read error and `swapped: false`. `script_write` has reloaded what it wrote.
 - `path`: that one script only. `swapped`: the call replaced the code.
-- Errors: `invalid_params`, `unknown_script` (no scene holds that path).
+- Errors: `invalid_params`, `unknown_script` (no ScriptComponent of a loaded scene names that path).
 
 ## script_log
 <!-- keywords: script_log, script log, script errors, print -->
