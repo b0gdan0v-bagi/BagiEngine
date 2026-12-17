@@ -81,6 +81,7 @@ Renames a node and answers `{id, node}`: the path after the change.
 
 Adds a component of a factory type (`list_types` with `creatable`) with its default fields; `scene_set` then writes them. Answers `{component, id, node}`.
 
+- `component` is the type name, as in `scene_remove_component` and `scene_set` (the control method's own param is `type`).
 - A node that holds the type already is `component_exists`.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `unknown_type`, `component_exists`, `invalid_params`.
 
@@ -215,7 +216,7 @@ Writes the edits of a document to its file (the overlay's under `content_overlay
 ## list_types
 <!-- keywords: list_types, types, type names, search types, find a component, base class, creatable -->
 
-Lists the reflected types in tiers: the type names a `scene_add_component` `type`, a `scene_list_insert` `type` or a snapshot `type` takes.
+Lists the reflected types in tiers: the type names a `scene_add_component` `component`, a `scene_list_insert` `type` or a snapshot `type` takes.
 
 - No `base` and no `query`: `{groups: [{base, count}], hint, total}`, the factory bases (`IComponent`, ...) and how many types each holds. Read on with `base`.
 - With `base` or `query`: `{total, truncated?, types: [{name}], hint?}`, sorted by name (with `query`: name matches first, then field, then help, each by name). `truncated` says `total` is above the rows: narrow with `query` or a more derived `base`, or raise `limit`.

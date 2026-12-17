@@ -402,6 +402,18 @@ namespace BECore::Tests {
         EXPECT_TRUE(_recorded.empty());
     }
 
+    TEST_F(McpProtocolTest, AddComponentTakesComponentAsItsSiblingsDoAndSendsTheMethodsType) {
+        Record("scene_add_component");
+        CallTool("scene_add_component", R"({"node":"Cell","component":"SpriteRendererComponent"})");
+        EXPECT_EQ(_recorded, R"({"node":"Cell","type":"SpriteRendererComponent"})");
+
+        _recorded.clear();
+        const ControlReply refused = CallTool("scene_add_component", R"({"node":"Cell","type":"SpriteRendererComponent"})");
+        EXPECT_TRUE(IsToolError(refused));
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_component has no argument 'type'; it takes: component, node");
+        EXPECT_TRUE(_recorded.empty());
+    }
+
     TEST_F(McpProtocolTest, ARefusalOfTheEditorIsAResultTheModelReadsWithTheHint) {
         const ControlReply reply = CallTool("scene_get", R"({"node":"Nope","component":"TransformComponent"})");
         EXPECT_TRUE(IsToolError(reply));

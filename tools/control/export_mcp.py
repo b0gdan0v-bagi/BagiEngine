@@ -33,7 +33,7 @@ RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the
 IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
-RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}}
+RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}}
 
 EXIT_FRESH = 0
 EXIT_STALE = 1

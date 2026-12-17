@@ -28,7 +28,8 @@ ROWS = [
     # null is the scene root: the member stays in the request, or the move would be refused as a missing param
     ("scene_move_node", {"node": "Cell", "parent": None}, "scene_move_node", {"node": "Cell", "parent": None}),
     ("scene_rename_node", {"node": "Cell", "name": "Tile"}, "scene_rename_node", {"node": "Cell", "name": "Tile"}),
-    ("scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
+    # the tool says `component` as its neighbours do; the control method keeps its `type` (protocol version 1)
+    ("scene_add_component", {"node": "Cell", "component": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent"}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}),
     ("scene_list_insert", {"node": "Hud", "component": "CanvasComponent", "path": "elements"}, "scene_list_insert", {"node": "Hud", "component": "CanvasComponent", "path": "elements"}),

@@ -552,12 +552,12 @@ def scene_rename_node(node: str | int, name: str) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_add_component(node: str | int, type: str) -> dict[str, Any]:
+def scene_add_component(node: str | int, component: str) -> dict[str, Any]:
     """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, node}.
 
     A node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
     """
-    return session.call("scene_add_component", {"node": node, "type": type})
+    return session.call("scene_add_component", {"node": node, "type": component})
 
 
 @server.tool()
@@ -819,7 +819,7 @@ def list_types(
     limit: int | None = None,
     fields: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Lists the reflected types in tiers: the type names a scene_add_component `type`, a scene_list_insert `type` or a snapshot `type` takes.
+    """Lists the reflected types in tiers: the type names a scene_add_component `component`, a scene_list_insert `type` or a snapshot `type` takes.
 
     With no base and no query: {groups: [{base, count}], hint, total}, the factory bases and how many types each holds. With base or query: {total,
     truncated?, types: [{name}], hint?}, sorted by name (with query: name matches, then field, then help matches, each by name). base: only the types derived from that one (recursive, default true, false for the direct

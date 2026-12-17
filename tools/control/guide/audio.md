@@ -11,6 +11,6 @@ An `AudioSourceComponent` plays one clip.
 - `playAction`: an action name. A `ClickableComponent` (`actionName`, on a node with a `RectComponent` box) or a `UIInputClicker` (`action`) that emits the same name makes the sound play; a second press starts another voice over the first.
 - A clip can also play a sound at a time of its own: a `Sound` sub-track of `AnimationPlayerComponent`'s clip (topic `animation`).
 
-Calls: scene_add_component(type="AudioSourceComponent"), then scene_set for `clip`, `playAction` and the rest. A new action name goes in while the editor is in the Editor run mode (`status.runMode`).
+Calls: scene_add_component(component="AudioSourceComponent"), then scene_set for `clip`, `playAction` and the rest. A new action name goes in while the editor is in the Editor run mode (`status.runMode`).
 
 You cannot hear it. Say which clip, bus and action you set, and ask the person to press the button and listen. A file that does not decode is a log error such as `AudioClipLoader: cannot open '<path>'`.

@@ -27,7 +27,7 @@ A script is a `.luau` file under `assets/` that gives a node behaviour. `script_
 
 - **Read `script_guide` before you write a script**: it says how a script runs and what this game's API is. Do not guess a name: ask it for the type.
 - **Read before you overwrite.** A write is on disk at once: it is not part of the editor's history, so `undo` and the person's Revert turn do not take it back. In your answer, name every file you wrote and say whether it is new or replaced.
-- **Attach** a script with `scene_add_component` (type `ScriptComponent`), then `scene_set` of its field "script" to the file's path; a node holds one, so a node that has it takes only the `scene_set`. The component's field "error", read with `scene_get`, is the last error of the script.
+- **Attach** a script with `scene_add_component` (component `ScriptComponent`), then `scene_set` of its field "script" to the file's path; a node holds one, so a node that has it takes only the `scene_set`. The component's field "error", read with `scene_get`, is the last error of the script.
 <!-- sidecar -->
 - **Run it, read the errors, fix.** After you write or attach a script, check it with `script_run`: give it the buttons to press and the fields that should change. When it shows an error or a wrong value, fix the script and run again. Do not say that a script works when you have not run it. When it is refused because the game is running, ask the person to stop it.
 <!-- /sidecar -->

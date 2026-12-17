@@ -74,7 +74,7 @@ TEXTS: dict[str, Text] = {
     "scene_rename_node": Text("Renames a node; paths through the old name may name another node after.", {"node": NODE}),
     "scene_add_component": Text(
         "Adds a component of a creatable type with its default fields; scene_set then writes them.",
-        {"node": NODE, "type": "a creatable type, from list_types"},
+        {"node": NODE, "component": "a creatable type, from list_types"},
         next="scene_set writes its fields, scene_get reads them.",
     ),
     "scene_remove_component": Text("Removes a component of a node by its type; one history step.", {"node": NODE, "component": "a type name", "index": INDEX}),
@@ -135,7 +135,7 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_save": Text("Writes the unsaved edits of a document to its file.", {"document": DOCUMENT}),
     "list_types": Text(
-        "Lists reflected type names in tiers: groups and counts, or rows of the types that scene_add_component and snapshots take as `type`.",
+        "Lists reflected type names in tiers: groups and counts, or rows of types scene_add_component takes as `component`; scene_list_insert and snapshots as `type`.",
         {
             "base": "only types derived from this one; with none and no query: groups and counts",
             "creatable": "only types a factory can make",
