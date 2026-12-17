@@ -63,7 +63,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 - **Missing, a node.** A `ref` of a `<node>` element of a scene or node file that is no valid reference or has no `config/<ref>.xml` or `.bin`; the line is the element's.
 - **Unused.** A listed file of a kind that may be deleted ("Delete and rename"), a file of the content root itself by the same rule (`ResolveContentRootFile`), that no source uses by "Who uses a file". So the engine's files are never a game's unused ones, and a file only code names is listed.
 
-## Import
+## Import and listing
 
 `AssetImport.{h,cpp}` (no ImGui, no `CoreManager`: every service a parameter; `AssetImportTest`) copies a file from anywhere on this machine into the game's `assets/`. `CheckAssetImport` decides and reads the source, `ImportAsset` writes. A refusal is an `AssetImportCode` and one sentence; the disk, the library and the resource cache stay as they were (a folder the call made stays).
 
@@ -72,6 +72,7 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 - **No replace.** A name any layer has, ASCII case ignored (`CheckAssetNameFree`, the check of a rename), is `asset_exists`: replacing a file needs the reload of everything that uses it, which only the Generate panel's accept does.
 - **A sprite entry** (a picture only) is `AcceptedSpriteEntry` stored with `StoreSpriteEntry` and the library's save; a taken sprite name is `sprite_exists` before anything is written, and a failed save removes the copied file.
 - **Not here.** The person's Import button and a native file dialog: an agent may not run a dialog (`EditorLayout/CLAUDE.md`, "What an agent may run"), so the agent's door is a control method, not an `editor_commands` row.
+- **Listing.** `ListAssets` (`AssetListing.{h,cpp}`; `AssetListingTest`) answers the content files by `AssetKind` name (ASCII case ignored), folder below, name substring and limit, sorted by path with `total` and `truncated`; a picture also names the library entries that use it. It runs a fresh `AssetCatalog::Rebuild` per call, so it reads the disk each time (a large project stalls a frame) and sees what the panel has not rescanned yet.
 
 ## Delete and rename
 
