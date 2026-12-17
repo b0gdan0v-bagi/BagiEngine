@@ -134,6 +134,7 @@ Makes a node and what is below it match a snapshot entry (read with `scene_snaps
 
 Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (`doc_list`). Nothing to apply is applied: 0, no error.
 
+- `dropped: true` says a step whose commands no longer fit the scene (a node it names is gone) was skipped and the rest was taken back.
 - Refused with `edit_open` while an edit group is open (end it first).
 - Errors: `no_scene`, `edit_open`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.
 
@@ -147,6 +148,7 @@ The reverse of `undo`, with the same params, answer and errors.
 
 The newest `limit` (default 50) steps of the scene's edit history, oldest first, with the open edit group (`{group}`), or of a document's history. Reads and changes nothing.
 
+- A step of field edits of the scene adds `node` (its path; left out when the node is gone), `component` and `edits`: `[{path, before, after, truncated?}]` with the values as the file holds them, at most 8 (`editsOmitted` counts the rest), each value cut at 64 bytes. Another step has its `label` only.
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.
 
 ## scene_save

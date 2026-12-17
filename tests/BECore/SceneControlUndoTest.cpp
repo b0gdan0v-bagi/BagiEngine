@@ -224,6 +224,79 @@ namespace BECore::Tests {
                                                unnamed->GetId()));
     }
 
+    TEST_F(SceneControlUndoTest, AFieldStepListsTheNodeTheComponentAndBothSidesOfTheField) {
+        ExpectOk("scene_add_component", R"({"node":"Group/Cell","type":"TransformComponent"})");
+        ExpectOk("scene_set", R"({"node":"Group/Cell","component":"TransformComponent","path":"x","value":7})");
+        ExpectOk("scene_set_node", R"({"node":"Thing","layer":3})");
+
+        const ControlReply reply = Call("history");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        Vector<JsonView> steps;
+        for (const JsonView step : MemberOf(reply.Result(), "steps").Items()) {
+            steps.push_back(step);
+        }
+        ASSERT_EQ(steps.size(), 3u);
+        EXPECT_EQ(RawOf(steps[1], "component"), R"("TransformComponent")");
+        EXPECT_EQ(RawOf(steps[1], "node"), R"("Group/Cell")");
+        Vector<JsonView> edits;
+        for (const JsonView edit : MemberOf(steps[1], "edits").Items()) {
+            edits.push_back(edit);
+        }
+        ASSERT_EQ(edits.size(), 1u);
+        EXPECT_EQ(RawOf(edits[0], "path"), R"("x")");
+        EXPECT_NE(RawOf(edits[0], "before"), RawOf(edits[0], "after"));
+        EXPECT_NE(RawOf(edits[0], "after").find('7'), String::npos) << RawOf(edits[0], "after").c_str();
+        EXPECT_TRUE(RawOf(edits[0], "truncated").empty());
+        for (const size_t other : {size_t{0}, size_t{2}}) {
+            EXPECT_TRUE(RawOf(steps[other], "node").empty()) << "a step of another kind keeps its label alone";
+            EXPECT_TRUE(RawOf(steps[other], "edits").empty());
+        }
+    }
+
+    TEST_F(SceneControlUndoTest, AStepOfARemovedNodeListsNoNode) {
+        ExpectOk("scene_set", R"({"node":"Thing","component":"TransformComponent","path":"x","value":7})");
+        ASSERT_TRUE(_history.RemoveNode(*_scene, Node("Thing")));
+
+        const ControlReply reply = Call("history");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const JsonView step = *MemberOf(reply.Result(), "steps").Items().begin();
+        EXPECT_EQ(RawOf(step, "component"), R"("TransformComponent")");
+        EXPECT_TRUE(RawOf(step, "node").empty());
+        EXPECT_FALSE(RawOf(step, "edits").empty());
+    }
+
+    TEST_F(SceneControlUndoTest, AStepListsAtMostSomeEditsAndCutsLongValues) {
+        ExpectOk("scene_add_component", R"({"node":"Thing","type":"TextComponent"})");
+        const String longText(200, 'a');
+        ExpectOk("scene_set", Format(R"({{"node":"Thing","component":"TextComponent","path":"text","value":"{}"}})", longText));
+
+        const ControlReply reply = Call("history");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const String steps = RawOf(reply.Result(), "steps");
+        EXPECT_NE(steps.find(R"("truncated":true)"), String::npos) << steps.c_str();
+        EXPECT_EQ(steps.find(longText), String::npos) << "the value is cut";
+    }
+
+    TEST_F(SceneControlUndoTest, AStepOverTheLimitListsTheFirstEditsAndCountsTheRest) {
+        ExpectOk("scene_add_component", R"({"node":"Thing","type":"TextComponent"})");
+        ExpectOk("edit_begin", R"({"label":"Many"})");
+        for (const StringView field : {"fontWeight", "fontSize", "wrap", "lineSpacing", "minFontSize", "outlineWidth", "shadowOffsetX", "shadowOffsetY", "text"}) {
+            const char* const value = field == "wrap" ? "false" : field == "text" ? R"("x")" : "9";
+            ExpectOk("scene_set", Format(R"({{"node":"Thing","component":"TextComponent","path":"{}","value":{}}})", field, value));
+        }
+        ExpectOk("edit_commit", "{}");
+
+        const ControlReply reply = Call("history", R"({"limit":1})");
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const JsonView step = *MemberOf(reply.Result(), "steps").Items().begin();
+        size_t listed = 0;
+        for ([[maybe_unused]] const JsonView edit : MemberOf(step, "edits").Items()) {
+            ++listed;
+        }
+        EXPECT_EQ(listed, 8u);
+        EXPECT_EQ(RawOf(step, "editsOmitted"), "1");
+    }
+
     TEST_F(SceneControlUndoTest, TheLimitKeepsTheNewestStepsAndSaysSoAndTheAppliedFlagFollowsThePosition) {
         for (int32_t layer = 1; layer <= 5; ++layer) {
             ExpectOk("scene_set_node", Format(R"({{"node":"Thing","layer":{}}})", layer));

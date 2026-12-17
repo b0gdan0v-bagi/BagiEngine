@@ -14,9 +14,9 @@ MAX_NEXT = 120
 
 # The note of an argument that several tools share
 NODE = "a node path (string) or id (number), as scene_tree lists them"
-INDEX = "which of several of that type, from 0"
-DOCUMENT = "id of a document, from doc_list"
-DOC_NODE = "scene or node file: a node path or id, as scene_tree lists them"
+INDEX = "of several of that type, from 0"
+DOCUMENT = "a document id from doc_list"
+DOC_NODE = "scene or node file: a node path or id"
 DOC_ONLY = "scene or node file only"
 LIST_PATH = "path that ends at the list: elements, elements[0].children"
 EDIT_PATH = "address: field names joined by dots, [i] for a list element"
@@ -101,10 +101,10 @@ TEXTS: dict[str, Text] = {
         "Makes a node and what is below it match an edited snapshot, all or nothing; one history step.",
         {"node": "a node path or id; null is the scene root", "snapshot": "an entry of a scene_snapshot answer"},
     ),
-    "undo": Text("Takes back steps of the scene's edit history, or of one document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
-    "redo": Text("Re-applies undone steps of the scene's edit history, or of one document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
+    "undo": Text("Takes back steps of the scene's edit history, or of one document's; dropped: a step that no longer fits was skipped.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
+    "redo": Text("Re-applies undone steps of the scene's edit history, or of one document's; dropped: as undo.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
     "history": Text(
-        "Lists the newest steps of the scene's edit history, oldest first, or of one document's.",
+        "Lists the newest steps of the scene's edit history, oldest first, or of one document's; a field edit names node, component and its edits (path, before, after).",
         {"limit": "most steps, default 50", "document": DOCUMENT + "; none: the scene"},
     ),
     "scene_save": Text("Writes the active scene to its file; refused while an edit group is open."),

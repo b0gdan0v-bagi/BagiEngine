@@ -626,7 +626,7 @@ def scene_put(node: str | int | None, snapshot: dict[str, Any]) -> dict[str, Any
 def undo(steps: int | None = None, document: str | None = None) -> dict[str, Any]:
     """Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (doc_list). Nothing to apply is applied: 0, no error.
 
-    Refused with edit_open while an edit group is open (end it first). Errors: no_scene, edit_open, invalid_params, and for a document not_editor,
+    `dropped: true` says a step whose commands no longer fit the scene (a node it names is gone) was skipped and the rest was taken back. Refused with edit_open while an edit group is open (end it first). Errors: no_scene, edit_open, invalid_params, and for a document not_editor,
     unknown_document, unsupported_kind, not_editable.
     """
     return session.call("undo", given(steps=steps, document=document))
@@ -635,7 +635,7 @@ def undo(steps: int | None = None, document: str | None = None) -> dict[str, Any
 @server.tool()
 @reports_errors
 def redo(steps: int | None = None, document: str | None = None) -> dict[str, Any]:
-    """The reverse of undo, with the same params, answer and errors."""
+    """The reverse of undo, with the same params, answer and errors (`dropped` as there)."""
     return session.call("redo", given(steps=steps, document=document))
 
 
@@ -644,7 +644,7 @@ def redo(steps: int | None = None, document: str | None = None) -> dict[str, Any
 def history(limit: int | None = None, document: str | None = None) -> dict[str, Any]:
     """The newest `limit` (default 50) steps of the scene's edit history, oldest first, with the open edit group ({group}), or of a document's history.
 
-    Reads and changes nothing. Errors: no_scene, invalid_params, and for a document not_editor, unknown_document, unsupported_kind, not_editable.
+    A step of field edits adds `node` (its path, left out when the node is gone), `component` and `edits` ([{path, before, after, truncated?}], the first 8, values cut at 64 bytes; `editsOmitted` counts the rest); other steps have a `label` only. Reads and changes nothing. Errors: no_scene, invalid_params, and for a document not_editor, unknown_document, unsupported_kind, not_editable.
     """
     return session.call("history", given(limit=limit, document=document))
 
