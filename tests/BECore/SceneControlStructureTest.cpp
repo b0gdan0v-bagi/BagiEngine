@@ -1,4 +1,4 @@
-// The control methods that edit the node tree of a scene: `scene_add_node`, `scene_remove_node`, `scene_move_node` and `scene_rename_node`.
+// The control methods that edit the node tree of a scene: `scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node` and `scene_duplicate_node`.
 
 #include <BECore/Control/ControlTouches.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -95,6 +95,16 @@ namespace BECore::Tests {
             /// A node made at run time under the node at @p parent
             SceneNode& Spawn(StringView parent, PoolString name) {
                 return Require(_scene->CreateNode(name, &Node(parent)));
+            }
+
+            /// The names of the top-level nodes, in order, joined by `|`
+            String RootNames() const {
+                String names;
+                for (const auto& child : _scene->GetRootNode().GetChildren()) {
+                    names += names.empty() ? "" : "|";
+                    names += child->GetName().CStr();
+                }
+                return names;
             }
 
             /// The answer `{id, node}` of a successful call
@@ -371,6 +381,104 @@ namespace BECore::Tests {
         saved->Initialize();
         Scene& scene = Require(saved->GetSceneByName("Main"_intern));
         EXPECT_EQ(TreeOf(scene.GetRootNode()), Format("A A1. A2. B B1. Gem.. {}. {}", added, renamed));
+    }
+
+    TEST_F(SceneControlStructureTest, ACopyStandsAfterTheOriginalWithAFreeNameItsOwnIdsAndTheComponentsAndChildrenOfTheOriginal) {
+        const uint64_t original = Id("A");
+        const uint64_t originalChild = Id("A/A1");
+
+        const ControlReply first = Call("scene_duplicate_node", R"({"node":"A"})");
+        const ControlReply second = Call("scene_duplicate_node", R"({"node":"A"})");
+
+        EXPECT_EQ(RootNames(), "A|A (copy 2)|A (copy)|B|C");
+        ExpectNode(first, Id("A (copy)"), "A (copy)");
+        ExpectNode(second, Id("A (copy 2)"), "A (copy 2)");
+        EXPECT_NE(Id("A (copy)"), original);
+        EXPECT_NE(Id("A (copy)/A1"), originalChild);
+        EXPECT_EQ(Node("A (copy)").GetChildren().size(), 2u);
+        EXPECT_EQ(Node("A (copy)/A2").GetLayer(), 3);
+        const ControlReply x = Call("scene_get", R"j({"node":"A (copy)","component":"TransformComponent","path":"x"})j");
+        ASSERT_TRUE(x.IsOk()) << x.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(x.Result(), "value"), "1.0");
+    }
+
+    TEST_F(SceneControlStructureTest, ADuplicateIsOneStepThatUndoRemovesAndRedoBringsBackWithTheSameIds) {
+        ASSERT_TRUE(Call("scene_duplicate_node", R"({"node":"B"})").IsOk());
+        const uint64_t copy = Id("B (copy)");
+        const uint64_t gem = Id("B (copy)/B1/Gem");
+        const String duplicated = Listing();
+
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Duplicate B");
+        EXPECT_TRUE(_history.IsDirty());
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(RootNames(), "A|B|C");
+        EXPECT_FALSE(_history.IsDirty());
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(Listing(), duplicated);
+        EXPECT_EQ(Id("B (copy)"), copy);
+        EXPECT_EQ(Id("B (copy)/B1/Gem"), gem);
+    }
+
+    TEST_F(SceneControlStructureTest, ANameMakesDuplicateAndRenameOneStepThatOneUndoTakesBack) {
+        const String fresh = FreshText("structureDuplicate");
+
+        const ControlReply reply = Call("scene_duplicate_node", Format(R"({{"node":"C","name":"{}"}})", fresh));
+
+        ExpectNode(reply, Id(fresh), fresh);
+        EXPECT_EQ(RootNames(), Format("A|B|C|{}", fresh));
+        ASSERT_EQ(_history.GetSteps().GetStepCount(), 1u);
+        EXPECT_EQ(_history.GetSteps().GetLabel(0), "Duplicate C");
+        ASSERT_EQ(_history.Undo(*_scene), EditResult::Applied);
+        EXPECT_EQ(RootNames(), "A|B|C");
+        ASSERT_EQ(_history.Redo(*_scene), EditResult::Applied);
+        EXPECT_EQ(RootNames(), Format("A|B|C|{}", fresh));
+    }
+
+    TEST_F(SceneControlStructureTest, ADuplicateIsAnnouncedOnceAndReportedAsATouchOfTheCopy) {
+        const StructureEvents events;
+
+        const ControlReply reply = Call("scene_duplicate_node", R"({"node":"C","name":"Gem"})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(events.scenes, (Vector<const Scene*>{_scene}));
+        ASSERT_EQ(_service.Touches().Size(), 1u);
+        EXPECT_EQ(_service.Touches().At(0).nodeId, Id("Gem"));
+    }
+
+    TEST_F(SceneControlStructureTest, ADuplicateThatIsRefusedChangesNothingAndLeavesNoStepTouchOrEvent) {
+        Spawn("C", "Spawned"_intern);
+        Spawn("C/Spawned", "Below"_intern).SetGenerated(false);
+        const String fresh = FreshText("structureDuplicateRefused");
+
+        Vector<Refusal> refusals = {
+            {"scene_duplicate_node", "{}", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":null})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"Nowhere"})", "node_not_found"},
+            {"scene_duplicate_node", Format(R"({{"node":{}}})", _scene->GetRootNode().GetRuntimeId()), "node_not_found"},
+            {"scene_duplicate_node", R"({"node":"C/Spawned"})", "generated_node"},
+            {"scene_duplicate_node", R"({"node":"C/Spawned/Below"})", "generated_node"},
+            {"scene_duplicate_node", Format(R"({{"node":"C/Spawned","name":"{}"}})", fresh), "generated_node"},
+            {"scene_duplicate_node", R"({"node":"C","name":""})", "invalid_params"},
+            {"scene_duplicate_node", R"({"node":"C","name":7})", "invalid_params"},
+            {"scene_duplicate_node", Format(R"({{"node":"C","name":"{}\u0001"}})", fresh), "invalid_params"},
+        };
+        ExpectRefused(refusals);
+        EXPECT_FALSE(PoolString::Find(StringView(fresh)).has_value());
+
+        _active = nullptr;
+        EXPECT_EQ(Call("scene_duplicate_node", R"({"node":"C"})").ErrorCode(), "no_scene");
+    }
+
+    TEST_F(SceneControlStructureTest, OutsideTheAuthoringModeTheNameOfACopyIsOneThePoolHolds) {
+        _authoring = false;
+        const String fresh = FreshText("structureDuplicateGame");
+
+        ExpectRefused({{"scene_duplicate_node", Format(R"({{"node":"C","name":"{}"}})", fresh), "interning"}});
+        EXPECT_FALSE(PoolString::Find(StringView(fresh)).has_value());
+
+        EXPECT_TRUE(Call("scene_duplicate_node", R"({"node":"C","name":"Gem"})").IsOk());
+        EXPECT_EQ(RootNames(), "A|B|C|Gem");
     }
 
 }  // namespace BECore::Tests

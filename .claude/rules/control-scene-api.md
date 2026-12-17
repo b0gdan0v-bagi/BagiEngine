@@ -63,6 +63,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 | `scene_remove_node` | `{node}` | `{id, node}` |
 | `scene_move_node` | `{node, parent, index?}` | `{id, node}` |
 | `scene_rename_node` | `{node, name}` | `{id, node}` |
+| `scene_duplicate_node` | `{node, name?}` | `{id, node}` of the copy |
 | `scene_add_component` | `{node, type}` | `{component, id, node}` |
 | `scene_remove_component` | `{node, component, index?}` | `{component, id, node}` |
 | `scene_list_insert` | `{node, component, index?, path, at?, type?}` | `{at, component, id, node, path, size}` |
@@ -104,7 +105,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 - The step (labelled `Set the layer of <name>`; an undo puts the draw order right too), the event, the unsaved mark, the generated node and the editor's flags are as for `scene_set`; a layer the node holds already is no step. It reports a touch of the node as a whole.
 - A node's name is `scene_rename_node`'s ("Editing the node tree").
 
-## Editing the node tree (`scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node`)
+## Editing the node tree (`scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node`, `scene_duplicate_node`)
 
 - Each change is a step of the scene edit history (`CoreManager::GetSceneEditHistory()`, `Edit/CLAUDE.md`): an undo takes it back with the same ids, and the unsaved mark is its `IsDirty()`. After it comes `SceneEvents::SceneStructureEditedEvent`, never `SceneNodeEditedEvent`: for that one the Scene Editor marks a change outside the history, which no undo clears.
 - A refused call changes nothing, records no step, reports no touch, sends no event and interns nothing. A call that changes nothing (the same name, the same place) succeeds with no step and no event.
@@ -115,6 +116,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 - `generated_node`: the node, the new parent, or a node above one of them is generated (`SceneNode::IsGenerated()`), so a save would leave the edit out.
 - A move into the node itself or below it, and a change that would make the tree deeper than `SceneNodePathLimits::kMaxSegments`, are `invalid_params`.
 - The `node` of the answer is the node's path after the change; for a removal, the one the request named it by (as `scene_get` answers `node`).
+- `scene_duplicate_node` copies the node with everything below it right after it (`SceneEditHistory::DuplicateNode`, `Scene.h`) and answers the **copy**; one step labelled `Duplicate <name>` that an undo takes back and a redo restores with the same ids. The copy is called `Name (copy)`, `Name (copy 2)` and so on (a name the engine makes from the original's, so it may enter the pool in the Game mode too). With `name` (the rules of `scene_rename_node`) the copy is renamed inside the same step. Refused with no trace: the root and a node not found `node_not_found`, a generated node or one below it `generated_node`, a missing `node` `invalid_params`. It is a write of the gate of "Edit groups" and joins the group of its owner.
 
 ## Components (`scene_add_component`, `scene_remove_component`)
 
