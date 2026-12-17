@@ -261,8 +261,12 @@ namespace BECore {
         RegisterSceneSaveControl(
             *_controlService, activeScene, [] { return &GetConfigManager(); },
             [rendererOutput](Scene& scene) { return CountSceneProblems(scene, &GetConfigManager(), &GetTextureLibrary(), rendererOutput()); });
-        RegisterContentValidateControl(
-            *_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput, _contentDocuments.get(), _editorDocuments.get(), editorRuns});
+        const auto listScenes = [] {
+            const SceneManager* const manager = FindSceneManager();
+            return manager != nullptr ? manager->GetScenes() : Span<const IntrusivePtr<Scene>>();
+        };
+        RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput, _contentDocuments.get(),
+                                                          _editorDocuments.get(), editorRuns, listScenes});
         RegisterInputControl(*_controlService);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);
@@ -275,12 +279,7 @@ namespace BECore {
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
         RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns);
-        _sceneDocuments = MakeUnique<SceneDocumentSource>(
-            activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService,
-            [] {
-                const SceneManager* const manager = FindSceneManager();
-                return manager != nullptr ? manager->GetScenes() : Span<const IntrusivePtr<Scene>>();
-            });
+        _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService, listScenes);
         _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
         // Before the node files: a material under config/ that does not read would look like a broken node file to them
         _materialDocuments = MakeUnique<MaterialDocumentSource>(*_fileSystem, *_shaderLibrary, *_resourceManager);

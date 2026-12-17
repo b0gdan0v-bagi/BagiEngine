@@ -35,6 +35,8 @@ namespace BECore {
         const EditorDocuments* panels = nullptr;
         /// While it is empty or answers false the param `document` is `not_editor`
         EditorRunsProvider editorRuns;
+        /// The scenes the param `project` checks; empty: the active scene alone
+        SceneListProvider scenes;
     };
 
     /**

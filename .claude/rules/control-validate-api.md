@@ -17,11 +17,11 @@ It reads and **writes nothing** (of the running program only what a draw, a save
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `content_validate` | `{document?, cook?}` (a document id; a boolean, default false) | `{document, errors, findings, ok, truncated, warnings}` |
+| `content_validate` | `{document?, project?, cook?}` (a document id; booleans, default false) | `{checked, document, errors, findings, ok, truncated, warnings}` |
 
-Without `document` it checks the **active scene**, in both run modes; with it that open document ("A document"), in the Editor mode. The answer's `document` is the id of what was checked (`scene:<name>` for the active scene). `ok` is `errors == 0`. `findings` keeps the first `ContentFindingLimits::kMaxFindings`; `errors` and `warnings` count all of them and `truncated` says that some are left out.
+Without `document` it checks the **active scene**, in both run modes; with it that open document ("A document"), in the Editor mode; with `project` the whole project ("A project"). The answer's `document` is the id of what was checked (`scene:<name>` for the active scene, `project`), `checked` how many scenes and documents were looked at (1 for a single check). `ok` is `errors == 0`. `findings` keeps the first `ContentFindingLimits::kMaxFindings` (once the limit is reached an error takes the place of the last kept warning, so warnings never hide errors); `errors` and `warnings` count all of them and `truncated` says that some are left out.
 
-A **finding** is `{component, field, id, kind, message, node, severity}`: `node` a scene node path with `id` its runtime id (0 for none), `component` a type name, `field` a property path below the component (the element's name in a `Layout` finding, which a name need not make unique); an empty string where nothing applies. `message` is for a person and no part of the protocol.
+A **finding** is `{component, document, field, id, kind, message, node, severity}`: `document` is the id of the scene or document it stands in in the answer of a `project` check and empty in every other; `node` a scene node path with `id` its runtime id (0 for none), `component` a type name, `field` a property path below the component (the element's name in a `Layout` finding, which a name need not make unique); an empty string where nothing applies. `message` is for a person and no part of the protocol.
 
 | `kind` | What | `severity` |
 |--------|------|------------|
@@ -38,7 +38,7 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 | Code | When |
 |------|------|
 | `no_scene` | Without `document`: there is no active scene |
-| `invalid_params` | A param but `document` and `cook`, a `cook` that is no boolean, a `document` that is no string |
+| `invalid_params` | A param but `document`, `project` and `cook`, a `cook` or a `project` that is no boolean, a `document` that is no string, `project` with `document` |
 | `not_editor`, `unknown_document`, `not_editable`, `no_scene` | With `document`: as the `doc_*` methods answer them (`control-document-api.md`, "Codes") |
 | `unsupported_kind` | As there, and for a document of a kind that has no check |
 
@@ -53,6 +53,15 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 - **A material:** what does not read, a shader that no layer has or that does not build (`field` `shader`) and a texture or sprite that is not there are errors; a name the shader does not have is a `Dropped` warning. `cook` adds nothing.
 - **A config** (`ValidateConfigSession`): the references of the objects the Config Editor's session holds, the root's and those of every list element, disabled ones too; `field` is the path `doc_get` takes (`sinks[0].minLevel`). One `Unchecked` warning for the rest: a round trip or a cook would read new objects of a config of the running program, whose elements run `Initialize`; `<exe> --cook` cooks it in a process of its own. A config edited as text is `not_editable`.
 - **`library:sprites`:** every sprite of the `TextureLibrary` the program holds, which is what the panel edits, whose texture file, or the file a packed sprite came from (`sprites[i].atlas.source.texturePath`), is not there. With `cook`, one `Unchecked` warning.
+
+## A project (`project: true`)
+
+`ContentProjectCheck` merges one check per scene and per document: the active scene's own check is that of "What is checked in a scene", `cook` goes with it as it does singly.
+
+- **Scenes:** every loaded scene (`SceneManager::GetScenes()`), the inactive ones too, by `ValidateSceneContent`; `scene:<name>`. Without a list of scenes (a program that gives none) the active scene alone.
+- **Documents**, in the Editor mode only: every node file, screen and material that `doc_list` lists, as `document` checks it. A file is opened to be read, and one that was not open before the call is **closed** again (`ContentDocuments::Close`), so the `open` flags of `doc_list` and `editor_state` are the same after the call; a document that was open keeps its edits, which are checked, and stays open. A material's resource stays in the cache, loaded as its file reads. A file that cannot be opened or read is one `Read` error at its id; the call goes on. In the Game mode the documents are left out with one `Unchecked` warning.
+- **The merge:** `errors` and `warnings` count the findings of every scene and document; `findings` keeps the errors first and then the warnings (each in the order they were checked), up to the limit. An `Unchecked` finding that several documents say the same (no `TextureLibrary`, "a canvas is laid out for a scene") is kept and counted once.
+- **A call checks everything on the main thread**: a large project stalls a frame.
 
 ## What is checked in a scene
 
@@ -84,6 +93,7 @@ With `cook: true` the `<scene>` of the saved form is cooked in memory (`CookScen
 
 ## Not checked
 
+- In a project check: the sprite library and the configs (the library belongs to a panel; a config has no check of references of its own).
 - Canvas variants and their overrides: a property visit does not reach them (`VisitSealedList`).
 - Names built in code, and elements or components a game adds at run time to a canvas.
 - A reference in a field with neither attribute.

@@ -66,8 +66,12 @@ namespace BECore::Tests {
         /// Writes SceneConfig with the scene Main of the node elements @p nodes, whose element has @p sceneAttributes besides, mounts the root and loads
         /// it. Use through ASSERT_NO_FATAL_FAILURE
         void Start(StringView nodes, StringView sceneAttributes = {}) {
-            Write("config/SceneConfig.xml",
-                  Format(R"(<SceneManager contentVersion="{}"><scenes><scene type="Scene" name="Main" {}><nodes>{}</nodes></scene></scenes></SceneManager>)", kContentVersion, sceneAttributes, nodes));
+            StartScenes(Format(R"(<scene type="Scene" name="Main" {}><nodes>{}</nodes></scene>)", sceneAttributes, nodes));
+        }
+
+        /// Start() with the `<scene>` elements @p scenes, of which `Main` is the active scene. Use through ASSERT_NO_FATAL_FAILURE
+        void StartScenes(StringView scenes) {
+            Write("config/SceneConfig.xml", Format(R"(<SceneManager contentVersion="{}"><scenes>{}</scenes></SceneManager>)", kContentVersion, scenes));
             _fileSystem.AddContentRoot(Root());
             _fileSystem.Initialize();
             OnFileSystemReady();

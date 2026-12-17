@@ -59,7 +59,7 @@ namespace BECore::Tests {
         const ControlReply reply = Call();
 
         ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
-        EXPECT_EQ(String(reply.Result().Raw()), R"({"document":"scene:Main","errors":0,"findings":[],"ok":true,"truncated":false,"warnings":0})");
+        EXPECT_EQ(String(reply.Result().Raw()), R"({"checked":1,"document":"scene:Main","errors":0,"findings":[],"ok":true,"truncated":false,"warnings":0})");
     }
 
     TEST_F(ContentValidateTest, BrokenReferencesNameTheNodeTheComponentAndTheField) {

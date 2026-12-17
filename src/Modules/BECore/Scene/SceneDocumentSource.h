@@ -10,9 +10,6 @@ namespace BECore {
     class SceneDocument;
     class SceneEditHistory;
 
-    /// Every loaded scene, the inactive ones too, asked on every request (`SceneManager::GetScenes()`); empty while there is no manager
-    using SceneListProvider = MoveOnlyFunction<Span<const IntrusivePtr<Scene>>()>;
-
     /**
      * @brief The active scene as a document of the `doc_*` methods (`.claude/rules/control-document-api.md`)
      *
