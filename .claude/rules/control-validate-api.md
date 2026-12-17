@@ -25,7 +25,7 @@ A **finding** is `{component, document, field, id, kind, message, node, severity
 
 | `kind` | What | `severity` |
 |--------|------|------------|
-| `Reference` | A sprite name, a file or a node file that a field names and that is not there | `Error` |
+| `Reference` | A sprite name, a font family, a config, a file or a node file that a field names and that is not there | `Error` |
 | `Read` | A part of SceneConfig, of a node file or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know; a patch of a `<node ref>` that is skipped or placed elsewhere (`Scene/Overrides/CLAUDE.md`) | `Error`, an unknown key and a patch `Warning` |
 | `Dropped` | A `<node ref>` of the scene's element that cannot be used: the live scene lacks the node and a save removes the line. A nested one, below a node of the element or in a node file: what loads lacks that nested node | `Error` |
 | `SaveNote` | A note a save would write now. An authored node of a scene under a generated one, which is not saved, is `Error`; an instance written inline, the lost link of a nested one and an element rewritten whole (of a scene or a node file) are `Warning` | both |
@@ -33,7 +33,7 @@ A **finding** is `{component, document, field, id, kind, message, node, severity
 | `RoundTrip` | What a load of the form a save writes would not give back ("The round trip"); a save of a node file or a screen that would fail | `Error` |
 | `Cook` | With `cook`: what the cook finds in that form ("The cook") | `Error` |
 | `Component` | What a component says is wrong with where it stands (`IComponent::ReportProblems`, `Scene/ComponentProblems.h`) | as the component says |
-| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas, the round trip and the cook of a config, the cook of the sprite library, what a node file nests when there is no file system | `Warning` |
+| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), no text settings (no font family is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas, the round trip and the cook of a config, the cook of the sprite library, what a node file nests when there is no file system | `Warning` |
 
 | Code | When |
 |------|------|
@@ -71,8 +71,10 @@ A **finding** is `{component, document, field, id, kind, message, node, severity
 - **Nodes** of the live scene, for what follows: the authored ones; a generated node and everything below it is left out.
 - **References of a reflected object** (`ContentReferences.h`), at any depth: compounds, lists, maps, optionals and the objects behind pointer lists (canvas elements and their components, a particle effect), hidden fields included.
   - A `PoolString` under `drawer(sprite)` (`kSpriteDrawerName`) must be a sprite of the `TextureLibrary`, and the texture file of that sprite must exist.
+  - A `PoolString` under `drawer(fontFamily)` (`kFontFamilyDrawerName`: `UITextComponent`, `UITextFieldComponent`, `TextComponent`) must be a family of the `families` table of `TextConfig.xml`, by the one rule a draw uses (`TextSettings::ResolveFontPath` says it is `known`); a `font` path beside an unknown family does not hide it.
+  - A `PoolString` under `drawer(config)` (`kConfigDrawerName`: `BindingsComponent::_document`) must be a config of the config manager (`ConfigManager::HasConfig`).
   - A `PoolString` or `String` under `asset(<Kind>)` must name a file of the config manager's `FileSystem`; `config/X.xml` is there as the cooked `config/X.bin` too, and `asset(Node)` takes a reference as `<node ref>` writes it (the reflection generator takes neither `Node` nor `Config` on a field yet: only a visit written by hand names them).
-  - An empty value is no reference.
+  - An empty value is no reference (an empty family is the default family).
 - **Components:** a field the component does not save (`IComponent::IsFieldSaved`) is left out of the references. Each, a disabled one too, is asked for its problems; in a node file the nodes have their parents but nothing is attached.
 - **Instances:** the node file of a node with a `sourceRef` must load.
 - **Canvas screens:** a `source` that is a `.ui.xml` is read from the file; its findings stand at the canvas's node, component and `source`, the place inside the file in the message. A `.ui.html` is only checked to exist.

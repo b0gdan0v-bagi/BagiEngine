@@ -260,13 +260,13 @@ namespace BECore {
         };
         RegisterSceneSaveControl(
             *_controlService, activeScene, [] { return &GetConfigManager(); },
-            [rendererOutput](Scene& scene) { return CountSceneProblems(scene, &GetConfigManager(), &GetTextureLibrary(), rendererOutput()); });
+            [rendererOutput](Scene& scene) { return CountSceneProblems(scene, &GetConfigManager(), &GetTextureLibrary(), &GetFontAtlasLibrary().GetSettings(), rendererOutput()); });
         const auto listScenes = [] {
             const SceneManager* const manager = FindSceneManager();
             return manager != nullptr ? manager->GetScenes() : Span<const IntrusivePtr<Scene>>();
         };
         RegisterContentValidateControl(*_controlService, {activeScene, [] { return &GetConfigManager(); }, [] { return &GetTextureLibrary(); }, rendererOutput, _contentDocuments.get(),
-                                                          _editorDocuments.get(), editorRuns, listScenes});
+                                                          _editorDocuments.get(), editorRuns, listScenes, [] { return &GetFontAtlasLibrary().GetSettings(); }});
         RegisterInputControl(*_controlService);
         RegisterImGuiInputControl(*_controlService);
         RegisterProfilerControl(*_controlService);

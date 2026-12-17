@@ -15,6 +15,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeControl.h>
 #include <BECore/Scene/SceneSaveControl.h>
+#include <BECore/Text/TextSettings.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/Widgets/ContentValidateControl.h>
 #include <Common/ContentBinaryFiles.h>
@@ -89,7 +90,7 @@ namespace BECore::Tests {
                 RegisterSceneNodeControl(_service, [this] { return _active; });
                 RegisterSceneSaveControl(
                     _service, [this] { return _active; }, [this] { return _provided; },
-                    [this](Scene& scene) { return CountSceneProblems(scene, _provided, &_library, Vec2{kOutputWidth, kOutputHeight}); });
+                    [this](Scene& scene) { return CountSceneProblems(scene, _provided, &_library, &_text, Vec2{kOutputWidth, kOutputHeight}); });
                 Subscribe<SceneEvents::SceneSavedEvent, &SceneSaveControlTest::OnSaved>(this);
             }
 
@@ -146,6 +147,7 @@ namespace BECore::Tests {
             FileSystem _fileSystem;
             ConfigManager _configs{_fileSystem};
             TextureLibrary _library;
+            TextSettings _text = TextSettings::Default();
             IntrusivePtr<SceneManager> _manager;
             Scene* _active = nullptr;            // what the providers give
             ConfigManager* _provided = nullptr;  // the same
