@@ -35,6 +35,33 @@ namespace BECore {
     };
 
     /**
+     * @brief Asks the New Node File dialog to open for @c node, with the reference made from its name in the field
+     *
+     * Sent by SceneEditorWidget for the hierarchy's "New Node File..." item and the row `sceneEditor.newNodeFile` with no argument. A node that is not in the tree of the
+     * active scene opens nothing. Pointers as in SceneAddNodeRequestEvent.
+     */
+    struct SceneNewNodeFileRequestEvent : public EventBase<SceneNewNodeFileRequestEvent> {
+        Scene* scene = nullptr;
+        SceneNode* node = nullptr;
+
+        SceneNewNodeFileRequestEvent() = default;
+        SceneNewNodeFileRequestEvent(Scene* s, SceneNode* n) : scene(s), node(n) {}
+    };
+
+    /**
+     * @brief The New Node File dialog replaced a node of @c scene by @c instance, an instance of the file it wrote
+     *
+     * SceneEditorWidget lets go of what it kept of the old node and selects and reveals @c instance. The pointers are valid for the frame of the event.
+     */
+    struct SceneNodeFileMadeEvent : public EventBase<SceneNodeFileMadeEvent> {
+        Scene* scene = nullptr;
+        SceneNode* instance = nullptr;
+
+        SceneNodeFileMadeEvent() = default;
+        SceneNodeFileMadeEvent(Scene* s, SceneNode* i) : scene(s), instance(i) {}
+    };
+
+    /**
      * @brief The Add Node dialog added the authored node @c node under @c parent (never null: the root when the request named none)
      *
      * SceneEditorWidget answers with the reveal of @c parent. The pointers are valid for the frame of the event.

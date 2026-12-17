@@ -26,25 +26,67 @@ namespace BECore {
 
     }  // namespace
 
+    SceneStateSnapshot::KeptScene SceneStateSnapshot::Keep(Scene& scene) {
+        KeptScene kept;
+        kept.name = scene.GetName();
+        kept.root = scene.GetRootNode().GetRuntimeId();
+        for (const IntrusivePtr<SceneNode>& node : scene.GetRootNode().GetChildren()) {
+            if (!node->IsGenerated()) {
+                kept.nodes.push_back({node->GetName(), NodeSnapshot::Of(*node)});
+            }
+        }
+        return kept;
+    }
+
     SceneStateSnapshot SceneStateSnapshot::Capture(const SceneManager& scenes) {
         SceneStateSnapshot snapshot;
         for (const IntrusivePtr<Scene>& scene : scenes.GetScenes()) {
-            if (!scene) {
-                continue;
-            }
-            KeptScene& kept = snapshot._scenes.emplace_back();
-            kept.name = scene->GetName();
-            kept.root = scene->GetRootNode().GetRuntimeId();
-            for (const IntrusivePtr<SceneNode>& node : scene->GetRootNode().GetChildren()) {
-                if (!node->IsGenerated()) {
-                    kept.nodes.push_back({node->GetName(), NodeSnapshot::Of(*node)});
-                }
+            if (scene) {
+                snapshot._scenes.push_back(Keep(*scene));
             }
         }
         if (const Scene* const active = scenes.GetActiveScene()) {
             snapshot._activeScene = active->GetName();
         }
         return snapshot;
+    }
+
+    SceneStateSnapshot SceneStateSnapshot::CaptureScene(const SceneManager& scenes, PoolString name) {
+        SceneStateSnapshot snapshot;
+        if (Scene* const scene = scenes.GetSceneByName(name)) {
+            snapshot._scenes.push_back(Keep(*scene));
+        }
+        return snapshot;
+    }
+
+    bool SceneStateSnapshot::RestoreByName(SceneManager& scenes) const {
+        bool complete = true;
+        Vector<Scene*> found;
+        for (const KeptScene& kept : _scenes) {
+            Scene* const scene = scenes.GetSceneByName(kept.name);
+            if (scene == nullptr) {
+                LOG_ERROR("SceneStateSnapshot: scene '{}' is not loaded, so it is not restored", kept.name.CStr());
+                complete = false;
+            }
+            found.push_back(scene);
+        }
+        for (Scene* const scene : found) {
+            if (scene != nullptr) {
+                RemoveAllNodes(*scene);
+            }
+        }
+        for (size_t i = 0; i < _scenes.size(); ++i) {
+            if (found[i] == nullptr) {
+                continue;
+            }
+            Vector<KeptNode> nodes;
+            for (const KeptNode& node : _scenes[i].nodes) {
+                nodes.push_back({node.name, node.snapshot.Reparented(found[i]->GetRootNode().GetRuntimeId())});
+            }
+            complete = RestoreNodes(*found[i], nodes) && complete;
+            found[i]->PrepareForSave();
+        }
+        return complete;
     }
 
     bool SceneStateSnapshot::Restore(SceneManager& scenes) const {

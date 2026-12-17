@@ -8,12 +8,16 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditEvents.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReplace.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
@@ -156,6 +160,7 @@ namespace BECore {
         Subscribe<SceneEvents::SceneSavedEvent, &SceneEditorWidget::OnSceneSaved>(this);
         Subscribe<SceneEvents::SceneStructureEditedEvent, &SceneEditorWidget::OnSceneStructureEdited>(this);
         Subscribe<SceneNodeAddedEvent, &SceneEditorWidget::OnNodeAdded>(this);
+        Subscribe<SceneNodeFileMadeEvent, &SceneEditorWidget::OnNodeFileMade>(this);
         Subscribe<UIRectDragEvent, &SceneEditorWidget::OnUIRectDrag>(this);
         Subscribe<SceneEditAppliedEvent, &SceneEditorWidget::OnSceneEditApplied>(this);
         Subscribe<ScenesCapturedEvent, &SceneEditorWidget::OnScenesCaptured>(this);
@@ -280,6 +285,12 @@ namespace BECore {
             if (node != nullptr && !node->HasEditorFlag(EditorFlags::Locked)) {
                 SceneAddComponentRequestEvent::Emit(_lastScene, node);
             }
+        }
+        if (event.commandId == EditorCommandIds::kSceneEditorNewNodeFile) {
+            NewNodeFile(event.argument);
+        }
+        if (event.commandId == EditorCommandIds::kSceneEditorAddNodeFile) {
+            AddNodeFile(event.argument);
         }
         if (event.commandId == EditorCommandIds::kSceneEditorSelectionBack) {
             StepSelectionHistory(false);
@@ -608,18 +619,119 @@ namespace BECore {
                 drop.textureSize = Vec2{static_cast<float>(texture->GetWidth()), static_cast<float>(texture->GetHeight())};
             }
         }
-        const NodeFileLoader loader = CoreManager::GetNodeFileImages().MakeLoader();
-        const std::expected<SceneNode*, String> added = AddSceneNodeOfAsset(*scene, drop, loader);
+        const std::expected<SceneNode*, String> added = AddNodeOfAsset(*scene, drop);
         if (!added) {
             LOG_ERROR("SceneEditor: nothing dropped into scene '{}': {}", scene->GetName().CStr(), added.error());
-            return;
         }
-        History().RecordAddedNode(*scene, **added);
+    }
+
+    const FileSystem& SceneEditorWidget::NodeFileSystem() const {
+        return _nodeFileSystem != nullptr ? *_nodeFileSystem : CoreManager::GetFileSystem();
+    }
+
+    NodeFileLoader SceneEditorWidget::MakeNodeFileLoader() const {
+        return _nodeFileSystem != nullptr ? MakeFileSystemNodeLoader(*_nodeFileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+    }
+
+    std::expected<SceneNode*, String> SceneEditorWidget::AddNodeOfAsset(Scene& scene, const SceneAssetDrop& drop) {
+        const NodeFileLoader loader = MakeNodeFileLoader();
+        const std::expected<SceneNode*, String> added = AddSceneNodeOfAsset(scene, drop, loader);
+        if (!added) {
+            return added;
+        }
+        History().RecordAddedNode(scene, **added);
         // The drag started in another panel, yet the step is the scene's: the chords take it back at once
         EditorUndoRegistry::GetInstance().FocusScene();
-        if (HierarchyPanel::Reveal(*scene, _hierarchy, scene, *added)) {
+        if (HierarchyPanel::Reveal(scene, _hierarchy, &scene, *added)) {
             _focusRequested = true;
-            SyncSelection(*scene);
+            SyncSelection(scene);
+        }
+        return added;
+    }
+
+    Scene* SceneEditorWidget::FindSceneForNodeFileRow(StringView row) {
+        Scene* const scene = FindActiveScene();
+        String why;
+        if (FindRemote() != nullptr) {
+            why = "the editor is attached to another program: nothing local is edited";
+        } else if (!CoreManager::GetPlaySession().IsEditing()) {
+            why = "Stop the game first: a node file is not made while it plays";
+        } else if (scene == nullptr) {
+            why = "there is no active scene";
+        } else {
+            return scene;
+        }
+        // A toast for a person and the same sentence in the log for an agent, which reads it with `log_since`
+        LOG_WARNING("SceneEditor: {} refused: {}", row, why);
+        EditorToastEvent::Emit(ToastLevel::Warning, why);
+        return nullptr;
+    }
+
+    void SceneEditorWidget::AddNodeFile(StringView ref) {
+        Scene* const scene = FindSceneForNodeFileRow(EditorCommandIds::kSceneEditorAddNodeFile.View());
+        if (scene == nullptr) {
+            return;
+        }
+        // Text that is no reference is never interned
+        String why;
+        if (!IsValidNodeRef(ref)) {
+            why = Format("'{}' is not a node file reference such as nodes/Hud", ref);
+        } else {
+            const PoolString path = PoolString::Intern(Format("{}/{}.xml", MountPoints::config.ToPoolString().ToStringView(), ref));
+            const SceneAssetDrop drop{AssetKind::Node, path, Vec2{}, Vec2{}, true};
+            const std::expected<SceneNode*, String> added = AddNodeOfAsset(*scene, drop);
+            if (added) {
+                return;
+            }
+            why = Format("the node file '{}' is not placed: {}", ref, added.error());
+        }
+        LOG_WARNING("SceneEditor: {}", why);
+        EditorToastEvent::Emit(ToastLevel::Warning, why);
+    }
+
+    void SceneEditorWidget::NewNodeFile(StringView ref) {
+        Scene* const scene = FindSceneForNodeFileRow(EditorCommandIds::kSceneEditorNewNodeFile.View());
+        if (scene == nullptr) {
+            return;
+        }
+        SceneNode* const node = FindInspected();
+        String why;
+        if (node == nullptr) {
+            why = "select the node that becomes a node file first";
+        } else if (ref.empty()) {
+            if (const auto allowed = CheckNodeForFile(*scene, *node); !allowed) {
+                why = allowed.error();
+            } else {
+                SceneNewNodeFileRequestEvent::Emit(scene, node);
+                return;
+            }
+        } else if (const auto validRef = ValidateNewNodeFileRef(NodeFileSystem(), ref); !validRef) {
+            why = validRef.error();
+        } else if (const auto made = ReplaceNodeByNodeFile(History(), *scene, *node, *validRef, NodeFileSystem(), MakeNodeFileLoader()); !made) {
+            why = made.error();
+        } else {
+            SelectReplacement(*scene, **made);
+            return;
+        }
+        LOG_WARNING("SceneEditor: {} refused: {}", EditorCommandIds::kSceneEditorNewNodeFile.View(), why);
+        EditorToastEvent::Emit(ToastLevel::Warning, why);
+    }
+
+    void SceneEditorWidget::OnNodeFileMade(const SceneNodeFileMadeEvent& event) {
+        if (event.scene != nullptr && event.scene == FindActiveScene() && event.instance != nullptr) {
+            SelectReplacement(*event.scene, *event.instance);
+        }
+    }
+
+    void SceneEditorWidget::SelectReplacement(Scene& scene, const SceneNode& instance) {
+        // The node that stood here is gone and a node made later may take its address: nothing kept of the tree is used again
+        ForgetTreePointers();
+        _selection.Clear();
+        _inexactUIElement = nullptr;
+        EditorUndoRegistry::GetInstance().FocusScene();
+        if (HierarchyPanel::Reveal(scene, _hierarchy, &scene, &instance)) {
+            _focusRequested = true;
+            SyncSelection(scene);
         }
     }
 
@@ -815,6 +927,13 @@ namespace BECore {
         }
         _edits.SealFinishedGesture();
         RemoteSession* const remote = FindRemote();
+        // Also while the window is closed: a switch of the active scene (the Scenes panel) leaves the selection in a scene that is no longer shown, and the other panels follow it
+        Scene* const active = FindActiveScene();
+        if (remote == nullptr && _lastScene != nullptr && active != _lastScene) {
+            AdoptScene(active);
+            AnnounceSelection(active);
+            AnnounceUIElement(active);
+        }
         if (remote != nullptr) {
             // Before the open check: the other panels let go of the local scene also while this window is closed
             if (!_showsRemote) {
@@ -971,6 +1090,11 @@ namespace BECore {
             SceneNode* const parent = _hierarchy.addNodeParent;
             _hierarchy.addNodeParent = nullptr;
             SceneAddNodeRequestEvent::Emit(&scene, parent);
+        }
+        if (_hierarchy.newNodeFileNode != nullptr) {
+            SceneNode* const node = _hierarchy.newNodeFileNode;
+            _hierarchy.newNodeFileNode = nullptr;
+            SceneNewNodeFileRequestEvent::Emit(&scene, node);
         }
     }
 
@@ -1131,10 +1255,17 @@ namespace BECore {
         }
     }
 
-    void SceneEditorWidget::SaveScene() {
+    bool SceneEditorWidget::SaveActiveScene() {
+        if (FindRemote() != nullptr || CoreManager::GetPlaySession().IsSaveBlocked()) {
+            return false;
+        }
+        return SaveScene();
+    }
+
+    bool SceneEditorWidget::SaveScene() {
         auto* scene = CoreManager::GetSceneManager().GetActiveScene();
         if (!scene) {
-            return;
+            return false;
         }
 
         // The node files first: an instance whose rects are in its file then has nothing to override in the scene file. A failure here is logged and never stops the scene
@@ -1146,9 +1277,10 @@ namespace BECore {
         if (SaveSceneToConfig(Configs(), *scene)) {
             History().Bind(*scene);
             History().MarkSaved();
-        } else {
-            EditorToastEvent::Emit(ToastLevel::Error, kSaveFailedText);
+            return true;
         }
+        EditorToastEvent::Emit(ToastLevel::Error, kSaveFailedText);
+        return false;
     }
 
 }  // namespace BECore

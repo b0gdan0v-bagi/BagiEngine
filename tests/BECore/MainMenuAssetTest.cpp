@@ -328,6 +328,17 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewHistory), 1u);
     }
 
+    TEST_F(MainMenuAssetTest, TheFileAndViewMenusOpenTheScenesPanel) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+        ASSERT_NO_FATAL_FAILURE(Click("scenes"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewScenes), 1u);
+
+        ASSERT_NO_FATAL_FAILURE(Click("view"));
+        ASSERT_NO_FATAL_FAILURE(Click("viewScenes"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewScenes), 2u);
+    }
+
     TEST_F(MainMenuAssetTest, TheGameMenuOpensTheAttachPanel) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("game"));

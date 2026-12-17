@@ -81,6 +81,11 @@ namespace BECore {
         inline constexpr auto kSceneSave = "scene.save"_intern;
         /// The inspector's Add Component button: `SceneEditorWidget` asks for the Add Component dialog of the selected node (a locked one gets none)
         inline constexpr auto kSceneEditorAddComponent = "sceneEditor.addComponent"_intern;
+        /// New Node File of the primary selected node (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the new node file (`nodes/Hud`), and the node is
+        /// replaced at once by an instance of it; without one the "New Node File" dialog opens for the node
+        inline constexpr auto kSceneEditorNewNodeFile = "sceneEditor.newNodeFile"_intern;
+        /// Places a node file as a node at the top of the active scene (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the file (`nodes/Hud`)
+        inline constexpr auto kSceneEditorAddNodeFile = "sceneEditor.addNodeFile"_intern;
         /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
         inline constexpr auto kSceneEditorRenameNode = "sceneEditor.renameNode"_intern;
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)
@@ -307,7 +312,19 @@ namespace BECore {
         /// and both popups' `closeCommand`
         inline constexpr auto kSceneDialogsAddNode = "sceneDialogs.addNode"_intern;
         inline constexpr auto kSceneDialogsAddComponent = "sceneDialogs.addComponent"_intern;
+        /// The OK button of the "New Node File" dialog (the same file names it): SceneDialogsModel makes the file of the node the dialog was opened for and takes no argument
+        inline constexpr auto kSceneDialogsNewNodeFile = "sceneDialogs.newNodeFile"_intern;
         inline constexpr auto kSceneDialogsCancel = "sceneDialogs.cancel"_intern;
+        /// Shows and hides the Scenes panel: the `command` of config/panels/ScenesPanel.xml
+        inline constexpr auto kViewScenes = "view.scenes"_intern;
+        /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
+        /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
+        /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument
+        inline constexpr auto kSceneNew = "scene.new"_intern;
+        inline constexpr auto kSceneOpen = "scene.open"_intern;
+        inline constexpr auto kSceneOpenSave = "scene.openSave"_intern;
+        inline constexpr auto kSceneOpenDiscard = "scene.openDiscard"_intern;
+        inline constexpr auto kSceneOpenCancel = "scene.openCancel"_intern;
         /// The Layouts and Delete Layout menus of the menu bar (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
         /// (the folder is read again); load and delete take the name of a saved layout as the argument and do nothing for an empty or unknown one
         inline constexpr auto kLayoutsMenuOpened = "layouts.menuOpened"_intern;

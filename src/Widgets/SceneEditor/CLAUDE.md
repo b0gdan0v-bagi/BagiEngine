@@ -25,11 +25,24 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 - **A control client's `doc_set`** of the scene is a step as well, with no event: the cards read the live values (`.claude/rules/control-document-api.md`).
 - **The History panel** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets") jumps among the scene's steps through the history alone; what is selected after a jump comes from `SceneEditorWidget`'s answer to `SceneEditAppliedEvent`, as after an undo.
 
+## Scenes panel
+
+`ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) lists, makes and opens scenes; commands, question and guards are in its header.
+
+- **A switch is `SceneManager::SetActiveScene` and nothing more.** The widget follows in its next `Update`, also with its window closed: it drops the selection and the card captures, announces the empty selection and the history binds to the new scene. The unsaved mark would follow to the new scene (`SceneEditHistory::Bind`), so the model never switches an unsaved scene: it asks, and the answer saves or reloads.
+- **Discard is a real discard** (`ReloadSceneFromConfig`, a Stop's restore of one scene). When the file cannot give the scene back nothing changes.
+- **New saves at once** through `ISceneEditorHost::SaveActiveScene()` (the Save button's path); a failed save or template placement takes the scene out again. The scene to switch to is kept by name, never by pointer.
+- **The template** (`templateRef`, a node file ref; an agent sets it with `editor_panel_set`, then `scene.new`) is checked before the question and again after its answer, then instanced at the top of the new scene before the first save, so the file has the `<node ref>`; no history step.
+
+## New Node File
+
+`sceneEditor.newNodeFile` and `sceneEditor.addNodeFile` run `Scene/NodeFileEdit/CLAUDE.md`'s code. A refusal (remote mode, a play session, no scene or selection, a node the check refuses, a bad or taken ref) is one toast and a `LOG_WARNING` of the same sentence, no change; the dialog shows it as a line with OK off. The replacement drops every kept pointer (`SelectReplacement`) and selects the instance.
+
 ## Typed names
 
 A name typed in the editor is applied when it is committed (Enter, or the field is left), never per key, so the pool takes no prefixes and a commit is one undo step: the inspector's Name field (the `commitCommand` of its `PanelInput`) and every `PoolString` text field of the generic visitor and of a drawer's name field (`InputCommittedText`, `Widgets/ImGuiTextInput.h`). `String` fields stay live. The hierarchy rename, the Name field and the Add Node dialog take what `HierarchyModel::ValidateName` takes. A Save while a name is still typed writes the old one.
 
-- **What is typed belongs to the node it was typed for** and is dropped by another selection. The component cards keep their ids from node to node (so their open state stays), which is why a draft is tied to the value's address; the inspector bar is drawn under the node's ImGui id.
+- **What is typed belongs to the node it was typed for** and is dropped by another selection. The cards keep their ids from node to node, so a draft is tied to the value's address; the inspector bar is drawn under the node's ImGui id.
 - **A commit ends its undo step** (`GetTextCommitCount`): after Tab, or a press on a field above, another item is held by then.
 
 ## Play and Stop
@@ -60,8 +73,8 @@ For a node at or below an instance of a node file the component list starts with
 - **Marks.** A component the node file has is compared with the prefab in place of its defaults, on a paired node only: the mark then means "differs from the node file", whatever the default is. An added component keeps the default marks; the card's "Reset" menu item means the defaults everywhere. A component listed as a whole, a canvas's `elements` and hidden fields have no field mark; their way back is the section.
 - **A reset arrow of a prefab field reverts its item** as the row would, not through the card's capture: a draw may show the prefab's value over another authored one, which only the revert takes back.
 - **Applied after the cards.** A click is noted while the frame draws and applied after the last card, since a revert may remove what is being drawn. After one that changes the tree the widget lets go of what it keeps of it, selects again by runtime id what is left and announces the selection.
-- **Apply to prefab** writes what a person edited into the node file (`InstanceOverrides::ApplyToPrefab`, "What an instance overrides"), of every kind of item: a field, a component, a child, a canvas element. Three scopes, a row's `##apply_override<i>`, the card's menu item and "Apply all" (`##apply_all_overrides`, the node and below), all take only the items the edit journal names, so what a component writes in code each frame (Chess's piece position) never leaks into a prefab by one click; each is disabled when nothing of its scope is named (a row's tooltip then says "written by code, not edited"), and a row the Apply would refuse says why. The tooltip of a row names the file and what is written ("Insert the component into ..."). The card's item is offered on every card of the node, also of a component the file lacks (its insertion is what it applies). What the Apply leaves out is in the result, and the toast shows the first two lines and a count (`PrefabOverridesInspector::DescribeApply`). The result is no scene step: the files change and `NodeFileSync` makes the instances follow, so the widget treats it as a change of the tree. The widget's `SetNodeFileTargets` replaces the program's `ContentDocuments` and `NodeFileSync` for a test.
-- **Undo last apply** (`##undo_apply_override`, next to "Apply all", also with no overrides) takes the last apply back (`UndoApplyToPrefab`: the node files return, the instances are made again with the overrides they had, the journal keys come back, so the item can be applied again). It is a button and no Ctrl+Z: the apply is no scene step, and the History panel and `edit.undo` step the scene. The inspector keeps the last 8 records of the editor session and drops those of another scene; its tooltip names the files and the count, it is disabled with none, and a refused undo (the node file changed since) toasts why and drops the record. The widget treats it as it treats an apply.
+- **Apply to prefab** writes what a person edited into the node file (`InstanceOverrides::ApplyToPrefab`, "What an instance overrides"), of every kind of item: a field, a component, a child, a canvas element. Three scopes, a row's `##apply_override<i>`, the card's menu item and "Apply all" (`##apply_all_overrides`, the node and below), all take only the items the edit journal names, so what a component writes in code each frame (Chess's piece position) never leaks into a prefab by one click; each is disabled when nothing of its scope is named (a row's tooltip then says "written by code, not edited"), and a row the Apply would refuse says why. The card's item is offered on every card of the node, also of a component the file lacks (its insertion is what it applies). The result is no scene step: the files change and `NodeFileSync` makes the instances follow, so the widget treats it as a change of the tree. The widget's `SetNodeFileTargets` replaces the program's `ContentDocuments` and `NodeFileSync` for a test.
+- **Undo last apply** (`##undo_apply_override`, next to "Apply all", also with no overrides) takes the last apply back (`UndoApplyToPrefab`: the node files return, the instances are made again with the overrides they had, the journal keys come back). It is a button and no Ctrl+Z: the apply is no scene step. The inspector keeps the last 8 records of the editor session and drops those of another scene; a refused undo (the node file changed since) toasts why and drops the record. The widget treats it as it treats an apply.
 - **Only while the scenes are edited:** during a Play the objects hold what the game does with them, so there is no section and the marks are the defaults'. A locked node's section is disabled; the remote inspector has none.
 - A settled frame allocates nothing: the texts of the rows are made when the list is.
 
@@ -79,9 +92,7 @@ The asset `FieldHelpPanel` (hidden until `view.fieldHelp`) over `FieldHelpPanelM
 
 - The model has a `FieldHelp` and a `ComponentDefaults` of its own, so what is typed reaches no tooltip before Save.
 - Save writes only the files that differ from what was read, then emits `FieldHelpSavedEvent`: a game file it has just made is no config of `ConfigManager`, so no `ConfigChangedEvent` would tell.
-- A rewritten file loses its comments and gets its entries sorted.
 - `editor_state` has a `config` row per unsaved help file. Its id is the Config Editor's for the same config and the earlier source wins, which is why the panel's line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (a game's own file too).
-- The multiline field holds less than a long description may: selecting it changes nothing, typing into it cuts the text to the field's buffer (`PanelAssets/CLAUDE.md`, "Input").
 
 ## The transform and the rect
 
@@ -89,15 +100,14 @@ The asset `FieldHelpPanel` (hidden until `view.fieldHelp`) over `FieldHelpPanelM
 
 - The numbers are read and written through the component's accessors and drawn by the generic visitor as the fields they stand for (the three angles together as `rotation`), so touch marks, default marks, reset, help and undo work on the stored fields. The mark of a field no number stands for has a line of its own.
 - A write of the generic visitor goes past the setters, so after one on a component whose `IComponent::WantsInspectorWrites()` is true (the transform and the rect, which cache a place) the inspector calls `OnPropertyWritten({})`.
-- A transform shown in 3D stays so while an item is held: a drag that takes `z` back to 0 would otherwise change the view under the pointer.
+- A transform shown in 3D stays so while an item is held, or a drag back to `z` 0 would change the view under the pointer.
 - Written angles are shown as written while the stored quaternion is the one they made (a pitch past 90 degrees would otherwise jump), and an angle written as it is shown writes nothing.
-- The remote inspector shows the stored fields.
 
 ## Numbers
 
 A number of the generic inspector and of the sprite's source rect is drawn by `DrawNumber` (`NumberField.h`), which another custom inspector may call; the UI element section (`UIRectInspector`) draws its own fields. The decisions are in `FieldPresentation`, which needs no ImGui.
 
-- A press on the name and a horizontal drag change the number: the value at the press plus the whole drag times the presentation's speed, through `Constrain`. Counted from the press, so nothing drifts, an integer moves under a speed below one, and a value clamped at an end comes back with the pointer. A click that never moved is no edit. A 64-bit integer is constrained and dragged in whole numbers (`ConstrainValue`, `DraggedValue`), never through `double`, which would drop its low digits.
+- A press on the name and a horizontal drag change the number: the value at the press plus the whole drag times the presentation's speed, through `Constrain`, so nothing drifts and a value clamped at an end comes back with the pointer. A click that never moved is no edit. A 64-bit integer is dragged in whole numbers (`ConstrainValue`, `DraggedValue`), never through `double`.
 - A drag is an edit like any other (a step of the history, and the touch mark goes); a disabled field does not drag.
 - The name is an item of its own, `<name>##label_<id>`, over the text and without room in the layout. The field keeps `##<id>`, which the QA helpers match, so the name's label never holds it.
 - A field named exactly `x`, `y` or `z`, at any depth (a transform, a `Vec2`, a `Rect`), has its frame mixed with the axis colour of the palette.
@@ -119,15 +129,14 @@ Its custom inspector draws the sprite, the texture and the source rect; the othe
 `SelectionHistory` (`SelectionHistory.h`, no ImGui) keeps the primary selections of the active scene by runtime id; the contract is in the header. `SceneEditorWidget` records the primary node once per drawn frame and clears the history when the scene is replaced.
 
 - A step (`sceneEditor.selectionBack`, `sceneEditor.selectionForward`) finds the node with `FindNodeByRuntimeId`, makes it the whole selection, reveals it and brings the window to the front like a select request. It is not a new selection, so what is ahead stays.
-- The chords are ordinary rows of the command table. While a text field has the keyboard ImGui keeps the arrows for it (Option+arrows move by word on macOS), so the widget needs no guard; `SelectionChordTest` holds that.
 
 ## Reading the selection
 
-`ISceneEditorHost::ReadSelection()` returns the selection as copies (`SceneSelectionRead`: the scene name, the nodes in selection order with id, name, `scene_tree` path and component types, the primary last, and the selected canvas element), pruned against the active scene at the call and empty in remote mode. It is a read and not `SceneSelectionChangedEvent` because that event's pointers are valid for the frame of the event, and a caller that asks later (`editor_selection`, the Chat panel's Attach button) must neither keep a node nor see a dead one. A model asks `SceneEditorHostRegistry` per call, as for the inspected node. The method is `editor_selection` (`.claude/rules/control-editor-api.md`), registered by the widget in `Initialize`, as is the field help lookup of `describe_type` (`FieldHelpControl`: the two help files only, the `tooltip` attribute is in the answer already).
+`ISceneEditorHost::ReadSelection()` returns the selection as copies (`SceneSelectionRead`: the scene name, the nodes in selection order with id, name, `scene_tree` path and component types, the primary last, and the selected canvas element), pruned against the active scene at the call and empty in remote mode. It is a read and not `SceneSelectionChangedEvent` because that event's pointers are valid for the frame of the event, and a caller that asks later (`editor_selection`, the Chat panel's Attach button) must neither keep a node nor see a dead one. The method is `editor_selection` (`.claude/rules/control-editor-api.md`), registered by the widget in `Initialize`, as is the field help lookup of `describe_type` (`FieldHelpControl`).
 
 ## Breadcrumbs
 
 `DrawBreadcrumbs` (`Breadcrumbs.h`) is the path of the primary node, from the scene's root, at the top of `##inspector`. The widget draws it itself, above the inspector bar, so a game without that asset has it too; nothing without a selection.
 
 - An ancestor is a link that selects and reveals it. The widget applies the click after the row and announces the selection in the same frame, like a click in the hierarchy.
-- A link's item label ends with `##crumb<i>`, so a QA helper's lookup by a node's name does not take it for a hierarchy row or a control.
+- A link's item label ends with `##crumb<i>`, so a QA lookup by a node's name does not take it for a row.

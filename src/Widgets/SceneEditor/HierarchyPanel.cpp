@@ -2,6 +2,8 @@
 
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
+#include <BECore/Scene/Scene.h>
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/IconTable.h>
@@ -90,6 +92,18 @@ namespace BECore {
             ImGui::EndMenu();
         }
 
+        // Asks the widget for the dialog; the reason a node cannot become a node file is the tooltip of the disabled item. It is made while the menu is open only
+        void DrawNewNodeFileItem(HierarchyState& state, SceneNode& node) {
+            const Scene* const scene = node.TryGetScene();
+            const std::expected<void, String> allowed = scene != nullptr ? CheckNodeForFile(*scene, node) : std::expected<void, String>(std::unexpected(String("it is not in a scene")));
+            if (ImGui::MenuItem(ICON_LC_PACKAGE_PLUS " New Node File...", nullptr, false, allowed.has_value())) {
+                state.newNodeFileNode = &node;
+            }
+            if (!allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("%s", allowed.error().c_str());
+            }
+        }
+
         void DrawContextMenu(HierarchyState& state, SceneNode& node) {
             if (!ImGui::BeginPopupContextItem()) {
                 return;
@@ -114,6 +128,7 @@ namespace BECore {
             if (ImGui::MenuItem(ICON_LC_TRASH_2 " Delete", "Del", false, !isRoot && !locked)) {
                 state.pending = {HierarchyModel::OperationKind::Delete, &node, nullptr, 0};
             }
+            DrawNewNodeFileItem(state, node);
             ImGui::EndPopup();
         }
 
@@ -378,6 +393,7 @@ namespace BECore {
         clickModifiers = 0;
         addNodeRequested = false;
         addNodeParent = nullptr;
+        newNodeFileNode = nullptr;
     }
 
     namespace HierarchyPanel {

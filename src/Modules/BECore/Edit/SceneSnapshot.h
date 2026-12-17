@@ -48,6 +48,9 @@ namespace BECore {
          */
         [[nodiscard]] SceneNode* Restore(Scene& scene) const;
 
+        /// A copy that comes back under the node of runtime id @p parent, for a scene of the same shape as the one it was taken of (its root has another id)
+        [[nodiscard]] NodeSnapshot Reparented(uint64_t parent) const;
+
         /**
          * @brief Gives @p fresh, a node that was never in a scene and is to take the place of @p old, what no file holds of that one: the runtime ids and
          * the editor flags, those of @p old to @p fresh and below them those of the n-th authored child of a name to the n-th. A node without a partner

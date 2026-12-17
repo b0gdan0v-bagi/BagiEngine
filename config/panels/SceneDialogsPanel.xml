@@ -29,5 +29,18 @@
         <element type="PanelButton" id="cancelComponent" icon="x" text="Cancel" width="8" command="sceneDialogs.cancel"/>
       </elements>
     </element>
+    <element type="PanelPopup" id="newNodeFile" title="New Node File" open="dialogs.nodeFileOpen" closeCommand="sceneDialogs.cancel">
+      <elements>
+        <element type="PanelText" id="nodeFileLabel" text="Node file name, for example nodes/Hud:"/>
+        <element type="PanelInput" id="nodeFileRef" bind="dialogs.nodeFileRef" width="30" focus="true" submitCommand="sceneDialogs.newNodeFile"/>
+        <element type="PanelText" id="nodeFileError" bind="dialogs.nodeFileError" style="Error" wrap="true" visible="!dialogs.canMakeNodeFile"/>
+        <element type="PanelRow" id="nodeFileButtons">
+          <elements>
+            <element type="PanelButton" id="nodeFileOk" icon="check" text="OK" width="8" command="sceneDialogs.newNodeFile" enableWhen="dialogs.canMakeNodeFile"/>
+            <element type="PanelButton" id="nodeFileCancel" icon="x" text="Cancel" width="8" command="sceneDialogs.cancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
   </elements>
 </PanelAsset>
