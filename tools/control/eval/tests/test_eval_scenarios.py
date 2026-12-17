@@ -139,6 +139,31 @@ def test_a_project_member_that_would_judge_nothing_or_reach_outside_is_refused(t
     assert reason in str(refusal(write_file(tmp_path, "scenes-ui.jsonl", scenario_line(**members))))
 
 
+CHECKOUT = {"checkout": "BagiDemo", "untouched": ["tools/demo/config/SceneConfig.xml"]}
+
+
+def test_a_checkout_scenario_keeps_its_executable_and_its_untouched_files(tmp_path):
+    (item,) = eval_scenarios.load(write_file(tmp_path, "scenes-ui.jsonl", scenario_line(**CHECKOUT)))
+    assert item.checkout == "BagiDemo" and item.project is None and item.untouched == CHECKOUT["untouched"]
+
+
+@pytest.mark.parametrize(
+    "members, reason",
+    [
+        ({**CHECKOUT, "project": "echo-bells"}, "exclude each other"),
+        ({"checkout": "BagiDemo"}, "\"untouched\" is missing"),
+        ({"checkout": "", "untouched": CHECKOUT["untouched"]}, "\"checkout\" has to be a non-empty string"),
+        ({**CHECKOUT, "untouched": []}, "\"untouched\" is empty"),
+        ({**CHECKOUT, "untouched": ["tools/demo/config/NoSuchFile.xml"]}, "the checkout has no file"),
+        ({**CHECKOUT, "untouched": ["tools/../CLAUDE.md"]}, "a path inside the checkout"),
+        ({**CHECKOUT, "untouched": ["/etc/hosts"]}, "a path inside the checkout"),
+        ({**CHECKOUT, "untouched": ["CLAUDE.md", "CLAUDE.md"]}, "twice"),
+    ],
+)
+def test_a_checkout_member_that_would_judge_nothing_or_reach_outside_is_refused(tmp_path, members, reason):
+    assert reason in str(refusal(write_file(tmp_path, "scenes-ui.jsonl", scenario_line(**members))))
+
+
 def test_changed_files_names_what_was_edited_or_deleted_and_nothing_else(tmp_path):
     (tmp_path / "a.xml").write_bytes(b"one")
     (tmp_path / "b.xml").write_bytes(b"two")

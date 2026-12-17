@@ -3,7 +3,8 @@
 A scenario is a request a person types (`prompt`), the control calls that prepare the editor (`setup`), the control reads
 that decide whether the agent did it (`checks`, judged by `scenario.evaluate`, never by what the agent said), a budget of
 calls and a `solution` (control calls that make the checks pass with no model). One file is one group, JSON lines. A scenario may name a
-`project` (a template) and the `untouched` files of it, for an agent that works in a project folder with its file tools.
+`project` (a template) or a `checkout` (a game's executable, the agent works in a copy of the engine's files) and the `untouched` files of it,
+for an agent that works in a folder with its file tools.
 Standard library and the control client only; no process is started here.
 """
 
@@ -21,7 +22,8 @@ DEFAULT_TIMEOUT_SECONDS = 300.0  # one agent run, more than a slow model needs f
 SCENARIO_SUFFIX = ".jsonl"
 TMP_PLACEHOLDER = "{tmp}"  # in a flag or a param: the scenario's scratch folder
 ID_PATTERN = re.compile(r"^[a-z0-9-]+$")
-SCENARIO_MEMBERS = ("id", "group", "title", "prompt", "flags", "setup", "checks", "solution", "budget", "timeoutSeconds", "project", "untouched")
+SCENARIO_MEMBERS = ("id", "group", "title", "prompt", "flags", "setup", "checks", "solution", "budget", "timeoutSeconds", "project", "checkout", "untouched")
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]  # what a `checkout` scenario copies and its `untouched` paths are relative to
 REQUIRED_MEMBERS = ("id", "group", "title", "prompt", "checks", "solution", "budget")
 CALL_MEMBERS = ("method", "params")
 CHECK_MEMBERS = ("method", "params", "expect", "note")
@@ -78,7 +80,8 @@ class EvalScenario:
     setup: list[Call] = field(default_factory=list)
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     project: str | None = None  # a template of `bagi_project`: the agent works in a project made from it, with its built-in file tools
-    untouched: list[str] = field(default_factory=list)  # project-relative files that must hold the same bytes after the agent ran
+    checkout: str | None = None  # a game executable's name: the editor of that game runs and the agent works in a copy of the engine's tracked files
+    untouched: list[str] = field(default_factory=list)  # files of the project or the checkout that must hold the same bytes after the agent ran
     source: str = ""  # the file and line it came from, for messages
 
 
@@ -235,7 +238,7 @@ def _parse_scenario(value: dict[str, Any], stem: str) -> EvalScenario:
     checks = [_parse_check(item) for item in _list(value, "checks")]
     if not checks:
         raise EvalScenarioError("\"checks\" is empty: nothing would judge the agent")
-    project, untouched = _parse_project(value)
+    project, checkout, untouched = _parse_folder(value)
     timeout = value.get("timeoutSeconds", DEFAULT_TIMEOUT_SECONDS)
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
         raise EvalScenarioError("\"timeoutSeconds\" has to be a positive number")
@@ -251,21 +254,32 @@ def _parse_scenario(value: dict[str, Any], stem: str) -> EvalScenario:
         setup=[_parse_call(item, "setup") for item in setup],
         timeout_seconds=float(timeout),
         project=project,
+        checkout=checkout,
         untouched=untouched,
     )
 
 
-def _parse_project(value: dict[str, Any]) -> tuple[str | None, list[str]]:
-    """`project` (a template id) and `untouched` (files of it) come together: a project mode without the file check would judge nothing about the files."""
-    if "project" not in value and "untouched" not in value:
-        return None, []
-    for name in ("project", "untouched"):
+def _parse_folder(value: dict[str, Any]) -> tuple[str | None, str | None, list[str]]:
+    """`project` (a template id) or `checkout` (a game executable) comes with `untouched` (files of it): a folder mode without the file
+    check would judge nothing about the files, and the two folders are two ways to run the agent, never both."""
+    if "project" in value and "checkout" in value:
+        raise EvalScenarioError("\"project\" and \"checkout\" exclude each other: the agent works in one folder")
+    if not any(name in value for name in ("project", "checkout", "untouched")):
+        return None, None, []
+    owner = "checkout" if "checkout" in value else "project"
+    for name in (owner, "untouched"):
         if name not in value:
-            raise EvalScenarioError(f"\"project\" and \"untouched\" go together: \"{name}\" is missing")
-    project = _text(value, "project")
-    known = bagi_project.template_ids()
-    if project not in known:
-        raise EvalScenarioError(f"\"project\" is a template of the player ({', '.join(known)}), not \"{project}\"")
+            raise EvalScenarioError(f"\"{owner}\" and \"untouched\" go together: \"{name}\" is missing")
+    project = checkout = None
+    if owner == "project":
+        project = _text(value, "project")
+        known = bagi_project.template_ids()
+        if project not in known:
+            raise EvalScenarioError(f"\"project\" is a template of the player ({', '.join(known)}), not \"{project}\"")
+        base, holder = bagi_project.TEMPLATES_DIR / project, f"the template \"{project}\""
+    else:
+        checkout = _text(value, "checkout")
+        base, holder = REPOSITORY_ROOT, "the checkout"
     paths = _list(value, "untouched")
     if not paths:
         raise EvalScenarioError("\"untouched\" is empty: no file would be judged")
@@ -274,12 +288,12 @@ def _parse_project(value: dict[str, Any]) -> tuple[str | None, list[str]]:
             raise EvalScenarioError("\"untouched\" has to be a list of file names")
         parts = path.split("/")
         if path.startswith("/") or "\\" in path or ".." in parts or "" in parts:
-            raise EvalScenarioError(f"\"untouched\" names {path!r}: a path inside the project, with /, no .. and no empty part")
-        if not (bagi_project.TEMPLATES_DIR / project / path).is_file():
-            raise EvalScenarioError(f"\"untouched\" names {path}, which the template \"{project}\" has no file of: it would compare nothing")
+            raise EvalScenarioError(f"\"untouched\" names {path!r}: a path inside the {owner}, with /, no .. and no empty part")
+        if not (base / path).is_file():
+            raise EvalScenarioError(f"\"untouched\" names {path}, which {holder} has no file of: it would compare nothing")
     if len(set(paths)) != len(paths):
         raise EvalScenarioError("\"untouched\" names a file twice")
-    return project, list(paths)
+    return project, checkout, list(paths)
 
 
 def _parse_call(item: Any, where: str) -> Call:
