@@ -124,6 +124,8 @@ A project is an ordinary folder with your game in it. It lies outside the app, a
 - **File**, then **New game...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
 - **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
 
+- **File**, then **Scenes...**: a window lists the scenes of the project, marks the one that is open and the one the game starts with, and has an **Open** button per row. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the game again. A game written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. The window works while the game is not playing.
+
 macOS asks once whether the app may use your **Documents** folder. Say yes, or keep your projects somewhere else. On Windows, **Controlled folder access**, when it is on, may stop the editor from writing into **Documents**: keep your projects somewhere else then.
 
 The editor itself is described in [The editor](editor.md). Its **Play** button runs your game.

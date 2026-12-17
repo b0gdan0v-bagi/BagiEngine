@@ -3,9 +3,8 @@
 When the person asks for one of these, say so and say what they do themselves. Do not look for another tool that might do it.
 
 ## Files, scenes and projects
-<!-- keywords: cannot, limits, new scene, open scene, import, new file, project, quit -->
+<!-- keywords: cannot, limits, import, new file, project, quit -->
 
-- No new scene and no Open Scene: the editor has no such row (`editor_commands(query="new")`). You edit the scene that is active, and doc_list names the other files you can open; no tool lists the scenes of the game. Ask the person to open the scene.
 - No import of a file into the assets, so no picture or sound of your own: ask the person to add the file to the project, then use its path.
 - No creating a screen, a node file or a config from nothing: doc_open edits only a file that exists. Make the nodes of the scene instead, or ask the person to create the file.
 - No new project, no quitting the editor and no opening another project: those rows are the person's.
