@@ -20,7 +20,7 @@ namespace BECore::Tests {
     namespace {
 
         // Bytes of the `result` of each answer, measured and rounded up to the next 250 (list_types counts the test executable's registry); raising one needs a reason, see kHowToCut
-        constexpr size_t kEditorCommandsBytes = 1000;
+        constexpr size_t kEditorCommandsBytes = 1050;
         constexpr size_t kListTypesBytes = 1500;
         // Per node of `scene_tree`, rounded up to the next 10, three components listed; the default answer of the largest scene is this times SceneControlLimits::kDefaultTreeNodes
         constexpr size_t kTreeBytesPerNode = 140;

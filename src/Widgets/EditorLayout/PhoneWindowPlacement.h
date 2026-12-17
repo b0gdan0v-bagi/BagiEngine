@@ -7,8 +7,8 @@
 
 namespace BECore {
 
-    /// How a window takes part in a paged layout (IsPagedLayout): a Page is one of the docked panels, of which Phone draws only the current one and Chat only the ones of
-    /// GetChatViewPanels; a Floating window (an asset of the kind `Floating`) is drawn while it is open and keeps its title bar and close button
+    /// How a window takes part in a paged layout (IsPagedLayout): a Page is one of the docked panels, of which Phone draws only the current one; a Floating window (an asset of the kind `Floating`) is
+    /// drawn while it is open and keeps its title bar and close button
     CORE_ENUM(PhoneWindowRole, uint8_t, Page, Floating)
 
     /// What the layout widget tells the windows in every frame of a paged layout: the panel that is the current page and the height of the bar the windows start under.
@@ -22,10 +22,9 @@ namespace BECore {
      * @brief Asks, before the ImGui::Begin of the window of panel @p panelId, whether the layout in force draws it in this frame
      *
      * In the Desktop layout (GetActiveEditorLayout) it does nothing and answers true. In a paged layout it answers false for a panel that the Phone table hides and for a
-     * Page that has no place (Phone: not the current one; Chat: not one of its two, or no room left for it): the caller then makes neither Begin nor End and goes on as
-     * for a window that ImGui did not draw (its models update, its open flag stays). Otherwise it places the next window over its place (the area under the bar; a Page of
-     * Chat its part of that, SplitChatView), takes it out of every dock node and adds the flags that keep it there (no docking, moving, resizing or collapsing, nothing
-     * saved to imgui.ini, and no title bar for a Page).
+     * Page that is not the current one: the caller then makes neither Begin nor End and goes on as for a window that ImGui did not draw (its models update, its open flag
+     * stays). Otherwise it places the next window over the area under the bar, takes it out of every dock node and adds the flags that keep it there (no docking, moving,
+     * resizing or collapsing, nothing saved to imgui.ini, and no title bar for a Page).
      */
     [[nodiscard]] bool BeginPhonePage(PoolString panelId, PhoneWindowRole role, ImGuiWindowFlags& flags);
 
@@ -34,7 +33,7 @@ namespace BECore {
      *
      * When it answers true it has said so in a toast that names @p title.
      */
-    [[nodiscard]] bool RefusePanelInLayout(PoolString id, PhoneWindowRole role, StringView title);
+    [[nodiscard]] bool RefusePanelInLayout(PoolString id, StringView title);
 
     /// The margin that keeps a popup of a paged layout off the edges of the work area, in em
     inline constexpr float kPhonePopupMarginEm = 0.5f;

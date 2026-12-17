@@ -65,6 +65,10 @@ namespace BECore {
         [[nodiscard]] VkFormat GetColorFormat() const {
             return _setup.colorFormat;
         }
+        /// As IGpuDevice::SupportsColorFormat(): the device draws into, samples with linear filtering and blends in kVulkanFloatColorFormat
+        [[nodiscard]] bool SupportsColorFormat(ColorFormat format) const {
+            return format == ColorFormat::Output || (format == ColorFormat::Rgba16Float && _floatTargets);
+        }
         [[nodiscard]] VulkanGpuRenderPasses& GetRenderPasses() {
             return _renderPasses;
         }
@@ -86,6 +90,7 @@ namespace BECore {
     private:
         Setup _setup;
         VkSampler _depthSampler = VK_NULL_HANDLE;
+        bool _floatTargets = false;
         VulkanGpuPipelineContext _pipelineContext;
         VulkanGpuRenderPasses _renderPasses;
         VulkanRetireQueue _retireQueue;

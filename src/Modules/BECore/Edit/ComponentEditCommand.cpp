@@ -60,6 +60,19 @@ namespace BECore {
             return true;
         }
 
+        /// `elements[0].children[2]` for the element at @p path below the root of a canvas; `root` for the root itself
+        String DescribeElementPath(const UIElementPath& path) {
+            if (path.empty()) {
+                return "root";
+            }
+            String text;
+            for (size_t i = 0; i < path.size(); ++i) {
+                text += i == 0 ? "elements" : ".children";
+                text += Format("[{}]", path[i]);
+            }
+            return text;
+        }
+
     }  // namespace
 
     ComponentEditCommand::ComponentEditCommand(const ComponentAddress& address, ComponentEdit edit) : _address(address), _edit(eastl::move(edit)) {}
@@ -111,6 +124,24 @@ namespace BECore {
             component.OnPropertyWritten(kElementsField);
         }
         return applied;
+    }
+
+    void ComponentEditCommand::Describe(EditDescription& into) const {
+        into.node = _address.node;
+        into.component = _address.type;
+        for (const EditedField& change : _edit.fields) {
+            String path;
+            if (change.element) {
+                path = DescribeElementPath(_edit.elements[*change.element].path);
+                path += '.';
+                if (!change.part.empty()) {
+                    path.append(change.part.data(), change.part.size());
+                    path += '.';
+                }
+            }
+            path.append(change.field->name.data(), change.field->name.size());
+            into.changes.push_back({eastl::move(path), change.before, change.after});
+        }
     }
 
     size_t ComponentEditCommand::AbsorbElement(const EditedElement& newer) {

@@ -3,11 +3,10 @@
 When the person asks for one of these, say so and say what they do themselves. Do not look for another tool that might do it.
 
 ## Files, scenes and projects
-<!-- keywords: cannot, limits, new scene, open scene, import, new file, project, quit -->
+<!-- keywords: cannot, limits, import, new file, project, quit -->
 
-- No new scene and no Open Scene: the editor has no such row (`editor_commands(query="new")`). You edit the scene that is active, and doc_list names the other files you can open; no tool lists the scenes of the game. Ask the person to open the scene.
-- No import of a file into the assets, so no picture or sound of your own: ask the person to add the file to the project, then use its path.
-- No creating a screen, a node file or a config from nothing: doc_open edits only a file that exists. Make the nodes of the scene instead, or ask the person to create the file.
+- A file of this machine comes into the assets with `asset_import` (topic `content`, recipe "Bring a file in"): a picture, sound, font or model, never a replacement of a file. Another kind of file, and a file you do not have a path to, is the person's: ask them.
+- No creating a screen or a config from nothing: doc_open edits only a file that exists. Make the nodes of the scene instead, or ask the person to create the file. A node file only from a node of the scene (`sceneEditor.newNodeFile`, topic `nodefiles`).
 - No new project, no quitting the editor and no opening another project: those rows are the person's.
 - The manifest is a document (`doc_open(path="project.xml")`, topic `format`): its name, start scene and description, not the stamped versions, and not under `--content-overlay`. A bindings document that exists takes rules (topic `bindings`); none creates one, but you can point a `BindingsComponent` at it.
 

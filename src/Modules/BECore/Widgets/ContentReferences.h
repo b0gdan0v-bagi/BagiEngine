@@ -5,14 +5,20 @@
 
 namespace BECore {
 
+    class ConfigManager;
     class FileSystem;
     class IPropertyVisitor;
     class TextureLibrary;
+    struct TextSettings;
 
     /// What references are checked against. A null member leaves out the checks that need it, which the caller reports
     struct ContentReferenceSources {
         const FileSystem* files = nullptr;
         const TextureLibrary* library = nullptr;
+        /// The families of a `drawer(fontFamily)` field
+        const TextSettings* text = nullptr;
+        /// The configs a `drawer(config)` field names
+        const ConfigManager* configs = nullptr;
     };
 
     /// Whether @p virtualPath names a file of @p files; a `config/X.xml` is there as its cooked `config/X.bin` too
@@ -22,8 +28,8 @@ namespace BECore {
     using BrokenReferenceFn = FunctionRef<void(StringView field, StringView message)>;
 
     /**
-     * @brief Calls @p report for every broken reference of one reflected object: a sprite name of a `drawer(sprite)` field and a file of an
-     * `asset(<Kind>)` field, at any depth (`.claude/rules/control-validate-api.md`)
+     * @brief Calls @p report for every broken reference of one reflected object: a sprite name of a `drawer(sprite)` field, a family of a
+     * `drawer(fontFamily)` field, a config of a `drawer(config)` field and a file of an `asset(<Kind>)` field, at any depth (`.claude/rules/control-validate-api.md`)
      *
      * @param visit Gives the visitor to the `AcceptPropertyVisitor` of the object, which is only read
      */

@@ -1,12 +1,12 @@
 """What to do after a refusal, by the error code of the control API: the second line of the error a tool raises, and the guide topic `errors`.
 
-The local server, the chat and the remote gateway show the same sentence, so a tool that only some of them have is followed by where it exists
+The local server and the remote gateway show the same sentence, so a tool that only some of them have is followed by where it exists
 (`tests/test_recipes.py`). The editor's own server has a table of its own (`hints_for(True)`): it names only tools it serves.
 """
 
 import re
 
-# What a sentence says after a tool that the chat and the remote gateway do not serve
+# What a sentence says after a tool that the remote gateway does not serve
 LOCAL_ONLY = "only in the server that starts games"
 # After a tool that the editor's own server plays itself: it has these as well
 PLAYING_ONLY = f"{LOCAL_ONLY} and in the editor's own server"
@@ -37,6 +37,12 @@ HINTS: dict[str, str] = {
     "control_disabled": f"The panel disables the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
     "control_hidden": f"The panel does not show the field now by the state the message names: change that first, editor_panels with the id shows the state ({NATIVE_ONLY}).",
     "bad_value": "The value does not fit the field: send a string for a text or a choice (one of its values), a boolean for a check box, a number for a number.",
+    # Files of this machine and the game's assets
+    "source_not_found": "Nothing is there: the source is the absolute path of a file that exists on this machine (a folder is no file); ask the person for the path.",
+    "unsupported_asset": "Only a picture, sound, font or model that is what its extension says can be imported: the message names the tool for a script, scene, node file, screen, material or config.",
+    "asset_exists": f"The game has a file of that name and an import never replaces one: take another name, or use the path that is there (asset_list finds it) ({NATIVE_ONLY}).",
+    "sprite_exists": "The sprite library holds that sprite name already: take another name, or use the sprite that is there.",
+    "import_failed": "Nothing was kept of the import: the message says why (the disk or the sprite library), so tell the person what to fix and try again.",
     # Jobs
     "unknown_job": f"No job has that id, or it was among the oldest finished ones and was dropped: job_list names the jobs ({NATIVE_ONLY}), and the command that started the job answered its id.",
     # Addresses
@@ -129,6 +135,7 @@ HINT_GROUPS: dict[str, tuple[str, ...]] = {
     "addresses": ("no_scene", "node_not_found", "component_not_found", "invalid_path", "not_found", "not_a_value", "not_a_list"),
     "types and values": ("unknown_type", "type_mismatch", "out_of_range", "read_only", "hidden", "component_exists"),
     "writes to a scene": ("interning", "generated_node", "bad_snapshot", "snapshot_too_large"),
+    "files of this machine": ("source_not_found", "unsupported_asset", "asset_exists", "sprite_exists", "import_failed"),
     "edit groups and documents": ("edit_open", "no_edit", "unknown_document", "not_editable", "unsupported_kind", "save_failed"),
     "objects and methods": ("unknown_script", "write_failed", "unknown_root", "unknown_function", "not_callable", "const_object", "bad_arguments"),
     "a script alone": ("stale_handle", "unknown_event", "not_dispatchable", "limit_exceeded", "unsupported_type"),

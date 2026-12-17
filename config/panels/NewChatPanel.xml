@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<PanelAsset id="NewChat" title="New chat" command="terminal.newChat" open="true" window="Dialogs">
+  <sources>
+    <item name="newChat" model="TerminalNewChatModel"/>
+  </sources>
+  <elements>
+    <element type="PanelPopup" id="dialog" title="New chat" open="newChat.open" closeCommand="terminal.newChatCancel">
+      <elements>
+        <element type="PanelText" id="intro" text="Start a program in its own window. It begins with the editor's MCP server." style="Disabled" wrap="true"/>
+        <element type="PanelTable" id="launchers" source="newChat.launchers">
+          <columns>
+            <item type="Button" id="start" field="label" command="terminal.startChat" argument="key" enableField="available" tooltipField="whyNot"/>
+            <item type="Text" id="note" field="note"/>
+          </columns>
+        </element>
+        <element type="PanelButton" id="cancel" text="Cancel" command="terminal.newChatCancel"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

@@ -26,7 +26,7 @@ import build_and_deploy
 import deploy_checkout
 import shader_cook
 import site_upload
-from test_site_upload import RecordingServer
+from test_site_upload import FakeBagiCi, RecordingServer
 
 TOOLS_WEB = Path(build_and_deploy.__file__).resolve().parent
 ENGINE_DIR = TOOLS_WEB.parents[1]
@@ -54,6 +54,11 @@ def have_railway_cmd(name: str) -> str | None:
 
 def no_tools(name: str) -> None:
     return None
+
+
+def only_bagi_ci(name: str) -> str | None:
+    """`which` of a machine that has `bagi-ci` and none of the other tools, which the fake runner needs no path for."""
+    return f"/bin/{name}" if name == site_upload.BAGI_CI else None
 
 
 class FakeRunner:
@@ -1226,14 +1231,15 @@ class SitePageTest(DeployTestCase):
         self.events.append("fetch")
         return self.fake_checkout(*args, **kwargs)
 
-    def deploy(self, *extra, runner=None, upload=None, gate=None, environment_token: str | None = SITE_TOKEN, release_tag=unasked_tag):
+    def deploy(self, *extra, runner=None, upload=None, gate=None, environment_token: str | None = SITE_TOKEN, release_tag=unasked_tag,
+               which=only_bagi_ci):
         runner = runner or SiteRunner()
         if environment_token is None:
             os.environ.pop(site_upload.ENV_VARIABLE, None)
         out, err = io.StringIO(), io.StringIO()
         arguments = ["--source-dir", str(self.source), "--target", "engine-demo", "--checkout-dir", str(self.checkout_dir), *extra]
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = build_and_deploy.run(arguments, emsdk_dir=self.emsdk, which=no_tools, runner=runner, gate=gate or self.gate,
+            code = build_and_deploy.run(arguments, emsdk_dir=self.emsdk, which=which, runner=runner, gate=gate or self.gate,
                                         checkout=self.checkout, changes=lambda *_: [], upload=upload or self.upload,
                                         release_tag=release_tag)
         return code, out.getvalue(), err.getvalue(), runner
@@ -1264,7 +1270,7 @@ class SitePageTest(DeployTestCase):
         self.assertEqual(call["sha256"], call["tar_sha256"])
         self.assertIn(f"sha256 {call['sha256']}", out)
         self.assertIn("package: 3 files", out)
-        self.assertIn("PUT https://engine.example.dev/api/v1/builds/demo", out)
+        self.assertIn("Drive: bagi-ci drive put, then POST https://engine.example.dev/api/v1/builds/demo/drive", out)
         self.assertFalse(call["tar_path"].exists(), "the temp tar is removed")
         self.assertFalse(call["tar_path"].parent.exists())
 
@@ -1293,15 +1299,17 @@ class SitePageTest(DeployTestCase):
         self.addCleanup(lambda: (server.shutdown(), server.server_close(), thread.join(5)))
         server.answers(200, {"page": "demo", "game": "BagiDemo", "bytes": 13})
         connect = lambda host, timeout: http.client.HTTPConnection("127.0.0.1", server.port, timeout=timeout)  # noqa: E731
-        upload = functools.partial(site_upload.upload, connect=connect)
+        bagi_ci = FakeBagiCi()
+        upload = functools.partial(site_upload.upload, connect=connect, which=lambda name: f"/bin/{name}", runner=bagi_ci)
         code, out, err, _ = self.deploy("--deploy", "--status-file", str(self.status_file), upload=upload)
         self.assertEqual(code, 0, err)
         (request,) = server.requests
-        self.assertEqual((request["method"], request["path"]), ("PUT", "/api/v1/builds/demo"))
+        self.assertEqual((request["method"], request["path"]), ("POST", "/api/v1/builds/demo/drive"))
         self.assertEqual(request["headers"]["authorization"], f"Bearer {SITE_TOKEN}")
-        self.assertEqual(hashlib.sha256(request["body"]).hexdigest(), request["headers"]["x-content-sha256"])
-        with tarfile.open(fileobj=io.BytesIO(request["body"])) as tar:
-            self.assertIn("index.html", tar.getnames())
+        (command,) = bagi_ci.commands
+        self.assertEqual(command[:4], ["/bin/bagi-ci", "drive", "put", "demo"])
+        (line,) = bagi_ci.lines
+        self.assertEqual(json.loads(request["body"]), {"drive": line["drive"], "sha256": line["sha256"], "size": line["size"]})
         self.assertEqual(self.status()["answer"], {"page": "demo", "game": "BagiDemo", "bytes": 13})
         self.assert_no_token(out, err, self.status_file.read_text(encoding="utf-8"))
 
@@ -1318,6 +1326,21 @@ class SitePageTest(DeployTestCase):
         code, _, err, _ = self.deploy("--deploy", environment_token=None)
         self.assertEqual(code, 0, err)
         self.assertEqual(self.upload.calls[0]["token"], "from-the-project")
+
+    def test_a_missing_bagi_ci_stops_before_any_step_and_says_how_to_get_it(self):
+        runner = SiteRunner()
+        code, out, err, _ = self.deploy("--deploy", "--status-file", str(self.status_file), runner=runner, which=no_tools)
+        self.assertEqual(code, 2)
+        self.assertIn("bagi-ci", err)
+        self.assertIn("bagi-ci drive login", err)
+        self.assertEqual(runner.calls, [])
+        self.assertEqual((self.events, self.fake_checkout.calls, self.upload.calls), ([], [], []))
+        self.assertEqual(self.status()["state"], "failed")
+        self.assert_no_token(out, err, self.status_file.read_text(encoding="utf-8"))
+
+    def test_a_dry_run_without_bagi_ci_is_not_refused(self):
+        code, _, err, _ = self.deploy("--deploy", "--dry-run", which=no_tools)
+        self.assertEqual(code, 0, err)
 
     def test_a_missing_token_stops_before_any_step_and_names_the_variable_and_the_file(self):
         runner = SiteRunner()
@@ -1341,7 +1364,10 @@ class SitePageTest(DeployTestCase):
         runner = SiteRunner()
         code, out, err, _ = self.deploy("--deploy", "--dry-run", "--status-file", str(self.status_file), runner=runner, environment_token=None)
         self.assertEqual(code, 0, err)
-        self.assertIn("PUT https://engine.example.dev/api/v1/builds/demo", out)
+        self.assertIn("POST https://engine.example.dev/api/v1/builds/demo/drive", out)
+        self.assertIn("bagi-ci drive put", out)
+        self.assertIn(f"{site_upload.BAGI_CI} would be looked for on PATH", out)
+        self.assertNotIn("PUT ", out)
         self.assertIn(site_upload.ENV_VARIABLE, out)
         self.assertIn(str(self.source / ".env"), out)
         self.assertEqual((runner.calls, self.upload.calls), ([], []))
@@ -1384,7 +1410,7 @@ class SitePageTest(DeployTestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(len(runner.calls), 6)
         self.assertEqual(self.upload.calls, [])
-        self.assertNotIn("PUT ", out)
+        self.assertNotIn("POST ", out)
 
     def test_a_service_option_is_still_refused_with_a_target(self):
         code, _, err, _ = self.deploy("--service", "x")

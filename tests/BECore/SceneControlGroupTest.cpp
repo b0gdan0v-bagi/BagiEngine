@@ -342,8 +342,8 @@ namespace BECore::Tests {
     TEST_F(SceneControlGroupTest, AnotherClientsWriteIsRefusedWhateverTheMethodAndChangesNothingWhileTheOwnersGoIn) {
         // Every name of the gate's list must be a registered method, or the call below is unknown_method
         const StringView writes[] = {
-            "scene_set",         "scene_set_node",    "scene_add_node", "scene_remove_node", "scene_move_node", "scene_rename_node", "scene_add_component", "scene_remove_component",
-            "scene_list_insert", "scene_list_remove", "scene_put",      "doc_set",           "doc_put",         "doc_list_insert",   "doc_list_remove",     "artgen_accept"};
+            "scene_set",         "scene_set_node", "scene_add_node", "scene_remove_node", "scene_move_node", "scene_rename_node", "scene_add_component", "scene_remove_component", "scene_list_insert",
+            "scene_list_remove", "scene_put",      "doc_set",        "doc_put",           "doc_list_insert", "doc_list_remove",   "artgen_accept",       "scene_duplicate_node"};
         _history.MarkSaved();
         ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
         ExpectOk(_alpha, "scene_set_node", R"({"node":"Thing","layer":3})");
@@ -382,6 +382,19 @@ namespace BECore::Tests {
         ASSERT_TRUE(Alpha("edit_commit").IsOk());
         EXPECT_TRUE(Beta("scene_save").IsOk()) << "the group is over";
         EXPECT_EQ(_stubCalls, 1);
+    }
+
+    TEST_F(SceneControlGroupTest, ADuplicateOfTheOwnerJoinsTheGroupAndARollbackTakesTheCopyBack) {
+        const String snapshot = Snapshot();
+        ExpectOk(_alpha, "edit_begin", R"({"label":"Mine"})");
+
+        ExpectOk(_alpha, "scene_duplicate_node", R"({"node":"Thing","name":"Hud"})");
+
+        ASSERT_NE(_history.GetOpenGroup(), nullptr);
+        EXPECT_EQ(_history.GetOpenGroup()->GetEditCount(), 2u);
+        EXPECT_NE(Snapshot(), snapshot);
+        ExpectOk(_alpha, "edit_rollback", "{}");
+        EXPECT_EQ(Snapshot(), snapshot);
     }
 
     TEST_F(SceneControlGroupTest, AnotherClientsDocSetIsRefusedOnlyForADocumentOfTheScene) {

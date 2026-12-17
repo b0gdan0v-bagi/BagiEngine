@@ -15,7 +15,7 @@ namespace BECore {
      * @brief The `.material.xml` files as documents of the `doc_*` methods (`.claude/rules/control-document-api.md`, "Materials")
      *
      * Lists the material files of the `assets` and `config` mount points and the open documents. `Open` takes the virtual path of one as the disk
-     * spells it and keeps the document, with its edits, as long as the source; a file that does not read is `not_editable` and is not kept.
+     * spells it and keeps the document, with its edits, as long as the source or until Close(); a file that does not read is `not_editable` and is not kept.
      * A file under `config/` is also a config of the program and may look like a node file, so this source is asked before those of the two.
      *
      * An open document follows its file's resource, so a component shows the unsaved edits. While watching, a changed file reaches that resource
@@ -34,6 +34,9 @@ namespace BECore {
         void AppendFiles(Vector<EditorDocumentState>& out) override;
         [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView path) override;
         [[nodiscard]] ContentDocument* Find(StringView id) override;
+
+        /// The material's resource stays in the cache as the document left it (the file's form, with no unsaved edits): components may hold it
+        [[nodiscard]] bool Close(StringView id) override;
 
         /// Appends the `editor_state` row of every open document with unsaved edits
         void AppendUnsaved(Vector<EditorDocumentState>& out) const;

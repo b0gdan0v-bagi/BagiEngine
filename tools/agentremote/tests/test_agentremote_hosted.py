@@ -15,7 +15,7 @@ pytest.importorskip("mcp")
 pytest.importorskip("websockets")
 
 import agentremote_app  # noqa: E402
-from agentchat_mcp import REMOTE_NOT_REACHABLE  # noqa: E402
+from bagi_mcp_profiles import REMOTE_NOT_REACHABLE  # noqa: E402
 from agentremote_link import TabLimits  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
 from bagi_control_client import HandshakeError  # noqa: E402

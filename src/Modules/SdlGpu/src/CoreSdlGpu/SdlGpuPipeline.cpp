@@ -131,7 +131,7 @@ namespace BECore {
             }
 
             SDL_GPUColorTargetDescription color{};
-            color.format = kSdlGpuColorFormat;
+            color.format = ToSdlGpuColorFormat(desc.colorFormat);
             color.blend_state = MakeBlendState(desc.blend);
 
             SDL_GPUGraphicsPipelineCreateInfo info{};

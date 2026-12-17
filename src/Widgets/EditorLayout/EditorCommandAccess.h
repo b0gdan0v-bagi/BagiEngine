@@ -29,7 +29,7 @@ namespace BECore {
      *
      * The rule is a denylist matched by id or, for an entry ending in a dot, by prefix: a row added later is allowed until someone moves it, and a row added
      * under a denied prefix is denied with no change here. A row that ends the editor, issues or revokes a token, stops the server, starts a program or needs a
-     * native dialog belongs in the list in the same commit as the row (`CLAUDE.md`, "What an agent may run"). The answer is one sentence for the agent.
+     * native dialog belongs in the list in the same commit as the row (`.claude/rules/control-editor-api.md`, "What an agent may run"). The answer is one sentence for the agent.
      */
     [[nodiscard]] Optional<StringView> FindAgentRefusal(StringView id);
 

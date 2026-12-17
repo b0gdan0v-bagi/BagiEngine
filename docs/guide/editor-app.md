@@ -53,17 +53,6 @@ The folder `dist\BagiPlayer-app` then holds:
 
 The program carries the C runtime and SDL inside, so your friend installs no extra runtime. The export stops with a message when the program would need one.
 
-### Try it before you send it (Mac)
-
-Let an agent play your friend first: it makes a snake game in the app you just built, with a model in the Chat panel. Ask Claude Code, in the folder of the engine:
-
-<!-- illustration: typed into Claude Code, not a shell; it spends your subscription, and the writer did not run it -->
-```text
-/qa A person without C++ makes a snake with their own agent, with the app dist/BagiPlayer-app/BagiEngine.app
-```
-
-It takes a while and uses your subscription. It tells you the step at which your friend would get stuck.
-
 Send the zip. Where you put it is up to you.
 
 ### Tell the program where new versions are
@@ -123,6 +112,9 @@ A project is an ordinary folder with your game in it. It lies outside the app, a
 
 - **File**, then **New game...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
 - **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
+- **File**, then **Scenes...**: a window lists the scenes of the project, marks the one that is open and the one the game starts with, and has an **Open** button per row. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the game again. To start the scene from a node file, type its name, such as `nodes/Hud`, in **Template** first: the new scene begins with an instance of that file, and a file that cannot be used is named under the field and nothing is made. A game written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. The window works while the game is not playing.
+
+- In the scene's hierarchy, right-click a node and choose **New Node File...**: see [Make a prefab from what you built](prefab.md#make-a-prefab-from-what-you-built).
 
 macOS asks once whether the app may use your **Documents** folder. Say yes, or keep your projects somewhere else. On Windows, **Controlled folder access**, when it is on, may stop the editor from writing into **Documents**: keep your projects somewhere else then.
 
@@ -132,23 +124,11 @@ The editor itself is described in [The editor](editor.md). Its **Play** button r
 
 The agent is Claude Code on your own computer. Install it and sign in once, by running `claude` in Terminal. It uses your subscription. On Windows, use the native installer of Claude Code, which gives `claude.exe`. The editor cannot start the `claude.cmd` of an npm install.
 
-In the editor, open **View**, then **Agent Chat**, and press **Start the agent**. Type what you want, for example "add a button that counts how many times I press it". What the agent can do, and how to take it back, is in [The Chat panel](editor.md#the-chat-panel).
+In the editor, press **Chat** in the row of workspaces at the top: the Viewport waits on the right and the chats will stand on the left. Press **New chat** in the toolbar and pick **Claude**: the chat opens as a tab on the left, with a token of its own for the editor's server. With the MCP server off the window offers **Start MCP and begin**; press it, and Claude starts knowing that it runs inside the editor. Type what you want, for example "add a button that counts how many times I press it". What a chat does, and how to take back what the agent did, is in [Chats](editor.md#chats).
 
-If you prefer the agent in your own terminal, press **Start MCP** and then **Copy setup** in the same panel and paste the three lines (two `export` lines and the `claude mcp add` line) into the terminal. In a terminal opened in the folder of a new project the two `export` lines are enough. They hold a secret token, so paste them nowhere else.
+If you prefer the agent in your own terminal, press **Start MCP** and then **Copy setup** in the MCP panel and paste the three lines (two `export` lines and the `claude mcp add` line) into the terminal. In a terminal opened in the folder of a new project the two `export` lines are enough. They hold a secret token, so paste them nowhere else.
 
-The editor looks for `claude` on the `PATH` and in the usual install folders. If yours is somewhere else, name it in a file `agent.json`. It lies in `~/Library/Application Support/BagiEngine/Editor/` on a Mac and in `%APPDATA%\BagiEngine\Editor\` on Windows:
-
-<!-- illustration: a file you write yourself; the path is the one of your own install -->
-```json
-{"command": "/Users/you/tools/claude"}
-```
-
-On Windows each `\` of the path is written twice:
-
-<!-- illustration: a file you write yourself; not run on Windows yet -->
-```json
-{"command": "C:\\Users\\you\\tools\\claude.exe"}
-```
+The editor looks for `claude` on the `PATH` and in the usual install folders; a program it does not find is greyed out in the list of the **New chat** button.
 
 ## Update it
 

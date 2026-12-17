@@ -1,0 +1,397 @@
+#include "TerminalChats.h"
+
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/PackagedContent.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Time/FrameWake.h>
+#include <BECore/Utils/ChildProcess.h>
+#include <Games/GameManager.h>
+#include <Games/IGame.h>
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_stdinc.h>
+
+namespace BECore {
+
+    namespace {
+
+        constexpr const char* kShellVariable = "SHELL";
+        /// What an outer IDE leaves in the editor's environment when the editor was started from its terminal. A chat's program must not see it:
+        /// claude would attach to that IDE (`CLAUDE_CODE_SSE_PORT`) and take the file open there as its context, or think it runs nested in claude
+        constexpr StringView kOuterIdeVariables[] = {
+            "CLAUDE_CODE_SSE_PORT=",
+            "ENABLE_IDE_INTEGRATION=",
+            "CLAUDECODE=",
+            "CLAUDE_CODE_ENTRYPOINT=",
+            "VSCODE_",
+            "TERM_PROGRAM=",
+            "TERM_PROGRAM_VERSION=",
+            // VS Code's helper script calls `$VSCODE_GIT_ASKPASS_NODE`, dropped above: without it git asks in the chat itself
+            "GIT_ASKPASS=",
+        };
+        constexpr unsigned char kFirstPrintable = 0x20;
+        constexpr unsigned char kDelete = 0x7F;
+        constexpr unsigned char kContinuationMask = 0xC0;
+        constexpr unsigned char kContinuation = 0x80;
+
+        String ShellPath() {
+            const char* const shell = SDL_getenv(kShellVariable);
+            return shell != nullptr ? String(shell) : String();
+        }
+
+        /// Whether the content comes from a package of the editor or an app bundle; both the folder and the hint of a chat read it, so they never disagree
+        bool IsSealedPackage() {
+            const Optional<PackagedContentRoots> packaged = FindPackagedContentRoots(ExecutableDirectory());
+            return packaged && (packaged->editor || packaged->app);
+        }
+
+        /// The n of a title `<label> <n>`; 0 for any other text
+        uint32_t ParseTitleNumber(StringView title, StringView label) {
+            if (title.size() <= label.size() + 1 || !title.starts_with(label) || title[label.size()] != ' ') {
+                return 0;
+            }
+            uint32_t number = 0;
+            constexpr uint32_t kBase = 10;
+            // Nine digits cannot overflow; a longer run is not a number this list made
+            constexpr size_t kMaxDigits = 9;
+            const StringView digits = title.substr(label.size() + 1);
+            if (digits.size() > kMaxDigits) {
+                return 0;
+            }
+            for (const char c : digits) {
+                if (c < '0' || c > '9') {
+                    return 0;
+                }
+                number = number * kBase + static_cast<uint32_t>(c - '0');
+            }
+            return number;
+        }
+
+    }  // namespace
+
+    String CleanTerminalChatTitle(StringView text) {
+        String clean;
+        for (const char c : text) {
+            const unsigned char byte = static_cast<unsigned char>(c);
+            if (byte >= kFirstPrintable && byte != kDelete) {
+                clean.push_back(c);
+            }
+        }
+        if (clean.size() > kMaxTerminalChatTitleBytes) {
+            size_t end = kMaxTerminalChatTitleBytes;
+            while (end > 0 && (static_cast<unsigned char>(clean[end]) & kContinuationMask) == kContinuation) {
+                --end;
+            }
+            clean.resize(end);
+        }
+        return clean;
+    }
+
+    TerminalChats::TerminalChats() = default;
+
+    TerminalChats::~TerminalChats() {
+        for (const UniquePtr<Chat>& chat : _chats) {
+            Revoke(*chat);
+        }
+    }
+
+    void TerminalChats::SetEnvironmentSource(EnvironmentSource source) {
+        _environmentSource = std::move(source);
+    }
+
+    void TerminalChats::SetRevokeSink(RevokeSink sink) {
+        _revokeSink = std::move(sink);
+    }
+
+    void TerminalChats::SetProgramFinder(ProgramFinder finder) {
+        _programFinder = std::move(finder);
+    }
+
+    void TerminalChats::SetServerState(ServerStateSource source) {
+        _serverState = std::move(source);
+    }
+
+    void TerminalChats::SetProgram(Vector<String> arguments) {
+        _program = std::move(arguments);
+    }
+
+    void TerminalChats::SetWorkingDirectory(String directory) {
+        _workingDirectory = std::move(directory);
+    }
+
+    void TerminalChats::SetKillGraceMs(uint32_t milliseconds) {
+        _killGraceMs = milliseconds;
+    }
+
+    Vector<TerminalLauncherInfo> TerminalChats::DescribeLaunchers() {
+        if (_programFinder) {
+            return DescribeTerminalLaunchers(_programFinder);
+        }
+        return DescribeTerminalLaunchers([](StringView name) { return FindProgram(name); });
+    }
+
+    McpServerState TerminalChats::GetServerState() {
+        return _serverState ? _serverState() : GetMcpServerState();
+    }
+
+    std::expected<TerminalChatId, String> TerminalChats::Add(TerminalLauncherKind kind) {
+        if (IsFull()) {
+            return std::unexpected(Format("At most {} chats", kMaxTerminalChats));
+        }
+        for (const TerminalLauncherInfo& info : DescribeLaunchers()) {
+            if (info.kind == kind && !info.available) {
+                return std::unexpected(info.whyNot);
+            }
+        }
+        const uint32_t number = NextTitleNumber(kind);
+        Chat& chat = Emplace(_nextId++, kind, Format("{} {}", GetTerminalLauncherLabel(kind), number));
+        chat.titleNumber = number;
+        ++_version;
+        return chat.view.id;
+    }
+
+    void TerminalChats::Restore(Span<const TerminalRestoredChat> chats, TerminalChatId nextChatId) {
+        for (const TerminalRestoredChat& restored : chats) {
+            if (IsFull()) {
+                break;
+            }
+            const bool badKind = EnumUtils<TerminalLauncherKind>::ToString(restored.kind).empty();
+            const bool badId = restored.id == 0 || restored.id == std::numeric_limits<TerminalChatId>::max();
+            if (badKind || badId || Find(restored.id) != nullptr) {
+                continue;
+            }
+            String title = CleanTerminalChatTitle(restored.title);
+            uint32_t number = ParseTitleNumber(title, GetTerminalLauncherLabel(restored.kind));
+            if (title.empty()) {
+                number = NextTitleNumber(restored.kind);
+                title = Format("{} {}", GetTerminalLauncherLabel(restored.kind), number);
+            }
+            Chat& chat = Emplace(restored.id, restored.kind, std::move(title));
+            chat.titleNumber = number;
+            _nextId = std::max({_nextId, restored.id + 1, nextChatId});
+            ++_version;
+        }
+        _nextId = std::max(_nextId, nextChatId);
+    }
+
+    TerminalBeginResult TerminalChats::Begin(TerminalChatId id) {
+        const size_t index = IndexOf(id);
+        if (index == _chats.size()) {
+            return TerminalBeginResult::NoSuchChat;
+        }
+        Chat& chat = *_chats[index];
+        // The server first: a chat waiting for it retries every frame, and the PATH search below allocates
+        if (!GetServerState().listening) {
+            return TerminalBeginResult::NeedsMcp;
+        }
+        const TerminalLauncherInfo info =
+            _programFinder ? DescribeTerminalLauncher(chat.view.kind, _programFinder) : DescribeTerminalLauncher(chat.view.kind, [](StringView name) { return FindProgram(name); });
+        if (!info.available) {
+            chat.view.message = info.whyNot;
+            return TerminalBeginResult::Unavailable;
+        }
+        Optional<McpTerminalEnvironment> environment = _environmentSource ? _environmentSource() : IssueMcpTerminalEnvironment();
+        if (!environment) {
+            return TerminalBeginResult::NeedsMcp;
+        }
+        // The old program loses its token only now that the new one is in hand
+        Revoke(chat);
+        Start(chat, std::move(*environment));
+        return TerminalBeginResult::Started;
+    }
+
+    bool TerminalChats::Close(TerminalChatId id) {
+        const size_t index = IndexOf(id);
+        if (index == _chats.size()) {
+            return false;
+        }
+        Revoke(*_chats[index]);
+        _chats.erase(_chats.begin() + static_cast<std::ptrdiff_t>(index));
+        for (Optional<TerminalChatId>* flow : {&_closeRequest, &_pendingClose}) {
+            if (*flow == id) {
+                flow->reset();
+            }
+        }
+        ++_version;
+        return true;
+    }
+
+    void TerminalChats::RequestClose(TerminalChatId id) {
+        if (IndexOf(id) != _chats.size()) {
+            _closeRequest = id;
+        }
+    }
+
+    bool TerminalChats::ConfirmClose() {
+        if (!_pendingClose) {
+            return false;
+        }
+        return Close(*_pendingClose);
+    }
+
+    void TerminalChats::CancelClose() {
+        _pendingClose.reset();
+    }
+
+    void TerminalChats::Update() {
+        for (const UniquePtr<Chat>& chat : _chats) {
+            chat->session->Update();
+            SyncView(*chat);
+            const TerminalSessionPhase phase = chat->view.phase;
+            if (phase == TerminalSessionPhase::Exited || phase == TerminalSessionPhase::Failed) {
+                Revoke(*chat);
+            }
+        }
+        if (_closeRequest) {
+            const TerminalChatId id = *_closeRequest;
+            _closeRequest.reset();
+            const TerminalChatView* const view = Find(id);
+            if (view != nullptr) {
+                // A program that is still running asks first
+                if (view->phase == TerminalSessionPhase::Running) {
+                    _pendingClose = id;
+                } else {
+                    Close(id);
+                }
+            }
+        }
+    }
+
+    const TerminalChatView& TerminalChats::GetView(size_t index) const {
+        ASSERT(index < _chats.size());
+        return _chats[index]->view;
+    }
+
+    const TerminalChatView* TerminalChats::Find(TerminalChatId id) const {
+        const size_t index = IndexOf(id);
+        return index < _chats.size() ? &_chats[index]->view : nullptr;
+    }
+
+    TerminalSession* TerminalChats::GetSession(TerminalChatId id) {
+        const size_t index = IndexOf(id);
+        return index < _chats.size() ? _chats[index]->session.get() : nullptr;
+    }
+
+    TerminalChatsSnapshot TerminalChats::Snapshot() const {
+        TerminalChatsSnapshot snapshot;
+        snapshot.nextChatId = _nextId;
+        snapshot.chats.reserve(_chats.size());
+        for (const UniquePtr<Chat>& chat : _chats) {
+            snapshot.chats.push_back({chat->view.id, chat->view.kind, chat->view.title});
+        }
+        return snapshot;
+    }
+
+    size_t TerminalChats::IndexOf(TerminalChatId id) const {
+        for (size_t i = 0; i < _chats.size(); ++i) {
+            if (_chats[i]->view.id == id) {
+                return i;
+            }
+        }
+        return _chats.size();
+    }
+
+    uint32_t TerminalChats::NextTitleNumber(TerminalLauncherKind kind) const {
+        uint32_t highest = 0;
+        for (const UniquePtr<Chat>& chat : _chats) {
+            if (chat->view.kind == kind) {
+                highest = std::max(highest, chat->titleNumber);
+            }
+        }
+        return highest + 1;
+    }
+
+    TerminalChats::Chat& TerminalChats::Emplace(TerminalChatId id, TerminalLauncherKind kind, String title) {
+        UniquePtr<Chat> chat = MakeUnique<Chat>();
+        chat->view.id = id;
+        chat->view.kind = kind;
+        chat->view.title = std::move(title);
+        chat->session = MakeUnique<TerminalSession>();
+        _chats.push_back(std::move(chat));
+        return *_chats.back();
+    }
+
+    void TerminalChats::Start(Chat& chat, McpTerminalEnvironment environment) {
+        TerminalSessionOptions options;
+        if (_program.empty()) {
+            const IGame* const game = GameManager::GetInstance().GetSelected();
+            const TerminalAgentHint hint = ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsSealedPackage(), game != nullptr && game->AgentsEditContent());
+            options.arguments = MakeLauncherArguments(chat.view.kind, ShellPath(), hint);
+        } else {
+            options.arguments = _program;
+        }
+        options.workingDirectory = WorkingDirectory();
+        options.killGraceMs = _killGraceMs;
+        options.environment.emplace_back(String(kMcpUrlVariable), std::move(environment.url));
+        options.environment.emplace_back(String(kMcpTokenVariable), std::move(environment.token));
+        for (const StringView prefix : kOuterIdeVariables) {
+            options.removedVariablePrefixes.emplace_back(prefix);
+        }
+        chat.view.clientName = std::move(environment.clientName);
+        chat.view.serverGeneration = environment.generation;
+        chat.tokenHeld = !chat.view.clientName.empty();
+        options.onActivity = [] { WakeMainLoop(); };
+        chat.session->Start(std::move(options));
+        SyncView(chat);
+        // A program that did not start has no use for the token it was issued
+        if (chat.view.phase == TerminalSessionPhase::Failed) {
+            Revoke(chat);
+        }
+    }
+
+    void TerminalChats::Revoke(Chat& chat) {
+        if (!chat.tokenHeld) {
+            return;
+        }
+        chat.tokenHeld = false;
+        if (_revokeSink) {
+            _revokeSink(chat.view.clientName);
+        } else {
+            RevokeMcpTerminalClient(chat.view.clientName);
+        }
+    }
+
+    void TerminalChats::SyncView(Chat& chat) {
+        const TerminalSessionState& state = chat.session->GetState();
+        chat.view.phase = state.phase;
+        chat.view.exitCode = state.exitCode;
+        if (chat.view.message != state.message) {
+            chat.view.message = state.message;
+        }
+    }
+
+    String ChooseTerminalChatFolder(const Path& project, const Vector<Path>& contentRoots, bool sealedPackage, StringView home) {
+        if (!project.Empty()) {
+            return String(project.View().data(), project.View().size());
+        }
+        if (sealedPackage || contentRoots.empty()) {
+            return String(home);
+        }
+        const Path* outermost = &contentRoots.back();
+        for (const Path& root : contentRoots) {
+            if (!root.Empty() && outermost->IsUnder(root)) {
+                outermost = &root;
+            }
+        }
+        return String(outermost->View().data(), outermost->View().size());
+    }
+
+    TerminalAgentHint ChooseTerminalAgentHint(const Path& project, bool sealedPackage, bool gameEditsContent) {
+        return !project.Empty() || sealedPackage || gameEditsContent ? TerminalAgentHint::Content : TerminalAgentHint::Neutral;
+    }
+
+    String TerminalChats::WorkingDirectory() const {
+        if (!_workingDirectory.empty()) {
+            return _workingDirectory;
+        }
+        const char* const homeFolder = SDL_GetUserFolder(SDL_FOLDER_HOME);
+        const String home = homeFolder != nullptr ? String(homeFolder) : String();
+        const FileSystem& fileSystem = CoreManager::GetFileSystem();
+        const String folder = ChooseTerminalChatFolder(fileSystem.GetProjectFolder(), fileSystem.GetContentRoots(), IsSealedPackage(), home);
+        if (const auto info = GetFileInfo(folder); info && info->kind == FileKind::Directory) {
+            return folder;
+        }
+        return home;
+    }
+
+}  // namespace BECore

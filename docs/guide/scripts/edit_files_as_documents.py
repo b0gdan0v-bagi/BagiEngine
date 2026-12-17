@@ -40,7 +40,6 @@ LOGGER_FILE = "config/LoggerConfig.xml"
 LOGGER = "config:LoggerConfig"
 LIBRARY_FILE = "config/TextureLibrary.xml"
 LIBRARY = "library:sprites"
-SCENE = "scene:DemoScene"
 
 
 def refused(session: GameSession, method: str, params: dict) -> ControlError:
@@ -171,7 +170,8 @@ def main() -> int:
         assert session.call("status")["runMode"] == "Editor", "the game has to run as the editor"
 
         # A scene is not a document of these methods: the error names its own tools
-        scene = refused(session, "doc_put", {"document": SCENE, "path": "x", "value": 1})
+        active = next(row["id"] for row in session.call("doc_list", {"kind": "scene"})["documents"] if row["open"])
+        scene = refused(session, "doc_put", {"document": active, "path": "x", "value": 1})
         print("scene refused:", scene)
         assert "scene_put" in str(scene)
 

@@ -72,6 +72,9 @@ namespace BECore::Tests {
             uint32_t GetHeight() const override {
                 return _height;
             }
+            ColorFormat GetColorFormat() const override {
+                return ColorFormat::Output;
+            }
 
             void* GetImGuiTextureId() const override {
                 return const_cast<SizedTarget*>(this);
@@ -149,6 +152,7 @@ namespace BECore::Tests {
             MakeEmptyDirectory(_root);
             SetEditorPersonDirectory(_root / "person");
             SetViewportCapturePicturesDirectory(_root / "pictures");
+            ResetLastViewportCapture();
             EngineEnvironment::EnsureCoreServices();
             _previousWindow = CoreManager::GetMainWindow();
             _variable.emplace();
@@ -159,6 +163,7 @@ namespace BECore::Tests {
             RemoveEditorRunDirectory();
             CoreManager::GetMainWindowManager().SetMainWindow(_previousWindow);
             _variable.reset();
+            ResetLastViewportCapture();
             SetViewportCapturePicturesDirectory({});
             SetEditorPersonDirectory({});
             RemoveDirectory(_root);
@@ -246,6 +251,32 @@ namespace BECore::Tests {
         ASSERT_EQ(_recorder.toasts.size(), 1u);
         EXPECT_EQ(_recorder.toasts[0].level, ToastLevel::Error);
         EXPECT_NE(_recorder.toasts[0].text.find("the renderer is gone"), String::npos);
+    }
+
+    TEST_F(ViewportCaptureTest, TheLastSavedFileIsKeptWithASerialThatMovesPerFile) {
+        EXPECT_TRUE(GetLastViewportCapture().path.Empty());
+        EXPECT_EQ(GetLastViewportCapture().serial, 0u);
+
+        SaveViewportCapture(Image(2, 2));
+        const Path first = GetLastViewportCapture().path;
+        EXPECT_EQ(GetLastViewportCapture().serial, 1u);
+        EXPECT_TRUE(first.IsUnder(Captures()));
+        EXPECT_TRUE(IsFile(first));
+
+        SaveViewportCapture(Image(2, 2));
+        EXPECT_EQ(GetLastViewportCapture().serial, 2u);
+        EXPECT_NE(GetLastViewportCapture().path, first) << "a second picture is a file of its own";
+        EXPECT_TRUE(IsFile(GetLastViewportCapture().path));
+    }
+
+    TEST_F(ViewportCaptureTest, AFailedSaveLeavesTheLastCaptureAlone) {
+        SaveViewportCapture(Image(2, 2));
+        const ViewportCaptureRecord before = GetLastViewportCapture();
+
+        SaveViewportCapture(std::unexpected(String("the renderer is gone")));
+
+        EXPECT_EQ(GetLastViewportCapture().path, before.path);
+        EXPECT_EQ(GetLastViewportCapture().serial, before.serial);
     }
 
     class ViewportCaptureWidgetTest : public ViewportCaptureTest {

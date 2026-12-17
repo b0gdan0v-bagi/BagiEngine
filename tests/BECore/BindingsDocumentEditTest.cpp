@@ -97,7 +97,12 @@ namespace BECore::Tests {
         EXPECT_NE(saved.find("<!-- The game side"), String::npos) << "the comments stay";
         const auto linked = Link(saved);
         ASSERT_TRUE(linked.has_value()) << (linked.has_value() ? "" : linked.error().front().c_str());
-        EXPECT_EQ((*linked)->bindings.size(), 1u);
+        // The demo's file may hold rules of its own: the insert adds one to them
+        size_t shipped = 0;
+        for (size_t at = _demo.find("<binding "); at != String::npos; at = _demo.find("<binding ", at + 1)) {
+            ++shipped;
+        }
+        EXPECT_EQ((*linked)->bindings.size(), shipped + 1);
     }
 
     TEST_F(BindingsDocumentEditTest, ATransitionToAStateThatDoesNotExistIsRefusedAtTheSaveAndInContentValidate) {

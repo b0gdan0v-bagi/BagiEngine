@@ -5,23 +5,25 @@ namespace BECore {
     namespace {
 
         constexpr StringView kShortcutsReason = "Shortcuts are the person's to rebind.";
-        constexpr StringView kTerminalReason = "The terminal is a shell of the person's machine.";
+        constexpr StringView kTerminalReason = "The chat windows run programs of the person's machine.";
 
         constexpr AgentDenial kDenials[] = {
             {"file.quit", "An agent does not end the editor it works in."},
             {"mode.toggle", "An agent does not leave the editor for the Game mode: the MCP server does not run there."},
             {"editLayer.", "Exporting or discarding the edits of a browser page is the person's decision."},
             {"project.", "A native dialog is refused in a headless editor and Open Project replaces the running program; the launcher's project_new makes a project."},
-            {"agentChat.", "The chat's rows start and stop the MCP server and issue tokens of clients; an agent never stops its own server nor issues a token."},
-            {"view.agentChat", "The chat's panel is the person's: its rows start and stop the MCP server and issue tokens."},
+            {"mcpConnect.", "The MCP panel's rows start and stop the MCP server and issue tokens of clients; an agent never stops its own server nor issues a token."},
+            {"view.mcpConnect", "The MCP panel is the person's: its rows start and stop the MCP server and issue tokens."},
             {"preferences.rebind", kShortcutsReason},
             {"preferences.clear", kShortcutsReason},
             {"preferences.reset", kShortcutsReason},
             {"preferences.resetAll", kShortcutsReason},
             {"preferences.swap", kShortcutsReason},
             {"preferences.cancelRebind", kShortcutsReason},
-            {"view.terminal", kTerminalReason},
             {"terminal.", kTerminalReason},
+            {"todo.signIn", "Signing in opens the person's browser to their account."},
+            {"todo.entries.openDashboard", "It opens the person's browser."},
+            {"todo.entries.startAgent", "It starts an agent program of the person's machine."},
             {"remote.", "Attach and Detach link the editor to a program of the person's choosing and end the link it works through."},
             {"shaders.open", "It starts the person's own editor program."},
             {"help.openRelease", "It opens the person's browser."},
@@ -39,6 +41,11 @@ namespace BECore {
 
         constexpr EditorCommandArgument Text(StringView meaning) {
             return {EditorArgumentKind::Text, true, meaning, {}};
+        }
+
+        /// An argument the row can do without
+        constexpr EditorCommandArgument OptionalText(StringView meaning) {
+            return {EditorArgumentKind::Text, false, meaning, {}};
         }
 
         constexpr EditorCommandArgument Number(StringView meaning) {
@@ -71,6 +78,10 @@ namespace BECore {
             {"stringTable.select", Text("a string key")},
             {"themeEditor.setColor", Text("a token and a colour, as in `panel #223344`")},
             {"sceneDialogs.addComponent", Text("the class name of the component")},
+            {"sceneEditor.addNodeFile", Text("the ref of a node file (`doc_list` kind nodeFile)")},
+            {"sceneEditor.newNodeFile", OptionalText("the ref of the new file, `nodes/Hud`; without one the dialog opens for the selected node")},
+            {"scene.open", Text("the name of a loaded scene (`doc_list` kind scene)")},
+            {"scene.new", OptionalText("the name of the new scene; without one the Scenes panel's name field")},
             {"layouts.load", Text("the name of a saved layout")},
             {"layouts.delete", Text("the name of a saved layout")},
             {"gamePanel.perform", Integer("the index of a row of the game's actions, a whole number")},

@@ -9,6 +9,7 @@
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
+#include <BECore/Scene/SceneControlFind.h>
 #include <BECore/Scene/SceneControlLists.h>
 #include <BECore/Scene/SceneControlPut.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -26,6 +27,8 @@
 #include <Common/EngineEnvironment.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <LuauHost/ScriptControl.h>
+#include <Widgets/AssetInspector/AssetFilesControl.h>
+#include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/PanelAssets/PanelRootControl.h>
 #include <Widgets/SceneEditor/EditorSelectionControl.h>
@@ -50,6 +53,7 @@ namespace BECore::Tests {
         const auto editor = [] { return true; };
         RegisterControlBuiltins(service);
         RegisterSceneControl(service, scene, {}, &history);
+        RegisterSceneFindControl(service, scene);
         RegisterSceneNodeControl(service, scene, &history);
         RegisterSceneSnapshotControl(service, scene);
         RegisterSceneStructureControl(service, scene, [] { return false; }, history);
@@ -71,12 +75,15 @@ namespace BECore::Tests {
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
         RegisterPanelRootControl(service);
         RegisterJobsControl(service);
+        const auto assets = New<AssetInspectorWidget>();
+        RegisterAssetFilesControl(service, *assets);
 
         const auto methods = service.GetMethods();
         for (const McpTool& tool : (*table)->GetTools()) {
             const bool registered = std::any_of(methods.begin(), methods.end(), [&tool](const ControlMethodListing& method) { return method.name == tool.name; });
             EXPECT_EQ(registered, tool.run != McpToolRun::Guide && tool.run != McpToolRun::Howto) << tool.name.c_str();
         }
+        UnregisterAssetFilesControl(service);
         UnregisterPanelRootControl(service);
         UnregisterEditorCommandControl(service);
         UnregisterViewportControl(service);

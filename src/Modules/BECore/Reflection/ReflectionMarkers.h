@@ -4,7 +4,7 @@
 
 /**
  * @file ReflectionMarkers.h
- * @brief The markers meta_generator reads from the source text: BE_CLASS, BE_EVENT, BE_REFLECT_FIELD, BE_FIELD_ATTRS, BE_FUNCTION, BE_EVENT_FIELD.
+ * @brief The markers meta_generator reads from the source text: BE_CLASS, BE_EVENT, BE_REFLECT_FIELD, BE_FIELD_ATTRS, BE_FUNCTION, BE_EVENT_FIELD, BE_EDITOR_COMMAND.
  *
  * The generated `Generated/<Stem>.gen.hpp` is included by the class's own .cpp only: it holds non-template definitions,
  * so other callers of Serialize / Deserialize / WriteJson link against them without including it. `WriteJson` writes the object
@@ -192,3 +192,20 @@ public:
  *   BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 1), step(0.05), tooltip("Share of the screen")) float _opacity = 1.0f;
  */
 #define BE_FIELD_ATTRS(...)
+
+/**
+ * @brief Declares the id constant of an editor command and its category: `BE_EDITOR_COMMAND(kName, "view.todo", CATEGORY = Agents);`
+ *
+ * Expands to `inline constexpr auto kName = "view.todo"_intern`; the options are ignored by the compiler. Only meta_generator reads
+ * `CATEGORY` (an enumerator of `EditorCommandCategory`), from the source text, and writes `GetGeneratedEditorCommands()`; a marker with no
+ * `CATEGORY`, another option, an id that is no plain string literal or an id or name declared twice stops the configure. The id is a
+ * literal of its own, not `"..."_intern`, so a header carries no loose pool string.
+ *
+ * @example
+ *   namespace EditorCommandIds {
+ *       BE_EDITOR_COMMAND(kViewTodo, "view.todo", CATEGORY = Agents);
+ *   }
+ */
+// clang-format off: it writes `operator""_intern < Id>`
+#define BE_EDITOR_COMMAND(Name, Id, ...) inline constexpr auto Name = ::BECore::operator""_intern<Id>()
+// clang-format on

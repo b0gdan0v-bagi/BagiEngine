@@ -41,8 +41,9 @@ macOS:
 ```bash
 cmake --preset macos-debug
 cmake --build --preset macos-debug
-build/macos-debug/bin/BagiDemo              # the demo scene
-build/macos-debug/bin/BagiDemo --editor     # the editor on it
+build/macos-debug/bin/BagiDemo              # the showcase
+build/macos-debug/bin/BagiDemo --catalog    # the demo scene of the components
+build/macos-debug/bin/BagiDemo --editor     # the editor on the showcase
 ```
 
 Windows, from the repository root, in any shell or with the CMake Tools of VS Code (`CI/BagiEngine.code-workspace`):

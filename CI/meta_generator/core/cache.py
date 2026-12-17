@@ -11,7 +11,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Optional, Set
 
-from .models import FileMetadata, ClassData, EnumData, ParseWarning
+from .models import FileMetadata, ClassData, EnumData, ParseWarning, EditorCommandData
 
 
 class MetadataCache:
@@ -22,7 +22,7 @@ class MetadataCache:
     to detect when files need to be re-parsed.
     """
     
-    CACHE_VERSION = "2.21"  # 2.21: ClassData.is_abstract reads the class's own declarations, and an abstract class below a factory base registers in no factory (older entries keep the old flag); 2.20: ClassData.event_fields and the template writes eventFields (older entries would not regenerate unchanged sources); 2.19: FieldAttrs.drawer (older entries drop the attribute of an unchanged source); 2.18: the template keeps what AcceptPropertyVisitor of the parent answers (older entries would not regenerate unchanged sources); 2.17: ClassData.category and the template writes it (older entries would not regenerate unchanged sources); 2.16: FieldAttrs.asset (older entries drop the attribute of an unchanged source); 2.15: the template names the parameter of AcceptPropertyVisitor propertyVisitor so a field named v compiles (older entries would not regenerate unchanged sources); 2.14: FieldAttrs.no_factory, and IntrusivePtr<T> is a factory field (older entries keep the stale attributes and the old pattern); 2.13: the template writes WriteJsonMembers and merges the members of a class with its reflected parent (older entries would not regenerate unchanged sources); 2.12: the template writes WriteJson (older entries would not regenerate unchanged sources); 2.11: the template registers every class in TypeRegistry and writes Parent and the parameter names (older entries would not regenerate unchanged sources); 2.10: ClassData.purpose and the template writes it (older entries would not regenerate unchanged sources); 2.9: the template passes the attributes of a field to Ser::Load (older cache entries would skip unchanged sources); 2.8: ClassData.marker_line; 2.7: FieldData.attributes (BE_FIELD_ATTRS); 2.6: String and FixedString are primitive strings (stored FieldData.is_primitive); 2.5: the template writes StringUtils (older cache entries would skip unchanged sources, so their output would not be regenerated); 2.4: ClassData.icon; 2.1: ClassData.is_abstract; 2.2: FileMetadata.warnings; 2.3: parser fixes (inline bodies, namespace A::B, real lines)
+    CACHE_VERSION = "2.22"  # 2.22: FileMetadata.commands (BE_EDITOR_COMMAND) and the generated GetGeneratedEditorCommands (older entries would not regenerate unchanged sources); 2.21: ClassData.is_abstract reads the class's own declarations, and an abstract class below a factory base registers in no factory (older entries keep the old flag); 2.20: ClassData.event_fields and the template writes eventFields (older entries would not regenerate unchanged sources); 2.19: FieldAttrs.drawer (older entries drop the attribute of an unchanged source); 2.18: the template keeps what AcceptPropertyVisitor of the parent answers (older entries would not regenerate unchanged sources); 2.17: ClassData.category and the template writes it (older entries would not regenerate unchanged sources); 2.16: FieldAttrs.asset (older entries drop the attribute of an unchanged source); 2.15: the template names the parameter of AcceptPropertyVisitor propertyVisitor so a field named v compiles (older entries would not regenerate unchanged sources); 2.14: FieldAttrs.no_factory, and IntrusivePtr<T> is a factory field (older entries keep the stale attributes and the old pattern); 2.13: the template writes WriteJsonMembers and merges the members of a class with its reflected parent (older entries would not regenerate unchanged sources); 2.12: the template writes WriteJson (older entries would not regenerate unchanged sources); 2.11: the template registers every class in TypeRegistry and writes Parent and the parameter names (older entries would not regenerate unchanged sources); 2.10: ClassData.purpose and the template writes it (older entries would not regenerate unchanged sources); 2.9: the template passes the attributes of a field to Ser::Load (older cache entries would skip unchanged sources); 2.8: ClassData.marker_line; 2.7: FieldData.attributes (BE_FIELD_ATTRS); 2.6: String and FixedString are primitive strings (stored FieldData.is_primitive); 2.5: the template writes StringUtils (older cache entries would skip unchanged sources, so their output would not be regenerated); 2.4: ClassData.icon; 2.1: ClassData.is_abstract; 2.2: FileMetadata.warnings; 2.3: parser fixes (inline bodies, namespace A::B, real lines)
     
     def __init__(self, cache_path: Path):
         """
@@ -130,7 +130,8 @@ class MetadataCache:
         return current_hash != cached_hash
     
     def update_file(self, path: Path, classes: List[ClassData], enums: List[EnumData],
-                    warnings: Optional[List[ParseWarning]] = None) -> None:
+                    warnings: Optional[List[ParseWarning]] = None,
+                    commands: Optional[List[EditorCommandData]] = None) -> None:
         """
         Update cache with new file metadata.
         
@@ -139,6 +140,7 @@ class MetadataCache:
             classes: List of classes found in file
             enums: List of enums found in file
             warnings: Reflection markers the parser skipped (replayed on every run)
+            commands: BE_EDITOR_COMMAND markers of the file, those with an error included
         """
         path_str = str(path.resolve())
         
@@ -149,6 +151,7 @@ class MetadataCache:
             classes=classes,
             enums=enums,
             warnings=list(warnings or []),
+            commands=list(commands or []),
         )
         
         self.files[path_str] = metadata
@@ -285,6 +288,11 @@ class MetadataCache:
             meta = self.files[key]
             return meta.classes, meta.enums
         return [], []
+
+    def get_file_commands(self, path: Path) -> List[EditorCommandData]:
+        """BE_EDITOR_COMMAND markers of a cached file; empty when it is not cached."""
+        meta = self.files.get(str(path.resolve()))
+        return meta.commands if meta else []
 
     def find_factory_bases(self) -> List[ClassData]:
         """

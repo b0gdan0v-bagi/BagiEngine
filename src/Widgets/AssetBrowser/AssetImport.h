@@ -1,0 +1,93 @@
+#pragma once
+
+#include <BECore/File/Path.h>
+#include <BECore/Resource/AssetKind.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <cstdint>
+#include <expected>
+
+/**
+ * The import of a file from anywhere on this machine into the game's `assets/`: the one place that decides whether it may happen and does
+ * it (the rules: `Widgets/AssetBrowser/CLAUDE.md`, "Import and listing"). No ImGui and no `CoreManager`: every service is a parameter.
+ * Every refusal is a code and one sentence and leaves the disk and the library as they were; an empty folder this call made stays.
+ */
+
+namespace BECore {
+
+    class FileSystem;
+    class TextureLibrary;
+
+    /// The largest file an import reads and copies
+    inline constexpr uint64_t kMaxImportBytes = uint64_t{64} * 1024 * 1024;
+
+    /// The longest side of a picture an import decodes to learn its size
+    inline constexpr uint32_t kMaxImportImageSide = 16384;
+
+    /// The most folders below `assets` an import may name
+    inline constexpr size_t kMaxImportFolderDepth = 8;
+
+    /// The longest file name an import may give, extension not counted
+    inline constexpr size_t kMaxImportNameLength = 100;
+
+    /// What an import refused: a code for a client and a sentence for a person
+    CORE_ENUM(AssetImportCode, uint8_t, InvalidParams, SourceNotFound, UnsupportedAsset, AssetExists, SpriteExists, ImportFailed)
+
+    struct AssetImportError {
+        AssetImportCode code = AssetImportCode::InvalidParams;
+        String message;
+    };
+
+    /// What to import; an empty member is one not given
+    struct AssetImportRequest {
+        String source;  ///< an absolute path of an existing file
+        String folder;  ///< virtual, `assets` or `assets/<part>/...`; default by the kind of the file
+        String name;    ///< the new file's name without the extension; default the source's
+        String sprite;  ///< a `TextureLibrary` entry for the picture (a picture only)
+    };
+
+    /// What `CheckAssetImport` decided: the whole import short of writing it
+    struct AssetImportPlan {
+        Path target;  ///< real, in the top layer of the mount
+        String path;  ///< virtual
+        AssetKind kind = AssetKind::None;
+        Vector<uint8_t> bytes;  ///< what the source held when it was checked, so what is written is what was judged
+        Optional<uint32_t> width;
+        Optional<uint32_t> height;
+        Optional<String> sprite;
+    };
+
+    /// What an import did
+    struct AssetImported {
+        String path;  ///< virtual: what a field of the content takes
+        AssetKind kind = AssetKind::None;
+        uint64_t bytes = 0;
+        Optional<uint32_t> width;
+        Optional<uint32_t> height;
+        Optional<String> sprite;
+        bool savedLibrary = false;
+    };
+
+    /// What `ImportAsset` needs besides the file system. The callables are called only during the call
+    struct AssetImportServices {
+        TextureLibrary* library = nullptr;    ///< null: no entry can be made, a request with a `sprite` is `InvalidParams`
+        FunctionRef<bool()> saveLibrary;      ///< `TextureLibrary::Save` of the game's library
+        FunctionRef<void(StringView)> evict;  ///< drops a virtual path from the resource cache, so a failed earlier load of the name is not remembered
+    };
+
+    /// The folder an import of @p kind uses when none is named: `assets/textures`, `assets/fonts`, `assets/sounds`, `assets/models`; empty for a kind that is not imported
+    [[nodiscard]] StringView DefaultImportFolder(AssetKind kind);
+
+    /**
+     * @brief Decides whether @p request may be imported and where it would land, reading the source and writing nothing
+     *
+     * Reads the source whole to judge it (a picture decodes, a sound decodes, a font and a model begin with their magic bytes).
+     * @p library is the one a `sprite` entry would join (null: none).
+     */
+    [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library);
+
+    /// Copies the file into the top layer of `assets` when `CheckAssetImport` allows it, then stores and saves the sprite entry when one was asked for
+    [[nodiscard]] std::expected<AssetImported, AssetImportError> ImportAsset(const FileSystem& fileSystem, const AssetImportRequest& request, const AssetImportServices& services);
+
+}  // namespace BECore

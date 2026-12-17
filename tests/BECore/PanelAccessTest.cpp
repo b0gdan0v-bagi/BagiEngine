@@ -62,17 +62,17 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(PanelAccessTest, TheAgentChatPanelIsRefusedWholeAndTheReasonNamesTokens) {
-        const FakePanel chat("AgentChatPanel", "view.agentChat");
+    TEST(PanelAccessTest, TheMcpPanelIsRefusedWholeAndTheReasonNamesTokens) {
+        const FakePanel chat("McpConnectPanel", "view.mcpConnect");
         EXPECT_TRUE(Mentions(FindPanelRefusal(chat), "tokens"));
-        // Its field is the text the person sends to an agent: an agent never writes it, whichever way the panel is found
-        const FakePanel byNameOnly("AgentChatPanel", "");
+        // Whichever way the panel is found
+        const FakePanel byNameOnly("McpConnectPanel", "");
         EXPECT_TRUE(FindPanelRefusal(byNameOnly).has_value());
     }
 
-    TEST(PanelAccessTest, TheTerminalPanelIsRefused) {
-        EXPECT_TRUE(Mentions(FindPanelRefusal(FakePanel("TerminalPanel", "view.terminal")), "shell"));
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("TerminalPanel", "")).has_value()) << "by its name too";
+    TEST(PanelAccessTest, TheChatWindowsAreRefused) {
+        EXPECT_TRUE(Mentions(FindPanelRefusal(FakePanel("NewChatPanel", "terminal.newChat")), "program"));
+        EXPECT_TRUE(FindPanelRefusal(FakePanel("TerminalChatPanel", "")).has_value()) << "a chat window has no open command: its name finds it";
     }
 
     TEST(PanelAccessTest, ShortcutsAreRefusedAsRowsAndThePreferencesPanelOffersNoControlForThem) {
@@ -138,7 +138,7 @@ namespace BECore::Tests {
     }
 
     TEST(PanelAccessTest, APanelUnderADeniedCommandIsRefusedByDerivationAndOthersAreNot) {
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "agentChat.future")).has_value());
+        EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "mcpConnect.future")).has_value());
         EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "project.future")).has_value());
         EXPECT_TRUE(FindPanelRefusal(FakePanel("FuturePanel", "terminal.future")).has_value());
         EXPECT_FALSE(FindPanelRefusal(FakePanel("FuturePanel", "view.future")).has_value());

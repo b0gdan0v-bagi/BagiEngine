@@ -148,7 +148,7 @@ namespace BECore::Tests {
     TEST(HttpRequestTest, APolicyWithoutATokenAdmitsNobody) {
         EXPECT_FALSE(IsSameSecret("", ""));
 
-        const HttpLocalPolicy policy;
+        const HttpLocalPolicy policy{};
         HttpRequestReader reader(policy);
         EXPECT_EQ(reader.Feed(BytesOf(GoodRequest())), HttpReadState::Refused);
         EXPECT_EQ(reader.GetError().status, HttpStatus::kUnauthorized);

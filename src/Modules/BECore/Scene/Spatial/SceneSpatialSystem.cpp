@@ -3,11 +3,14 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Renderer/IRenderer.h>
+#include <BECore/Renderer/Render3D/EnvironmentTexture.h>
+#include <BECore/Renderer/Render3D/LutTexture.h>
 #include <BECore/Renderer/Render3D/MeshData.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/EnvironmentComponent.h>
 #include <BECore/Scene/Spatial/LocalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
@@ -119,6 +122,8 @@ namespace BECore {
         // Made before the models are appended: their level of detail depends on where they are seen from
         if (camera != nullptr) {
             _scene3D.camera = camera->MakeCamera();
+            _scene3D.post = camera->MakePostSettings();
+            _scene3D.post.ldr.grade.lut = FindLut(renderer, camera->_lutTexture);
         }
         IGpuDevice* device = nullptr;
         bool deviceAsked = false;
@@ -196,6 +201,9 @@ namespace BECore {
                 _scene3D.localLights.push_back(component->MakeLight());
             }
         }
+        const EnvironmentComponent* const environment = FindShown(_environments);
+        _scene3D.fog = environment != nullptr ? environment->MakeFog() : Fog3D{};
+        FillEnvironment(renderer, environment);
         return true;
     }
 
@@ -392,8 +400,70 @@ namespace BECore {
         LOG_ERROR("Scene '{}': cannot draw in 3D: {}", _scene.GetName().ToStringView(), reason);
     }
 
+    IntrusivePtr<ITexture> SceneSpatialSystem::FindLut(IRenderer& renderer, PoolString path) {
+        // A renderer with no GPU device draws nothing in 3D (FindDevice() says so once), so a table is neither decoded nor reported for it
+        if (renderer.GetGpuDevice() == nullptr) {
+            return {};
+        }
+        if (path == _lutPath) {
+            return _lut;
+        }
+        if (_lut) {
+            renderer.WaitIdle();  // the frame in flight may still read the table the chain holds
+            _lut = {};
+        }
+        _lutPath = path;
+        if (path.Empty()) {
+            return {};
+        }
+        std::expected<IntrusivePtr<ITexture>, String> loaded = LoadLutTexture(renderer, path);
+        if (!loaded) {
+            Report(Format("{}; the camera draws without colour grading", loaded.error()));
+            return {};
+        }
+        _lut = std::move(*loaded);
+        return _lut;
+    }
+
+    void SceneSpatialSystem::FillEnvironment(IRenderer& renderer, const EnvironmentComponent* component) {
+        // As FindLut(): a renderer with no GPU device draws nothing in 3D, so the file is neither read nor reported for it
+        if (renderer.GetGpuDevice() == nullptr) {
+            _scene3D.environment.reset();
+            return;
+        }
+        const PoolString path = component != nullptr ? component->_environment : PoolString();
+        if (path != _environmentPath) {
+            if (_environment) {
+                renderer.WaitIdle();  // the frame in flight may still read the maps
+                _environment.reset();
+            }
+            _environmentPath = path;
+            if (!path.Empty()) {
+                std::expected<Environment3D, String> loaded = LoadEnvironmentTexture(renderer, path);
+                if (loaded) {
+                    _environment = std::move(*loaded);
+                } else {
+                    Report(Format("{}; the scene draws with the flat ambient", loaded.error()));
+                }
+            }
+        }
+        if (_environment && component != nullptr) {
+            _environment->intensity = component->_intensity;
+            _environment->yawRadians = component->GetYawRadians();
+            _environment->showSky = component->_showSky;
+            _environment->skyIntensity = component->_skyIntensity;
+        }
+        _scene3D.environment = _environment;
+    }
+
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
+        _scene3D.post.ldr.grade.lut = {};
+        _scene3D.environment.reset();
+        _lut = {};
+        _lutPath = {};
+        _environment.reset();
+        _environmentPath = {};
         if (_meshes.empty() && _models.empty() && !_rendered) {
             return;
         }
@@ -474,6 +544,14 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>) {
         RemoveFrom(_localLights, component);
+    }
+
+    void SceneSpatialSystem::AddEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>) {
+        _environments.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>) {
+        RemoveFrom(_environments, component);
     }
 
     void SceneSpatialSystem::AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {

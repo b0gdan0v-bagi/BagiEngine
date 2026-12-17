@@ -63,6 +63,8 @@ CMakeLists.txt text eol=lf
 *.7z   binary
 *.glb  binary
 *.ktx2 binary
+*.hdr  binary
+*.env  binary
 
 # Fuzz seeds are raw bytes (CRLF inside a request head is the input): never normalized
 /tests/Fuzz/corpus/** binary

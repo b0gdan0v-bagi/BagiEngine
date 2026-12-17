@@ -20,8 +20,8 @@ namespace BECore {
     };
 
     /**
-     * @brief Registers the control API methods that edit the node tree of a scene: `scene_add_node`, `scene_remove_node`, `scene_move_node` and
-     * `scene_rename_node`.
+     * @brief Registers the control API methods that edit the node tree of a scene: `scene_add_node`, `scene_remove_node`, `scene_move_node`,
+     * `scene_rename_node` and `scene_duplicate_node` (the answer of the last is the copy, as `scene_add_node`'s is the new node).
      *
      * Each change is a step of @p history, which must outlive the handlers, and is announced by SceneEvents::SceneStructureEditedEvent. Without
      * @p authoring a node takes only a name the PoolString pool holds. Shapes and codes: `.claude/rules/control-scene-api.md`. Registering twice

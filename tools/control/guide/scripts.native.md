@@ -6,7 +6,7 @@ The roots, global events and components differ from game to game: `script_guide(
 1. `script_write` the file under `assets/` and read `error` of the answer. `script_list` and `script_read` show what is there: read a file before you overwrite it.
 2. Attach it: `scene_add_component` a `ScriptComponent` on the node (a node holds one), then `scene_set` its field `script` to the path.
 3. A written file is on disk at once and `undo` does not take it back. The component and its field are edits of the scene like any other: save them only when the person asks.
-4. To try it, play it: `play()`, then `step(frames=60)`, and read what it did before you `stop()`, which brings the scenes back as they were (the component's `error` goes with it).
+4. A script runs only in Play: before it, `script_reload(path)` or `content_validate` shows a syntax error of an attached file, and the component's `error` stays empty. To try it, play it: `play()`, then `step(frames=60)`, and read what it did before you `stop()`, which brings the scenes back as they were (the component's `error` goes with it).
 5. `script_log()` has what the script printed and its errors; `scene_get` gives the field `error` of the component. Correct the text and write it again; `script_reload` reads a file that changed without you. When `status()` says `Play` before you start, the person is playing: leave it.
 
 A refused engine call reads `path:line: code: message`, with the codes of the control API (guide("errors") lists them). `not_found` on a member means the type has no such member: ask `script_guide` for its names.

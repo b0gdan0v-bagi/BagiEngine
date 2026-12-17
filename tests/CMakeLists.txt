@@ -80,7 +80,10 @@ target_include_directories(BagiBox2dDeterminismScene PUBLIC ${BOX2D_SHARED_DIR})
 target_link_libraries(BagiBox2dDeterminismScene PUBLIC box2d)
 target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOAT_OPTION})
 
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule RuntimeModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene)
+# RuntimeModule whole: the panel models register in static initializers, and the shipped panels name models no test names (cl emits an
+# inline vtable in every unit that uses it, so nothing else pulls such a model's object out of the archive)
+be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene
+    WHOLE_ARCHIVE RuntimeModule)
 
 # The cook of the textures exists on a desktop only
 if(TARGET TextureCookModule)
@@ -152,6 +155,10 @@ if(Python3_FOUND)
     # in the everyday run too: a commit made outside the todo loop (a deploy's copy) runs no other check of the CLAUDE.md sizes
     add_test(NAME BagiDocBudget
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_doc_budget.py --root ${BAGI_ENGINE_DIR})
+    # every id of EditorCommandIds is a BE_EDITOR_COMMAND with a CATEGORY that names an EditorCommandCategory (CI/scripts/check_editor_commands.py); the generator
+    # stops the configure on a marker it cannot read, this closes what it cannot see: a constant declared the old way
+    add_test(NAME BagiEditorCommands
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_editor_commands.py --root ${BAGI_ENGINE_DIR})
     # the MCP input of the remote gateway is untrusted: mutated requests into its app (tools/agentremote/CLAUDE.md, "Fuzzing"); 77 without `mcp`
     add_test(NAME BagiAgentRemoteFuzz
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/agentremote/tests/agentremote_fuzz.py)

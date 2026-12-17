@@ -84,7 +84,7 @@ class MacosPipelineTest(unittest.TestCase):
         self.assertEqual(option_of(build, "--target"), MACOS_TARGET)
         written = Path(option_of(build, "--out")) / option_of(build, "--zip-name")
         self.assertEqual(Path(self.jobs["app"]["artifacts"]["package"]), written)
-        # The editor's app (BagiEngine.app with the demo's content), opened in the Chat layout; a game's app has neither
+        # The editor's app (BagiEngine.app with the demo's content), opened in the Agents workspace by --chat; a game's app has neither
         words = build.split()
         self.assertIn("--app", words)
         self.assertIn("--chat", words)

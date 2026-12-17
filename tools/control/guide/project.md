@@ -80,7 +80,7 @@ end
 
 return Counter
 """)
-scene_add_component(node="Screen", type="ScriptComponent")
+scene_add_component(node="Screen", component="ScriptComponent")
 scene_set(node="Screen", component="ScriptComponent", path="script", value="assets/scripts/counter.luau")
 
 content_validate()

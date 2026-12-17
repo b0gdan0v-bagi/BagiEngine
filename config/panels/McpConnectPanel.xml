@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<PanelAsset id="McpConnect" title="MCP" command="view.mcpConnect" category="Agents" open="false" width="720" height="420">
+  <sources>
+    <item name="mcp" model="McpConnectPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelEmptyState" id="unsupported" icon="circle-alert" text="No MCP server on this platform: the editor in a browser page has none" visible="!mcp.supported"/>
+    <element type="PanelRow" id="line" visible="mcp.supported">
+      <elements>
+        <element type="PanelText" id="status" bind="mcp.statusText" icon="plug"/>
+        <element type="PanelText" id="address" bind="mcp.addressText" style="Disabled" visible="mcp.listening"/>
+        <element type="PanelButton" id="start" icon="play" text="Start MCP" command="mcpConnect.start" enableWhen="mcp.canStart" tooltip="Start the editor's MCP server on this machine (127.0.0.1)"/>
+        <element type="PanelButton" id="stop" icon="square" text="Stop MCP" command="mcpConnect.stop" enableWhen="mcp.canStop" tooltip="Stop the server: every client's token stops working"/>
+        <element type="PanelCheckbox" id="autostart" bind="mcp.autostart" text="Autostart" visible="mcp.supported" tooltip="Start the server when the editor starts. Saved at once"/>
+      </elements>
+    </element>
+    <element type="PanelText" id="saveError" bind="mcp.error" style="Error" wrap="true" visible="mcp.hasError"/>
+    <element type="PanelSlot" id="focus" name="mcpConnectFocus"/>
+    <element type="PanelSeparator" id="clientsSeparator" title="Clients" visible="mcp.supported"/>
+    <element type="PanelEmptyState" id="noServer" icon="plug" text="MCP is off: no client can connect. Press Start MCP" visible="mcp.canStart"/>
+    <element type="PanelTable" id="clients" source="mcp.rows" scrollRows="8" visible="mcp.hasRows">
+      <columns>
+        <item type="Button" id="showCalls" icon="list" tooltip="Open the Console on the Agent category with this client's calls" command="mcpConnect.showCalls" argument="name"/>
+        <item type="Text" id="name" title="Client" field="name" tooltipField="nameTip"/>
+        <item type="Text" id="lastCall" title="Last call" field="lastCallText"/>
+        <item type="Text" id="tool" title="Tool" field="toolText"/>
+        <item type="Text" id="errors" title="Errors" field="errors" styleField="errorStyle" tooltipField="errorText"/>
+        <item type="Button" id="revoke" icon="x" tooltip="End this client's token: its program gets refusals from now on" command="mcpConnect.revoke" argument="name" enableField="canRevoke"/>
+      </columns>
+    </element>
+    <element type="PanelSection" id="external" title="External agent" defaultOpen="false" visible="mcp.supported">
+      <elements>
+        <element type="PanelText" id="externalNote" text="Only for an agent you start in a terminal of your own. A chat of the editor (New chat) connects by itself: nothing here is needed for it." style="Disabled" wrap="true"/>
+        <element type="PanelCombo" id="agent" bind="mcp.agent" items="mcp.agentItems" width="14" tooltip="The program to write the setup for"/>
+        <element type="PanelText" id="preview" bind="mcp.setupPreview" style="Disabled" wrap="true"/>
+        <element type="PanelButton" id="copySetup" icon="copy" text="Copy setup" command="mcpConnect.copySetup" enableWhen="mcp.canCopySetup" tooltip="Make a client agent-N and copy this text with its token to the clipboard (the token is shown nowhere else)"/>
+        <element type="PanelText" id="note" bind="mcp.projectNote" style="Disabled" wrap="true"/>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

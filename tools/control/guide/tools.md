@@ -13,6 +13,16 @@ Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], tru
 - `node`: list only that node and what is below it. `limit`: the most nodes, 1 to 5000, default 500; `truncated` says some are left out.
 - Errors: `no_scene`, `node_not_found`, `invalid_params` (a bad path, id or limit).
 
+## scene_find
+<!-- keywords: scene_find, find node, search nodes, nodes by name, nodes by component, nodes with a value -->
+
+Finds the nodes of the active scene that meet every criterion given, instead of reading the whole `scene_tree`. Answers what `scene_tree` does: `{scene, nodes: [{path, id, layer, name, components}], truncated}`; nothing found is an empty `nodes`.
+
+- `name`: a text the node's name contains (case-sensitive). `component`: a type name the node holds, as `scene_get` takes it.
+- `field` and `value` (both, and `component`): a property path of that component, as the `path` of `scene_get`, whose value equals `value`. A number equals a number of any width (`3` finds a float `3.0`), a string a string, a bool a bool; no other kind matches, and a component without that path does not match.
+- `limit`: the most nodes, 1 to 5000, default 500; `truncated` says some are left out. Generated nodes are searched too.
+- Errors: `no_scene`, `invalid_params` (no criterion, `field` without `value` or `component`, a `value` that is no scalar, a bad `limit`), `invalid_path` (a malformed `field`).
+
 ## scene_get
 <!-- keywords: scene_get, read component, fields of a component, component value -->
 
@@ -76,11 +86,22 @@ Renames a node and answers `{id, node}`: the path after the change.
 - Paths that went through the old name may name another node now: list the tree again.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `interning`, `invalid_params`.
 
+## scene_duplicate_node
+<!-- keywords: scene_duplicate_node, duplicate node, copy node, clone node -->
+
+Copies a node with its components and everything below it, right after it. Answers `{id, node}` of the **copy**.
+
+- The copy is called `Name (copy)`, `Name (copy 2)` and so on; `name` gives it that name instead (the rules of `scene_rename_node`), inside the same step.
+- One step of the scene edit history: `undo` removes the copy, `redo` brings it back with the same ids. It replaces `scene_add_node`, `scene_add_component` and a `scene_set` per field.
+- The scene root cannot be copied.
+- Errors: `no_scene`, `node_not_found` (also the root), `generated_node`, `interning`, `invalid_params`.
+
 ## scene_add_component
 <!-- keywords: scene_add_component, add component, attach component, new component -->
 
 Adds a component of a factory type (`list_types` with `creatable`) with its default fields; `scene_set` then writes them. Answers `{component, id, node}`.
 
+- `component` is the type name, as in `scene_remove_component` and `scene_set` (the control method's own param is `type`).
 - A node that holds the type already is `component_exists`.
 - Errors: `no_scene`, `node_not_found`, `generated_node`, `unknown_type`, `component_exists`, `invalid_params`.
 
@@ -133,6 +154,7 @@ Makes a node and what is below it match a snapshot entry (read with `scene_snaps
 
 Takes back `steps` (default 1) steps of the scene's edit history, or of the document with that id (`doc_list`). Nothing to apply is applied: 0, no error.
 
+- `dropped: true` says a step whose commands no longer fit the scene (a node it names is gone) was skipped and the rest was taken back.
 - Refused with `edit_open` while an edit group is open (end it first).
 - Errors: `no_scene`, `edit_open`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.
 
@@ -146,13 +168,15 @@ The reverse of `undo`, with the same params, answer and errors.
 
 The newest `limit` (default 50) steps of the scene's edit history, oldest first, with the open edit group (`{group}`), or of a document's history. Reads and changes nothing.
 
+- A step of field edits of the scene adds `node` (its path; left out when the node is gone), `component` and `edits`: `[{path, before, after, truncated?}]` with the values as the file holds them, at most 8 (`editsOmitted` counts the rest), each value cut at 64 bytes. Another step has its `label` only.
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `unsupported_kind`, `not_editable`.
 
 ## scene_save
 <!-- keywords: scene_save, save scene, write to disk, save -->
 
-Writes the active scene to its SceneConfig file (the overlay's when the game runs with `content_overlay`). Answers `{file, notes, persistent, scene}`.
+Writes the active scene to its SceneConfig file (the overlay's when the game runs with `content_overlay`). Answers `{file, notes, persistent, problems, scene}`.
 
+- `problems` is `{errors, warnings}`, the counts of `content_validate` for the saved scene; errors do not stop the save, so read it (`content_validate` lists them).
 - Writes no node file and no screen (`doc_save` does). Refused with `edit_open` while an edit group is open.
 - Errors: `no_scene`, `edit_open`, `save_failed`.
 
@@ -161,8 +185,10 @@ Writes the active scene to its SceneConfig file (the overlay's when the game run
 
 Checks content as a whole and writes nothing: the active scene, or the open document with that id (`doc_list`), unsaved edits included.
 
-- Answers `{document, errors, findings: [{component, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.
+- Answers `{checked, document, errors, findings: [{component, document, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.
 - `cook` adds what the cook finds (use it before a save).
+- `project` (not with `document`) checks every loaded scene and, in the editor, every node file, screen and material in one call: `document` is `project`, `checked` counts what was looked at, and the `document` of a finding is the scene (`scene:<name>`) or document it stands in (empty in a single check). A document it had to open is closed again, so `doc_list` says the same after; a document you opened and edited is checked with its edits. The sprite library and the configs are not checked. It runs on the main thread: a large project takes a moment. Use it before the last `scene_save`.
+- Findings: errors come first, the list is cut at a limit (`truncated`), `errors` and `warnings` count all. A field that names a file by an absolute path of this machine is an error: bring the file in with `asset_import`.
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`.
 
 ## doc_list
@@ -195,6 +221,7 @@ Reads one value of a document: `{document, path, value}`.
 Writes one value of a document as one step of its history (`undo` with the document id takes it back) and answers `{dirty, document, path, value}`: what it holds now.
 
 - The address as in `doc_get`. The edit stays in memory until `doc_save`.
+- `config:ApplicationConfig` answers `warning` too (here and in `doc_save`): it is read when the program starts, so only the next start changes.
 - Errors: those of `doc_get` and of `scene_set` (`type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`), and `edit_open` for a scene document while another client's edit group is open.
 
 ## doc_put
@@ -241,7 +268,7 @@ Writes the edits of a document to its file (the overlay's under `content_overlay
 ## list_types
 <!-- keywords: list_types, types, type names, search types, find a component, base class, creatable -->
 
-Lists the reflected types in tiers: the type names a `scene_add_component` `type`, a `scene_list_insert` `type` or a snapshot `type` takes.
+Lists the reflected types in tiers: the type names a `scene_add_component` `component`, a `scene_list_insert` `type` or a snapshot `type` takes.
 
 - No `base` and no `query`: `{groups: [{base, count}], hint, total}`, the factory bases (`IComponent`, ...) and how many types each holds. Read on with `base`.
 - With `base` or `query`: `{total, truncated?, types: [{name}], hint?}`, sorted by name (with `query`: name matches first, then field, then help, each by name). `truncated` says `total` is above the rows: narrow with `query` or a more derived `base`, or raise `limit`.
@@ -297,9 +324,9 @@ Writes a whole Luau script file, new or over the old one, and answers `{path, fi
 
 Reads the changed script files again and replaces the running code: `{scripts: [{path, swapped, error?}]}`.
 
-- Only the scripts that a ScriptComponent has started, or failed to start, are listed; a new component reads the file anyway, and `script_write` has reloaded what it wrote.
+- Listed: the scripts a ScriptComponent has started or failed to start, and a file that a ScriptComponent names but that has not run yet (the scene is not played): its row has `swapped: false` and, when the file does not read or compile, the `error`. `script_write` has reloaded what it wrote.
 - `path`: that one script only. `swapped`: the call replaced the code.
-- Errors: `invalid_params`, `unknown_script` (no scene holds that path).
+- Errors: `invalid_params`, `unknown_script` (no ScriptComponent of a loaded scene names that path).
 
 ## script_log
 <!-- keywords: script_log, script log, script errors, print -->
@@ -388,6 +415,27 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 <!-- keywords: job_list, jobs, running jobs, list jobs, what is running -->
 
 `{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
+
+## asset_list
+<!-- keywords: asset_list, list files, content files, textures, sounds, fonts, models, assets by kind -->
+
+The content files of the game by kind: `{assets: [{kind, path, sprites?}], total, truncated}`, sorted by `path`.
+
+- `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
+- `limit`: 1 to 500, default 200; `total` counts every match and `truncated` says rows were cut: narrow the query.
+- A picture's `sprites` are the sprite library entries that use the file. Scripts are not listed: `script_list`.
+- Errors: `invalid_params` (an unknown `kind`, which lists the valid ones, a bad `limit` or `folder`).
+
+## asset_import
+<!-- keywords: asset_import, import, file from disk, png, wav, font, sprite entry, copy into assets -->
+
+Copies a picture, sound, font or model of this machine into the game's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
+
+- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font or model has its magic bytes. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
+- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds` or `assets/models` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
+- `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
+- It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
+- Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
 ## play
 <!-- keywords: play, play, start game, run the game -->

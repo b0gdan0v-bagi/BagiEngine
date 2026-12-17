@@ -38,7 +38,6 @@ namespace BECore {
         _view.layoutIsAuto = settings != nullptr && choice == EditorLayoutChoice::Auto;
         _view.layoutIsDesktop = settings != nullptr && choice == EditorLayoutChoice::Desktop;
         _view.layoutIsPhone = settings != nullptr && choice == EditorLayoutChoice::Phone;
-        _view.layoutIsChat = settings != nullptr && choice == EditorLayoutChoice::Chat;
     }
 
     void MainMenuModel::FollowReleaseCheck() {

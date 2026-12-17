@@ -4,6 +4,7 @@
 checks must fail after `setup` and pass after `solution`). Both start the editor in a fresh folder, stop it afterwards and give a
 result, never an exception: an editor that does not start or an agent that cannot run is a result with an `error`. The MCP token
 is read from the editor's user folder, written to the agent's config file (mode 0600) and kept out of every result and log.
+A scenario with a `checkout` runs its agent in a copy of the repository's tracked files, never in the repository itself.
 """
 
 import json
@@ -22,6 +23,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shots"))
 
+import bagi_project  # noqa: E402
 import eval_agent  # noqa: E402
 import eval_journal  # noqa: E402
 import eval_scenarios  # noqa: E402
@@ -40,6 +42,11 @@ from game_process import (  # noqa: E402
 CLIENT_NAME = "eval"  # what the editor's activity journal calls this runner's control connection
 EDITOR_FLAGS = ("--editor", "--mcp", "--mcp-port=0")  # the MCP's own port is the system's: nothing to collide with
 OVERLAY_FLAG = "--content-overlay="
+PROJECT_FLAG = "--project="  # `kProjectFlag`: the folder the editor opens as the game
+PROJECT_FOLDER = "project"
+CHECKOUT_FOLDER = "checkout"
+GIT_TIMEOUT_SECONDS = 120.0
+PROJECT_NAME = "Eval project"
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps the token and the journal
 ADDRESS_PATTERN = "MCP: listening on "  # followed by the URL, up to the end of the word
 TOKEN_FILE = "mcp-token"
@@ -102,7 +109,13 @@ def check_scratch_root(scratch_root: Path) -> None:
 
 
 def run_scenario(
-    exe: Path, item: eval_scenarios.EvalScenario, agent: eval_agent.AgentSettings, scratch_root: Path, timeouts: Timeouts | None = None, keep: bool = False
+    exe: Path,
+    item: eval_scenarios.EvalScenario,
+    agent: eval_agent.AgentSettings,
+    scratch_root: Path,
+    timeouts: Timeouts | None = None,
+    keep: bool = False,
+    repository: Path = eval_scenarios.REPOSITORY_ROOT,
 ) -> ScenarioResult:
     """One measured run. The scratch folder is removed afterwards unless `keep`."""
     timeouts = timeouts or Timeouts()
@@ -112,7 +125,7 @@ def run_scenario(
     if folder is None:
         return result
     try:
-        _measure(exe, eval_scenarios.expand_tmp(item, str(folder)), agent, folder, timeouts, result)
+        _measure(exe, eval_scenarios.expand_tmp(item, str(folder)), agent, folder, timeouts, result, repository)
     except (RunnerError, GameLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
         result.passed = False
         result.error = str(error)
@@ -123,7 +136,12 @@ def run_scenario(
 
 
 def validate_scenario(
-    exe: Path, item: eval_scenarios.EvalScenario, scratch_root: Path, timeouts: Timeouts | None = None, keep: bool = False
+    exe: Path,
+    item: eval_scenarios.EvalScenario,
+    scratch_root: Path,
+    timeouts: Timeouts | None = None,
+    keep: bool = False,
+    repository: Path = eval_scenarios.REPOSITORY_ROOT,
 ) -> ValidationResult:
     """No model: after `setup` at least one check fails, after `solution` every check passes."""
     timeouts = timeouts or Timeouts()
@@ -135,13 +153,14 @@ def validate_scenario(
         return result
     expanded = eval_scenarios.expand_tmp(item, str(folder))
     try:
-        with EditorSession(exe, expanded, folder, timeouts, wait_for_mcp=False) as session:
+        with EditorSession(exe, expanded, folder, timeouts, wait_for_mcp=False, repository=repository) as session:
             eval_scenarios.run_setup(session.client, expanded)
             if eval_scenarios.judge(session.client, expanded).passed:
                 result.problems.append("vacuous scenario: every check already passes after setup")
             eval_scenarios.run_solution(session.client, expanded)
             after = eval_scenarios.judge(session.client, expanded)
             result.problems.extend(f"the solution leaves a check failing: {failure}" for failure in after.failures)
+            result.problems.extend(f"the solution breaks a file it must leave: {failure}" for failure in session.changed_untouched())
     except (RunnerError, GameLaunchError, eval_scenarios.EvalScenarioError, ControlError, ConnectionClosed, OSError, ValueError) as error:
         result.error = str(error)
     finally:  # also on Ctrl+C: the folder holds the bearer token
@@ -151,9 +170,12 @@ def validate_scenario(
 
 
 class EditorSession:
-    """One headless editor with its MCP server, in `folder`; a context manager that stops it (a clean `quit`, then a kill) and keeps its log."""
+    """One headless editor with its MCP server, in `folder`; a context manager that stops it (a clean `quit`, then a kill) and keeps its log.
+    `repository` is the work tree a `checkout` scenario copies; `work_dir` is the folder the agent works in (None: an empty one of its own)."""
 
-    def __init__(self, exe: Path, item: eval_scenarios.EvalScenario, folder: Path, timeouts: Timeouts, wait_for_mcp: bool = True):
+    def __init__(
+        self, exe: Path, item: eval_scenarios.EvalScenario, folder: Path, timeouts: Timeouts, wait_for_mcp: bool = True, repository: Path = eval_scenarios.REPOSITORY_ROOT
+    ):
         self.exe = exe
         self.item = item
         self.folder = folder
@@ -161,6 +183,11 @@ class EditorSession:
         self.wait_for_mcp = wait_for_mcp
         self.editor_dir = folder / "editor"
         self.overlay = folder / "overlay"
+        self.project_dir = folder / PROJECT_FOLDER
+        self.checkout_dir = folder / CHECKOUT_FOLDER
+        self.repository = repository
+        self.work_dir: Path | None = None
+        self.untouched_before: dict[str, bytes | None] = {}
         self.url = ""
         self.token = ""
         self.client: BagiControlClient | None = None
@@ -170,6 +197,17 @@ class EditorSession:
     def __enter__(self) -> "EditorSession":
         self.editor_dir.mkdir(parents=True, exist_ok=True)
         try:
+            if self.item.project is not None:
+                bagi_project.create_project(self.project_dir, PROJECT_NAME, template=self.item.project)
+                self.work_dir = self.project_dir
+            elif self.item.checkout is not None:
+                copy_tracked_files(self.repository, self.checkout_dir)
+                self.work_dir = self.checkout_dir
+            if self.work_dir is not None:
+                self.untouched_before = eval_scenarios.read_files(self.work_dir, self.item.untouched)
+                missing = [path for path, content in self.untouched_before.items() if content is None]
+                if missing:
+                    raise RunnerError(f"`untouched` names {', '.join(missing)}, which the agent's folder lacks (a checkout holds the tracked files only)")
             self._start()
         except BaseException:
             self.close()
@@ -183,7 +221,7 @@ class EditorSession:
         environment = {**os.environ, EDITOR_DIR_VARIABLE: str(self.editor_dir)}
         for attempt in range(2):  # free_port() frees the port before the editor binds it: once more when someone took it meanwhile
             port = free_port()
-            flags = [*EDITOR_FLAGS, f"{OVERLAY_FLAG}{self.overlay}", *self.item.flags]
+            flags = [*EDITOR_FLAGS, f"{OVERLAY_FLAG}{self.overlay}", *([f"{PROJECT_FLAG}{self.project_dir}"] if self.item.project else []), *self.item.flags]
             command = build_game_command(self.exe, port, headless=True, manual_clock=False, extra=flags)
             self._process = GameProcess(command, cwd=self.exe.parent, env=environment)
             self._process.start()
@@ -198,6 +236,10 @@ class EditorSession:
         if self.wait_for_mcp:
             self.url = self._wait_for_address()
             self.token = self._read_token()
+
+    def changed_untouched(self) -> list[str]:
+        """What the agent (or a solution) wrote by hand into the files the scenario holds fixed; the editor's own writes go to the overlay."""
+        return eval_scenarios.changed_files(self.untouched_before, self.work_dir) if self.work_dir is not None else []
 
     def _wait_for_address(self) -> str:
         process = self._process
@@ -251,6 +293,28 @@ class EditorSession:
             pass
 
 
+def copy_tracked_files(repository: Path, destination: Path) -> None:
+    """The files `git ls-files` lists in `repository`, regular files copied and symlinks kept as links, into `destination`: what a chat sees in
+    the checkout, with its `CLAUDE.md` files, in a place where an agent that edits by hand cannot damage the real one."""
+    try:
+        listing = subprocess.run(["git", "-C", str(repository), "ls-files", "-z"], capture_output=True, timeout=GIT_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise RunnerError(f"cannot list the tracked files of {repository}: {error}") from error
+    if listing.returncode != 0:
+        raise RunnerError(f"git ls-files failed in {repository}: {listing.stderr.decode('utf-8', errors='replace').strip()}")
+    destination.mkdir(parents=True, exist_ok=True)
+    for name in listing.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
+        if not name:
+            continue
+        source, target = repository / name, destination / name
+        if source.is_symlink():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.symlink_to(os.readlink(source))
+        elif source.is_file():  # a submodule's folder and a file deleted but not yet staged are no regular files
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+
+
 def _new_folder(scratch_root: Path, scenario_id: str, result: ScenarioResult) -> Path | None:
     try:
         check_scratch_root(scratch_root)
@@ -267,8 +331,10 @@ def _finish_folder(folder: Path, keep: bool, result: ScenarioResult) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def _measure(exe: Path, item: eval_scenarios.EvalScenario, agent: eval_agent.AgentSettings, folder: Path, timeouts: Timeouts, result: ScenarioResult) -> None:
-    session = EditorSession(exe, item, folder, timeouts)
+def _measure(
+    exe: Path, item: eval_scenarios.EvalScenario, agent: eval_agent.AgentSettings, folder: Path, timeouts: Timeouts, result: ScenarioResult, repository: Path
+) -> None:
+    session = EditorSession(exe, item, folder, timeouts, repository=repository)
     try:
         with session:
             assert session.client is not None
@@ -276,8 +342,8 @@ def _measure(exe: Path, item: eval_scenarios.EvalScenario, agent: eval_agent.Age
             result.toolsListBytes = _tools_list_bytes(session.url, session.token, timeouts.call)
             _run_agent(item, agent, session, folder, result)
             report = eval_scenarios.judge(session.client, item)
-            result.failures = report.failures
-            result.passed = report.passed and not result.timedOut
+            result.failures = [*report.failures, *session.changed_untouched()]
+            result.passed = not result.failures and not result.timedOut
     finally:
         result.editorProblems = session.problems
         result.journal = eval_journal.read_journal(session.editor_dir)
@@ -305,15 +371,24 @@ def _tools_list_bytes(url: str, token: str, timeout: float) -> int:
 def _run_agent(item: eval_scenarios.EvalScenario, settings: eval_agent.AgentSettings, session: EditorSession, folder: Path, result: ScenarioResult) -> None:
     config_path = folder / "mcp-config.json"
     eval_agent.write_mcp_config(config_path, session.url, session.token, settings.server_name)
-    command = eval_agent.build_command(settings, item.prompt, config_path, session.url)
-    workdir = folder / "agent"  # empty: the agent has no file of this repository to read
+    in_folder = session.work_dir is not None
+    hint = ""
+    if in_folder and settings.command_template is None:
+        try:
+            hint = eval_agent.read_content_hint()  # what a chat gives an agent in a project or in the demo
+        except eval_agent.AgentHintError as error:
+            raise RunnerError(str(error)) from error
+    command = eval_agent.build_command(settings, item.prompt, config_path, session.url, in_folder, hint)
+    # A project or checkout run is in that folder, as a person's agent is; otherwise the folder is empty: the agent has no file of this repository to read.
+    workdir = session.work_dir if session.work_dir is not None else folder / "agent"
     workdir.mkdir(exist_ok=True)
+    environment = eval_agent.agent_environment(os.environ, (session.url, session.token) if in_folder else None)
     stream_path, error_path = folder / STREAM_FILE, folder / ERROR_FILE
     # The output goes to files, not pipes: nothing has to read it while the agent runs, and what a killed agent wrote stays readable.
     with open(stream_path, "wb") as stream, open(error_path, "wb") as errors:
         try:
             process = subprocess.Popen(
-                command, cwd=workdir, env=eval_agent.agent_environment(os.environ), stdin=subprocess.DEVNULL, stdout=stream, stderr=errors, **_own_group()
+                command, cwd=workdir, env=environment, stdin=subprocess.DEVNULL, stdout=stream, stderr=errors, **_own_group()
             )
         except OSError as error:
             raise RunnerError(f"cannot start the agent {command[0]}: {error}") from error

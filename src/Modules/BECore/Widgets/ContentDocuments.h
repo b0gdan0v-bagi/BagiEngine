@@ -123,6 +123,14 @@ namespace BECore {
 
         /// The open document of the id @p id, or null
         [[nodiscard]] virtual ContentDocument* Find(StringView id) = 0;
+
+        /**
+         * @brief Closes the open document of the id @p id when it has no unsaved edits; true when it did
+         *
+         * For a caller that opened a document itself to read it. A pointer to the document, and its history, is dead afterwards: a window that
+         * got the document through Open() holds one, so only a document the caller found closed may be closed. The default has no document to close.
+         */
+        [[nodiscard]] virtual bool Close(StringView id);
     };
 
     class ContentDocuments;
@@ -179,6 +187,9 @@ namespace BECore {
 
         /// The open document of the id @p id, of the earliest source that has it; null when none does
         [[nodiscard]] ContentDocument* Find(StringView id);
+
+        /// `ContentDocumentSource::Close` of the sources in order, until one closes it; false when none does. No `doc_*` method calls it: a client has no close
+        [[nodiscard]] bool Close(StringView id);
 
     private:
         friend class ContentDocumentsHandle;

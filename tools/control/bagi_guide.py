@@ -18,8 +18,8 @@ from bagi_hints import HINT_GROUPS, hints_for
 GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 
-# The profile of a server: LOCAL starts games, EDITOR edits the content of an editor that already runs, APP does that and writes its scripts (the
-# sidecar's chat, never the gateway), NATIVE is the editor's own server, which also runs the editor's commands and plays the game itself
+# The profile of a server: LOCAL starts games, EDITOR edits the content of an editor that already runs, APP does that and writes its scripts (never the
+# gateway), NATIVE is the editor's own server, which also runs the editor's commands and plays the game itself
 LOCAL = "local"
 EDITOR = "editor"
 APP = "app"
@@ -74,9 +74,11 @@ TOPICS = {
     "particles": Topic("a burst of particles on a click, and the look of the effect"),
     "audio": Topic("a sound that plays on an action"),
     "commands": Topic("the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop", NATIVE),
+    "scenes": Topic("the scenes of the game: list them, open one, make a new one, and the question about unsaved edits", NATIVE),
+    "nodefiles": Topic("a node file from a node of the scene, placing one, and what is refused", NATIVE),
     "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
-    "limits": Topic("what this server cannot do (a new scene, an import, clicking the game, hearing, C++), and what to tell the person", NATIVE),
+    "limits": Topic("what this server cannot do (an import, clicking the game, hearing, C++), and what to tell the person", NATIVE),
     "calls": Topic("which calls answer at once, which after a frame or two, and which start long work", NATIVE),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),

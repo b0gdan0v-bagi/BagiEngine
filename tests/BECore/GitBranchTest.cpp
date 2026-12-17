@@ -139,4 +139,80 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadGitBranch(_root / "b"), "");
     }
 
+    TEST_F(GitBranchTest, CommitFromALooseRef) {
+        WriteFile(_root / ".git" / "HEAD", "ref: refs/heads/todo/x\n");
+        WriteFile(_root / ".git" / "refs" / "heads" / "todo" / "x", Format("{}\n", kSha1));
+        EXPECT_EQ(ReadGitCommit(_root), "0123456789ab");
+        EXPECT_EQ(ReadGitCommit(_root).size(), kCommitLength);
+    }
+
+    TEST_F(GitBranchTest, CommitFromAPackedRef) {
+        WriteFile(_root / ".git" / "HEAD", "ref: refs/heads/main\n");
+        WriteFile(_root / ".git" / "packed-refs", Format("# pack-refs with: peeled fully-peeled sorted\n"
+                                                         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa refs/heads/maintenance\n"
+                                                         "{} refs/heads/main\n"
+                                                         "^bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+                                                         kSha1));
+        EXPECT_EQ(ReadGitCommit(_root), "0123456789ab");
+    }
+
+    TEST_F(GitBranchTest, ALooseRefWinsOverAPackedOne) {
+        WriteFile(_root / ".git" / "HEAD", "ref: refs/heads/main\n");
+        WriteFile(_root / ".git" / "refs" / "heads" / "main", "ffffffffffffffffffffffffffffffffffffffff\n");
+        WriteFile(_root / ".git" / "packed-refs", Format("{} refs/heads/main\n", kSha1));
+        EXPECT_EQ(ReadGitCommit(_root), "ffffffffffff");
+    }
+
+    TEST_F(GitBranchTest, CommitOfADetachedHead) {
+        WriteFile(_root / ".git" / "HEAD", Format("{}\n", kSha256));
+        EXPECT_EQ(ReadGitCommit(_root), "0123456789ab");
+    }
+
+    TEST_F(GitBranchTest, CommitInALinkedWorktreeReadsTheCommonDirectory) {
+        // `git worktree add`: <repo>/.git/worktrees/w1 has HEAD and a commondir; the branch is in <repo>/.git/refs
+        WriteFile(_root / "repo" / ".git" / "refs" / "heads" / "todo" / "w", Format("{}\n", kSha1));
+        WriteFile(_root / "repo" / ".git" / "worktrees" / "w1" / "HEAD", "ref: refs/heads/todo/w\n");
+        WriteFile(_root / "repo" / ".git" / "worktrees" / "w1" / "commondir", "../..\n");
+        WriteFile(_root / "w1" / ".git", Format("gitdir: {}\n", (_root / "repo" / ".git" / "worktrees" / "w1").View()));
+        EXPECT_EQ(ReadGitCommit(_root / "w1"), "0123456789ab");
+        EXPECT_EQ(ReadGitBranch(_root / "w1"), "todo/w");
+    }
+
+    TEST_F(GitBranchTest, CommitInASubmoduleFollowsItsGitdirFile) {
+        WriteFile(_root / ".git" / "modules" / "engine" / "HEAD", "ref: refs/heads/todo/y\n");
+        WriteFile(_root / ".git" / "modules" / "engine" / "refs" / "heads" / "todo" / "y", Format("{}\n", kSha1));
+        WriteFile(_root / "engine" / ".git", "gitdir: ../.git/modules/engine\n");
+        EXPECT_EQ(ReadGitCommit(_root / "engine"), "0123456789ab");
+    }
+
+    TEST_F(GitBranchTest, CommitGivesEmptyWhereThereIsNothingToRead) {
+        EXPECT_EQ(ReadGitCommit(Path()), "");
+
+        MakeDirectory(_root / ".git");
+        EXPECT_EQ(ReadGitCommit(_root), "") << "no HEAD";
+
+        WriteFile(_root / ".git" / "HEAD", "ref: refs/heads/gone\n");
+        EXPECT_EQ(ReadGitCommit(_root), "") << "a ref no file holds";
+    }
+
+    TEST_F(GitBranchTest, CommitGivesEmptyForAGarbageRef) {
+        WriteFile(_root / ".git" / "HEAD", "ref: refs/heads/main\n");
+        WriteFile(_root / ".git" / "refs" / "heads" / "main", "not a commit\n");
+        EXPECT_EQ(ReadGitCommit(_root), "");
+
+        WriteFile(_root / ".git" / "refs" / "heads" / "main", "0123456789abcdef\n");
+        EXPECT_EQ(ReadGitCommit(_root), "") << "a short id";
+
+        WriteFile(_root / ".git" / "HEAD", "garbage\n");
+        EXPECT_EQ(ReadGitCommit(_root), "");
+    }
+
+    TEST_F(GitBranchTest, CommitDoesNotFollowARefOutOfTheRefsFolder) {
+        WriteFile(_root / ".git" / "secret", Format("{}\n", kSha1));
+        WriteFile(_root / ".git" / "HEAD", "ref: refs/../secret\n");
+        EXPECT_EQ(ReadGitCommit(_root), "");
+        WriteFile(_root / ".git" / "HEAD", "ref: secret\n");
+        EXPECT_EQ(ReadGitCommit(_root), "");
+    }
+
 }  // namespace BECore::Tests

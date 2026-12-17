@@ -22,7 +22,7 @@ namespace BECore::Tests {
         };
 
         /// Files a cook copies: no cooker reads them (a reflected type of the editor may mirror one, but the run-time reader is hand-written, so a `.bin` would replace the XML)
-        constexpr Array<ListedConfig, 39> kCopied = {{
+        constexpr Array<ListedConfig, 41> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},
             {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Game mode never reads "
@@ -33,7 +33,9 @@ namespace BECore::Tests {
             {"ShadersPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ConfigEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ConsolePanel", "an editor-only panel asset, like FileChangesPanel"},
-            {"TerminalPanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"TerminalChatPanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"NewChatPanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"McpConnectPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ProfilerPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"PoolStringsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"PreferencesPanel", "an editor-only panel asset, like FileChangesPanel"},
@@ -45,7 +47,6 @@ namespace BECore::Tests {
             {"MainMenuPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ViewportToolbarPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"PhoneBarPanel", "an editor-only panel asset, like FileChangesPanel"},
-            {"ChatBarPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"SpriteLibraryPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"SceneEditorToolbarPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"SceneInspectorPanel", "an editor-only panel asset, like FileChangesPanel"},
@@ -53,13 +54,14 @@ namespace BECore::Tests {
             {"AssetBrowserPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ExportPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ActivityPanel", "an editor-only panel asset, like FileChangesPanel"},
-            {"AgentChatPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"FieldHelpPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"StringTablePanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ThemeEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"HistoryPanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"ScenesPanel", "an editor-only panel asset, like HistoryPanel"},
             {"PhysicsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ParticleEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"TodoPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"FieldHelpConfig", "editor data: the scene editor's field help reads the XML through the file system, so that a file written during the run is read at once"},
             {"ParticlePresets", "editor data: the particle editor reads the XML through the file system, so that a file written during the run is read at once"},
             {"SDLWindowConfig", "the path in ApplicationConfig names the .xml, and the window config is read by SDLWindowConfig::Deserialize from that file"},
@@ -75,7 +77,7 @@ namespace BECore::Tests {
         constexpr Array<StringView, 2> kWithoutShippedFile = {"GamesConfig", "TextureLibrary"};
 
         /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name, the two of the SDL GPU module and those of the stock sprite materials
-        constexpr Array<StringView, 18> kShippedShaders = {"Draw2D",
+        constexpr Array<StringView, 28> kShippedShaders = {"Draw2D",
                                                            "Lit3D",
                                                            "Lit3DShadowed",
                                                            "ShadowDepth3D",
@@ -87,6 +89,16 @@ namespace BECore::Tests {
                                                            "Lit3DSkinned",
                                                            "Lit3DSkinnedShadowed",
                                                            "ShadowDepth3DSkinned",
+                                                           "Sky",
+                                                           "TonemapAces",
+                                                           "TonemapAgx",
+                                                           "BloomThreshold",
+                                                           "BloomDownsample",
+                                                           "BloomUpsample",
+                                                           "Fxaa",
+                                                           "ColorGradeLut",
+                                                           "ColorGradeVignette",
+                                                           "ColorGradeLutVignette",
                                                            "ImGui",
                                                            "EmptyFragment",
                                                            "SpriteFlash",
@@ -186,8 +198,9 @@ namespace BECore::Tests {
             EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}.shader", name))).outcome, CookOutcome::Cooked) << String(name).c_str();
             EXPECT_TRUE(IsFile(_tree.OutConfig(0) / "shaders" / Format("{}.shaderbin", name))) << String(name).c_str();
         }
-        for (const StringView source : {"Draw2D.slang", "Lit3D.slang", "ShadowDepth3D.slang", "ImGui.slang", "EmptyFragment.slang", "SpriteFlash.slang", "SpriteOutline.slang", "SpriteDissolve.slang",
-                                        "SpriteGrayscale.slang", "ShaderBindings.slangh", "LocalLights.slangh", "Skinning.slangh", "Sprite2D.slangh"}) {
+        for (const StringView source :
+             {"Draw2D.slang", "Lit3D.slang", "ShadowDepth3D.slang", "ImGui.slang", "EmptyFragment.slang", "SpriteFlash.slang", "SpriteOutline.slang", "SpriteDissolve.slang", "SpriteGrayscale.slang",
+              "Fxaa.slang", "ColorGrade.slang", "Srgb.slangh", "ShaderBindings.slangh", "LocalLights.slangh", "Pbr.slangh", "Skinning.slangh", "Sprite2D.slangh"}) {
             EXPECT_EQ(Require(FindRow(_cook, 0, Format("shaders/{}", source))).outcome, CookOutcome::Skipped) << String(source).c_str();
         }
         const CookReport verified = VerifyCooked(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance());

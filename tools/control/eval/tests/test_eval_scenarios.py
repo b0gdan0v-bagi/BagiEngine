@@ -108,6 +108,76 @@ def test_a_scenario_that_breaks_the_format_is_refused_with_its_line(tmp_path, li
     assert error.line == 2 and "scenes-ui.jsonl:2:" in str(error)
 
 
+PROJECT = {"project": "echo-bells", "untouched": ["config/SceneConfig.xml", "assets/scripts/echo_bells.luau"]}
+
+
+def test_a_project_scenario_keeps_its_template_and_its_untouched_files(tmp_path):
+    (item,) = eval_scenarios.load(write_file(tmp_path, "scenes-ui.jsonl", scenario_line(**PROJECT)))
+    assert item.project == "echo-bells" and item.untouched == PROJECT["untouched"]
+    plain = eval_scenarios.load(write_file(tmp_path, "scenes-ui.jsonl", scenario_line()))[0]
+    assert plain.project is None and plain.untouched == []
+
+
+@pytest.mark.parametrize(
+    "members, reason",
+    [
+        ({"project": "echo-bells"}, "\"untouched\" is missing"),
+        ({"untouched": ["config/SceneConfig.xml"]}, "\"project\" is missing"),
+        ({**PROJECT, "project": "no-such-game"}, "a template of the player"),
+        ({**PROJECT, "project": ""}, "\"project\" has to be a non-empty string"),
+        ({**PROJECT, "untouched": []}, "\"untouched\" is empty"),
+        ({**PROJECT, "untouched": "config/SceneConfig.xml"}, "\"untouched\" has to be a list"),
+        ({**PROJECT, "untouched": [3]}, "a list of file names"),
+        ({**PROJECT, "untouched": ["/etc/hosts"]}, "a path inside the project"),
+        ({**PROJECT, "untouched": ["config/../project.xml"]}, "a path inside the project"),
+        ({**PROJECT, "untouched": ["config\\SceneConfig.xml"]}, "a path inside the project"),
+        ({**PROJECT, "untouched": ["config/NoSuchFile.xml"]}, "would compare nothing"),
+        ({**PROJECT, "untouched": ["config/SceneConfig.xml", "config/SceneConfig.xml"]}, "twice"),
+    ],
+)
+def test_a_project_member_that_would_judge_nothing_or_reach_outside_is_refused(tmp_path, members, reason):
+    assert reason in str(refusal(write_file(tmp_path, "scenes-ui.jsonl", scenario_line(**members))))
+
+
+CHECKOUT = {"checkout": "BagiDemo", "untouched": ["tools/demo/config/SceneConfig.xml"]}
+
+
+def test_a_checkout_scenario_keeps_its_executable_and_its_untouched_files(tmp_path):
+    (item,) = eval_scenarios.load(write_file(tmp_path, "scenes-ui.jsonl", scenario_line(**CHECKOUT)))
+    assert item.checkout == "BagiDemo" and item.project is None and item.untouched == CHECKOUT["untouched"]
+
+
+@pytest.mark.parametrize(
+    "members, reason",
+    [
+        ({**CHECKOUT, "project": "echo-bells"}, "exclude each other"),
+        ({"checkout": "BagiDemo"}, "\"untouched\" is missing"),
+        ({"checkout": "", "untouched": CHECKOUT["untouched"]}, "\"checkout\" has to be a non-empty string"),
+        ({**CHECKOUT, "untouched": []}, "\"untouched\" is empty"),
+        ({**CHECKOUT, "untouched": ["tools/demo/config/NoSuchFile.xml"]}, "the checkout has no file"),
+        ({**CHECKOUT, "untouched": ["tools/../CLAUDE.md"]}, "a path inside the checkout"),
+        ({**CHECKOUT, "untouched": ["/etc/hosts"]}, "a path inside the checkout"),
+        ({**CHECKOUT, "untouched": ["CLAUDE.md", "CLAUDE.md"]}, "twice"),
+    ],
+)
+def test_a_checkout_member_that_would_judge_nothing_or_reach_outside_is_refused(tmp_path, members, reason):
+    assert reason in str(refusal(write_file(tmp_path, "scenes-ui.jsonl", scenario_line(**members))))
+
+
+def test_changed_files_names_what_was_edited_or_deleted_and_nothing_else(tmp_path):
+    (tmp_path / "a.xml").write_bytes(b"one")
+    (tmp_path / "b.xml").write_bytes(b"two")
+    before = eval_scenarios.read_files(tmp_path, ["a.xml", "b.xml", "missing.xml"])
+    assert before == {"a.xml": b"one", "b.xml": b"two", "missing.xml": None}
+    assert eval_scenarios.changed_files(before, tmp_path) == []
+    (tmp_path / "a.xml").write_bytes(b"one ")
+    (tmp_path / "b.xml").unlink()
+    (tmp_path / "missing.xml").write_bytes(b"")
+    failures = eval_scenarios.changed_files(before, tmp_path)
+    assert [text.split()[1] for text in failures] == ["a.xml", "b.xml", "missing.xml"]
+    assert "changed" in failures[0] and "deleted" in failures[1]
+
+
 def test_a_missing_member_is_named(tmp_path):
     line = scenario_line()
     del line["solution"]

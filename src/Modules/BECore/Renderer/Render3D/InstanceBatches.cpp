@@ -16,8 +16,24 @@ namespace BECore {
             return reinterpret_cast<uintptr_t>(pointer);
         }
 
+        /// The maps of a surface, in the order of their slots; one place to name them for the comparisons and the order
+        template <class T>
+        Array<ITexture*, 4> MapsOf(const T& bound) {
+            return {bound.normalMap, bound.metallicRoughnessMap, bound.occlusionMap, bound.emissiveMap};
+        }
+
+        /// Negative, zero or positive as the maps of @p a come before, equal or after those of @p b by address
+        int CompareMaps(const Array<ITexture*, 4>& a, const Array<ITexture*, 4>& b) {
+            for (size_t i = 0; i < a.size(); ++i) {
+                if (a[i] != b[i]) {
+                    return AddressOf(a[i]) < AddressOf(b[i]) ? -1 : 1;
+                }
+            }
+            return 0;
+        }
+
         bool BindSame(const InstanceBatch& a, const InstanceBatch& b) {
-            return a.mesh == b.mesh && a.texture == b.texture && a.normalMap == b.normalMap && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material;
+            return a.mesh == b.mesh && a.texture == b.texture && MapsOf(a) == MapsOf(b) && a.surface == b.surface && a.doubleSided == b.doubleSided && a.material == b.material;
         }
 
         InstanceBatch ShadowDrawOf(const InstanceBatch& lit) {
@@ -47,7 +63,10 @@ namespace BECore {
         return Key{.mesh = instance.mesh,
                    .texture = material.texture.Get(),
                    .normalMap = material.normalMap.Get(),
-                   .surface = skinned || cutout || material.normalMap || material.doubleSided,
+                   .metallicRoughnessMap = material.metallicRoughnessMap.Get(),
+                   .occlusionMap = material.occlusionMap.Get(),
+                   .emissiveMap = material.emissiveMap.Get(),
+                   .surface = skinned || cutout || material.normalMap || material.metallicRoughnessMap || material.occlusionMap || material.emissiveMap || material.doubleSided,
                    .doubleSided = material.doubleSided,
                    .opaque = !keepsListOrder && (cutout || material.tint.a == kOpaqueAlpha),
                    .skinned = skinned,
@@ -88,8 +107,8 @@ namespace BECore {
             if (a.key.texture != b.key.texture) {
                 return AddressOf(a.key.texture) < AddressOf(b.key.texture);
             }
-            if (a.key.normalMap != b.key.normalMap) {
-                return AddressOf(a.key.normalMap) < AddressOf(b.key.normalMap);
+            if (const int byMaps = CompareMaps(MapsOf(a.key), MapsOf(b.key)); byMaps != 0) {
+                return byMaps < 0;
             }
             if (a.key.surface != b.key.surface) {
                 return b.key.surface;
@@ -129,8 +148,16 @@ namespace BECore {
         _runs.clear();
         for (uint32_t position = 0; position < _order.size(); ++position) {
             const Key& key = _keys[_order[position]];
-            const InstanceBatch draw{
-                .mesh = key.mesh, .texture = key.texture, .normalMap = key.normalMap, .surface = key.surface, .doubleSided = key.doubleSided, .skinned = key.skinned, .material = key.material};
+            const InstanceBatch draw{.mesh = key.mesh,
+                                     .texture = key.texture,
+                                     .normalMap = key.normalMap,
+                                     .surface = key.surface,
+                                     .doubleSided = key.doubleSided,
+                                     .skinned = key.skinned,
+                                     .material = key.material,
+                                     .metallicRoughnessMap = key.metallicRoughnessMap,
+                                     .occlusionMap = key.occlusionMap,
+                                     .emissiveMap = key.emissiveMap};
             if (!_runs.empty() && BindSame(_runs.back().draw, draw)) {
                 _runs.back().end = position + 1;
                 continue;
@@ -195,7 +222,8 @@ namespace BECore {
         const Vec4 params{static_cast<float>(firstJoint), material.normalMap ? material.normalScale : 0.0f, eastl::max(material.alphaCutoff, 0.0f), static_cast<float>(lights.count)};
         const Color& tint = material.tint;
         const Vec4 linearTint{_srgbToLinear[tint.r], _srgbToLinear[tint.g], _srgbToLinear[tint.b], static_cast<float>(tint.a) / Details::kByteMax};
-        _data.push_back(InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices});
+        const Vec4 pbr{material.metallic, material.roughness, material.occlusionStrength, 0.0f};
+        _data.push_back(InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices, pbr, Vec4{material.emissive, 0.0f}});
     }
 
     bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights) {

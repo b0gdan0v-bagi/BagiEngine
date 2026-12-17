@@ -11,13 +11,13 @@
 ## Read before you write
 <!-- keywords: read first, scene_get, describe_type, before writing, field value -->
 
-- scene_tree() lists the nodes of the active scene with their components. scene_get(node, component) reads the fields of one component, scene_snapshot(node) a node and what is below it as JSON.
+- scene_tree() lists the nodes of the active scene with their components; scene_find(name, component, field, value) lists only the nodes that match, so look for a node with it instead of reading the whole tree. scene_get(node, component) reads the fields of one component, scene_snapshot(node) a node and what is below it as JSON.
 - list_types(base="IComponent", creatable=True) lists the components that can be added; describe_type(name) gives a type's fields, their kinds and enum values. With no argument list_types answers only the groups; ask with `base`.
 
 ## Write
 <!-- keywords: write, edit scene, set field, add node, remove node, move node, undo -->
 
-- Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_set_node sets the draw layer: a higher one is drawn above.
+- Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with its components and children as one step (and names the copy): use it instead of add_node, add_component and a scene_set per field. scene_set_node sets the draw layer: a higher one is drawn above.
 - Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
 - Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size.
 - A colour is four integers 0 to 255: scene_set takes one leaf, `path="color.r"` with `value=200` (then `g`, `b`, `a`), and refuses the whole `color`. scene_put takes it whole, `"color": {"r": 200, "g": 40, "b": 40, "a": 255}`. A UI element's `color` string "r,g,b,a" is another thing (below).

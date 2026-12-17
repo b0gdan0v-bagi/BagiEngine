@@ -2,6 +2,8 @@
 
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
+#include <CoreSdlGpu/SdlGpuFormats.h>
+#include <CoreSdlGpu/SdlGpuRenderTarget.h>
 #include <CoreSdlGpu/SdlGpuRendererBackend.h>
 #include <SDL3/SDL_gpu.h>
 
@@ -119,6 +121,8 @@ namespace BECore {
         _targetWidth = width;
         _targetHeight = height;
         _passHasColor = true;
+        _passColorFormat = ColorFormat::Output;
+        _passTarget = nullptr;
         _passDepth = nullptr;
         if (newPass) {
             // SDL has begun the pass with the viewport and the scissor of the whole target
@@ -140,6 +144,11 @@ namespace BECore {
     std::expected<IntrusivePtr<IGpuPipeline>, String> SdlGpuDevice::CreatePipeline(const PipelineDesc& desc) {
         if (!_backend) {
             return std::unexpected(String("SDL GPU: the backend of the device is destroyed"));
+        }
+        // SDL asserts on a colour format its device does not draw into
+        if (desc.colorAttachment && !SupportsColorFormat(desc.colorFormat)) {
+            return std::unexpected(
+                Format("SDL GPU: pipeline '{}' has the color format {}, which this device does not draw into", desc.debugName.ToStringView(), EnumUtils<ColorFormat>::ToString(desc.colorFormat)));
         }
         std::expected<IntrusivePtr<SdlGpuPipeline>, String> pipeline = SdlGpuPipeline::Create(*_device, _driver, *_objects, desc);
         if (!pipeline) {
@@ -168,6 +177,13 @@ namespace BECore {
             Report(SdlGpuFault::PassOrder, Format("{} outside a pass", call));
         }
         return _pass == SdlGpuPassState::Recording || _pass == SdlGpuPassState::In2DPass;
+    }
+
+    bool SdlGpuDevice::SupportsColorFormat(ColorFormat format) const {
+        if (format == ColorFormat::Output) {
+            return true;
+        }
+        return _device != nullptr && SDL_GPUTextureSupportsFormat(_device, ToSdlGpuColorFormat(format), SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
     }
 
     void SdlGpuDevice::BeginPass(const PassDesc& desc) {
@@ -251,6 +267,8 @@ namespace BECore {
         _targetWidth = target.width;
         _targetHeight = target.height;
         _passHasColor = desc.colorAttachment;
+        _passColorFormat = target.renderTarget ? target.renderTarget->GetColorFormat() : ColorFormat::Output;
+        _passTarget = target.renderTarget;
         _passDepth = depth;
         // SDL starts a pass with the viewport and the scissor of the whole target
         _viewportEmpty = false;
@@ -280,7 +298,7 @@ namespace BECore {
             Report(SdlGpuFault::Pipeline, "the pipeline is not one of this device");
             return;
         }
-        if (const GpuValidation fits = ValidatePipelineInPass(sdlPipeline->GetDesc(), _passHasColor, _passDepth != nullptr); !fits) {
+        if (const GpuValidation fits = ValidatePipelineInPass(sdlPipeline->GetDesc(), _passHasColor, _passDepth != nullptr, _passColorFormat); !fits) {
             Report(SdlGpuFault::Pipeline, fits.error());
             return;
         }
@@ -454,6 +472,7 @@ namespace BECore {
         }
         _bound.textures[slot] = IntrusivePtr<SdlGpuTexture>(sdlTexture);
         _bound.depthTextures[slot] = {};
+        _bound.targetTextures[slot] = {};
         _bound.staleTextures = true;
     }
 
@@ -476,6 +495,26 @@ namespace BECore {
         }
         _bound.depthTextures[slot] = IntrusivePtr<SdlGpuDepthTexture>(depth);
         _bound.textures[slot] = {};
+        _bound.targetTextures[slot] = {};
+        _bound.staleTextures = true;
+    }
+
+    void SdlGpuDevice::SetTargetTexture(uint32_t slot, IRenderTarget& target) {
+        if (!RequirePass("SetTargetTexture")) {
+            return;
+        }
+        auto* sdlTarget = dynamic_cast<SdlGpuRenderTarget*>(&target);
+        if (sdlTarget == nullptr || !sdlTarget->IsOwnedBy(*_objects) || sdlTarget->GetSdlTexture() == nullptr) {
+            Report(SdlGpuFault::Texture, "SetTargetTexture got no render target of this device");
+            return;
+        }
+        if (const GpuValidation valid = ValidateTargetTexture(slot, _passTarget == sdlTarget, sdlTarget->IsWritten()); !valid) {
+            Report(SdlGpuFault::Texture, valid.error());
+            return;
+        }
+        _bound.targetTextures[slot] = IntrusivePtr<SdlGpuRenderTarget>(sdlTarget);
+        _bound.textures[slot] = {};
+        _bound.depthTextures[slot] = {};
         _bound.staleTextures = true;
     }
 
@@ -546,7 +585,7 @@ namespace BECore {
             return false;
         }
         for (uint32_t slot = 0; slot < _bound.pipeline->GetTextureSlotCount(); ++slot) {
-            if (!_bound.textures[slot] && !_bound.depthTextures[slot]) {
+            if (!_bound.textures[slot] && !_bound.depthTextures[slot] && !_bound.targetTextures[slot]) {
                 Report(SdlGpuFault::Draw, Format("DrawIndexed without a texture in slot {}, which the shader reads", slot));
                 return false;
             }
@@ -563,6 +602,9 @@ namespace BECore {
         for (uint32_t slot = 0; slot < count; ++slot) {
             if (_bound.textures[slot]) {
                 bindings[slot] = {_bound.textures[slot]->GetSdlTexture(), _textureSampler};
+            } else if (_bound.targetTextures[slot]) {
+                // One level, so the trilinear sampler of the textures filters it linearly
+                bindings[slot] = {_bound.targetTextures[slot]->GetSdlTexture(), _textureSampler};
             } else {
                 bindings[slot] = {_bound.depthTextures[slot]->GetSdlTexture(), _depthSampler};
             }

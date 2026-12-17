@@ -4,6 +4,7 @@ line refuses. The tools of the system are stood in for, so these run on any host
 import os
 import plistlib
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -108,17 +109,34 @@ def test_the_package_is_a_bundle_and_its_zip(tmp_path):
 
 
 def test_the_plist_names_the_program_the_version_and_the_oldest_system(tmp_path):
-    out = make(MacGame(tmp_path), tmp_path / "out")
+    game = MacGame(tmp_path)
+    roots = []
+    out = make(game, tmp_path / "out", build_number=lambda root: roots.append(root) or 42)
 
     plist = plistlib.loads((out / "BagiEngine.app" / "Contents" / "Info.plist").read_bytes())
 
     assert plist["CFBundleExecutable"] == TARGET
     assert plist["CFBundleIdentifier"] == "dev.bagiengine.editor"
     assert plist["CFBundleShortVersionString"] == VERSION
+    # The site orders the apps of a page by a whole number and refuses a dotted one
+    assert plist["CFBundleVersion"] == "42"
+    assert roots == [game.engine_root]
     assert plist["LSMinimumSystemVersion"] == "26.0"
     assert plist["NSHighResolutionCapable"] is True
     assert plist["NSDocumentsFolderUsageDescription"]
     assert plist["CFBundleIconFile"] == "AppIcon"
+
+
+def test_the_build_number_is_the_commit_count_and_1_outside_git(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "sub").mkdir(parents=True)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    for _ in range(2):
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "c"], check=True)
+
+    assert package_app.commit_count(repo / "sub") == 2
+    assert package_app.commit_count(tmp_path / "none") == 1
 
 
 def test_search_paths_into_the_checkout_are_deleted_before_anything_is_signed(tmp_path):
@@ -230,13 +248,13 @@ def test_an_app_is_made_on_macos_and_windows_only(tmp_path, capsys):
 CHAT_CONFIG = "Resources/content/platform/config/EditorConfig.xml"
 
 
-def test_chat_has_the_editor_start_in_the_chat_layout_with_the_agent_connected(tmp_path):
+def test_chat_has_the_editor_open_the_chat_workspace(tmp_path):
     plain = make(MacGame(tmp_path / "plain"), tmp_path / "plain-out")
     tools = FakeTools()
     out = make(MacGame(tmp_path / "chat"), tmp_path / "chat-out", tools=tools, chat=True)
 
     config = (out / "BagiEngine.app/Contents" / CHAT_CONFIG).read_text(encoding="utf-8")
-    assert config == '<?xml version="1.0"?>\n<root layout="Chat"/>\n'
+    assert config == '<?xml version="1.0"?>\n<root workspace="Chat"/>\n'
     assert files_of(out / "BagiEngine.app/Contents") == files_of(plain / "BagiEngine.app/Contents") | {CHAT_CONFIG}
     # The cook reads the content without the platform layer, which holds the file
     assert tools.had_platform_at_cook is False
@@ -354,7 +372,9 @@ def overlay_of(out: Path) -> str:
 
 
 def test_a_game_app_is_named_after_its_target(tmp_path):
-    out = make(make_game(tmp_path), tmp_path / "out", game=True)
+    game = make_game(tmp_path)
+    roots = []
+    out = make(game, tmp_path / "out", game=True, build_number=lambda root: roots.append(root) or 7)
 
     assert (out / "bagi-package.txt").read_text(encoding="utf-8") == f"{APP}/Contents/MacOS/{TARGET}\n"
     # `app`, not `editor`: the writes stay out of the bundle and go to a folder of the game's own
@@ -375,6 +395,8 @@ def test_a_game_app_is_named_after_its_target(tmp_path):
     assert plist["CFBundleIdentifier"] == "dev.bagiengine.game"
     assert plist["CFBundleIconFile"] == "AppIcon"
     assert plist["CFBundleShortVersionString"] == VERSION
+    assert plist["CFBundleVersion"] == "7"
+    assert roots == [game.game_root]
     assert "NSDocumentsFolderUsageDescription" not in plist
 
 

@@ -58,7 +58,7 @@ KEY_PANEL_COMMAND = "view.stringTable"
 KEY_BIND = "strings.keyInput"
 KEY_ADD_COMMAND = "stringTable.addKey"
 KEY_NAME = "mcp.smoke.key"
-DENIED_PANEL = "AgentChatPanel"
+DENIED_PANEL = "McpConnectPanel"
 DENIED_COMMAND = "file.quit"
 LONG_COMMAND = "export.start"  # read, never run
 STEP_FRAMES = 3
@@ -149,7 +149,7 @@ async def check_scripts(call, overlay: Path) -> None:
     check(read == SCRIPT_TEXT, f"script_read gave another text: {read!r}")
 
     await call("scene_add_node", {"name": SCRIPT_NODE_NAME})
-    await call("scene_add_component", {"node": SCRIPT_NODE_NAME, "type": "ScriptComponent"})
+    await call("scene_add_component", {"node": SCRIPT_NODE_NAME, "component": "ScriptComponent"})
     await call("scene_set", {"node": SCRIPT_NODE_NAME, "component": "ScriptComponent", "path": "script", "value": SCRIPT_PATH})
 
     check((await answer("play"))["playState"] == "Play", "play did not start the game")
@@ -224,6 +224,8 @@ async def check_context(call) -> None:
     panels = await answer("editor_panels")
     check(panels["panels"], f"editor_panels lists no panel: {panels}")
     check("playState" in await answer("status"), "status answers no playState")
+    listed = await answer("asset_list", {"kind": "Texture", "limit": 1})
+    check("total" in listed and "assets" in listed, f"asset_list answers {listed}")
 
     row = await answer("editor_commands", {"id": LONG_COMMAND})
     if row["available"]:

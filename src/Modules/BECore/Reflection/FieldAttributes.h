@@ -5,8 +5,12 @@
 
 namespace BECore {
 
-    /// `drawer(sprite)`: the field is a TextureLibrary name. A content check reads it so, whatever editor the name asks for
+    /// `drawer(sprite)`: the field is a TextureLibrary name. A content check reads the three names so, whatever editor each asks for
     inline constexpr StringView kSpriteDrawerName = "sprite";
+    /// `drawer(fontFamily)`: the field is a family of the `families` table of TextConfig.xml; empty is the default family
+    inline constexpr StringView kFontFamilyDrawerName = "fontFamily";
+    /// `drawer(config)`: the field is the name of a config of the ConfigManager; empty names none
+    inline constexpr StringView kConfigDrawerName = "config";
 
     /**
      * @brief What `BE_FIELD_ATTRS(...)` says about one reflected field
@@ -34,7 +38,8 @@ namespace BECore {
         bool required = false;
         /// `asset(<Kind>)`: the string names a file of this kind, and the inspector takes a dropped asset of it; `None` otherwise
         AssetKind asset = AssetKind::None;
-        /// `drawer(<name>)`: the name of the editor the field asks for, empty when the field has none. The core gives a meaning to `kSpriteDrawerName` alone
+        /// `drawer(<name>)`: the name of the editor the field asks for, empty when the field has none. A content check gives a meaning to `kSpriteDrawerName`, `kFontFamilyDrawerName` and
+        /// `kConfigDrawerName`
         StringView drawer{};
 
         constexpr bool operator==(const FieldAttributes&) const = default;

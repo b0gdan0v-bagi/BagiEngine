@@ -36,7 +36,7 @@ def main() -> int:
 
     session = GameSession()
     try:
-        session.launch(exe=str(exe))
+        session.launch(exe=str(exe), extra=["--catalog"])
         status = session.call("status")
         print("manual clock:", status["manualClock"], "frame:", status["frame"])
         assert status["manualClock"] and status["frame"] == 0

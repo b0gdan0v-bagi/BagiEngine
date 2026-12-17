@@ -29,6 +29,13 @@ namespace BECore::Demo {
             return &_control;
         }
 
+#if BE_WITH_EDITOR
+        /// The demo is a content showcase: a chat in its editor is told the task is the open content
+        [[nodiscard]] bool AgentsEditContent() const override {
+            return true;
+        }
+#endif
+
         /// Shows the loaded scene @p name; the one that shows already changes nothing, and so does a scene this build does not offer
         /// (DemoStressNames::IsOffered). A stress scene that is left lets go of what runs outside it
         /// (Stress::ReleaseStressScene); a call of SceneManager::SetActiveScene past this function does not

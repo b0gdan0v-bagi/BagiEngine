@@ -189,11 +189,12 @@ A class that does not exist is refused with `unknown_type`, and the file keeps e
 
 ## What is never a document call
 
-A scene is not edited this way. The call is refused and the answer names the tools of the scene:
+A scene is not edited this way, even the open one. The call is refused and the answer names the tools of the scene:
 
 <!-- source: docs/guide/scripts/edit_files_as_documents.py -->
 ```python
-        scene = refused(session, "doc_put", {"document": SCENE, "path": "x", "value": 1})
+        active = next(row["id"] for row in session.call("doc_list", {"kind": "scene"})["documents"] if row["open"])
+        scene = refused(session, "doc_put", {"document": active, "path": "x", "value": 1})
         print("scene refused:", scene)
         assert "scene_put" in str(scene)
 ```

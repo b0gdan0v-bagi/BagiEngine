@@ -44,6 +44,8 @@ namespace BECore {
         BE_REFLECT_FIELD Vector<String> notes;
         /// False when the file lives only as long as the program does
         BE_REFLECT_FIELD bool persistent = true;
+        /// Only for a config the program reads at its start (DocumentStartSettings.h)
+        BE_REFLECT_FIELD Optional<TextView> warning;
     };
 
 }  // namespace BECore

@@ -13,6 +13,7 @@
 #include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/SceneTreeListing.h>
 #include <Events/SceneEvents.h>
 
 namespace BECore {
@@ -32,62 +33,6 @@ namespace BECore {
             SceneProvider find;
             SceneAuthoringProvider authoring;
             SceneEditHistory* history = nullptr;
-        };
-
-        /// The nodes of a subtree as `scene_tree` lists them
-        class TreeListing {
-        public:
-            TreeListing(SceneTreeAnswer& answer, size_t limit) : _answer(answer), _limit(limit) {}
-
-            /// Adds @p node, whose segment ends _path and which is @p depth segments long, and then its descendants
-            void Add(const SceneNode& node, size_t depth) {
-                if (depth > SceneNodePathLimits::kMaxSegments || _path.size() > SceneNodePathLimits::kMaxPathBytes) {
-                    _answer.truncated = true;  // a path that could not be read back is not listed
-                    return;
-                }
-                SceneTreeNodeAnswer entry;
-                entry.components.reserve(node.GetComponents().size());
-                for (const auto& component : node.GetComponents()) {
-                    entry.components.push_back(TextView(component->GetTypeMeta().typeName));
-                }
-                entry.id = node.GetRuntimeId();
-                entry.layer = node.GetLayer();
-                entry.name = TextView(node.GetName().ToStringView());
-                entry.path = ArenaString(_path.data(), _path.size());
-                _answer.nodes.push_back(std::move(entry));
-                AddChildren(node, depth, true);
-            }
-
-            void AddChildren(const SceneNode& node, size_t depth, bool separate) {
-                for (const auto& child : node.GetChildren()) {
-                    if (_answer.nodes.size() >= _limit) {
-                        _answer.truncated = true;
-                        return;
-                    }
-                    const size_t length = _path.size();
-                    if (separate) {
-                        _path.push_back('/');
-                    }
-                    AppendSceneNodeSegment(_path, *child);
-                    Add(*child, depth + 1);
-                    _path.resize(length);
-                }
-            }
-
-            /// Lists @p start and its descendants
-            void AddFrom(const SceneNode& start) {
-                AppendSceneNodePath(_path, start);
-                size_t depth = 0;
-                for (const SceneNode* node = &start; node->GetParent() != nullptr; node = node->GetParent()) {
-                    ++depth;
-                }
-                Add(start, depth);
-            }
-
-        private:
-            SceneTreeAnswer& _answer;
-            const size_t _limit;
-            String _path;
         };
 
         /// `{component, id, node, path, value}`. By hand: `value` is a `PropertyValue`, written as the bare scalar
@@ -124,7 +69,7 @@ namespace BECore {
             }
             SceneTreeAnswer answer;
             answer.scene = TextView((*scene)->GetName().ToStringView());
-            TreeListing listing(answer, *limit);
+            SceneTreeListing listing(answer, *limit);
             if (startRef) {
                 const auto start = RequireSceneNode(**scene, std::move(*startRef));
                 if (!start) {

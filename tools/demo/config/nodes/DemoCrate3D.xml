@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
-<!-- A crate of the 3D physics scene: a box of 0.7 m on every side, drawn and collided as the same box -->
+<!-- A crate of the 3D physics scene: a box of 0.7 m on every side, drawn and collided as the same box; the planks of assets/textures/demo_crate.png come out in their own colours under a white tint -->
 <node contentVersion="8" name="DemoCrate3D">
   <components>
     <component type="TransformComponent" />
     <component type="MeshRendererComponent" shape="Box">
       <size x="0.7" y="0.7" z="0.7" />
-      <material>
-        <tint r="176" g="128" b="78" a="255" />
+      <material texturePath="assets/textures/demo_crate.png">
+        <tint r="255" g="255" b="255" a="255" />
       </material>
     </component>
     <component type="RigidBodyComponent" />

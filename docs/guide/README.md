@@ -40,10 +40,11 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 25. [The editor as one download](editor-app.md): package the editor as one zip for a Mac or Windows, open it on another computer, make a project and connect an agent, with no build there.
 24. [A 2D skeleton](skeleton.md): play a puppet of parts that walks and waves, put a skin on it, hear its steps and switch its clip on a click, and bring a character of your own from Spine or Blender.
 26. [What the agent can change in your files](agent-edits-files.md): add an element to a screen, a string, a font face, a logger sink, a sprite and a component to a node file as documents, see and undo each step, and which way each file is edited.
+27. [The sky, the light and the fog](environment-lighting.md): run the demo's 3D scene with its sky, read the one node that makes it, change the sky, its turn and the fog in the editor, and cook a sky of your own.
 
 ## Where to start
 
-**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your game has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump.
+**You make scenes and screens (a designer, an artist).** Start with "Run the demo", then "Your first scene", "A UI screen", "A prefab and its overrides", "A tween and a timeline", "Animation clips", "Config and reflection", "Input actions", "The editor" and "Where the data lives", "An animated 3D model" when your game has 3D characters, "A 2D skeleton" when it has 2D ones made of parts, and "Physics" when things should fall and bump, and "The sky, the light and the fog" when it is a 3D scene.
 
 **You write Python (tools, bots, tests).** "Run the demo" shows the game you will drive, then "The C++ rules" for the code you will read next to it, then "Config and reflection", "Input actions", "The control API from Python" and "Test a game", and "Where the data lives" when you touch content.
 
@@ -51,4 +52,4 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 
 ## A game of your own
 
-The engine knows no game. A game is a repository of its own that carries the engine as a submodule: see [NEW_GAME.md](../../NEW_GAME.md). The pages here use the engine's own demo, `BagiDemo`, so nothing needs a game repository.
+The engine knows no game. A game is a repository of its own that carries the engine as a submodule: see [NEW_GAME.md](../../NEW_GAME.md). The pages here use the engine's own demo, `BagiDemo`, so nothing needs a game repository. The demo opens on a showcase scene; a page that works on the demo's catalog scene, or on a scene file of its own in an overlay, starts it with `--catalog` ([Run the demo](run-the-demo.md)).

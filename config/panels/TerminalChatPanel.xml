@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<PanelAsset id="TerminalChat" title="Chat" open="true" width="720" height="360">
+  <sources>
+    <item name="chat" model="TerminalChatModel"/>
+  </sources>
+  <elements>
+    <element type="PanelEmptyState" id="unsupported" icon="circle-alert" text="No terminal on this platform: a chat needs macOS or Linux" visible="!chat.supported"/>
+    <element type="PanelRow" id="top" visible="chat.started">
+      <elements>
+        <element type="PanelText" id="client" bind="chat.clientText" style="Disabled" visible="chat.hasClient"/>
+        <element type="PanelButton" id="showCalls" icon="list" text="Show calls" command="terminal.showCalls" tooltip="Open the Console on the Agent category with this chat's calls" visible="chat.hasClient"/>
+        <element type="PanelButton" id="revert" icon="undo-2" text="Revert" command="terminal.revertTab" enableWhen="chat.canRevert" tooltip="Take back what this chat's agent changed, if nothing else was done after it" visible="chat.hasClient"/>
+        <element type="PanelButton" id="insertNode" icon="box" command="terminal.insertNode" enableWhen="chat.canInsertNode" tooltip="Paste the path of the selected scene node into the program (no Enter)"/>
+        <element type="PanelButton" id="insertAsset" icon="image" command="terminal.insertAsset" enableWhen="chat.canInsertAsset" tooltip="Paste the path of the selected asset into the program (no Enter)"/>
+        <element type="PanelButton" id="insertContext" icon="info" command="terminal.insertContext" enableWhen="chat.canInsertContext" tooltip="Paste the editor's context (the selected node, asset and scene, the git branch) into the program (no Enter)"/>
+        <element type="PanelButton" id="fileTodo" icon="list-checks" command="terminal.fileTodo" tooltip="File a Todo entry about this chat: the Todo panel's New entry gets the chat's name and program in the text"/>
+      </elements>
+    </element>
+    <element type="PanelText" id="mcpNotice" icon="plug" bind="chat.mcpText" style="Warning" wrap="true" visible="chat.hasMcpText"/>
+    <element type="PanelText" id="notBegun" text="This chat has not begun: no program runs in it until you press Begin" style="Disabled" wrap="true" visible="chat.offerBegin"/>
+    <element type="PanelButton" id="beginButton" icon="play" text="Begin" command="terminal.begin" tooltip="Start the program with the editor's MCP" visible="chat.offerBegin"/>
+    <element type="PanelButton" id="startMcpButton" icon="plug" text="Start MCP and begin" command="terminal.begin" tooltip="Start the editor's MCP server, then the program with it" visible="chat.offerStartMcp"/>
+    <element type="PanelButton" id="restartMcpButton" icon="rotate-cw" text="Restart with MCP" command="terminal.begin" tooltip="End the program and start it again with a new MCP connection" visible="chat.offerRestart"/>
+    <element type="PanelRow" id="controls" visible="chat.canRestart">
+      <elements>
+        <element type="PanelText" id="failed" bind="chat.statusText" style="Error" wrap="true" visible="chat.failed"/>
+        <element type="PanelText" id="exited" bind="chat.statusText" style="Disabled" wrap="true" visible="chat.exited"/>
+        <element type="PanelButton" id="restart" icon="rotate-cw" text="Restart" command="terminal.begin" tooltip="Start the program again with a new MCP connection (the server starts first when it is off)"/>
+      </elements>
+    </element>
+    <element type="PanelSlot" id="screen" name="terminalScreen" visible="chat.started"/>
+    <element type="PanelPopup" id="closeChat" title="Close chat" open="chat.confirmClose" closeCommand="terminal.closeCancel">
+      <elements>
+        <element type="PanelText" id="closeText" bind="chat.confirmText" wrap="true"/>
+        <element type="PanelRow" id="closeButtons">
+          <elements>
+            <element type="PanelButton" id="closeConfirm" icon="x" text="Close chat" command="terminal.closeConfirm"/>
+            <element type="PanelButton" id="closeKeep" text="Keep" command="terminal.closeCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

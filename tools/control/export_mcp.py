@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes assets/mcp/editor.json: what the editor's own MCP server (C++) serves, taken from the Python definitions, which stay the source
-(tools/control/CLAUDE.md, "The editor's own MCP server").
+(tools/control/CLAUDE.md, "The tool profiles").
 
     .venv/bin/python tools/control/export_mcp.py [--check]
 
@@ -33,7 +33,7 @@ RUN_SCRIPT_GUIDE = "scriptGuide"  # the method's `text` as plain text, after the
 IMAGE_TOOLS = ("viewport_screenshot", "screenshot")
 SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
-RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}}
+RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}}
 # The text arguments the C++ server adds when the client gave none; bagi_mcp.py sends the same ones from its own code
 DEFAULTS = {"doc_list": {"scope": "game"}}
 
@@ -79,15 +79,15 @@ def build() -> dict[str, Any]:
     """The content of the file. Imports `mcp`, so the caller can tell an interpreter without it from a failure."""
     import bagi_guide
     import bagi_hints
-    import bagi_native_mcp
-    import bagi_native_prompt
+    import bagi_mcp_profiles
+    import bagi_native_prompts
     import bagi_native_texts
     import bagi_scripts
-    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_mcp_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
-    profile = bagi_native_mcp.APP
-    server = bagi_native_mcp.build_server(profile, lambda: None)
+    profile = bagi_mcp_profiles.APP
+    server = bagi_mcp_profiles.build_server(profile, lambda: None)
     runs = {
         **dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE),
         **dict.fromkeys(HOWTO_TOOLS, RUN_HOWTO),
@@ -113,13 +113,13 @@ def build() -> dict[str, Any]:
     content = {
         "server": SERVER_NAME,
         "instructions": profile.instructions,
-        "chat": {"instructions": bagi_native_mcp.CHAT_INSTRUCTIONS, "systemPrompt": bagi_native_prompt.load(sidecar=False)},
         "tools": bagi_native_texts.apply(tools),
         "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
         "recipes": [
             {"topic": item.topic, "recipe": item.recipe, "title": item.title, "keywords": list(item.keywords), "text": item.text}
             for item in bagi_guide.recipes(profile.guide)
         ],
+        "prompts": prompt_rows(bagi_native_prompts, {(item.topic, item.recipe) for item in bagi_guide.recipes(profile.guide)}),
         "scriptGuide": bagi_guide.without_keywords(bagi_scripts.GUIDE_FILE.read_text(encoding="utf-8").strip()),
         "hints": bagi_hints.hints_for(True),
         "deniedBuiltIns": list(DENIED_BUILT_INS),
@@ -128,9 +128,30 @@ def build() -> dict[str, Any]:
     return content
 
 
+def prompt_rows(source: Any, recipes: set[tuple[str, str]]) -> list[dict[str, Any]]:
+    """The rows of `prompts` from the module @p source (`PROMPTS`, `ARGUMENT`, `ARGUMENT_DESCRIPTION`). Raises ExportError for a read that names no
+    recipe of @p recipes, as the C++ table would refuse the file."""
+    rows = []
+    for prompt in source.PROMPTS:
+        for topic, recipe in prompt.reads:
+            if (topic, recipe) not in recipes:
+                raise ExportError(f"prompt {prompt.name} reads {topic}/{recipe}, a recipe the guide of the editor lacks")
+        rows.append(
+            {
+                "name": prompt.name,
+                "title": prompt.title,
+                "description": prompt.description,
+                "argument": {"name": source.ARGUMENT, "description": source.ARGUMENT_DESCRIPTION},
+                "intro": prompt.intro,
+                "reads": [{"topic": topic, "recipe": recipe} for topic, recipe in prompt.reads],
+            }
+        )
+    return rows
+
+
 def served_texts(content: dict[str, Any]) -> Iterator[tuple[str, str]]:
-    """Every text of the file a model reads, with where it is: the guide, the hints, the tools' descriptions, notes of arguments and `next`, the instructions
-    and the chat's two texts and the script guide. The recipes repeat the guide and are left out."""
+    """Every text of the file a model reads, with where it is: the guide, the hints, the tools' descriptions, notes of arguments and `next`, the instructions,
+    the prompts' own texts and the script guide. The recipes repeat the guide and are left out."""
     for topic, text in content["guide"].items():
         yield f"guide topic {topic}", text
     for code, text in content["hints"].items():
@@ -140,9 +161,12 @@ def served_texts(content: dict[str, Any]) -> Iterator[tuple[str, str]]:
         yield from ((f"{place} of tool {tool['name']}", text) for place, text in _schema_descriptions(tool["inputSchema"]))
         if "next" in tool:
             yield f"next of tool {tool['name']}", tool["next"]
+    for prompt in content["prompts"]:
+        yield f"title of prompt {prompt['name']}", prompt["title"]
+        yield f"description of prompt {prompt['name']}", prompt["description"]
+        yield f"intro of prompt {prompt['name']}", prompt["intro"]
+        yield f"argument note of prompt {prompt['name']}", prompt["argument"]["description"]
     yield "instructions", content["instructions"]
-    yield "chat instructions", content["chat"]["instructions"]
-    yield "chat system prompt", content["chat"]["systemPrompt"]
     yield "script guide", content["scriptGuide"]
 
 
@@ -159,9 +183,9 @@ def _schema_descriptions(schema: Any) -> Iterator[tuple[str, str]]:
 
 
 def tools_of_other_servers() -> set[str]:
-    """The tools that the local server, the sidecar and the gateway serve and the editor's own server does not."""
+    """The tools that the local server and the gateway serve and the editor's own server does not."""
     import bagi_mcp
-    from bagi_native_tools import APP_TOOLS, SIDECAR_ONLY_TOOLS
+    from bagi_mcp_tools import APP_TOOLS, SIDECAR_ONLY_TOOLS
 
     local = {tool.name for tool in asyncio.run(bagi_mcp.server.list_tools())}
     return (local | set(SIDECAR_ONLY_TOOLS)) - set(APP_TOOLS)

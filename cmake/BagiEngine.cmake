@@ -390,7 +390,7 @@ endif()
 
 if(BE_EDITOR_ENABLED)
     add_compile_definitions(BE_WITH_EDITOR=1)
-    # The Terminal panel's screen model (Widgets/Terminal); a build without the editor carries no libvterm
+    # The chat windows' screen model (Widgets/Terminal); a build without the editor carries no libvterm
     add_subdirectory(${BAGI_ENGINE_DIR}/external/libvterm)
     message(STATUS "Editor: ENABLED (BE_WITH_EDITOR=${BE_WITH_EDITOR_VALUE})")
 else()
@@ -400,7 +400,7 @@ endif()
 
 # The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
 # and tests/CMakeLists.txt the tests that include their headers
-set(BE_EDITOR_WIDGET_FOLDERS "AgentChat|ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Viewport")
+set(BE_EDITOR_WIDGET_FOLDERS "ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|McpConnect|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Todo|Viewport")
 
 # =============================================================================
 # Python Virtual Environment Detection
@@ -495,6 +495,13 @@ function(be_link_engine TARGET_NAME)
         $<LINK_LIBRARY:WHOLE_ARCHIVE,TaskSystemModule>
         $<LINK_LIBRARY:WHOLE_ARCHIVE,PhysicsModule>
     )
+
+    # The main thread's stack of macOS and Linux (8 MB) on Windows too, whose default is 1 MB: a script's re-entry into C++ is bounded by
+    # Luau's count of nested C calls, which an unoptimised Debug frame of cl outgrows long before that count, and ends as a crash, not
+    # as the script's "stack overflow" error
+    if(WIN32)
+        target_link_options(${TARGET_NAME} PRIVATE "LINKER:/STACK:8388608")
+    endif()
 
     # ScriptComponent registers in a static initializer as well: every game can name it in a scene file
     target_link_libraries(${TARGET_NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,LuauHostModule>)

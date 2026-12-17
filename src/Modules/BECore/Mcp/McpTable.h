@@ -37,11 +37,13 @@ namespace BECore {
         McpToolRun run = McpToolRun::Call;
         Vector<McpRename> renames;
         Vector<McpDefault> defaults;
+        /// The names of the schema's `properties`, in its order: the only arguments a call may carry
+        Vector<String> arguments;
         /// The arguments the schema requires: a `null` one of them is sent, any other `null` argument is left out
         Vector<String> required;
-        /// Changes content, so a chat turn opens its edit group before it
+        /// Changes content, so a turn or an issued client opens its edit group before it
         bool writes = false;
-        /// Splits the history of a chat turn: the group is committed before it
+        /// Splits the history: the group of a turn or an issued client is committed before it
         bool endsGroup = false;
         /// The call that likely follows; a successful object answer of a `Call` row carries it as its member `next`. Not listed
         String next;
@@ -58,6 +60,25 @@ namespace BECore {
         Vector<String> keywords;
         /// The section with its heading line
         String text;
+    };
+
+    /// A recipe of the table that a prompt carries into its message
+    struct McpPromptRead {
+        String topic;
+        String recipe;
+    };
+
+    /// One prompt of `prompts/list`: a short intro plus the texts of guide recipes, put together when it is asked for
+    struct McpPrompt {
+        String name;
+        String title;
+        String description;
+        /// The one argument a client may give: the person's own words about the task
+        String argument;
+        String argumentDescription;
+        String intro;
+        /// The recipes whose texts follow the intro, in order; every one is a recipe of the table
+        Vector<McpPromptRead> reads;
     };
 
     /**
@@ -101,16 +122,7 @@ namespace BECore {
             return _instructions;
         }
 
-        /// The instructions of the server a chat turn of the editor runs against
-        [[nodiscard]] const String& GetChatInstructions() const {
-            return _chatInstructions;
-        }
-
-        [[nodiscard]] const String& GetChatSystemPrompt() const {
-            return _chatSystemPrompt;
-        }
-
-        /// The tools of the agent's own program that a chat turn switches off
+        /// The tools of the agent's own program that an agent of the editor is not given
         [[nodiscard]] const Vector<String>& GetDeniedBuiltIns() const {
             return _deniedBuiltIns;
         }
@@ -125,6 +137,19 @@ namespace BECore {
 
         /// The recipe @p recipe of @p topic, null for a pair that is none
         [[nodiscard]] const McpRecipe* FindRecipe(StringView topic, StringView recipe) const;
+
+        /// The prompts of the table, in its order; none when the table has no `prompts`, which is also when the server advertises none
+        [[nodiscard]] const Vector<McpPrompt>& GetPrompts() const {
+            return _prompts;
+        }
+
+        /// The prompt called @p name, null for a name that is none
+        [[nodiscard]] const McpPrompt* FindPrompt(StringView name) const;
+
+        /// The `result` of `prompts/list`, as JSON text
+        [[nodiscard]] const String& GetPromptsListResult() const {
+            return _promptsList;
+        }
 
         /// How a script runs, which goes in front of the index a `ScriptGuide` tool answers
         [[nodiscard]] const String& GetScriptGuide() const {
@@ -154,14 +179,14 @@ namespace BECore {
         Vector<Text> _guide;
         Vector<Text> _hints;
         Vector<McpRecipe> _recipes;
+        Vector<McpPrompt> _prompts;
         Vector<String> _deniedBuiltIns;
         Vector<String> _topics;
         String _toolsList;
+        String _promptsList;
         String _topicNames;
         String _serverName;
         String _instructions;
-        String _chatInstructions;
-        String _chatSystemPrompt;
         String _scriptGuide;
     };
 

@@ -99,9 +99,11 @@ namespace BECore {
         const auto isKnownCommand = [this](StringView name) { return IsKnownCommand(name); };
         const FunctionRef<bool(StringView)> knownCommand(isKnownCommand);
         const FunctionRef<bool(StringView)> knownModel(IsKnownPanelModel);
+        const FunctionRef<bool(StringView)> knownCategory(IsKnownPanelCategory);
         PanelValidationContext context;
         context.isKnownCommand = knownCommand;
         context.isKnownModel = knownModel;
+        context.isKnownCategory = knownCategory;
         _holder.Load(Configs(), _asset, context);
         OnAssetChanged();
     }
@@ -278,7 +280,7 @@ namespace BECore {
         // A `Dialogs` host and a `Bar` are always open: their command, when they have one, reaches the models like any other
         const bool alwaysOpen = asset != nullptr && (asset->window == PanelWindowKind::Dialogs || asset->window == PanelWindowKind::Bar);
         if (asset != nullptr && !alwaysOpen && !asset->command.empty() && id == StringView(asset->command)) {
-            if (!_open && RefusePanelInLayout(_pageId, PhoneRoleOf(asset), asset->title)) {
+            if (!_open && RefusePanelInLayout(_pageId, asset->title)) {
                 return;
             }
             _open = !_open;

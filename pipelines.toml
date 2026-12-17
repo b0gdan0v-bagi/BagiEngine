@@ -77,8 +77,8 @@ branches = ["main"]
 env = { TODO_PUBLISH_FILE = "${artifacts.apk.apk}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
 steps = ["${python} tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file"]
 
-# The editor app of the demo for macOS (tools/export/CLAUDE.md, "The macOS app"): the demo's content in the editor's Chat layout, the
-# person's own claude connected by itself. Built, tried by the owner while the tests run, and then the same zip goes to the page
+# The editor app of the demo for macOS (tools/export/CLAUDE.md, "The macOS app"): the demo's content in the editor's Agents workspace
+# (Todo, Viewport, Terminal), nothing connected until the person presses Start MCP. Built, tried by the owner while the tests run, and then the same zip goes to the page
 # demo-macos of the engine's site. A todo/ branch gets the build only: it is never published.
 [pipelines.macos]
 title = "The BagiDemo editor app for macOS"
@@ -108,7 +108,7 @@ steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} -
 title = "Check the editor app"
 needs = ["app"]
 branches = ["main"]
-gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the demo opens in the editor's Chat layout and the chat shows the agent connected by itself. Type a message (it needs claude installed and logged in; without it the chat says what to do). Approve: once the tests are green the zip goes to the page demo-macos of the site.", files = ["app.package"] }
+gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the demo opens in the editor's Agents workspace. Press Start MCP in the MCP panel, open a chat with claude (the Chat button) (it needs claude installed and logged in) and ask it to list the scene's nodes. Approve: once the tests are green the zip goes to the page demo-macos of the site.", files = ["app.package"] }
 
 [pipelines.macos.jobs.publish]
 title = "To the page demo-macos"

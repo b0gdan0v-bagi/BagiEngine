@@ -1,4 +1,29 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(xargs basename:*)",
+      "Bash(cmake -B build/ClangWindows -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)",
+      "Bash(cmake -B build/ClangWindowsSolution -G \"Visual Studio 17 2022\" -A x64 -T ClangCL)",
+      "Edit(~/.claude/plans/todo-loop-*)",
+      "Write(~/.claude/plans/todo-loop-*)",
+      "Bash(git switch:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git branch --list:*)",
+      "Bash(cmake:*)",
+      "Bash(ctest:*)",
+      "Bash(python3 tools/todo/todo.py ping:*)",
+      "Bash(python3 tools/todo/todo.py list:*)",
+      "Bash(python3 tools/todo/todo.py show:*)",
+      "Bash(python3 tools/todo/todo.py history:*)",
+      "Bash(python3 tools/todo/todo.py plan list:*)",
+      "Bash(python3 tools/todo/todo.py plan url:*)",
+      "Bash(.venv/bin/python -m pytest:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {

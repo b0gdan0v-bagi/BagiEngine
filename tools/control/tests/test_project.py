@@ -106,12 +106,14 @@ def test_a_file_a_template_has_itself_is_not_replaced(tmp_path, monkeypatch):
     template = tmp_path / "templates" / "own"
     shutil.copytree(TEMPLATES_DIR / "empty", template)
     (template / "opencode.json").write_text("{}\n")
+    (template / "AGENTS.md").write_text("mine\n")
     monkeypatch.setattr(bagi_project, "TEMPLATES_DIR", tmp_path / "templates")
     monkeypatch.setattr(bagi_project, "template_ids", lambda: ["own"])  # its default argument is bound at import
 
     made = create_project(tmp_path / "game", "Mine", template="own")
 
     assert (Path(made["folder"]) / "opencode.json").read_text() == "{}\n"
+    assert (Path(made["folder"]) / "AGENTS.md").read_text() == "mine\n"
     assert (Path(made["folder"]) / ".mcp.json").read_text() == AGENT_FILES[".mcp.json"]
 
 
@@ -152,6 +154,8 @@ def test_the_agent_files_parse_and_hold_no_secret(tmp_path):
     for path, text in AGENT_FILES.items():
         written = (Path(made["folder"]) / path).read_text(encoding="utf-8")
         assert written == text
+        if not path.endswith(".json"):
+            continue
         servers = next(value for key, value in json.loads(written).items() if key in ("mcpServers", "mcp"))
         assert list(servers) == ["bagi-editor"]
         assert "BAGI_MCP_TOKEN" in text
@@ -161,8 +165,19 @@ def test_the_agent_files_parse_and_hold_no_secret(tmp_path):
 def test_the_agent_files_are_the_text_of_the_cpp_header():
     header = PROJECT_AGENT_HEADER.read_text(encoding="utf-8")
 
-    assert re.findall(r'R"json\((.*?)\)json"', header, re.DOTALL) == list(AGENT_FILES.values())
+    texts = re.findall(r'R"(json|md)\((.*?)\)\1"', header, re.DOTALL)
+    assert [text for _, text in texts] == list(AGENT_FILES.values())
     assert re.findall(r'\{"([^"]+)", k\w+\}', header) == list(AGENT_FILES)
+
+
+def test_the_notes_tell_the_agent_what_the_folder_is_and_hold_no_secret():
+    note = AGENT_FILES["AGENTS.md"]
+
+    assert note.isascii() and note.endswith("\n")
+    assert "bagi-editor" in note and "guide(" in note
+    assert not re.search(r"[A-Za-z0-9_-]{16,}", note.replace("BAGI_MCP_TOKEN", "").replace("BAGI_MCP_URL", ""))
+    assert AGENT_FILES["CLAUDE.md"] == "@AGENTS.md\n"
+    assert json.loads(AGENT_FILES[".gemini/settings.json"])["context"]["fileName"][0] == "AGENTS.md"
 
 
 def test_the_engines_own_mcp_file_is_the_claude_text():

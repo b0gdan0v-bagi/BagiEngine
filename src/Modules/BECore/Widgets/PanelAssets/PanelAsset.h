@@ -26,7 +26,8 @@ namespace BECore {
      * @brief The root of a panel file (`config/panels/<Name>Panel.xml`): a panel described as data
      *
      * Read by `LoadPanelAsset`, which reports every problem as data; an asset that has issues is still safe to hold, but a panel
-     * shows the issues and not the asset. `command` is the editor command that toggles the panel, `open` its state at start.
+     * shows the issues and not the asset. `command` is the editor command that toggles the panel, `open` its state at start. `category` is the menu folder of the
+     * panel (a name of the editor's command categories, empty for none); it is optional so a game's assets load as they are, and only a `Docked` or `Floating` asset may name one
      */
     class PanelAsset : public RefCounted {
         BE_CLASS(PanelAsset)
@@ -35,6 +36,7 @@ namespace BECore {
         BE_REFLECT_FIELD String title;
         BE_REFLECT_FIELD String titleBind;  ///< a text field whose value replaces `title` in the window title; the window keeps its id
         BE_REFLECT_FIELD String command;
+        BE_REFLECT_FIELD String category;
         BE_REFLECT_FIELD bool open = false;
         BE_REFLECT_FIELD PanelWindowKind window = PanelWindowKind::Docked;
         BE_REFLECT_FIELD float width = 0.0f;

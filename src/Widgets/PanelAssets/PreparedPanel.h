@@ -53,8 +53,11 @@ namespace BECore {
         PreparedCondition open;
         /// A radio's `bind == value`: selected while it reads true; one that cannot be read shows the radio unselected
         PreparedCondition match;
-        /// The `bind` of a text, field, fields, input, checkbox, combo, number, radio or progress, the `openBind` of a section, the `source` of a table or of a `PanelMenuItems`
+        /// The `bind` of a text, field, fields, input, checkbox, combo, number, radio or progress, the `openBind` of a section, the `selectedBind` of a tab, the `source` of a table or of a
+        /// `PanelMenuItems`
         PreparedBinding bind;
+        /// The `selectRequestBind` of a tab: the request to select it, cleared by the tab
+        PreparedBinding selectRequest;
         /// A checkbox's `labelBind`, a combo's `previewBind`, a progress's `textBind`
         PreparedBinding label;
         /// The `tooltipBind` of any element: its text replaces `tooltip` when it reads
@@ -70,6 +73,9 @@ namespace BECore {
         String integerFormat;
         Vector<PreparedElement> children;
         Vector<PreparedColumn> columns;
+        /// A menu with a `category`: the indices into `GetEditorCommands()` of the `inMenu` rows of that category the host offers, in table order. Resolved at `Prepare` like
+        /// `offered`, since an availability check may allocate and the frame must not
+        Vector<uint32_t> categoryRows;
         /// A popup's `open` as the last frame read it: the walk is const over the tree and this is the one thing it remembers, so the modal opens on the rising edge
         /// of `open` and a modal closed by Esc while `open` still reads true does not reopen. A new `Prepare` forgets it
         mutable bool popupWasWanted = false;

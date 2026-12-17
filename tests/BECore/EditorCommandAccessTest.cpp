@@ -35,9 +35,9 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
-        for (const StringView id : {"file.quit",         "mode.toggle",         "editLayer.discard", "editLayer.export",   "project.open",         "project.new.create", "agentChat.send",
-                                    "agentChat.service", "agentChat.copySetup", "view.agentChat",    "preferences.rebind", "preferences.resetAll", "view.terminal",      "terminal.restart",
-                                    "remote.attach",     "remote.detach",       "shaders.open",      "help.openRelease",   "export.openFolder",    "export.run"}) {
+        for (const StringView id : {"file.quit",        "mode.toggle",          "editLayer.discard", "editLayer.export",   "project.open",         "project.new.create", "terminal.insertNode",
+                                    "mcpConnect.start", "mcpConnect.copySetup", "view.mcpConnect",   "preferences.rebind", "preferences.resetAll", "todo.signIn",        "terminal.begin",
+                                    "remote.attach",    "remote.detach",        "shaders.open",      "help.openRelease",   "export.openFolder",    "export.run"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
             ASSERT_TRUE(reason.has_value()) << String(id).c_str();
@@ -46,7 +46,7 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, ARowAddedUnderADeniedPrefixIsRefusedWithNoChange) {
-        EXPECT_TRUE(FindAgentRefusal("agentChat.future").has_value());
+        EXPECT_TRUE(FindAgentRefusal("mcpConnect.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("project.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("editLayer.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("terminal.future").has_value());
@@ -104,6 +104,35 @@ namespace BECore::Tests {
         EXPECT_EQ(GetCommandGroup("view.poolStrings"), "view");
         EXPECT_EQ(GetCommandGroup("project.new.create"), "project");
         EXPECT_EQ(GetCommandGroup("single"), "single");
+    }
+
+    TEST(EditorCommandAccessTest, OpenSceneNeedsTheNameAndNewSceneCanDoWithoutOneAndNeitherIsRefused) {
+        const EditorCommandArgument* open = FindCommandArgument("scene.open");
+        const EditorCommandArgument* make = FindCommandArgument("scene.new");
+        ASSERT_NE(open, nullptr);
+        ASSERT_NE(make, nullptr);
+        EXPECT_EQ(open->kind, EditorArgumentKind::Text);
+        EXPECT_TRUE(open->required);
+        EXPECT_EQ(make->kind, EditorArgumentKind::Text);
+        EXPECT_FALSE(make->required);
+        for (const StringView id : {"view.scenes", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard", "scene.openCancel"}) {
+            EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
+        }
+    }
+
+    TEST(EditorCommandAccessTest, AddNodeFileNeedsTheRefAndNewNodeFileCanDoWithoutOneAndNeitherIsRefused) {
+        const EditorCommandArgument* add = FindCommandArgument("sceneEditor.addNodeFile");
+        const EditorCommandArgument* make = FindCommandArgument("sceneEditor.newNodeFile");
+        ASSERT_NE(add, nullptr);
+        ASSERT_NE(make, nullptr);
+        EXPECT_EQ(add->kind, EditorArgumentKind::Text);
+        EXPECT_TRUE(add->required);
+        EXPECT_EQ(make->kind, EditorArgumentKind::Text);
+        EXPECT_FALSE(make->required);
+        for (const StringView id : {"sceneEditor.addNodeFile", "sceneEditor.newNodeFile", "sceneDialogs.newNodeFile"}) {
+            EXPECT_TRUE(TableHasRow(id)) << String(id).c_str();
+            EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
+        }
     }
 
 }  // namespace BECore::Tests

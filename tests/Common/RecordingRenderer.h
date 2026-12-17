@@ -7,6 +7,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/RefCounted/New.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/IRenderTarget.h>
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Renderer/ITexture.h>
@@ -15,9 +16,11 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
+#include <Common/RecordedRenderTarget.h>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 namespace BECore::Tests {
@@ -70,6 +73,48 @@ namespace BECore::Tests {
         uint32_t _height = 0;
         TextureMips _requestedMips;
         TexelContent _content = TexelContent::Color;
+    };
+
+    /// A texture that holds the half floats and the levels it was made from. Made by RecordingRenderer::CreateHdrTexture().
+    class RecordedHdrTexture : public ITexture {
+    public:
+        explicit RecordedHdrTexture(const HdrImage& image) : _texels(image.texels.begin(), image.texels.end()), _width(image.width), _height(image.height), _levelCount(image.levelCount) {}
+
+        ResourceState GetState() const override {
+            return ResourceState::Loaded;
+        }
+        PoolString GetPath() const override {
+            return TexturePaths::memory;
+        }
+        uint64_t GetMemoryUsage() const override {
+            return _texels.size() * sizeof(uint16_t);
+        }
+        PoolString GetTypeName() const override {
+            return "RecordedHdrTexture"_intern;
+        }
+        float GetWidth() const override {
+            return static_cast<float>(_width);
+        }
+        float GetHeight() const override {
+            return static_cast<float>(_height);
+        }
+        uint32_t GetMipLevelCount() const override {
+            return _levelCount;
+        }
+        void* GetNativeHandle() const override {
+            return nullptr;
+        }
+
+        /// All levels, packed as `HdrImage::texels` has them
+        [[nodiscard]] const Vector<uint16_t>& GetTexels() const {
+            return _texels;
+        }
+
+    private:
+        Vector<uint16_t> _texels;
+        uint32_t _width = 0;
+        uint32_t _height = 0;
+        uint32_t _levelCount = 1;
     };
 
     CORE_ENUM(DrawKind, uint8_t, Rect, Texture, Geometry, Batch)
@@ -140,6 +185,18 @@ namespace BECore::Tests {
             return RecordTexture(rgba, width, height, TextureMips::Full(), TexelContent::Data);
         }
 
+        /// A recorded texture of the levels as given, for an image that passes ValidateHdrImage(); none for another, like a backend
+        IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image) override {
+            if (!ValidateHdrImage(image)) {
+                return {};
+            }
+            ++texturesCreated;
+            for (uint32_t level = 0; level < image.levelCount; ++level) {
+                CountTextureUpload(HdrImageLevelSide(image.width, level), HdrImageLevelSide(image.height, level), kHdrImageTexelBytes);
+            }
+            return New<RecordedHdrTexture>(image);
+        }
+
         using ImageDecoder = MoveOnlyFunction<std::expected<PixelBuffer, String>(Span<const uint8_t>, uint32_t)>;
 
         /// What DecodeImage() answers with; without one it is the refusal of a renderer that decodes nothing
@@ -152,6 +209,14 @@ namespace BECore::Tests {
 
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t, uint32_t) override {
             return {};
+        }
+        /// A target of @p format when the device set by SetGpuDevice() supports it, else null (a renderer without a device makes none)
+        IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override {
+            if (_gpuDevice == nullptr || width == 0 || height == 0 || !_gpuDevice->SupportsColorFormat(format) || colorTargetsMade >= colorTargetLimit) {
+                return {};
+            }
+            ++colorTargetsMade;
+            return New<RecordedRenderTarget>(width, height, format);
         }
         void SetRenderTarget(IRenderTarget*) override {
             Flush();
@@ -201,6 +266,9 @@ namespace BECore::Tests {
         bool canDrawMaterials = false;
         Vector<DrawCall> calls;
         uint32_t texturesCreated = 0;
+        uint32_t colorTargetsMade = 0;  ///< CreateColorTarget() calls that gave a target
+        /// CreateColorTarget() gives no target once colorTargetsMade has reached this: a test of a renderer that runs out of memory sets it
+        uint32_t colorTargetLimit = std::numeric_limits<uint32_t>::max();
         uint32_t waitIdleCalls = 0;
         Color frameClearColor{0, 0, 0, 0};  ///< the colour of the last BeginFrame()
         uint32_t beginFrameCalls = 0;
@@ -249,7 +317,7 @@ namespace BECore::Tests {
 
         /// Like a backend: only a texture this renderer made can be drawn
         [[nodiscard]] bool CanDrawTexture(const ITexture& texture) const override {
-            return dynamic_cast<const RecordedTexture*>(&texture) != nullptr;
+            return dynamic_cast<const RecordedTexture*>(&texture) != nullptr || dynamic_cast<const RecordedHdrTexture*>(&texture) != nullptr;
         }
 
     private:

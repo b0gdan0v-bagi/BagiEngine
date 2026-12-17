@@ -77,6 +77,9 @@ namespace BECore::Tests {
             uint32_t GetHeight() const override {
                 return _height;
             }
+            ColorFormat GetColorFormat() const override {
+                return ColorFormat::Output;
+            }
 
             void* GetImGuiTextureId() const override {
                 return const_cast<ImageTarget*>(this);
@@ -408,46 +411,6 @@ namespace BECore::Tests {
         io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
         Drain();
         EXPECT_EQ(_receiver.clicks.size(), 1u);
-    }
-
-    TEST_F(ViewportTouchWidgetTest, TheChatLayoutDrawsNoToolbarNoHandleAndNoRubberBandAndAClickStillPicks) {
-        BarProbe toolbarRows;
-        const PanelBarHandle rows = PanelBarsRegistry::GetInstance().Register("ViewportToolbarPanel", toolbarRows);
-        SelectBox();
-        Frames(2);
-        ASSERT_GT(toolbarRows.draws, 0);
-        MouseDrag({_imageMin.x + 700.0f, _imageMin.y + 100.0f}, {_imageMin.x + 760.0f, _imageMin.y + 160.0f});
-        ASSERT_EQ(_receiver.boxes, 1) << "the Desktop layout draws a rubber band";
-
-        SetActiveEditorLayout(EditorLayoutKind::Chat);
-        Frames(3);
-        const ImGuiWindow* const window = ImGui::FindWindowByName(kViewport);
-        const ImVec2 imageMin = window->ContentRegionRect.Min;
-        const ImVec2 handle{imageMin.x + 400.0f, imageMin.y + 400.0f};
-        toolbarRows.draws = 0;
-        _receiver.clicks.clear();
-        _receiver.transforms = 0;
-
-        MouseDrag(handle, {handle.x + 60.0f, handle.y});
-        EXPECT_EQ(_receiver.transforms, 0) << "no handle moves the node";
-        EXPECT_EQ(_receiver.clicks.size(), 1u) << "the press on the node picks it";
-        MouseDrag({imageMin.x + 700.0f, imageMin.y + 100.0f}, {imageMin.x + 760.0f, imageMin.y + 160.0f});
-        EXPECT_EQ(_receiver.boxes, 1);
-        EXPECT_EQ(toolbarRows.draws, 0);
-
-        // A tap clicks, and a finger's drag pans: the same spot of the screen is another pixel of the target afterwards
-        const ImVec2 spot{imageMin.x + 700.0f, imageMin.y + 100.0f};
-        _receiver.clicks.clear();
-        FingerDown(spot);
-        FingerUp();
-        FingerDown(spot);
-        FingerMoveTo({spot.x + 80.0f, spot.y});
-        FingerUp();
-        FingerDown(spot);
-        FingerUp();
-        ASSERT_EQ(_receiver.clicks.size(), 2u);
-        EXPECT_NEAR(_receiver.clicks[1].x, _receiver.clicks[0].x - 80.0f, 2.0f);
-        SetActiveEditorLayout(EditorLayoutKind::Desktop);
     }
 
     TEST_F(ViewportTouchWidgetTest, ATouchDragInThePlayModeReachesTheGameAndMovesNoCamera) {

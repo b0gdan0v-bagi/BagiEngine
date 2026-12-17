@@ -62,6 +62,7 @@ namespace BECore::Stress {
         inline constexpr StringView kNoShadow = "--stress-no-shadow";
         inline constexpr StringView kNoCulling = "--stress-no-culling";
         inline constexpr StringView kLod = "--stress-lod";
+        inline constexpr StringView kPost = "--stress-post";
         inline constexpr StringView kAtlases = "--stress-atlases";
         inline constexpr StringView kLanguage = "--stress-language";
         inline constexpr StringView kSpriteSize = "--stress-sprite-size";
@@ -86,6 +87,18 @@ namespace BECore::Stress {
         StressPhysicsFloor physicsFloor = StressPhysicsFloor::Box;     // `physics3d` only
     };
 
+    /// The steps of the 3D post chain a run asks for (`--stress-post`), each with fixed settings (StressPost.h). A step other than the tonemap runs only
+    /// with a tonemap, so the parser turns `tonemap` on with any of them
+    struct StressPost {
+        bool tonemap = false;
+        bool bloom = false;
+        bool fxaa = false;
+        bool lut = false;
+        bool vignette = false;
+
+        bool operator==(const StressPost&) const = default;
+    };
+
     /// What a run is asked to do; the defaults are what a plain `BagiStress` shows
     struct StressSettings {
         StressScene scene = StressScene::Sprites;
@@ -101,6 +114,7 @@ namespace BECore::Stress {
         bool noShadow = false;                   // the scenes `cubes` and `crowd` draw no shadow map
         bool noCulling = false;                  // the scenes `cubes` and `crowd` also draw what the camera and the light's box cannot see
         bool lod = false;                        // the scene `crowd` shows its figure with levels of detail
+        StressPost post;                         // the scenes `cubes` and `crowd` draw through these steps of the post chain
         uint32_t atlases = kDefaultAtlases;
         StressLanguage language = StressLanguage::En;
         StressLoad load;
@@ -128,6 +142,7 @@ namespace BECore::Stress {
      * | --stress-no-shadow | bare flag |
      * | --stress-no-culling | bare flag |
      * | --stress-lod | bare flag |
+     * | --stress-post= | a comma list of tonemap, bloom, fxaa, lut, vignette, or all, in any order (any case); a step implies tonemap |
      * | --stress-atlases= | kMinAtlases..kMaxAtlases |
      * | --stress-language= | en, ru |
      * | --stress-sprite-size= | 1..kMaxSpriteSize |
@@ -151,6 +166,8 @@ namespace BECore::Stress {
     StringView ToFlagValue(StressPhysicsMode mode);
     StringView ToFlagValue(StressPhysicsShape shape);
     StringView ToFlagValue(StressPhysicsFloor floor);
+    /// The steps in the order `tonemap,bloom,fxaa,lut,vignette` joined by commas, as the flag takes them; `none` for no step
+    String ToFlagValue(const StressPost& post);
 
     /// A scene whose objects are bodies of a physics world: a run of it measures only once the pile has reached the state to measure (StressContext::IsReadyToMeasure)
     [[nodiscard]] bool IsPhysicsScene(StressScene scene);

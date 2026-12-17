@@ -8,6 +8,7 @@
 #include <CoreSDL/CookedTexture.h>
 #include <CoreSDL/ImageFile.h>
 #include <EASTL/sort.h>
+#include <TextureCook/EnvironmentCook.h>
 #include <TextureCook/TextureEncoder.h>
 
 namespace BECore {
@@ -173,6 +174,8 @@ namespace BECore {
                     RemoveOwn(CookedPlace(String((assets / name).View())), "its picture is gone", report);
                 }
             }
+
+            CookEnvironments(assets, names, force, report);
             return {};
         }
 

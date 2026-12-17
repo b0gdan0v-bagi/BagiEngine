@@ -20,6 +20,7 @@ namespace BECore::Fuzz {
             {"RoomHub", &FuzzRoomHub, "room_hub", 15},
             {"ControlRequest", &FuzzControlRequest, "control_request", 1},
             {"McpRequest", &FuzzMcpRequest, "mcp_request", 5},
+            {"HttpResponse", &FuzzHttpResponse, "http_response", 2},
             {"WebUi", &FuzzWebUi, "web_ui", 15},
             {"UiTables", &FuzzUiTables, "ui_tables", 2},
             {"PanelAsset", &FuzzPanelAsset, "panel_asset", 4},
@@ -35,6 +36,8 @@ namespace BECore::Fuzz {
             {"ScriptCall", &FuzzScriptCall, "script_call", 3},
             {"XmlText", &FuzzXmlText, "xml_text", 2},
             {"CookedTexture", &FuzzCookedTexture, "cooked_texture", 2},
+            {"EnvironmentFile", &FuzzEnvironmentFile, "environment_file", 1},
+            {"RadianceImage", &FuzzRadianceImage, "radiance_image", 1},
         };
         return targets;
     }

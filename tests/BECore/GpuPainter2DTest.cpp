@@ -93,6 +93,9 @@ namespace BECore::Tests {
             IntrusivePtr<IGpuDepthTexture> CreateDepthTexture(uint32_t, uint32_t) override {
                 return {};
             }
+            bool SupportsColorFormat(ColorFormat format) const override {
+                return format == ColorFormat::Output;
+            }
             void BeginPass(const PassDesc&) override {}
             void EndPass() override {}
             void SetPipeline(IGpuPipeline&) override {}
@@ -101,6 +104,7 @@ namespace BECore::Tests {
             void SetFrameGeometry(Span<const std::byte>, Span<const uint32_t>) override {}
             void SetTexture(uint32_t, ITexture&) override {}
             void SetDepthTexture(uint32_t, IGpuDepthTexture&) override {}
+            void SetTargetTexture(uint32_t, IRenderTarget&) override {}
             GpuFrameInstances AddFrameInstances(Span<const std::byte>, uint32_t) override {
                 return {};
             }

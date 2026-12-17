@@ -210,6 +210,7 @@ void main() {
         for (const TextureBlockFormat format : EnumUtils<TextureBlockFormat>::Values()) {
             _blockFormats[static_cast<size_t>(format)] = EnableWebGlBlockFormat(format);
         }
+        _floatTargets = EnableWebGlFloatTargets();
         return true;
     }
 
@@ -300,6 +301,7 @@ void main() {
         _inFrame = false;
         _targetClearColor.reset();
         _maxTextureSide = 0;
+        _floatTargets = false;
         _backBufferWritten = false;
         _loggedBoundAtPresent = false;
         _loggedDrawInGpuPass = false;
@@ -326,6 +328,7 @@ void main() {
             _gpuDevice->BeginFrame();
         }
         _frameClearColor = ColorToLinear(clearColor);
+        _frameClear = clearColor;
     }
 
     bool WebGlRendererBackend::FollowWindow() {
@@ -348,6 +351,11 @@ void main() {
     void WebGlRendererBackend::Clear(const Color& color) {
         Flush();
         _targetClearColor = ColorToLinear(color);
+        _pendingClear = color;
+    }
+
+    Color WebGlRendererBackend::GetOutputClearColor() const {
+        return _boundTarget ? _boundClear : _frameClear;
     }
 
     void WebGlRendererBackend::Present() {
@@ -612,11 +620,25 @@ void main() {
         return WebGlTexture::Create(*this, _objects, _maxTextureSide, TexturePaths::memory, rgba, width, height, TextureMips::Full(), TexelContent::Data);
     }
 
+    IntrusivePtr<ITexture> WebGlRendererBackend::CreateHdrTexture(const HdrImage& image) {
+        if (!_context) {
+            return {};
+        }
+        return WebGlTexture::Create(*this, _objects, _maxTextureSide, TexturePaths::memory, image);
+    }
+
     IntrusivePtr<IRenderTarget> WebGlRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
         if (!_context) {
             return {};
         }
         return WebGlRenderTarget::Create(_objects, _maxTextureSide, width, height);
+    }
+
+    IntrusivePtr<IRenderTarget> WebGlRendererBackend::CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) {
+        if (!_context || (format != ColorFormat::Output && !_floatTargets)) {
+            return {};
+        }
+        return WebGlRenderTarget::Create(_objects, _maxTextureSide, width, height, format);
     }
 
     bool WebGlRendererBackend::CanDrawTexture(const ITexture& texture) const {
@@ -630,6 +652,8 @@ void main() {
         // The colour of a Clear() is for this binding even when it is dropped: it must not wait for a later one of another target
         const Vec4 clearColor = _targetClearColor.value_or(kOpaqueBlack);
         _targetClearColor.reset();
+        _boundClear = _pendingClear;
+        _pendingClear = Color{0, 0, 0, 255};
         if (!_inFrame) {
             return;
         }
@@ -640,6 +664,11 @@ void main() {
         auto* webGlTarget = dynamic_cast<WebGlRenderTarget*>(target);
         if (webGlTarget == nullptr || !webGlTarget->IsOwnedBy(_objects)) {
             LOG_ERROR("WebGlRendererBackend: SetRenderTarget() got no render target of this backend");
+            return;
+        }
+        if (webGlTarget->GetColorFormat() != ColorFormat::Output) {
+            // The 2D pipelines are made for the back buffer's format, and a pass of another one cannot draw them
+            LOG_ERROR("WebGlRendererBackend: SetRenderTarget() takes a target of CreateRenderTarget(), not one of another colour format; the call does nothing");
             return;
         }
         EndDrawPass();

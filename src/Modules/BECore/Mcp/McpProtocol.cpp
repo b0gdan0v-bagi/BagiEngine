@@ -26,6 +26,8 @@ namespace BECore {
             constexpr StringView kPing = "ping";
             constexpr StringView kListTools = "tools/list";
             constexpr StringView kCallTool = "tools/call";
+            constexpr StringView kListPrompts = "prompts/list";
+            constexpr StringView kGetPrompt = "prompts/get";
         }  // namespace McpMethods
 
         /// The revisions whose `initialize` this server speaks, newest first; a client that asks for another is offered the first
@@ -39,6 +41,8 @@ namespace BECore {
         constexpr StringView kNextMember = "next";
         /// The id of the request posted to the control service: the reply goes to its own function, so one does for all
         constexpr int64_t kControlRequestId = 1;
+        /// The longest request a client may put in a prompt: it is a person's sentence, and it is sent back whole in the message
+        constexpr size_t kPromptRequestMaxBytes = 2000;
 
         /// Writes {"id":@p id,"jsonrpc":"2.0",...}; @p id is JSON text
         String MakeResponse(StringView id, FunctionRef<void(JsonWriter&)> writeResult) {
@@ -462,6 +466,24 @@ namespace BECore {
             }
         }
 
+        /// The refusal of the first member of @p arguments that the schema of @p tool lacks; empty when every member is known. It names what the tool takes, so the model can mend the call
+        String RefuseUnknownArgument(StringView id, const McpTool& tool, JsonView arguments) {
+            String key;
+            for (const JsonMember member : arguments.Members()) {
+                member.key.ReadText(key);
+                if (std::find(tool.arguments.begin(), tool.arguments.end(), key) != tool.arguments.end()) {
+                    continue;
+                }
+                String takes;
+                for (const String& argument : tool.arguments) {
+                    takes.append(takes.empty() ? "" : ", ");
+                    takes.append(argument);
+                }
+                return MakeTextResult(id, Format("invalid_params: {} has no argument '{}'; it takes: {}", tool.name, key, takes.empty() ? String("none") : takes), true);
+            }
+            return {};
+        }
+
         void CallTool(const IntrusivePtr<McpTable>& table, StringView id, JsonView params, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done, McpCallGuard& guard) {
             const Optional<String> name = GetParamString(params, "name");
             if (!name) {
@@ -479,6 +501,10 @@ namespace BECore {
             const McpTool* tool = table->FindTool(*name);
             if (tool == nullptr) {
                 done(MakeError(id, RpcError::kInvalidParams, "there is no tool of this name; tools/list names them"));
+                return;
+            }
+            if (String refusal = RefuseUnknownArgument(id, *tool, arguments); !refusal.empty()) {
+                done(std::move(refusal));
                 return;
             }
             if (tool->run == McpToolRun::Guide) {
@@ -509,6 +535,77 @@ namespace BECore {
             }
         }
 
+        /// The `prompts/get` of @p params: the intro, the person's request when given, then the text of each recipe the prompt reads
+        String AnswerPromptsGet(const McpTable& table, StringView id, JsonView params) {
+            const auto refuse = [&table, id](StringView what) {
+                String names;
+                for (const McpPrompt& prompt : table.GetPrompts()) {
+                    names.append(names.empty() ? "" : ", ");
+                    names.append(prompt.name);
+                }
+                return MakeError(id, RpcError::kInvalidParams, Format("{}; the prompts are: {}", what, names));
+            };
+            const Optional<String> name = GetParamString(params, "name");
+            if (!name) {
+                return refuse("'name' of the prompt is a required string");
+            }
+            const McpPrompt* prompt = table.FindPrompt(*name);
+            if (prompt == nullptr) {
+                return refuse("there is no prompt of this name");
+            }
+            String request;
+            const Optional<JsonView> given = FindParam(params, "arguments");
+            if (given && !given->IsObject()) {
+                return refuse("'arguments' is an object");
+            }
+            if (given) {
+                String key;
+                for (const JsonMember member : given->Members()) {
+                    member.key.ReadText(key);
+                    if (key != prompt->argument) {
+                        return refuse(Format("the prompt '{}' has no argument '{}': it takes '{}'", prompt->name, key, prompt->argument));
+                    }
+                    if (!member.value.ReadText(request)) {
+                        return refuse(Format("'{}' is a string", key));
+                    }
+                    if (request.size() > kPromptRequestMaxBytes) {
+                        return refuse(Format("'{}' is at most {} bytes", key, kPromptRequestMaxBytes));
+                    }
+                }
+            }
+            // One blank line between the parts, whatever line ends the part before
+            String text = prompt->intro;
+            const auto appendPart = [&text](StringView part) {
+                while (!text.empty() && text.back() == '\n') {
+                    text.pop_back();
+                }
+                text.append("\n\n");
+                text.append(part.data(), part.size());
+            };
+            if (!request.empty()) {
+                appendPart(Format("Request: {}", request));
+            }
+            for (const McpPromptRead& read : prompt->reads) {
+                appendPart(table.FindRecipe(read.topic, read.recipe)->text);
+            }
+            return MakeResponse(id, [prompt, &text](JsonWriter& writer) {
+                writer.BeginObject();
+                writer.Member("description", StringView(prompt->description));
+                writer.Key("messages");
+                writer.BeginArray();
+                writer.BeginObject();
+                writer.Key("content");
+                writer.BeginObject();
+                writer.Member("text", StringView(text));
+                writer.Member("type", "text");
+                writer.EndObject();
+                writer.Member("role", "user");
+                writer.EndObject();
+                writer.EndArray();
+                writer.EndObject();
+            });
+        }
+
         String AnswerInitialize(const McpTable& table, StringView id, JsonView params) {
             const Optional<String> requested = GetParamString(params, "protocolVersion");
             if (!requested) {
@@ -520,6 +617,11 @@ namespace BECore {
                 writer.BeginObject();
                 writer.Key("capabilities");
                 writer.BeginObject();
+                if (!table.GetPrompts().empty()) {
+                    writer.Key("prompts");
+                    writer.BeginObject();
+                    writer.EndObject();
+                }
                 writer.Key("tools");
                 writer.BeginObject();
                 writer.EndObject();
@@ -603,6 +705,10 @@ namespace BECore {
             }));
         } else if (StringView(*method) == McpMethods::kListTools) {
             done(MakeResponse(idText, [&table](JsonWriter& writer) { writer.Raw(table->GetToolsListResult()); }));
+        } else if (!table->GetPrompts().empty() && StringView(*method) == McpMethods::kListPrompts) {
+            done(MakeResponse(idText, [&table](JsonWriter& writer) { writer.Raw(table->GetPromptsListResult()); }));
+        } else if (!table->GetPrompts().empty() && StringView(*method) == McpMethods::kGetPrompt) {
+            done(AnswerPromptsGet(*table, idText, params));
         } else {
             done(MakeError(idText, RpcError::kMethodNotFound, "this method is not served"));
         }

@@ -342,4 +342,26 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(Call("undo", kDocument).Result(), "applied"), Optional<int64_t>(0));
     }
 
+    TEST_F(DocumentControlUIFileTest, ACleanOpenScreenIsClosedAndOneWithUnsavedEditsIsNot) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        constexpr StringView kId = "uiDocument:assets/ui/doc_control_screen.ui.xml";
+        EXPECT_FALSE(_documents.Close(kId));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetX), "40.0");
+        EXPECT_FALSE(_documents.Close(kId));
+        EXPECT_EQ(ListedScreens(), (Vector<String>{Format("{} true true", kId)}));
+        EXPECT_EQ(Value("doc_get", kGetX), "40.0");
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        ASSERT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(1));
+
+        EXPECT_TRUE(_documents.Close(kId));
+
+        EXPECT_EQ(ListedScreens(), (Vector<String>{Format("{} false false", kId)}));
+        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_FALSE(_documents.Close(kId));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        EXPECT_EQ(Value("doc_get", kGetX), "40.0");
+        EXPECT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(0));
+    }
+
 }  // namespace BECore::Tests

@@ -17,15 +17,15 @@ It reads and **writes nothing** (of the running program only what a draw, a save
 
 | Method | Params | Result |
 |--------|--------|--------|
-| `content_validate` | `{document?, cook?}` (a document id; a boolean, default false) | `{document, errors, findings, ok, truncated, warnings}` |
+| `content_validate` | `{document?, project?, cook?}` (a document id; booleans, default false) | `{checked, document, errors, findings, ok, truncated, warnings}` |
 
-Without `document` it checks the **active scene**, in both run modes; with it that open document ("A document"), in the Editor mode. The answer's `document` is the id of what was checked (`scene:<name>` for the active scene). `ok` is `errors == 0`. `findings` keeps the first `ContentFindingLimits::kMaxFindings`; `errors` and `warnings` count all of them and `truncated` says that some are left out.
+Without `document` it checks the **active scene**, in both run modes; with it that open document ("A document"), in the Editor mode; with `project` the whole project ("A project"). The answer's `document` is the id of what was checked (`scene:<name>` for the active scene, `project`), `checked` how many scenes and documents were looked at (1 for a single check). `ok` is `errors == 0`. `findings` keeps the first `ContentFindingLimits::kMaxFindings` (once the limit is reached an error takes the place of the last kept warning, so warnings never hide errors); `errors` and `warnings` count all of them and `truncated` says that some are left out.
 
-A **finding** is `{component, field, id, kind, message, node, severity}`: `node` a scene node path with `id` its runtime id (0 for none), `component` a type name, `field` a property path below the component (the element's name in a `Layout` finding, which a name need not make unique); an empty string where nothing applies. `message` is for a person and no part of the protocol.
+A **finding** is `{component, document, field, id, kind, message, node, severity}`: `document` is the id of the scene or document it stands in in the answer of a `project` check and empty in every other; `node` a scene node path with `id` its runtime id (0 for none), `component` a type name, `field` a property path below the component (the element's name in a `Layout` finding, which a name need not make unique); an empty string where nothing applies. `message` is for a person and no part of the protocol.
 
 | `kind` | What | `severity` |
 |--------|------|------------|
-| `Reference` | A sprite name, a file or a node file that a field names and that is not there | `Error` |
+| `Reference` | A sprite name, a font family, a config, a file or a node file that a field names and that is not there | `Error` |
 | `Read` | A part of SceneConfig, of a node file or of a screen file that does not load: a content version the program does not read, a value or a type the reader refuses (`Error`), a key it does not know; a patch of a `<node ref>` that is skipped or placed elsewhere (`Scene/Overrides/CLAUDE.md`) | `Error`, an unknown key and a patch `Warning` |
 | `Dropped` | A `<node ref>` of the scene's element that cannot be used: the live scene lacks the node and a save removes the line. A nested one, below a node of the element or in a node file: what loads lacks that nested node | `Error` |
 | `SaveNote` | A note a save would write now. An authored node of a scene under a generated one, which is not saved, is `Error`; an instance written inline, the lost link of a nested one and an element rewritten whole (of a scene or a node file) are `Warning` | both |
@@ -33,12 +33,12 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 | `RoundTrip` | What a load of the form a save writes would not give back ("The round trip"); a save of a node file or a screen that would fail | `Error` |
 | `Cook` | With `cook`: what the cook finds in that form ("The cook") | `Error` |
 | `Component` | What a component says is wrong with where it stands (`IComponent::ReportProblems`, `Scene/ComponentProblems.h`) | as the component says |
-| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas, the round trip and the cook of a config, the cook of the sprite library, what a node file nests when there is no file system | `Warning` |
+| `Unchecked` | What the check had to leave out, and why: no config manager (no file is read), no `TextureLibrary` (no sprite name is looked up), no text settings (no font family is looked up), a cooked or missing SceneConfig, no output size to lay a canvas out for, a node too deep to be written as JSON and compared, the layout of a screen or of a node file's canvas, the round trip and the cook of a config, the cook of the sprite library, what a node file nests when there is no file system | `Warning` |
 
 | Code | When |
 |------|------|
 | `no_scene` | Without `document`: there is no active scene |
-| `invalid_params` | A param but `document` and `cook`, a `cook` that is no boolean, a `document` that is no string |
+| `invalid_params` | A param but `document`, `project` and `cook`, a `cook` or a `project` that is no boolean, a `document` that is no string, `project` with `document` |
 | `not_editor`, `unknown_document`, `not_editable`, `no_scene` | With `document`: as the `doc_*` methods answer them (`control-document-api.md`, "Codes") |
 | `unsupported_kind` | As there, and for a document of a kind that has no check |
 
@@ -52,7 +52,16 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 - **A screen:** what does not load and the broken references, `field` the property path in the screen; one `Unchecked` warning, since a layout is that of a canvas: validate a scene that holds one. A screen is not cooked, so `cook` adds nothing.
 - **A material:** what does not read, a shader that no layer has or that does not build (`field` `shader`) and a texture or sprite that is not there are errors; a name the shader does not have is a `Dropped` warning. `cook` adds nothing.
 - **A config** (`ValidateConfigSession`): the references of the objects the Config Editor's session holds, the root's and those of every list element, disabled ones too; `field` is the path `doc_get` takes (`sinks[0].minLevel`); the reasons of the check of the root's type (`ConfigCheck`, the ones that refuse `doc_save`) are `SaveNote` errors with `field` empty. One `Unchecked` warning for the rest: a round trip or a cook would read new objects of a config of the running program, whose elements run `Initialize`; `<exe> --cook` cooks it in a process of its own. A config edited as text is `not_editable`.
-- **`library:sprites`:** every sprite of the `TextureLibrary` the program holds, which is what the panel edits, whose texture file, or the file a packed sprite came from (`sprites[i].atlas.source.texturePath`), is not there. With `cook`, one `Unchecked` warning.
+- **`library:sprites`:** every sprite of the `TextureLibrary` the program holds, which is what the panel edits, whose texture file, or the file a packed sprite came from (`sprites[i].atlas.source.texturePath`), is not there or is a path of this machine. With `cook`, one `Unchecked` warning.
+
+## A project (`project: true`)
+
+`ContentProjectCheck` merges one check per scene and per document: the active scene's own check is that of "What is checked in a scene", `cook` goes with it as it does singly.
+
+- **Scenes:** every loaded scene (`SceneManager::GetScenes()`), the inactive ones too, by `ValidateSceneContent`; `scene:<name>`. Without a list of scenes (a program that gives none) the active scene alone.
+- **Documents**, in the Editor mode only: every node file, screen and material that `doc_list` lists, as `document` checks it. A file is opened to be read, and one that was not open before the call is **closed** again (`ContentDocuments::Close`), so the `open` flags of `doc_list` and `editor_state` are the same after the call; a document that was open keeps its edits, which are checked, and stays open. A material's resource stays in the cache, loaded as its file reads. A file that cannot be opened or read is one `Read` error at its id; the call goes on. In the Game mode the documents are left out with one `Unchecked` warning.
+- **The merge:** `errors` and `warnings` count the findings of every scene and document; `findings` keeps the errors first and then the warnings (each in the order they were checked), up to the limit. An `Unchecked` finding that several documents say the same (no `TextureLibrary`, "a canvas is laid out for a scene") is kept and counted once.
+- **A call checks everything on the main thread**: a large project stalls a frame.
 
 ## What is checked in a scene
 
@@ -62,8 +71,10 @@ A **finding** is `{component, field, id, kind, message, node, severity}`: `node`
 - **Nodes** of the live scene, for what follows: the authored ones; a generated node and everything below it is left out.
 - **References of a reflected object** (`ContentReferences.h`), at any depth: compounds, lists, maps, optionals and the objects behind pointer lists (canvas elements and their components, a particle effect), hidden fields included.
   - A `PoolString` under `drawer(sprite)` (`kSpriteDrawerName`) must be a sprite of the `TextureLibrary`, and the texture file of that sprite must exist.
-  - A `PoolString` or `String` under `asset(<Kind>)` must name a file of the config manager's `FileSystem`; `config/X.xml` is there as the cooked `config/X.bin` too, and `asset(Node)` takes a reference as `<node ref>` writes it (the reflection generator takes neither `Node` nor `Config` on a field yet: only a visit written by hand names them).
-  - An empty value is no reference.
+  - A `PoolString` under `drawer(fontFamily)` (`kFontFamilyDrawerName`: `UITextComponent`, `UITextFieldComponent`, `TextComponent`) must be a family of the `families` table of `TextConfig.xml`, by the one rule a draw uses (`TextSettings::ResolveFontPath` says it is `known`); a `font` path beside an unknown family does not hide it.
+  - A `PoolString` under `drawer(config)` (`kConfigDrawerName`: `BindingsComponent::_document`) must be a config of the config manager (`ConfigManager::HasConfig`).
+  - A `PoolString` or `String` under `asset(<Kind>)` must name a file of the config manager's `FileSystem`; `config/X.xml` is there as the cooked `config/X.bin` too, and `asset(Node)` takes a reference as `<node ref>` writes it (the reflection generator takes neither `Node` nor `Config` on a field yet: only a visit written by hand names them). **A path of this machine is an error even when its file exists** (an absolute path, a drive or a UNC one on every platform: `FileSystem::ResolvePath` returns an existing absolute path as it is, so a game would load it here and nowhere else); the message says the way out, `asset_import`. The same for the texture file of a sprite (`drawer(sprite)`).
+  - An empty value is no reference (an empty family is the default family).
 - **Components:** a field the component does not save (`IComponent::IsFieldSaved`) is left out of the references. Each, a disabled one too, is asked for its problems; in a node file the nodes have their parents but nothing is attached.
 - **Instances:** the node file of a node with a `sourceRef` must load.
 - **Canvas screens:** a `source` that is a `.ui.xml` is read from the file; its findings stand at the canvas's node, component and `source`, the place inside the file in the message. A `.ui.html` is only checked to exist.
@@ -84,6 +95,7 @@ With `cook: true` the `<scene>` of the saved form is cooked in memory (`CookScen
 
 ## Not checked
 
+- In a project check: the sprite library and the configs (the library belongs to a panel; a config has no check of references of its own).
 - Canvas variants and their overrides: a property visit does not reach them (`VisitSealedList`).
 - Names built in code, and elements or components a game adds at run time to a canvas.
 - A reference in a field with neither attribute.

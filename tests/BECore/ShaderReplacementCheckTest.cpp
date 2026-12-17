@@ -1,4 +1,5 @@
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
+#include <BECore/Renderer/Render3D/LdrChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderReplacementCheck.h>
 #include <BECore/Renderer/Render3D/Vertex3D.h>
@@ -43,6 +44,7 @@ namespace BECore::Tests {
             Renderer3D::MakeSkinnedLitPipelineDesc(),
             Renderer3D::MakeSkinnedShadowedLitPipelineDesc(),
             Renderer3D::MakeSkinnedShadowDepthPipelineDesc(),
+            Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output),
             GpuPainter2D::MakePipelineDesc(BlendMode::Add),
         };
         for (const PipelineDesc& desc : descriptions) {
@@ -59,6 +61,22 @@ namespace BECore::Tests {
         const PipelineDesc desc = Renderer3D::MakeLitPipelineDesc();
 
         EXPECT_TRUE(FindShaderReplacementRefusal(desc.shader, MakeFitting(desc, 1), MakeFitting(desc, 2)));
+    }
+
+    TEST(ShaderReplacementCheckTest, TheLdrShadersAreOfTheEngineAndKeepTheirFrameBlocks) {
+        for (const LdrPass pass : {LdrPass::Fxaa, LdrPass::GradeLut, LdrPass::GradeVignette, LdrPass::GradeLutVignette}) {
+            const PipelineDesc desc = LdrChain::MakePipelineDesc(pass);
+            const CompiledShader previous = MakeFitting(desc, 1);
+            CompiledShader grown = previous;
+            grown.reflection.frameConstantsSize += kConstantsAlignment;
+            CompiledShader drawBlock = previous;
+            drawBlock.reflection.drawConstantsSize = kConstantsAlignment;
+
+            EXPECT_FALSE(FindShaderReplacementRefusal(desc.shader, previous, previous)) << String(desc.shader.ToStringView()).c_str();
+            EXPECT_TRUE(FindShaderReplacementRefusal(desc.shader, previous, grown)) << String(desc.shader.ToStringView()).c_str();
+            // A game's shader may add a Draw block; an engine pass has none
+            EXPECT_TRUE(FindShaderReplacementRefusal(desc.shader, previous, drawBlock)) << String(desc.shader.ToStringView()).c_str();
+        }
     }
 
     TEST(ShaderReplacementCheckTest, AMaterialShaderMayChangeItsDrawBlockAndTexturesButNotItsVertexInput) {

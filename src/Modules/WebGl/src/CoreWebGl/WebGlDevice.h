@@ -13,6 +13,7 @@
 #include <CoreWebGl/WebGlFrameStorage.h>
 #include <CoreWebGl/WebGlObjects.h>
 #include <CoreWebGl/WebGlPipeline.h>
+#include <CoreWebGl/WebGlRenderTarget.h>
 #include <CoreWebGl/WebGlTexture.h>
 #include <cstddef>
 #include <cstdint>
@@ -20,7 +21,6 @@
 namespace BECore {
 
     class WebGlRendererBackend;
-    class WebGlRenderTarget;
 
     /// The colour attachment a pass opens
     struct WebGlColorTarget {
@@ -85,6 +85,7 @@ namespace BECore {
         GpuFrameInstances AddFrameInstances(Span<const std::byte> bytes, uint32_t stride) override;
         GpuFrameStorage AddFrameStorage(Span<const std::byte> bytes, uint32_t stride) override;
 
+        bool SupportsColorFormat(ColorFormat format) const override;
         void BeginPass(const PassDesc& desc) override;
         void EndPass() override;
         void SetPipeline(IGpuPipeline& pipeline) override;
@@ -95,6 +96,7 @@ namespace BECore {
         void SetFrameStorage(const GpuFrameStorage& storage) override;
         void SetTexture(uint32_t slot, ITexture& texture) override;
         void SetDepthTexture(uint32_t slot, IGpuDepthTexture& texture) override;
+        void SetTargetTexture(uint32_t slot, IRenderTarget& target) override;
         void SetConstants(ConstantsSlot slot, Span<const std::byte> bytes) override;
         void SetViewport(const Rect& rect) override;
         void SetScissor(const Rect& rect) override;
@@ -105,9 +107,10 @@ namespace BECore {
         struct Bound {
             IntrusivePtr<WebGlPipeline> pipeline;
             Array<bool, kConstantsSlotCount> constantsSet{};
-            // A slot has a texture or a depth texture, the one set last
+            // A slot has a texture, a depth texture or a render target, the one set last
             Array<IntrusivePtr<WebGlTexture>, kMaxTextureSlots> textures;
             Array<IntrusivePtr<WebGlDepthTexture>, kMaxTextureSlots> depthTextures;
+            Array<IntrusivePtr<WebGlRenderTarget>, kMaxTextureSlots> targetTextures;
             GpuFrameInstances instances;  // empty for none
             uint32_t firstInstance = 0;
             uint32_t instanceBuffer = 0;
@@ -158,8 +161,8 @@ namespace BECore {
         uint64_t _frame = 0;  // what a handle is told apart by from one of an earlier frame
         // The framebuffer of the depth-only passes: no colour attachment, nothing drawn or read
         uint32_t _depthFramebuffer = 0;
-        // A bit per texture unit a draw has bound a depth texture to
-        uint32_t _depthUnits = 0;
+        // A bit per texture unit a draw has bound a depth texture or a render target to, which EndPass() unbinds
+        uint32_t _sampledUnits = 0;
         uint32_t _vertexArray = 0;
         // A bit per attribute location that is enabled in _vertexArray
         uint32_t _enabledAttributes = 0;
@@ -174,6 +177,8 @@ namespace BECore {
         bool _passHasColor = false;
         // The depth attachment, null without one. Held: GL would detach a released one from under the draws
         IntrusivePtr<WebGlDepthTexture> _passDepth;
+        // The render target the pass draws into, null for the back buffer and a depth-only pass; its format is what a pipeline of the pass has
+        IntrusivePtr<WebGlRenderTarget> _passTarget;
         bool _viewportEmpty = false;
         bool _scissorEmpty = false;
         Bound _bound;

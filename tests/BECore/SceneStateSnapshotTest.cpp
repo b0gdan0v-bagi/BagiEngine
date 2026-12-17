@@ -1,11 +1,14 @@
 // Every loaded scene taken as data and put back after changes of any kind (Edit/SceneStateSnapshot).
 
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
@@ -279,6 +282,86 @@ namespace BECore::Tests {
         EXPECT_FALSE(snapshot.Restore(*_manager));
 
         EXPECT_EQ(Authored(), authored);
+    }
+
+    /// A scene of another manager (what the file says) put over the live one of the same name
+    class SceneReloadTest : public SceneStateSnapshotTest {
+    protected:
+        /// What a holder of a pointer into a scene hears of a swap
+        struct Order : SubscriptionHolder {
+            explicit Order(Vector<String>& log) : _log(log) {
+                Subscribe<ScenesWillRestoreEvent, &Order::OnWill>(this);
+                Subscribe<ScenesRestoredEvent, &Order::OnRestored>(this);
+            }
+
+            void OnWill() {
+                _log.push_back("will");
+            }
+
+            void OnRestored() {
+                _log.push_back("restored");
+            }
+
+            Vector<String>& _log;
+        };
+
+        bool Reload(const SceneManager& file) {
+            return ReplaceSceneNodes(*_manager, "Main"_intern, SceneStateSnapshot::CaptureScene(file, "Main"_intern));
+        }
+    };
+
+    TEST_F(SceneReloadTest, EditedNodesComeBackAsTheFileHasThemAndTheOtherScenesStay) {
+        const IntrusivePtr<SceneManager> file = Load(_config);
+        MoveToX(Require(Node("Foreign", "Other"_intern).GetComponent<TransformComponent>()), kChangedX);
+        _manager->SetActiveScene("Other"_intern);
+        const String expected = Saved();  // Main as the file has it, Other edited
+        ASSERT_NO_FATAL_FAILURE(ChangeEverything());
+        ASSERT_NE(Saved(), expected);
+
+        ASSERT_TRUE(Reload(*file));
+
+        EXPECT_EQ(Saved(), expected);
+        EXPECT_EQ(_manager->GetActiveScene(), &SceneNamed("Other"_intern));
+        EXPECT_EQ(TreeOf(Main().GetRootNode()), TreeOf(Require(file->GetSceneByName("Main"_intern)).GetRootNode()));
+    }
+
+    TEST_F(SceneReloadTest, TheTwoEventsBracketTheSwapAndTheNodesAreMadeAnew) {
+        Vector<String> log;
+        const Order order(log);
+        const IntrusivePtr<SceneManager> file = Load(_config);
+        const IntrusivePtr<SceneNode> held(&Node("A"));
+
+        ASSERT_TRUE(Reload(*file));
+
+        ASSERT_EQ(log.size(), 2u);
+        EXPECT_EQ(log[0], "will");
+        EXPECT_EQ(log[1], "restored");
+        EXPECT_NE(&Node("A"), held.Get());
+    }
+
+    TEST_F(SceneReloadTest, TheHistoryOfTheScenePutBackHoldsNoStepAndIsSaved) {
+        const IntrusivePtr<SceneManager> file = Load(_config);
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        history.Bind(Main());
+        history.MarkChangedOutside();
+        ASSERT_TRUE(history.IsDirty());
+
+        ASSERT_TRUE(Reload(*file));
+
+        EXPECT_FALSE(history.IsDirty());
+        EXPECT_EQ(history.GetSteps().GetStepCount(), 0u);
+        history.Clear();
+    }
+
+    TEST_F(SceneReloadTest, ASceneTheLiveManagerLacksIsNotPutBack) {
+        const IntrusivePtr<SceneManager> file = Load(_config);
+        Vector<String> log;
+        const Order order(log);
+
+        EXPECT_FALSE(ReplaceSceneNodes(*_manager, "Nowhere"_intern, SceneStateSnapshot::CaptureScene(*file, "Main"_intern)));
+
+        EXPECT_TRUE(log.empty());
     }
 
 }  // namespace BECore::Tests

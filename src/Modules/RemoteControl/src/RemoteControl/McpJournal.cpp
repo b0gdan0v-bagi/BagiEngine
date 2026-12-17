@@ -119,7 +119,48 @@ namespace BECore {
         return outcome;
     }
 
+    void McpJournal::Tally(const McpCallRecord& call) {
+        const LockGuard lock(_statsMutex);
+        const auto found = std::find_if(_stats.begin(), _stats.end(), [&call](const McpClientStats& stats) { return StringView(stats.client) == call.client; });
+        McpClientStats entry;
+        if (found != _stats.end()) {
+            entry = std::move(*found);
+            _stats.erase(found);
+        } else {
+            if (_stats.size() >= kMaxTrackedClients) {
+                _stats.erase(_stats.begin());
+            }
+            entry.client.assign(call.client.data(), call.client.size());
+        }
+        ++entry.calls;
+        entry.lastTool.assign(call.tool.data(), call.tool.size());
+        entry.lastOk = call.ok;
+        if (call.ok) {
+            entry.lastError.clear();
+        } else {
+            ++entry.errors;
+            const StringView reason = CutAtCharacter(call.text, kMaxStatsErrorBytes);
+            entry.lastError.assign(reason.data(), reason.size());
+        }
+        entry.lastCall = std::chrono::steady_clock::now();
+        _stats.push_back(std::move(entry));
+    }
+
+    Vector<McpClientStats> McpJournal::GetClientStats() {
+        const LockGuard lock(_statsMutex);
+        return _stats;
+    }
+
+    void McpJournal::ForgetClient(StringView name) {
+        const LockGuard lock(_statsMutex);
+        const auto found = std::find_if(_stats.begin(), _stats.end(), [name](const McpClientStats& stats) { return StringView(stats.client) == name; });
+        if (found != _stats.end()) {
+            _stats.erase(found);
+        }
+    }
+
     void McpJournal::Record(const McpCallRecord& call) {
+        Tally(call);
         String shown;
         AssignControlRecordText(shown, call.text);
         if (call.ok) {

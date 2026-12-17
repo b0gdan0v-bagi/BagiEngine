@@ -63,43 +63,41 @@ namespace BECore {
             return false;
         }
 
-        /// Fails when a layer holds, in the folder @p folder of the mount, a name that is @p name on a file system that ignores case
-        std::expected<void, String> CheckNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name) {
-            for (const Path& layer : fileSystem.GetMountLayers(mount)) {
-                const Path directory = folder.empty() ? layer : layer / folder;
-                if (!GetFileInfo(directory.View())) {
-                    continue;
-                }
-                bool taken = false;
-                const auto listed = WalkDirectory(directory.View(), WalkMode::Folder, [&](StringView entry, FileKind) {
-                    taken = EqualsIgnoreAsciiCase(entry, name);
-                    return !taken;
-                });
-                if (!listed) {
-                    return std::unexpected(listed.error());
-                }
-                if (taken) {
-                    return std::unexpected(Format("'{}' is taken: {} has it", name, directory.View()));
-                }
-            }
-            return {};
-        }
-
-        /// Letters, digits, `_` and `-`; with @p allowDots also single dots between them
-        bool IsAllowedStem(StringView stem, bool allowDots) {
-            for (size_t i = 0; i < stem.size(); ++i) {
-                const char c = stem[i];
-                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
-                    continue;
-                }
-                if (c != '.' || !allowDots || i == 0 || i + 1 == stem.size() || stem[i - 1] == '.') {
-                    return false;
-                }
-            }
-            return !stem.empty();
-        }
-
     }  // namespace
+
+    std::expected<void, String> CheckAssetNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name) {
+        for (const Path& layer : fileSystem.GetMountLayers(mount)) {
+            const Path directory = folder.empty() ? layer : layer / folder;
+            if (!GetFileInfo(directory.View())) {
+                continue;
+            }
+            bool taken = false;
+            const auto listed = WalkDirectory(directory.View(), WalkMode::Folder, [&](StringView entry, FileKind) {
+                taken = EqualsIgnoreAsciiCase(entry, name);
+                return !taken;
+            });
+            if (!listed) {
+                return std::unexpected(listed.error());
+            }
+            if (taken) {
+                return std::unexpected(Format("'{}' is taken: {} has it", name, directory.View()));
+            }
+        }
+        return {};
+    }
+
+    bool IsAssetStem(StringView stem, bool allowDots) {
+        for (size_t i = 0; i < stem.size(); ++i) {
+            const char c = stem[i];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+                continue;
+            }
+            if (c != '.' || !allowDots || i == 0 || i + 1 == stem.size() || stem[i - 1] == '.') {
+                return false;
+            }
+        }
+        return !stem.empty();
+    }
 
     StringView AssetRenameStem(StringView virtualPath) {
         const StringView name = PathFilename(virtualPath);
@@ -160,7 +158,7 @@ namespace BECore {
         }
         const ContentPath content = *SplitContentPath(path);
         const bool isNode = source->kind == AssetKind::Node;
-        if (!IsAllowedStem(newStem, !isNode)) {
+        if (!IsAssetStem(newStem, !isNode)) {
             return std::unexpected(String(isNode ? "A node file's name is made of A-Z a-z 0-9 _ -" : "A name is made of A-Z a-z 0-9 _ - and single dots between them"));
         }
         const StringView oldName = PathFilename(path);
@@ -179,12 +177,12 @@ namespace BECore {
                 return std::unexpected(Format("'{}' is no node reference: the folders too are made of A-Z a-z 0-9 _ -", ref));
             }
         }
-        if (auto free = CheckNameFree(fileSystem, content.mount, folder, newName); !free) {
+        if (auto free = CheckAssetNameFree(fileSystem, content.mount, folder, newName); !free) {
             return std::unexpected(std::move(free.error()));
         }
         // A cooked node of the new reference would load beside the renamed file, which the loader refuses
         if (isNode) {
-            if (auto free = CheckNameFree(fileSystem, content.mount, folder, CookedName(newName)); !free) {
+            if (auto free = CheckAssetNameFree(fileSystem, content.mount, folder, CookedName(newName)); !free) {
                 return std::unexpected(std::move(free.error()));
             }
         }

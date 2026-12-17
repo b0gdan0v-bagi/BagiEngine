@@ -7,6 +7,7 @@
 
 namespace BECore {
 
+    class Scene;
     class SceneManager;
 
     /**
@@ -21,6 +22,9 @@ namespace BECore {
 
         [[nodiscard]] static SceneStateSnapshot Capture(const SceneManager& scenes);
 
+        /// Holds the scene @p name alone and no active scene; none of that name holds nothing, as a default snapshot. For RestoreByName()
+        [[nodiscard]] static SceneStateSnapshot CaptureScene(const SceneManager& scenes, PoolString name);
+
         /**
          * @brief Removes every top-level node of the captured scenes, the generated ones too, makes the captured ones again and activates the scene that was active
          *
@@ -31,6 +35,16 @@ namespace BECore {
          * @return false when a node or a scene did not come back: each is one LOG_ERROR and the rest is restored
          */
         [[nodiscard]] bool Restore(SceneManager& scenes) const;
+
+        /**
+         * @brief Restore() for a manager the snapshot was not taken of: each captured scene goes to the scene of its name in @p scenes, whose root has another id
+         *
+         * What differs from Restore(): the nodes keep the runtime ids they were captured with (the manager they came from must be gone, or hold them apart from
+         * @p scenes), the active scene stays, and the steps of the scene edit history that name the old nodes are the caller's to drop.
+         *
+         * @return false when a scene is not in @p scenes or a node did not come back: each is one LOG_ERROR and the rest is restored
+         */
+        [[nodiscard]] bool RestoreByName(SceneManager& scenes) const;
 
     private:
         struct KeptNode {
@@ -43,6 +57,9 @@ namespace BECore {
             uint64_t root = 0;  ///< the runtime id of the root node, which a restore leaves in place
             Vector<KeptNode> nodes;
         };
+
+        /// The authored top-level nodes of @p scene as data
+        [[nodiscard]] static KeptScene Keep(Scene& scene);
 
         /// False when a node did not come back
         [[nodiscard]] static bool RestoreNodes(Scene& scene, const Vector<KeptNode>& nodes);

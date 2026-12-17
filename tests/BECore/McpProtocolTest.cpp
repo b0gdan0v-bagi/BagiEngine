@@ -38,13 +38,20 @@ namespace BECore::Tests {
         /// A table of its own for the cases about recipes: the committed one has the whole guide, a test wants a few known sections. The recipes member and the closing brace follow
         constexpr const char* kRecipeTableHead = R"({
   "server":"t","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"scriptGuide":"s",
-  "tools":[{"name":"guide","description":"d","run":"guide","inputSchema":{"type":"object"},"renames":{},"writes":false,"endsGroup":false},
-           {"name":"howto","description":"d","run":"howto","inputSchema":{"type":"object"},"renames":{},"writes":false,"endsGroup":false}],
+  "tools":[{"name":"guide","description":"d","run":"guide","inputSchema":{"type":"object","properties":{"topic":{},"recipe":{}}},"renames":{},"writes":false,"endsGroup":false},
+           {"name":"howto","description":"d","run":"howto","inputSchema":{"type":"object","properties":{"query":{}}},"renames":{},"writes":false,"endsGroup":false}],
   "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{},"deniedBuiltIns":[])";
 
         constexpr const char* kTwoRecipes = R"(,"recipes":[
   {"topic":"tools","recipe":"scene_set","title":"Setting a field","keywords":["set","field"],"text":"## Setting a field\nUse scene_set.\n"},
   {"topic":"tools","recipe":"undo","title":"Undo","keywords":["undo"],"text":"## Undo\nUse scene_undo.\n"}])";
+
+        /// The `prompts` member over kTwoRecipes: one prompt that reads a recipe and one that reads both
+        constexpr const char* kTwoPrompts = R"(,"prompts":[
+  {"name":"set-it","title":"Set a field","description":"Sets a field.","argument":{"name":"request","description":"What to set"},"intro":"Set a field of a node.",
+   "reads":[{"topic":"tools","recipe":"scene_set"}]},
+  {"name":"set-and-undo","title":"Set, then undo","description":"Both.","argument":{"name":"request","description":"What to do"},"intro":"Do and undo.",
+   "reads":[{"topic":"tools","recipe":"undo"},{"topic":"tools","recipe":"scene_set"}]}])";
 
         /// The recipes of the `howto` cases, in the order of the table. Between the two halves comes `codes`, whose first line is built in the test
         constexpr const char* kHowtoFirstRecipes = R"(,"recipes":[
@@ -63,9 +70,10 @@ namespace BECore::Tests {
         constexpr const char* kNextTableTail = R"(],
   "guide":{"start":"# Start\n","tools":"# Tools\n","content":"# Content\n","errors":"# Errors\n"},"hints":{"boom":"Try again."},"deniedBuiltIns":[]})";
 
-        /// A tool row of `run` with the extra members @p extra (JSON members with their leading comma, empty for none)
-        String ToolRow(StringView name, StringView run, StringView extra) {
-            return Format(R"({{"name":"{}","description":"d","run":"{}","inputSchema":{{"type":"object"}},"renames":{{}},"writes":false,"endsGroup":false{}}})", name, run, extra);
+        /// A tool row of `run` with the extra members @p extra (JSON members with their leading comma, empty for none) and the schema's @p properties (a JSON object)
+        String ToolRow(StringView name, StringView run, StringView extra, StringView properties = "{}") {
+            return Format(R"({{"name":"{}","description":"d","run":"{}","inputSchema":{{"type":"object","properties":{}}},"renames":{{}},"writes":false,"endsGroup":false{}}})", name, run, properties,
+                          extra);
         }
 
         class McpProtocolTest : public ::testing::Test {
@@ -111,6 +119,19 @@ namespace BECore::Tests {
                 const auto table = McpTable::Parse(json);
                 ASSERT_TRUE(table.has_value()) << table.error().c_str();
                 _table = *table;
+            }
+
+            /// Serves kTwoRecipes and the `prompts` member @p prompts (JSON with its comma) from a small table; false when the table is refused
+            bool UsePromptTable(const char* prompts) {
+                String json(kRecipeTableHead);
+                json.append(kTwoRecipes);
+                json.append(prompts);
+                json.append("}");
+                const auto table = McpTable::Parse(json);
+                if (table) {
+                    _table = *table;
+                }
+                return table.has_value();
             }
 
             /// The `howto` table: the first line of the body of `codes` is 159 bytes and a two-byte character that ends at byte 161
@@ -356,7 +377,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(McpProtocolTest, ADefaultOfTheRowIsSentUnlessTheClientGaveTheArgument) {
-        const String row = ToolRow("probe", "call", R"(,"defaults":{"scope":"game"})");
+        const String row = ToolRow("probe", "call", R"(,"defaults":{"scope":"game"})", R"({"kind":{"type":"string"},"scope":{"type":"string"}})");
         ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
         Record("probe");
         CallTool("probe", R"({"kind":"config"})");
@@ -374,6 +395,64 @@ namespace BECore::Tests {
             const auto table = McpTable::Parse(String(kNextTableHead) + ToolRow("probe", "call", extra) + kNextTableTail);
             EXPECT_FALSE(table.has_value()) << extra.data();
         }
+    }
+
+    TEST_F(McpProtocolTest, AnArgumentTheSchemaLacksRefusesTheCallAndPostsNothing) {
+        const String before = ContentOf(CallTool("history"), "text");
+        const ControlReply refused = CallTool("scene_add_node", R"({"name":"Fresh","bogus":1})");
+        EXPECT_TRUE(IsToolError(refused));
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_node has no argument 'bogus'; it takes: index, name, parent");
+        EXPECT_EQ(ContentOf(CallTool("history"), "text"), before);
+        EXPECT_EQ(ErrorCodeOf(refused), 0);
+
+        // A `null` value is a member too
+        EXPECT_TRUE(IsToolError(CallTool("scene_add_node", R"({"name":"Fresh","bogus":null})")));
+    }
+
+    TEST_F(McpProtocolTest, ARefusalOfAnArgumentGoesBeforeTheGuardAndForEveryKindOfRow) {
+        size_t guarded = 0;
+        const auto guard = [&guarded](const McpTool&, FunctionRef<void()> post) {
+            ++guarded;
+            post();
+        };
+        Send(R"({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"scene_add_node","arguments":{"name":"Fresh","bogus":1}}})", guard);
+        EXPECT_TRUE(IsToolError(ControlReply(Require(_response))));
+        EXPECT_EQ(guarded, 0u);
+
+        const ControlReply noArguments = CallTool("status", R"({"verbose":true})");
+        EXPECT_TRUE(IsToolError(noArguments));
+        EXPECT_EQ(ContentOf(noArguments, "text"), "invalid_params: status has no argument 'verbose'; it takes: none");
+
+        const ControlReply guide = CallTool("guide", R"({"topic":"start","page":2})");
+        EXPECT_TRUE(IsToolError(guide));
+        EXPECT_EQ(ContentOf(guide, "text"), "invalid_params: guide has no argument 'page'; it takes: recipe, topic");
+        EXPECT_TRUE(IsToolError(CallTool("howto", R"({"query":"move a node","limit":1})")));
+        EXPECT_TRUE(IsToolError(CallTool("script_guide", R"({"kind":"x"})")));
+        EXPECT_TRUE(IsToolError(CallTool("viewport_screenshot", R"({"extra":1})")));
+    }
+
+    TEST_F(McpProtocolTest, ARenamedArgumentIsKnownByTheNameOfTheToolAndTheMethodsNameIsRefused) {
+        Record("viewport_screenshot");
+        CallTool("viewport_screenshot", R"({"max_size":64})");
+        EXPECT_EQ(_recorded, R"({"maxSize":64})");
+
+        _recorded.clear();
+        const ControlReply refused = CallTool("viewport_screenshot", R"({"maxSize":64})");
+        EXPECT_TRUE(IsToolError(refused));
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: viewport_screenshot has no argument 'maxSize'; it takes: max_size");
+        EXPECT_TRUE(_recorded.empty());
+    }
+
+    TEST_F(McpProtocolTest, AddComponentTakesComponentAsItsSiblingsDoAndSendsTheMethodsType) {
+        Record("scene_add_component");
+        CallTool("scene_add_component", R"({"node":"Cell","component":"SpriteRendererComponent"})");
+        EXPECT_EQ(_recorded, R"({"node":"Cell","type":"SpriteRendererComponent"})");
+
+        _recorded.clear();
+        const ControlReply refused = CallTool("scene_add_component", R"({"node":"Cell","type":"SpriteRendererComponent"})");
+        EXPECT_TRUE(IsToolError(refused));
+        EXPECT_EQ(ContentOf(refused, "text"), "invalid_params: scene_add_component has no argument 'type'; it takes: component, node");
+        EXPECT_TRUE(_recorded.empty());
     }
 
     TEST_F(McpProtocolTest, ARefusalOfTheEditorIsAResultTheModelReadsWithTheHint) {
@@ -432,8 +511,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(McpProtocolTest, TheGuideAndHowtoRowsAddNoNextEvenWhenTheTableGivesOne) {
-        const String guide = ToolRow("guide", "guide", R"(,"next":"n")");
-        const String howto = ToolRow("howto", "howto", R"(,"next":"n")");
+        const String guide = ToolRow("guide", "guide", R"(,"next":"n")", R"({"topic":{}})");
+        const String howto = ToolRow("howto", "howto", R"(,"next":"n")", R"({"query":{}})");
         ASSERT_NO_FATAL_FAILURE(UseNextTable(guide + "," + howto));
         EXPECT_EQ(ContentOf(CallTool("guide", R"({"topic":"tools"})"), "text"), "# Tools\n");
         const String answer = ContentOf(CallTool("howto", R"({"query":"anything"})"), "text");
@@ -596,6 +675,112 @@ namespace BECore::Tests {
             ASSERT_FALSE(table.has_value()) << member.data();
             EXPECT_NE(table.error().find("'recipes'"), String::npos) << table.error().c_str();
         }
+    }
+
+    TEST_F(McpProtocolTest, PromptsAreListedInTheOrderOfTheTableAndTheInitializeAdvertisesThem) {
+        ASSERT_TRUE(UsePromptTable(kTwoPrompts));
+        _service.Shutdown();
+
+        const ControlReply listed = Request("prompts/list");
+        const JsonView prompts = MemberOf(listed.Result(), "prompts");
+        ASSERT_EQ(prompts.Size(), 2u);
+        Vector<String> names;
+        for (const JsonView prompt : prompts.Items()) {
+            names.push_back(StringOf(prompt, "name"));
+            EXPECT_FALSE(StringOf(prompt, "title").empty());
+            EXPECT_FALSE(StringOf(prompt, "description").empty());
+            const JsonView argument = *MemberOf(prompt, "arguments").Items().begin();
+            EXPECT_EQ(StringOf(argument, "name"), "request");
+            EXPECT_EQ(BoolOf(argument, "required"), false);
+        }
+        EXPECT_EQ(names, (Vector<String>{"set-it", "set-and-undo"}));
+
+        const ControlReply init = Request("initialize", R"({"protocolVersion":"2025-11-25"})");
+        EXPECT_TRUE(MemberOf(MemberOf(init.Result(), "capabilities"), "prompts").IsObject());
+    }
+
+    TEST_F(McpProtocolTest, APromptIsTheIntroTheRequestAndTheTextsOfItsRecipesInOrder) {
+        ASSERT_TRUE(UsePromptTable(kTwoPrompts));
+        _service.Shutdown();
+
+        const auto textOf = [this](StringView params) {
+            const ControlReply reply = Request("prompts/get", params);
+            const JsonView message = *MemberOf(reply.Result(), "messages").Items().begin();
+            EXPECT_EQ(StringOf(message, "role"), "user");
+            EXPECT_EQ(StringOf(MemberOf(message, "content"), "type"), "text");
+            return StringOf(MemberOf(message, "content"), "text");
+        };
+        EXPECT_EQ(textOf(R"({"name":"set-it"})"), "Set a field of a node.\n\n## Setting a field\nUse scene_set.\n");
+        EXPECT_EQ(textOf(R"({"name":"set-and-undo","arguments":{"request":"make it 5"}})"), "Do and undo.\n\nRequest: make it 5\n\n## Undo\nUse scene_undo.\n\n## Setting a field\nUse scene_set.\n");
+        // The request is the person's text: braces and quotes stay as written
+        EXPECT_EQ(textOf(R"({"name":"set-it","arguments":{"request":"{}{0} \"q\""}})"), "Set a field of a node.\n\nRequest: {}{0} \"q\"\n\n## Setting a field\nUse scene_set.\n");
+        EXPECT_EQ(textOf(R"({"name":"set-it","arguments":{}})"), textOf(R"({"name":"set-it"})"));
+        const ControlReply described = Request("prompts/get", R"({"name":"set-it"})");
+        EXPECT_EQ(StringOf(described.Result(), "description"), "Sets a field.");
+    }
+
+    TEST_F(McpProtocolTest, APromptGetThatIsNoneOfTheTablesPromptsIsInvalidParamsThatNamesThem) {
+        ASSERT_TRUE(UsePromptTable(kTwoPrompts));
+        const String tooLong = Format(R"({{"name":"set-it","arguments":{{"request":"{}"}}}})", String(2001, 'a'));
+        const String atLimit = Format(R"({{"name":"set-it","arguments":{{"request":"{}"}}}})", String(2000, 'a'));
+        const StringView bad[] = {R"({})",
+                                  R"({"name":3})",
+                                  R"({"name":"nothing"})",
+                                  R"({"name":"set-it","arguments":[]})",
+                                  R"({"name":"set-it","arguments":{"other":"x"}})",
+                                  R"({"name":"set-it","arguments":{"request":5}})",
+                                  R"({"name":"set-it","arguments":{"request":null}})",
+                                  tooLong};
+        for (const StringView params : bad) {
+            const ControlReply reply = Request("prompts/get", params);
+            EXPECT_EQ(ErrorCodeOf(reply), -32602) << params.data();
+            EXPECT_NE(StringOf(MemberOf(reply.View(), "error"), "message").find("set-it, set-and-undo"), String::npos) << params.data();
+        }
+        EXPECT_EQ(ErrorCodeOf(Request("prompts/get", atLimit)), 0);
+        const ControlReply noParams = Request("prompts/get");
+        EXPECT_EQ(ErrorCodeOf(noParams), -32602);
+    }
+
+    TEST_F(McpProtocolTest, ATableWithoutPromptsKeepsTheMethodsUnservedAndAdvertisesNone) {
+        ASSERT_NO_FATAL_FAILURE(UseRecipeTable(kTwoRecipes));
+
+        EXPECT_TRUE(_table->GetPrompts().empty());
+        EXPECT_EQ(ErrorCodeOf(Request("prompts/list")), -32601);
+        EXPECT_EQ(ErrorCodeOf(Request("prompts/get", R"({"name":"set-it"})")), -32601);
+        const ControlReply init = Request("initialize", R"({"protocolVersion":"2025-11-25"})");
+        EXPECT_FALSE(MemberOf(init.Result(), "capabilities").Find("prompts"));
+    }
+
+    TEST_F(McpProtocolTest, APromptTheTableCannotServeIsAWrongTable) {
+        constexpr StringView complete = R"({"name":"p","title":"T","description":"D","argument":{"name":"request","description":"R"},"intro":"I","reads":[{"topic":"tools","recipe":"undo"}]})";
+        const auto parses = [](StringView prompts) {
+            String json(kRecipeTableHead);
+            json.append(kTwoRecipes);
+            json.append(Format(R"(,"prompts":[{}]}})", prompts));
+            const auto table = McpTable::Parse(json);
+            if (!table) {
+                EXPECT_NE(table.error().find("'prompts'"), String::npos) << table.error().c_str();
+            }
+            return table.has_value();
+        };
+        EXPECT_TRUE(parses(complete));
+        for (const StringView member : {StringView("name"), StringView("title"), StringView("description"), StringView("argument"), StringView("intro"), StringView("reads")}) {
+            // Renaming the member leaves the item with a key the parser never reads
+            String item(complete);
+            item.replace(item.find(Format("\"{}\":", member)), member.size() + 2, "\"other\"");
+            EXPECT_FALSE(parses(item)) << member.data();
+        }
+        EXPECT_FALSE(parses(Format("{},{}", complete, complete))) << "a duplicate name";
+        String noReads(complete);
+        const String oneRead = R"([{"topic":"tools","recipe":"undo"}])";
+        noReads.replace(noReads.find(oneRead), oneRead.size(), "[]");
+        EXPECT_FALSE(parses(noReads)) << "empty reads";
+        String missing(complete);
+        missing.replace(missing.find("undo"), 4, "redo");
+        EXPECT_FALSE(parses(missing)) << "a read that names no recipe";
+        String noArgumentName(complete);
+        noArgumentName.replace(noArgumentName.find(R"("name":"request")"), String(R"("name":"request")").size(), R"("other":"request")");
+        EXPECT_FALSE(parses(noArgumentName));
     }
 
     TEST_F(McpProtocolTest, HowtoRanksTheTitleAboveTheKeywordsAboveTheTextAndKeepsTheTableOrderOfATie) {
@@ -789,6 +974,27 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(McpProtocolTest, TheCommittedTableOffersTheFourPromptsAndEachCarriesItsRecipesUnderTheBudget) {
+        // MAX_MESSAGE_BYTES of tools/control/bagi_native_prompts.py
+        constexpr size_t kMessageBudget = 6000;
+        const ControlReply listed = Request("prompts/list");
+        Vector<String> names;
+        for (const JsonView prompt : MemberOf(listed.Result(), "prompts").Items()) {
+            names.push_back(StringOf(prompt, "name"));
+        }
+        EXPECT_EQ(names, (Vector<String>{"change-the-scene", "add-an-object", "check-and-save", "write-a-script"}));
+
+        for (const McpPrompt& prompt : _table->GetPrompts()) {
+            const ControlReply reply = Request("prompts/get", Format(R"({{"name":"{}"}})", prompt.name));
+            const String text = StringOf(MemberOf(*MemberOf(reply.Result(), "messages").Items().begin(), "content"), "text");
+            EXPECT_LE(text.size(), kMessageBudget) << prompt.name.c_str();
+            EXPECT_TRUE(StringView(text).starts_with(prompt.intro)) << prompt.name.c_str();
+            for (const McpPromptRead& read : prompt.reads) {
+                EXPECT_NE(text.find(Require(_table->FindRecipe(read.topic, read.recipe)).text), String::npos) << prompt.name.c_str() << " lacks " << read.recipe.c_str();
+            }
+        }
+    }
+
     TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {
         ASSERT_FALSE(_table->GetScriptGuide().empty());
         const String head = "{}\n\n## This game's API\n"_format(_table->GetScriptGuide());
@@ -836,6 +1042,13 @@ namespace BECore::Tests {
         const auto table = McpTable::LoadEngine(fileSystem);
         ASSERT_TRUE(table.has_value()) << table.error().c_str();
         EXPECT_EQ((*table)->GetTools().size(), _table->GetTools().size());
+    }
+
+    TEST_F(McpProtocolTest, AKeyThatAnOlderTableHadIsIgnored) {
+        const auto table =
+            McpTable::Parse(R"({"server":"test","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"tools":[],"guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})");
+        ASSERT_TRUE(table.has_value()) << table.error().c_str();
+        EXPECT_EQ((*table)->GetInstructions(), "i");
     }
 
     TEST_F(McpProtocolTest, ATableThatIsNotWholeIsRefusedWithTheWrongPart) {

@@ -1,0 +1,74 @@
+#pragma once
+
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
+#include <cstdint>
+
+namespace BECore {
+
+    /// What a new chat can run
+    CORE_ENUM(TerminalLauncherKind, uint8_t, Shell, Claude, OpenCode, Gemini)
+
+    /// What an agent is told when it starts: where it runs and what to use. ASCII and no single quote, so a CLI shows it as written;
+    /// `QuoteForShell` still quotes it for the start line. This is the neutral one: a developer's chat in a checkout, where the task may be code
+    inline constexpr StringView kEditorAgentHint = "You run inside the BagiEngine editor. The MCP server bagi-editor is connected: its tools read and change the project that is open in the "
+                                                   "editor. Prefer them to guessing from files or to unrelated tools.";
+
+    /// The hint of a chat whose task is the open content (a project, the editor app, a game that says so): the same five points as the `AGENTS.md` of a project
+    /// (`ProjectAgentConfig.h`). As `kEditorAgentHint`, and also no `"` and no `\`: `tools/control/eval/eval_agent.py` reads it from this header
+    /// as one or more adjacent string literals, with no C++ parser
+    inline constexpr StringView kEditorContentAgentHint =
+        "You run inside the BagiEngine editor, and your task is the content that is open in it: scenes, screens, configs and scripts. The MCP server bagi-editor is connected. "
+        "Start with guide() and howto(query); its prompts list the common tasks. Change the content only through the tools of that server: do not edit content files by hand "
+        "and do not change engine code. If the tools are missing or cannot do the task, say so and ask.";
+
+    /// Which of the two texts a chat starts with
+    CORE_ENUM(TerminalAgentHint, uint8_t, Neutral, Content)
+
+    /// The text of @p hint
+    [[nodiscard]] StringView GetTerminalAgentHint(TerminalAgentHint hint);
+
+    /// The shell that starts when `$SHELL` names none
+    inline constexpr StringView kTerminalFallbackShell = "/bin/zsh";
+
+    /// The stable key of @p kind, the one `terminal.json` holds (`shell`, `claude`, `opencode`, `gemini`)
+    [[nodiscard]] StringView GetTerminalLauncherKey(TerminalLauncherKind kind);
+
+    /// The kind a key of `terminal.json` names; none for any other text
+    [[nodiscard]] Optional<TerminalLauncherKind> FindTerminalLauncherByKey(StringView key);
+
+    /// The name in the New chat dialog and the first words of a chat's title; the Shell's is only the fallback, the window says the shell's own name
+    [[nodiscard]] StringView GetTerminalLauncherLabel(TerminalLauncherKind kind);
+
+    /// The program an agent kind runs (`claude`, `opencode`, `gemini`); empty for the Shell
+    [[nodiscard]] StringView GetTerminalLauncherProgram(TerminalLauncherKind kind);
+
+    /// Whether a launcher can start now, and when it cannot, a sentence that names the program
+    struct TerminalLauncherInfo {
+        TerminalLauncherKind kind = TerminalLauncherKind::Shell;
+        bool available = true;
+        String whyNot;
+    };
+
+    /// The same for one kind: looks up its program only
+    [[nodiscard]] TerminalLauncherInfo DescribeTerminalLauncher(TerminalLauncherKind kind, FunctionRef<Optional<String>(StringView)> finder);
+
+    /// Looks up the program of each agent through @p finder (`FindProgram` in the editor); the Shell is always available. One entry per kind, in the order of the enum
+    [[nodiscard]] Vector<TerminalLauncherInfo> DescribeTerminalLaunchers(FunctionRef<Optional<String>(StringView)> finder);
+
+    /// @p text as one word of `sh -c`: in single quotes, an embedded `'` as `'\''`, so nothing in it is expanded, split or run
+    [[nodiscard]] String QuoteForShell(StringView text);
+
+    /**
+     * @brief The program and arguments of a chat: the Shell is `<shell> -l`, an agent `<shell> -l -i -c "exec <program> <flags>"`.
+     *
+     * The login shell gives an agent the `PATH` a login profile sets (an editor started from the Finder has a minimal one). The one argument after
+     * `-c` is fixed text built here, every part of it through `QuoteForShell`. Claude gets the hint as `--append-system-prompt` and the
+     * `bagi-editor` server as `--mcp-config` read from the chat's `BAGI_MCP_*` variables, with the project's `.mcp.json` copy of it turned off
+     * (`--settings` with `disabledMcpjsonServers`), so it works in any folder, asks nothing and knows the editor's tools from its first turn; OpenCode and Gemini get the hint as their first prompt.
+     * An empty @p shellPath is `kTerminalFallbackShell`.
+     */
+    [[nodiscard]] Vector<String> MakeLauncherArguments(TerminalLauncherKind kind, StringView shellPath, TerminalAgentHint hint);
+
+}  // namespace BECore

@@ -4,6 +4,7 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/ScopedEditorHost.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -30,6 +31,8 @@ namespace BECore::Tests {
         /// Long enough at the frame time of the fixture for ImGui's button repeat to start and fire
         constexpr int kHoldFrames = 60;
         constexpr StringView kAsset = "MainToolbarPanel";
+        /// The label of the Speed dropdown button: a text button with an element id keeps the `##` suffix
+        constexpr StringView kSpeedDropdown = "Speed##speed";
         constexpr const char* kHostName = "##Host";
         constexpr float kCenterTolerance = 2.0f;
 
@@ -77,11 +80,13 @@ namespace BECore::Tests {
             {"4x", "4", 4.0},
         }};
 
-        const Array<WorkspaceButton, 4> kWorkspaceButtons{{
+        const Array<WorkspaceButton, 6> kWorkspaceButtons{{
             {"Scene", EditorWorkspace::Scene, EditorCommandIds::kWorkspaceScene},
             {"UI", EditorWorkspace::UI, EditorCommandIds::kWorkspaceUI},
             {"Animation", EditorWorkspace::Animation, EditorCommandIds::kWorkspaceAnimation},
             {"Profiling", EditorWorkspace::Profiling, EditorCommandIds::kWorkspaceProfiling},
+            {"Agents", EditorWorkspace::Agents, EditorCommandIds::kWorkspaceAgents},
+            {"Chat", EditorWorkspace::Chat, EditorCommandIds::kWorkspaceChat},
         }};
 
         Path ShippedFile() {
@@ -196,16 +201,31 @@ namespace BECore::Tests {
             return nullptr;
         }
 
+        /// The visible button whose label (an icon glyph and the text) ends with @p suffix
+        const ImGuiItemRecord* FindEndingWith(StringView suffix) {
+            for (const ImGuiItemRecord& item : _index.Items()) {
+                if (item.visible && StringView(item.label).ends_with(suffix)) {
+                    return &item;
+                }
+            }
+            return nullptr;
+        }
+
         /// Whether the button labelled @p label is painted with the fill of an active tab
         [[nodiscard]] bool IsFilled(StringView label) {
             const ImGuiItemRecord* item = FindText(label);
-            const ImGuiWindow* bar = Bar();
-            if (item == nullptr || bar == nullptr) {
+            if (item == nullptr) {
                 ADD_FAILURE() << "no button " << String(label).c_str();
                 return false;
             }
+            // A speed button is drawn by the popup of the dropdown, not by the bar
+            const ImGuiWindow* window = ImGui::FindWindowByName(item->window.c_str());
+            if (window == nullptr) {
+                ADD_FAILURE() << "no window " << item->window.c_str();
+                return false;
+            }
             const ImU32 fill = ImGui::GetColorU32(GetImGuiPalette().accentMuted);
-            for (const ImDrawVert& vertex : bar->DrawList->VtxBuffer) {
+            for (const ImDrawVert& vertex : window->DrawList->VtxBuffer) {
                 if (vertex.col == fill && vertex.pos.x >= item->minX && vertex.pos.x <= item->maxX && vertex.pos.y >= item->minY && vertex.pos.y <= item->maxY) {
                     return true;
                 }
@@ -223,6 +243,19 @@ namespace BECore::Tests {
             const ImGuiItemRecord* item = FindText(label);
             ASSERT_NE(item, nullptr) << String(label.data(), label.size()).c_str();
             ClickItem(*item);
+        }
+
+        /// Opens the Speed dropdown unless it is open; a disabled dropdown stays closed
+        void OpenSpeed() {
+            if (FindText(kSpeedButtons.front().label) == nullptr) {
+                ClickText(kSpeedDropdown);
+            }
+        }
+
+        /// Clicks a speed button, opening the dropdown first (a click closes it again)
+        void ClickSpeed(StringView label) {
+            OpenSpeed();
+            ClickText(label);
         }
 
         void ClickItem(const ImGuiItemRecord& record) {
@@ -279,29 +312,31 @@ namespace BECore::Tests {
 
     TEST_F(MainToolbarAssetTest, ASpeedButtonRunsTheCommandWithItsNumberOnlyWhileTheGameRuns) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(ClickText(kSpeedDropdown));
         for (const SpeedButton& button : kSpeedButtons) {
-            ASSERT_NO_FATAL_FAILURE(ClickText(button.label));
+            EXPECT_EQ(FindText(button.label), nullptr) << "a disabled dropdown does not open: " << String(button.label).c_str();
         }
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameTimeScale), 0u) << "a disabled button gives no click";
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameTimeScale), 0u);
 
         _host->playModel.Sync(false, false, 1.0);
         Settle();
         size_t clicks = 0;
         for (const SpeedButton& button : kSpeedButtons) {
-            ASSERT_NO_FATAL_FAILURE(ClickText(button.label));
+            ASSERT_NO_FATAL_FAILURE(ClickSpeed(button.label));
             EXPECT_EQ(_commands.Count(EditorCommandIds::kGameTimeScale), ++clicks) << String(button.label).c_str();
             EXPECT_EQ(StringView(_commands.lastArgument), button.argument);
+            EXPECT_EQ(FindText(button.label), nullptr) << "a click closes the dropdown";
         }
     }
 
-    TEST_F(MainToolbarAssetTest, OnlyTheButtonOfTheCurrentSpeedIsFilledAndNoneWhileStopped) {
+    TEST_F(MainToolbarAssetTest, OnlyTheButtonOfTheCurrentSpeedIsFilledInTheOpenDropdown) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        for (const SpeedButton& button : kSpeedButtons) {
-            EXPECT_FALSE(IsFilled(button.label)) << String(button.label).c_str();
-        }
+        _host->playModel.Sync(false, false, 1.0);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(OpenSpeed());
         for (const SpeedButton& current : kSpeedButtons) {
             _host->playModel.Sync(false, false, current.speed);
-            // The pointer is nowhere: a hovered button is painted differently
+            // The pointer stays on the dropdown button: a hovered speed button is painted differently
             Settle();
             for (const SpeedButton& button : kSpeedButtons) {
                 EXPECT_EQ(IsFilled(button.label), button.speed == current.speed) << String(button.label).c_str() << " at " << String(current.label).c_str();
@@ -335,7 +370,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         const ImGuiItemRecord* first = FindText(kWorkspaceButtons.front().label);
         const ImGuiItemRecord* play = Find("play");
-        const ImGuiItemRecord* last = FindText(kSpeedButtons.back().label);
+        const ImGuiItemRecord* last = FindText(kSpeedDropdown);
         ASSERT_NE(first, nullptr);
         ASSERT_NE(play, nullptr);
         ASSERT_NE(last, nullptr);
@@ -376,13 +411,60 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(MainToolbarAssetTest, ThePlusButtonIsLabelledNewChatSoTheChatWorkspaceButtonIsTheOnlyChat) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        const ImGuiItemRecord* plus = FindEndingWith(" New chat");
+        ASSERT_NE(plus, nullptr);
+        EXPECT_NE(FindText("Chat"), nullptr) << "the workspace button";
+        ClickItem(*plus);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kTerminalNewChat), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kWorkspaceChat), 0u);
+    }
+
+    TEST_F(MainToolbarAssetTest, TheTodoButtonComesBeforeNewChatAndRunsTheTodoCommand) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        const ImGuiItemRecord* todo = FindEndingWith(" Todo");
+        const ImGuiItemRecord* plus = FindEndingWith(" New chat");
+        ASSERT_NE(todo, nullptr);
+        ASSERT_NE(plus, nullptr);
+        EXPECT_LT(todo->maxX, plus->minX);
+        EXPECT_EQ(todo->minY, plus->minY);
+
+        ClickItem(*todo);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kViewTodo), 1u);
+    }
+
+    TEST_F(MainToolbarAssetTest, ABrowserHostDrawsNoTodoButtonAndKeepsTheRest) {
+        const ScopedEditorHost browser(EditorHostKind::Browser);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        EXPECT_EQ(FindEndingWith(" Todo"), nullptr) << "the Todo panel is not offered in a browser";
+        EXPECT_NE(Find("play"), nullptr);
+        EXPECT_NE(FindText(kSpeedDropdown), nullptr);
+    }
+
     TEST_F(MainToolbarAssetTest, WithoutTheAssetTheToolbarIsAnEmptyBar) {
         Settle();
 
         EXPECT_EQ(Find("play"), nullptr);
         EXPECT_EQ(Find("pause"), nullptr);
         EXPECT_EQ(Find("step"), nullptr);
-        EXPECT_EQ(FindText(kSpeedButtons.back().label), nullptr);
+        EXPECT_EQ(FindText(kSpeedDropdown), nullptr);
+    }
+
+    TEST_F(MainToolbarAssetTest, ASteadyFrameWithTheSpeedDropdownOpenAllocatesNothing) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        _host->playModel.Sync(false, false, 2.0);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(OpenSpeed());
+        ASSERT_NE(FindText(kSpeedButtons.front().label), nullptr);
+        _index.Disarm();
+        Settle();
+
+        ExpectNoAllocations([&] {
+            for (int i = 0; i < kSteadyFrames; ++i) {
+                Frame();
+            }
+        });
     }
 
     TEST_F(MainToolbarAssetTest, ASteadyFrameAllocatesNothing) {

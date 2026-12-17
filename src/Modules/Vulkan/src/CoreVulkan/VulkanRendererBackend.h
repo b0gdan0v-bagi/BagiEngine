@@ -87,8 +87,12 @@ namespace BECore {
         using IRenderer::CreateTexture;
         IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
         IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
+        IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image) override;
 
         IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
+        IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override;
+        /// The colour of BeginFrame() for the back buffer, the colour the bound target was bound with (Clear()) between SetRenderTarget() and UnsetRenderTarget()
+        [[nodiscard]] Color GetOutputClearColor() const override;
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
 
@@ -327,6 +331,10 @@ namespace BECore {
         VulkanFramePolicy::ClearColorSlot _clearColor;
         // The colour BeginFrame() named for the swapchain pass; opaque black until the first BeginFrame()
         VkClearColorValue _frameClearColor{{0.0f, 0.0f, 0.0f, 1.0f}};
+        // The same two colours as the engine gave them, for GetOutputClearColor(): of BeginFrame(), of Clear() and of the bound target's pass
+        Color _frameClear{0, 0, 0, 255};
+        Color _pendingClear{0, 0, 0, 255};
+        Color _boundClear{0, 0, 0, 255};
         bool _linearColors = false;  // the back buffer is sRGB: every colour of the engine (an sRGB value) is made linear before it is written
     };
 

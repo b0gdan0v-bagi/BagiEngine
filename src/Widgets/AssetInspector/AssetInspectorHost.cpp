@@ -125,6 +125,10 @@ namespace BECore {
         }
     }
 
+    bool AssetInspectorHost::IsWatching() const {
+        return eastl::any_of(_watches.begin(), _watches.end(), [](const FileWatchHandle& watch) { return watch.IsActive(); });
+    }
+
     void AssetInspectorHost::OnFileNotice(StringView virtualPath) {
         // An HTML document is read with the style sheets it links, whichever they are
         const bool style = IsStyleSheet(virtualPath);

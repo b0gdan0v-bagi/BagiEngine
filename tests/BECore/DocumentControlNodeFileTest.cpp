@@ -74,6 +74,29 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    /// A source that keeps the default Close: a document the scene or the sprite library owns is not the caller's to close
+    class FixedDocumentSource final : public ContentDocumentSource {
+    public:
+        explicit FixedDocumentSource(ContentDocument& document) : _document(document) {}
+
+        [[nodiscard]] EditorDocumentKind GetKind() const override {
+            return EditorDocumentKind::Scene;
+        }
+
+        void AppendFiles(Vector<EditorDocumentState>& /*out*/) override {}
+
+        [[nodiscard]] std::expected<ContentDocument*, ControlError> Open(StringView /*path*/) override {
+            return &_document;
+        }
+
+        [[nodiscard]] ContentDocument* Find(StringView /*id*/) override {
+            return &_document;
+        }
+
+    private:
+        ContentDocument& _document;
+    };
+
     /// A node file source with a ControlService and document registries of the test's own, wired as CoreManager wires it. Beside the source of the
     /// Config Editor, which is there only with the editor: ConfigDocumentControlTest
     class DocumentControlNodeFileTest : public ::testing::Test {
@@ -420,6 +443,57 @@ namespace BECore::Tests {
         const String copy = ReadFile(_base / "overlay" / "config" / "nodes" / "Box.xml");
         EXPECT_NE(copy.find(R"(name="Hinge")"), String::npos) << copy.c_str();
         EXPECT_NE(copy.find("<!-- where it is -->"), String::npos) << copy.c_str();
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ACleanOpenDocumentIsClosedAndOpensAgainWithNoHistory) {
+        ASSERT_NO_FATAL_FAILURE(Start(/*overlay=*/true));
+        EXPECT_FALSE(_documents.Close("nodeFile:nodes/Box"));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetX), "77.0");
+        ASSERT_TRUE(Call("doc_save", kDocument).IsOk());
+        ASSERT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(1));
+
+        EXPECT_TRUE(_documents.Close("nodeFile:nodes/Box"));
+
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box false false"}));
+        EXPECT_EQ(Call("doc_get", kGetX).ErrorCode(), "unknown_document");
+        EXPECT_EQ(_documents.Find("nodeFile:nodes/Box"), nullptr);
+        EXPECT_FALSE(_documents.Close("nodeFile:nodes/Box"));
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        EXPECT_EQ(Value("doc_get", kGetX), "77.0");
+        EXPECT_EQ(IntOf(Call("history", kDocument).Result(), "count"), Optional<int64_t>(0));
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ADocumentWithUnsavedEditsIsNotClosed) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ASSERT_EQ(Value("doc_set", kSetX), "77.0");
+
+        EXPECT_FALSE(_documents.Close("nodeFile:nodes/Box"));
+
+        EXPECT_EQ(ListedNodes(), (Vector<String>{"nodeFile:nodes/Box true true"}));
+        EXPECT_EQ(Value("doc_get", kGetX), "77.0");
+        EXPECT_EQ(DirtyRows(), (Vector<String>{"nodeFile:nodes/Box"}));
+        // Not an id of this kind, and an id of another kind
+        EXPECT_FALSE(_documents.Close("Box"));
+        EXPECT_FALSE(_documents.Close("material:nodes/Box"));
+    }
+
+    TEST_F(DocumentControlNodeFileTest, ASourceWithoutACloseKeepsItsDocumentAndTheNextSourceIsAsked) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", kOpen).IsOk());
+        ContentDocument* const open = _documents.Find("nodeFile:nodes/Box");
+        ASSERT_NE(open, nullptr);
+        ContentDocuments others;
+        FixedDocumentSource fixed(*open);
+        const ContentDocumentsHandle handle = others.Add(fixed);
+        EXPECT_FALSE(others.Close("scene:Main"));
+        EXPECT_EQ(others.Find("scene:Main"), open);
+
+        const ContentDocumentsHandle both = others.Add(*_nodes);
+
+        EXPECT_TRUE(others.Close("nodeFile:nodes/Box"));
+        EXPECT_EQ(_documents.Find("nodeFile:nodes/Box"), nullptr);
     }
 
 }  // namespace BECore::Tests

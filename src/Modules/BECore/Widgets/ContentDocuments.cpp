@@ -40,6 +40,10 @@ namespace BECore {
         return EditResult::NothingToDo;
     }
 
+    bool ContentDocumentSource::Close(StringView /*id*/) {
+        return false;
+    }
+
     ContentDocumentsHandle::~ContentDocumentsHandle() {
         Reset();
     }
@@ -97,6 +101,10 @@ namespace BECore {
             }
         }
         return nullptr;
+    }
+
+    bool ContentDocuments::Close(StringView id) {
+        return eastl::any_of(_sources.begin(), _sources.end(), [id](ContentDocumentSource* source) { return source->Close(id); });
     }
 
     void ContentDocuments::Remove(const ContentDocumentSource& source) {

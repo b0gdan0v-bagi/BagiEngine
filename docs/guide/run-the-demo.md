@@ -13,9 +13,18 @@ Type this in the root of the repository:
 build/macos-debug/bin/BagiDemo
 ```
 
-A window opens with the demo scene: a title, a few sprites, two particle emitters, three shapes that move and a small panel at the top right. The dropdown at the top left switches between this scene and the others of the demo: a board of tiles and pieces; a field of 2D physics with obstacles and a turning windmill, where a click pours balls; a field of 3D physics with a terrain, where a click pours balls, crates, capsules and crystals ([Physics](physics.md)); and the scenes of the stress program.
+A window opens on the **showcase**, the scene the demo made to look good: a small island with a hut, pines and a lantern lit against the sky, a figure that waves, a puppet drawn in 2D, fireflies and a title, while the camera circles the island. The island is 3D, so a window with a GPU draws it; a headless game does not ([Physics](physics.md#what-a-scene-shows-on-a-screen-with-no-3d)). The dropdown at the top left switches between the showcase and the other scenes of the demo: the catalog of the engine's components, the one the rest of this page uses; a board of tiles and pieces; a field of 2D physics with obstacles and a turning windmill, where a click pours balls; a field of 3D physics with a terrain, where a click pours balls, crates, capsules and crystals ([Physics](physics.md)); and the scenes of the stress program.
 
-![BagiDemo in Game mode: a dark scene with a title, sprites, particles and a Controls panel](img/demo-game.png)
+The rest of this page works on the catalog. Choose it in the dropdown, or start the demo on it with `--catalog`:
+
+<!-- command -->
+```bash
+build/macos-debug/bin/BagiDemo --catalog
+```
+
+It shows a title, a few sprites, two particle emitters, three shapes that move and a small panel at the top right:
+
+![BagiDemo --catalog in Game mode: a dark scene with a title, sprites, particles and a Controls panel](img/demo-game.png)
 
 Try the panel. The field at the top takes a name: click it and type. `Burst` fires the second emitter once. `Animate` stops and starts the moving shapes. The `Emission` slider changes how many sparks the first emitter makes each second. The panel is part of the scene, not part of the window, so it is drawn by the engine in the same way as everything else.
 
@@ -23,11 +32,11 @@ Close the window to quit.
 
 ## 2. Open the editor
 
-The same program has an editor in it. Start it in the editor from the first frame:
+The same program has an editor in it. Start it in the editor from the first frame, on the catalog (the editor saves the scene it opened on, and the steps below are about the catalog's nodes):
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --editor
+build/macos-debug/bin/BagiDemo --editor --catalog
 ```
 
 Or press `Ctrl+Shift+E` in a running game to switch between the game and the editor. The game you switch from keeps playing in the editor: press **Stop** in the toolbar to get the scene back as it was loaded. (A debug build has the editor. A release build may not: then `--editor` starts the game and writes one warning to the log.)
@@ -52,7 +61,7 @@ The title in the viewport changes at once. Nothing is on disk yet: the change li
 
 Click `Save` at the top left of the Scene Editor tab. A note "Scene saved" appears at the bottom right. Hover the button to read what it does: it writes the active scene back to its config file.
 
-The scene is in the file `tools/demo/config/SceneConfig.xml`, because `BagiDemo` is a small game whose own files are in `tools/demo/`. Save edits the scene `DemoScene` in that file and leaves the rest of the file as it was.
+The scene is in the file `tools/demo/config/SceneConfig.xml`, because `BagiDemo` is a small game whose own files are in `tools/demo/`. Save edits the scene `DemoScene` in that file (the showcase is another scene of the same file) and leaves the rest of the file as it was.
 
 ## 5. See what it changed
 
@@ -86,7 +95,7 @@ When you only want to try things, send the writes somewhere else. `--content-ove
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-scratch
+build/macos-debug/bin/BagiDemo --editor --catalog --content-overlay=$HOME/bagi-scratch
 ```
 
 After a Save, the scene is in `$HOME/bagi-scratch/config/SceneConfig.xml`, and `git status` shows nothing. Delete the folder to start again from the demo as it is.

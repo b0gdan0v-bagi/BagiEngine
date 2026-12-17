@@ -47,11 +47,21 @@ namespace BECore::Tests {
 
     TEST(EditorHostTest, ABrowserDoesNotOfferWhatNeedsAProcessAFileWatchOrAFileToTakeAway) {
         const ScopedEditorHost host(EditorHostKind::Browser);
-        for (const StringView id : {"view.generate", "artgen.run", "artgen.accept", "view.export", "export.start", "view.fileChanges", "fileChanges.apply", "profiler.trace", "view.attach",
-                                    "remote.attach", "remote.detach", "project.new", "project.new.create", "view.terminal", "terminal.restart"}) {
+        for (const StringView id : {"view.generate",      "artgen.run",
+                                    "artgen.accept",      "view.export",
+                                    "export.start",       "view.fileChanges",
+                                    "fileChanges.apply",  "profiler.trace",
+                                    "view.attach",        "remote.attach",
+                                    "remote.detach",      "project.new",
+                                    "project.new.create", "view.todo",
+                                    "todo.send",          "terminal.newChat",
+                                    "terminal.begin",     "view.mcpConnect",
+                                    "mcpConnect.start",   "workspace.agents",
+                                    "terminal.fileTodo",  "todo.entries.startAgent",
+                                    "workspace.chat"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
-        for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause"}) {
+        for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause", "workspace.profiling"}) {
             EXPECT_TRUE(IsEditorCommandAvailable(id)) << id.data();
         }
     }
@@ -63,6 +73,19 @@ namespace BECore::Tests {
         for (const EditorCommand& command : GetEditorCommands()) {
             EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport)
                 << command.id.ToStringView().data();
+        }
+    }
+
+    TEST(EditorHostTest, TheAgentsAndChatWorkspaceCommandsAreInTheTableOnceAndHaveNoChord) {
+        for (const PoolString id : {PoolString(EditorCommandIds::kWorkspaceAgents), PoolString(EditorCommandIds::kWorkspaceChat)}) {
+            size_t rows = 0;
+            for (const EditorCommand& command : GetEditorCommands()) {
+                if (command.id == id) {
+                    ++rows;
+                    EXPECT_FALSE(command.defaultChord);
+                }
+            }
+            EXPECT_EQ(rows, 1u) << id.ToStringView().data();
         }
     }
 

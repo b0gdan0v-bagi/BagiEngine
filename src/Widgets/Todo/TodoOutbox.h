@@ -1,0 +1,130 @@
+#pragma once
+
+#include <BECore/Control/JsonMemberMap.h>
+#include <BECore/File/Path.h>
+#include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <Widgets/Todo/TodoStoreTypes.h>
+#include <cstdint>
+#include <expected>
+
+namespace BECore {
+
+    /// The person's entries that are not in the store yet, in the editor's user folder
+    inline constexpr StringView kTodoOutboxFile = "todo-outbox.json";
+
+    /// The most entries the outbox holds; the form says why a 51st is refused instead of growing without bound
+    inline constexpr size_t kMaxTodoOutbox = 50;
+
+    /// The largest outbox file that is read. A bigger one is moved aside, so a damaged or foreign file never fills the editor's memory. Add()
+    /// keeps what it holds well below it, so the file the editor writes is always one it reads back
+    inline constexpr size_t kMaxTodoOutboxFileBytes = 4 * 1024 * 1024;
+
+    /// The version of the file's layout
+    inline constexpr int kTodoOutboxVersion = 1;
+
+    /// Waiting: to be sent; Sending: a request is on its way; Refused: the store said no, the person decides (never retried by itself)
+    CORE_ENUM(TodoOutboxState, uint8_t, Waiting, Sending, Refused)
+
+    struct TodoOutboxItem {
+        TodoNewEntry entry;
+        TodoOutboxState state = TodoOutboxState::Waiting;
+        /// A sentence for the person, only for Refused
+        String refusal;
+    };
+
+    /**
+     * @brief The entries the person filed that the store has not taken yet: kept in the order they were added and on disk, so a closed editor, an
+     * offline store or a refusal loses nothing.
+     *
+     * Pure state, no network, no clock and no file (ReadTodoOutbox and WriteTodoOutbox are the file). Main thread only. The caller sends: it
+     * takes NextToSend(), calls MarkSending() and, when the store has answered, OnDone(), OnOffline() or OnRefused(). A Sending item is not on disk
+     * as such: the file does not know it, so one found there after a crash is Waiting again. GetVersion() moves on every change, so the
+     * caller writes the file and rebuilds its rows only then.
+     *
+     * The entries are the person's text and the log tail: nothing here reaches a log line or a sentence.
+     */
+    class TodoOutbox {
+    public:
+        /// Appends @p entry as Waiting. Refused with a sentence when the outbox is full, holds as much as the file may, or has an entry with the
+        /// same id (an id is how the store knows an entry)
+        [[nodiscard]] std::expected<void, String> Add(TodoNewEntry entry);
+
+        /// Puts back an item read from the file (`refusal` not empty: Refused). False, and nothing changes, for a duplicate id or a full outbox
+        bool Restore(TodoNewEntry entry, String refusal);
+
+        [[nodiscard]] const Vector<TodoOutboxItem>& Items() const {
+            return _items;
+        }
+
+        [[nodiscard]] const TodoOutboxItem* Find(StringView id) const;
+
+        /// The oldest Waiting item, or null. The pointer is valid until the next change
+        [[nodiscard]] const TodoOutboxItem* NextToSend() const;
+
+        /// Waiting to Sending. False for an id that is not there or not Waiting
+        bool MarkSending(StringView id);
+
+        /// The store took the entry: it is removed. False for an id that is not there
+        bool OnDone(StringView id);
+
+        /// The request did not reach the store: a Sending item is Waiting again
+        bool OnOffline(StringView id);
+
+        /// The store said no: a Sending item is Refused and stays so until Retry(), TakeForEdit() or Discard(). The sentence is cut and never empty
+        bool OnRefused(StringView id, StringView text);
+
+        /// Refused to Waiting
+        bool Retry(StringView id);
+
+        /// Removes an item that is not Sending (its request is on its way and its answer would find nothing)
+        bool Discard(StringView id);
+
+        /// A Refused item leaves the outbox and its entry is given back, for the form to edit
+        [[nodiscard]] Optional<TodoNewEntry> TakeForEdit(StringView id);
+
+        [[nodiscard]] uint32_t GetVersion() const {
+            return _version;
+        }
+
+        /// The keys of the file this build does not know, written back with it
+        [[nodiscard]] JsonMemberMap& Extra() {
+            return _extra;
+        }
+
+        [[nodiscard]] const JsonMemberMap& Extra() const {
+            return _extra;
+        }
+
+    private:
+        TodoOutboxItem* FindMutable(StringView id);
+        bool Remove(StringView id);
+
+        Vector<TodoOutboxItem> _items;
+        JsonMemberMap _extra;
+        uint32_t _version = 0;
+    };
+
+    /// What reading the file gave: the outbox, and a sentence for the person when something of the file was not usable (empty otherwise)
+    struct TodoOutboxLoad {
+        TodoOutbox outbox;
+        String notice;
+    };
+
+    /**
+     * @brief Reads `todo-outbox.json` of @p userDirectory: an empty outbox when there is no folder or no file.
+     *
+     * The error says the file was not touched and the outbox must not be written until it is dealt with: others can read it (`IsPrivateFile`; the
+     * person fixes the mode, as for `todo-login.json`), it could not be read, or it could not be moved aside. A file that does not parse, has a
+     * newer `version`, is over kMaxTodoOutboxFileBytes or holds no list is moved to `todo-outbox.json.bad` (a free name: `.bad`, `.bad.2`, ...; an
+     * earlier one is never overwritten) and the outbox starts empty, the notice saying so. A file with rows that are no entry, repeat an id or
+     * pass kMaxTodoOutbox is read for the rows that are fine and a copy of it is kept the same way. A UTF-8 byte order mark is skipped, unknown keys
+     * are kept. The sentences name files and counts, never the text of an entry.
+     */
+    [[nodiscard]] std::expected<TodoOutboxLoad, String> ReadTodoOutbox(const Path& userDirectory);
+
+    /// Writes @p outbox to `todo-outbox.json` (sorted keys, indent 2, readable by the user alone, the old file kept when the write fails). Refused
+    /// with a sentence when the text would pass kMaxTodoOutboxFileBytes
+    [[nodiscard]] std::expected<void, String> WriteTodoOutbox(const Path& userDirectory, const TodoOutbox& outbox);
+
+}  // namespace BECore

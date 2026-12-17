@@ -98,7 +98,7 @@ The editor's `doc_*` methods open any file whose document element is `Bindings`,
 
 ## The component
 
-`<component type="BindingsComponent" document="X"/>` runs the config `X` on its node. Its events count while it is enabled, its node is in the tree of the active scene and the scenes are not edited; it refreshes and updates the runner at the scene update and asks for a frame when a machine moved. A call may remove or destroy it.
+`<component type="BindingsComponent" document="X"/>` runs the config `X` on its node (`content_validate`: a name that is no config is a `Reference` error, `drawer(config)`). Its events count while it is enabled, its node is in the tree of the active scene and the scenes are not edited; it refreshes and updates the runner at the scene update and asks for a frame when a machine moved. A call may remove or destroy it.
 
 Where the object of a level comes from, in this order:
 

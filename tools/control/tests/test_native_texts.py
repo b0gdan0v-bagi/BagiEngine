@@ -7,7 +7,7 @@ import pytest
 import bagi_guide
 import bagi_native_texts as texts
 from bagi_native_texts import MAX_DESCRIPTION, MAX_NEXT, MAX_NOTE, TEXTS, Text
-from bagi_native_tools import APP_TOOLS, CONTENT_TOOLS, NATIVE_OMITTED_TOOLS
+from bagi_mcp_tools import APP_TOOLS, CONTENT_TOOLS, NATIVE_OMITTED_TOOLS
 from test_guide import CALL, REPOSITORY_REFERENCE
 
 

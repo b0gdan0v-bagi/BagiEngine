@@ -4,9 +4,11 @@
     fake_agent.py MCP_CONFIG_FILE PROMPT [CALLS]
 
 It reads the editor's address and token from the config file the runner wrote, like the real CLI. The behaviour is the environment's:
-FAKE_AGENT_MODE `add` (default) adds the node named by FAKE_AGENT_NODE ("Added") with CALLS (default 1) `scene_add_node` calls, `idle` calls nothing, `hang` writes its pid
+FAKE_AGENT_MODE `add` (default) adds the node named by FAKE_AGENT_NODE ("Added") with CALLS (default 1) `scene_add_node` calls, `idle` calls nothing, `edit`
+appends a line to the file FAKE_AGENT_EDIT (relative to its working folder, as a person's agent edits a file by hand) and calls nothing, `hang` writes its pid
 and the pid of a child to the file FAKE_AGENT_PID_FILE and sleeps, `crash` prints half a stream and exits 5. A prompt that holds "cannot" ends the answer with a
-`CANNOT:` line. The answer also says whether the agent saw the variables that point at an editor.
+`CANNOT:` line. The answer also says whether the agent saw the variables that point at an editor, whether the editor's variables are the ones of the config, and whether
+`AGENTS.md` is in its working folder.
 """
 
 import json
@@ -46,6 +48,9 @@ def main() -> int:
     if mode == "crash":
         emit({"type": "assistant", "message": {"id": "m1", "content": [{"type": "text", "text": "starting"}]}})
         return 5
+    if mode == "edit":
+        with open(os.environ["FAKE_AGENT_EDIT"], "a", encoding="utf-8") as edited:
+            edited.write("<!-- by hand -->\n")
     turns = 1
     calls = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     for number in range(calls if mode == "add" else 0):
@@ -56,7 +61,8 @@ def main() -> int:
         emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": identifier, "content": answer["result"]["content"]}]}})
         turns += 1
     seen = "yes" if any(name in os.environ for name in ("BAGI_EDITOR_DIR", "BAGI_MCP_URL", "BAGI_MCP_TOKEN")) else "no"
-    text = f"done; editor variables seen: {seen}"
+    same = "yes" if os.environ.get("BAGI_MCP_URL") == url and os.environ.get("BAGI_MCP_TOKEN") == token else "no"
+    text = f"done; editor variables seen: {seen}; mcp variables are the config's: {same}; AGENTS.md here: {'yes' if Path('AGENTS.md').is_file() else 'no'}"
     if "cannot" in prompt:
         text += "\nCANNOT: play the scene"
     emit({"type": "assistant", "message": {"id": "final", "content": [{"type": "text", "text": text}]}})

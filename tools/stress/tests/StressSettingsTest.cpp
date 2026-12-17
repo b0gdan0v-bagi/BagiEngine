@@ -39,6 +39,7 @@ namespace BECore::Stress::Tests {
         EXPECT_FALSE(result->noShadow);
         EXPECT_FALSE(result->noCulling);
         EXPECT_FALSE(result->lod);
+        EXPECT_EQ(result->post, StressPost{});
         EXPECT_EQ(result->atlases, 4u);
         EXPECT_EQ(result->language, StressLanguage::En);
         EXPECT_EQ(result->load.spriteSize, 0u);
@@ -234,6 +235,43 @@ namespace BECore::Stress::Tests {
         ExpectErrorNaming({"--stress-no-batching=1"}, "--stress-no-batching");
         ExpectErrorNaming({"--stress-no-culling=1"}, "--stress-no-culling");
         ExpectErrorNaming({"--stress-lod=1"}, "--stress-lod");
+    }
+
+    TEST(StressSettingsTest, EveryPostStepIsReadAndImpliesTheTonemap) {
+        const StressPost tonemap{.tonemap = true};
+        EXPECT_EQ(Parse({"--stress-post=tonemap"})->post, tonemap);
+        EXPECT_EQ(Parse({"--stress-post=bloom"})->post, (StressPost{.tonemap = true, .bloom = true}));
+        EXPECT_EQ(Parse({"--stress-post=fxaa"})->post, (StressPost{.tonemap = true, .fxaa = true}));
+        EXPECT_EQ(Parse({"--stress-post=lut"})->post, (StressPost{.tonemap = true, .lut = true}));
+        EXPECT_EQ(Parse({"--stress-post=vignette"})->post, (StressPost{.tonemap = true, .vignette = true}));
+        EXPECT_EQ(Parse({"--stress-post=all"})->post, (StressPost{true, true, true, true, true}));
+    }
+
+    TEST(StressSettingsTest, ThePostListTakesAnyOrderAnyCaseAndDuplicates) {
+        const StressPost expected{.tonemap = true, .bloom = true, .lut = true};
+        EXPECT_EQ(Parse({"--stress-post=lut,bloom"})->post, expected);
+        EXPECT_EQ(Parse({"--stress-post=BLOOM,Tonemap,lut,bloom"})->post, expected);
+        EXPECT_EQ(Parse({"--stress-post=vignette,all"})->post, (StressPost{true, true, true, true, true}));
+    }
+
+    TEST(StressSettingsTest, ThePostListComesBackInTheCanonicalOrder) {
+        EXPECT_EQ(ToFlagValue(StressPost{}), "none");
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=vignette,bloom"})->post), "tonemap,bloom,vignette");
+        EXPECT_EQ(ToFlagValue(Parse({"--stress-post=all"})->post), "tonemap,bloom,fxaa,lut,vignette");
+        EXPECT_EQ(Parse({"--stress-post=tonemap,bloom,fxaa,lut,vignette"})->post, Parse({"--stress-post=all"})->post);
+    }
+
+    TEST(StressSettingsTest, ABadPostListNamesItsFlag) {
+        ExpectErrorNaming({"--stress-post"}, "--stress-post");
+        ExpectErrorNaming({"--stress-post="}, "--stress-post");
+        ExpectErrorNaming({"--stress-post=blom"}, "--stress-post");
+        ExpectErrorNaming({"--stress-post=bloom,"}, "--stress-post");
+        ExpectErrorNaming({"--stress-post=,bloom"}, "--stress-post");
+        ExpectErrorNaming({"--stress-post=bloom,,fxaa"}, "--stress-post");
+        const auto result = Parse({"--stress-post=bloom,glow"});
+        ASSERT_FALSE(result.has_value());
+        EXPECT_NE(result.error().find("glow"), String::npos) << "the name that is wrong";
+        EXPECT_NE(result.error().find("vignette"), String::npos) << "and the names that are right";
     }
 
     TEST(StressSettingsTest, TheFirstOfARepeatedFlagWins) {

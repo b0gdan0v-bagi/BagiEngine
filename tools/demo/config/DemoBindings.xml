@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The game side of the demo's Animate toggle, in data (tools/demo/CLAUDE.md). The node Bindings of SceneConfig.xml runs it: the machine writes the variable that the
-     toggle shows and the tweens read, and the toggle's action moves it. The grammar: src/Modules/BECore/Bindings/CLAUDE.md. -->
+<!-- The game side of the demo's Animate toggle and of the Flash sprite's Burst, in data (tools/demo/CLAUDE.md). The node Bindings of SceneConfig.xml runs it: the machine
+     writes the variable that the toggle shows and the tweens read, and the toggle's action moves it. The grammar: src/Modules/BECore/Bindings/CLAUDE.md. -->
 <Bindings>
-  <context ui="BindingUi"/>
+  <context ui="BindingUi" flash="AnimationPlayerComponent"/>
+  <!-- The level flash is the first AnimationPlayerComponent of the scene: the node Shaders/SpriteFlash comes first in the file for that -->
+  <bindings>
+    <binding id="flash" on="ActionEvent" when="event.action == 'DemoBurst'" call="flash.Play"/>
+  </bindings>
   <machines>
     <machine id="tweens" initial="running">
       <states>

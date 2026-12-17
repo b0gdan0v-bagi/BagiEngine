@@ -326,6 +326,30 @@ namespace BECore::Tests {
             << "two classes are no choice";
     }
 
+    TEST_F(ConfigDocumentControlTest, TheStartSettingsAnswerAWarningAndStayWritable) {
+        WriteFile(_root / "config" / "ApplicationConfig.xml", ReadShippedConfig("ApplicationConfig.xml"));
+        ASSERT_NO_FATAL_FAILURE(Start());
+        ASSERT_TRUE(Call("doc_open", R"({"path":"config/ApplicationConfig.xml"})").IsOk());
+        const String before = ReadFile(_root / "config" / "ApplicationConfig.xml");
+
+        const ControlReply set = Call("doc_set", R"({"document":"config:ApplicationConfig","path":"headless","value":true})");
+        const ControlReply saved = Call("doc_save", R"({"document":"config:ApplicationConfig"})");
+
+        ASSERT_TRUE(set.IsOk()) << set.ErrorMessage().c_str();
+        ASSERT_TRUE(saved.IsOk()) << saved.ErrorMessage().c_str();
+        EXPECT_NE(StringOf(set.Result(), "warning").find("next start"), String::npos);
+        EXPECT_NE(StringOf(saved.Result(), "warning").find("next start"), String::npos);
+        EXPECT_NE(ReadFile(_root / "config" / "ApplicationConfig.xml"), before) << "the write is not refused";
+
+        ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
+        const ControlReply other = Call("doc_set", kSetLevel);
+        const ControlReply otherSaved = Call("doc_save", kSaveLogger);
+        ASSERT_TRUE(other.IsOk()) << other.ErrorMessage().c_str();
+        ASSERT_TRUE(otherSaved.IsOk()) << otherSaved.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(other.Result(), "warning"), "");
+        EXPECT_EQ(RawOf(otherSaved.Result(), "warning"), "");
+    }
+
     TEST_F(ConfigDocumentControlTest, AConfigTakesNoNodeInAnAddress) {
         ASSERT_NO_FATAL_FAILURE(Start());
         ASSERT_TRUE(Call("doc_open", kOpenLogger).IsOk());
