@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/Resource/AssetKind.h>
 #include <BECore/Types/Types.h>
 #include <expected>
@@ -39,6 +40,13 @@ namespace BECore {
 
     /// The part of the file's name a rename replaces: all but the extension, which is `.ui.xml`, `.ui.html` or `.material.xml` for such a file; a view into @p virtualPath
     [[nodiscard]] StringView AssetRenameStem(StringView virtualPath);
+
+    /// Whether @p stem is a file name a rename or an import may give: letters, digits, `_` and `-`; with @p allowDots also single dots between them
+    [[nodiscard]] bool IsAssetStem(StringView stem, bool allowDots);
+
+    /// Fails with the sentence when a layer of the mount @p mount holds, in its folder @p folder (below the mount, `/`-separated, empty for the mount itself),
+    /// a name that is @p name on a file system that ignores case; a folder that does not exist in a layer holds none
+    [[nodiscard]] std::expected<void, String> CheckAssetNameFree(const FileSystem& fileSystem, PoolString mount, StringView folder, StringView name);
 
     /// Whether a file of this kind may be deleted or renamed
     [[nodiscard]] bool IsChangeableAssetKind(AssetKind kind);
