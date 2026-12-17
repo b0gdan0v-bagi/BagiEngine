@@ -6,7 +6,7 @@ When the person asks for one of these, say so and say what they do themselves. D
 <!-- keywords: cannot, limits, import, new file, project, quit -->
 
 - No import of a file into the assets, so no picture or sound of your own: ask the person to add the file to the project, then use its path.
-- No creating a screen, a node file or a config from nothing: doc_open edits only a file that exists. Make the nodes of the scene instead, or ask the person to create the file.
+- No creating a screen or a config from nothing: doc_open edits only a file that exists. Make the nodes of the scene instead, or ask the person to create the file. A node file only from a node of the scene (`sceneEditor.newNodeFile`, topic `nodefiles`).
 - No new project, no quitting the editor and no opening another project: those rows are the person's.
 - No manifest and no bindings document: they are files the person edits (topics `format` and `bindings`). You can point a `BindingsComponent` at a document that exists.
 

@@ -75,6 +75,7 @@ TOPICS = {
     "audio": Topic("a sound that plays on an action"),
     "commands": Topic("the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop", NATIVE),
     "scenes": Topic("the scenes of the game: list them, open one, make a new one, and the question about unsaved edits", NATIVE),
+    "nodefiles": Topic("a node file from a node of the scene, placing one, and what is refused", NATIVE),
     "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
     "limits": Topic("what this server cannot do (an import, clicking the game, hearing, C++), and what to tell the person", NATIVE),
