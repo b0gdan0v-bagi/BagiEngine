@@ -1,0 +1,155 @@
+"""The cleanup script of the art pipeline (model3d/blender_clean.py) in a real headless Blender: the models come from
+blender_models.py, so nothing binary is committed. Skipped without Blender; everything the service does around it is tested with a
+stand-in program in test_artgen_cleanup.py."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ARTGEN_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ARTGEN_DIR))
+
+import artgen_model  # noqa: E402
+from glb_reader import Glb  # noqa: E402
+from test_artgen_headless import debug_stress_executable  # noqa: E402
+
+MODEL3D = ARTGEN_DIR / "model3d"
+SCRIPT = MODEL3D / "blender_clean.py"
+SETTINGS = MODEL3D / "export_settings.json"
+MODELS_SCRIPT = Path(__file__).with_name("blender_models.py")
+MODEL_HEADER = ARTGEN_DIR.parents[1] / "src" / "Modules" / "BECore" / "Model" / "ModelData.h"
+REPORT_PREFIX = "ARTGEN_CLEAN "
+RUN_LIMIT_S = 300
+# A collapse is approximate: a total from this share of the budget up to the budget is what the correction brings it to
+BAND_LOW = 0.8
+WEIGHT_ERROR = 1e-4
+STANDARD_PLACES = ("/Applications/Blender.app/Contents/MacOS/Blender",)
+
+
+def find_blender():
+    program = shutil.which("blender")
+    return program or next((place for place in STANDARD_PLACES if os.access(place, os.X_OK)), None)
+
+
+BLENDER = find_blender()
+needs_blender = pytest.mark.skipif(BLENDER is None, reason="no Blender found")
+
+
+def blender(*arguments):
+    command = [BLENDER, "--background", "--factory-startup", "--python-exit-code", "1", *arguments]
+    return subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=RUN_LIMIT_S, check=False)
+
+
+def clean(source, target, *arguments):
+    """Runs the script like artgen_blender does: (the report object, the exit code)."""
+    run = blender("--python", str(SCRIPT), "--", "--input", str(source), "--output", str(target), *arguments)
+    lines = [line for line in run.stdout.decode("utf-8", "replace").splitlines() if line.startswith(REPORT_PREFIX)]
+    assert lines, run.stderr.decode("utf-8", "replace")[-600:]
+    return json.loads(lines[-1][len(REPORT_PREFIX) :]), run.returncode
+
+
+def settings_file(folder, **change):
+    settings = json.loads(SETTINGS.read_text(encoding="utf-8")) | change
+    path = folder / "settings.json"
+    path.write_text(json.dumps(settings), encoding="utf-8")
+    return path
+
+
+@pytest.fixture(scope="module")
+def models(tmp_path_factory):
+    """The heavy and small models, made once for the module."""
+    if BLENDER is None:
+        pytest.skip("no Blender found")
+    folder = tmp_path_factory.mktemp("models")
+    run = blender("--python", str(MODELS_SCRIPT), "--", "--out", str(folder), "heavy", "small")
+    assert run.returncode == 0, run.stderr.decode("utf-8", "replace")[-600:]
+    return folder
+
+
+@pytest.fixture(scope="module")
+def heavy(models, tmp_path_factory):
+    target = tmp_path_factory.mktemp("heavy") / "heavy.glb"
+    report, code = clean(models / "heavy.glb", target)
+    assert code == 0, report
+    return report, Glb(models / "heavy.glb"), Glb(target), target
+
+
+def engine_metrics(path):
+    exe = debug_stress_executable()
+    if exe is None:
+        pytest.skip("no Debug BagiStress build")
+    verdict = artgen_model.check_model(exe, path)
+    assert verdict["passed"] is True, verdict
+    return verdict["metrics"]
+
+
+def test_the_budget_in_the_settings_is_what_the_engine_takes():
+    settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
+    if not MODEL_HEADER.is_file():
+        pytest.skip("this checkout carries no engine sources")
+    found = re.search(r"kMaxSkinJoints\s*=\s*(\d+)", MODEL_HEADER.read_text(encoding="utf-8"))
+    assert found and settings["maxJoints"] == int(found.group(1))
+
+
+# --- decimate, maps, settings
+
+
+@needs_blender
+def test_decimate_brings_a_heavy_model_under_its_budget(heavy):
+    report, original, cleaned, _ = heavy
+    budget = report["settings"]["triangleBudget"]
+    assert original.triangles() > 10 * budget
+    assert BAND_LOW * budget <= cleaned.triangles() <= budget
+    assert report["triangles"] == {"before": original.triangles(), "after": cleaned.triangles()}
+
+
+@needs_blender
+def test_the_maps_and_factors_stay_as_they_are_embedded_in_one_buffer(heavy):
+    _, original, cleaned, target = heavy
+    assert cleaned.material_slots() == original.material_slots() != [set()]
+    assert len(cleaned.buffers) == 1 and "uri" not in cleaned.buffers[0]
+    assert cleaned.images and cleaned.images_embedded
+    assert cleaned.json["materials"][0]["emissiveFactor"] == original.json["materials"][0]["emissiveFactor"]
+    assert engine_metrics(target)["triangles"] == cleaned.triangles()
+
+
+@needs_blender
+def test_a_model_under_the_budget_keeps_its_triangles(models, tmp_path):
+    report, code = clean(models / "small.glb", tmp_path / "small.glb")
+    assert code == 0
+    assert report["triangles"]["before"] == report["triangles"]["after"] == Glb(tmp_path / "small.glb").triangles()
+
+
+@needs_blender
+def test_an_image_over_the_side_limit_is_scaled(models, tmp_path):
+    side = 32
+    report, code = clean(models / "small.glb", tmp_path / "small.glb", "--settings", str(settings_file(tmp_path, maxTextureSide=side)))
+    cleaned = Glb(tmp_path / "small.glb")
+    assert code == 0 and report["images"]["scaled"] == len(cleaned.images) > 0
+    assert {max(cleaned.image_size(i)) for i in range(len(cleaned.images))} == {side}
+
+
+@needs_blender
+def test_a_triangle_argument_replaces_the_budget_of_the_settings(models, tmp_path):
+    report, code = clean(models / "heavy.glb", tmp_path / "heavy.glb", "--triangles", "5000")
+    assert code == 0 and report["settings"]["triangleBudget"] == 5000
+    assert BAND_LOW * 5000 <= report["triangles"]["after"] <= 5000
+
+
+@needs_blender
+@pytest.mark.parametrize(
+    "name, extra, said",
+    [("missing.glb", [], "is not a file"), ("broken.glb", [], "glTF"), ("small.glb", ["--triangles", "0"], "triangleBudget")],
+)
+def test_a_failure_is_a_report_line_and_a_non_zero_exit(models, tmp_path, name, extra, said):
+    (tmp_path / "broken.glb").write_bytes(b"not a model")
+    shutil.copy(models / "small.glb", tmp_path / "small.glb")
+    report, code = clean(tmp_path / name, tmp_path / "out.glb", *extra)
+    assert code != 0 and report["ok"] is False and said in report["error"]
+    assert not (tmp_path / "out.glb").exists()

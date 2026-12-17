@@ -1,0 +1,270 @@
+"""
+Cleans a `.glb` for the engine in Blender (tools/artgen/model3d/CLAUDE.md, "Cleanup in Blender"): decimates it to a triangle budget,
+caps the size of the images and exports one `.glb` again. Run
+headless by artgen_blender.py,
+
+    blender --background --factory-startup --python blender_clean.py -- --input A.glb --output B.glb [--triangles N] [--settings F]
+
+or from a Blender MCP session with `clean(input, output, triangles=None, settings=None)` of this file. Every number is in
+export_settings.json. It runs inside Blender (`bpy`) and never outside it.
+"""
+
+import argparse
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+REPORT_PREFIX = "ARTGEN_CLEAN "
+SETTINGS_FILE = Path(__file__).resolve().with_name("export_settings.json")
+SETTINGS_FORMAT = 1
+
+# A mesh with fewer triangles than this is left alone: a collapse takes a few of them to a shape that is no longer the part.
+MIN_MESH_TRIANGLES = 64
+# The collapse ratio is measured on the evaluated meshes and corrected until the total is inside the band, at most this many times.
+RATIO_ROUNDS = 3
+# The corrected ratio aims at this share of the budget, and a total from BAND_LOW of the budget up to the budget is accepted.
+RATIO_AIM = 0.97
+BAND_LOW = 0.9
+MIN_RATIO = 0.001
+
+# The kinds of data a clean makes, removed when it is done so that a session of Blender MCP keeps its own scene.
+DATA_KINDS = ("objects", "meshes", "armatures", "materials", "images", "actions", "node_groups", "textures")
+
+
+class CleanError(Exception):
+    """A cleanup that cannot go on; the sentence is the report's `error`."""
+
+
+def load_settings(path=None, triangles=None):
+    """The effective settings: the file (default beside this script), the triangle budget overridden by `triangles`."""
+    path = Path(path) if path else SETTINGS_FILE
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise CleanError(f"settings {path} cannot be read: {error}") from error
+    if not isinstance(settings, dict) or settings.get("format") != SETTINGS_FORMAT:
+        raise CleanError(f"settings {path} are not of format {SETTINGS_FORMAT}")
+    if triangles is not None:
+        settings["triangleBudget"] = triangles
+    for key in ("triangleBudget", "maxJoints", "influencesPerVertex", "maxTextureSide"):
+        value = settings.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise CleanError(f"settings {key} must be a positive integer")
+    if not isinstance(settings.get("gltf"), dict):
+        raise CleanError("settings gltf must be an object")
+    return settings
+
+
+def _data_of(kind):
+    return list(getattr(bpy.data, kind))
+
+
+def _triangles_of(obj):
+    mesh = obj.data
+    mesh.calc_loop_triangles()
+    return len(mesh.loop_triangles)
+
+
+def _evaluated_triangles(obj):
+    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = evaluated.to_mesh()
+    try:
+        mesh.calc_loop_triangles()
+        return len(mesh.loop_triangles)
+    finally:
+        evaluated.to_mesh_clear()
+
+
+def _context_of(obj):
+    return bpy.context.temp_override(object=obj, active_object=obj, selected_objects=[obj], selected_editable_objects=[obj])
+
+
+def _decimate(meshes, budget):
+    """One collapse ratio over every mesh that is big enough, measured on the evaluated meshes and corrected, then applied before
+    the armature modifier acts. Returns nothing: the report counts the triangles itself."""
+    sizes = {obj: _triangles_of(obj) for obj in meshes}
+    total = sum(sizes.values())
+    if total <= budget:
+        return
+    targets = [obj for obj in meshes if sizes[obj] >= MIN_MESH_TRIANGLES]
+    if not targets:
+        return
+    fixed = total - sum(sizes[obj] for obj in targets)
+    pool = total - fixed
+    ratio = min(1.0, max(MIN_RATIO, (budget * RATIO_AIM - fixed) / pool))
+    modifiers = []
+    for obj in targets:
+        if obj.data.users > 1:
+            obj.data = obj.data.copy()
+        modifier = obj.modifiers.new("ArtgenDecimate", "DECIMATE")
+        modifier.decimate_type = "COLLAPSE"
+        modifier.use_collapse_triangulate = True
+        with _context_of(obj):
+            bpy.ops.object.modifier_move_to_index(modifier=modifier.name, index=0)
+        modifiers.append((obj, modifier))
+    for round_index in range(RATIO_ROUNDS):
+        for _obj, modifier in modifiers:
+            modifier.ratio = ratio
+        bpy.context.view_layer.update()
+        measured = fixed + sum(_evaluated_triangles(obj) for obj, _modifier in modifiers)
+        share = measured - fixed
+        if budget * BAND_LOW <= measured <= budget or share <= 0 or round_index + 1 == RATIO_ROUNDS:
+            break
+        ratio = min(1.0, max(MIN_RATIO, ratio * (budget * RATIO_AIM - fixed) / share))
+    for obj, modifier in modifiers:
+        with _context_of(obj):
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+
+def _drop_shape_keys(meshes):
+    """A Decimate modifier cannot be applied over shape keys, and the engine only warns about morph targets."""
+    dropped = 0
+    for obj in meshes:
+        if obj.data.shape_keys:
+            dropped += len(obj.data.shape_keys.key_blocks)
+            with _context_of(obj):
+                bpy.ops.object.shape_key_remove(all=True)
+    return dropped
+
+
+def _images_of(objects):
+    images = []
+    for obj in objects:
+        for slot in obj.material_slots:
+            tree = slot.material.node_tree if slot.material else None
+            for node in tree.nodes if tree else ():
+                if node.type == "TEX_IMAGE" and node.image and node.image not in images:
+                    images.append(node.image)
+    return images
+
+
+def _limit_images(images, side):
+    """Scales an image whose side is over `side`, keeping its aspect. The exporter encodes an image again only when it is
+    dirty, and a change of size does not make it so, so the image is marked by hand."""
+    scaled = 0
+    for image in images:
+        width, height = image.size
+        longest = max(width, height)
+        if longest <= side:
+            continue
+        image.scale(max(1, width * side // longest), max(1, height * side // longest))
+        image.update()
+        image.pixels[0] = image.pixels[0]
+        scaled += 1
+    return scaled
+
+
+def _bounds_of(meshes):
+    """The box of the meshes in the glTF's axes (Y up), as the engine sees the file."""
+    low = [float("inf")] * 3
+    high = [float("-inf")] * 3
+    for obj in meshes:
+        for corner in obj.bound_box:
+            x, y, z = obj.matrix_world @ Vector(corner)
+            point = (x, z, -y)
+            low = [min(a, b) for a, b in zip(low, point)]
+            high = [max(a, b) for a, b in zip(high, point)]
+    if not meshes:
+        return {"min": [0.0] * 3, "max": [0.0] * 3, "size": [0.0] * 3}
+    return {
+        "min": [round(v, 4) for v in low],
+        "max": [round(v, 4) for v in high],
+        "size": [round(b - a, 4) for a, b in zip(low, high)],
+    }
+
+
+def _selected(objects):
+    for obj in bpy.context.view_layer.objects:
+        obj.select_set(obj in objects)
+
+
+def clean(input, output, triangles=None, settings=None):
+    """Cleans the `.glb` at `input` into `output` and returns the report (the object of the ARTGEN_CLEAN line). Only what this
+    call imports is touched and removed again, so a live scene of a Blender session is left as it was. Raises CleanError."""
+    settings = load_settings(settings, triangles)
+    input = Path(input)
+    output = Path(output)
+    if not input.is_file():
+        raise CleanError(f"{input} is not a file")
+    before = {kind: set(_data_of(kind)) for kind in DATA_KINDS}
+    try:
+        return _clean_imported(input, output, settings)
+    finally:
+        for kind in DATA_KINDS:
+            collection = getattr(bpy.data, kind)
+            for item in _data_of(kind):
+                if item not in before[kind]:
+                    collection.remove(item)
+
+
+def _clean_imported(input, output, settings):
+    existing = set(bpy.data.objects)
+    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(input)):
+        raise CleanError(f"Blender could not import {input.name}")
+    objects = [obj for obj in bpy.data.objects if obj not in existing]
+    meshes = [obj for obj in objects if obj.type == "MESH"]
+    if not meshes:
+        raise CleanError(f"{input.name} holds no mesh")
+
+    triangles_before = sum(_triangles_of(obj) for obj in meshes)
+    images = _images_of(meshes)
+    side_before = max((max(image.size) for image in images), default=0)
+    shape_keys = _drop_shape_keys(meshes)
+    _decimate(meshes, settings["triangleBudget"])
+    scaled = _limit_images(images, settings["maxTextureSide"])
+
+    _selected(set(objects))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        exported = Path(folder) / "clean.glb"
+        arguments = dict(settings["gltf"], export_influence_nb=settings["influencesPerVertex"], export_all_influences=False)
+        if "FINISHED" not in bpy.ops.export_scene.gltf(filepath=str(exported), use_selection=True, **arguments):
+            raise CleanError("Blender could not export the model")
+        output.write_bytes(exported.read_bytes())
+
+    return {
+        "ok": True,
+        "blender": bpy.app.version_string,
+        "settings": settings,
+        "triangles": {"before": triangles_before, "after": sum(_triangles_of(obj) for obj in meshes)},
+        "images": {
+            "count": len(images),
+            "scaled": scaled,
+            "maxSide": {"before": side_before, "after": max((max(image.size) for image in images), default=0)},
+        },
+        "shapeKeysDropped": shape_keys,
+        "bounds": _bounds_of(meshes),
+    }
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise CleanError(message)
+
+
+def main(argv=None):
+    """The headless entry: arguments after `--`, one report line, exit code 0, or the `ok: false` line and 1."""
+    argv = list(sys.argv[sys.argv.index("--") + 1 :]) if argv is None else argv
+    try:
+        parser = _Parser(prog="blender_clean.py", exit_on_error=False)
+        parser.add_argument("--input", required=True)
+        parser.add_argument("--output", required=True)
+        parser.add_argument("--triangles", type=int)
+        parser.add_argument("--settings")
+        arguments = parser.parse_args(argv)
+        report = clean(arguments.input, arguments.output, arguments.triangles, arguments.settings)
+        code = 0
+    except CleanError as error:
+        report, code = {"ok": False, "error": str(error)}, 1
+    except Exception as error:  # Blender's own errors (a file it cannot read) are a sentence of the report too
+        report, code = {"ok": False, "error": f"{type(error).__name__}: {error}"}, 1
+    print(REPORT_PREFIX + json.dumps(report, separators=(",", ":")), flush=True)
+    sys.exit(code)
+
+
+if "--" in sys.argv and "--input" in sys.argv[sys.argv.index("--") :]:
+    main()

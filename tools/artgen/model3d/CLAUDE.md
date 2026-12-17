@@ -21,6 +21,24 @@ The engine judges a model, not Python: `artgen_model.check_model` runs `<program
 
 The bridge takes `--engine` (else the same setting) once at its start and judges every run with it: a request of the control API never names a program to run.
 
+## Cleanup in Blender
+
+Models from generators and stocks come heavy and with exporter habits the engine does not take. `blender_clean.py` is a separate program's script (Blender, headless; nothing of it is linked or shipped, so no row in `THIRD_PARTY_NOTICES.md`):
+
+```bash
+blender --background --factory-startup --python tools/artgen/model3d/blender_clean.py -- --input A.glb --output B.glb [--triangles N] [--settings FILE]
+```
+
+It prints one line `ARTGEN_CLEAN {json}` (the Blender version, the effective settings, `triangles` and `images` before and after, the bounding box in glTF axes) and exits 0, or prints `{"ok": false, "error"}` and exits 1.
+
+In order: import the file; drop shape keys (a Decimate modifier cannot be applied over them, and the engine only warns about morph targets); decimate every mesh with one ratio `triangleBudget / total` (collapse, measured on the evaluated meshes and corrected, applied before the armature modifier acts; a mesh under `MIN_MESH_TRIANGLES` and a model already within the budget are left alone); scale an image over `maxTextureSide`; export. Only the objects the call imported are exported and removed again, so a Blender session keeps its own scene.
+
+**No baking.** The base colour, normal, metallic-roughness, occlusion and emissive maps and factors stay as the importer made them (the engine reads all of them), and no node is removed. The images are exported `AUTO`, as PNG or JPEG: the engine reads no WebP. The exporter itself packs an occlusion and a metallic-roughness image into one texture; a model that names both slots still names both.
+
+**`export_settings.json`** is the only place of the numbers, read by the pipeline and by a Blender MCP session: `triangleBudget` (what a preset's `triangles` or `--triangles` replaces), `maxJoints` (the engine's `kMaxSkinJoints`; a test keeps them equal), `influencesPerVertex`, `maxTextureSide` and `gltf`, the keyword arguments of the export operator. Read the operator's properties in the Blender at hand before adding one (`bpy.ops.export_scene.gltf.get_rna_type().properties`) and never hardcode an enum.
+
+**Blender MCP.** A session loads the same file by its path (`importlib.util.spec_from_file_location`, so that `__file__` is set; the settings are found beside it) and calls `clean(input, output, triangles=None, settings=None)`, which returns the report (`main()` runs only under `--` with `--input`).
+
 ## Picks of a CI run
 
 A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.

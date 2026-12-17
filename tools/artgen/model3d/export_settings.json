@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "triangleBudget": 20000,
+  "maxJoints": 128,
+  "influencesPerVertex": 4,
+  "maxTextureSide": 2048,
+  "gltf": {
+    "export_format": "GLB",
+    "export_image_format": "AUTO",
+    "export_materials": "EXPORT",
+    "export_def_bones": true,
+    "export_skins": true,
+    "export_animations": true,
+    "export_animation_mode": "ACTIONS",
+    "export_force_sampling": true,
+    "export_morph": false,
+    "export_apply": false,
+    "export_yup": true,
+    "export_cameras": false,
+    "export_lights": false,
+    "export_extras": false,
+    "export_use_gltfpack": false,
+    "export_draco_mesh_compression_enable": false
+  }
+}
