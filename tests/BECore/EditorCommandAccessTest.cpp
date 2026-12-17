@@ -120,4 +120,19 @@ namespace BECore::Tests {
         }
     }
 
+    TEST(EditorCommandAccessTest, AddNodeFileNeedsTheRefAndNewNodeFileCanDoWithoutOneAndNeitherIsRefused) {
+        const EditorCommandArgument* add = FindCommandArgument("sceneEditor.addNodeFile");
+        const EditorCommandArgument* make = FindCommandArgument("sceneEditor.newNodeFile");
+        ASSERT_NE(add, nullptr);
+        ASSERT_NE(make, nullptr);
+        EXPECT_EQ(add->kind, EditorArgumentKind::Text);
+        EXPECT_TRUE(add->required);
+        EXPECT_EQ(make->kind, EditorArgumentKind::Text);
+        EXPECT_FALSE(make->required);
+        for (const StringView id : {"sceneEditor.addNodeFile", "sceneEditor.newNodeFile", "sceneDialogs.newNodeFile"}) {
+            EXPECT_TRUE(TableHasRow(id)) << String(id).c_str();
+            EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
+        }
+    }
+
 }  // namespace BECore::Tests

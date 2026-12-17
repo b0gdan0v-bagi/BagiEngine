@@ -18,6 +18,7 @@
 #include <Widgets/SceneEditor/FieldTooltips.h>
 #include <Widgets/SceneEditor/HierarchyPanel.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
+#include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
 #include <Widgets/SceneEditor/SceneEditorEdits.h>
 #include <Widgets/SceneEditor/SceneSelection.h>
@@ -35,6 +36,7 @@ namespace BECore {
     class ConfigManager;
     class ContentDocuments;
     class ControlService;
+    class FileSystem;
     class NodeFileImages;
     class NodeFileSync;
     class PrefabOverridesInspector;
@@ -88,6 +90,12 @@ namespace BECore {
         void SetNodeFileTargets(ContentDocuments& documents, NodeFileSync& sync) {
             _contentDocuments = &documents;
             _nodeFileSync = &sync;
+        }
+
+        /// The node files of New Node File and Add Node File are read and written through @p fileSystem in place of the program's, for a test whose files lie elsewhere; before
+        /// Initialize, and it outlives the widget
+        void SetNodeFileSystem(const FileSystem& fileSystem) {
+            _nodeFileSystem = &fileSystem;
         }
 
         /// `editor_selection` is registered on @p service in place of the program's, for a test that owns a `ControlService`; before Initialize, and it outlives the widget
@@ -211,6 +219,28 @@ namespace BECore {
          */
         void OnViewportAssetDrop(const ViewportAssetDropEvent& event);
 
+        /// Adds the node of @p drop to @p scene as one step of the edit history and selects and reveals it: the part of the drop that the row `sceneEditor.addNodeFile` shares
+        [[nodiscard]] std::expected<SceneNode*, String> AddNodeOfAsset(Scene& scene, const SceneAssetDrop& drop);
+
+        /// The active scene when a node file may be made in it; else null, with the reason as one toast and the same sentence in the log (an agent reads it with `log_since`).
+        /// Refused in remote mode, while the play session holds the scenes and without a scene
+        [[nodiscard]] Scene* FindSceneForNodeFileRow(StringView row);
+
+        /// `sceneEditor.addNodeFile`: the node file @p ref as an instance at the top of the active scene, where the file puts it, selected and revealed
+        void AddNodeFile(StringView ref);
+
+        /// `sceneEditor.newNodeFile`: the primary selected node becomes the node file @p ref and an instance of it, one step; without a @p ref the dialog opens for it
+        void NewNodeFile(StringView ref);
+
+        /// Answers the New Node File dialog's OK: selects and reveals the instance that took the node's place
+        void OnNodeFileMade(const SceneNodeFileMadeEvent& event);
+
+        [[nodiscard]] const FileSystem& NodeFileSystem() const;
+        [[nodiscard]] NodeFileLoader MakeNodeFileLoader() const;
+
+        /// Lets go of what was kept of the tree, which lost a node to a node file, and selects and reveals @p instance
+        void SelectReplacement(Scene& scene, const SceneNode& instance);
+
         /// Answers a gizmo drag: the transforms are captured at Begin, ahead of the first write, a Commit records the drag as one step and a Cancel records nothing
         void OnTransformEdit(const NodeTransformEditEvent& event);
         /// The same for a drag of a collider handle
@@ -306,6 +336,7 @@ namespace BECore {
         SceneNode* _uiSelectionNode = nullptr;                 // the node whose canvas `_selectedUIElement` belongs to
         IntrusivePtr<UIElement> _selectedUIElement;            // held, so that a tree edit cannot leave it dangling
         UINodeFileSession _uiFileSession;                      // the elements changed since the last save, whose rects go into their node files
+        const FileSystem* _nodeFileSystem = nullptr;           // null: the program's
         RemoteSceneView _remoteView;
         bool _showsRemote = false;                  // the local selection was dropped for the remote mode that is on
         ConfigManager* _configManager = nullptr;    // null: the program's

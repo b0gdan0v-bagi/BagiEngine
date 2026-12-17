@@ -31,11 +31,12 @@ namespace BECore {
         SceneNode* dragNode = nullptr;                ///< the node being dragged, once found alive in the tree (the payload holds only a pointer)
 
         // Answers to the widget
-        SceneNode* clickedNode = nullptr;    ///< a row was clicked: the widget applies the click to its SceneSelection (@c clickModifiers) and clears this
-        uint32_t clickModifiers = 0;         ///< the kSelectionModifier* bits held with that click
-        bool nodeRemoved = false;            ///< a subtree is gone: the widget drops what it kept of the nodes (the UI selection)
-        bool addNodeRequested = false;       ///< the widget opens its "Add Node" popup
-        SceneNode* addNodeParent = nullptr;  ///< ... under this node, the root when null
+        SceneNode* clickedNode = nullptr;      ///< a row was clicked: the widget applies the click to its SceneSelection (@c clickModifiers) and clears this
+        uint32_t clickModifiers = 0;           ///< the kSelectionModifier* bits held with that click
+        bool nodeRemoved = false;              ///< a subtree is gone: the widget drops what it kept of the nodes (the UI selection)
+        bool addNodeRequested = false;         ///< the widget opens its "Add Node" popup
+        SceneNode* addNodeParent = nullptr;    ///< ... under this node, the root when null
+        SceneNode* newNodeFileNode = nullptr;  ///< the widget opens its "New Node File" dialog for this node
 
         /// Forgets every pointer into the tree (the scene was replaced)
         void Reset();

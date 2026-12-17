@@ -82,6 +82,8 @@ namespace BECore::Tests {
         constexpr StringView kPanelFile =
             R"(<node name="Hud"><components><component type="UICanvasComponent"><elements><element type="UIElement" name="Panel"/></elements></component></components></node>)";
 
+        constexpr StringView kExtraFile = R"(<node name="Extra" contentVersion="{}"><components><component type="TransformComponent" x="5" y="7"/></components></node>)";
+
         /// A document of another panel
         class OtherUndoTarget final : public IUndoTarget {
         public:
@@ -169,6 +171,23 @@ namespace BECore::Tests {
             }
         };
 
+        /// The dialog requests the editor made
+        class NodeFileRequestRecorder : public SubscriptionHolder {
+        public:
+            NodeFileRequestRecorder() {
+                Subscribe<SceneNewNodeFileRequestEvent, &NodeFileRequestRecorder::OnRequest>(this);
+            }
+
+            size_t count = 0;
+            const SceneNode* node = nullptr;
+
+        private:
+            void OnRequest(const SceneNewNodeFileRequestEvent& event) {
+                ++count;
+                node = event.node;
+            }
+        };
+
         /// The commands the hotkeys ran
         class CommandRecorder : public SubscriptionHolder {
         public:
@@ -194,10 +213,12 @@ namespace BECore::Tests {
 
         void SetUp() override {
             History().Clear();
+            CoreManager::GetPlaySession().BeginEditing();
             _dir = TestTempDirectory("scene_editor_undo");
             MakeEmptyDirectory(_dir);
             MakeDirectory(_dir / "nodes");
             WriteFile(_dir / "nodes" / "UndoPanel.xml", kPanelFile);
+            WriteFile(_dir / "nodes" / "Extra.xml", Format(kExtraFile, kContentVersion));
             const Path panels = Path(__FILE__).Parent().Parent().Parent() / "config" / "panels";
             for (const StringView asset : {kToolbarAsset, kInspectorAsset}) {
                 WriteFile(_dir / Format("{}.xml", asset), ReadFile(panels / Format("{}.xml", asset)));
@@ -233,6 +254,7 @@ namespace BECore::Tests {
             _editor = New<SceneEditorWidget>();
             _editor->SetConfigManager(_config);
             _editor->SetControlService(_service);
+            _editor->SetNodeFileSystem(_fileSystem);
             XmlDeserializer widgetConfig;
             ASSERT_TRUE(_editor->Initialize(widgetConfig));
             Settle();
@@ -432,6 +454,16 @@ namespace BECore::Tests {
 
         [[nodiscard]] bool IsDirty() const {
             return _editor->GetInspected().dirty;
+        }
+
+        /// A row with an argument, run as a button or an agent runs it
+        void RunWith(PoolString command, StringView argument) {
+            EditorCommandEvent::Emit(command, String(argument));
+            Settle();
+        }
+
+        [[nodiscard]] bool NodeFileExists(StringView name) {
+            return PathExists(_dir / "nodes" / StringView(Format("{}.xml", name)));
         }
 
         /// A Play as the editor's button asks for it, from the scenes as they are edited
@@ -1542,6 +1574,108 @@ namespace BECore::Tests {
         EXPECT_FALSE(_editor->GetInspected().hasSelection);
         EXPECT_FALSE(IsDirty());
         EXPECT_EQ(StepCount(), 0u);
+    }
+
+    TEST_F(SceneEditorUndoTest, AddNodeFilePlacesTheFileAtTheTopWhereItPutsItAsOneStepAndSelectsIt) {
+        RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "nodes/Extra");
+
+        SceneNode& extra = Node("Extra");
+        EXPECT_EQ(extra.GetParent(), &ActiveScene().GetRootNode());
+        EXPECT_EQ(extra.GetSourceRef(), "nodes/Extra"_intern);
+        EXPECT_EQ(Require(extra.GetComponent<TransformComponent>()).GetPosition2D(), (Vec2{5.0f, 7.0f})) << "centred on nothing: the file's own place";
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Extra"));
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_TRUE(IsDirty());
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_FALSE(Exists("Extra"));
+    }
+
+    TEST_F(SceneEditorUndoTest, AddNodeFileRefusesWhatCannotBePlacedWithOneToastAndNoChange) {
+        const WarningRecorder warnings;
+        const String before = SceneText();
+
+        RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "nodes/NoSuchFile");
+        RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "../outside");
+        RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "");
+        EXPECT_EQ(warnings.count, 3u);
+
+        Play();
+        RunWith(EditorCommandIds::kSceneEditorAddNodeFile, "nodes/Extra");
+        EXPECT_EQ(warnings.count, 4u) << "a node file is not placed while the game plays";
+        Stop();
+
+        EXPECT_EQ(SceneText(), before);
+        EXPECT_EQ(StepCount(), 0u);
+    }
+
+    TEST_F(SceneEditorUndoTest, NewNodeFileWithARefMakesTheSelectedNodeAnInstanceOfItsFileAsOneStep) {
+        Select(Node("Board"));
+        const String before = SceneText();
+
+        RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/BoardFile");
+
+        EXPECT_TRUE(NodeFileExists("BoardFile"));
+        SceneNode& board = Node("Board");
+        EXPECT_EQ(board.GetSourceRef(), "nodes/BoardFile"_intern);
+        EXPECT_NE(FindNodeBelow(board, "Cell"), nullptr);
+        EXPECT_EQ(_editor->GetInspected().name, StringView("Board")) << "the instance is the selection";
+        EXPECT_EQ(_editor->GetInspected().sourceRef, "nodes/BoardFile"_intern);
+        EXPECT_EQ(StepCount(), 1u);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), before);
+        EXPECT_TRUE(NodeFileExists("BoardFile")) << "the file stays";
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(Node("Board").GetSourceRef(), "nodes/BoardFile"_intern);
+    }
+
+    TEST_F(SceneEditorUndoTest, NewNodeFileWithNoRefAsksForTheDialogAndChangesNothing) {
+        const NodeFileRequestRecorder requests;
+        Select(Node("Board"));
+
+        Run(EditorCommandIds::kSceneEditorNewNodeFile);
+
+        EXPECT_EQ(requests.count, 1u);
+        EXPECT_EQ(requests.node, &Node("Board"));
+        EXPECT_EQ(StepCount(), 0u);
+    }
+
+    TEST_F(SceneEditorUndoTest, NewNodeFileRefusesWhatCannotBecomeAFileWithOneToastAndLeavesTheSceneAndTheHistoryAsTheyWere) {
+        const WarningRecorder warnings;
+        const NodeFileRequestRecorder requests;
+        const String before = SceneText();
+
+        RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/NoSelection");
+        EXPECT_EQ(warnings.count, 1u) << "nothing is selected";
+
+        Select(Node("Hud"));
+        RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/OfAnInstance");
+        EXPECT_EQ(warnings.count, 2u) << "an instance has its file";
+        Run(EditorCommandIds::kSceneEditorNewNodeFile);
+        EXPECT_EQ(warnings.count, 3u) << "the dialog is not opened for it either";
+
+        Select(Node("Board"));
+        RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/UndoPanel");
+        RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "not a ref");
+        EXPECT_EQ(warnings.count, 5u) << "a name that is taken, a name that is none";
+
+        Node("Board").SetEditorFlags(EditorFlags::Locked);
+        RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/OfALockedNode");
+        EXPECT_EQ(warnings.count, 6u);
+        Node("Board").SetEditorFlags(EditorFlags::None);
+
+        Play();
+        RunWith(EditorCommandIds::kSceneEditorNewNodeFile, "nodes/WhilePlaying");
+        EXPECT_EQ(warnings.count, 7u);
+        Stop();
+
+        EXPECT_EQ(SceneText(), before);
+        EXPECT_EQ(StepCount(), 0u);
+        EXPECT_EQ(requests.count, 0u);
+        for (const StringView name : {"NoSelection", "OfAnInstance", "OfALockedNode", "WhilePlaying"}) {
+            EXPECT_FALSE(NodeFileExists(name)) << String(name).c_str();
+        }
     }
 
 }  // namespace BECore::Tests

@@ -1,10 +1,15 @@
 #include "SceneDialogsModel.h"
 
 #include <BECore/Edit/PlayEvents.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/AbstractFactory.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileFromNode.h>
+#include <BECore/Scene/NodeFileEdit/NodeFileReplace.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
 #include <Events/SceneEvents.h>
@@ -25,6 +30,7 @@ namespace BECore {
     void SceneDialogsModel::Initialize() {
         Subscribe<SceneAddNodeRequestEvent, &SceneDialogsModel::OnAddNodeRequest>(this);
         Subscribe<SceneAddComponentRequestEvent, &SceneDialogsModel::OnAddComponentRequest>(this);
+        Subscribe<SceneNewNodeFileRequestEvent, &SceneDialogsModel::OnNewNodeFileRequest>(this);
         Subscribe<SceneEvents::SceneStructureEditedEvent, &SceneDialogsModel::OnSceneStructureEdited>(this);
         Subscribe<ScenesWillRestoreEvent, &SceneDialogsModel::OnScenesWillRestore>(this);
         BuildComponentRows();
@@ -77,6 +83,21 @@ namespace BECore {
         _view.addComponentOpen = true;
     }
 
+    void SceneDialogsModel::OnNewNodeFileRequest(const SceneNewNodeFileRequestEvent& event) {
+        Scene* const active = CoreManager::GetSceneManager().GetActiveScene();
+        if (active == nullptr || active != event.scene || event.node == nullptr || !HierarchyModel::ContainsNode(active->GetRootNode(), event.node)) {
+            return;
+        }
+        _scene = active;
+        _node = event.node;
+        _view.nodeFileRef = DefaultNodeFileRef(*event.node);
+        _nodeFileChecked = false;
+        _view.addNodeOpen = false;
+        _view.addComponentOpen = false;
+        _view.nodeFileOpen = true;
+        CheckNodeFile(*active);
+    }
+
     void SceneDialogsModel::OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& /*event*/) {
         // A removed target is forgotten before a new node can take its address; the next Update() closes the dialog
         static_cast<void>(ResolveTarget());
@@ -101,11 +122,17 @@ namespace BECore {
     }
 
     void SceneDialogsModel::Update() {
-        if (!_view.addNodeOpen && !_view.addComponentOpen) {
+        if (!_view.addNodeOpen && !_view.addComponentOpen && !_view.nodeFileOpen) {
             return;
         }
-        if (ResolveTarget() == nullptr) {
+        Scene* const scene = ResolveTarget();
+        // A play session holds the scenes: nothing is made of a node while the game runs on it
+        if (scene == nullptr || (_view.nodeFileOpen && !CoreManager::GetPlaySession().IsEditing())) {
             Close();
+            return;
+        }
+        if (_view.nodeFileOpen) {
+            CheckNodeFile(*scene);
             return;
         }
         _view.canAdd = HierarchyModel::ValidateName(StringView(_view.nodeName.data(), _view.nodeName.size()));
@@ -117,6 +144,8 @@ namespace BECore {
             AddNode();
         } else if (id == kSceneDialogsAddComponent.View()) {
             AddComponent(argument);
+        } else if (id == kSceneDialogsNewNodeFile.View()) {
+            MakeNodeFile();
         } else if (id == kSceneDialogsCancel.View()) {
             Close();
         } else {
@@ -168,9 +197,58 @@ namespace BECore {
         Close();
     }
 
+    const FileSystem& SceneDialogsModel::NodeFileSystem() const {
+        return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
+    }
+
+    void SceneDialogsModel::CheckNodeFile(const Scene& scene) {
+        if (_nodeFileChecked && _checkedNodeFileRef == _view.nodeFileRef) {
+            return;
+        }
+        _nodeFileChecked = true;
+        _checkedNodeFileRef = _view.nodeFileRef;
+        _view.nodeFileError.clear();
+        if (const auto allowed = CheckNodeForFile(scene, *_node); !allowed) {
+            _view.nodeFileError = allowed.error();
+        } else if (const auto ref = ValidateNewNodeFileRef(NodeFileSystem(), StringView(_view.nodeFileRef.data(), _view.nodeFileRef.size())); !ref) {
+            _view.nodeFileError = ref.error();
+        }
+        _view.canMakeNodeFile = _view.nodeFileError.empty();
+    }
+
+    void SceneDialogsModel::MakeNodeFile() {
+        if (!_view.nodeFileOpen) {
+            return;
+        }
+        Scene* const scene = ResolveTarget();
+        if (scene == nullptr || !CoreManager::GetPlaySession().IsEditing()) {
+            Close();
+            return;
+        }
+        const std::expected<PoolString, String> ref = ValidateNewNodeFileRef(NodeFileSystem(), StringView(_view.nodeFileRef.data(), _view.nodeFileRef.size()));
+        if (!ref) {
+            _view.nodeFileError = ref.error();
+            _view.canMakeNodeFile = false;
+            return;
+        }
+        const NodeFileLoader loader = _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+        const std::expected<SceneNode*, String> instance = ReplaceNodeByNodeFile(CoreManager::GetSceneEditHistory(), *scene, *_node, *ref, NodeFileSystem(), loader);
+        if (!instance) {
+            _view.nodeFileError = instance.error();
+            _view.canMakeNodeFile = false;
+            return;
+        }
+        // The old node is gone: no pointer to it stays
+        _node = nullptr;
+        Close();
+        SceneNodeFileMadeEvent::Emit(scene, *instance);
+    }
+
     void SceneDialogsModel::Close() {
         _view.addNodeOpen = false;
         _view.addComponentOpen = false;
+        _view.nodeFileOpen = false;
+        _nodeFileChecked = false;
     }
 
 }  // namespace BECore

@@ -23,6 +23,7 @@ namespace BECore {
      * @param node A node of @p scene; the scene holds it no more after a success, whoever else holds it keeps it
      * @return The instance, which @p scene holds; else why nothing changed
      */
-    [[nodiscard]] std::expected<SceneNode*, String> ReplaceNodeByNodeFile(SceneEditHistory& history, Scene& scene, SceneNode& node, PoolString ref, FileSystem& fileSystem, NodeFileLoaderRef loader);
+    [[nodiscard]] std::expected<SceneNode*, String> ReplaceNodeByNodeFile(SceneEditHistory& history, Scene& scene, SceneNode& node, PoolString ref, const FileSystem& fileSystem,
+                                                                          NodeFileLoaderRef loader);
 
 }  // namespace BECore

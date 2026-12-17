@@ -24,7 +24,7 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<SceneNode*, String> ReplaceNodeByNodeFile(SceneEditHistory& history, Scene& scene, SceneNode& node, PoolString ref, FileSystem& fileSystem, NodeFileLoaderRef loader) {
+    std::expected<SceneNode*, String> ReplaceNodeByNodeFile(SceneEditHistory& history, Scene& scene, SceneNode& node, PoolString ref, const FileSystem& fileSystem, NodeFileLoaderRef loader) {
         if (history.GetOpenGroup() != nullptr) {
             return std::unexpected(String("a group of edits is open: end it before a node becomes a node file"));
         }
