@@ -71,6 +71,15 @@ namespace BECore {
         /// Starts to watch the asset mounts: a notice marks the windows it concerns
         void Watch();
 
+        /// Whether any watch of `Watch` runs; none on the web, with `fileWatch="Off"` and in a Release build switched to the editor
+        [[nodiscard]] bool IsWatching() const;
+
+        /// The file system this host reads: the seam's, else CoreManager's
+        [[nodiscard]] const FileSystem& Files() const;
+
+        /// Drops the resource of a virtual path from whatever caches it: the seam's eviction, else CoreManager's resource cache
+        void Evict(StringView virtualPath);
+
         /// Marks every window, for a look at files no watcher reports (`assetBrowser.rescan`)
         void CheckFiles();
 
@@ -114,14 +123,12 @@ namespace BECore {
         void ApplyPending();
 
     private:
-        [[nodiscard]] const FileSystem& Files() const;
         [[nodiscard]] ContentDocuments& Documents() const;
         [[nodiscard]] AssetInspectorRegistry& Registry() const;
         [[nodiscard]] FileWatcher& Watcher() const;
         void ReadCommonPart(AssetInspectorWindow& window) const;
         void OnFileNotice(StringView virtualPath);
         void ApplyChange(AssetInspectorWindow& window);
-        void Evict(StringView virtualPath);
 
         const FileSystem* _fileSystem = nullptr;
         ContentDocuments* _documents = nullptr;

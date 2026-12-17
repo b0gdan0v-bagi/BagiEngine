@@ -1,0 +1,13 @@
+# Editing content
+
+## In this session
+<!-- keywords: this session, editor state, unsaved, editor running -->
+
+There are no group tools: undo() takes a change back. After an edit that changes how the scene looks, look at it with viewport_screenshot().
+
+## Bring a file in
+<!-- keywords: import, asset, file from disk, png, wav, font, sprite entry, own picture -->
+
+A picture, sound, font or model that is on this machine and not yet in the game: `asset_import(source="/abs/path/hero.png", sprite="hero")` copies it into `assets/textures` (`assets/sounds`, `assets/fonts`, `assets/models` by kind) and answers its `path`. `folder` and `name` choose the place and the file name; `sprite` (a picture only) also adds a sprite library entry for the whole file. It never replaces a file: a taken name is `asset_exists`.
+
+Then name the file by that `path`: `scene_set` writes it into a field (`texturePath` of a `SpriteRendererComponent`, `clip` of an `AudioSourceComponent`), or `spriteId` takes the sprite name. A field never takes a path of this machine: `content_validate` calls it an error, so check after the write. `asset_list(kind="Texture", name="hero")` finds a file the game has already, and the `sprites` of its row.

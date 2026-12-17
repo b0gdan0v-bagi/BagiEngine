@@ -188,7 +188,7 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 - Answers `{checked, document, errors, findings: [{component, document, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.
 - `cook` adds what the cook finds (use it before a save).
 - `project` (not with `document`) checks every loaded scene and, in the editor, every node file, screen and material in one call: `document` is `project`, `checked` counts what was looked at, and the `document` of a finding is the scene (`scene:<name>`) or document it stands in (empty in a single check). A document it had to open is closed again, so `doc_list` says the same after; a document you opened and edited is checked with its edits. The sprite library and the configs are not checked. It runs on the main thread: a large project takes a moment. Use it before the last `scene_save`.
-- Findings: errors come first, the list is cut at a limit (`truncated`), `errors` and `warnings` count all.
+- Findings: errors come first, the list is cut at a limit (`truncated`), `errors` and `warnings` count all. A field that names a file by an absolute path of this machine is an error: bring the file in with `asset_import`.
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`.
 
 ## doc_list
@@ -389,6 +389,27 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 <!-- keywords: job_list, jobs, running jobs, list jobs, what is running -->
 
 `{jobs: [{client, elapsedSeconds, fraction?, id, kind, state, text}]}`: the running jobs first, then the finished ones, the latest first. Only what an `editor_command` started is a job: an export the person started with the button is not listed.
+
+## asset_list
+<!-- keywords: asset_list, list files, content files, textures, sounds, fonts, models, assets by kind -->
+
+The content files of the game by kind: `{assets: [{kind, path, sprites?}], total, truncated}`, sorted by `path`.
+
+- `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
+- `limit`: 1 to 500, default 200; `total` counts every match and `truncated` says rows were cut: narrow the query.
+- A picture's `sprites` are the sprite library entries that use the file. Scripts are not listed: `script_list`.
+- Errors: `invalid_params` (an unknown `kind`, which lists the valid ones, a bad `limit` or `folder`).
+
+## asset_import
+<!-- keywords: asset_import, import, file from disk, png, wav, font, sprite entry, copy into assets -->
+
+Copies a picture, sound, font or model of this machine into the game's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
+
+- `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font or model has its magic bytes. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
+- `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds` or `assets/models` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
+- `sprite` (a picture only): also adds a sprite library entry of that name for the whole file and saves the library.
+- It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
+- Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
 ## play
 <!-- keywords: play, play, start game, run the game -->

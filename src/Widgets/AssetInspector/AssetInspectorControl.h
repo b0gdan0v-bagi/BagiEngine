@@ -13,13 +13,13 @@ namespace BECore {
     }  // namespace AssetInspectorControlErrors
 
     /**
-     * @brief Registers `asset_open` and `asset_inspectors` on @p service (`.claude/rules/control-editor-api.md`)
+     * @brief Registers `asset_open`, `asset_inspectors`, `asset_list` and `asset_import` (`AssetFilesControl.h`) on @p service (`.claude/rules/control-editor-api.md`)
      *
      * @p widget must outlive the registration, which `UnregisterAssetInspectorControl` ends.
      */
     void RegisterAssetInspectorControl(ControlService& service, AssetInspectorWidget& widget);
 
-    /// Takes both methods away from @p service
+    /// Takes the four methods away from @p service
     void UnregisterAssetInspectorControl(ControlService& service);
 
 }  // namespace BECore

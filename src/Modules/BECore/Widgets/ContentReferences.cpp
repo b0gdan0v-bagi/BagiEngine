@@ -3,6 +3,7 @@
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/File/File.h>
+#include <BECore/File/Path.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
@@ -35,8 +36,26 @@ namespace BECore {
             return IsFileAt(files, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeFileExtension)) || IsFileAt(files, Format("{}/{}{}", kNodeFilesMountPoint, ref, kNodeBinaryExtension));
         }
 
-        bool IsTextureThere(const FileSystem& files, PoolString texturePath) {
-            return !texturePath.Empty() && ContentFileExists(files, texturePath.ToStringView());
+        constexpr StringView kDoesNotExist = "does not exist";
+        constexpr StringView kOutsideContent = "is outside the content: it is a path of this machine; bring the file in with asset_import and name its path under assets/";
+
+        /// A path only this machine has: an absolute one, and a drive or UNC one on every platform (a content path has no colon or backslash, so
+        /// the same file is judged the same wherever the check runs). It is judged before the disk is asked, since `ResolvePath` returns an existing absolute path as it is
+        bool IsOutsideContent(StringView path) {
+            if (PathIsAbsolute(path)) {
+                return true;
+            }
+            const bool isDrivePath = path.size() >= 3 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) && path[1] == ':' && (path[2] == '/' || path[2] == '\\');
+            return isDrivePath || path.starts_with("\\\\");
+        }
+
+        /// The tail of the sentence about a texture file that cannot be used, empty when it can
+        StringView TextureProblem(const FileSystem& files, PoolString texturePath) {
+            const StringView path = texturePath.ToStringView();
+            if (IsOutsideContent(path)) {
+                return kOutsideContent;
+            }
+            return !path.empty() && ContentFileExists(files, path) ? StringView{} : kDoesNotExist;
         }
 
         /// Reads the reference fields of an object and keeps the property path of the place it is at; changes nothing
@@ -146,8 +165,8 @@ namespace BECore {
                 const SpriteEntry* const entry = _sources.library->GetSprite(sprite);
                 if (entry == nullptr) {
                     Report(name, Format("the sprite '{}' is not in the TextureLibrary", ShownClientText(sprite.ToStringView())));
-                } else if (_sources.files != nullptr && !IsTextureThere(*_sources.files, entry->texturePath)) {
-                    Report(name, Format("the texture file '{}' of the sprite '{}' does not exist", ShownClientText(entry->texturePath.ToStringView()), ShownClientText(sprite.ToStringView())));
+                } else if (const StringView problem = _sources.files != nullptr ? TextureProblem(*_sources.files, entry->texturePath) : StringView{}; !problem.empty()) {
+                    Report(name, Format("the texture file '{}' of the sprite '{}' {}", ShownClientText(entry->texturePath.ToStringView()), ShownClientText(sprite.ToStringView()), problem));
                 }
             }
 
@@ -174,10 +193,11 @@ namespace BECore {
                 if (kind == AssetKind::None || _sources.files == nullptr) {
                     return;
                 }
-                if (ContentFileExists(*_sources.files, value) || (kind == AssetKind::Node && IsNodeFileOfRef(*_sources.files, value))) {
+                const bool outside = IsOutsideContent(value);
+                if (!outside && (ContentFileExists(*_sources.files, value) || (kind == AssetKind::Node && IsNodeFileOfRef(*_sources.files, value)))) {
                     return;
                 }
-                Report(name, Format("the {} file '{}' does not exist", EnumUtils<AssetKind>::ToString(kind), ShownClientText(value)));
+                Report(name, Format("the {} file '{}' {}", EnumUtils<AssetKind>::ToString(kind), ShownClientText(value), outside ? kOutsideContent : kDoesNotExist));
             }
 
             const ContentReferenceSources& _sources;
@@ -210,9 +230,9 @@ namespace BECore {
         for (size_t i = 0; i < sprites.size(); ++i) {
             const SpriteEntry& sprite = sprites[i];
             const auto check = [&](StringView property, PoolString texturePath) {
-                if (!IsTextureThere(files, texturePath)) {
+                if (const StringView problem = TextureProblem(files, texturePath); !problem.empty()) {
                     const String field = Format("sprites[{}].{}", i, property);
-                    const String message = Format("the texture file '{}' of the sprite '{}' does not exist", ShownClientText(texturePath.ToStringView()), ShownClientText(sprite.name.ToStringView()));
+                    const String message = Format("the texture file '{}' of the sprite '{}' {}", ShownClientText(texturePath.ToStringView()), ShownClientText(sprite.name.ToStringView()), problem);
                     report(StringView(field), StringView(message));
                 }
             };

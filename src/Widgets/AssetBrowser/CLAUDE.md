@@ -63,6 +63,17 @@ The window is an asset, `config/panels/AssetBrowserPanel.xml` (`Asset Browser###
 - **Missing, a node.** A `ref` of a `<node>` element of a scene or node file that is no valid reference or has no `config/<ref>.xml` or `.bin`; the line is the element's.
 - **Unused.** A listed file of a kind that may be deleted ("Delete and rename"), a file of the content root itself by the same rule (`ResolveContentRootFile`), that no source uses by "Who uses a file". So the engine's files are never a game's unused ones, and a file only code names is listed.
 
+## Import and listing
+
+`AssetImport.{h,cpp}` (no ImGui, no `CoreManager`: every service a parameter; `AssetImportTest`) copies a file from anywhere on this machine into the game's `assets/`. `CheckAssetImport` decides and reads the source, `ImportAsset` writes. A refusal is an `AssetImportCode` and one sentence; the disk, the library and the resource cache stay as they were (a folder the call made stays).
+
+- **Which files.** An absolute path of an existing regular file, read through links, at most `kMaxImportBytes`; `Texture`, `Font`, `Sound` or `Model` by its extension, and what the extension says as far as it is cheap to tell: a picture and a sound decode, a font and a `.glb` begin with their magic bytes. Anything else is `unsupported_asset` with the right door: a script is `script_write`, a scene, node file, screen, material or config the `doc_*` and `scene_*` tools.
+- **Where.** The folder is `assets` or `assets/<part>/...` (parts `A-Z a-z 0-9 _ -`, at most `kMaxImportFolderDepth`), by default one per kind (`DefaultImportFolder`); the name is the rename rule of `AssetFileOps` (`IsAssetStem`), by default the source's stem, and the extension the source's in lower case. The file goes into the top layer of the mount (`PathInTopLayer`), so `--content-overlay` and `--project` are honoured, and never through a symbolic link below the mount folder.
+- **No replace.** A name any layer has, ASCII case ignored (`CheckAssetNameFree`, the check of a rename), is `asset_exists`: replacing a file needs the reload of everything that uses it, which only the Generate panel's accept does.
+- **A sprite entry** (a picture only) is `AcceptedSpriteEntry` stored with `StoreSpriteEntry` and the library's save; a taken sprite name is `sprite_exists` before anything is written, and a failed save removes the copied file.
+- **Not here.** The person's Import button and a native file dialog: an agent may not run a dialog (`EditorLayout/CLAUDE.md`, "What an agent may run"), so the agent's door is a control method, not an `editor_commands` row.
+- **Listing.** `ListAssets` (`AssetListing.{h,cpp}`; `AssetListingTest`) answers the content files by `AssetKind` name (ASCII case ignored), folder below, name substring and limit, sorted by path with `total` and `truncated`; a picture also names the library entries that use it. It runs a fresh `AssetCatalog::Rebuild` per call, so it reads the disk each time (a large project stalls a frame) and sees what the panel has not rescanned yet.
+
 ## Delete and rename
 
 `AssetFileOps.{h,cpp}` (no ImGui; `AssetFileOpsTest`) is the one place that decides and does it. It destroys and moves the owner's files, so a case it cannot be sure of is refused, with a sentence for the user and the disk unchanged. A delete is permanent.

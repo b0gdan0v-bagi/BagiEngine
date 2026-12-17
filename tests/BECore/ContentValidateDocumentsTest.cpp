@@ -254,6 +254,22 @@ namespace BECore::Tests {
         EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference ||sprites[1].texturePath", "Error Reference ||sprites[2].atlas.source.texturePath"}));
     }
 
+    TEST_F(ContentValidateDocumentsTest, ASpriteWhoseTextureIsAFileOfThisMachineIsReportedByTheLibraryCheck) {
+        ASSERT_NO_FATAL_FAILURE(Start(""));
+        SpriteEntry outside;
+        outside.name = "outside"_intern;
+        outside.texturePath = PoolString::Intern(String((Root() / "assets/ok.png").View()));
+        _library.AddOrUpdate(std::move(outside));
+        Fuzz::MemoryDocumentSource libraries(EditorDocumentKind::Library);
+        libraries.Add("sprites", TypedRef{}).opened = true;
+        const ContentDocumentsHandle handle = _documents.Add(libraries);
+
+        const ContentValidateAnswer answer = Validate(R"({"document":"library:sprites"})");
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference ||sprites[1].texturePath", "Error Reference ||sprites[2].texturePath"}));
+        EXPECT_NE(MessageOf(answer, "Error Reference ||sprites[2].texturePath").find("is outside the content"), String::npos);
+    }
+
     TEST_F(ContentValidateDocumentsTest, ADocumentIsRefusedAsTheDocMethodsRefuseIt) {
         ASSERT_NO_FATAL_FAILURE(StartDocuments(""));
         const EditorDocumentsHandle row = _panels.Add([](Vector<EditorDocumentState>& out) { out.push_back({.id = "library:Unopened", .kind = EditorDocumentKind::Library, .name = "Unopened"}); });

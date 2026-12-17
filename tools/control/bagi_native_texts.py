@@ -183,6 +183,15 @@ TEXTS: dict[str, Text] = {
         "A picture of the Viewport: what the game draws in the scene being edited, without gizmos, outlines or panels.",
         {"max_size": "longer side in pixels, 16 to 4096, default 1024"},
     ),
+    "asset_list": Text(
+        "Lists the game's content files by kind, folder or name part, sorted by path.",
+        {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "folder": "every file below this virtual folder", "limit": "1 to 500, default 200"},
+    ),
+    "asset_import": Text(
+        "Copies a picture, sound, font or model of this machine into assets/ and answers its path; never replaces a file.",
+        {"source": "absolute path on this machine", "folder": "under assets/; none: by kind", "name": "without extension; none: the source's", "sprite": "picture only: its sprite entry"},
+        next="`path` is what scene_set or doc_set writes into a field.",
+    ),
     "editor_commands": Text(
         "Lists the editor's command rows (menus, toolbar, palette): the groups, the rows of a group or a search, or one row in full.",
         {"group": "a group of the no-argument list: its rows", "query": "words of a row's label: the rows that match", "id": "one row, read in full"},

@@ -5,7 +5,7 @@
 
 An `AudioSourceComponent` plays one clip.
 
-- `clip`: the path of a `.wav` or `.ogg` file that already exists below `assets/`, written `<folder>/<name>.wav`. No tool imports a sound: use a path the person gives or one another `AudioSourceComponent` of the scene holds (scene_get). content_validate answers `the Sound file '<path>' does not exist` for a wrong one.
+- `clip`: the path of a `.wav` or `.ogg` file that already exists below `assets/`, written `<folder>/<name>.wav`. A server with no import tool takes a path the person gives or one another `AudioSourceComponent` of the scene holds (scene_get); the editor's own server imports a file of this machine (topic `content`). content_validate answers `the Sound file '<path>' does not exist` for a wrong one.
 - `bus`: `Sfx` (default), `Music` or `Ui`. `volume`: 0 to 1, a number outside is `out_of_range`.
 - `playOnStart` (default false): true plays it once when its scene starts.
 - `playAction`: an action name. A `ClickableComponent` (`actionName`, on a node with a `RectComponent` box) or a `UIInputClicker` (`action`) that emits the same name makes the sound play; a second press starts another voice over the first.

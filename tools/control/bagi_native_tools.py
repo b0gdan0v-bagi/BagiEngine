@@ -83,6 +83,10 @@ COMMAND_TOOLS = ("editor_commands", "editor_command", "editor_panels", "editor_p
 # The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
 JOB_TOOLS = ("job_status", "job_cancel", "job_list")
 
+# The content files by kind and a file of this machine brought into `assets/` (control methods of the same names, registered with `asset_open` by the
+# Asset Inspector widget): neither is a scene edit, so neither writes the scene or ends a group. Editor-only: the sidecar and the gateway serve no such method
+ASSET_TOOLS = ("asset_list", "asset_import")
+
 # Playing, looking at the game and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
 # `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
 EDITOR_RUN_TOOLS = ("play", "stop", "step", "status", "screenshot", "ui_tree", "log_mark", "log_since")
@@ -106,6 +110,7 @@ NATIVE_OMITTED_TOOLS = ("schema",)
 APP_TOOLS = (
     tuple(name for name in CONTENT_TOOLS if name not in NATIVE_OMITTED_TOOLS)
     + ("script_guide",)
+    + ASSET_TOOLS
     + EDITOR_CONTEXT_TOOLS
     + COMMAND_TOOLS
     + JOB_TOOLS

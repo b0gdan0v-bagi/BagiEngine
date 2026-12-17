@@ -36,6 +36,12 @@ A script is a `.luau` file under `assets/` that gives a node behaviour. `script_
 <!-- /editor -->
 - **Errors.** When a text does not compile, the answer of `script_write` says why, with path and line. `script_reload` reads files again that changed without you, and `script_log` holds what scripts printed and their errors.
 
+<!-- editor -->
+## Files
+
+`asset_import` copies a picture, sound, font or model of this machine into the game's `assets/` and answers its path; `asset_list` lists the files the game has by kind. A field takes a path under `assets/`, never a path of this machine: import first, then write the answered path.
+
+<!-- /editor -->
 ## Saving
 
 Do not save unless the person asks. The editor shows what is unsaved and the person decides what goes into git. When asked: `scene_save` for the scene, `doc_save` for any other document, after your edits (they end the step).
