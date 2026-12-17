@@ -27,7 +27,7 @@ program instead (tools/artgen/model3d/CLAUDE.md): `--engine`, else `engineProgra
 
 `clean` makes a `.glb` the engine takes out of a heavy or over-jointed one in headless Blender (tools/artgen/model3d/CLAUDE.md): it
 says the triangles and joints before and after and the engine's verdict on the result (`not checked` without `--engine` or
-`engineProgram`). Exit 0, 1 (the cleanup failed or the engine refuses the result), 2 (a refusal: no such file, not a `.glb`, no
+`engineProgram`). Exit 0, 1 (the cleanup failed, or the engine refuses the result or gives no verdict), 2 (a refusal: no such file, not a `.glb`, no
 Blender, `--out` the input, a bad `--triangles`). A preset's `cleanup` makes `generate` do the same to each model, with `--blender`.
 
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
