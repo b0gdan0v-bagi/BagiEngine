@@ -15,6 +15,7 @@ The contract between the engine and a game. `Games` provides `IGame` and `GameMa
 | `Start()` / `Stop()` / `Reset()` | Game became active / is being replaced / restart the session without changing the scene |
 | `AsControllable()` | The game's `IControllableGame` for the external control API, or `nullptr` (the default) |
 | `RegisterEditorTools(GameEditorTools&)` | Editor builds only: where the game adds its editor commands, debug panels and component categories (default: none) |
+| `AgentsEditContent()` | Editor builds only: true when a chat's agent is told the task is this game's open content, to be changed through the editor's tools and never its code (default false; `DemoGame` says true; read by `ChooseTerminalAgentHint`, `Widgets/Terminal/CLAUDE.md`) |
 
 `GameManager::GetEditorTools()` holds the active game's tools: cleared before its `Stop()` (and in `Shutdown()`), registered after the next `Start()`. Contract: `.claude/rules/games-editor-tools.md`.
 
