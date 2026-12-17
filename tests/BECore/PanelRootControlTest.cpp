@@ -156,8 +156,8 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST_F(PanelRootControlTest, TheListHoldsThePanelsAnAgentMayUseAndNoOther) {
-        DeniedPanel chat("AgentChatPanel", "view.agentChat", kPlainAsset);
-        DeniedPanel terminal("TerminalPanel", "view.terminal", kPlainAsset);
+        DeniedPanel chat("McpConnectPanel", "view.mcpConnect", kPlainAsset);
+        DeniedPanel terminal("NewChatPanel", "terminal.newChat", kPlainAsset);
         DeniedPanel bar("BarPanel", "", kEmptyAsset);
         const ControlReply reply = Read();
         ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
@@ -335,20 +335,20 @@ namespace BECore::Tests {
         EXPECT_EQ(probe.title, "Files");
     }
 
-    TEST_F(PanelRootControlTest, TheAgentChatPanelIsNeitherListedNorReadNorWritten) {
-        DeniedPanel chat("AgentChatPanel", "view.agentChat", kPlainAsset);
-        EXPECT_EQ(Read(R"({"id":"AgentChatPanel"})").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Read(R"({"id":"AgentChatPanel","bind":"p.title"})").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Set("p.title", R"("x")", "AgentChatPanel").ErrorCode(), "panel_denied");
+    TEST_F(PanelRootControlTest, TheMcpConnectPanelIsNeitherListedNorReadNorWritten) {
+        DeniedPanel chat("McpConnectPanel", "view.mcpConnect", kPlainAsset);
+        EXPECT_EQ(Read(R"({"id":"McpConnectPanel"})").ErrorCode(), "panel_denied");
+        EXPECT_EQ(Read(R"({"id":"McpConnectPanel","bind":"p.title"})").ErrorCode(), "panel_denied");
+        EXPECT_EQ(Set("p.title", R"("x")", "McpConnectPanel").ErrorCode(), "panel_denied");
         EXPECT_TRUE(chat.probe.title.empty());
         EXPECT_EQ(NumberOf(Read().Result(), "total"), 1.0);
     }
 
     TEST_F(PanelRootControlTest, TheTerminalAndAttachAndNewGamePanelsAreRefusedByTheirNames) {
-        DeniedPanel terminal("TerminalPanel", "view.terminal", kPlainAsset);
+        DeniedPanel terminal("NewChatPanel", "terminal.newChat", kPlainAsset);
         DeniedPanel attach("AttachPanel", "view.attach", kPlainAsset);
         DeniedPanel newGame("NewGamePanel", "", kPlainAsset);
-        EXPECT_EQ(Set("p.title", R"("x")", "TerminalPanel").ErrorCode(), "panel_denied");
+        EXPECT_EQ(Set("p.title", R"("x")", "NewChatPanel").ErrorCode(), "panel_denied");
         EXPECT_EQ(Set("p.title", R"("x")", "AttachPanel").ErrorCode(), "panel_denied");
         EXPECT_EQ(Set("p.title", R"("x")", "NewGamePanel").ErrorCode(), "panel_denied");
         EXPECT_EQ(Read(R"({"id":"AttachPanel"})").ErrorCode(), "panel_denied");

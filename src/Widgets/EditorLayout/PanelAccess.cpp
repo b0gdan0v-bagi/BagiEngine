@@ -12,8 +12,9 @@ namespace BECore {
         constexpr StringView kOutsideProjectReason = "It names a place outside the project that a run reads or writes.";
 
         constexpr PanelDenial kPanelDenials[] = {
-            {"AgentChatPanel", "The chat is the person's: its field is what the person sends to an agent, and its rows start and stop the MCP server and issue tokens."},
-            {"TerminalPanel", "The terminal is a shell of the person's machine."},
+            {"McpConnectPanel", "The MCP panel is the person's: its rows start and stop the MCP server and issue tokens."},
+            {"TerminalChatPanel", "A chat window runs a program of the person's machine."},
+            {"NewChatPanel", "It starts the program of a new chat window."},
             {"AttachPanel", "Its address links the editor to a program of the person's choosing, which an agent never picks."},
             {"NewGamePanel", kDialogsReason},
             {"EditorDialogsPanel", kDialogsReason},

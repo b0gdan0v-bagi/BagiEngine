@@ -35,8 +35,8 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheNamedRowsAreRefusedWithAReason) {
-        for (const StringView id : {"file.quit",         "mode.toggle",         "editLayer.discard", "editLayer.export",   "project.open",         "project.new.create", "agentChat.send",
-                                    "agentChat.service", "agentChat.copySetup", "view.agentChat",    "preferences.rebind", "preferences.resetAll", "view.terminal",      "terminal.restart",
+        for (const StringView id : {"file.quit",         "mode.toggle",         "editLayer.discard", "editLayer.export",   "project.open",         "project.new.create", "terminal.send",
+                                    "mcpConnect.start", "mcpConnect.copySetup", "view.mcpConnect",    "preferences.rebind", "preferences.resetAll", "todo.signIn",         "terminal.begin",
                                     "remote.attach",     "remote.detach",       "shaders.open",      "help.openRelease",   "export.openFolder",    "export.run"}) {
             ASSERT_TRUE(TableHasRow(id)) << String(id).c_str();
             const Optional<StringView> reason = FindAgentRefusal(id);
@@ -46,7 +46,7 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, ARowAddedUnderADeniedPrefixIsRefusedWithNoChange) {
-        EXPECT_TRUE(FindAgentRefusal("agentChat.future").has_value());
+        EXPECT_TRUE(FindAgentRefusal("mcpConnect.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("project.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("editLayer.future").has_value());
         EXPECT_TRUE(FindAgentRefusal("terminal.future").has_value());

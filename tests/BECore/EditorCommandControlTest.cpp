@@ -87,7 +87,7 @@ namespace BECore::Tests {
             for (const EditorCommand& row : GetEditorCommands()) {
                 rows.push_back(row);
             }
-            rows.push_back({"test.extra"_intern, "Test Extra", std::nullopt, false});
+            rows.push_back({"test.extra"_intern, EditorCommandCategory::Game, "Test Extra", std::nullopt, false});
             return rows;
         }
 
@@ -167,7 +167,7 @@ namespace BECore::Tests {
         EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
         EXPECT_TRUE(HasGroup(groups, "view"));
         EXPECT_TRUE(HasGroup(groups, "game"));
-        for (const StringView denied : {"file", "mode", "project", "agentChat", "terminal", "editLayer"}) {
+        for (const StringView denied : {"file", "mode", "project", "mcpConnect", "terminal", "editLayer"}) {
             EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
         }
     }
@@ -214,7 +214,7 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ALongListingSaysTruncated) {
         for (size_t i = 0; i <= kMaxCommandRows; ++i) {
-            rows.push_back({PoolString::Intern(StringView(Format("many.row{}", i))), "Many", std::nullopt, false});
+            rows.push_back({PoolString::Intern(StringView(Format("many.row{}", i))), EditorCommandCategory::Game, "Many", std::nullopt, false});
         }
         const ControlReply reply = List(R"({"group":"many"})");
         ASSERT_TRUE(reply.IsOk());
@@ -239,7 +239,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorCommandControlTest, ADeniedRowIsAnsweredWithItsReasonAndNeverEnabled) {
-        for (const StringView id : {"file.quit", "editLayer.discard", "project.open", "agentChat.service", "agentChat.copySetup", "preferences.rebind"}) {
+        for (const StringView id : {"file.quit", "editLayer.discard", "project.open", "mcpConnect.start", "mcpConnect.copySetup", "preferences.rebind"}) {
             const ControlReply info = List(Format(R"({{"id":"{}"}})", id));
             ASSERT_TRUE(info.IsOk()) << String(id).c_str();
             EXPECT_FALSE(StringOf(info.Result(), "denied").empty()) << String(id).c_str();
@@ -252,8 +252,8 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {{"file.quit", {}},           {"editLayer.discard", {}},           {"project.open", {}}, {"agentChat.service", "startMcp"}, {"agentChat.service", "stopMcp"},
-                                    {"agentChat.copySetup", {}}, {"preferences.rebind", "edit.undo"}, {"mode.toggle", {}}};
+        const Attempt attempts[] = {{"file.quit", {}},           {"editLayer.discard", {}},           {"project.open", {}}, {"mcpConnect.start", {}}, {"mcpConnect.stop", {}},
+                                    {"mcpConnect.copySetup", {}}, {"preferences.rebind", "edit.undo"}, {"mode.toggle", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
@@ -433,7 +433,7 @@ namespace BECore::Tests {
             asset += Format(R"(<element type="PanelInput" id="in{}" bind="p.f{}" tooltip="{}"/>)", i, i, String(2 * kMaxInputHelpBytes, 'h'));
         }
         asset += "</elements></PanelAsset>";
-        rows.push_back({"test.many"_intern, "Many", std::nullopt, false});
+        rows.push_back({"test.many"_intern, EditorCommandCategory::Game, "Many", std::nullopt, false});
         AssetFakePanel panel("ManyPanel", "test.many", asset);
         const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(panel);
 
@@ -449,11 +449,11 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ARowOfARefusedPanelOrWithNoPanelListsNoInputs) {
         constexpr StringView kPlain = R"(<PanelAsset id="Chat" title="Chat" open="true"><sources><source name="p" model="Probe"/></sources><elements>
-            <element type="PanelInput" id="in" bind="p.text" submitCommand="agentChat.send"/></elements></PanelAsset>)";
-        AssetFakePanel chat("AgentChatPanel", "view.agentChat", kPlain);
+            <element type="PanelInput" id="in" bind="p.text" submitCommand="mcpConnect.start"/></elements></PanelAsset>)";
+        AssetFakePanel chat("McpConnectPanel", "view.mcpConnect", kPlain);
         const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(chat);
 
-        const ControlReply refused = List(R"({"id":"agentChat.send"})");
+        const ControlReply refused = List(R"({"id":"mcpConnect.start"})");
         ASSERT_TRUE(refused.IsOk()) << refused.Text().data();
         EXPECT_TRUE(MemberOf(refused.Result(), "panel").IsValid());
         EXPECT_FALSE(MemberOf(refused.Result(), "inputs").IsValid()) << "a panel the person alone may use shows no field";

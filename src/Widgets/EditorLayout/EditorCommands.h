@@ -387,7 +387,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kSceneDialogsNewNodeFile, "sceneDialogs.newNodeFile", CATEGORY = Scene);
         BE_EDITOR_COMMAND(kSceneDialogsCancel, "sceneDialogs.cancel", CATEGORY = Scene);
         /// Shows and hides the Scenes panel: the `command` of config/panels/ScenesPanel.xml
-        BE_EDITOR_COMMAND(kViewScenes, "view.scenes", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewScenes, "view.scenes", CATEGORY = Scene);
         /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
         /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
         /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument

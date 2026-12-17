@@ -13,7 +13,7 @@ namespace BECore {
     inline constexpr StringView kMcpConnectTokenPlaceholder = "YOUR_TOKEN";
 
     /// Said under the setup text: the files of a project made by the editor make the `claude mcp add` line and the file blocks unnecessary
-    inline constexpr StringView kMcpConnectProjectNote = "A project made by the editor already has .mcp.json, opencode.json and .gemini/settings.json: there the two export lines are all you need.";
+    inline constexpr StringView kMcpConnectProjectNote = "A project made by the editor already has .mcp.json, opencode.json and .gemini/settings.json, and the notes AGENTS.md and CLAUDE.md: there the two export lines are all you need.";
 
     /// The stable key of @p agent (`claude-code`, `opencode`, `gemini-cli`, `other`)
     [[nodiscard]] StringView GetMcpConnectAgentKey(McpConnectAgent agent);
