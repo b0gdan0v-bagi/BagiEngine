@@ -329,6 +329,10 @@ namespace BECore::Tests {
         EXPECT_EQ(call("doc_list_insert", R"("path":"elements","type":"UIWheel")"), "unknown_type");
         EXPECT_EQ(call("doc_list_insert", R"("path":"elements")"), "type_mismatch");
         EXPECT_EQ(call("doc_list_insert", R"("path":"elements","value":{"type":"UIElement","bogus":1})"), "invalid_params");
+        EXPECT_EQ(
+            call("doc_list_insert", R"("path":"elements","value":{"type":"UIElement","name":"Twice","components":[{"type":"UITextComponent","text":"a"},{"type":"UITextComponent","text":"b"}]})"),
+            "invalid_params");
+        EXPECT_EQ(call("doc_list_insert", R"("path":"elements[0].children","value":{"type":"UIElement","components":[{"type":"UITextComponent"},{"type":"UITextComponent"}]})"), "invalid_params");
         EXPECT_EQ(call("doc_list_insert", R"("path":"variants","type":"UIElement")"), "not_editable");
         EXPECT_EQ(call("doc_list_remove", R"("path":"elements","at":3)"), "out_of_range");
         EXPECT_EQ(call("doc_list_remove", R"("path":"variants","at":0)"), "not_editable");

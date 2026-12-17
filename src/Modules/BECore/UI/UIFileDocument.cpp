@@ -474,6 +474,11 @@ namespace BECore {
             if (!given) {
                 return std::unexpected(given.error());
             }
+            // The read drops the second of two components of one class, so the insert would answer done and keep one: the check of `Put`
+            JsonTape givenTape;
+            if (givenTape.Parse(*given) && HoldsTwoOfAClass(JsonView(givenTape, 0))) {
+                return InvalidParams(Format("'{}': an element holds one component of each class", address.path));
+            }
             JsonDeserializer reader;
             SetUpClientReader(reader);
             if (!reader.Load(StringView(*given))) {
