@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Measures how well a model agent uses the editor's own MCP server. Standard library only; never run by ctest (a run costs model money).
 
-    mcp_eval.py [--preset P --game G | --exe PATH] [--group a,b] [--only ids] [--model haiku] [--repeat N] [--yes]
+    mcp_eval.py [--preset P [--game G] | --exe PATH] [--group a,b] [--only ids] [--model haiku] [--repeat N] [--yes]
                 [--update-baseline] [--baseline-file F] [--json FILE]
     mcp_eval.py --validate ...     no model: the checks fail after `setup` and pass after `solution`
     mcp_eval.py --list             the scenarios
 
-Per scenario one headless editor and an agent that sees only its MCP server (`eval_runner.py`). A run prints its price first and asks;
+Per scenario one headless editor and an agent that sees only its MCP server (`eval_runner.py`); `--preset` picks the editor of each scenario's own
+game, `--exe` or `--game` one for all. A run prints its price first and asks;
 `--yes` goes on. Exit codes: 0 no regression, 3 a regression against the baseline, 1 a run that could not be carried out (also a
 scenario `--validate` does not prove), 2 bad input, 77 skipped (no executable, no `claude`).
 """
@@ -49,7 +50,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--exe", help="the editor executable (a BagiStress, or a game, built with the editor)")
     parser.add_argument("--preset", help="the build preset whose executable is meant (with --game)")
-    parser.add_argument("--game", help=f"the game of --preset (default {DEFAULT_GAME}, and {PROJECT_GAME} for scenarios that work in a project folder)")
+    parser.add_argument("--game", help=f"the game of --preset for every scenario (default: per scenario, {DEFAULT_GAME}, {PROJECT_GAME} for a `project`, a `checkout`'s own game)")
     parser.add_argument("--scenarios", default=str(SCENARIO_FOLDER), help="the folder of the scenario files")
     parser.add_argument("--group", help="comma-separated groups (the file stems)")
     parser.add_argument("--only", help="comma-separated scenario ids")
@@ -101,24 +102,35 @@ def select(args: argparse.Namespace) -> tuple[list[eval_scenarios.EvalScenario],
     return chosen, known
 
 
-def game_of(args: argparse.Namespace, chosen: list[eval_scenarios.EvalScenario]) -> str:
-    """The game of --preset: the given one, else the editor the chosen scenarios need (project scenarios and the others do not share one)."""
+def game_of(args: argparse.Namespace, item: eval_scenarios.EvalScenario) -> str:
+    """The game of --preset for one scenario: the given one, else the editor the scenario needs (a project, a game's checkout, or the stress app)."""
     if args.game:
         return args.game
-    with_project = {item.project is not None for item in chosen}
-    if len(with_project) > 1:
-        raise InputError(f"scenarios that work in a project folder need {PROJECT_GAME} and the others {DEFAULT_GAME}: run them apart (--group), or name --game")
-    return PROJECT_GAME if with_project == {True} else DEFAULT_GAME
+    if item.checkout is not None:
+        return item.checkout
+    return PROJECT_GAME if item.project is not None else DEFAULT_GAME
 
 
-def executable(args: argparse.Namespace, chosen: list[eval_scenarios.EvalScenario]) -> Path:
+def executable(args: argparse.Namespace, item: eval_scenarios.EvalScenario) -> Path:
     if args.exe:
-        path = Path(args.exe)
-    elif args.preset:
-        path = preset_executable(args.preset, game_of(args, chosen))
-    else:
-        raise InputError("give --exe PATH or --preset P (with --game G)")
-    return path
+        return Path(args.exe)
+    if args.preset:
+        return preset_executable(args.preset, game_of(args, item))
+    raise InputError("give --exe PATH or --preset P (with --game G)")
+
+
+def runnable(args: argparse.Namespace, chosen: list[eval_scenarios.EvalScenario]) -> list[tuple[eval_scenarios.EvalScenario, Path]]:
+    """Each scenario with its editor build. A scenario whose build is missing is skipped with the usual line, never the others."""
+    found: list[tuple[eval_scenarios.EvalScenario, Path]] = []
+    missing: set[Path] = set()
+    for item in chosen:
+        exe = executable(args, item)
+        if exe.is_file():
+            found.append((item, exe))
+        elif exe not in missing:
+            missing.add(exe)
+            print(f"{SKIP_PREFIX} no executable {exe} (build the editor: cmake --build --preset <preset> --target {exe.stem})")
+    return found
 
 
 def confirm(question: str) -> bool:
@@ -137,16 +149,16 @@ def list_scenarios(chosen: list[eval_scenarios.EvalScenario]) -> None:
         print(f"{item.id:<40} {item.group:<14} budget {item.budget_calls:<3} {item.title}")
 
 
-def validate(exe: Path, chosen: list[eval_scenarios.EvalScenario], args: argparse.Namespace) -> int:
+def validate(planned: list[tuple[eval_scenarios.EvalScenario, Path]], args: argparse.Namespace) -> int:
     failed = 0
-    for item in chosen:
+    for item, exe in planned:
         result = eval_runner.validate_scenario(exe, item, Path(args.scratch), keep=args.keep)
         if result.ok:
             print(f"ok      {item.id}")
             continue
         failed += 1
         print(f"NOT OK  {item.id}: {result.error or '; '.join(result.problems)}")
-    print(f"{len(chosen) - failed} of {len(chosen)} scenarios proven")
+    print(f"{len(planned) - failed} of {len(planned)} scenarios proven")
     return EXIT_FAILED if failed else EXIT_OK
 
 
@@ -161,15 +173,17 @@ def read_baseline(args: argparse.Namespace, area: str) -> tuple[eval_baseline.Ba
         return None, str(error)
 
 
-def run_all(exe: Path, chosen: list[eval_scenarios.EvalScenario], args: argparse.Namespace, settings: eval_agent.AgentSettings) -> list[eval_baseline.ScenarioRuns]:
+def run_all(
+    planned: list[tuple[eval_scenarios.EvalScenario, Path]], args: argparse.Namespace, settings: eval_agent.AgentSettings
+) -> list[eval_baseline.ScenarioRuns]:
     results: list[eval_baseline.ScenarioRuns] = []
-    for number, item in enumerate(chosen, 1):
+    for number, (item, exe) in enumerate(planned, 1):
         runs = []
         for attempt in range(args.repeat):
             run = eval_runner.run_scenario(exe, item, settings, Path(args.scratch), keep=args.keep)
             runs.append(run)
             verdict = f"ERROR {run.error.splitlines()[0]}" if run.error else "passed" if run.passed else "FAILED"
-            print(f"[{number}/{len(chosen)}] {item.id} run {attempt + 1}/{args.repeat}: {verdict}, {run.journal.calls} calls", file=sys.stderr)
+            print(f"[{number}/{len(planned)}] {item.id} run {attempt + 1}/{args.repeat}: {verdict}, {run.journal.calls} calls", file=sys.stderr)
         results.append(eval_baseline.ScenarioRuns(item, runs))
     return results
 
@@ -179,12 +193,12 @@ def run(args: argparse.Namespace) -> int:
     if args.list:
         list_scenarios(chosen)
         return EXIT_OK
-    exe = executable(args, chosen)
-    if not exe.is_file():
-        print(f"{SKIP_PREFIX} no executable {exe} (build the editor: cmake --build --preset <preset> --target {exe.stem})")
+    planned = runnable(args, chosen)
+    if not planned:
         return EXIT_SKIPPED
+    chosen = [item for item, _ in planned]
     if args.validate:
-        return validate(exe, chosen, args)
+        return validate(planned, args)
     if args.agent_command is None and shutil.which(eval_agent.DEFAULT_COMMAND) is None:
         print(f"{SKIP_PREFIX} the `{eval_agent.DEFAULT_COMMAND}` command is not on PATH (--agent-command names another agent)")
         return EXIT_SKIPPED
@@ -205,7 +219,7 @@ def run(args: argparse.Namespace) -> int:
                 print("mcp-eval: stopped, nothing was run", file=sys.stderr)
                 return EXIT_BAD_INPUT
     settings = eval_agent.AgentSettings(command_template=args.agent_command, model=args.model, max_budget_usd=args.max_budget_usd)
-    results = run_all(exe, chosen, args, settings)
+    results = run_all(planned, args, settings)
     return report(args, area, baseline, unavailable, results, known)
 
 

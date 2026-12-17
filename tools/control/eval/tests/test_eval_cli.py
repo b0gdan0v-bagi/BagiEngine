@@ -186,12 +186,25 @@ def test_the_default_threshold_is_the_reports(tmp_path):
     assert mcp_eval.parse_arguments([]).threshold_percent == eval_report.DEFAULT_THRESHOLD_PERCENT
 
 
-def test_the_game_of_a_preset_is_the_one_that_opens_a_project_when_every_scenario_works_in_one(tmp_path):
+def test_the_game_of_a_preset_is_the_scenarios_own_and_game_or_exe_name_one_for_all(tmp_path):
     plain = eval_scenarios.load_all(write_scenarios(tmp_path / "a", SCENARIO))[0]
     in_project = replace(plain, project="echo-bells", untouched=["config/SceneConfig.xml"])
+    in_checkout = replace(plain, checkout="BagiDemo", untouched=["CLAUDE.md"])
     args = mcp_eval.parse_arguments(["--preset", "p"])
-    assert mcp_eval.game_of(args, [plain]) == "BagiStress"
-    assert mcp_eval.game_of(args, [in_project]) == "BagiPlayer"
-    assert mcp_eval.game_of(mcp_eval.parse_arguments(["--preset", "p", "--game", "Mine"]), [in_project]) == "Mine"
-    with pytest.raises(mcp_eval.InputError, match="run them apart"):
-        mcp_eval.game_of(args, [plain, in_project])
+    assert [mcp_eval.game_of(args, item) for item in (plain, in_project, in_checkout)] == ["BagiStress", "BagiPlayer", "BagiDemo"]
+    one = mcp_eval.parse_arguments(["--preset", "p", "--game", "Mine"])
+    assert [mcp_eval.game_of(one, item) for item in (plain, in_project, in_checkout)] == ["Mine"] * 3
+    assert {mcp_eval.executable(mcp_eval.parse_arguments(["--exe", "/x/Fixed"]), item) for item in (plain, in_project, in_checkout)} == {Path("/x/Fixed")}
+
+
+def test_a_scenario_whose_build_is_missing_is_skipped_with_the_usual_line_and_the_others_stay(tmp_path, monkeypatch, capsys):
+    plain = eval_scenarios.load_all(write_scenarios(tmp_path / "a", SCENARIO))[0]
+    in_project = replace(plain, id="in-project", project="echo-bells", untouched=["config/SceneConfig.xml"])
+    in_checkout = replace(plain, id="in-checkout", checkout="BagiDemo", untouched=["CLAUDE.md"])
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "BagiStress").write_text("", encoding="utf-8")
+    monkeypatch.setattr(mcp_eval, "preset_executable", lambda preset, game: tmp_path / "bin" / game)
+    args = mcp_eval.parse_arguments(["--preset", "p"])
+    assert mcp_eval.runnable(args, [plain, in_project, in_checkout]) == [(plain, tmp_path / "bin" / "BagiStress")]
+    skipped = capsys.readouterr().out
+    assert skipped.count("skip: no executable") == 2 and "BagiPlayer" in skipped and "BagiDemo" in skipped

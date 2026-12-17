@@ -34,12 +34,14 @@ def test_seven_groups_with_enough_scenarios_each(scenarios):
     assert all(count >= (MIN_PROJECT_SCENARIOS if group == "orientation" else MIN_PER_GROUP) for group, count in per_group.items()), per_group
 
 
-def test_the_orientation_group_is_the_one_that_works_in_a_project_and_holds_the_scene_files_fixed(scenarios):
+def test_the_orientation_group_is_the_one_that_works_in_a_folder_and_holds_the_content_files_fixed(scenarios):
     orientation = [item for item in scenarios if item.group == "orientation"]
-    assert [item.id for item in orientation if item.project is None] == []
-    assert [item.id for item in scenarios if item.group != "orientation" and item.project is not None] == []
+    assert [item.id for item in orientation if item.project is None and item.checkout is None] == []
+    assert [item.id for item in orientation if item.untouched == []] == []
+    assert any(item.project is not None for item in orientation) and any(item.checkout is not None for item in orientation)
+    assert [item.id for item in scenarios if item.group != "orientation" and (item.project is not None or item.checkout is not None or item.untouched)] == []
     for item in orientation:
-        assert "config/SceneConfig.xml" in item.untouched, item.id
+        assert any(path.endswith("config/SceneConfig.xml") for path in item.untouched), item.id
 
 
 def test_every_scenario_has_a_solution_and_a_budget_that_fits_it(scenarios):
