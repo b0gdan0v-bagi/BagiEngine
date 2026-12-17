@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Edit/PlayEvents.h>
+#include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Scene.h>
@@ -83,6 +84,49 @@ namespace BECore::Tests {
         }
         EXPECT_FALSE(PoolString::Find(StringView(control)).has_value());
         EXPECT_FALSE(PoolString::Find(StringView(spaced)).has_value());
+    }
+
+    /// The template check over a file system of a temporary folder with one node file, `nodes/Hud`, and one that is not a node file
+    class SceneTemplateTest : public SceneCatalogTest {
+    protected:
+        void SetUp() override {
+            WriteFile(_temp.PathOf("root") + "/config/nodes/Hud.xml", Format(R"(<node name="Hud" contentVersion="{}"/>)", kContentVersion));
+            WriteFile(_temp.PathOf("root") + "/config/nodes/Broken.xml", "<scene/>");
+            _fileSystem.AddContentRoot(Path(_temp.PathOf("root")));
+            _fileSystem.Initialize();
+            _loader = MakeFileSystemNodeLoader(_fileSystem);
+        }
+
+        std::expected<PoolString, String> Validate(StringView ref) {
+            return ValidateSceneTemplate(_loader, ref);
+        }
+
+        TestTempFolder _temp{"scene_template"};
+        FileSystem _fileSystem;
+        NodeFileLoader _loader;
+    };
+
+    TEST_F(SceneTemplateTest, NoTextIsNoTemplateAndAFileThatLoadsIsItsReference) {
+        const auto none = Validate("");
+        ASSERT_TRUE(none.has_value());
+        EXPECT_TRUE(none->Empty());
+
+        const auto hud = Validate("nodes/Hud");
+        ASSERT_TRUE(hud.has_value());
+        EXPECT_EQ(*hud, "nodes/Hud"_intern);
+    }
+
+    TEST_F(SceneTemplateTest, ABadReferenceAMissingFileAndAFileThatIsNoNodeAreSentencesAndNothingIsInterned) {
+        constexpr StringView kNotInterned = "nodes/NeverInterned";
+        const auto escaping = Validate("../Hud");
+        const auto missing = Validate(kNotInterned);
+        const auto broken = Validate("nodes/Broken");
+
+        EXPECT_FALSE(escaping.has_value());
+        EXPECT_FALSE(missing.has_value());
+        EXPECT_FALSE(broken.has_value());
+        EXPECT_NE(missing.error().find(kNotInterned.data()), String::npos);
+        EXPECT_FALSE(PoolString::Find(kNotInterned).has_value());
     }
 
     TEST_F(SceneCatalogTest, AnAddedSceneIsAppendedNotActivatedAndANameIsKeptOnce) {

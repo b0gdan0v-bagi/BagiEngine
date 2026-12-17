@@ -1,6 +1,8 @@
 // The model of the Scenes panel: the list, New and Open, the question about unsaved changes (Widgets/SceneEditor/ScenesPanelModel).
 
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ContentVersion.h>
+#include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
@@ -12,6 +14,7 @@
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/SceneEditorHostProbe.h>
 #include <Common/EngineEnvironment.h>
@@ -93,7 +96,15 @@ namespace BECore::Tests {
                 ++_reloads;
                 return ReplaceSceneNodes(scenes, name, SceneStateSnapshot::CaptureScene(*_file, name));
             });
+            // The template files: a folder of this test, never the repository's config
+            _folder = TestTempDirectory("BagiEngineScenesPanelModelTest");
+            RemoveDirectory(_folder);
+            WriteFile(_folder / "root" / "config" / "nodes" / "Hud.xml", Format(R"(<node name="Hud" contentVersion="{}"/>)", kContentVersion));
+            _fileSystem.AddContentRoot(_folder / "root");
+            _fileSystem.Initialize();
+            _loader = MakeFileSystemNodeLoader(_fileSystem);
             _model->Initialize();
+            _model->SetFileSystem(_fileSystem);
             _model->OnOpenChanged(true);
             _model->Update();
         }
@@ -106,6 +117,7 @@ namespace BECore::Tests {
             History().Clear();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
+            RemoveDirectory(_folder);
         }
 
         static SceneEditHistory& History() {
@@ -158,6 +170,9 @@ namespace BECore::Tests {
         SceneEditorHostHandle _handle;
         IntrusivePtr<ScenesPanelModel> _model;
         size_t _reloads = 0;
+        Path _folder;
+        FileSystem _fileSystem;
+        NodeFileLoader _loader;
     };
 
     TEST_F(ScenesPanelModelTest, TheTableListsEveryLoadedSceneAndTheActiveOneCannotBeOpened) {
@@ -212,6 +227,72 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().newName.empty());
         EXPECT_EQ(View().rows.size(), 4u);
         EXPECT_TRUE(Require(Row("Intro")).active);
+    }
+
+    TEST_F(ScenesPanelModelTest, TheTemplateIsInstancedInTheNewSceneBeforeItsFirstSaveAndTheFieldIsCleared) {
+        bool savedWithReference = false;
+        _host.saveHook = [&] {
+            XmlDocument document;
+            ASSERT_TRUE(document.LoadFromString("<SceneManager><scenes/></SceneManager>"));
+            ASSERT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), Active(), &_loader));
+            const pugi::xml_node reference = document.GetRoot().GetPugiNode().find_node([](pugi::xml_node node) { return StringView(node.attribute("ref").as_string()) == "nodes/Hud"; });
+            savedWithReference = !reference.empty();
+        };
+        View().newName = "Intro";
+        View().templateRef = "nodes/Hud";
+
+        ASSERT_TRUE(Command(EditorCommandIds::kSceneNew));
+
+        EXPECT_EQ(ActiveName(), "Intro");
+        const SceneNode& hud = Require(FindNodeBelow(Active().GetRootNode(), "Hud"));
+        EXPECT_EQ(hud.GetSourceRef(), "nodes/Hud"_intern);
+        EXPECT_FALSE(hud.IsGenerated());
+        EXPECT_TRUE(savedWithReference) << "the first save must see the instance, so SceneConfig.xml has the <node ref>";
+        EXPECT_TRUE(View().templateRef.empty());
+        EXPECT_FALSE(View().hasTemplateError);
+    }
+
+    TEST_F(ScenesPanelModelTest, ATemplateThatCannotBeUsedIsALineAndMakesNoScene) {
+        View().newName = "Intro";
+        View().templateRef = "nodes/Missing";
+
+        Command(EditorCommandIds::kSceneNew);
+
+        EXPECT_TRUE(View().hasTemplateError);
+        EXPECT_NE(View().templateError.find("nodes/Missing"), String::npos);
+        EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
+        EXPECT_EQ(ActiveName(), "Main");
+        EXPECT_EQ(_host.saves, 0u);
+        EXPECT_EQ(View().newName, "Intro");
+        EXPECT_EQ(View().templateRef, "nodes/Missing");
+    }
+
+    TEST_F(ScenesPanelModelTest, ATemplateChangedWhileTheQuestionStoodOpenIsCheckedAgainAfterTheAnswer) {
+        ASSERT_NO_FATAL_FAILURE(EditActiveScene());
+        View().newName = "Intro";
+        View().templateRef = "nodes/Hud";
+        Command(EditorCommandIds::kSceneNew);
+        ASSERT_TRUE(View().confirmOpen);
+
+        View().templateRef = "nodes/Missing";
+        Command(EditorCommandIds::kSceneOpenSave);
+
+        EXPECT_TRUE(View().hasTemplateError);
+        EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
+        EXPECT_EQ(ActiveName(), "Main");
+    }
+
+    TEST_F(ScenesPanelModelTest, AFailedSaveOfASceneWithATemplateTakesTheSceneOutAgain) {
+        _host.saveResult = false;
+        View().newName = "Intro";
+        View().templateRef = "nodes/Hud";
+
+        Command(EditorCommandIds::kSceneNew);
+
+        EXPECT_EQ(ActiveName(), "Main");
+        EXPECT_EQ(_manager->GetSceneByName("Intro"_intern), nullptr);
+        EXPECT_TRUE(View().hasError);
+        EXPECT_EQ(View().templateRef, "nodes/Hud");
     }
 
     TEST_F(ScenesPanelModelTest, TheArgumentOfNewIsTheNameInPlaceOfTheField) {

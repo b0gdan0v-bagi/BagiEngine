@@ -14,6 +14,8 @@
     </element>
     <element type="PanelSeparator" id="newLine" title="New scene"/>
     <element type="PanelInput" id="newName" bind="scenes.newName" hint="Name" width="24" submitCommand="scene.new"/>
+    <element type="PanelInput" id="templateRef" bind="scenes.templateRef" hint="Template (a node file, may stay empty)" width="24" submitCommand="scene.new" tooltip="The ref of a node file, such as nodes/Hud: the new scene starts with an instance of it"/>
+    <element type="PanelText" id="templateError" bind="scenes.templateError" style="Error" wrap="true" visible="scenes.hasTemplateError"/>
     <element type="PanelButton" id="create" icon="plus" text="Create" command="scene.new" enableWhen="scenes.canCreate" tooltip="Makes an empty scene, opens it and saves it into SceneConfig.xml"/>
     <element type="PanelText" id="error" bind="scenes.error" style="Error" wrap="true" visible="scenes.hasError"/>
     <element type="PanelPopup" id="unsaved" title="Unsaved changes" open="scenes.confirmOpen" closeCommand="scene.openCancel">

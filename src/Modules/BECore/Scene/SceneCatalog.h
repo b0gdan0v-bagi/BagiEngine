@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Types/Types.h>
 #include <expected>
 
@@ -18,6 +19,14 @@ namespace BECore {
      * Nothing is interned for a refused text.
      */
     [[nodiscard]] std::expected<PoolString, String> ValidateSceneName(const SceneManager& scenes, StringView text);
+
+    /**
+     * @brief Whether @p ref can be the node file a new scene starts with; the interned reference, an empty one for an empty text (no template), or the sentence a person and an agent read
+     *
+     * Refused: a text that is no node file reference (`IsValidNodeRef`) and a file that @p loader cannot load (missing, not a node file, a nested reference that cannot be used), with the loader's own
+     * reason. Nothing is interned for a refused text.
+     */
+    [[nodiscard]] std::expected<PoolString, String> ValidateSceneTemplate(NodeFileLoaderRef loader, StringView ref);
 
     /**
      * @brief An empty scene named @p name that has not been Initialize()d: SceneManager::AddScene does it

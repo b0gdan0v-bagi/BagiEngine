@@ -62,6 +62,23 @@ namespace BECore {
         return PoolString::Intern(text);
     }
 
+    std::expected<PoolString, String> ValidateSceneTemplate(NodeFileLoaderRef loader, StringView ref) {
+        if (ref.empty()) {
+            return PoolString();
+        }
+        if (!IsValidNodeRef(ref)) {
+            return std::unexpected(Format("'{}' is not a node file reference: segments of letters, digits, '_' and '-' separated by '/', such as nodes/Hud", ref));
+        }
+        pugi::xml_document reference;
+        reference.append_child(kNodeElementName.data()).append_attribute(kNodeRefAttribute.data()).set_value(String(ref).c_str());
+        pugi::xml_document expanded;
+        String error;
+        if (!ExpandNodeReference(reference.document_element(), loader, false, expanded, error)) {
+            return std::unexpected(Format("The template '{}' cannot be used: {}", ref, error));
+        }
+        return PoolString::Intern(ref);
+    }
+
     IntrusivePtr<Scene> MakeNewScene(PoolString name, const Scene* like) {
         // Made as a file would make it, so no field of the scene needs a setter the editor has no other use for
         pugi::xml_document document;

@@ -31,7 +31,8 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 
 - **A switch is `SceneManager::SetActiveScene` and nothing more.** The widget follows in its next `Update`, also with its window closed: it drops the selection and the card captures, announces the empty selection and the history binds to the new scene. The unsaved mark would follow to the new scene (`SceneEditHistory::Bind`), so the model never switches an unsaved scene: it asks, and the answer saves or reloads.
 - **Discard is a real discard** (`ReloadSceneFromConfig`, a Stop's restore of one scene). When the file cannot give the scene back nothing changes.
-- **New saves at once** through `ISceneEditorHost::SaveActiveScene()` (the Save button's path, answering whether the file was written); a failed save takes the scene out again. The scene to switch to is kept by name, never by pointer.
+- **New saves at once** through `ISceneEditorHost::SaveActiveScene()` (the Save button's path); a failed save or template placement takes the scene out again. The scene to switch to is kept by name, never by pointer.
+- **The template** (`templateRef`, a node file ref; an agent sets it with `editor_panel_set`, then `scene.new`) is checked before the question and again after its answer, then instanced at the top of the new scene before the first save, so the file has the `<node ref>`; no history step.
 
 ## New Node File
 
@@ -128,11 +129,10 @@ Its custom inspector draws the sprite, the texture and the source rect; the othe
 `SelectionHistory` (`SelectionHistory.h`, no ImGui) keeps the primary selections of the active scene by runtime id; the contract is in the header. `SceneEditorWidget` records the primary node once per drawn frame and clears the history when the scene is replaced.
 
 - A step (`sceneEditor.selectionBack`, `sceneEditor.selectionForward`) finds the node with `FindNodeByRuntimeId`, makes it the whole selection, reveals it and brings the window to the front like a select request. It is not a new selection, so what is ahead stays.
-- The chords are ordinary rows; while a text field has the keyboard ImGui keeps the arrows for it, so the widget needs no guard (`SelectionChordTest`).
 
 ## Reading the selection
 
-`ISceneEditorHost::ReadSelection()` returns the selection as copies (`SceneSelectionRead`: the scene name, the nodes in selection order with id, name, `scene_tree` path and component types, the primary last, and the selected canvas element), pruned against the active scene at the call and empty in remote mode. It is a read and not `SceneSelectionChangedEvent` because that event's pointers are valid for the frame of the event, and a caller that asks later (`editor_selection`, the Chat panel's Attach button) must neither keep a node nor see a dead one. A model asks `SceneEditorHostRegistry` per call, as for the inspected node. The method is `editor_selection` (`.claude/rules/control-editor-api.md`), registered by the widget in `Initialize`, as is the field help lookup of `describe_type` (`FieldHelpControl`: the two help files only, the `tooltip` attribute is in the answer already).
+`ISceneEditorHost::ReadSelection()` returns the selection as copies (`SceneSelectionRead`: the scene name, the nodes in selection order with id, name, `scene_tree` path and component types, the primary last, and the selected canvas element), pruned against the active scene at the call and empty in remote mode. It is a read and not `SceneSelectionChangedEvent` because that event's pointers are valid for the frame of the event, and a caller that asks later (`editor_selection`, the Chat panel's Attach button) must neither keep a node nor see a dead one. The method is `editor_selection` (`.claude/rules/control-editor-api.md`), registered by the widget in `Initialize`, as is the field help lookup of `describe_type` (`FieldHelpControl`).
 
 ## Breadcrumbs
 

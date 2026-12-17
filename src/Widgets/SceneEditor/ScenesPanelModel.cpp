@@ -2,16 +2,20 @@
 
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/ProjectFolder.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <Generated/ScenesPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
+#include <Widgets/SceneEditor/SceneAssetDrop.h>
 
 namespace BECore {
 
@@ -136,6 +140,8 @@ namespace BECore {
         CancelQuestion();
         _view.error.clear();
         _view.hasError = false;
+        _view.templateError.clear();
+        _view.hasTemplateError = false;
         if (!CanSwitch()) {
             return;
         }
@@ -149,7 +155,22 @@ namespace BECore {
             Fail(kNoSceneText);
             return;
         }
+        // Before the question about the unsaved scene: a Save the person answers must not be followed by a refusal
+        if (!CheckTemplate()) {
+            return;
+        }
         Begin({true, *name});
+    }
+
+    std::expected<PoolString, String> ScenesPanelModel::CheckTemplate() {
+        const NodeFileLoader loader = _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+        const std::expected<PoolString, String> ref = ValidateSceneTemplate(loader, StringView(_view.templateRef.data(), _view.templateRef.size()));
+        if (!ref) {
+            _view.templateError = ref.error();
+            _view.hasTemplateError = true;
+            EditorToastEvent::Emit(ToastLevel::Warning, ref.error());
+        }
+        return ref;
     }
 
     void ScenesPanelModel::RequestOpen(StringView argument) {
@@ -200,11 +221,15 @@ namespace BECore {
 
     void ScenesPanelModel::CreateAndOpen(PoolString name) {
         SceneManager& scenes = CoreManager::GetSceneManager();
-        // Asked again: the question may have stood open while a client made a scene of that name
+        // Asked again: the question may have stood open while a client made a scene of that name or changed the template
         const auto valid = ValidateSceneName(scenes, name.ToStringView());
         Scene* const previous = scenes.GetActiveScene();
         if (!valid || previous == nullptr) {
             Fail(valid ? kNoSceneText : StringView(valid.error()));
+            return;
+        }
+        const std::expected<PoolString, String> templateRef = CheckTemplate();
+        if (!templateRef) {
             return;
         }
         const IntrusivePtr<Scene> made = MakeNewScene(*valid, previous);
@@ -213,14 +238,27 @@ namespace BECore {
             return;
         }
         scenes.SetActiveScene(name);
-        // The scene is in the file and the list from now on; a failed save leaves nothing of it
-        if (!Host()->SaveActiveScene()) {
+        // The scene is in the file and the list from now on; a failed placement or save leaves nothing of it
+        String why;
+        if (!templateRef->Empty()) {
+            const PoolString path = PoolString::Intern(Format("{}/{}{}", MountPoints::config.ToPoolString().ToStringView(), templateRef->ToStringView(), kNodeFileExtension));
+            const NodeFileLoader loader = _fileSystem != nullptr ? MakeFileSystemNodeLoader(*_fileSystem) : CoreManager::GetNodeFileImages().MakeLoader();
+            const std::expected<SceneNode*, String> placed = AddSceneNodeOfAsset(*made, SceneAssetDrop{AssetKind::Node, path, Vec2{}, Vec2{}, true}, loader);
+            if (!placed) {
+                why = Format("The template '{}' could not be placed, so the scene '{}' was not made: {}", templateRef->ToStringView(), name.ToStringView(), placed.error());
+            }
+        }
+        if (why.empty() && !Host()->SaveActiveScene()) {
+            why = Format("The scene '{}' could not be saved, so it was not made.", name.ToStringView());
+        }
+        if (!why.empty()) {
             scenes.SetActiveScene(previous->GetName());
             scenes.RemoveScene(*made);
-            Fail(Format("The scene '{}' could not be saved, so it was not made.", name.ToStringView()));
+            Fail(why);
             return;
         }
         _view.newName.clear();
+        _view.templateRef.clear();
     }
 
     void ScenesPanelModel::AnswerSave() {

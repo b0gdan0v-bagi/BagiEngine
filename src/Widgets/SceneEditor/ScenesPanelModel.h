@@ -5,9 +5,11 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
+#include <expected>
 
 namespace BECore {
 
+    class FileSystem;
     class Scene;
     class SceneManager;
 
@@ -40,6 +42,11 @@ namespace BECore {
         /// The name of the scene Create makes
         BE_REFLECT_FIELD String newName;
         BE_REFLECT_FIELD bool canCreate = false;
+        /// The node file the new scene starts with (a `ref` such as `nodes/Hud`); empty for none. Cleared after a created scene
+        BE_REFLECT_FIELD String templateRef;
+        /// Why the template cannot be used
+        BE_REFLECT_FIELD String templateError;
+        BE_REFLECT_FIELD bool hasTemplateError = false;
         /// Why the last Create or Open did nothing
         BE_REFLECT_FIELD String error;
         BE_REFLECT_FIELD bool hasError = false;
@@ -56,8 +63,10 @@ namespace BECore {
      * The switch goes through `SceneManager::SetActiveScene`, which the Scene Editor follows by itself (its selection and edit history belong to one scene). The scene the
      * switch is for is kept by name, never by pointer: the question may stay open over frames, and a Discard makes the nodes of the scene being left anew.
      *
-     * - **New** checks the name (`ValidateSceneName`), makes an empty scene, adds it, activates it and **saves it at once** through the Scene Editor (`ISceneEditorHost::SaveActiveScene`), so it is
-     *   in `SceneConfig.xml` and in the list of the control API. When that save fails the scene is removed again and the previous one is active again.
+     * - **New** checks the name (`ValidateSceneName`) and the template (`ValidateSceneTemplate`: an error is the line `templateError` and no scene), makes an empty scene, adds it, activates it,
+     *   instances the template node file in it (top level, where the file puts it, no step of the history) and **saves it at once** through the Scene Editor
+     *   (`ISceneEditorHost::SaveActiveScene`), so it is in `SceneConfig.xml` and in the list of the control API. When the placement or the save fails the scene is removed again and the previous one
+     * is active again.
      * - **Open** of a scene with unsaved changes (`SceneInspectedNode::dirty`) opens a question first: Save writes the scene and switches only when that worked, Discard puts it back to what the file
      *   says (`ReloadSceneFromConfig`) and switches, Cancel only closes it. New asks the same before it makes the scene.
      * - **Refused** with a toast and the error line, and no change: while the play session blocks the Save (the scenes hold what a game did), in remote mode (the local scenes are not edited) and
@@ -81,6 +90,11 @@ namespace BECore {
 
         void SetReloader(SceneReloader reloader) {
             _reloader = std::move(reloader);
+        }
+
+        /// The template is read through @p fileSystem in place of the program's, for a test whose files lie elsewhere; it outlives the model
+        void SetFileSystem(const FileSystem& fileSystem) {
+            _fileSystem = &fileSystem;
         }
 
         [[nodiscard]] const ScenesView& GetView() const {
@@ -108,6 +122,8 @@ namespace BECore {
         /// Whether the editor may switch scenes now; else says why (toast and error line)
         [[nodiscard]] bool CanSwitch();
         void CreateAndOpen(PoolString name);
+        /// The template of the field: empty for none, or why it cannot be used (the line `templateError`, a toast)
+        [[nodiscard]] std::expected<PoolString, String> CheckTemplate();
         void Fail(StringView text);
         void RebuildRows();
         [[nodiscard]] bool RowsAreStale() const;
@@ -115,6 +131,7 @@ namespace BECore {
         ScenesView _view;
         Optional<Pending> _pending;
         SceneReloader _reloader;
+        const FileSystem* _fileSystem = nullptr;
         /// The scenes and the active one the rows were made for, to make them again only when one moved
         Vector<const Scene*> _rowScenes;
         const Scene* _rowActive = nullptr;
