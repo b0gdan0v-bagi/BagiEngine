@@ -1,4 +1,4 @@
-"""The contract of pipelines `demo` and `macos` of pipelines.toml with web/targets.json, web_target.py and apk_target.py: the commands of its jobs are
+"""The contract of pipelines `demo`, `macos` and `editor` of pipelines.toml with web/targets.json, web_target.py and apk_target.py: the commands of its jobs are
 strings the CI runs without a shell, so a wrong target name or tar path shows only when a job fails. Run: python -m unittest discover tools/web/tests"""
 
 import shlex
@@ -9,18 +9,25 @@ from pathlib import Path
 import web_fixtures  # noqa: F401  (puts tools/web on sys.path)
 
 import deploy_targets
+import site_upload
 import web_target
 
 ENGINE_DIR = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ENGINE_DIR / "tools" / "export"))
+
+import package_app  # noqa: E402
+
 PIPELINE = "demo"
 WEB_BUILD_JOB = "web"
 WEB_PUBLISH_JOB = "publish-web"
 WORKPLACE_PUBLISH_JOB = "publish-workplace"
 APK_PUBLISH_JOB = "publish-apk"
 APK_PAGE = "demo-android"
-MACOS_PIPELINE = "macos"
-MACOS_TARGET = "BagiDemo"
-MACOS_PAGE = "demo-macos"
+# pipeline -> (desktop target, site page, whether the app opens in the Agents workspace): the demo's editor app and the plain one
+APP_PIPELINES = {
+    "macos": ("BagiDemo", "demo-macos", True),
+    "editor": ("BagiPlayer", "editor-macos", False),
+}
 
 
 def option_of(step: str, option: str) -> str:
@@ -75,34 +82,60 @@ class MacosPipelineTest(unittest.TestCase):
         import tomllib
 
         cls.document = tomllib.loads((ENGINE_DIR / "pipelines.toml").read_text(encoding="utf-8"))
-        cls.jobs = cls.document["pipelines"][MACOS_PIPELINE]["jobs"]
+
+    def jobs_of(self, pipeline: str) -> dict:
+        return self.document["pipelines"][pipeline]["jobs"]
 
     def test_the_gate_offers_the_zip_the_build_step_writes(self):
-        self.assertEqual(self.jobs["try"]["gate"]["files"], ["app.package"])
-        self.assertEqual(self.jobs["try"]["needs"], ["app"])
-        build = self.jobs["app"]["steps"][-1]
-        self.assertEqual(option_of(build, "--target"), MACOS_TARGET)
-        written = Path(option_of(build, "--out")) / option_of(build, "--zip-name")
-        self.assertEqual(Path(self.jobs["app"]["artifacts"]["package"]), written)
-        # The editor's app (BagiEngine.app with the demo's content), opened in the Agents workspace by --chat; a game's app has neither
-        words = build.split()
-        self.assertIn("--app", words)
-        self.assertIn("--chat", words)
-        self.assertNotIn("--game", words)
+        for pipeline, (target, _page, chat) in APP_PIPELINES.items():
+            with self.subTest(pipeline=pipeline):
+                jobs = self.jobs_of(pipeline)
+                self.assertEqual(jobs["try"]["gate"]["files"], ["app.package"])
+                self.assertEqual(jobs["try"]["needs"], ["app"])
+                build = jobs["app"]["steps"][-1]
+                self.assertEqual(option_of(build, "--target"), target)
+                written = Path(option_of(build, "--out")) / option_of(build, "--zip-name")
+                self.assertEqual(Path(jobs["app"]["artifacts"]["package"]), written)
+                # The editor's app (BagiEngine.app); --chat opens it in the Agents workspace with the demo's content, a game's app has neither
+                words = build.split()
+                self.assertIn("--app", words)
+                self.assertEqual("--chat" in words, chat)
+                self.assertNotIn("--game", words)
 
-    def test_the_publish_goes_to_the_macos_page_after_the_try_and_the_tests_on_main_only(self):
-        job = self.jobs["publish"]
-        self.assertEqual(job["needs"], ["try", "tests"])
-        self.assertEqual(job["branches"], ["main"])
-        self.assertEqual(job["env"]["TODO_PUBLISH_FILE"], "${artifacts.app.package}")
-        (step,) = job["steps"]
-        self.assertIn("app_target.py", step)
-        self.assertEqual(option_of(step, "--publish"), MACOS_PAGE)
+    def test_the_publish_goes_to_the_apps_page_after_the_try_and_the_tests_on_main_only(self):
+        for pipeline, (_target, page, _chat) in APP_PIPELINES.items():
+            with self.subTest(pipeline=pipeline):
+                job = self.jobs_of(pipeline)["publish"]
+                self.assertEqual(job["needs"], ["try", "tests"])
+                self.assertEqual(job["branches"], ["main"])
+                self.assertEqual(job["env"]["TODO_PUBLISH_FILE"], "${artifacts.app.package}")
+                (step,) = job["steps"]
+                self.assertIn("app_target.py", step)
+                self.assertEqual(option_of(step, "--publish"), page)
 
     def test_only_the_publish_job_publishes(self):
-        for name in ("app", "tests", "try"):
-            with self.subTest(job=name):
-                self.assertFalse([step for step in self.jobs[name].get("steps", []) if "--publish" in step])
+        for pipeline in APP_PIPELINES:
+            for name in ("app", "tests", "try"):
+                with self.subTest(pipeline=pipeline, job=name):
+                    self.assertFalse([step for step in self.jobs_of(pipeline)[name].get("steps", []) if "--publish" in step])
+
+    def test_the_two_apps_go_to_two_pages_the_site_can_name(self):
+        pages = [page for _target, page, _chat in APP_PIPELINES.values()]
+        self.assertEqual(len(set(pages)), len(pages))
+        for page in pages:
+            with self.subTest(page=page):
+                self.assertRegex(page, site_upload.PAGE_PATTERN.pattern)
+                self.assertIsNotNone(site_upload.PAGE_PATTERN.fullmatch(page))
+
+    def test_the_plain_editor_keeps_the_default_bundle_id_and_the_demo_has_its_own(self):
+        plain, demo = APP_PIPELINES["editor"][0], APP_PIPELINES["macos"][0]
+        self.assertNotIn(plain, package_app.EDITOR_BUNDLE_IDS)
+        self.assertEqual(package_app.editor_bundle_id(plain), package_app.BUNDLE_ID)
+        self.assertIn(demo, package_app.EDITOR_BUNDLE_IDS)
+        self.assertNotEqual(package_app.editor_bundle_id(demo), package_app.BUNDLE_ID)
+
+    def test_the_two_pipelines_run_the_same_tests_job(self):
+        self.assertEqual(self.jobs_of("editor")["tests"], self.jobs_of("macos")["tests"])
 
     def test_desktop_keeps_only_the_windows_job(self):
         self.assertEqual(list(self.document["pipelines"]["desktop"]["jobs"]), ["windows"])
