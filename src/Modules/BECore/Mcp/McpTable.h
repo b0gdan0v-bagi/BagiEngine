@@ -30,6 +30,8 @@ namespace BECore {
         String name;
         McpToolRun run = McpToolRun::Call;
         Vector<McpRename> renames;
+        /// The names of the schema's `properties`, in its order: the only arguments a call may carry
+        Vector<String> arguments;
         /// The arguments the schema requires: a `null` one of them is sent, any other `null` argument is left out
         Vector<String> required;
         /// Changes content, so a chat turn opens its edit group before it
