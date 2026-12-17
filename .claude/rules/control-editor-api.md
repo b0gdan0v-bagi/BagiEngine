@@ -23,11 +23,19 @@ sorted by `id`. `gameType` is the reflected type name of the object the control 
 
 ## `asset_open`, `asset_inspectors`: the asset inspector windows
 
-Registered by `AssetInspectorWidget` (`src/Widgets/AssetInspector/AssetInspectorControl.{h,cpp}`) for as long as it lives, so in the Game run mode, and in an editor whose `WidgetsConfig.xml` has no such widget, both are `unknown_method`. The windows: that folder's `CLAUDE.md`.
+Registered by `AssetInspectorWidget` (`src/Widgets/AssetInspector/AssetInspectorControl.{h,cpp}`) for as long as it lives, so in the Game run mode, and in an editor whose `WidgetsConfig.xml` has no such widget, all four methods of this section and the next are `unknown_method` (`asset_list` and `asset_import` are registered with them). The windows: that folder's `CLAUDE.md`.
 
 - **`asset_open {path}`** to `{inspector, kind, path, window}`: opens the window of the asset, or raises the open one, by the call a double click in the Asset Browser makes. `kind` is the `AssetKind` name, `inspector` the id of the type that took the file (empty: the common part alone), `window` the full ImGui window name (`imgui_find {window}` finds it and what it holds). A scene file gets no window: the Scene Editor is shown, `window` is `Scene Editor` and `inspector` is empty. The window is drawn from the next frame on.
 - **Errors:** `invalid_params` for a missing `path` or one that is no string; `asset_not_found`, with a sentence, for a text that is exactly neither a path the Asset Browser lists nor that of an open window whose file is gone.
 - **`asset_inspectors {}`** to `{inspectors: [{dirty, inspector, kind, path, window}]}`, the open windows sorted by `path`; `dirty` is true while the window's inspector has unsaved edits. A read: described as quiet.
+
+## `asset_list`, `asset_import`: the content files by kind, and a file from this machine into `assets/`
+
+Registered with `asset_open` (`src/Widgets/AssetInspector/AssetFilesControl.{h,cpp}`, over `ListAssets` and `ImportAsset` of `src/Widgets/AssetBrowser/`, whose rules `Widgets/AssetBrowser/CLAUDE.md`, "Import and listing", holds). An unknown member is `invalid_params` that names it and the members the method takes; a `null` member reads as absent.
+
+- **`asset_list {kind?, folder?, name?, limit?}`** to `{assets: [{kind, path, sprites?}], total, truncated}`: the content files sorted by `path`. `kind` is an `AssetKind` name as `asset_open` answers it (case ignored), `folder` a virtual folder (every file below it), `name` a substring of the file name, `limit` 1 to 500 (default 200); `total` counts every match, `truncated` says rows were cut. A picture's row has `sprites`, the `TextureLibrary` entries that use the file. A read: described as quiet, it lists the files again on each call. Scripts are not listed (`script_list`).
+- **`asset_import {source, folder?, name?, sprite?}`** to `{bytes, height?, kind, path, savedLibrary, sprite?, width?}`: copies a picture, sound, font or model into the top layer of the game's `assets/` and never replaces a file. `path` is what a field of the content takes (`scene_set`, `doc_set`); a field never takes the path of this machine (`content_validate` calls it an error). `sprite` (a picture only) adds a library entry for the whole file and saves the library. The import reads any file the program can read, as `record_start` does: the loopback API trusts the person at the machine, and it writes only under the game's `assets/`. It is journaled under its client and is no scene write (no edit group). The Asset Browser sees the file by its watch, and is told to list again where there is none.
+- **Errors:** `invalid_params` (`source` missing or relative, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the size limit; for the list a bad `kind` or `limit`), `source_not_found`, `unsupported_asset` (its message names the right tool for a script, scene, node file, screen, material or config), `asset_exists`, `sprite_exists`, `import_failed` (the disk or the library file; what the call wrote is taken back).
 
 ## `editor_selection`: what the person has selected
 

@@ -1,6 +1,7 @@
 #include "AssetInspectorWidget.h"
 
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <Generated/AssetInspectorWidget.gen.hpp>
 #include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetKindIcon.h>
@@ -68,6 +69,20 @@ namespace BECore {
         RegisterAssetInspectorControl(*_control, *this);
         _registered = true;
         return true;
+    }
+
+    TextureLibrary& AssetInspectorWidget::GetTextureLibrary() const {
+        return _library != nullptr ? *_library : CoreManager::GetTextureLibrary();
+    }
+
+    bool AssetInspectorWidget::SaveTextureLibrary() {
+        return _saveLibrary ? _saveLibrary() : GetTextureLibrary().Save();
+    }
+
+    void AssetInspectorWidget::AssetsAdded() const {
+        if (!_host.IsWatching()) {
+            EditorCommandEvent::Emit(EditorCommandIds::kAssetBrowserRescan);
+        }
     }
 
     AssetOpenResult AssetInspectorWidget::Open(StringView path) {
