@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneControlTarget.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <BECore/Widgets/DocumentControlAnswers.h>
+#include <BECore/Widgets/DocumentStartSettings.h>
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
@@ -266,6 +267,7 @@ namespace BECore {
                 writer.Member("path", StringView(address->path));
                 writer.Key("value");
                 WritePropertyValue(writer, *readBack);
+                WriteStartSettingsWarning(writer, target->id);
                 writer.EndObject();
             });
         }
@@ -311,6 +313,7 @@ namespace BECore {
             answer.file = TextView(state.file);
             answer.notes = std::move(*saved);
             answer.persistent = kSavedFilesPersist;
+            answer.warning = StartSettingsWarning(target->id);
             call.ReplyObject(answer);
         }
 

@@ -197,6 +197,7 @@ Reads one value of a document: `{document, path, value}`.
 Writes one value of a document as one step of its history (`undo` with the document id takes it back) and answers `{dirty, document, path, value}`: what it holds now.
 
 - The address as in `doc_get`. The edit stays in memory until `doc_save`.
+- `config:ApplicationConfig` answers `warning` too (here and in `doc_save`): it is read when the program starts, so only the next start changes.
 - Errors: those of `doc_get` and of `scene_set` (`type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`), and `edit_open` for a scene document while another client's edit group is open.
 
 ## doc_snapshot
