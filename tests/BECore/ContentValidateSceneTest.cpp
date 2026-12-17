@@ -175,6 +175,27 @@ namespace BECore::Tests {
         EXPECT_EQ(MessageOf(answer, "Error Reference Label|TextComponent|fontFamily"), "the font family 'Nope' is not in the families of TextConfig.xml");
     }
 
+    TEST_F(ContentValidateSceneTest, AnAbsolutePathOfThisMachineIsAReferenceErrorWhereverTheFileIs) {
+        const String texture = String((Root() / "assets/ok.png").View());
+        const String sound = String((Root() / "assets/ok.wav").View());
+        ASSERT_NO_FATAL_FAILURE(Start(Format(R"(
+<node name="Sprite"><components><component type="SpriteRendererComponent" texturePath="{}"/></components></node>
+<node name="Voice"><components><component type="AudioSourceComponent" clip="{}"/></components></node>
+<node name="Inside"><components><component type="SpriteRendererComponent" texturePath="assets/ok.png"/></components></node>
+<node name="Windows"><components><component type="SpriteRendererComponent" texturePath="C:\art\x.png"/></components></node>
+)",
+                                             texture, sound)));
+
+        const ContentValidateAnswer answer = Validate();
+
+        EXPECT_EQ(BriefsOf(answer), (Vector<String>{"Error Reference Sprite|SpriteRendererComponent|texturePath", "Error Reference Voice|AudioSourceComponent|clip",
+                                                    "Error Reference Windows|SpriteRendererComponent|texturePath"}));
+        const String message = MessageOf(answer, "Error Reference Sprite|SpriteRendererComponent|texturePath");
+        EXPECT_TRUE(StringView(message).starts_with("the Texture file '")) << message.c_str();
+        EXPECT_TRUE(StringView(message).ends_with("' is outside the content: it is a path of this machine; bring the file in with asset_import and name its path under assets/")) << message.c_str();
+        EXPECT_NE(MessageOf(answer, "Error Reference Windows|SpriteRendererComponent|texturePath").find("is outside the content"), String::npos) << "a drive path needs no disk";
+    }
+
     TEST_F(ContentValidateSceneTest, AKnownOrAnEmptyFontFamilyIsClean) {
         ASSERT_NO_FATAL_FAILURE(Start(R"(
 <node name="Known"><components><component type="TextComponent" fontFamily="Known"/></components></node>
