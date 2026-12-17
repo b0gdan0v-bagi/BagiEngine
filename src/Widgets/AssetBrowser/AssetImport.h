@@ -83,6 +83,13 @@ namespace BECore {
     [[nodiscard]] StringView DefaultImportFolder(AssetKind kind);
 
     /**
+     * @brief The whole file at the absolute @p source, within `kMaxImportBytes`: the read of an import and of a model check
+     *
+     * A file that is none, or a folder, is `SourceNotFound`; one over the limit is `InvalidParams` and is not read; a read that fails is `ImportFailed`.
+     */
+    [[nodiscard]] std::expected<Vector<uint8_t>, AssetImportError> ReadImportSource(StringView source);
+
+    /**
      * @brief Decides whether @p request may be imported and where it would land, reading the source and writing nothing
      *
      * Reads the source whole to judge it (a picture, a sound and a model are read by the engine's own importer, a font begins with its magic bytes).

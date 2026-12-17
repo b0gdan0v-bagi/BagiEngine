@@ -148,6 +148,21 @@ namespace BECore {
         }
     }
 
+    std::expected<Vector<uint8_t>, AssetImportError> ReadImportSource(StringView source) {
+        const Optional<FileInfo> info = GetFileInfo(source);
+        if (!info || info->kind != FileKind::File) {
+            return Refuse(AssetImportCode::SourceNotFound, Format("'{}' is not an existing file", source));
+        }
+        if (info->size > kMaxImportBytes) {
+            return Refuse(AssetImportCode::InvalidParams, Format("'{}' is {} bytes, over the {} an import takes", PathFilename(source), info->size, kMaxImportBytes));
+        }
+        auto bytes = ReadFileBytes(source, kMaxImportBytes);
+        if (!bytes) {
+            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be read: {}", source, bytes.error()));
+        }
+        return std::move(*bytes);
+    }
+
     std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library) {
         const StringView source = request.source;
         if (!PathIsAbsolute(source)) {
@@ -185,16 +200,9 @@ namespace BECore {
         }
 
         const Path sourceFile(source);
-        const Optional<FileInfo> info = GetFileInfo(sourceFile.View());
-        if (!info || info->kind != FileKind::File) {
-            return Refuse(AssetImportCode::SourceNotFound, Format("'{}' is not an existing file", source));
-        }
-        if (info->size > kMaxImportBytes) {
-            return Refuse(AssetImportCode::InvalidParams, Format("'{}' is {} bytes, over the {} an import takes", PathFilename(source), info->size, kMaxImportBytes));
-        }
-        auto bytes = ReadFileBytes(sourceFile.View(), kMaxImportBytes);
+        auto bytes = ReadImportSource(source);
         if (!bytes) {
-            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be read: {}", source, bytes.error()));
+            return std::unexpected(std::move(bytes.error()));
         }
         auto judged = JudgeContent(kind, sourceFile, {bytes->data(), bytes->size()});
         if (!judged) {

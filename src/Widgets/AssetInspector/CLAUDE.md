@@ -110,4 +110,4 @@ They edit nothing, and what they cannot load is a warning line (`AssetInspectorT
 
 ## Control API
 
-`asset_open` and `asset_inspectors` (`AssetInspectorControl`, `AssetInspectorControlTest`; the protocol: `.claude/rules/control-editor-api.md`) live as long as the widget, which registers them, and so do `asset_list` and `asset_import` (`AssetFilesControl`, `AssetFilesControlTest`; the widget holds their seams: the library and its save, the host's file system and eviction). `asset_open` goes through `AssetInspectorWidget::Open`, as a double click does, so the two cannot differ.
+`asset_open` and `asset_inspectors` (`AssetInspectorControl`, `AssetInspectorControlTest`; the protocol: `.claude/rules/control-editor-api.md`) live as long as the widget, which registers them, and so do `asset_list`, `asset_import` and `model_check` (`AssetFilesControl`, `AssetFilesControlTest`; the widget holds their seams: the library and its save, the host's file system and eviction). `asset_open` goes through `AssetInspectorWidget::Open`, as a double click does, so the two cannot differ.
