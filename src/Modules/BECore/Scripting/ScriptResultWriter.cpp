@@ -82,4 +82,18 @@ namespace BECore {
         }
     }
 
+    // The inline overrides of the header call Store in every unit that emits the vtable (MSVC: each one that constructs the writer),
+    // so each type is instantiated here once; the implicit instantiation of this unit is not exported
+    template void ScriptResultWriter::Store(StringView, bool);
+    template void ScriptResultWriter::Store(StringView, int8_t);
+    template void ScriptResultWriter::Store(StringView, uint8_t);
+    template void ScriptResultWriter::Store(StringView, int16_t);
+    template void ScriptResultWriter::Store(StringView, uint16_t);
+    template void ScriptResultWriter::Store(StringView, int32_t);
+    template void ScriptResultWriter::Store(StringView, uint32_t);
+    template void ScriptResultWriter::Store(StringView, int64_t);
+    template void ScriptResultWriter::Store(StringView, uint64_t);
+    template void ScriptResultWriter::Store(StringView, float);
+    template void ScriptResultWriter::Store(StringView, double);
+
 }  // namespace BECore
