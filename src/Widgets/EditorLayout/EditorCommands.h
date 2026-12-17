@@ -5,12 +5,26 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/UI/UIPreview.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <Events/EventBase.h>
 #include <Widgets/EditorLayout/KeyChord.h>
 #include <Widgets/Viewport/ViewportInput.h>
 #include <cstdint>
 
 namespace BECore {
+
+    /// The folder of a command and of a panel: the menu bar has one menu per category and the palette shows it beside the title
+    CORE_ENUM(EditorCommandCategory, uint8_t,
+              File,    ///< the project and the program: new, open, quit, the browser's edit layer
+              Edit,    ///< undo, redo and the History panel
+              Scene,   ///< the scene and what edits it: the Scene Editor, the Viewport, the Particle Editor
+              Assets,  ///< content files: the Asset Browser, the Config Editor, the Sprite Library, the file editors, Generate Art
+              Game,    ///< running a game and looking inside it: Play, the Game panel, Physics, Attach
+              Agents,  ///< the chat windows, the Todo panel, MCP and Activity
+              Build,   ///< exporting the game
+              Tools,   ///< diagnostics: Console, Profiler, Pool Strings, Field Help
+              View     ///< the editor itself: palette, preferences, layouts, workspaces
+    )
 
     /**
      * @brief One command of the editor: what the command palette lists and what a hotkey runs.
@@ -19,14 +33,24 @@ namespace BECore {
      * re-created at a mode switch). A panel acts on the commands it owns by subscribing to EditorCommandEvent.
      */
     struct EditorCommand {
-        PoolString id;     // "area.action", the key in hotkeys.json and in EditorCommandEvent
+        PoolString id;  // "area.action", the key in hotkeys.json and in EditorCommandEvent
+        /// Gathered by the generator from the `BE_EDITOR_COMMAND` marker of the id (GetGeneratedEditorCommands); a game's runtime rows say it in code
+        EditorCommandCategory category;
         StringView title;  // shown in the palette and in the hotkey table
         Optional<KeyChord> defaultChord;
         bool rebindable = true;  // false: the chord is fixed and not in the map's reach (mode.toggle)
         bool repeats = false;    // the hotkey fires again while the chord is held (game.step)
         /// A fixed chord that DispatchEditorHotkeys runs all the same, once no text field has the keyboard and no item is active (edit.undo)
         bool idleOnly = false;
+        /// A menu whose category is this row's lists it by itself (the panel toggles and plain commands); the stateful items stay explicit in the menu asset
+        bool inMenu = false;
     };
+
+    /// The display name of @p category (the palette's tag and the menu's title), a static text
+    [[nodiscard]] StringView EditorCommandCategoryTitle(EditorCommandCategory category);
+
+    /// The category named @p name (as `EditorCommandCategoryTitle` spells it), or none. Never interns: the name comes from a file
+    [[nodiscard]] Optional<EditorCommandCategory> FindEditorCommandCategory(StringView name);
 
     /// Every command of the editor in the order the palette lists them when the query is empty
     [[nodiscard]] Span<const EditorCommand> GetEditorCommands();
@@ -37,305 +61,352 @@ namespace BECore {
     /// The command whose id reads @p id. Never interns: a panel asset names its commands in a file, and the validator asks with a name that may not exist
     [[nodiscard]] const EditorCommand* FindEditorCommand(StringView id);
 
-    /// Ids of the commands (a panel compares the id of an event with the ones it owns)
+    /// What meta_generator read from the `BE_EDITOR_COMMAND` marker of one id
+    struct GeneratedEditorCommand {
+        StringView id;
+        EditorCommandCategory category;
+    };
+
+    /// Every `BE_EDITOR_COMMAND` of `EditorCommandIds`, in declaration order. Defined by the generator in `Generated/EditorCommands.gen.hpp`
+    [[nodiscard]] Span<const GeneratedEditorCommand> GetGeneratedEditorCommands();
+
+    /// Ids of the commands (a panel compares the id of an event with the ones it owns). Each is declared with `BE_EDITOR_COMMAND(kName, "id", CATEGORY = X)`:
+    /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
     namespace EditorCommandIds {
-        inline constexpr auto kFileQuit = "file.quit"_intern;
+        BE_EDITOR_COMMAND(kFileQuit, "file.quit", CATEGORY = File);
         /// Opens the "New game" dialog. NewGamePanelModel owns it and the dialog's buttons; none takes an argument. Only a program that ships project
         /// templates offers them (EditorHost.h)
-        inline constexpr auto kProjectNew = "project.new"_intern;
-        inline constexpr auto kProjectNewCreate = "project.new.create"_intern;
-        inline constexpr auto kProjectNewChooseFolder = "project.new.chooseFolder"_intern;
-        inline constexpr auto kProjectNewCancel = "project.new.cancel"_intern;
+        BE_EDITOR_COMMAND(kProjectNew, "project.new", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectNewCreate, "project.new.create", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectNewChooseFolder, "project.new.chooseFolder", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectNewCancel, "project.new.cancel", CATEGORY = File);
         /// Asks for the folder of a project and starts the program on it, and closes the window that says why it did not. NewGamePanelModel
         /// owns both, offered like `project.new`
-        inline constexpr auto kProjectOpen = "project.open"_intern;
-        inline constexpr auto kProjectOpenClose = "project.open.close"_intern;
+        BE_EDITOR_COMMAND(kProjectOpen, "project.open", CATEGORY = File);
+        BE_EDITOR_COMMAND(kProjectOpenClose, "project.open.close", CATEGORY = File);
         /// Opens the page of the newer release in the browser. MainMenuModel owns it and does nothing while ReleaseCheck knows none
-        inline constexpr auto kHelpOpenRelease = "help.openRelease"_intern;
+        BE_EDITOR_COMMAND(kHelpOpenRelease, "help.openRelease", CATEGORY = File);
         /// Drops the edits the page keeps and reloads it (EditLayer.h); EditorLayoutWidget asks first. Only a browser host offers it (EditorHost.h)
-        inline constexpr auto kEditLayerDiscard = "editLayer.discard"_intern;
+        BE_EDITOR_COMMAND(kEditLayerDiscard, "editLayer.discard", CATEGORY = File);
         /// Downloads the saved edits of the page as a package for tools/webedit/apply_edits.py (EditLayer.h); EditorLayoutWidget runs it and toasts the result. Only a browser host offers it
-        inline constexpr auto kEditLayerExport = "editLayer.export"_intern;
-        inline constexpr auto kViewCommandPalette = "view.commandPalette"_intern;
+        BE_EDITOR_COMMAND(kEditLayerExport, "editLayer.export", CATEGORY = File);
+        BE_EDITOR_COMMAND(kViewCommandPalette, "view.commandPalette", CATEGORY = View);
         /// Take back and repeat an edit of the undo target (EditorUndo.h): the scene's by SceneEditorWidget, nothing in remote mode; a config's by ConfigEditorPanelModel
-        inline constexpr auto kEditUndo = "edit.undo"_intern;
-        inline constexpr auto kEditRedo = "edit.redo"_intern;
-        inline constexpr auto kViewPreferences = "view.preferences"_intern;
-        inline constexpr auto kViewResetLayout = "view.resetLayout"_intern;
-        inline constexpr auto kViewSaveLayout = "view.saveLayout"_intern;
+        BE_EDITOR_COMMAND(kEditUndo, "edit.undo", CATEGORY = Edit);
+        BE_EDITOR_COMMAND(kEditRedo, "edit.redo", CATEGORY = Edit);
+        BE_EDITOR_COMMAND(kViewPreferences, "view.preferences", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewResetLayout, "view.resetLayout", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewSaveLayout, "view.saveLayout", CATEGORY = View);
         /// Choose the layout of the editor's windows (EditorLayoutKind.h): follow the build, the desktop dock space, or one panel at a time. EditorLayoutWidget stores the
         /// choice in the preferences and applies it in its next Update. No default chord; every host offers them
-        inline constexpr auto kViewLayoutAuto = "view.layoutAuto"_intern;
-        inline constexpr auto kViewLayoutDesktop = "view.layoutDesktop"_intern;
-        inline constexpr auto kViewLayoutPhone = "view.layoutPhone"_intern;
-        inline constexpr auto kViewLayoutChat = "view.layoutChat"_intern;
-        /// Leaves the Chat layout for the whole editor: Phone in a window taller than wide, Desktop otherwise. EditorLayoutWidget owns it, and it does nothing elsewhere
-        inline constexpr auto kViewOpenEditor = "view.openEditor"_intern;
+        BE_EDITOR_COMMAND(kViewLayoutAuto, "view.layoutAuto", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewLayoutDesktop, "view.layoutDesktop", CATEGORY = View);
+        BE_EDITOR_COMMAND(kViewLayoutPhone, "view.layoutPhone", CATEGORY = View);
         /// Shows the panel the argument names (its id) as the page of the Phone layout, opening it when it is closed; nothing for a Hidden or unknown id. PhoneBarModel owns it
-        inline constexpr auto kPhoneOpen = "phone.open"_intern;
+        BE_EDITOR_COMMAND(kPhoneOpen, "phone.open", CATEGORY = View);
         /// Each shows one workspace (Workspaces.h)
-        inline constexpr auto kWorkspaceScene = "workspace.scene"_intern;
-        inline constexpr auto kWorkspaceUI = "workspace.ui"_intern;
-        inline constexpr auto kWorkspaceAnimation = "workspace.animation"_intern;
-        inline constexpr auto kWorkspaceProfiling = "workspace.profiling"_intern;
-        inline constexpr auto kSceneSave = "scene.save"_intern;
+        BE_EDITOR_COMMAND(kWorkspaceScene, "workspace.scene", CATEGORY = View);
+        BE_EDITOR_COMMAND(kWorkspaceUI, "workspace.ui", CATEGORY = View);
+        BE_EDITOR_COMMAND(kWorkspaceAnimation, "workspace.animation", CATEGORY = View);
+        BE_EDITOR_COMMAND(kWorkspaceProfiling, "workspace.profiling", CATEGORY = View);
+        BE_EDITOR_COMMAND(kWorkspaceAgents, "workspace.agents", CATEGORY = View);
+        BE_EDITOR_COMMAND(kWorkspaceChat, "workspace.chat", CATEGORY = View);
+        BE_EDITOR_COMMAND(kSceneSave, "scene.save", CATEGORY = Scene);
         /// The inspector's Add Component button: `SceneEditorWidget` asks for the Add Component dialog of the selected node (a locked one gets none)
-        inline constexpr auto kSceneEditorAddComponent = "sceneEditor.addComponent"_intern;
+        BE_EDITOR_COMMAND(kSceneEditorAddComponent, "sceneEditor.addComponent", CATEGORY = Scene);
         /// New Node File of the primary selected node (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the new node file (`nodes/Hud`), and the node is
         /// replaced at once by an instance of it; without one the "New Node File" dialog opens for the node
-        inline constexpr auto kSceneEditorNewNodeFile = "sceneEditor.newNodeFile"_intern;
+        BE_EDITOR_COMMAND(kSceneEditorNewNodeFile, "sceneEditor.newNodeFile", CATEGORY = Scene);
         /// Places a node file as a node at the top of the active scene (`SceneEditorWidget`, not rebindable, no chord): the argument is the ref of the file (`nodes/Hud`)
-        inline constexpr auto kSceneEditorAddNodeFile = "sceneEditor.addNodeFile"_intern;
+        BE_EDITOR_COMMAND(kSceneEditorAddNodeFile, "sceneEditor.addNodeFile", CATEGORY = Scene);
         /// The `commitCommand` of the inspector's name field: `SceneEditorPanelModel` renames the node with what was typed
-        inline constexpr auto kSceneEditorRenameNode = "sceneEditor.renameNode"_intern;
+        BE_EDITOR_COMMAND(kSceneEditorRenameNode, "sceneEditor.renameNode", CATEGORY = Scene);
         /// Steps through the primary selections of the Scene Editor: `SceneEditorWidget` selects and reveals the node (SelectionHistory)
-        inline constexpr auto kSceneEditorSelectionBack = "sceneEditor.selectionBack"_intern;
-        inline constexpr auto kSceneEditorSelectionForward = "sceneEditor.selectionForward"_intern;
-        inline constexpr auto kConfigSave = "config.save"_intern;
-        inline constexpr auto kTextureSave = "texture.save"_intern;
+        BE_EDITOR_COMMAND(kSceneEditorSelectionBack, "sceneEditor.selectionBack", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneEditorSelectionForward, "sceneEditor.selectionForward", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kConfigSave, "config.save", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kTextureSave, "texture.save", CATEGORY = Assets);
         /// Play / Stop of the main toolbar: requests a Play of the PlaySession while the scenes are edited and a Stop while the game runs
-        inline constexpr auto kGamePlay = "game.play"_intern;
+        BE_EDITOR_COMMAND(kGamePlay, "game.play", CATEGORY = Game);
         /// Pauses or resumes the game through the engine's GamePause (the same state as the toolbar's Pause button and the control API)
-        inline constexpr auto kGamePause = "game.pause"_intern;
+        BE_EDITOR_COMMAND(kGamePause, "game.pause", CATEGORY = Game);
         /// One stepped frame while the game is paused; repeats while its hotkey is held
-        inline constexpr auto kGameStep = "game.step"_intern;
+        BE_EDITOR_COMMAND(kGameStep, "game.step", CATEGORY = Game);
         /// The speed of the running game (argument: the number of game seconds per real second); the toolbar's speed buttons
-        inline constexpr auto kGameTimeScale = "game.timeScale"_intern;
+        BE_EDITOR_COMMAND(kGameTimeScale, "game.timeScale", CATEGORY = Game);
         /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
-        inline constexpr auto kViewportInputMode = "viewport.inputMode"_intern;
+        BE_EDITOR_COMMAND(kViewportInputMode, "viewport.inputMode", CATEGORY = Scene);
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:
         /// a bare letter is refused as a hotkey, the keys W / E / R / C / X / F are read by the viewport itself while it has the keys
-        inline constexpr auto kViewportToolTranslate = "viewport.tool.translate"_intern;
-        inline constexpr auto kViewportToolRotate = "viewport.tool.rotate"_intern;
-        inline constexpr auto kViewportToolScale = "viewport.tool.scale"_intern;
-        inline constexpr auto kViewportToolCollider = "viewport.tool.collider"_intern;
-        inline constexpr auto kViewportGizmoSpace = "viewport.gizmoSpace"_intern;
-        inline constexpr auto kViewportSnap = "viewport.snap"_intern;
-        inline constexpr auto kViewportFrameSelected = "viewport.frameSelected"_intern;
+        BE_EDITOR_COMMAND(kViewportToolTranslate, "viewport.tool.translate", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kViewportToolRotate, "viewport.tool.rotate", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kViewportToolScale, "viewport.tool.scale", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kViewportToolCollider, "viewport.tool.collider", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kViewportGizmoSpace, "viewport.gizmoSpace", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kViewportSnap, "viewport.snap", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kViewportFrameSelected, "viewport.frameSelected", CATEGORY = Scene);
         /// The Reset button of the viewport's toolbar: the editor camera back to the whole image. ViewportWidget owns the camera, so it runs the command
-        inline constexpr auto kViewportCameraReset = "viewport.cameraReset"_intern;
+        BE_EDITOR_COMMAND(kViewportCameraReset, "viewport.cameraReset", CATEGORY = Scene);
         /// Saves the viewport's image as a PNG file (ViewportCapture.h). ViewportWidget runs it, with the picture of its next scene pass
-        inline constexpr auto kViewportCapture = "viewport.capture"_intern;
+        BE_EDITOR_COMMAND(kViewportCapture, "viewport.capture", CATEGORY = Scene);
         /// Switches Game and Editor. Application reads Ctrl+Shift+E from the raw SDL event (RunMode.h), before ImGui, so
         /// this command is fixed: the map lists it, the palette runs it through WidgetManager::RequestToggle().
-        inline constexpr auto kModeToggle = "mode.toggle"_intern;
+        BE_EDITOR_COMMAND(kModeToggle, "mode.toggle", CATEGORY = View);
         /// Shows and hides the Profiler panel. Fixed like mode.toggle: ProfilerPanelModel reads Ctrl+Shift+P from the raw SDL event
         /// (Profiler/ProfilerToggle.h) and sends this command, which the asset's `command` turns into the open flag
-        inline constexpr auto kViewProfiler = "view.profiler"_intern;
+        BE_EDITOR_COMMAND(kViewProfiler, "view.profiler", CATEGORY = Tools);
         /// The Profiler panel's buttons (config/panels/ProfilerPanel.xml names them). ProfilerPanelModel owns them and runs them only while its panel is open;
         /// trace takes the literal argument record, restart, stop, write or writeFrames and does nothing for any other text, the rest take none
-        inline constexpr auto kProfilerTrace = "profiler.trace"_intern;
-        inline constexpr auto kProfilerSpikeLive = "profiler.spikeLive"_intern;
-        inline constexpr auto kProfilerSpikeClear = "profiler.spikeClear"_intern;
-        inline constexpr auto kProfilerResetZoneAllocs = "profiler.resetZoneAllocs"_intern;
+        BE_EDITOR_COMMAND(kProfilerTrace, "profiler.trace", CATEGORY = Tools);
+        BE_EDITOR_COMMAND(kProfilerSpikeLive, "profiler.spikeLive", CATEGORY = Tools);
+        BE_EDITOR_COMMAND(kProfilerSpikeClear, "profiler.spikeClear", CATEGORY = Tools);
+        BE_EDITOR_COMMAND(kProfilerResetZoneAllocs, "profiler.resetZoneAllocs", CATEGORY = Tools);
         /// Shows and hides the Console panel (the log). The asset's `command` (config/panels/ConsolePanel.xml) owns the action
-        inline constexpr auto kViewConsole = "view.console"_intern;
-        /// The Console panel's buttons (config/panels/ConsolePanel.xml names them). ConsolePanelModel owns them and runs them only while its panel is open; none takes an argument
-        inline constexpr auto kConsolePause = "console.pause"_intern;
-        inline constexpr auto kConsoleClear = "console.clear"_intern;
-        inline constexpr auto kConsoleClearOutput = "console.clearOutput"_intern;
-        /// Shows and hides the Terminal panel (a shell in a pseudo-terminal): the `command` of config/panels/TerminalPanel.xml. `terminal.restart` is its
-        /// Restart button: TerminalPanelModel runs it only while its panel is open, and it takes no argument
-        inline constexpr auto kViewTerminal = "view.terminal"_intern;
-        inline constexpr auto kTerminalRestart = "terminal.restart"_intern;
+        BE_EDITOR_COMMAND(kViewConsole, "view.console", CATEGORY = Tools);
+        /// The Console panel's buttons (config/panels/ConsolePanel.xml names them). ConsolePanelModel owns them and runs them only while its panel is open; all but showClient take no argument
+        BE_EDITOR_COMMAND(kConsolePause, "console.pause", CATEGORY = Tools);
+        BE_EDITOR_COMMAND(kConsoleClear, "console.clear", CATEGORY = Tools);
+        BE_EDITOR_COMMAND(kConsoleClearOutput, "console.clearOutput", CATEGORY = Tools);
+        /// Argument: a control client's name. Filters the Console to the `Agent` category and that client's journal lines; ShowConsoleOnClient (Widgets/Console) opens the panel and sends it
+        BE_EDITOR_COMMAND(kConsoleShowClient, "console.showClient", CATEGORY = Tools);
+        /// The chat windows (programs in pseudo-terminals, one dock window per chat: config/panels/TerminalChatPanel.xml). The `terminal.*` rows are the window's
+        /// buttons and popups: the window's own TerminalChatModel runs them (a window has no "active chat", the bus cannot say which one clicked), and none takes an
+        /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. The compose field's: `send` pastes
+        /// its text into the program, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor
+        /// context to it
+        BE_EDITOR_COMMAND(kTerminalCloseConfirm, "terminal.closeConfirm", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalCloseCancel, "terminal.closeCancel", CATEGORY = Agents);
+        /// The chat's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
+        BE_EDITOR_COMMAND(kTerminalShowCalls, "terminal.showCalls", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalRevertTab, "terminal.revertTab", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalSend, "terminal.send", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalInsertNode, "terminal.insertNode", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalInsertAsset, "terminal.insertAsset", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalInsertContext, "terminal.insertContext", CATEGORY = Agents);
+        /// The chat's context to the Todo panel: emits TodoNewEntryRequestEvent with the chat's title and program (no argument)
+        BE_EDITOR_COMMAND(kTerminalFileTodo, "terminal.fileTodo", CATEGORY = Agents);
+        /// `begin` starts the chat's program with the MCP: it asks the editor's MCP server to start when it does not listen, and also starts an ended program again
+        BE_EDITOR_COMMAND(kTerminalBegin, "terminal.begin", CATEGORY = Agents);
+        /// Opens the "New chat" dialog (config/panels/NewChatPanel.xml); `startChat` (argument: a launcher's key, the dialog's table cell) makes the chat, `newChatCancel` closes the dialog
+        BE_EDITOR_COMMAND(kTerminalNewChat, "terminal.newChat", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalStartChat, "terminal.startChat", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTerminalNewChatCancel, "terminal.newChatCancel", CATEGORY = Agents);
+        /// Shows and hides the MCP panel (the server, its token holders and the setup text per agent): the `command` of config/panels/McpConnectPanel.xml
+        BE_EDITOR_COMMAND(kViewMcpConnect, "view.mcpConnect", CATEGORY = Agents);
+        /// The MCP panel's buttons (config/panels/McpConnectPanel.xml names them). McpConnectPanelModel owns them and runs them only while its panel is open; none is rebindable.
+        /// One prefix, so the list of commands an agent may not run names them with one line. `revoke` and `showCalls` take a client's name as the argument
+        BE_EDITOR_COMMAND(kMcpConnectStart, "mcpConnect.start", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kMcpConnectStop, "mcpConnect.stop", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kMcpConnectCopySetup, "mcpConnect.copySetup", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kMcpConnectRevoke, "mcpConnect.revoke", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kMcpConnectShowCalls, "mcpConnect.showCalls", CATEGORY = Agents);
         /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
-        inline constexpr auto kViewGame = "view.game"_intern;
+        BE_EDITOR_COMMAND(kViewGame, "view.game", CATEGORY = Game);
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml
-        inline constexpr auto kViewGenerate = "view.generate"_intern;
+        BE_EDITOR_COMMAND(kViewGenerate, "view.generate", CATEGORY = Assets);
         /// The Generate panel's buttons (config/panels/GeneratePanel.xml names them). ArtGenPanelModel owns them and runs them only while its panel is open.
         /// Each takes a literal argument that names the action (ArtGenPanelArgs in ArtGenPanelModel.h) and does nothing for any other text, except listen
         /// (play or stop the processed preview) and saveAsOpened (the open command of the Save-as dropdown, which carries none)
-        inline constexpr auto kArtGenService = "artgen.service"_intern;
-        inline constexpr auto kArtGenSetup = "artgen.setup"_intern;
-        inline constexpr auto kArtGenPreset = "artgen.preset"_intern;
-        inline constexpr auto kArtGenSaveAsOpened = "artgen.saveAsOpened"_intern;
-        inline constexpr auto kArtGenReference = "artgen.reference"_intern;
-        inline constexpr auto kArtGenRun = "artgen.run"_intern;
-        inline constexpr auto kArtGenAccept = "artgen.accept"_intern;
-        inline constexpr auto kArtGenListen = "artgen.listen"_intern;
+        BE_EDITOR_COMMAND(kArtGenService, "artgen.service", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtGenSetup, "artgen.setup", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtGenPreset, "artgen.preset", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtGenSaveAsOpened, "artgen.saveAsOpened", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtGenReference, "artgen.reference", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtGenRun, "artgen.run", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtGenAccept, "artgen.accept", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kArtGenListen, "artgen.listen", CATEGORY = Assets);
         /// Show and hide the always-present panels; each panel owns its command. No default chord
-        inline constexpr auto kViewSceneEditor = "view.sceneEditor"_intern;
-        inline constexpr auto kViewConfigEditor = "view.configEditor"_intern;
-        inline constexpr auto kViewFileChanges = "view.fileChanges"_intern;
-        inline constexpr auto kViewSpriteLibrary = "view.spriteLibrary"_intern;
-        inline constexpr auto kViewViewport = "view.viewport"_intern;
+        BE_EDITOR_COMMAND(kViewSceneEditor, "view.sceneEditor", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kViewConfigEditor, "view.configEditor", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kViewFileChanges, "view.fileChanges", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kViewSpriteLibrary, "view.spriteLibrary", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kViewViewport, "view.viewport", CATEGORY = Scene);
         /// Show and hide the Shaders panel (the `command` of its asset), and the open button of its rows: the argument is the row's `location`, and
         /// ShadersPanelModel runs it only while its panel is open
-        inline constexpr auto kViewShaders = "view.shaders"_intern;
-        inline constexpr auto kShadersOpen = "shaders.open"_intern;
+        BE_EDITOR_COMMAND(kViewShaders, "view.shaders", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kShadersOpen, "shaders.open", CATEGORY = Assets);
         /// Shows and hides the Attach panel (editing a running game): the `command` of config/panels/AttachPanel.xml
-        inline constexpr auto kViewAttach = "view.attach"_intern;
+        BE_EDITOR_COMMAND(kViewAttach, "view.attach", CATEGORY = Game);
         /// The Attach panel's buttons (config/panels/AttachPanel.xml names them). AttachPanelModel owns them and runs them only while its panel is open; none takes an argument.
         /// attach is also the address field's `submitCommand`
-        inline constexpr auto kRemoteAttach = "remote.attach"_intern;
-        inline constexpr auto kRemoteDetach = "remote.detach"_intern;
+        BE_EDITOR_COMMAND(kRemoteAttach, "remote.attach", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kRemoteDetach, "remote.detach", CATEGORY = Game);
         /// Show and hide the Asset Browser (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewAssetBrowser = "view.assetBrowser"_intern;
+        BE_EDITOR_COMMAND(kViewAssetBrowser, "view.assetBrowser", CATEGORY = Assets);
         /// The File changes panel's buttons (config/panels/FileChangesPanel.xml names them). FileChangesPanelModel owns them and runs them only while its panel is open;
         /// fileChanges.apply takes the virtual path of a pending row as the argument and does nothing without one
-        inline constexpr auto kFileChangesRescan = "fileChanges.rescan"_intern;
-        inline constexpr auto kFileChangesApplyAll = "fileChanges.applyAll"_intern;
-        inline constexpr auto kFileChangesApply = "fileChanges.apply"_intern;
+        BE_EDITOR_COMMAND(kFileChangesRescan, "fileChanges.rescan", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kFileChangesApplyAll, "fileChanges.applyAll", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kFileChangesApply, "fileChanges.apply", CATEGORY = Assets);
+        /// Shows and hides the Todo panel (the `command` of config/panels/TodoPanel.xml); hidden at start, no default chord
+        BE_EDITOR_COMMAND(kViewTodo, "view.todo", CATEGORY = Agents);
+        /// The Todo panel's buttons. TodoPanelModel owns them and runs them only while its panel is open. sendNow, edit and discard take the id of a pending
+        /// entry as the argument and do nothing for one that is not there; the others take none
+        BE_EDITOR_COMMAND(kTodoSend, "todo.send", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTodoSendNow, "todo.sendNow", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTodoEdit, "todo.edit", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTodoDiscard, "todo.discard", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTodoRefresh, "todo.refresh", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTodoClearForm, "todo.clearForm", CATEGORY = Agents);
+        /// Sign in from the tab: signIn takes the sign-in of todo.py when there is one, else starts the device code flow for the store address in the field,
+        /// signInCancel ends a flow that runs. Both are TodoPanelModel's and take no argument
+        BE_EDITOR_COMMAND(kTodoSignIn, "todo.signIn", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTodoSignInCancel, "todo.signInCancel", CATEGORY = Agents);
+        /// The Todo panel's Entries tab. TodoEntriesModel owns them and runs them only while its panel is open. select takes the id of an entry of the list and does
+        /// nothing for another; the others take none
+        BE_EDITOR_COMMAND(kTodoEntriesSelect, "todo.entries.select", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTodoEntriesClearFilters, "todo.entries.clearFilters", CATEGORY = Agents);
+        BE_EDITOR_COMMAND(kTodoEntriesOpenDashboard, "todo.entries.openDashboard", CATEGORY = Agents);
+        /// Acts on the selected entry, takes no argument: emits TodoStartAgentRequestEvent, which the chat widget answers with a new chat window
+        BE_EDITOR_COMMAND(kTodoEntriesStartAgent, "todo.entries.startAgent", CATEGORY = Agents);
+        /// The Todo panel's Workers tab. TodoWorkersModel runs it only while its panel is open: it reads the workers again at once (never two reads at the same
+        /// time) and takes no argument. The tab is read-only; nothing here pauses, stops or queues a worker
+        BE_EDITOR_COMMAND(kTodoWorkersRefresh, "todo.workers.refresh", CATEGORY = Agents);
         /// The Asset Browser's Rescan button: AssetBrowserPanelModel lists the content files again, only while its panel is open
-        inline constexpr auto kAssetBrowserRescan = "assetBrowser.rescan"_intern;
+        BE_EDITOR_COMMAND(kAssetBrowserRescan, "assetBrowser.rescan", CATEGORY = Assets);
         /// Delete and rename of the selected asset: the first two open the dialog that names its users, confirm does it, cancel closes (AssetBrowserPanelModel, only
         /// while its panel is open)
-        inline constexpr auto kAssetBrowserDelete = "assetBrowser.delete"_intern;
-        inline constexpr auto kAssetBrowserRename = "assetBrowser.rename"_intern;
-        inline constexpr auto kAssetBrowserConfirm = "assetBrowser.confirm"_intern;
-        inline constexpr auto kAssetBrowserCancel = "assetBrowser.cancel"_intern;
+        BE_EDITOR_COMMAND(kAssetBrowserDelete, "assetBrowser.delete", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserRename, "assetBrowser.rename", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserConfirm, "assetBrowser.confirm", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kAssetBrowserCancel, "assetBrowser.cancel", CATEGORY = Assets);
         /// Show and hide the Export window (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewExport = "view.export"_intern;
+        BE_EDITOR_COMMAND(kViewExport, "view.export", CATEGORY = Build);
         /// The Export window's buttons. ExportPanelModel owns them and runs them only while its panel is open; none takes an argument. openFolder and run do
         /// nothing before an export succeeded; run of a web package serves it until stop; check lists the missing and unused assets
-        inline constexpr auto kExportStart = "export.start"_intern;
-        inline constexpr auto kExportCancel = "export.cancel"_intern;
-        inline constexpr auto kExportOpenFolder = "export.openFolder"_intern;
-        inline constexpr auto kExportRun = "export.run"_intern;
-        inline constexpr auto kExportStop = "export.stop"_intern;
-        inline constexpr auto kExportCheck = "export.check"_intern;
+        BE_EDITOR_COMMAND(kExportStart, "export.start", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportCancel, "export.cancel", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportOpenFolder, "export.openFolder", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportRun, "export.run", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportStop, "export.stop", CATEGORY = Build);
+        BE_EDITOR_COMMAND(kExportCheck, "export.check", CATEGORY = Build);
         /// Show and hide the Activity panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewActivity = "view.activity"_intern;
+        BE_EDITOR_COMMAND(kViewActivity, "view.activity", CATEGORY = Agents);
         /// The Activity panel's Clear button: ActivityPanelModel empties the control journal, only while its panel is open
-        inline constexpr auto kActivityClear = "activity.clear"_intern;
+        BE_EDITOR_COMMAND(kActivityClear, "activity.clear", CATEGORY = Agents);
         /// The button of a row of the Activity panel: ActivityPanelModel selects the node the argument names (its runtime id), only while its panel is open
-        inline constexpr auto kActivitySelectNode = "activity.selectNode"_intern;
-        /// Show and hide the Agent Chat panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewAgentChat = "view.agentChat"_intern;
-        /// The buttons of the Agent Chat panel (and Enter in its input): AgentChatPanelModel sends the typed message, stops the turn in work and forgets the
-        /// conversation, starts or stops the sidecar (the literal `argument`s of `AgentChatPanelArgs`) and appends the Scene Editor's selection to the typed
-        /// message, only while its panel is open
-        inline constexpr auto kAgentChatSend = "agentChat.send"_intern;
-        inline constexpr auto kAgentChatStop = "agentChat.stop"_intern;
-        inline constexpr auto kAgentChatClear = "agentChat.clear"_intern;
-        inline constexpr auto kAgentChatService = "agentChat.service"_intern;
-        inline constexpr auto kAgentChatAttachSelection = "agentChat.attachSelection"_intern;
-        inline constexpr auto kAgentChatDropCitation = "agentChat.dropCitation"_intern;
-        /// The Agent Chat panel's Revert turn: AgentChatPanelModel undoes the agent's newest step of the scene's history, only while its panel is open
-        inline constexpr auto kAgentChatRevert = "agentChat.revert"_intern;
-        /// The Agent Chat panel's Copy setup: the lines that connect the person's own agent to the editor's MCP server, with a token of a new client, to the clipboard
-        inline constexpr auto kAgentChatCopySetup = "agentChat.copySetup"_intern;
+        BE_EDITOR_COMMAND(kActivitySelectNode, "activity.selectNode", CATEGORY = Agents);
         /// Show and hide the History panel (the `command` of its asset; the Edit menu has the item); hidden at start, no default chord
-        inline constexpr auto kViewHistory = "view.history"_intern;
+        BE_EDITOR_COMMAND(kViewHistory, "view.history", CATEGORY = Edit);
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open
-        inline constexpr auto kHistoryJump = "history.jump"_intern;
+        BE_EDITOR_COMMAND(kHistoryJump, "history.jump", CATEGORY = Edit);
         /// Show and hide the Physics panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewPhysics = "view.physics"_intern;
+        BE_EDITOR_COMMAND(kViewPhysics, "view.physics", CATEGORY = Game);
         /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
-        inline constexpr auto kPhysicsPause = "physics.pause"_intern;
-        inline constexpr auto kPhysicsStep = "physics.step"_intern;
+        BE_EDITOR_COMMAND(kPhysicsPause, "physics.pause", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPhysicsStep, "physics.step", CATEGORY = Game);
         /// Show and hide the Particle Editor panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewParticleEditor = "view.particleEditor"_intern;
+        BE_EDITOR_COMMAND(kViewParticleEditor, "view.particleEditor", CATEGORY = Scene);
         /// The buttons of the Particle Editor: ParticleEditorModel pauses or resumes the preview of the selected emitter, restarts it and bursts it, only
         /// while its panel is open
-        inline constexpr auto kParticlesPause = "particles.pause"_intern;
-        inline constexpr auto kParticlesRestart = "particles.restart"_intern;
-        inline constexpr auto kParticlesBurst = "particles.burst"_intern;
+        BE_EDITOR_COMMAND(kParticlesPause, "particles.pause", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kParticlesRestart, "particles.restart", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kParticlesBurst, "particles.burst", CATEGORY = Scene);
         /// The Presets section: apply the preset the argument names to the selected emitter as one step of the history, and save its effect under the panel's name
-        inline constexpr auto kParticlesApplyPreset = "particles.applyPreset"_intern;
-        inline constexpr auto kParticlesSavePreset = "particles.savePreset"_intern;
+        BE_EDITOR_COMMAND(kParticlesApplyPreset, "particles.applyPreset", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kParticlesSavePreset, "particles.savePreset", CATEGORY = Scene);
         /// Show and hide the Field Help panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewFieldHelp = "view.fieldHelp"_intern;
+        BE_EDITOR_COMMAND(kViewFieldHelp, "view.fieldHelp", CATEGORY = Tools);
         /// The Field Help panel's rows and buttons. FieldHelpPanelModel owns them and runs them only while its panel is open; select takes the name of a
         /// field of the chosen class as the argument
-        inline constexpr auto kFieldHelpSelect = "fieldHelp.select"_intern;
-        inline constexpr auto kFieldHelpSave = "fieldHelp.save"_intern;
-        inline constexpr auto kFieldHelpRevert = "fieldHelp.revert"_intern;
+        BE_EDITOR_COMMAND(kFieldHelpSelect, "fieldHelp.select", CATEGORY = Tools);
+        BE_EDITOR_COMMAND(kFieldHelpSave, "fieldHelp.save", CATEGORY = Tools);
+        BE_EDITOR_COMMAND(kFieldHelpRevert, "fieldHelp.revert", CATEGORY = Tools);
         /// Show and hide the String Table panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewStringTable = "view.stringTable"_intern;
+        BE_EDITOR_COMMAND(kViewStringTable, "view.stringTable", CATEGORY = Assets);
         /// The String Table panel's buttons. StringTablePanelModel owns them and runs them only while its panel is open; select takes a key as the
         /// argument, addKey and renameKey take the name from the panel's field
-        inline constexpr auto kStringTableSelect = "stringTable.select"_intern;
-        inline constexpr auto kStringTableSave = "stringTable.save"_intern;
-        inline constexpr auto kStringTableRevert = "stringTable.revert"_intern;
-        inline constexpr auto kStringTableAddKey = "stringTable.addKey"_intern;
-        inline constexpr auto kStringTableRenameKey = "stringTable.renameKey"_intern;
-        inline constexpr auto kStringTableDeleteKey = "stringTable.deleteKey"_intern;
-        inline constexpr auto kStringTableDeleteConfirm = "stringTable.deleteConfirm"_intern;
-        inline constexpr auto kStringTableDeleteCancel = "stringTable.deleteCancel"_intern;
+        BE_EDITOR_COMMAND(kStringTableSelect, "stringTable.select", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kStringTableSave, "stringTable.save", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kStringTableRevert, "stringTable.revert", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kStringTableAddKey, "stringTable.addKey", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kStringTableRenameKey, "stringTable.renameKey", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kStringTableDeleteKey, "stringTable.deleteKey", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kStringTableDeleteConfirm, "stringTable.deleteConfirm", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kStringTableDeleteCancel, "stringTable.deleteCancel", CATEGORY = Assets);
         /// Show and hide the Theme Editor panel (the `command` of its asset); hidden at start, no default chord
-        inline constexpr auto kViewThemeEditor = "view.themeEditor"_intern;
+        BE_EDITOR_COMMAND(kViewThemeEditor, "view.themeEditor", CATEGORY = Assets);
         /// The Theme Editor panel's buttons. ThemeEditorPanelModel owns them and runs them only while its panel is open; duplicate takes the name from the panel's field,
         /// setColor takes a token and a colour in any text form of `UIText::ParseColor` ("panel #223344") as the argument
-        inline constexpr auto kThemeEditorSave = "themeEditor.save"_intern;
-        inline constexpr auto kThemeEditorRevert = "themeEditor.revert"_intern;
-        inline constexpr auto kThemeEditorDuplicate = "themeEditor.duplicate"_intern;
-        inline constexpr auto kThemeEditorSetColor = "themeEditor.setColor"_intern;
+        BE_EDITOR_COMMAND(kThemeEditorSave, "themeEditor.save", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kThemeEditorRevert, "themeEditor.revert", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kThemeEditorDuplicate, "themeEditor.duplicate", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kThemeEditorSetColor, "themeEditor.setColor", CATEGORY = Assets);
         /// The Game panel's buttons (config/panels/GamePanel.xml names them). GamePanelAssetModel owns them and runs them only while its panel is open;
         /// perform and call take the index of a row of the actions or the methods as the argument, copyState and reset take none
-        inline constexpr auto kGamePanelReset = "gamePanel.reset"_intern;
-        inline constexpr auto kGamePanelPerform = "gamePanel.perform"_intern;
-        inline constexpr auto kGamePanelCall = "gamePanel.call"_intern;
-        inline constexpr auto kGamePanelCopyState = "gamePanel.copyState"_intern;
+        BE_EDITOR_COMMAND(kGamePanelReset, "gamePanel.reset", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kGamePanelPerform, "gamePanel.perform", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kGamePanelCall, "gamePanel.call", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kGamePanelCopyState, "gamePanel.copyState", CATEGORY = Game);
         /// The Config Editor's buttons and popups (config/panels/ConfigEditorPanel.xml names them). ConfigEditorPanelModel owns them and runs them only while its
         /// panel is open; select takes the name of a loaded config as the argument and does nothing for any other text, the rest take none
-        inline constexpr auto kConfigEditorSelect = "configEditor.select"_intern;
-        inline constexpr auto kConfigEditorReload = "configEditor.reload"_intern;
-        inline constexpr auto kConfigEditorReloadDiscard = "configEditor.reloadDiscard"_intern;
-        inline constexpr auto kConfigEditorReloadCancel = "configEditor.reloadCancel"_intern;
-        inline constexpr auto kConfigEditorSwitchDiscard = "configEditor.switchDiscard"_intern;
-        inline constexpr auto kConfigEditorSwitchCancel = "configEditor.switchCancel"_intern;
+        BE_EDITOR_COMMAND(kConfigEditorSelect, "configEditor.select", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kConfigEditorReload, "configEditor.reload", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kConfigEditorReloadDiscard, "configEditor.reloadDiscard", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kConfigEditorReloadCancel, "configEditor.reloadCancel", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kConfigEditorSwitchDiscard, "configEditor.switchDiscard", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kConfigEditorSwitchCancel, "configEditor.switchCancel", CATEGORY = Assets);
         /// The Sprite Library's buttons and fields (config/panels/SpriteLibraryPanel.xml names them). SpriteLibraryPanelModel owns them and runs them only while its
         /// panel is open; none takes an argument. rename is the name field's `commitCommand`, dropAccept and dropCancel the buttons of the "Add sprite" dialog,
         /// sliceFindIslands and sliceAdd the buttons of the Slice sheet section, atlasName the group field's `commitCommand`, pack and unpack the buttons of the
         /// Atlas section; `texture.save` is not one of them (the model takes it while closed too)
-        inline constexpr auto kSpriteLibraryRename = "spriteLibrary.rename"_intern;
-        inline constexpr auto kSpriteLibraryRescan = "spriteLibrary.rescan"_intern;
-        inline constexpr auto kSpriteLibraryAdd = "spriteLibrary.add"_intern;
-        inline constexpr auto kSpriteLibraryDelete = "spriteLibrary.delete"_intern;
-        inline constexpr auto kSpriteLibraryDropAccept = "spriteLibrary.dropAccept"_intern;
-        inline constexpr auto kSpriteLibraryDropCancel = "spriteLibrary.dropCancel"_intern;
-        inline constexpr auto kSpriteLibrarySliceFindIslands = "spriteLibrary.sliceFindIslands"_intern;
-        inline constexpr auto kSpriteLibrarySliceAdd = "spriteLibrary.sliceAdd"_intern;
-        inline constexpr auto kSpriteLibraryAtlasName = "spriteLibrary.atlasName"_intern;
-        inline constexpr auto kSpriteLibraryPack = "spriteLibrary.pack"_intern;
-        inline constexpr auto kSpriteLibraryUnpack = "spriteLibrary.unpack"_intern;
+        BE_EDITOR_COMMAND(kSpriteLibraryRename, "spriteLibrary.rename", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibraryRescan, "spriteLibrary.rescan", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibraryAdd, "spriteLibrary.add", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibraryDelete, "spriteLibrary.delete", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibraryDropAccept, "spriteLibrary.dropAccept", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibraryDropCancel, "spriteLibrary.dropCancel", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibrarySliceFindIslands, "spriteLibrary.sliceFindIslands", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibrarySliceAdd, "spriteLibrary.sliceAdd", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibraryAtlasName, "spriteLibrary.atlasName", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibraryPack, "spriteLibrary.pack", CATEGORY = Assets);
+        BE_EDITOR_COMMAND(kSpriteLibraryUnpack, "spriteLibrary.unpack", CATEGORY = Assets);
         /// The Preferences window's "save now": the `commitCommand` of its controls (config/panels/PreferencesPanel.xml). PreferencesPanelModel owns it and runs it
         /// only while its panel is open; it takes no argument
-        inline constexpr auto kPreferencesCommit = "preferences.commit"_intern;
+        BE_EDITOR_COMMAND(kPreferencesCommit, "preferences.commit", CATEGORY = View);
         /// The Preferences window's Hotkeys tab (config/panels/PreferencesPanel.xml names them). PreferencesPanelModel owns them and runs them only while its panel
         /// is open; rebind, clear and reset take the id of a command of the table as the argument and ignore an unknown or fixed one, the rest take none.
         /// cancelRebind is also the `closeCommand` of the Rebind Shortcut popup
-        inline constexpr auto kPreferencesRebind = "preferences.rebind"_intern;
-        inline constexpr auto kPreferencesClear = "preferences.clear"_intern;
-        inline constexpr auto kPreferencesReset = "preferences.reset"_intern;
-        inline constexpr auto kPreferencesResetAll = "preferences.resetAll"_intern;
-        inline constexpr auto kPreferencesSwap = "preferences.swap"_intern;
-        inline constexpr auto kPreferencesCancelRebind = "preferences.cancelRebind"_intern;
+        BE_EDITOR_COMMAND(kPreferencesRebind, "preferences.rebind", CATEGORY = View);
+        BE_EDITOR_COMMAND(kPreferencesClear, "preferences.clear", CATEGORY = View);
+        BE_EDITOR_COMMAND(kPreferencesReset, "preferences.reset", CATEGORY = View);
+        BE_EDITOR_COMMAND(kPreferencesResetAll, "preferences.resetAll", CATEGORY = View);
+        BE_EDITOR_COMMAND(kPreferencesSwap, "preferences.swap", CATEGORY = View);
+        BE_EDITOR_COMMAND(kPreferencesCancelRebind, "preferences.cancelRebind", CATEGORY = View);
         /// The Save Layout dialog (config/panels/EditorDialogsPanel.xml names them). EditorDialogsModel owns them and `view.saveLayout` opens it; none takes an argument.
         /// save is both the Save and the Overwrite button, enter the name field's `submitCommand` (saves a new name only), cancel also the popup's `closeCommand`
-        inline constexpr auto kLayoutsSaveDialogSave = "layouts.saveDialog.save"_intern;
-        inline constexpr auto kLayoutsSaveDialogEnter = "layouts.saveDialog.enter"_intern;
-        inline constexpr auto kLayoutsSaveDialogCancel = "layouts.saveDialog.cancel"_intern;
+        BE_EDITOR_COMMAND(kLayoutsSaveDialogSave, "layouts.saveDialog.save", CATEGORY = View);
+        BE_EDITOR_COMMAND(kLayoutsSaveDialogEnter, "layouts.saveDialog.enter", CATEGORY = View);
+        BE_EDITOR_COMMAND(kLayoutsSaveDialogCancel, "layouts.saveDialog.cancel", CATEGORY = View);
         /// The Scene Editor's Add Node and Add Component dialogs (config/panels/SceneDialogsPanel.xml names them). SceneDialogsModel owns them. addNode is the OK button
         /// and the name field's `submitCommand`, addComponent takes the class name of a row as the argument and does nothing for an unknown one, cancel is both buttons
         /// and both popups' `closeCommand`
-        inline constexpr auto kSceneDialogsAddNode = "sceneDialogs.addNode"_intern;
-        inline constexpr auto kSceneDialogsAddComponent = "sceneDialogs.addComponent"_intern;
+        BE_EDITOR_COMMAND(kSceneDialogsAddNode, "sceneDialogs.addNode", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneDialogsAddComponent, "sceneDialogs.addComponent", CATEGORY = Scene);
         /// The OK button of the "New Node File" dialog (the same file names it): SceneDialogsModel makes the file of the node the dialog was opened for and takes no argument
-        inline constexpr auto kSceneDialogsNewNodeFile = "sceneDialogs.newNodeFile"_intern;
-        inline constexpr auto kSceneDialogsCancel = "sceneDialogs.cancel"_intern;
+        BE_EDITOR_COMMAND(kSceneDialogsNewNodeFile, "sceneDialogs.newNodeFile", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneDialogsCancel, "sceneDialogs.cancel", CATEGORY = Scene);
         /// Shows and hides the Scenes panel: the `command` of config/panels/ScenesPanel.xml
-        inline constexpr auto kViewScenes = "view.scenes"_intern;
+        BE_EDITOR_COMMAND(kViewScenes, "view.scenes", CATEGORY = View);
         /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
         /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
         /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument
-        inline constexpr auto kSceneNew = "scene.new"_intern;
-        inline constexpr auto kSceneOpen = "scene.open"_intern;
-        inline constexpr auto kSceneOpenSave = "scene.openSave"_intern;
-        inline constexpr auto kSceneOpenDiscard = "scene.openDiscard"_intern;
-        inline constexpr auto kSceneOpenCancel = "scene.openCancel"_intern;
+        BE_EDITOR_COMMAND(kSceneNew, "scene.new", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneOpen, "scene.open", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneOpenSave, "scene.openSave", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneOpenDiscard, "scene.openDiscard", CATEGORY = Scene);
+        BE_EDITOR_COMMAND(kSceneOpenCancel, "scene.openCancel", CATEGORY = Scene);
         /// The Layouts and Delete Layout menus of the menu bar (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
         /// (the folder is read again); load and delete take the name of a saved layout as the argument and do nothing for an empty or unknown one
-        inline constexpr auto kLayoutsMenuOpened = "layouts.menuOpened"_intern;
-        inline constexpr auto kLayoutsLoad = "layouts.load"_intern;
-        inline constexpr auto kLayoutsDelete = "layouts.delete"_intern;
+        BE_EDITOR_COMMAND(kLayoutsMenuOpened, "layouts.menuOpened", CATEGORY = View);
+        BE_EDITOR_COMMAND(kLayoutsLoad, "layouts.load", CATEGORY = View);
+        BE_EDITOR_COMMAND(kLayoutsDelete, "layouts.delete", CATEGORY = View);
         /// Shows and hides the Pool Strings panel: the `command` of config/panels/PoolStringsPanel.xml
-        inline constexpr auto kViewPoolStrings = "view.poolStrings"_intern;
+        BE_EDITOR_COMMAND(kViewPoolStrings, "view.poolStrings", CATEGORY = Tools);
         /// A button of the Pool Strings panel. PoolStringsPanelModel owns it and runs it only while its panel is open; it takes no argument
-        inline constexpr auto kPoolStringsRefresh = "poolStrings.refresh"_intern;
+        BE_EDITOR_COMMAND(kPoolStringsRefresh, "poolStrings.refresh", CATEGORY = Tools);
         /// The Clear button of the Pool Strings panel's records, owned like `poolStrings.refresh`; it takes no argument
-        inline constexpr auto kPoolStringsClearRecords = "poolStrings.clearRecords"_intern;
+        BE_EDITOR_COMMAND(kPoolStringsClearRecords, "poolStrings.clearRecords", CATEGORY = Tools);
     }  // namespace EditorCommandIds
 
     /// A command was asked for, by the palette, a menu item or a hotkey. Emitted, not enqueued: it runs inside a frame.

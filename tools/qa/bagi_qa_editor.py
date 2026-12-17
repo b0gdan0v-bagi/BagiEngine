@@ -31,8 +31,8 @@ sys.path.insert(0, str(QA_DIR))
 
 from bagi_session import SessionError  # noqa: E402
 
-MENU_BAR_VIEW = "View"
-VIEW_MENU_WINDOW = "View"  # an open menu is a window `View###Menu_00`; imgui_find names it by what precedes the ##
+MENU_VIEW = "View"
+MENU_WINDOW_MARK = "###Menu_"  # an open menu is a window `<title>###Menu_00`; imgui_find names it by what precedes the ##, so a panel of the same title matches too
 SCENE_EDITOR = "Scene Editor"
 CHILD_WINDOWS = f"{SCENE_EDITOR}/"  # a child window is `<parent>/##<name>_<hash>`: the part before the ## is the parent and a slash
 HIERARCHY_CHILD = "##hierarchy"
@@ -78,27 +78,31 @@ PANEL_CLOSE_FRAMES = 12  # at the default step, longer than the fade of a closin
 
 @dataclass(frozen=True)
 class Panel:
-    """A panel of the View menu: its menu item and how `imgui_find` names its window (`contains` when the title carries a changing part)."""
+    """A panel with a toggle in a menu: the category menu that lists it, its item there and how `imgui_find` names its window (`contains` when the title carries
+    a changing part). A category menu is built from the command table, so a new panel shows up in the menu of its category; this table needs a row for it."""
 
+    menu: str
     menu_item: str
     window: str
     contains: bool = False
 
 
 PANELS = (
-    Panel("Viewport", "Viewport"),
-    Panel("Scene Editor", SCENE_EDITOR),
-    Panel("Config Editor", "Config Editor"),
-    Panel("File Changes", "File changes"),
-    Panel("Sprite Library", "Sprite Library"),
-    Panel("Asset Browser", "Asset Browser"),
-    Panel("Game Panel", "Game"),
-    Panel("Console", "Console", contains=True),  # the title counts the errors and warnings
-    Panel("Generate Art", "Generate", contains=True),  # the window is `Generate###Generate`
-    Panel("Profiler", "Profiler"),
-    Panel("Field Help", "Field Help"),
+    Panel("Scene", "Viewport", "Viewport"),
+    Panel("Scene", "Scene Editor", SCENE_EDITOR),
+    Panel("Assets", "Config Editor", "Config Editor"),
+    Panel("Assets", "File Changes", "File changes"),
+    Panel("Assets", "Sprite Library", "Sprite Library"),
+    Panel("Assets", "Asset Browser", "Asset Browser"),
+    Panel("Game", "Game Panel", "Game"),
+    Panel("Tools", "Console", "Console", contains=True),  # the title counts the errors and warnings
+    Panel("Assets", "Generate Art", "Generate", contains=True),  # the window is `Generate###Generate`
+    Panel("Tools", "Profiler", "Profiler"),
+    Panel("Tools", "Field Help", "Field Help"),
 )
-VIEW_MENU_COMMANDS = ("Command Palette...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT)  # the items that are no panel
+PANEL_MENUS = ("Scene", "Assets", "Game", "Agents", "Build", "Tools")  # the menus built from the command table: one per category that has panels
+VIEW_MENU_COMMANDS = ("Command Palette...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout")  # View's items: no panel
+CATEGORY_MENU_COMMANDS = ("Save Scene", "Play / Stop", "Pause / Resume", "Step One Frame", "New Chat...")  # items of a panel menu that open no panel
 
 
 @dataclass(frozen=True)
@@ -149,47 +153,72 @@ def panel_open(session: Any, title: str) -> bool:
     return bool(session.imgui_find(kind="window", **filters)["matches"])
 
 
-def view_menu_items(session: Any) -> list[str]:
-    """The names of the View menu's items in the order it lists them (a label without its `###<id>`); the menu is closed again (Escape) when this returns."""
-    click_item(session, find_item(session, label=MENU_BAR_VIEW))
-    labels = [item["label"].split("##")[0] for item in find_items(session, VIEW_MENU_WINDOW) if item["label"]]
+def menu_items(session: Any, menu: str) -> list[str]:
+    """The names of a menu's items in the order it lists them (a label without its `###<id>`); the menu is closed again (Escape) when this returns."""
+    click_item(session, _menu_bar_item(session, menu))
+    labels = [item["label"].split("##")[0] for item in _menu_window_items(session, menu) if item["label"]]
     session.imgui_key("Escape")
     return labels
 
 
 def view_panels(session: Any) -> tuple[list[str], list[str]]:
-    """The View menu's items that this module knows as panels, and the ones it does not know at all (a new panel, or a new command)."""
-    items = view_menu_items(session)
-    known = [panel.menu_item for panel in PANELS]
-    return [item for item in items if item in known], [item for item in items if item not in known and item not in VIEW_MENU_COMMANDS]
+    """The items of the panel menus and of View that this module knows as panels, and the ones it does not know at all (a new panel, or a new command)."""
+    known_names = [panel.menu_item for panel in PANELS]
+    known: list[str] = []
+    unknown: list[str] = []
+    for menu in (*PANEL_MENUS, MENU_VIEW):
+        for item in menu_items(session, menu):
+            if item in known_names:
+                known.append(item)
+            elif item not in VIEW_MENU_COMMANDS and item not in CATEGORY_MENU_COMMANDS:
+                unknown.append(item)
+    return known, unknown
 
 
 def open_panel(session: Any, title: str) -> None:
-    """Opens a panel through the View menu; one that is already open is left alone (the menu item toggles). SessionError when no window shows up."""
+    """Opens a panel through the menu of its category; one that is already open is left alone (the menu item toggles). SessionError when no window shows up."""
     if panel_open(session, title):
         return
     _toggle_from_menu(session, title)
     if not panel_open(session, title):
-        raise SessionError(f"the panel '{title}' did not open after View, {_panel(title).menu_item}")
+        raise SessionError(f"the panel '{title}' did not open after {_panel(title).menu}, {_panel(title).menu_item}")
 
 
 def close_panel(session: Any, title: str) -> None:
-    """Closes an open panel through the View menu; a closed one is left alone."""
+    """Closes an open panel through the menu of its category; a closed one is left alone."""
     if not panel_open(session, title):
         return
     _toggle_from_menu(session, title)
     session.step(PANEL_CLOSE_FRAMES)
     if panel_open(session, title):
-        raise SessionError(f"the panel '{title}' did not close after View, {_panel(title).menu_item}")
+        raise SessionError(f"the panel '{title}' did not close after {_panel(title).menu}, {_panel(title).menu_item}")
 
 
 def _toggle_from_menu(session: Any, title: str) -> None:
-    _click_view_item(session, _panel(title).menu_item)
+    panel = _panel(title)
+    _click_menu_item(session, panel.menu, panel.menu_item)
 
 
-def _click_view_item(session: Any, menu_item: str) -> None:
-    click_item(session, find_item(session, label=MENU_BAR_VIEW))
-    click_item(session, find_item(session, VIEW_MENU_WINDOW, label=menu_item))
+def _menu_bar_item(session: Any, menu: str) -> dict[str, Any]:
+    """The menu's title in the menu bar. A workspace button of the toolbar can carry the same text (Scene, Agents), so the toolbar's items are left out."""
+    found = [item for item in find_items(session, label=menu) if item["visible"] and TOOLBAR_CHILD not in item.get("window", "")]
+    if len(found) != 1:
+        raise SessionError(f"{len(found)} visible menu bar items are called '{menu}'")
+    return found[0]
+
+
+def _menu_window_items(session: Any, menu: str) -> list[dict[str, Any]]:
+    """The items of the open menu `menu` (a panel with the same title, the Game panel's `Game`, is another window)."""
+    return [item for item in find_items(session, menu) if MENU_WINDOW_MARK in item.get("window", "")]
+
+
+def _click_menu_item(session: Any, menu: str, menu_item: str) -> None:
+    click_item(session, _menu_bar_item(session, menu))
+    found = [item for item in _menu_window_items(session, menu) if item["visible"] and item["label"].split("##")[0] == menu_item]
+    if len(found) != 1:
+        shown = ", ".join(repr(item["label"].split("##")[0]) for item in _menu_window_items(session, menu) if item["label"] and item["visible"])
+        raise SessionError(f"{len(found)} visible items are called '{menu_item}' in the {menu} menu; it shows: {shown}")
+    click_item(session, found[0])
 
 
 def switch_workspace(session: Any, name: str) -> None:
@@ -207,7 +236,7 @@ def closed_workspace_panels(session: Any, name: str) -> list[str]:
 
 def reset_layout(session: Any) -> None:
     """View, "Reset to Defaults": the ready layout and panels of the active workspace."""
-    _click_view_item(session, MENU_RESET_LAYOUT)
+    _click_menu_item(session, MENU_VIEW, MENU_RESET_LAYOUT)
     session.step(WORKSPACE_FRAMES)
 
 

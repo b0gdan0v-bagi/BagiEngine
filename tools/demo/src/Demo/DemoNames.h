@@ -9,6 +9,7 @@ namespace BECore::Demo {
     /// The names the demo's code shares with config/SceneConfig.xml and the tests.
     struct DemoNames {
         static constexpr auto scene = "DemoScene"_intern;
+        static constexpr StringView catalogFlag = "--catalog";
         static constexpr auto game = "Demo"_intern;
         static constexpr auto animateVar = "demoAnimate"_intern;
         static constexpr auto emissionVar = "demoEmission"_intern;
@@ -27,6 +28,11 @@ namespace BECore::Demo {
         // The values of animateVar and of its action: the defaults of a UIToggleComponent
         static constexpr StringView on = "true";
         static constexpr StringView off = "false";
+    };
+
+    /// The names of the showcase scene (config/SceneConfig.xml), the one the demo is made to look good with
+    struct DemoShowcaseNames {
+        static constexpr auto scene = "DemoShowcase"_intern;
     };
 
     /// The names of the board scene: shared by the command line, its content, its component and the tests

@@ -106,6 +106,10 @@ namespace BECore {
                 if ((asset.window == PanelWindowKind::Dialogs || asset.window == PanelWindowKind::Bar) && !asset.open) {
                     _issues.Add(where, Format("a {} window is always open: it needs open=\"true\"", EnumUtils<PanelWindowKind>::ToString(asset.window)));
                 }
+                if (!asset.category.empty() && (asset.window == PanelWindowKind::Dialogs || asset.window == PanelWindowKind::Bar)) {
+                    _issues.Add(where, Format("category: a {} window is in no menu", EnumUtils<PanelWindowKind>::ToString(asset.window)));
+                }
+                OptionalCategory(where, asset.category);
                 if (asset.sources.size() > PanelAssetLimits::kMaxSources) {
                     _issues.Add(where, Format("more than {} sources", PanelAssetLimits::kMaxSources));
                 }
@@ -281,6 +285,8 @@ namespace BECore {
             }
 
             void CheckTab(const PanelTab& tab, StringView where, const PanelElement* parent) {
+                Binding(where, "selectedBind", tab.selectedBind, false);
+                Binding(where, "selectRequestBind", tab.selectRequestBind, false);
                 if (parent == nullptr || !parent->Is<PanelTabs>()) {
                     _issues.Add(where, "a tab belongs in a tab bar");
                 }
@@ -301,6 +307,7 @@ namespace BECore {
                 }
                 Condition(where, "enableWhen", menu.enableWhen);
                 OptionalCommand(where, "openCommand", menu.openCommand);
+                OptionalCategory(where, menu.category);
                 // Reported once, at the first level over the limit: a deeper menu is over it too
                 if (_menuDepth == PanelAssetLimits::kMaxMenuDepth) {
                     _issues.Add(where, Format("menus nested deeper than {} levels", PanelAssetLimits::kMaxMenuDepth));
@@ -600,6 +607,12 @@ namespace BECore {
             void OptionalCommand(StringView where, StringView field, const String& command) {
                 if (!command.empty()) {
                     Command(where, field, command);
+                }
+            }
+
+            void OptionalCategory(StringView where, const String& category) {
+                if (!category.empty() && _context.isKnownCategory && !(*_context.isKnownCategory)(category)) {
+                    _issues.Add(where, Format("category: unknown category '{}'", category));
                 }
             }
 

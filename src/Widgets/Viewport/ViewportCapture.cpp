@@ -21,6 +21,11 @@ namespace BECore {
         constexpr size_t kAlphaOffset = 3;
         constexpr uint8_t kOpaque = 255;
 
+        ViewportCaptureRecord& LastCapture() {
+            static ViewportCaptureRecord record;
+            return record;
+        }
+
         Path& PicturesOverride() {
             static Path directory;
             return directory;
@@ -118,9 +123,20 @@ namespace BECore {
             EditorToastEvent::Emit(ToastLevel::Error, "No image saved: {}"_format(saved.error()));
             return;
         }
+        ViewportCaptureRecord& last = LastCapture();
+        last.path = *saved;
+        ++last.serial;
         LOG_INFO("Viewport image saved: {}", saved->View());
         // A toast is one line cut at its end, so the name goes before the folder
         EditorToastEvent::Emit(ToastLevel::Success, "{} saved in {}"_format(PathFilename(saved->View()), PathParent(saved->View())));
+    }
+
+    const ViewportCaptureRecord& GetLastViewportCapture() {
+        return LastCapture();
+    }
+
+    void ResetLastViewportCapture() {
+        LastCapture() = ViewportCaptureRecord{};
     }
 
     void SetViewportCapturePicturesDirectory(Path directory) {

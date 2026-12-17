@@ -27,7 +27,7 @@ namespace BECore::Fuzz {
         constexpr int kFramesToWait = 4;
 
         /// Tools over the methods the target registers, one of every way a tool runs
-        constexpr StringView kTable = R"({"server":"fuzz","instructions":"i","chat":{"instructions":"c","systemPrompt":"p"},"tools":[
+        constexpr StringView kTable = R"({"server":"fuzz","instructions":"i","tools":[
 {"name":"scene_tree","description":"d","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
 {"name":"scene_set","description":"d","inputSchema":{"type":"object","properties":{"node":{},"value":{}},"required":["node","value"]},"run":"call","renames":{},"writes":true,"endsGroup":false},
 {"name":"scene_add_node","description":"d","inputSchema":{"type":"object","properties":{"name":{},"parent":{},"index":{}},"required":["name"]},"run":"call","renames":{},"writes":true,"endsGroup":false},

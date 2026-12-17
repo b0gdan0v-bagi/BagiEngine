@@ -1,4 +1,4 @@
-"""Tests of tools/web/site_upload.py: the tar, the sha256, the token and the PUT, against a server on port 0 of 127.0.0.1 in a thread.
+"""Tests of tools/web/site_upload.py: the tar, the sha256, the token, the Drive upload and the older PUT, against a server on port 0 of 127.0.0.1 in a thread.
 
 No network and no real site. Every exception a test provokes goes through `refused()`, and `tearDown` looks for the marker of the test
 token in the text and the `repr` of each of them and in everything the module printed."""
@@ -38,6 +38,12 @@ class SiteHandler(http.server.BaseHTTPRequestHandler):
     Each `(mode, status)` of `server.script` serves one request, in order; after them `server.mode` and `server.status` do."""
 
     def do_PUT(self) -> None:
+        self.handle_request()
+
+    def do_POST(self) -> None:
+        self.handle_request()
+
+    def handle_request(self) -> None:
         server = self.server
         length = int(self.headers.get("Content-Length", "0"))
         record = {"method": self.command, "path": self.path, "headers": {key.lower(): value for key, value in self.headers.items()}}
@@ -280,10 +286,10 @@ class ReadTarTest(SiteUploadTestCase):
         self.refused(site_upload.tar_manifest, packed)
 
 
-class UploadTest(SiteUploadTestCase):
+class UploadPutTest(SiteUploadTestCase):
     def upload(self, server: RecordingServer, tar_path: Path, sha: str, **kwargs):
         kwargs.setdefault("sleep", self.slept.append)
-        return site_upload.upload(SITE, PAGE, tar_path, sha, TOKEN, connect=self.connector(server, kwargs.pop("hosts", None)), **kwargs)
+        return site_upload.upload_put(SITE, PAGE, tar_path, sha, TOKEN, connect=self.connector(server, kwargs.pop("hosts", None)), **kwargs)
 
     def setUp(self) -> None:
         super().setUp()
@@ -439,7 +445,7 @@ class UploadTest(SiteUploadTestCase):
         server.answers(200, {"page": PAGE})
         tar_path, sha = self.tar_of(self.make_package(), size_hint=8 * 1024 * 1024)
         connect = lambda host, timeout: http.client.HTTPSConnection("127.0.0.1", server.port, timeout=timeout, context=client)  # noqa: E731
-        answer = site_upload.upload(SITE, PAGE, tar_path, sha, TOKEN, connect=connect, timeout=20)
+        answer = site_upload.upload_put(SITE, PAGE, tar_path, sha, TOKEN, connect=connect, timeout=20)
         self.assertEqual(answer, {"page": PAGE})
         self.assertEqual(server.requests[0]["body"], tar_path.read_bytes())
 
@@ -463,7 +469,7 @@ class UploadTest(SiteUploadTestCase):
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
         connect = lambda host, timeout: http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)  # noqa: E731
-        error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, connect=connect, sleep=self.slept.append)
+        error = self.refused(site_upload.upload_put, SITE, PAGE, tar_path, sha, TOKEN, connect=connect, sleep=self.slept.append)
         self.assertIn("connect", str(error))
         self.assertEqual(self.slept, list(site_upload.RETRY_WAIT_SECONDS), "a refused connection is tried again")
 
@@ -510,7 +516,7 @@ class UploadTest(SiteUploadTestCase):
         ports = [closed, server.port]
         connect = lambda host, timeout: http.client.HTTPConnection("127.0.0.1", ports.pop(0), timeout=timeout)  # noqa: E731
         server.requests.clear()
-        answer = site_upload.upload(SITE, PAGE, tar_path, sha, TOKEN, connect=connect, sleep=self.slept.append)
+        answer = site_upload.upload_put(SITE, PAGE, tar_path, sha, TOKEN, connect=connect, sleep=self.slept.append)
         self.assertEqual(answer, {"page": PAGE})
         self.assertEqual(len(server.requests), 1)
         self.assertEqual(self.slept, [site_upload.RETRY_WAIT_SECONDS[0]])
@@ -574,7 +580,230 @@ class UploadTest(SiteUploadTestCase):
         }
         for name, arguments in cases.items():
             with self.subTest(name):
-                self.refused(site_upload.upload, *arguments, connect=never)
+                self.refused(site_upload.upload_put, *arguments, connect=never)
+
+
+class FakeBagiCi:
+    """Stands for `bagi-ci drive put`: records each command and answers with the line of a healthy run for the file it is asked about,
+    or with `stdout`, `code` and `error` when a test sets them."""
+
+    def __init__(self, drive: str = "1AbC_drive-id") -> None:
+        self.drive = drive
+        self.commands: list[list[str]] = []
+        self.lines: list[dict] = []
+        self.stdout: str | None = None
+        self.code = 0
+        self.error: OSError | None = None
+
+    def __call__(self, command: list[str], **kwargs) -> subprocess.CompletedProcess:
+        self.commands.append(command)
+        assert kwargs.get("stdout") == subprocess.PIPE and "stderr" not in kwargs and kwargs.get("check") is False, kwargs
+        if self.error is not None:
+            raise self.error
+        file = Path(command[-1])
+        stdout = self.stdout
+        if stdout is None:
+            line = {"drive": self.drive, "size": file.stat().st_size, "sha256": site_upload.file_sha256(file),
+                    "path": f"bagi-ci/pages/{command[-2]}/x"}
+            self.lines.append(line)
+            stdout = f"progress noise\n{json.dumps(line)}\n\n"
+        return subprocess.CompletedProcess(command, self.code, stdout=stdout)
+
+
+class DriveUploadTest(SiteUploadTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.slept: list[float] = []
+        self.bagi_ci = FakeBagiCi()
+        self.which_names: list[str] = []
+
+    def which(self, name: str) -> str | None:
+        self.which_names.append(name)
+        return "/opt/tools/bagi-ci"
+
+    def upload(self, server: RecordingServer, tar_path: Path, sha: str, **kwargs):
+        kwargs.setdefault("sleep", self.slept.append)
+        kwargs.setdefault("which", self.which)
+        kwargs.setdefault("runner", self.bagi_ci)
+        return site_upload.upload(SITE, PAGE, tar_path, sha, TOKEN, connect=self.connector(server, kwargs.pop("hosts", None)), **kwargs)
+
+    def package(self) -> tuple[Path, str]:
+        return self.tar_of(self.make_package(), size_hint=site_upload.PIECE_BYTES + 3)
+
+    def test_the_file_goes_to_the_drive_and_its_id_is_posted_as_json(self) -> None:
+        server = self.start_server()
+        server.answers(200, {"page": PAGE, "game": "BagiFake"})
+        tar_path, sha = self.package()
+        hosts: list[str] = []
+        self.assertEqual(self.upload(server, tar_path, sha, hosts=hosts), {"page": PAGE, "game": "BagiFake"})
+        self.assertEqual(self.bagi_ci.commands, [["/opt/tools/bagi-ci", "drive", "put", PAGE, str(tar_path)]])
+        self.assertEqual(hosts, [SITE])
+        (request,) = server.requests
+        self.assertEqual((request["method"], request["path"]), ("POST", f"/api/v1/builds/{PAGE}/drive"))
+        headers = request["headers"]
+        self.assertEqual(headers["authorization"], f"Bearer {TOKEN}")
+        self.assertEqual(headers["content-type"], "application/json")
+        self.assertEqual(headers["content-length"], str(len(request["body"])))
+        self.assertNotIn("x-expected-access", headers)
+        self.assertEqual(json.loads(request["body"]), {"drive": "1AbC_drive-id", "sha256": sha, "size": tar_path.stat().st_size})
+        self.assertEqual(self.which_names, ["bagi-ci"])
+
+    def test_an_apk_and_an_app_zip_go_to_the_app_route_and_name_the_access(self) -> None:
+        for kind, name in ((site_upload.APP, "Game.apk"), (site_upload.MACOS_APP, "Game-macos.zip")):
+            with self.subTest(name):
+                server = self.start_server()
+                server.answers(200, {"page": PAGE})
+                package = self.temp / name
+                package.write_bytes(b"PK\x03\x04" + os.urandom(500))
+                self.upload(server, package, site_upload.file_sha256(package), kind=kind, access="approved")
+                (request,) = server.requests
+                self.assertEqual((request["method"], request["path"]), ("POST", f"/api/v1/apps/{PAGE}/drive"))
+                self.assertEqual(request["headers"]["content-type"], "application/json", "the Drive route has no body type of its kind")
+                self.assertEqual(request["headers"]["x-expected-access"], "approved")
+                self.assertEqual(json.loads(request["body"])["size"], package.stat().st_size)
+
+    def test_an_owner_page_is_named_in_the_header(self) -> None:
+        server = self.start_server()
+        server.answers(200, {"page": PAGE})
+        tar_path, sha = self.package()
+        self.upload(server, tar_path, sha, access="owner")
+        self.assertEqual(server.requests[0]["headers"]["x-expected-access"], "owner")
+
+    def test_a_put_that_fails_or_lies_is_an_error_and_no_connection_is_made(self) -> None:
+        tar_path, sha = self.package()
+        size = tar_path.stat().st_size
+        good = {"drive": "abc", "size": size, "sha256": sha, "path": "x"}
+        cases = {
+            "exit code": {"code": 1, "stdout": json.dumps(good)},
+            "no line": {"stdout": "\n  \n"},
+            "bad json": {"stdout": "not json"},
+            "not an object": {"stdout": "[1]"},
+            "no drive": {"stdout": json.dumps({key: value for key, value in good.items() if key != "drive"})},
+            "no sha256": {"stdout": json.dumps({key: value for key, value in good.items() if key != "sha256"})},
+            "other size": {"stdout": json.dumps({**good, "size": size + 1})},
+            "size as text": {"stdout": json.dumps({**good, "size": str(size)})},
+            "size as bool": {"stdout": json.dumps({**good, "size": True})},
+            "other sha256": {"stdout": json.dumps({**good, "sha256": hashlib.sha256(b"y").hexdigest()})},
+            "drive with a space": {"stdout": json.dumps({**good, "drive": "a b"})},
+            "empty drive": {"stdout": json.dumps({**good, "drive": ""})},
+            "drive as number": {"stdout": json.dumps({**good, "drive": 7})},
+            "drive too long": {"stdout": json.dumps({**good, "drive": "d" * (site_upload.MAX_DRIVE_ID_CHARS + 1)})},
+            "drive with a control character": {"stdout": json.dumps({**good, "drive": "a\x01b"})},
+        }
+        for name, settings in cases.items():
+            with self.subTest(name):
+                self.bagi_ci = FakeBagiCi()
+                self.bagi_ci.stdout = settings.get("stdout")
+                self.bagi_ci.code = settings.get("code", 0)
+
+                def never(host, timeout):
+                    raise AssertionError("connected")
+
+                self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, connect=never, which=self.which, runner=self.bagi_ci)
+
+    def test_what_bagi_ci_prints_is_never_quoted(self) -> None:
+        tar_path, sha = self.package()
+        self.bagi_ci.stdout = f"{TOKEN} secret line"
+        self.bagi_ci.code = 3
+        error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, which=self.which, runner=self.bagi_ci)
+        self.assertIn("exit code 3", str(error))
+        self.assertNotIn("secret line", str(error))
+        self.bagi_ci.code = 0
+        error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, which=self.which, runner=self.bagi_ci)
+        self.assertNotIn("secret line", str(error))
+
+    def test_a_bagi_ci_that_cannot_start_is_an_error(self) -> None:
+        tar_path, sha = self.package()
+        self.bagi_ci.error = PermissionError(13, "Permission denied")
+        error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, which=self.which, runner=self.bagi_ci)
+        self.assertIn("PermissionError", str(error))
+
+    def test_a_missing_bagi_ci_is_refused_before_it_is_run(self) -> None:
+        tar_path, sha = self.package()
+        error = self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, which=lambda name: None, runner=self.bagi_ci)
+        self.assertIn("bagi-ci", str(error))
+        self.assertIn("bagi-ci drive login", str(error))
+        self.assertEqual(self.bagi_ci.commands, [])
+        self.assertEqual(site_upload.find_bagi_ci(self.which), "/opt/tools/bagi-ci")
+        self.refused(site_upload.find_bagi_ci, lambda name: None)
+
+    def test_a_site_being_deployed_is_posted_to_again_and_the_drive_step_is_not_repeated(self) -> None:
+        tar_path, sha = self.package()
+        for status in (502, 503, 504):
+            with self.subTest(status=status):
+                self.slept.clear()
+                self.bagi_ci = FakeBagiCi()
+                server = self.start_server()
+                server.script = [("read", status)]
+                server.answers(200, {"page": PAGE})
+                hosts: list[str] = []
+                self.assertEqual(self.upload(server, tar_path, sha, hosts=hosts), {"page": PAGE})
+                self.assertEqual(len(server.requests), 2)
+                self.assertEqual(hosts, [SITE, SITE], "each try is a new connection")
+                self.assertEqual(server.requests[0]["body"], server.requests[1]["body"])
+                self.assertEqual(len(self.bagi_ci.commands), 1)
+                self.assertEqual(self.slept, [site_upload.RETRY_WAIT_SECONDS[0]])
+
+    def test_a_connection_that_broke_is_posted_again(self) -> None:
+        tar_path, sha = self.package()
+        server = self.start_server()
+        server.script = [("drop", 200), ("drop", 200)]
+        server.answers(200, {"page": PAGE})
+        self.assertEqual(self.upload(server, tar_path, sha), {"page": PAGE})
+        self.assertEqual(len(server.requests), 3)
+        self.assertEqual(len(self.bagi_ci.commands), 1)
+        self.assertEqual(self.slept, list(site_upload.RETRY_WAIT_SECONDS[:2]))
+
+    def test_a_site_that_stays_down_gives_the_last_error_after_the_tries(self) -> None:
+        tar_path, sha = self.package()
+        server = self.start_server()
+        server.answers(503, {"detail": f"the Drive refused {TOKEN}"})
+        error = self.refused(self.upload, server, tar_path, sha)
+        tries = len(site_upload.RETRY_WAIT_SECONDS) + 1
+        self.assertEqual(len(server.requests), tries)
+        self.assertEqual(len(self.bagi_ci.commands), 1)
+        self.assertIn("(503): the Drive refused", str(error))
+        self.assertIn(f"after {tries} tries", str(error))
+
+    def test_a_refusal_is_not_tried_again_and_its_detail_is_in_the_error(self) -> None:
+        tar_path, sha = self.package()
+        for status in (400, 401, 404, 409, 422, 500):
+            with self.subTest(status=status):
+                server = self.start_server()
+                server.answers(status, {"detail": f"detail of {status} {TOKEN}"})
+                error = self.refused(self.upload, server, tar_path, sha)
+                self.assertEqual(len(server.requests), 1)
+                self.assertIn(f"({status}): detail of {status}", str(error))
+                self.assertNotIn(TOKEN, str(error))
+        self.assertEqual(self.slept, [])
+
+    def test_a_200_that_is_no_json_object_is_an_error(self) -> None:
+        tar_path, sha = self.package()
+        server = self.start_server()
+        server.answers(200, raw=b"[1]")
+        self.refused(self.upload, server, tar_path, sha)
+
+    def test_a_site_that_never_answers_ends_at_the_timeout(self) -> None:
+        tar_path, sha = self.package()
+        server = self.start_server()
+        server.mode = "hang"
+        self.refused(self.upload, server, tar_path, sha, timeout=0.3)
+        self.assertEqual(len(server.requests), 1)
+        self.assertEqual(self.slept, [])
+
+    def test_bad_arguments_are_refused_before_the_drive_step(self) -> None:
+        tar_path, sha = self.package()
+        cases = {
+            "page": (SITE, "Demo/../x", tar_path, sha, TOKEN),
+            "sha": (SITE, PAGE, tar_path, "ABC", TOKEN),
+            "token": (SITE, PAGE, tar_path, sha, f"{MARKER}\r\nX-Evil: 1"),
+            "file": (SITE, PAGE, self.temp / "missing.tar", sha, TOKEN),
+        }
+        for name, arguments in cases.items():
+            with self.subTest(name):
+                self.refused(site_upload.upload, *arguments, which=self.which, runner=self.bagi_ci)
+        self.refused(site_upload.upload, SITE, PAGE, tar_path, sha, TOKEN, access="everyone", which=self.which, runner=self.bagi_ci)
+        self.assertEqual(self.bagi_ci.commands, [])
 
 
 class ReadTokenTest(SiteUploadTestCase):

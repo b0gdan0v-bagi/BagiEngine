@@ -24,6 +24,7 @@ namespace BECore {
     struct PanelValidationContext {
         Optional<FunctionRef<bool(StringView)>> isKnownCommand;
         Optional<FunctionRef<bool(StringView)>> isKnownModel;
+        Optional<FunctionRef<bool(StringView)>> isKnownCategory;
     };
 
     /**

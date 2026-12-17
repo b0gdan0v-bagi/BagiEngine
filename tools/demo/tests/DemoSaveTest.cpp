@@ -1,4 +1,5 @@
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Text/TextComponent.h>
 #include <BECore/UI/UIStrings.h>
@@ -138,7 +139,33 @@ namespace BECore::Demo::Tests {
             Update();
             Draw();
         }
+        // The Dissolve cell's clip is not the toggle's and writes its material while it runs: a Save of a run takes that value, as with a running tween,
+        // and the editor refuses a Save during Play
+        Component<AnimationPlayerComponent>("SpriteDissolve").Stop();
+        Component<SpriteRendererComponent>("SpriteDissolve")._material.x = 0.0f;
         ASSERT_NO_FATAL_FAILURE(ExpectOnlyTheTitleLineChanges());
+    }
+
+    /// The camera's orbit, the crystal's spin and the lantern's flicker write while they run: a Save of a run takes their poses, as with a running tween, and
+    /// must keep every node and write no note
+    TEST_F(DemoSaveTest, ASaveOfTheShowcaseAfterSomeFramesKeepsEveryNode) {
+        LoadScene();
+        BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(DemoShowcaseNames::scene);
+        ASSERT_EQ(GetScene().GetName(), DemoShowcaseNames::scene);
+        for (int i = 0; i < kSomeFrames; ++i) {
+            Update();
+        }
+
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromFile(SavedPath()));
+        Vector<String> notes;
+        const NodeFileLoader loader = MakeDirectoryNodeLoader(DemoRoot() / "config");
+        ASSERT_TRUE(WriteSceneToConfig(document.GetRoot().GetPugiNode(), GetScene(), &loader, &notes));
+        ASSERT_TRUE(document.SaveToFile(SavedPath()));
+        EXPECT_TRUE(notes.empty()) << notes.front().c_str();
+        const String saved = BECore::Tests::ReadFile(SavedPath());
+        EXPECT_EQ(CountOf(saved, "<node "), CountOf(_shipped, "<node ")) << "a node was added or lost";
+        EXPECT_EQ(CountOf(saved, "ref=\"nodes/ShowcasePine\""), CountOf(_shipped, "ref=\"nodes/ShowcasePine\"")) << "a pine turned into an inline node";
     }
 
     TEST_F(DemoSaveTest, ASaveOfAStressSceneAfterItsFieldIsBuiltChangesOnlyTheEditedCount) {

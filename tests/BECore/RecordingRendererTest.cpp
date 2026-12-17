@@ -1,4 +1,5 @@
 #include <BECore/Profiler/Alloc/AllocTracker.h>
+#include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <gtest/gtest.h>
@@ -98,6 +99,32 @@ namespace BECore::Tests {
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(allocations, 0u);
         }
+    }
+
+    TEST(RecordingRendererTest, AColorTargetReportsItsFormatAndNeedsADeviceThatHasIt) {
+        RecordingRenderer renderer;
+        const IntrusivePtr<RecordingGpuDevice> device = New<RecordingGpuDevice>();
+
+        EXPECT_FALSE(renderer.CreateColorTarget(64, 32, ColorFormat::Rgba16Float));
+
+        renderer.SetGpuDevice(device);
+        const IntrusivePtr<IRenderTarget> target = renderer.CreateColorTarget(64, 32, ColorFormat::Rgba16Float);
+
+        ASSERT_TRUE(target);
+        EXPECT_EQ(target->GetColorFormat(), ColorFormat::Rgba16Float);
+        EXPECT_EQ(target->GetWidth(), 64u);
+        EXPECT_EQ(target->GetHeight(), 32u);
+
+        device->supportsRgba16Float = false;
+
+        EXPECT_FALSE(renderer.CreateColorTarget(64, 32, ColorFormat::Rgba16Float));
+        EXPECT_TRUE(renderer.CreateColorTarget(64, 32, ColorFormat::Output));
+    }
+
+    TEST(RecordingRendererTest, TheOutputClearColorIsOpaqueBlackUntilARendererKeepsOne) {
+        const RecordingRenderer renderer{};
+
+        EXPECT_TRUE(ColorsEqual(renderer.GetOutputClearColor(), Color{0, 0, 0, 255}));
     }
 
 }  // namespace BECore::Tests

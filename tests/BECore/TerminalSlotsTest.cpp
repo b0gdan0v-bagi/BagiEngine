@@ -26,6 +26,8 @@ namespace BECore::Tests {
         constexpr uint32_t kScrollbackLines = 500;
         constexpr uint32_t kShortGraceMs = 300;
         constexpr StringView kSlotName = "terminalScreen";
+        constexpr float kReservedEm = 7.0f;
+        constexpr float kHugeReserveEm = 1000.0f;
 
         String ScreenText(const TerminalView& view) {
             String text;
@@ -59,7 +61,7 @@ namespace BECore::Tests {
             _fonts = LoadImGuiFonts(io, _buffers);
             SetActiveImGuiFonts(_fonts);
             ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
-            _slots.Register();
+            _slots.Register(PanelSlots::GetInstance());
         }
 
         void TearDown() override {
@@ -138,12 +140,31 @@ namespace BECore::Tests {
         }
 
         TerminalSession _session;
-        TerminalSlots _slots{_session};
+        TerminalSlots _slots{&_session};
         ImGuiFontBuffers _buffers;
         ImGuiFonts _fonts;
         ImVec2 _windowSize = kWindowSize;
         int _hotkeyPresses = 0;
     };
+
+    TEST_F(TerminalSlotsTest, ARoomReservedUnderTheScreenMakesTheGridShorterButNeverEmpty) {
+        Start("exec cat");
+        const uint16_t full = _session.GetView().GetRowCount();
+        ASSERT_GT(full, 4);
+
+        _slots.SetBottomReserveEm(kReservedEm);
+        Settle();
+        const uint16_t reserved = _session.GetView().GetRowCount();
+        EXPECT_LT(reserved, full);
+
+        _slots.SetBottomReserveEm(kHugeReserveEm);
+        Settle();
+        EXPECT_GT(_session.GetView().GetRowCount(), 1);
+
+        _slots.SetBottomReserveEm(0.0f);
+        Settle();
+        EXPECT_EQ(_session.GetView().GetRowCount(), full);
+    }
 
     TEST_F(TerminalSlotsTest, TextAndEnterReachTheProgramOnlyWhileTheSlotHasTheFocus) {
         Start("read line; echo got:$line");
@@ -226,6 +247,47 @@ namespace BECore::Tests {
         ImGui::GetIO().AddMouseWheelEvent(0.0f, -100.0f);
         Settle();
         EXPECT_EQ(_session.GetView().GetScrollOffset(), 0U);
+    }
+
+    TEST_F(TerminalSlotsTest, WithNoSessionTheSlotDrawsNothingAndTakesNoKeys) {
+        Start("read line; echo got:$line");
+        _slots.SetSession(nullptr);
+
+        ClickTheSlot();
+        ImGui::GetIO().AddInputCharactersUTF8("ab");
+        PressKey(ImGuiKey_Enter);
+        EXPECT_FALSE(ImGui::GetIO().WantCaptureKeyboard);
+        EXPECT_FALSE(ImGui::GetIO().WantTextInput);
+
+        _slots.SetSession(&_session);
+        ClickTheSlot();
+        ImGui::GetIO().AddInputCharactersUTF8("ok");
+        Frame();
+        PressKey(ImGuiKey_Enter);
+        EXPECT_TRUE(FramesUntilText("got:ok")) << "what was typed while no session was shown must not reach the program";
+    }
+
+    TEST_F(TerminalSlotsTest, TheKeysGoToTheSessionTheSlotWasLastGiven) {
+        Start("read line; echo got:$line");
+        TerminalSession other;
+        TerminalSessionOptions options;
+        options.arguments = {"/bin/sh", "-c", "read line; echo other:$line"};
+        options.killGraceMs = kShortGraceMs;
+        other.Start(std::move(options));
+        ASSERT_EQ(other.GetState().phase, TerminalSessionPhase::Running);
+
+        _slots.SetSession(&other);
+        ClickTheSlot();
+        ImGui::GetIO().AddInputCharactersUTF8("x");
+        Frame();
+        PressKey(ImGuiKey_Enter);
+
+        EXPECT_TRUE(WaitUntil([&] {
+            Frame();
+            other.Update();
+            return ScreenText(other.GetView()).find("other:x") != String::npos;
+        }));
+        EXPECT_EQ(ScreenText(_session.GetView()).find("got:"), String::npos);
     }
 
     TEST_F(TerminalSlotsTest, TheGridFollowsTheRegionOfTheSlot) {

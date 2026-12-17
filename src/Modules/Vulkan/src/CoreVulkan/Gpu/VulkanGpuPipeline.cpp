@@ -80,6 +80,11 @@ namespace BECore {
             return std::unexpected(Refusal(desc, valid.error()));
         }
 
+        if (!VulkanTextureSlotsFit(declared.textureSlots, context.maxBoundDescriptorSets)) {
+            return std::unexpected(Refusal(desc, Format("it reads {} textures and every texture is a bound descriptor set after set 0, but the device binds {} sets at most",
+                                                        declared.textureSlots, context.maxBoundDescriptorSets)));
+        }
+
         // Only the attributes the shader reads: a location it does not read may be beyond what the device has
         Array<VkVertexInputAttributeDescription, 2 * kMaxVertexAttributes> attributes{};
         uint32_t attributeCount = 0;
@@ -120,7 +125,7 @@ namespace BECore {
 
         // Any variant of the family serves: they are compatible
         VulkanGpuPassKey passKey;
-        passKey.colorFormat = desc.colorAttachment ? context.colorFormat : VK_FORMAT_UNDEFINED;
+        passKey.colorFormat = desc.colorAttachment ? ToVkColorFormat(desc.colorFormat, context.colorFormat) : VK_FORMAT_UNDEFINED;
         if (desc.depthFormat != DepthFormat::None) {
             passKey.depthLoadOp = PassLoadOp::Clear;
         }

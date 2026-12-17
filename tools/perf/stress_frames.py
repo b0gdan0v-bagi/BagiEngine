@@ -23,7 +23,9 @@ the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn`
 game too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
 `--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
-`--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`). A game that finds no 3D on a backend that should have it quits without a line, which is an error with its words.
+`--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`, `--post tonemap,bloom,...|all` passes
+`--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the game checks the order and the implied tonemap). A game that finds no 3D on a
+backend that should have it quits without a line, which is an error with its words.
 """
 
 import argparse
@@ -50,6 +52,7 @@ MEASURES = ("work", "cpu")
 PHYSICS_MODES = ("settled", "shaken")
 PHYSICS_SHAPES = ("sphere", "box", "capsule", "hull", "mixed")
 PHYSICS_FLOORS = ("box", "mesh")
+POST_STEPS = ("tonemap", "bloom", "fxaa", "lut", "vignette")  # the names of `--stress-post` (Stress/StressSettings.cpp); `all` is every one
 PHYSICS_SCENES = ("physics", "physics3d")
 STEP_DT = 1.0 / 60.0
 DEFAULT_CHUNK = 60  # frames per `step`: a second of game time
@@ -78,6 +81,14 @@ class NoThreeD(StressRunError):
 
 class BackendUnavailable(Exception):
     """The game could not start on the backend asked for; the message is the game's own line about it."""
+
+
+def post_list(text: str) -> str:
+    """An argparse type: a comma list of the post steps or `all`, as typed (the game takes any order)."""
+    names = [name.strip() for name in text.split(",")]
+    if not text or any(name not in (*POST_STEPS, "all") for name in names):
+        raise argparse.ArgumentTypeError(f"takes a comma list of {', '.join(POST_STEPS)} or all, not {text!r}")
+    return ",".join(names)
 
 
 def stress_flags(args: argparse.Namespace) -> list[str]:
@@ -115,6 +126,8 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
         flags.append("--stress-no-culling")
     if args.lod:
         flags.append("--stress-lod")
+    if args.post is not None:
+        flags.append(f"--stress-post={args.post}")
     if args.trace:
         flags.append(f"--trace={Path(args.trace).resolve()}")
     return flags
@@ -247,6 +260,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--no-culling", action="store_true", help="draw what is out of a 3D scene's view too (--stress-no-culling)")
     parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")
+    parser.add_argument("--post", type=post_list, help="draw a 3D scene through these steps of the post chain: tonemap,bloom,fxaa,lut,vignette or all (--stress-post)")
     parser.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, help=f"frames per step (default {DEFAULT_CHUNK})")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS, help=f"seconds the whole run may take (default {DEFAULT_TIMEOUT_SECONDS:g})")
     parser.add_argument("--trace", help="record a Chrome trace into this file (a profile build)")

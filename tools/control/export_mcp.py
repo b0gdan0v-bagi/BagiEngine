@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes assets/mcp/editor.json: what the editor's own MCP server (C++) serves, taken from the Python definitions, which stay the source
-(tools/control/CLAUDE.md, "The editor's own MCP server").
+(tools/control/CLAUDE.md, "The tool profiles").
 
     .venv/bin/python tools/control/export_mcp.py [--check]
 
@@ -77,16 +77,15 @@ def build() -> dict[str, Any]:
     """The content of the file. Imports `mcp`, so the caller can tell an interpreter without it from a failure."""
     import bagi_guide
     import bagi_hints
-    import bagi_native_mcp
-    import bagi_native_prompt
+    import bagi_mcp_profiles
     import bagi_native_prompts
     import bagi_native_texts
     import bagi_scripts
-    from bagi_native_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
+    from bagi_mcp_tools import DENIED_BUILT_INS, GROUP_ENDING_TOOLS, GUIDE_TOOLS, HOWTO_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SCENE_WRITE_TOOLS, SERVER_NAME
 
     # The Python definitions of the editor's own list, so a client sees the same schemas from either server; listing calls no tool, so there is no link
-    profile = bagi_native_mcp.APP
-    server = bagi_native_mcp.build_server(profile, lambda: None)
+    profile = bagi_mcp_profiles.APP
+    server = bagi_mcp_profiles.build_server(profile, lambda: None)
     runs = {
         **dict.fromkeys(GUIDE_TOOLS, RUN_GUIDE),
         **dict.fromkeys(HOWTO_TOOLS, RUN_HOWTO),
@@ -110,7 +109,6 @@ def build() -> dict[str, Any]:
     content = {
         "server": SERVER_NAME,
         "instructions": profile.instructions,
-        "chat": {"instructions": bagi_native_mcp.CHAT_INSTRUCTIONS, "systemPrompt": bagi_native_prompt.load(sidecar=False)},
         "tools": bagi_native_texts.apply(tools),
         "guide": {topic: bagi_guide.read(topic, profile.guide) for topic in bagi_guide.topics(profile.guide)},
         "recipes": [
@@ -149,7 +147,7 @@ def prompt_rows(source: Any, recipes: set[tuple[str, str]]) -> list[dict[str, An
 
 def served_texts(content: dict[str, Any]) -> Iterator[tuple[str, str]]:
     """Every text of the file a model reads, with where it is: the guide, the hints, the tools' descriptions, notes of arguments and `next`, the instructions,
-    the prompts' own texts, the chat's two texts and the script guide. The recipes repeat the guide and are left out."""
+    the prompts' own texts and the script guide. The recipes repeat the guide and are left out."""
     for topic, text in content["guide"].items():
         yield f"guide topic {topic}", text
     for code, text in content["hints"].items():
@@ -165,8 +163,6 @@ def served_texts(content: dict[str, Any]) -> Iterator[tuple[str, str]]:
         yield f"intro of prompt {prompt['name']}", prompt["intro"]
         yield f"argument note of prompt {prompt['name']}", prompt["argument"]["description"]
     yield "instructions", content["instructions"]
-    yield "chat instructions", content["chat"]["instructions"]
-    yield "chat system prompt", content["chat"]["systemPrompt"]
     yield "script guide", content["scriptGuide"]
 
 
@@ -183,9 +179,9 @@ def _schema_descriptions(schema: Any) -> Iterator[tuple[str, str]]:
 
 
 def tools_of_other_servers() -> set[str]:
-    """The tools that the local server, the sidecar and the gateway serve and the editor's own server does not."""
+    """The tools that the local server and the gateway serve and the editor's own server does not."""
     import bagi_mcp
-    from bagi_native_tools import APP_TOOLS, SIDECAR_ONLY_TOOLS
+    from bagi_mcp_tools import APP_TOOLS, SIDECAR_ONLY_TOOLS
 
     local = {tool.name for tool in asyncio.run(bagi_mcp.server.list_tools())}
     return (local | set(SIDECAR_ONLY_TOOLS)) - set(APP_TOOLS)

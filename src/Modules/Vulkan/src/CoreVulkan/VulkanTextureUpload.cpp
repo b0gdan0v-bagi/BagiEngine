@@ -1,6 +1,7 @@
 #include "VulkanTextureUpload.h"
 
 #include <BECore/Renderer/BlockImage.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/MipChain.h>
 #include <CoreVulkan/VulkanDevice.h>
 #include <CoreVulkan/VulkanMemory.h>
@@ -102,6 +103,29 @@ namespace BECore {
             for (uint32_t level = 0; level < data.count; ++level) {
                 backend.CountTextureUpload(BlockImage::BlocksAlong(MipChain::LevelSide(data.width, level)) * BlockImage::kRgbaTexelsPerBlock,
                                            BlockImage::BlocksAlong(MipChain::LevelSide(data.height, level)));
+            }
+        }
+        return texture;
+    }
+
+    IntrusivePtr<VulkanTexture> VulkanTextureUpload::Upload(VulkanRendererBackend& backend, PoolString path, const HdrImage& image) {
+        Levels data;
+        data.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+        data.width = image.width;
+        data.height = image.height;
+        data.count = image.levelCount;
+        data.first = {reinterpret_cast<const std::byte*>(image.texels.data()), image.texels.size_bytes()};
+        VkDeviceSize offset = 0;
+        for (uint32_t level = 0; level < data.count; ++level) {
+            data.offsets[level] = offset;
+            offset += HdrImageTexelCount(HdrImageLevelSide(image.width, level), HdrImageLevelSide(image.height, level), 1) * kHdrImageTexelBytes;
+        }
+        data.bytes = offset;
+
+        IntrusivePtr<VulkanTexture> texture = UploadLevels(backend, path, data);
+        if (texture->GetState() == ResourceState::Loaded) {
+            for (uint32_t level = 0; level < data.count; ++level) {
+                backend.CountTextureUpload(HdrImageLevelSide(image.width, level), HdrImageLevelSide(image.height, level), kHdrImageTexelBytes);
             }
         }
         return texture;

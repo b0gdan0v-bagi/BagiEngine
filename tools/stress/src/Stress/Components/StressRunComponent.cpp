@@ -168,12 +168,15 @@ namespace BECore::Stress {
         RunTarget target;
         if (const IntrusivePtr<IRenderer>& renderer = CoreManager::GetRenderer()) {
             target.backend = BackendNameOf(renderer->GetTypeMeta().typeName, renderer->GetGeometryDetail());
+            target.outputWidth = static_cast<uint32_t>(renderer->GetOutputWidth());
+            target.outputHeight = static_cast<uint32_t>(renderer->GetOutputHeight());
         }
         target.platform = SDL_GetPlatform();
         const bool loadIn3D = IsLoadIn3D(stress.GetState().GetScene());
         target.shadow = loadIn3D && !stress.GetSettings().noShadow;
         target.culling = loadIn3D && !stress.GetSettings().noCulling;
         target.lod = stress.GetState().GetScene() == StressScene::Crowd && stress.GetSettings().lod;
+        target.post = ToFlagValue(loadIn3D ? stress.GetSettings().post : StressPost{});
         return target;
     }
 

@@ -3,9 +3,11 @@
 #include <BECore/Math/Aabb.h>
 #include <BECore/Math/Mat4.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
+#include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Renderer/Render3D/Material.h>
 #include <BECore/Renderer/Render3D/Mesh.h>
+#include <BECore/Renderer/Render3D/PostSettings.h>
 #include <BECore/Types/Types.h>
 
 namespace BECore {
@@ -57,9 +59,17 @@ namespace BECore {
         Camera3D camera;
         DirectionalLight light;
         Ambient ambient;
+        /// The sky as light for the instanced lit shaders, in place of `ambient`, and as the background of the lit pass (`Environment3D::showSky`);
+        /// none: the flat `ambient` and the clear colour (an environment Renderer3D finds unusable counts as none, with one warning).
+        /// `EnvironmentComponent` fills it
+        Optional<Environment3D> environment;
+        /// The fog the instanced lit shaders fade into; the default draws none
+        Fog3D fog;
         /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection)
         Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;
+        /// What follows the 3D pass; the default draws the pass straight into the output
+        PostSettings post;
     };
 
 }  // namespace BECore

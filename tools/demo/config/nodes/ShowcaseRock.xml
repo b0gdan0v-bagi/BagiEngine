@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- A rock of the showcase scene: assets/models/showcase_rock.glb, about 0.9 m across and sunk a little into the ground at the node's origin; a scale makes it bigger or smaller -->
+<node contentVersion="8" name="ShowcaseRock">
+  <components>
+    <component type="TransformComponent" />
+    <component type="ModelRendererComponent" model="assets/models/showcase_rock.glb" />
+  </components>
+</node>

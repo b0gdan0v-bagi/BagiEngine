@@ -34,9 +34,9 @@ namespace BECore {
         Vector<String> arguments;
         /// The arguments the schema requires: a `null` one of them is sent, any other `null` argument is left out
         Vector<String> required;
-        /// Changes content, so a chat turn opens its edit group before it
+        /// Changes content, so a turn or an issued client opens its edit group before it
         bool writes = false;
-        /// Splits the history of a chat turn: the group is committed before it
+        /// Splits the history: the group of a turn or an issued client is committed before it
         bool endsGroup = false;
         /// The call that likely follows; a successful object answer of a `Call` row carries it as its member `next`. Not listed
         String next;
@@ -115,16 +115,7 @@ namespace BECore {
             return _instructions;
         }
 
-        /// The instructions of the server a chat turn of the editor runs against
-        [[nodiscard]] const String& GetChatInstructions() const {
-            return _chatInstructions;
-        }
-
-        [[nodiscard]] const String& GetChatSystemPrompt() const {
-            return _chatSystemPrompt;
-        }
-
-        /// The tools of the agent's own program that a chat turn switches off
+        /// The tools of the agent's own program that an agent of the editor is not given
         [[nodiscard]] const Vector<String>& GetDeniedBuiltIns() const {
             return _deniedBuiltIns;
         }
@@ -189,8 +180,6 @@ namespace BECore {
         String _topicNames;
         String _serverName;
         String _instructions;
-        String _chatInstructions;
-        String _chatSystemPrompt;
         String _scriptGuide;
     };
 

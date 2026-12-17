@@ -18,8 +18,8 @@ namespace BECore {
      */
     class WorkspaceSwitcher {
     public:
-        /// Reads `workspaces.json` of @p userDirectory; empty keeps everything in memory
-        explicit WorkspaceSwitcher(Path userDirectory);
+        /// Reads `workspaces.json` of @p userDirectory; empty keeps everything in memory. @p firstStart is the workspace shown when the file gives none (Workspaces::Load)
+        explicit WorkspaceSwitcher(Path userDirectory, EditorWorkspace firstStart = EditorWorkspace::Scene);
 
         [[nodiscard]] EditorWorkspace GetActive() const {
             return _model.GetActive();
@@ -41,11 +41,15 @@ namespace BECore {
          * @brief In a frame, before the DockSpace() of @p dockspaceId
          *
          * The first call gives the panels the stored flags and keeps the dock tree ImGui read from its ini; without one it shows the active workspace.
+         *
+         * In the Chat workspace a chat window (EditorChatWindows) registered after the layout was last built is docked here, so the builder calls are legal:
+         * beside a chat window that is docked already, else in a column split off the Viewport when that is the whole dock space, else it is left to float. A
+         * window the layout already knew (a start, a build, a loaded text) keeps its place: a user's own arrangement is never rebuilt for it.
          */
         void Update(ImGuiID dockspaceId, ImVec2 size);
 
         /**
-         * @brief Tells that a paged layout is in force (IsPagedLayout: Phone, Chat) or is over: it places its windows itself and has no dock space
+         * @brief Tells that a paged layout is in force (IsPagedLayout: Phone) or is over: it places its windows itself and has no dock space
          *
          * The change comes between frames, before ApplyPending. On the way into a paged layout the layout text and the open flags on screen are stored first, as for a
          * switch of the workspace. While it lasts nothing of the screen is stored (no layout text, no open flag, not at Shutdown) and ImGui gets no file name for
@@ -69,6 +73,10 @@ namespace BECore {
         void Start(ImGuiID dockspaceId, ImVec2 size);
         void SetPending(WorkspaceState state);
         void NoteOpenFlags();
+        /// Forgets the chat windows that are gone. With @p markSeen the new ones are taken in (the layout holds them already); with @p dockNew each is also docked next to a docked chat or into a
+        /// column; with neither they stay unseen
+        void SyncChatWindows(ImGuiID dockspaceId, bool markSeen, bool dockNew);
+        void DockNewChat(ImGuiID dockspaceId, const String& windowId);
 
         Workspaces _model;
         Optional<WorkspaceState> _pending;  // waits for ApplyPending
@@ -76,6 +84,7 @@ namespace BECore {
         bool _buildReady = false;  // the applied state has no layout text: the next Update builds the ready one
         bool _checkTree = false;   // a loaded text may hold no tree for the dock space
         bool _paged = false;
+        Vector<String> _knownChats;          // the registered chat windows the layout has seen
         const char* _iniFilename = nullptr;  // ImGui's own, put back when the paged layout ends
     };
 

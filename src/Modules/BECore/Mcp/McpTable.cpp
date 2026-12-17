@@ -18,8 +18,6 @@ namespace BECore {
         namespace Keys {
             constexpr StringView kServer = "server";
             constexpr StringView kInstructions = "instructions";
-            constexpr StringView kChat = "chat";
-            constexpr StringView kSystemPrompt = "systemPrompt";
             constexpr StringView kTools = "tools";
             constexpr StringView kName = "name";
             constexpr StringView kDescription = "description";
@@ -219,10 +217,6 @@ namespace BECore {
         }
         if (!ReadMember(root, Keys::kInstructions, table->_instructions)) {
             return wrong(Keys::kInstructions);
-        }
-        const Optional<JsonView> chat = root.Find(Keys::kChat);
-        if (!chat || !ReadMember(*chat, Keys::kInstructions, table->_chatInstructions) || !ReadMember(*chat, Keys::kSystemPrompt, table->_chatSystemPrompt)) {
-            return wrong(Keys::kChat);
         }
         if (!ReadMember(root, Keys::kScriptGuide, table->_scriptGuide)) {
             return wrong(Keys::kScriptGuide);

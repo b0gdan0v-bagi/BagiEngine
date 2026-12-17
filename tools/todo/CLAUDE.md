@@ -27,6 +27,8 @@ Each run asks the service for its version, downloads an unseen one into the cach
 
 A person the owner approved in BagiTodo (page Settings, People) needs no `.env`: `python3 tools/todo/todo.py login https://<todo address>` (in a game `engine/tools/todo/todo.py`), then `todo.py ping`. `login` (a Google sign-in) saves the sign-in for every checkout of the machine; `logout` revokes it. The loader runs `login` itself, before any download. `CI/setup_venv.*` offers `login` at the end of its run and never handles the token.
 
+The engine's editor does the same sign-in from its Todo tab (`src/Widgets/Todo/CLAUDE.md`, "The sign-in in the editor"), so a person with a downloaded editor needs no Python: the token goes into the editor's own `todo-login.json`, never into the CLI's `login.json` (which stays the command line's; the tab can import it).
+
 ## Without the store
 
 A clone with no settings, token or answering service stays usable. Configure, build and `ctest` never call the store; a tool that needs it falls back, or ends with one line that names its local alternative where it has one. The loader never starts `login` by itself.
@@ -75,7 +77,7 @@ python3 tools/todo/worker.py list          # branch, cleanliness, session of eac
 
 - **Worktrees, not clones:** one shared `.git`, so a worker's branch is at once in the main checkout (tried and merged there). A worker stands detached at its base; the main checkout holds the base branch.
 - **In a game:** the worker's `engine/` is a worktree of the main checkout's engine module. **Never run `git submodule update` in a worker**: it writes the worker's path into the shared `core.worktree` and breaks the main `engine/` (`create` sets `submodule.engine.update=none`, `check --fix` repairs it).
-- **Shared by symlink:** `.env`, `.claude/settings.local.json`, `.venv` / `engine/.venv`. On Windows a tracked link whose target was missing at checkout becomes a *file* symlink and the skill does not load; `create`, `update`, `start` and `check --fix` remake it.
+- **Shared by symlink:** `.env`, `.claude/settings.local.json` (git-ignored and personal: the shared permissions are in `.claude/settings.json`), `.venv` / `engine/.venv`. On Windows a tracked link whose target was missing at checkout becomes a *file* symlink and the skill does not load; `create`, `update`, `start` and `check --fix` remake it.
 - **Builds:** each worker has its own `build/`; `create` and every session set `ENGINE_CCACHE_BASE_DIR=<the parent of the main checkout>` (the owner's value wins), so every checkout and preset shares hits (`cmake/BagiCompilerCache.cmake`).
 - **Sessions:** `start` runs `/todo-loop N` as a background session only in workers whose session has finished; a folder Claude Code does not trust yet needs one `run <k>` first.
 - **Keep-awake:** a `SessionStart` hook of `.claude/settings.json` runs `worker.py awake-hold` only in a worker folder; it must be its own hook entry, since the CLI takes the session as the parent past exactly one shell. The owner allows or forbids it (`worker.py agent keep-awake`).
@@ -87,4 +89,4 @@ python3 tools/todo/worker.py list          # branch, cleanliness, session of eac
 
 ## The Todo Workers panel (VS Code)
 
-The extension `bagiengine.todo-workers` comes from BagiTodo: the service builds the `.vsix` and hands it out like the CLI, so no private code enters this repository. `worker.py ext status` / `ext install` (then Developer: Reload Window); in a game through `engine/tools/todo/worker.py`. A change of the panel is an entry of the area `bagitodo`, never a file here. The panel reads this folder's scripts (`worker.py list --json`, `buildslots.py status --json`): renaming or removing one empties the rows it feeds.
+The extension `bagiengine.todo-workers` comes from BagiTodo: the service builds the `.vsix` and hands it out like the CLI, so no private code enters this repository. `worker.py ext status` / `ext install` (then Developer: Reload Window); in a game through `engine/tools/todo/worker.py`. A change of the panel is an entry of the area `bagitodo`, never a file here. The panel reads this folder's scripts (`worker.py list --json`, `buildslots.py status --json`): renaming or removing one empties the rows it feeds. The editor's Todo panel (`src/Widgets/Todo/CLAUDE.md`, "The Workers tab") reads the same `worker.py list --json --store --usage`, so renaming a key or a flag empties its Workers tab too. Its sign-in asks the service's `login/start` and `login/poll` (the keys `url`, `code`, `secret`, `expiresIn`, `interval`, `token`, `name`): renaming one of them or an endpoint breaks that sign-in the same way.

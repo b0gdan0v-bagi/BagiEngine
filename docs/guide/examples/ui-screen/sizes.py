@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix="bagi-ui-screen-") as scratch:  # the ga
     overlay = shutil.copytree(arguments.folder, Path(scratch) / "content", ignore=shutil.ignore_patterns("sizes.py"))
     session = GameSession(client_name="ui-screen-sizes")
     try:
-        session.launch(exe=arguments.exe, content_overlay=str(overlay))
+        session.launch(exe=arguments.exe, extra=["--catalog"], content_overlay=str(overlay))
         for name, width, height, density, safe_area in SIZES:
             session.set_window(width, height, density=density, safe_area=safe_area)
             session.step(2, 0.016)

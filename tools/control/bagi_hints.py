@@ -1,12 +1,12 @@
 """What to do after a refusal, by the error code of the control API: the second line of the error a tool raises, and the guide topic `errors`.
 
-The local server, the chat and the remote gateway show the same sentence, so a tool that only some of them have is followed by where it exists
+The local server and the remote gateway show the same sentence, so a tool that only some of them have is followed by where it exists
 (`tests/test_recipes.py`). The editor's own server has a table of its own (`hints_for(True)`): it names only tools it serves.
 """
 
 import re
 
-# What a sentence says after a tool that the chat and the remote gateway do not serve
+# What a sentence says after a tool that the remote gateway does not serve
 LOCAL_ONLY = "only in the server that starts games"
 # After a tool that the editor's own server plays itself: it has these as well
 PLAYING_ONLY = f"{LOCAL_ONLY} and in the editor's own server"

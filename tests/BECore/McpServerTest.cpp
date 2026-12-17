@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlJobsControl.h>
+#include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/HttpTestClient.h>
@@ -26,18 +27,20 @@ namespace BECore::Tests {
 
         constexpr StringView kServerToken = "0123456789abcdef";
 
-        constexpr const char* kTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
-            "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
+        constexpr const char* kTable = R"({"server":"test","instructions":"",
+            "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
+            {"name":"put","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":true,"endsGroup":false},
+            {"name":"save","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":true}],
             "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
 
-        constexpr const char* kPromptTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
+        constexpr const char* kPromptTable = R"({"server":"test","instructions":"",
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false}],
             "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[],
             "recipes":[{"topic":"tools","recipe":"undo","title":"Undo","keywords":[],"text":"## Undo\n"}],
             "prompts":[{"name":"p","title":"T","description":"D","argument":{"name":"request","description":"R"},"intro":"I","reads":[{"topic":"tools","recipe":"undo"}]}]})";
 
         /// The table of a server that serves a job's status next to `poke`
-        constexpr const char* kJobTable = R"({"server":"test","instructions":"","chat":{"instructions":"","systemPrompt":""},
+        constexpr const char* kJobTable = R"({"server":"test","instructions":"",
             "tools":[{"name":"poke","description":"","inputSchema":{"type":"object"},"run":"call","renames":{},"writes":false,"endsGroup":false},
                      {"name":"job_status","description":"","inputSchema":{"type":"object","properties":{"id":{},"wait":{}}},"run":"call","renames":{},"writes":false,"endsGroup":false}],
             "guide":{},"scriptGuide":"","hints":{},"deniedBuiltIns":[]})";
@@ -88,13 +91,50 @@ namespace BECore::Tests {
         }
 
         constexpr StringView kPoke = R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"poke"}})";
+        constexpr StringView kPut = R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"put"}})";
+        constexpr StringView kSave = R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"save"}})";
 
         class McpServerTest : public ::testing::Test {
         protected:
+            /// The fakes of the edit group: they log `<method>:<client>` in the order the main thread runs them, and `history` says what _groupOpen says
+            void RegisterGroupFakes() {
+                for (const StringView method : {"edit_begin", "edit_commit", "put", "save"}) {
+                    _service.RegisterHandler(String(method), [this, method](ControlCall& call) {
+                        _log.push_back(Format("{}:{}", method, call.GetClient() != nullptr ? call.GetClient()->GetName() : String()));
+                        if (method == "edit_begin") {
+                            _groupOpen = true;
+                            _label = GetParamString(call.Params(), "label").value_or(String());
+                        } else if (method == "edit_commit") {
+                            _groupOpen = false;
+                        }
+                        call.Reply([](JsonWriter& writer) {
+                            writer.BeginObject();
+                            writer.EndObject();
+                        });
+                    });
+                }
+                _service.RegisterHandler("history", [this](ControlCall& call) {
+                    ++_asks;
+                    call.Reply([open = _groupOpen](JsonWriter& writer) {
+                        writer.BeginObject();
+                        writer.Key("group");
+                        if (open) {
+                            writer.BeginObject();
+                            writer.Member("label", "open");
+                            writer.EndObject();
+                        } else {
+                            writer.Null();
+                        }
+                        writer.EndObject();
+                    });
+                });
+            }
+
             void SetUp() override {
                 auto table = McpTable::Parse(kTable);
                 ASSERT_TRUE(table.has_value()) << table.error().c_str();
                 _table = std::move(*table);
+                RegisterGroupFakes();
                 _service.RegisterHandler("poke", [this](ControlCall& call) {
                     ++_pokes;
                     _caller = call.GetClient() != nullptr ? call.GetClient()->GetName() : String();
@@ -141,6 +181,10 @@ namespace BECore::Tests {
             IntrusivePtr<McpTable> _table;
             int _pokes = 0;
             String _caller;
+            Vector<String> _log;
+            bool _groupOpen = false;
+            int _asks = 0;
+            String _label;
         };
 
     }  // namespace
@@ -271,6 +315,42 @@ namespace BECore::Tests {
         EXPECT_EQ(text.find(issued.token), String::npos);
     }
 
+    TEST_F(McpServerTest, TheCallsOfAnIssuedClientAreTalliedUnderItsNameWithNoJournalFolderAndNoToken) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto issued = server.IssueClient("agent");
+
+        Post(port, kPoke, issued.token);
+        Post(port, R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"no_such_tool"}})", issued.token);
+        Post(port, kPoke);
+
+        const Vector<McpClientStats> stats = server.GetClientStats();
+        ASSERT_EQ(stats.size(), 2u);
+        const McpClientStats& agent = At(stats, 0);
+        EXPECT_EQ(agent.client, "agent-1");
+        EXPECT_EQ(agent.calls, 2u);
+        EXPECT_EQ(agent.errors, 1u);
+        EXPECT_EQ(agent.lastTool, "no_such_tool");
+        EXPECT_FALSE(agent.lastError.empty());
+        EXPECT_EQ(At(stats, 1).client, "mcp");
+        EXPECT_EQ(agent.lastError.find(issued.token), String::npos);
+    }
+
+    TEST_F(McpServerTest, ARevokedClientsTallyIsDropped) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto issued = server.IssueClient("agent");
+        const auto other = server.IssueClient("agent");
+        Post(port, kPoke, issued.token);
+        Post(port, kPoke, other.token);
+
+        EXPECT_TRUE(server.RevokeClient(issued.name));
+
+        const Vector<McpClientStats> stats = server.GetClientStats();
+        ASSERT_EQ(stats.size(), 1u);
+        EXPECT_EQ(At(stats, 0).client, other.name);
+    }
+
     TEST_F(McpServerTest, ACallThatFailsIsOkFalseInTheJournal) {
         TestTempFolder folder("mcp_server_journal_failed");
         McpServerSettings settings = Settings();
@@ -284,6 +364,189 @@ namespace BECore::Tests {
         EXPECT_NE(text.find(R"("tool":"no_such_tool")"), String::npos) << text.c_str();
         EXPECT_NE(text.find(R"("ok":false)"), String::npos) << text.c_str();
         EXPECT_NE(text.find(R"("error":)"), String::npos) << text.c_str();
+    }
+
+    // The edit group of an issued client and of a turn: the fakes log what the main thread ran, `edit_begin` and `edit_commit` as the client that posted them
+
+    TEST_F(McpServerTest, TwoWritesOfOneIssuedClientAreOneGroupAuthoredByIt) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+
+        Post(port, kPut, client.token);
+        Post(port, kPut, client.token);
+
+        EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1", "put:terminal-1"}));
+        EXPECT_EQ(_label, "Agent terminal-1");
+    }
+
+    TEST_F(McpServerTest, AWriteOfAnotherIssuedClientCommitsTheGroupOfTheFirst) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto first = server.IssueClient("terminal");
+        const auto second = server.IssueClient("terminal");
+
+        Post(port, kPut, first.token);
+        Post(port, kPut, second.token);
+
+        EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1", "edit_commit:terminal-1", "edit_begin:terminal-2", "put:terminal-2"}));
+    }
+
+    TEST_F(McpServerTest, AWriteOfTheLastingTokenCommitsTheGroupsOfIssuedClientsFirst) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+
+        Post(port, kPut, client.token);
+        Post(port, kPut);
+
+        EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1", "edit_commit:terminal-1", "put:mcp"}));
+    }
+
+    TEST_F(McpServerTest, AToolThatSplitsTheHistoryCommitsTheGroupBeforeIt) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+
+        Post(port, kSave, client.token);
+        Post(port, kPut, client.token);
+        Post(port, kSave, client.token);
+        Post(port, kSave, client.token);
+
+        // The first save finds no group of its own to commit; the second ends the one the write opened
+        EXPECT_EQ(_log, (Vector<String>{"save:terminal-1", "edit_begin:terminal-1", "put:terminal-1", "edit_commit:terminal-1", "save:terminal-1", "save:terminal-1"}));
+    }
+
+    TEST_F(McpServerTest, AToolThatNeitherWritesNorSplitsOpensNothing) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+
+        Post(port, kPoke, client.token);
+
+        EXPECT_EQ(_log, Vector<String>{});
+        EXPECT_EQ(_asks, 0);
+        EXPECT_EQ(_pokes, 1);
+    }
+
+    TEST_F(McpServerTest, AGroupThatTheEditorLostIsBegunAgain) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+
+        Post(port, kPut, client.token);
+        _groupOpen = false;  // a Play took it
+        Post(port, kPut, client.token);
+
+        EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1", "edit_begin:terminal-1", "put:terminal-1"}));
+    }
+
+    TEST_F(McpServerTest, AnIdleGroupIsCommittedOnceWhenTheThresholdPasses) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+        Post(port, kPut, client.token);
+        const auto now = std::chrono::steady_clock::now();
+        _log.clear();
+
+        server.CommitIdleGroups(now);
+        _service.Drain();
+        EXPECT_EQ(_log, Vector<String>{});
+
+        server.CommitIdleGroups(now + McpServer::kGroupIdleCommit);
+        _service.Drain();
+        server.CommitIdleGroups(now + McpServer::kGroupIdleCommit * 2);
+        _service.Drain();
+        EXPECT_EQ(_log, Vector<String>{"edit_commit:terminal-1"});
+    }
+
+    TEST_F(McpServerTest, ARevokedClientHasItsGroupCommittedAndItsTokenRefused) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+        Post(port, kPut, client.token);
+
+        EXPECT_TRUE(server.RevokeClient("terminal-1"));
+        _service.Drain();
+
+        EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1", "edit_commit:terminal-1"}));
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPut, client.token), HttpStatus::kUnauthorized));
+        EXPECT_EQ(_log.size(), 3U);
+    }
+
+    TEST_F(McpServerTest, TheEvictedClientHasItsGroupCommitted) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto oldest = server.IssueClient("terminal");
+        Post(port, kPut, oldest.token);
+        for (size_t i = 1; i < McpServer::kMaxIssuedClients; ++i) {
+            static_cast<void>(server.IssueClient("terminal"));
+        }
+        _log.clear();
+
+        static_cast<void>(server.IssueClient("terminal"));
+        _service.Drain();
+
+        EXPECT_EQ(_log, Vector<String>{"edit_commit:terminal-1"});
+    }
+
+    TEST_F(McpServerTest, TheEndOfTheServerCommitsTheGroupsOfIssuedClients) {
+        UniquePtr<McpServer> server = MakeUnique<McpServer>(_service, _table, Settings());
+        const uint16_t port = Start(*server);
+        const auto client = server->IssueClient("terminal");
+        Post(port, kPut, client.token);
+
+        server.reset();
+        _service.Drain();
+
+        EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1", "edit_commit:terminal-1"}));
+    }
+
+    TEST_F(McpServerTest, ATurnBeginsAtItsFirstWriteAndCommitsAtItsEnd) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+
+        const String token = server.BeginTurn("agentchat", "Chat turn");
+        Post(port, kPoke, token);
+        EXPECT_EQ(_log, Vector<String>{});
+        Post(port, kPut, token);
+        Post(port, kPut, token);
+        server.EndTurn();
+        _service.Drain();
+
+        EXPECT_EQ(_log, (Vector<String>{"edit_begin:agentchat", "put:agentchat", "put:agentchat", "edit_commit:agentchat"}));
+        EXPECT_EQ(_label, "Chat turn");
+        EXPECT_TRUE(HasHttpStatus(Post(port, kPut, token), HttpStatus::kUnauthorized));
+    }
+
+    TEST_F(McpServerTest, TheEndOfATurnWithNoWriteLeavesTheGroupOfAnIssuedClient) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+        Post(port, kPut, client.token);
+
+        static_cast<void>(server.BeginTurn("agentchat", "Chat turn"));
+        server.EndTurn();
+        _service.Drain();
+
+        EXPECT_EQ(_log, (Vector<String>{"edit_begin:terminal-1", "put:terminal-1"}));
+    }
+
+    TEST_F(McpServerTest, AnIssuedClientNeverCommitsTheGroupOfATurn) {
+        McpServer server(_service, _table, Settings());
+        const uint16_t port = Start(server);
+        const auto client = server.IssueClient("terminal");
+        const String token = server.BeginTurn("agentchat", "Chat turn");
+        Post(port, kPut, token);
+        _log.clear();
+
+        // The gate refuses this write while the turn's group is open; the server does not take the group away from the chat
+        Post(port, kPut, client.token);
+        EXPECT_EQ(_log, Vector<String>{"put:terminal-1"});
+
+        server.EndTurn();
+        _service.Drain();
+        EXPECT_EQ(_log, (Vector<String>{"put:terminal-1", "edit_commit:agentchat"}));
     }
 
     TEST(McpSetupTextTest, IsThreeLinesOfShell) {

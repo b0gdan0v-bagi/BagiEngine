@@ -33,7 +33,7 @@ A game of your own has the same lines with its own names: `<Name>Tests`, `Bagi<N
 
 ## A test of a scene, in C++
 
-This is the first case of `DemoControlsTest`, which clicks the demo's panel.
+This is the first case of `DemoControlsTest`, which clicks the demo's panel. `kClipTweens` counts the tweens of the Dissolve cell's looping clip, which the toggle does not stop.
 
 <!-- source: tools/demo/tests/DemoControlsTest.cpp -->
 ```cpp
@@ -42,13 +42,13 @@ This is the first case of `DemoControlsTest`, which clicks the demo's panel.
         Update();
         ASSERT_EQ(TweensState(), "running"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::on);
-        ASSERT_GT(CoreManager::GetTweens().GetActiveCount(), 0u);
+        ASSERT_GT(CoreManager::GetTweens().GetActiveCount(), kClipTweens);
 
         ASSERT_NO_FATAL_FAILURE(Click("Animate"));
         Update();
         EXPECT_EQ(TweensState(), "stopped"_intern);
         EXPECT_EQ(Variable(DemoNames::animateVar), DemoNames::off);
-        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), 0u);
+        EXPECT_EQ(CoreManager::GetTweens().GetActiveCount(), kClipTweens);
 ```
 
 `LoadScene`, `Update` and `TweensState` (the state of the machine that answers the toggle, [Input actions](input-actions.md)) come from `DemoSceneFixture`, which every test of the demo's scene derives from. It loads the shipped scene file into a scene manager, with a `RecordingRenderer` as the renderer: a renderer that draws nothing and writes down every call, so a test needs no window or GPU.
@@ -163,7 +163,7 @@ A scenario is a recorded session replayed as a test ([how to record one](control
 
 <!-- source: tools/demo/tests/scenarios/title.jsonl -->
 ```json
-{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock"], "title": "BagiDemo: the title text set by scene_set is the reference picture title.png"}
+{"scenario": 1, "game": "Demo", "flags": ["--headless", "--manual-clock", "--catalog"], "title": "BagiDemo: the title text set by scene_set is the reference picture title.png"}
 {"method": "scene_set", "params": {"node": "Text/Title", "component": "TextComponent", "path": "text", "value": "Hello from the demo scenario"}}
 {"method": "step", "params": {"frames": 2, "dt": 0.016666666666666666}}
 {"method": "screenshot", "params": {"maxSize": 400}, "expect": {"reference": {"png": "references/title.png", "threshold": 24, "maxShare": 0.002}}}

@@ -68,7 +68,8 @@ namespace BECore {
          *
          * @p node holds the component, which only reads. In the check of a node file the node is in no scene (SceneNode::TryGetScene() is null) and
          * nothing is attached (TryGetNode() is null), so everything is asked of @p node, whose parents lead up to the node of the file. Asked of a
-         * disabled component too.
+         * disabled component too. A file the component names is looked up in `ComponentProblems::GetFiles()`, which is null when the check has no
+         * file system.
          */
         virtual void ReportProblems(const SceneNode& /*node*/, ComponentProblems& /*problems*/) const {}
 

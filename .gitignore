@@ -55,6 +55,8 @@ CMakeUserPresets.json
 
 # The todo store keeps plans, reviews and entries; they never go into the repository
 .claude/plans/
+# Claude Code personal settings; the shared permissions are in .claude/settings.json
+.claude/settings.local.json
 *.plan.md
 todo-export/
 
@@ -65,9 +67,6 @@ node_modules/
 tools/artgen/local.json
 # What a Generate run in BagiStress, the engine's own game, leaves (tools/artgen/headless_check.py)
 tools/stress/artgen/out/
-
-# The sidecar of the editor's Agent Chat: which backend it runs (tools/agentchat/CLAUDE.md)
-tools/agentchat/local.json
 
 # The remote gateway's token store, with its lock and temporary files (tools/agentremote/CLAUDE.md)
 tools/agentremote/local.tokens.json*

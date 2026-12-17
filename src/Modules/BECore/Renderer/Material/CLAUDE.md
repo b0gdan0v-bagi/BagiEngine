@@ -22,7 +22,7 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 
 ## The values
 
-- A parameter is named by the field of the shader's material block, a texture by the shader's texture (`../Shader/CLAUDE.md`, "The interface"). The lit surface (`LitSurfaceReflection`) has `tint` (a colour), `normalScale`, `alphaCutoff` and the textures `baseColor`, `normalMap`; it also carries `metallicFactor`, `roughnessFactor` and `emissiveFactor` (linear, no colour mark), which it does not draw with: an imported model keeps them there.
+- A parameter is named by the field of the shader's material block, a texture by the shader's texture (`../Shader/CLAUDE.md`, "The interface"). The lit surface (`LitSurfaceReflection`) has `tint` (a colour), `normalScale`, `alphaCutoff` and the textures `baseColor`, `normalMap`; it also carries `metallicFactor`, `roughnessFactor`, `emissiveFactor` (linear, no colour mark) and `occlusionStrength` (default 1), which the instanced lit shaders draw with: GGX specular, an ambient specular term, emission and a metal's lack of diffuse (`Pbr.slangh`, `Render3D/PbrShading.h` is its CPU form), and the textures `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the first two are data textures, the third a colour one; the surface shaders read them: `rendering-module.md`, "Surface shaders").
 - `x y z w` are read as far as the parameter has components. An unwritten `x y z` is 0 and `w` is 1.
 - A parameter the file does not set takes the default of the shader's descriptor, else zero.
 - A colour (the descriptor's `color` mark) is written as sRGB from 0 to 1, like every colour a person picks, and packed linear; alpha is not converted.
@@ -43,7 +43,7 @@ A material is a `*.material.xml` file: a shader, the state it is drawn with and 
 - **Who reloads:** `MaterialDocumentSource` gives an open document's resource every form the document takes, unsaved ones too, and re-reads the resource of a watched file that changed. `MaterialDocument::Preview` shows an asset there with no step of the document, as a drag in the material window does. So a material file is never evicted from the resource cache: the holders of the old object would be left with one that nothing reaches.
 - **In memory:** `MaterialResource::Create` and `SetTexture` make one with no file and pictures already there.
 
-`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. One `uvRect` serves both maps: it is the colour's (the normal map's when nothing gives a colour), and a normal map lying in another part of its texture is left out.
+`Apply(Material&)` fills the fields the lit surface draws from. What the surface already has is its own: a texture there wins over the material's, and the tint is multiplied. The three factors are the material's: `Apply` sets `metallic`, `roughness` and `emissive` of the surface from the file, replacing what the surface had. A shader of the material's own reads its values from its block, so `tint`, `normalScale` and `alphaCutoff` of the surface stay. `occlusionStrength` is the material's like the factors. One `uvRect` serves every map: it is the colour's (the first map's when nothing gives a colour or a map), and a map lying in another part of its texture is left out.
 
 ## Drawing
 
@@ -66,11 +66,11 @@ A family is up to four descriptors (`../Shader/CLAUDE.md`) named after the mater
 
 Each declares what `config/shaders/Lit3D.slang` compiled the same way does, as far as it reads it:
 
-- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole; such a member draws without local lights. One that reads them declares the whole `LitFrameConstants` and follows `config/shaders/LocalLights.slangh` (`InstanceData::lights` at location 12), as `Lit3D.slang` with `INSTANCED` does;
+- the `Frame` block: `FrameConstants` (`Renderer3DConstants.h`), in a `Shadowed` one `ShadowedFrameConstants`, whole; such a member draws without local lights. One that reads them declares `LitFrameConstants` whole, or without the environment and the fog at its end (`kLitFrameBytesWithoutEnvironment`), or also without the camera position (`kLitFrameBytesWithoutCamera`); a family is not lit by the scene's environment and not fogged (`Scene3D::environment`, `fog`): the tail of the block holds their numbers for a family that declares it, but the environment's texture is bound only to the engine's own instanced shaders. It follows `config/shaders/LocalLights.slangh` (`InstanceData::lights` at location 12), as `Lit3D.slang` with `INSTANCED` does. `BAGI_ADD_LOCAL_LIGHTS` adds them as Lambert; `BAGI_ADD_LOCAL_LIGHTS_PBR` (behind `Pbr.slangh`) adds them with the model, and reads `InstanceData::pbr` (location 13) and the camera at the end of `LitFrameConstants` besides;
 - vertex inputs at the locations of `Vertex3D` and `InstanceData`, in a `Skinned` one those of `SkinnedVertex3D` and the joint storage of `Skinning.slangh`;
 - a fragment stage;
 - the material block, the same in every member: the values are laid out by `<name>`. Its type is `DrawConstants` (`../Shader/CLAUDE.md`);
-- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` or `normalMap` for `baseColor` and `normalMap`, else white.
+- textures, bound by their names in any slots: `shadowMap` gets the shadow map; a name the material does not set takes the instance's `texture` for `baseColor` and the instance's own map for `normalMap`, `metallicRoughnessMap`, `occlusionMap` and `emissiveMap` (the lit surface's textures: `SurfaceTextureNames`), else white. A shader that declares none of these names still draws.
 
 `tests/Common/GpuMaterialCases.h` is a worked example: a surface shader with its descriptor and material, drawn by every GPU backend.
 

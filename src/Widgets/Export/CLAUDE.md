@@ -51,7 +51,7 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 
 ## Window
 
-`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (View > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and a real server.
+`config/panels/ExportPanel.xml` over `ExportPanelModel`: the floating window `Export###Export`, hidden at start (Build > Export, `view.export`): the target and configuration, the sections Scenes and Assets (the check), the actions, the status and the output. The status is one text per `statusStyle`, because a text's style is a literal of the asset. The output list takes the height the elements above it leave, follows the end unless the user scrolled up, and a right click on a line copies it; the server's output is not listed. Its slot is what tells the model that the pointer is over the panel. Not covered by a test or a shot scene: the colours and the layout, the following of the end, a long real build, Open folder, Run on a real package and a real server.
 
 ## Tests
 

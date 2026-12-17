@@ -26,19 +26,22 @@ namespace BECore {
         /// The material content whose pipeline or parameter block the draw takes (MaterialResource::HasOwnPipeline()), null for what the
         /// surface pipelines do; always null in a shadow draw
         const MaterialResource* material = nullptr;
+        ITexture* metallicRoughnessMap = nullptr;  ///< as `texture`
+        ITexture* occlusionMap = nullptr;          ///< as `texture`
+        ITexture* emissiveMap = nullptr;           ///< as `texture`
     };
 
     /**
      * @brief Turns the instances of a Scene3D into one array of InstanceData and the instanced draws over it. Needs no device.
      *
      * Instances without a mesh are left out. Those with an opaque tint or an alpha cutoff come first, gathered by mesh, within a mesh by sidedness
-     * (so that the shadow pass has one draw for each of the two) and within that by (texture, normal map, surface, material): each level in the
+     * (so that the shadow pass has one draw for each of the two) and within that by (texture, maps, surface, material): each level in the
      * order of its first instance, list order within a group. The others follow in list order, so that blending sees the order of the list: so
      * does every instance of a material that keeps it (MaterialResource::KeepsListOrder()), whatever its tint. A material counts only when its
      * draws need their own pipeline or block.
      *
      * The order is that of the whole list, kept between builds and made again only when the sequence of what decides it changed (mesh, texture,
-     * normal map, surface, material, sidedness, opaque). The data and the draws are written at every build from the instances a pass draws, so a build
+     * maps, surface, material, sidedness, opaque). The data and the draws are written at every build from the instances a pass draws, so a build
      * in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
      * run of Instances(), else those of the shadow pass follow those of the lit one.
      *
@@ -59,7 +62,7 @@ namespace BECore {
         [[nodiscard]] Span<const InstanceData> Instances() const {
             return {_data.data(), _data.size()};
         }
-        /// Runs of one mesh, texture, normal map, surface, material and sidedness
+        /// Runs of one mesh, texture, maps, surface, material and sidedness
         [[nodiscard]] Span<const InstanceBatch> LitDraws() const {
             return {_litDraws.data(), _litDraws.size()};
         }
@@ -78,6 +81,9 @@ namespace BECore {
             Mesh* mesh = nullptr;
             ITexture* texture = nullptr;
             ITexture* normalMap = nullptr;
+            ITexture* metallicRoughnessMap = nullptr;
+            ITexture* occlusionMap = nullptr;
+            ITexture* emissiveMap = nullptr;
             bool surface = false;
             bool doubleSided = false;
             bool opaque = false;

@@ -10,7 +10,7 @@ namespace BECore {
      *
      * A panel is refused when its own open command is refused by `FindAgentRefusal` (derived: a panel added under `agentChat.` or `project.` is denied with no
      * change here) or when its config name is in the engine's own table (a panel with no open command, a host of dialogs, is only found there). The answer is one
-     * sentence for the agent. A panel that is refused is neither listed nor read nor written (`CLAUDE.md`, "What an agent may run").
+     * sentence for the agent. A panel that is refused is neither listed nor read nor written (`.claude/rules/control-editor-api.md`, "What an agent may run").
      */
     [[nodiscard]] Optional<StringView> FindPanelRefusal(const IPanelControl& panel);
 

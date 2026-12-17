@@ -1,8 +1,13 @@
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Renderer/Gpu/GpuPainter2D.h>
 #include <BECore/Renderer/Gpu/GpuValidation.h>
 #include <BECore/Renderer/IRenderTarget.h>
+#include <BECore/Renderer/Render3D/BloomChain.h>
+#include <BECore/Renderer/Render3D/LdrChain.h>
+#include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShaderInterface.h>
+#include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <BECore/ShaderTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingGpuDevice.h>
@@ -76,6 +81,9 @@ namespace BECore::Tests {
             }
             uint32_t GetHeight() const override {
                 return kTargetSize;
+            }
+            ColorFormat GetColorFormat() const override {
+                return ColorFormat::Output;
             }
             void* GetImGuiTextureId() const override {
                 return nullptr;
@@ -183,6 +191,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(desc.depthWrite);
         EXPECT_EQ(desc.depthFormat, DepthFormat::None);
         EXPECT_EQ(desc.blend, BlendMode::Alpha);
+        EXPECT_EQ(desc.colorFormat, ColorFormat::Output);
         EXPECT_EQ(desc.cullMode, CullMode::None);
         EXPECT_EQ(desc.frameConstantsSize, 0u);
         EXPECT_EQ(desc.drawConstantsSize, 0u);
@@ -324,6 +333,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(device.CreatePipeline(tooNarrow).has_value());
         EXPECT_FALSE(device.CreatePipeline(twice).has_value());
         EXPECT_FALSE(device.CreatePipeline(shared).has_value());
+    }
+
+    TEST(GpuInterfacePipelineTest, TheEnginesInstanceLayoutFitsTheLimitAndHoldsTheFactorsBehindTheLights) {
+        const VertexLayout layout = MakeInstanceDataLayout();
+
+        EXPECT_EQ(layout.attributeCount, kMaxVertexAttributes);
+        EXPECT_EQ(layout.stride, sizeof(InstanceData));
+        ASSERT_NE(layout.FindAttribute(kInstancePbrLocation), nullptr);
+        ASSERT_NE(layout.FindAttribute(kInstanceEmissiveLocation), nullptr);
+        EXPECT_EQ(layout.FindAttribute(kInstancePbrLocation)->offset, offsetof(InstanceData, pbr));
+        EXPECT_EQ(layout.FindAttribute(kInstanceEmissiveLocation)->offset, offsetof(InstanceData, emissive));
+        EXPECT_NE(layout.FindAttribute(kInstanceLightsLocation), nullptr);
     }
 
     TEST(GpuInterfacePipelineTest, AShaderInputMayComeFromEitherLayout) {
@@ -486,6 +507,168 @@ namespace BECore::Tests {
         const Vector<const GpuCommand*> bound = f.device.CommandsOf(GpuCommandKind::SetPipeline);
         ASSERT_EQ(bound.size(), 1u);
         EXPECT_EQ(bound[0]->pipeline, depthOnly.Get());
+    }
+
+    TEST(GpuInterfacePassTest, APipelineIsBoundOnlyInAPassWhoseTargetHasItsColorFormat) {
+        Fixture f;
+        PipelineDesc floatDesc = MakeLitDesc();
+        floatDesc.colorFormat = ColorFormat::Rgba16Float;
+        const IntrusivePtr<IGpuPipeline> floatPipeline = Require(f.device.CreatePipeline(floatDesc));
+        const IntrusivePtr<RecordedRenderTarget> hdr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const IntrusivePtr<RecordedRenderTarget> ldr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Output);
+        PassDesc hdrPass = f.MakeDepthPass();
+        hdrPass.target = hdr.Get();
+        PassDesc ldrPass = f.MakeDepthPass();
+        ldrPass.target = ldr.Get();
+
+        f.device.BeginPass(hdrPass);
+        f.device.SetPipeline(*f.pipeline);
+        f.device.SetPipeline(*floatPipeline);
+        f.device.EndPass();
+        f.device.BeginPass(ldrPass);
+        f.device.SetPipeline(*floatPipeline);
+        f.device.EndPass();
+        f.device.BeginPass(f.MakeDepthPass());
+        f.device.SetPipeline(*floatPipeline);
+        f.device.SetPipeline(*f.pipeline);
+
+        ASSERT_EQ(f.device.errors.size(), 3u);
+        for (const String& error : f.device.errors) {
+            EXPECT_NE(error.find("Output"), String::npos) << error.c_str();
+            EXPECT_NE(error.find("Rgba16Float"), String::npos) << error.c_str();
+        }
+        const Vector<const GpuCommand*> bound = f.device.CommandsOf(GpuCommandKind::SetPipeline);
+        ASSERT_EQ(bound.size(), 2u);
+        EXPECT_EQ(bound[0]->pipeline, floatPipeline.Get());
+        EXPECT_EQ(bound[1]->pipeline, f.pipeline.Get());
+    }
+
+    TEST(GpuInterfacePassTest, ADepthOnlyPassHasNoColorFormatToDisagreeAbout) {
+        Fixture f;
+        PipelineDesc depthOnly = MakeDepthOnlyDesc();
+        depthOnly.colorFormat = ColorFormat::Rgba16Float;
+        const IntrusivePtr<IGpuPipeline> pipeline = Require(f.device.CreatePipeline(depthOnly));
+        PassDesc depthPass = f.MakeDepthPass();
+        depthPass.colorAttachment = false;
+
+        f.device.BeginPass(depthPass);
+        f.device.SetPipeline(*pipeline);
+
+        EXPECT_TRUE(f.device.errors.empty());
+    }
+
+    TEST(GpuInterfaceColorFormatTest, OutputIsAlwaysThereAndFloatFollowsTheDevice) {
+        RecordingGpuDevice device;
+        PipelineDesc floatDesc = MakeLitDesc();
+        floatDesc.colorFormat = ColorFormat::Rgba16Float;
+
+        EXPECT_TRUE(device.SupportsColorFormat(ColorFormat::Output));
+        EXPECT_TRUE(device.SupportsColorFormat(ColorFormat::Rgba16Float));
+        EXPECT_TRUE(device.CreatePipeline(floatDesc).has_value());
+
+        device.supportsRgba16Float = false;
+
+        EXPECT_TRUE(device.SupportsColorFormat(ColorFormat::Output));
+        EXPECT_FALSE(device.SupportsColorFormat(ColorFormat::Rgba16Float));
+        EXPECT_FALSE(device.CreatePipeline(floatDesc).has_value());
+        EXPECT_TRUE(device.CreatePipeline(MakeLitDesc()).has_value());
+    }
+
+    TEST(GpuInterfaceColorFormatTest, ARemadePipelineKeepsItsColorFormat) {
+        RecordingGpuDevice device;
+        PipelineDesc floatDesc = MakeLitDesc();
+        floatDesc.colorFormat = ColorFormat::Rgba16Float;
+        IntrusivePtr<IGpuPipeline> pipeline = Require(device.CreatePipeline(floatDesc));
+
+        const IntrusivePtr<IGpuPipeline> again = Require(device.CreatePipeline(pipeline->GetDesc()));
+
+        EXPECT_EQ(again->GetDesc().colorFormat, ColorFormat::Rgba16Float);
+    }
+
+    TEST(GpuInterfaceDrawTest, ATargetAnEarlierPassWroteIsKeptWithTheDrawAndSharesTheSlots) {
+        Fixture f;
+        const IntrusivePtr<RecordedRenderTarget> hdr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const Vector<uint8_t> pixels(4, 255);
+        const IntrusivePtr<RecordedTexture> texture = New<RecordedTexture>(pixels, 1, 1);
+        const Vector<std::byte> frame = MakeBytes(kFrameBytes, 3);
+        const Vector<std::byte> draw = MakeBytes(kDrawBytes, 4);
+        PassDesc write;
+        write.target = hdr.Get();
+        f.device.BeginPass(write);
+        f.device.EndPass();
+        f.BeginBound();
+        f.device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
+        f.device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
+
+        f.device.SetTargetTexture(2, *hdr);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetTexture(2, *texture);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 2u);
+        EXPECT_EQ(f.device.draws[0].targetTextures[2], hdr.Get());
+        EXPECT_EQ(f.device.draws[0].textures[2], nullptr);
+        EXPECT_EQ(f.device.draws[1].targetTextures[2], nullptr);
+        EXPECT_EQ(f.device.draws[1].textures[2], texture.Get());
+    }
+
+    TEST(GpuInterfaceDrawTest, TheLastSlotTakesATextureADepthTextureAndATarget) {
+        Fixture f;
+        constexpr uint32_t kLast = kMaxTextureSlots - 1;
+        const IntrusivePtr<IGpuDepthTexture> shadow = f.device.CreateDepthTexture(kTargetSize, kTargetSize);
+        const IntrusivePtr<RecordedRenderTarget> hdr = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const Vector<uint8_t> pixels(4, 255);
+        const IntrusivePtr<RecordedTexture> texture = New<RecordedTexture>(pixels, 1, 1);
+        const Vector<std::byte> frame = MakeBytes(kFrameBytes, 3);
+        const Vector<std::byte> draw = MakeBytes(kDrawBytes, 4);
+        PassDesc writeDepth;
+        writeDepth.colorAttachment = false;
+        writeDepth.depth = PassDepth{shadow.Get(), PassLoadOp::Clear, 1.0f};
+        f.device.BeginPass(writeDepth);
+        f.device.EndPass();
+        PassDesc writeTarget;
+        writeTarget.target = hdr.Get();
+        f.device.BeginPass(writeTarget);
+        f.device.EndPass();
+        f.BeginBound();
+        f.device.SetConstants(ConstantsSlot::Frame, {frame.data(), frame.size()});
+        f.device.SetConstants(ConstantsSlot::Draw, {draw.data(), draw.size()});
+
+        f.device.SetTexture(kLast, *texture);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetDepthTexture(kLast, *shadow);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+        f.device.SetTargetTexture(kLast, *hdr);
+        f.device.DrawIndexed(kCubeIndexCount, 0, 0);
+
+        EXPECT_TRUE(f.device.errors.empty());
+        ASSERT_EQ(f.device.draws.size(), 3u);
+        EXPECT_EQ(f.device.draws[0].textures[kLast], texture.Get());
+        EXPECT_EQ(f.device.draws[1].depthTextures[kLast], shadow.Get());
+        EXPECT_EQ(f.device.draws[2].targetTextures[kLast], hdr.Get());
+    }
+
+    TEST(GpuInterfaceDrawTest, ATargetNothingWroteTheOpenPassTargetAndABadSlotCannotBeSampled) {
+        Fixture f;
+        const IntrusivePtr<RecordedRenderTarget> unwritten = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        const IntrusivePtr<RecordedRenderTarget> open = New<RecordedRenderTarget>(kTargetSize, kTargetSize, ColorFormat::Rgba16Float);
+        PassDesc pass;
+        pass.target = open.Get();
+        f.device.BeginPass(pass);
+
+        f.device.SetTargetTexture(0, *unwritten);
+        f.device.SetTargetTexture(0, *open);
+        f.device.SetTargetTexture(kMaxTextureSlots, *open);
+        f.device.EndPass();
+        f.device.SetTargetTexture(0, *open);
+
+        ASSERT_EQ(f.device.errors.size(), 4u);
+        EXPECT_NE(f.device.errors[0].find("no earlier pass"), String::npos);
+        EXPECT_NE(f.device.errors[1].find("open pass"), String::npos);
+        EXPECT_NE(f.device.errors[2].find("slot"), String::npos);
+        EXPECT_NE(f.device.errors[3].find("outside a pass"), String::npos);
+        EXPECT_EQ(f.device.CountCommands(GpuCommandKind::SetTargetTexture), 0u);
     }
 
     TEST(GpuInterfacePassTest, CallsOutsideAPassAreRefused) {
@@ -974,13 +1157,53 @@ namespace BECore::Tests {
                                          Renderer3D::MakeInstancedSurfaceShadowedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedLitPipelineDesc(),
                                          Renderer3D::MakeSkinnedShadowedLitPipelineDesc(),
-                                         Renderer3D::MakeSkinnedShadowDepthPipelineDesc()};
+                                         Renderer3D::MakeSkinnedShadowDepthPipelineDesc(),
+                                         Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output),
+                                         PostChain::MakeTonemapPipelineDesc(Tonemap::Aces),
+                                         PostChain::MakeTonemapPipelineDesc(Tonemap::Agx),
+                                         BloomChain::MakePipelineDesc(BloomStep::Threshold),
+                                         BloomChain::MakePipelineDesc(BloomStep::Downsample),
+                                         BloomChain::MakePipelineDesc(BloomStep::Upsample),
+                                         LdrChain::MakePipelineDesc(LdrPass::Fxaa),
+                                         LdrChain::MakePipelineDesc(LdrPass::GradeLut),
+                                         LdrChain::MakePipelineDesc(LdrPass::GradeVignette),
+                                         LdrChain::MakePipelineDesc(LdrPass::GradeLutVignette)};
         for (const PipelineDesc& desc : descs) {
             const Optional<ShaderInterface> declared = FindShaderInterface(desc.shader);
             ASSERT_TRUE(declared.has_value()) << desc.shader.CStr();
             EXPECT_TRUE(ValidatePipelineDesc(desc)) << desc.shader.CStr();
             const GpuValidation valid = ValidatePipelineShader(desc, *declared);
             EXPECT_TRUE(valid.has_value()) << desc.shader.CStr() << ": " << (valid ? "" : valid.error().c_str());
+        }
+    }
+
+    TEST(GpuInterfaceStorageTest, TheSurfaceShadersDeclareTheirMapsBehindTheColourAndTheShadowAndTheEnvironmentLastInTheOrderOfTheSlots) {
+        BAGI_SKIP_WITHOUT_SHADER_TOOLS();
+        EngineEnvironment::EnsureCoreServices();
+        const Vector<String> maps{"normalMap", "metallicRoughnessMap", "occlusionMap", "emissiveMap"};
+        struct Case {
+            ShaderId shader;
+            bool shadowed;
+            bool surface;
+        };
+        const Array<Case, 6> cases{Case{ShaderIds::lit3DInstanced, false, false},       Case{ShaderIds::lit3DShadowedInstanced, true, false},
+                                   Case{ShaderIds::lit3DSurfaceInstanced, false, true}, Case{ShaderIds::lit3DSurfaceShadowedInstanced, true, true},
+                                   Case{ShaderIds::lit3DSkinned, false, true},          Case{ShaderIds::lit3DSkinnedShadowed, true, true}};
+        for (const Case& test : cases) {
+            SCOPED_TRACE(test.shader.CStr());
+            const CompiledShader* compiled = CoreManager::GetShaderLibrary().Resolve(test.shader);
+            ASSERT_NE(compiled, nullptr);
+            Vector<String> wanted{"baseColor"};
+            if (test.shadowed) {
+                wanted.push_back("shadowMap");
+            }
+            if (test.surface) {
+                wanted.insert(wanted.end(), maps.begin(), maps.end());
+            }
+            // The environment's texture is the last of every instanced lit shader
+            wanted.push_back("environmentMap");
+            EXPECT_EQ(compiled->reflection.textureNames, wanted);
+            EXPECT_EQ(compiled->reflection.textureSlots, wanted.size());
         }
     }
 

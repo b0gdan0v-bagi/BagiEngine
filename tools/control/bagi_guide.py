@@ -18,8 +18,8 @@ from bagi_hints import HINT_GROUPS, hints_for
 GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 
-# The profile of a server: LOCAL starts games, EDITOR edits the content of an editor that already runs, APP does that and writes its scripts (the
-# sidecar's chat, never the gateway), NATIVE is the editor's own server, which also runs the editor's commands and plays the game itself
+# The profile of a server: LOCAL starts games, EDITOR edits the content of an editor that already runs, APP does that and writes its scripts (never the
+# gateway), NATIVE is the editor's own server, which also runs the editor's commands and plays the game itself
 LOCAL = "local"
 EDITOR = "editor"
 APP = "app"

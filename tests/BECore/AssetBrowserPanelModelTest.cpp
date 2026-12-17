@@ -402,6 +402,44 @@ namespace BECore::Tests {
         EXPECT_EQ(moved.moves, (Vector<String>{"assets/board.png -> assets/table.png", "assets/table.png -> "}));
     }
 
+    TEST_F(AssetBrowserPanelModelTest, TheSelectedAssetIsToldOncePerChangeAndNotPerFrame) {
+        const AssetSelectedProbe selected;
+        Open();
+        _model.EndUpdate();
+        EXPECT_TRUE(selected.paths.empty()) << "nothing was selected, nothing changed";
+
+        _model.NoteAssetClick("assets/board.png"_intern);
+        _model.EndUpdate();
+        _model.Update();
+        _model.EndUpdate();
+        _model.NoteAssetClick("assets/board.png"_intern);
+        _model.EndUpdate();
+        EXPECT_EQ(selected.paths, (Vector<String>{"assets/board.png"})) << "the same tile again is no change";
+
+        _model.NoteAssetClick("assets/click.wav"_intern);
+        _model.EndUpdate();
+        EXPECT_EQ(selected.paths, (Vector<String>{"assets/board.png", "assets/click.wav"}));
+    }
+
+    TEST_F(AssetBrowserPanelModelTest, ARenameIsOneEventWithTheNewPathAndADeleteClearsTheSelection) {
+        const AssetSelectedProbe selected;
+        Open();
+        _model.NoteAssetClick("assets/board.png"_intern);
+        _model.EndUpdate();
+
+        Command(EditorCommandIds::kAssetBrowserRename);
+        View().change.newName = "table";
+        _model.Update();
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        _model.EndUpdate();
+        EXPECT_EQ(selected.paths, (Vector<String>{"assets/board.png", "assets/table.png"}));
+
+        Command(EditorCommandIds::kAssetBrowserDelete);
+        Command(EditorCommandIds::kAssetBrowserConfirm);
+        _model.EndUpdate();
+        EXPECT_EQ(selected.paths, (Vector<String>{"assets/board.png", "assets/table.png", ""}));
+    }
+
     TEST_F(AssetBrowserPanelModelTest, ClosingThePanelDropsTheQuestion) {
         Open();
         _model.SelectAsset("assets/board.png");

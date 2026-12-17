@@ -49,6 +49,9 @@ namespace BECore::Tests {
             uint32_t GetHeight() const override {
                 return kTargetSize;
             }
+            ColorFormat GetColorFormat() const override {
+                return ColorFormat::Output;
+            }
             void* GetImGuiTextureId() const override {
                 return nullptr;
             }

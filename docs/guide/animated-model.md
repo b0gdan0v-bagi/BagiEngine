@@ -12,9 +12,9 @@ A `.glb` is glTF 2.0 in one binary file. The engine reads:
 
 - **meshes** and the **skeleton** that bends them, up to 128 joints per skin, with at most four joints moving a vertex;
 - **clips**: named animations that move, turn and scale the joints and other nodes;
-- of each **material**, the base colour and the normal map, with their PNG or JPEG images inside the file.
+- of each **material**, the base colour, normal, metallic-roughness, occlusion and glow (emissive) maps, with their PNG or JPEG images inside the file, and the metallic, roughness, glow and occlusion-strength factors; `KHR_materials_emissive_strength` makes the glow brighter than a plain factor can.
 
-Everything has to be inside the one file. Metalness, roughness, glow and occlusion are not read.
+Everything has to be inside the one file. A material's maps share the model's first set of texture coordinates (`texCoord` 0). A model that names only a glow map and no glow factor shows no glow: glTF's factor is black by default, so set `emissiveFactor` to white in the file.
 
 A file that has something the engine cannot show still loads, with a **warning** that says what was left out: morph targets, a fifth joint on a vertex, texture coordinates outside 0 to 1, an image that is only linked. A file that would be wrong is **refused** with one line in the log: one that requires a glTF extension (mesh compression is one), one whose data is in a second file, a skin with more joints than the limit.
 
@@ -27,7 +27,7 @@ The example is a scene and no model, so give it one: the figure of the engine's 
 mkdir -p $HOME/bagi-model/assets/models
 cp -r docs/guide/examples/model/config $HOME/bagi-model/
 cp tools/stress/assets/models/crowd_figure.glb $HOME/bagi-model/assets/models/figure.glb
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-model
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-model
 ```
 
 A figure made of boxes walks on the spot on a blue floor and waves with one arm. The line at the top is ordinary 2D, drawn over the 3D.
@@ -40,10 +40,10 @@ Start the editor on the same folder:
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-model --editor
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-model --editor
 ```
 
-Open the **Asset Browser** from the `View` menu and double click `figure.glb` in `assets/models`. A window about the file opens. Make it larger to see all of it:
+Open the **Asset Browser** from the `Assets` menu and double click `figure.glb` in `assets/models`. A window about the file opens. Make it larger to see all of it:
 
 - how many meshes, joints, images and clips the file has;
 - the warnings of the import, when there are any;

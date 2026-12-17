@@ -70,6 +70,36 @@ namespace BECore {
                 });
         }
 
+        // The levels lie in the transfer buffer one after another, as HdrImage packs them
+        bool UploadHdrLevels(SDL_GPUDevice& device, SDL_GPUTexture& texture, const HdrImage& image) {
+            const uint64_t bytes = image.texels.size_bytes();
+            if (bytes > UINT32_MAX) {
+                return false;
+            }
+            return UploadToSdlGpu(
+                device, static_cast<uint32_t>(bytes), [&image](Span<std::byte> staging) { std::memcpy(staging.data(), image.texels.data(), image.texels.size_bytes()); },
+                [&texture, &image](SDL_GPUCopyPass& pass, SDL_GPUTransferBuffer& source) {
+                    uint64_t offset = 0;
+                    for (uint32_t level = 0; level < image.levelCount; ++level) {
+                        const uint32_t width = HdrImageLevelSide(image.width, level);
+                        const uint32_t height = HdrImageLevelSide(image.height, level);
+                        SDL_GPUTextureTransferInfo from{};
+                        from.transfer_buffer = &source;
+                        from.offset = static_cast<Uint32>(offset);
+                        from.pixels_per_row = width;
+                        from.rows_per_layer = height;
+                        SDL_GPUTextureRegion to{};
+                        to.texture = &texture;
+                        to.mip_level = level;
+                        to.w = width;
+                        to.h = height;
+                        to.d = 1;
+                        SDL_UploadToGPUTexture(&pass, &from, &to, false);
+                        offset += static_cast<uint64_t>(width) * height * kHdrImageTexelBytes;
+                    }
+                });
+        }
+
         // A sampled texture whose levels @p upload puts in; without a texture (logged) when SDL fails
         SdlGpuHandles MakeSampledTexture(SDL_GPUDevice& device, SDL_GPUTextureFormat format, uint32_t width, uint32_t height, uint32_t mipLevels, FunctionRef<bool(SDL_GPUTexture&)> upload) {
             SDL_GPUTextureCreateInfo info{};
@@ -151,6 +181,32 @@ namespace BECore {
                                         BlockImage::BlocksAlong(MipChain::LevelSide(blocks.height, level)));
         }
         return New<SdlGpuTexture>(path, blocks.width, blocks.height, blocks.levelCount, blocks.blocks.size(), objects, handles);
+    }
+
+    IntrusivePtr<SdlGpuTexture> SdlGpuTexture::Create(IRenderer& renderer, SDL_GPUDevice& device, SdlGpuObjects& objects, PoolString path, const HdrImage& image) {
+        BE_PROFILE_SCOPE("SdlGpuTexture::CreateHdr");
+        if (const std::expected<void, String> valid = ValidateHdrImage(image); !valid) {
+            LOG_ERROR("SDL GPU: the HDR image is refused: {}", valid.error());
+            return {};
+        }
+        if (image.width > kSdlGpuMaxTextureSide || image.height > kSdlGpuMaxTextureSide) {
+            LOG_ERROR("SDL GPU: no texture of {} x {} can be made (the limit is {})", image.width, image.height, kSdlGpuMaxTextureSide);
+            return {};
+        }
+        // SDL asserts on a format the device lacks, so it is asked first
+        if (!SDL_GPUTextureSupportsFormat(&device, kSdlGpuFloatColorFormat, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_SAMPLER)) {
+            LOG_ERROR("SDL GPU: the device does not sample R16G16B16A16_FLOAT textures");
+            return {};
+        }
+        const SdlGpuHandles handles = MakeSampledTexture(device, kSdlGpuFloatColorFormat, image.width, image.height, image.levelCount,
+                                                         [&device, &image](SDL_GPUTexture& target) { return UploadHdrLevels(device, target, image); });
+        if (!handles.texture) {
+            return {};
+        }
+        for (uint32_t level = 0; level < image.levelCount; ++level) {
+            renderer.CountTextureUpload(HdrImageLevelSide(image.width, level), HdrImageLevelSide(image.height, level), kHdrImageTexelBytes);
+        }
+        return New<SdlGpuTexture>(path, image.width, image.height, image.levelCount, image.texels.size_bytes(), objects, handles);
     }
 
     PoolString SdlGpuTexture::GetTypeName() const {

@@ -332,11 +332,14 @@ namespace BECore::Stress {
         line.AddBool("lod", context.target.lod);
         line.AddBool("manualClock", context.manualClock);
         line.AddBool("mix", context.load.mix);
+        line.AddInteger("outputHeight", context.target.outputHeight);
+        line.AddInteger("outputWidth", context.target.outputWidth);
         line.AddText("physicsFloor", ToFlagValue(context.load.physicsFloor));
         line.AddText("physicsMode", ToFlagValue(context.load.physicsMode));
         line.AddText("physicsShape", ToFlagValue(context.load.physicsShape));
         line.AddInteger("physicsThreads", context.physicsThreads);
         line.AddText("platform", context.target.platform);
+        line.AddText("post", context.target.post);
         line.AddNumber("presentMs", summary.stages.presentMs);
         line.AddNumber("presentMsP50", summary.stagesP50.presentMs);
         line.AddNumber("primitives", summary.primitives);

@@ -53,18 +53,6 @@ namespace BECore::Tests {
             return loaded.asset;
         }
 
-        const PanelElement* FindElement(const Vector<IntrusivePtr<PanelElement>>& elements, StringView id) {
-            for (const IntrusivePtr<PanelElement>& element : elements) {
-                if (element->id == id) {
-                    return element.Get();
-                }
-                if (const PanelElement* inner = FindElement(element->elements, id)) {
-                    return inner;
-                }
-            }
-            return nullptr;
-        }
-
     }  // namespace
 
     /// The shipped `PoolStringsPanel.xml` drawn over `PoolStringsPanelModel` and its slots in an ImGui context with no backend, over a pool of
@@ -371,17 +359,6 @@ namespace BECore::Tests {
         });
         EXPECT_EQ(_pool.storage.GetStats().stringCount, watched);
         EXPECT_EQ(PoolString::GetStats().stringCount, process);
-    }
-
-    TEST(PoolStringsPanelMenuTest, TheViewMenuHasTheItemOfThePanel) {
-        EngineEnvironment::EnsureCoreServices();
-        const IntrusivePtr<PanelAsset> menu = LoadShipped("MainMenuPanel.xml");
-        ASSERT_TRUE(menu);
-        const PanelElement* element = FindElement(menu->elements, "poolStrings");
-        ASSERT_NE(element, nullptr);
-        const PanelMenuItem* item = element->Cast<PanelMenuItem>();
-        ASSERT_NE(item, nullptr);
-        EXPECT_EQ(item->command, "view.poolStrings");
     }
 
 }  // namespace BECore::Tests

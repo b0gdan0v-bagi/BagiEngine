@@ -1,3 +1,4 @@
+#include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
@@ -49,6 +50,26 @@ namespace BECore::Stress::Tests {
 
         static Mat4 ModelOf(const RecordingGpuDevice& device, size_t draw, uint32_t instance) {
             return device.draws[draw].InstanceAs<InstanceData>(instance).model;
+        }
+
+        /// The shaders of the draws from @p first on, one name for each run of draws of the same shader (a bloom has several passes of each kind)
+        static Vector<PoolString> ShaderRunsFrom(const RecordingGpuDevice& device, size_t first) {
+            Vector<PoolString> shaders;
+            for (size_t draw = first; draw < device.draws.size(); ++draw) {
+                const PoolString shader = device.draws[draw].pipeline->GetDesc().shader;
+                if (shaders.empty() || shaders.back() != shader) {
+                    shaders.push_back(shader);
+                }
+            }
+            return shaders;
+        }
+
+        /// The passes of one more frame, as ShaderRunsFrom() names them
+        Vector<PoolString> ShadersOfAFrame(const RecordingGpuDevice& device) {
+            const size_t before = device.draws.size();
+            Update();
+            Draw();
+            return ShaderRunsFrom(device, before);
         }
 
         /// The instances of the draws of @p device from @p first on
@@ -236,6 +257,61 @@ namespace BECore::Stress::Tests {
         EXPECT_EQ(first->GetRefCount(), 1) << "nothing of the cubes holds the old device";
         EXPECT_EQ(second->draws.size(), kShadowedDraws);
         EXPECT_TRUE(second->errors.empty());
+    }
+
+    TEST_F(StressCubesTest, WithoutThePostFlagThePictureGoesStraightIntoTheOutput) {
+        StartCubes();
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_EQ(shaders.size(), 2u) << "the shadow map and the lit draws";
+        EXPECT_EQ(device->CommandsOf(GpuCommandKind::BeginPass).size(), 2u);
+    }
+
+    TEST_F(StressCubesTest, TheTonemapAloneIsOnePassAfterTheLitOne) {
+        StartCubes({"--stress-post=tonemap"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty());
+        ASSERT_EQ(shaders.size(), 3u);
+        EXPECT_EQ(shaders.back(), ShaderIds::tonemapAces);
+        EXPECT_EQ(device->CommandsOf(GpuCommandKind::BeginPass).size(), 3u) << "shadow, lit into the float target, tonemap";
+    }
+
+    TEST_F(StressCubesTest, EveryStepIsRecordedInTheOrderOfThePostChain) {
+        StartCubes({"--stress-post=all"});
+        const auto device = GiveADevice();
+
+        const Vector<PoolString> shaders = ShadersOfAFrame(*device);
+
+        EXPECT_TRUE(device->errors.empty()) << device->errors.front().c_str();
+        ASSERT_GE(shaders.size(), 8u);
+        const size_t firstPost = shaders.size() - 6;
+        EXPECT_EQ(shaders[firstPost], ShaderIds::bloomThreshold);
+        EXPECT_EQ(shaders[firstPost + 1], ShaderIds::bloomDownsample);
+        EXPECT_EQ(shaders[firstPost + 2], ShaderIds::bloomUpsample);
+        EXPECT_EQ(shaders[firstPost + 3], ShaderIds::tonemapAces);
+        EXPECT_EQ(shaders[firstPost + 4], ShaderIds::colorGradeLutVignette) << "the table and the vignette in one pass";
+        EXPECT_EQ(shaders[firstPost + 5], ShaderIds::fxaa) << "last: it reads display values";
+    }
+
+    TEST_F(StressCubesTest, TheColourTableIsMadeOnceNotPerFrame) {
+        StartCubes({"--stress-post=lut"});
+        const auto device = GiveADevice();
+        const Vector<PoolString> first = ShadersOfAFrame(*device);
+        ASSERT_EQ(first.size(), 4u);
+        EXPECT_EQ(first.back(), ShaderIds::colorGradeLut);
+        const uint32_t textures = _renderer->texturesCreated;
+
+        SetCount(9);
+        for (int frame = 0; frame < 3; ++frame) {
+            ShadersOfAFrame(*device);
+        }
+
+        EXPECT_EQ(_renderer->texturesCreated, textures) << "not made again by a frame or a new count";
     }
 
 }  // namespace BECore::Stress::Tests

@@ -67,6 +67,7 @@ namespace BECore {
         /// A texture still held at Destroy() loses its GL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
         [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
+        [[nodiscard]] IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image) override;
         /// As CreateTexture(), for the pixels of the file @p path, which the texture reports, with the levels @p chain built from them
         [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain);
         /// The same from the blocks of a cooked file; empty for a format the context does not sample
@@ -80,7 +81,12 @@ namespace BECore {
         [[nodiscard]] Optional<TextureBlockFormat> GetSampledBlockFormat() const;
         /// A target still held at Destroy() loses its GL objects and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
-        /// Binds @p target in an open frame, cleared. Dropped (logged) for a target that is not of this backend
+        /// A target of @p format for the passes of the device (no SetRenderTarget(), no ImGui); empty for a format the context does not draw into
+        [[nodiscard]] IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override;
+        /// The colour of BeginFrame() for the back buffer; for a target bound by SetRenderTarget() the colour of the Clear() before it
+        [[nodiscard]] Color GetOutputClearColor() const override;
+        /// Binds @p target in an open frame, cleared. Dropped (logged) for a target that is not of this backend and for one that is not of
+        /// CreateRenderTarget(): the 2D pipelines have the back buffer's format
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
 
@@ -100,6 +106,10 @@ namespace BECore {
             return true;
         }
 
+        /// The context draws into GL_RGBA16F (EXT_color_buffer_float is on); asked at each context
+        [[nodiscard]] bool SupportsFloatTargets(PassKey<WebGlDevice>) const {
+            return _context && _floatTargets;
+        }
         /// Between BeginFrame() and Present(): the only time something is recorded
         [[nodiscard]] bool IsInFrame(PassKey<WebGlDevice>) const {
             return _inFrame;
@@ -195,6 +205,8 @@ namespace BECore {
         uint32_t _maxTextureSide = 0;
         // By TextureBlockFormat: what the context of now samples
         Array<bool, EnumUtils<TextureBlockFormat>::Count()> _blockFormats{};
+        // The context draws into GL_RGBA16F
+        bool _floatTargets = false;
         // What the textures and the targets own in the context
         WebGlObjects _objects;
         // Bound by SetRenderTarget(), null for the back buffer
@@ -213,6 +225,11 @@ namespace BECore {
         Vec4 _frameClearColor;
         // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
         Optional<Vec4> _targetClearColor;
+        // The colours as the engine gave them, for GetOutputClearColor(): of BeginFrame(), of the Clear() the bound target was bound with, and of
+        // a Clear() no SetRenderTarget() has taken yet
+        Color _frameClear{0, 0, 0, 255};
+        Color _boundClear{0, 0, 0, 255};
+        Color _pendingClear{0, 0, 0, 255};
         // Between BeginFrame() and Present()
         bool _inFrame = false;
         bool _holdsVideo = false;

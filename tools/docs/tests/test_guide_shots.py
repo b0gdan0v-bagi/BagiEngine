@@ -160,6 +160,22 @@ def test_a_row_without_a_content_overlay_passes_none(tmp_path, fake_bin, monkeyp
     assert seen == [None]
 
 
+def test_the_extra_flags_of_a_row_reach_the_game_and_a_bad_list_is_exit_1(tmp_path, fake_bin, monkeypatch):
+    seen = []
+    launch = guide_shots.GameSession.launch
+
+    def recording_launch(self, *args, **kwargs):
+        seen.append(kwargs.get("extra"))
+        return launch(self, *args, **kwargs)
+
+    monkeypatch.setattr(guide_shots.GameSession, "launch", recording_launch)
+    manifest = write_manifest(tmp_path, [row(extra=["--catalog"]), {**row(), "name": "two"}])
+    assert guide_shots.main(["--manifest", str(manifest), "--out", str(tmp_path / "img"), "--bin", str(fake_bin)]) == 0
+    assert seen == [["--catalog"], []]
+    bad = write_manifest(tmp_path, [row(extra="--catalog")])
+    assert run(bad, tmp_path / "img", "--bin", str(fake_bin)).returncode == 1
+
+
 @pytest.mark.parametrize("overlay", ["examples/missing", "examples/one/config/Marker.txt"])
 def test_a_content_overlay_that_is_no_folder_is_exit_1_naming_the_row(tmp_path, fake_bin, monkeypatch, capsys, overlay):
     overlay_tree(tmp_path, monkeypatch)

@@ -3,7 +3,7 @@
 "The macOS app" and "The Windows package".
 
     python tools/player/tests/app_smoke.py --exe build/macos-debug/bin/BagiPlayer          # makes the app from that build's manifest
-    python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat layout, nothing connected
+    python tools/player/tests/app_smoke.py --chat --exe build/macos-debug/bin/BagiPlayer   # the app of --chat: Chat workspace, nothing connected
     python tools/player/tests/app_smoke.py --flat --exe build/macos-debug/bin/BagiPlayer   # makes the Windows layout from it
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine.app        # takes an app that exists
     python tools/player/tests/app_smoke.py --app dist/BagiPlayer-app/BagiEngine            # and a package made on Windows
@@ -12,8 +12,8 @@ The package runs as on a friend's machine: started where a double click starts i
 one), with an empty PATH, no VULKAN_SDK and no Python, its per-user folders in a temp folder. An older copy of the sample opens, is
 migrated and backed up, the program logs a newer release of a `file://` address, the MCP server answers with its token, "New game"
 without a project makes one from a template of the package, that and a save leave the package byte for byte (the app with its signature
-intact), and the app draws over Metal in a hidden window. The app made with `--chat` is not clicked at all: it must start in the Chat layout
-with its agent not connected and no MCP server listening. A package that exists is never written to: its copy gets the release address.
+intact), and the app draws over Metal in a hidden window. The app made with `--chat` is not clicked at all: it must open the Chat workspace
+of the Desktop layout with no MCP server listening. A package that exists is never written to: its copy gets the release address.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the app without macOS or a window session, no executable, a
 build without the editor).
 """
@@ -50,8 +50,9 @@ RELEASE_LINK = "https://example.invalid/releases/latest"
 RELEASE_LINE = f"Editor: Version {NEWER_VERSION} is available: {RELEASE_LINK}"
 METAL_LINE = "SdlGpuRendererBackend: Initialized on metal"
 EDITOR_RUN_MODE = "Editor"
-CHAT_LAYOUT_LINE = "Editor layout: Chat"
-CHAT_STARTUP_FRAMES = 10  # the first frame asks for the MCP server, a later one connects the runner
+CHAT_WORKSPACE_LINE = "Editor workspace: Chat"
+DESKTOP_LAYOUT_LINE = "Editor layout: Desktop"
+CHAT_STARTUP_FRAMES = 10  # enough frames for anything that would start the MCP server by itself
 POLLS = 200  # frames waited for the answer of the release address: curl reads a local file
 TOOL_TIMEOUT_SECONDS = 300.0  # of the packaging's tools, a cold cook of the shaders included
 MCP_TIMEOUT_SECONDS = 30.0
@@ -251,11 +252,10 @@ def check_chat_at_start(package: Package, work: Path) -> None:
     with running(package, work, ["--headless", "--manual-clock"]) as (client, process):
         client.call("step", {"frames": CHAT_STARTUP_FRAMES})
         log = process.log_path.read_text(errors="replace")
-        check(CHAT_LAYOUT_LINE in log, f"the app's log has no line {CHAT_LAYOUT_LINE!r}")
-        service = client.call("agentchat_state")["service"]
-        check(not service["connected"], f"the agent is connected at start: {service}")
+        for line in (CHAT_WORKSPACE_LINE, DESKTOP_LAYOUT_LINE):
+            check(line in log, f"the app's log has no line {line!r}")
         check("MCP: listening" not in log, "the app started the MCP server by itself")
-    check_untouched(package, before, "a start in the Chat layout")
+    check_untouched(package, before, "a start in the Chat workspace")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -291,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
             package = copy_package(given, work, answer.as_uri()) if args.app else make_package(given, work, answer.as_uri(), flat, args.chat)
             picture = args.picture.resolve() if args.picture else None
             friend_environment(work)
-            # The Chat layout has no File menu to click and connects nothing by itself: the app of --chat has its own step only
+            # The app of --chat opens the Chat workspace and connects nothing by itself: it has its own step only
             steps: list[tuple[str, Callable[[], None]]] = [("chat at start", lambda: check_chat_at_start(package, work))] if args.chat else [
                 ("older project and release", lambda: check_release_and_migration(package, work)),
                 ("MCP", lambda: check_mcp(package, work)),

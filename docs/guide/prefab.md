@@ -21,7 +21,7 @@ The example is a folder laid out like a game's content. Copy it into a folder of
 ```bash
 mkdir -p $HOME/bagi-prefab
 cp -r docs/guide/examples/prefab/config $HOME/bagi-prefab/
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-prefab
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-prefab
 ```
 
 ![Three bars on a dark background, one under another: two blue ones labelled One and Two and an orange one labelled Three](img/prefab.png)
@@ -187,7 +187,7 @@ cp -r docs/guide/examples/prefab/config $HOME/bagi-prefab/
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-prefab
+build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-prefab
 ```
 
 Open `Root` in the hierarchy of the Scene Editor tab and select `BadgeThree`. The inspector stands beside the hierarchy; widen the panel if you do not see it. Above the cards of the components is a section, `Prefab overrides`. It names the node file and has a row for everything this badge says differently:
@@ -299,7 +299,7 @@ cp -r docs/guide/examples/prefab/config $HOME/bagi-prefab/
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-prefab
+build/macos-debug/bin/BagiDemo --catalog --editor --content-overlay=$HOME/bagi-prefab
 ```
 
 Select `BadgeOne`, change `x` of its `TransformComponent` in the inspector, and press `Save`. The editor edits the scene in the copy: an instance stays a `<node ref>`, and its overrides take what now differs from the node file. The file's components are not written into the scene.
@@ -390,7 +390,7 @@ Give each reference a `name`, so that a patch can point at it. Then add an insta
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --content-overlay=$HOME/bagi-nested
+build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-nested
 ```
 
 Two more bars stand to the right of the first three. They say `Upper` and `Mine`. The scene reached the lower badge of the pair with a patch through `children[Lower]`.
@@ -422,7 +422,7 @@ Put `nodes/Badge` back and start the editor on the same folder:
 
 <!-- command -->
 ```bash
-build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-nested
+build/macos-debug/bin/BagiDemo --editor --catalog --content-overlay=$HOME/bagi-nested
 ```
 
 The block below is again from a run through the control API: the font size of `PairOne/Upper` to 40 (`scene_set`), `BadgeThree` moved under `PairOne` (`scene_move_node`), then `scene_save`. In the saved scene `BadgeThree` has left the top level, and the pair reads:

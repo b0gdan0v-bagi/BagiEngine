@@ -3,6 +3,7 @@
 // The pictures of point and spot lights under Renderer3D on a GPU backend. The tests of the backends call them, so they expect the same pixels
 // of each: every case takes a started backend with a back buffer of GpuLight::kWidth x kHeight.
 
+#include <Common/GpuLook.h>
 #include <Common/GpuShadowCases.h>
 #include <Common/GpuSkinningCases.h>
 
@@ -51,10 +52,19 @@ namespace BECore::Tests::GpuLight {
         return Vec3{color.x, color.y, color.z} * (lamp.intensity * LambertTerm(normal, toLamp.Normalized()) * falloff * ConeShare(lamp, point));
     }
 
-    /// What a white texture of @p tint shows under the linear light @p light
-    inline Color Shown(const Vec3& light, const Color& tint = Color{255, 255, 255, 255}) {
+    /// The linear specular light of @p lamp that the default material gives a viewer in the direction @p toViewer at @p point with the unit
+    /// normal @p normal (`GpuLook.h`): the lamp's radiance, which the albedo does not scale
+    inline Vec3 ReceivedSpecular(const LocalLight& lamp, const Vec3& point, const Vec3& normal, const Vec3& toViewer) {
+        const Vec3 toLamp = lamp.position - point;
+        const float falloff = LocalLightFalloff(toLamp.LengthSquared(), 1.0f / (lamp.range * lamp.range));
+        const Vec4 color = ColorToLinear(lamp.color);
+        return Vec3{color.x, color.y, color.z} * (lamp.intensity * GpuLook::LightSpecular(normal, toViewer, toLamp.Normalized()) * falloff * ConeShare(lamp, point));
+    }
+
+    /// What a white texture of @p tint shows under the linear light @p light, and under @p specular, which the texture does not scale
+    inline Color Shown(const Vec3& light, const Color& tint = Color{255, 255, 255, 255}, const Vec3& specular = {}) {
         const Vec4 surface = ColorToLinear(tint);
-        return {LinearToSrgb(surface.x * light.x), LinearToSrgb(surface.y * light.y), LinearToSrgb(surface.z * light.z), 255};
+        return {LinearToSrgb(surface.x * light.x + specular.x), LinearToSrgb(surface.y * light.y + specular.y), LinearToSrgb(surface.z * light.z + specular.z), 255};
     }
 
     inline const Vec3 kAmbientLight{kAmbient, kAmbient, kAmbient};
@@ -89,12 +99,15 @@ namespace BECore::Tests::GpuLight {
         /// Judges the pixel that shows @p point: a surface with the normal @p normal under the ambient light and @p lamps
         void Expect(const PixelBuffer& image, const Vec3& point, const Vec3& normal, Span<const LocalLight> lamps) const {
             const Sample sample = SampleAt(scene.camera, point, kUp);
+            const Vec3 toViewer = (scene.camera.position - sample.point).Normalized();
             Vec3 light = kAmbientLight;
+            Vec3 specular = kAmbientLight * GpuLook::AmbientSpecular(normal, toViewer);
             for (const LocalLight& lamp : lamps) {
                 light = light + Received(lamp, sample.point, normal);
+                specular = specular + ReceivedSpecular(lamp, sample.point, normal, toViewer);
             }
             SCOPED_TRACE(::testing::Message() << "at (" << point.x << ", " << point.y << ")");
-            ExpectPixel(image, sample.x, sample.y, Shown(light));
+            ExpectPixel(image, sample.x, sample.y, Shown(light, Color{255, 255, 255, 255}, specular));
         }
 
         Scene3D scene;
@@ -117,7 +130,7 @@ namespace BECore::Tests::GpuLight {
         // Past the range the inverse square alone would still show
         const Sample past = SampleAt(stage.scene.camera, Vec3{3.5f, 1.0f, 0.0f}, kUp);
         ASSERT_GT((past.point - lamp.position).Length(), lamp.range);
-        ExpectPixel(image, past.x, past.y, Shown(kAmbientLight));
+        stage.Expect(image, Vec3{3.5f, 1.0f, 0.0f}, kUp, {});
     }
 
     inline void ExpectASpotToLightItsConeAlone(IRenderer& backend) {
@@ -227,9 +240,15 @@ namespace BECore::Tests::GpuLight {
         const Vec4 sunColor = ColorToLinear(floor.scene.light.color);
         const Vec3 sun = Vec3{sunColor.x, sunColor.y, sunColor.z} * floor.scene.light.intensity;
         const Sample under = SampleAt(floor.scene.camera, floor.OnFloor(GpuShadow::kCubeCenter), up);
-        ExpectPixel(image, under.x, under.y, Shown(kAmbientLight + Received(lamp, under.point, up), GpuShadow::kFloorTint));
+        const Vec3 toSun = -floor.scene.light.direction.Normalized();
+        const auto specularAt = [&](const Vec3& point, bool sunReaches) {
+            const Vec3 toViewer = (floor.scene.camera.position - point).Normalized();
+            const Vec3 sunSpecular = sunReaches ? sun * GpuLook::LightSpecular(up, toViewer, toSun) : Vec3{};
+            return kAmbientLight * GpuLook::AmbientSpecular(up, toViewer) + sunSpecular + ReceivedSpecular(lamp, point, up, toViewer);
+        };
+        ExpectPixel(image, under.x, under.y, Shown(kAmbientLight + Received(lamp, under.point, up), GpuShadow::kFloorTint, specularAt(under.point, false)));
         const Sample open = SampleAt(floor.scene.camera, Vec3{2.2f, 0.0f, 0.8f}, up);
-        ExpectPixel(image, open.x, open.y, Shown(kAmbientLight + sun + Received(lamp, open.point, up), GpuShadow::kFloorTint));
+        ExpectPixel(image, open.x, open.y, Shown(kAmbientLight + sun + Received(lamp, open.point, up), GpuShadow::kFloorTint, specularAt(open.point, true)));
     }
 
 }  // namespace BECore::Tests::GpuLight

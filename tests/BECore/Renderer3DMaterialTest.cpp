@@ -1,4 +1,5 @@
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Renderer/HdrImage.h>
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
@@ -25,6 +26,8 @@ namespace BECore::Tests {
         constexpr StringView kPlain = "R3dPlain";
         constexpr StringView kOdd = "R3dOdd";
         constexpr StringView kLamps = "R3dLamps";
+        constexpr StringView kLampsNoCamera = "R3dLampsNoCamera";
+        constexpr StringView kLampsNoEnvironment = "R3dLampsNoEnvironment";
 
         /// The interface a surface shader declares, as its reflection would say it: a colour and a float in the material's block
         void AddShader(StringView name, bool shadowed, bool skinned, Vector<String> textures, uint32_t frameBytes = 0) {
@@ -54,6 +57,8 @@ namespace BECore::Tests {
             AddShader(kPlain, false, false, {"baseColor"});
             AddShader(kOdd, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(ShadowedFrameConstants)));
             AddShader(kLamps, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
+            AddShader(kLampsNoCamera, false, false, {"baseColor"}, kLitFrameBytesWithoutCamera);
+            AddShader(kLampsNoEnvironment, false, false, {"baseColor"}, kLitFrameBytesWithoutEnvironment);
         }
 
         IntrusivePtr<MaterialResource> MakeMaterial(StringView shader, float speed = 1.0f) {
@@ -127,11 +132,11 @@ namespace BECore::Tests {
                 EXPECT_TRUE(device->errors.empty()) << (device->errors.empty() ? "" : device->errors.front().c_str());
             }
 
-            /// The draws of the lit pass, in order
+            /// The draws of the lit pass, in order, without its sky
             [[nodiscard]] Vector<const RecordedDraw*> Lit() const {
                 Vector<const RecordedDraw*> lit;
                 for (const RecordedDraw& draw : device->draws) {
-                    if (draw.pipeline->GetDesc().colorAttachment) {
+                    if (draw.pipeline->GetDesc().colorAttachment && draw.pipeline->GetDesc().shader != ShaderIds::sky) {
                         lit.push_back(&draw);
                     }
                 }
@@ -176,6 +181,32 @@ namespace BECore::Tests {
         EXPECT_EQ(draw.textures[1], foam.Get());
     }
 
+    TEST(Renderer3DMaterialTest, UnderATonemapTheMaterialsPipelinesAreMadeForTheFloatTargetAndKeptWhenItIsSwitchedOff) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kWater)));
+        f.Add(f.SurfaceOf(MakeState(CullMode::Front, BlendMode::Add)));
+        f.scene.post = PostSettings{Tonemap::Aces, 1.0f};
+        f.Render();
+
+        ASSERT_EQ(f.device->draws.size(), 3u);  // the two lit draws and the tonemap
+        for (size_t i = 0; i < 2; ++i) {
+            EXPECT_EQ(f.device->draws[i].pipeline->GetDesc().colorFormat, ColorFormat::Rgba16Float) << f.device->draws[i].pipeline->GetDesc().shader.CStr();
+        }
+        EXPECT_EQ(f.device->draws[2].pipeline->GetDesc().shader, ShaderIds::tonemapAces);
+
+        f.scene.post = PostSettings{};
+        f.Render();
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        for (const RecordedDraw& draw : f.device->draws) {
+            EXPECT_EQ(draw.pipeline->GetDesc().colorFormat, ColorFormat::Output) << draw.pipeline->GetDesc().shader.CStr();
+        }
+
+        const uint32_t made = f.device->pipelinesCreated;
+        f.scene.post = PostSettings{Tonemap::Aces, 1.0f};
+        f.Render();
+        EXPECT_EQ(f.device->pipelinesCreated, made);
+    }
+
     TEST(Renderer3DMaterialTest, AMemberIsGivenTheFrameBlockItDeclaresWithTheLocalLightsOrWithout) {
         MaterialFixture f;
         f.Add(f.SurfaceOf(MakeMaterial(kPlain)));
@@ -187,6 +218,26 @@ namespace BECore::Tests {
         EXPECT_EQ(f.Lit()[0]->constants[0].size(), sizeof(FrameConstants));
         EXPECT_EQ(ShaderOf(*f.Lit()[1]), kLamps);
         EXPECT_EQ(f.Lit()[1]->constants[0].size(), sizeof(LitFrameConstants));
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderThatDeclaresTheBlockAsItWasBeforeTheCameraStillDrawsWithTheLocalLights) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kLampsNoCamera)));
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kLampsNoCamera);
+        EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutCamera);
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderThatDeclaresTheBlockAsItWasBeforeTheEnvironmentStillDrawsWithTheCamera) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kLampsNoEnvironment)));
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kLampsNoEnvironment);
+        EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutEnvironment);
     }
 
     TEST(Renderer3DMaterialTest, AShadowedSceneTakesTheShadowedMemberAndGivesItTheShadowMapByName) {
@@ -217,6 +268,24 @@ namespace BECore::Tests {
         EXPECT_EQ(f.Lit()[0]->constants[0].size(), sizeof(FrameConstants));
         EXPECT_EQ(ShaderOf(*f.Lit()[1]), "Lit3DShadowedInstanced");
         EXPECT_TRUE(f.Lit()[1]->depthTextures[1] != nullptr);
+    }
+
+    TEST(Renderer3DMaterialTest, TheSurfaceAfterAShaderOfAMaterialHasItsEnvironmentAndItsShadowMapBound) {
+        MaterialFixture f;
+        const Vector<uint16_t> texels(2 * kHdrImageComponents, 0);
+        Environment3D environment;
+        environment.specular = f.renderer.CreateHdrTexture({2, 1, 1, texels});
+        ASSERT_TRUE(environment.specular);
+        f.scene.environment = environment;
+        f.Add(f.SurfaceOf(MakeMaterial(kPlain)));
+        f.Add(Material{});
+        f.CastShadows();
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[1]), "Lit3DShadowedInstanced");
+        EXPECT_TRUE(f.Lit()[1]->depthTextures[1] != nullptr);
+        EXPECT_EQ(f.Lit()[1]->textures[2], environment.specular.Get());
     }
 
     TEST(Renderer3DMaterialTest, ASkinnedMeshTakesTheSkinnedMemberElseTheEnginesSkinnedShader) {
@@ -331,6 +400,12 @@ namespace BECore::Tests {
         f.Add(f.SurfaceOf(MakeState(CullMode::Front, BlendMode::Add)));
         f.AddSkinned(f.SurfaceOf(water));
         f.CastShadows();
+        // The environment, its sky (on by default) and the fog are part of a warm frame
+        const Vector<uint16_t> texels(2 * kHdrImageComponents, 0);
+        Environment3D environment;
+        environment.specular = f.renderer.CreateHdrTexture({2, 1, 1, texels});
+        f.scene.environment = environment;
+        f.scene.fog.density = 0.1f;
         const PassDesc base;
         ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, base).has_value());
 
@@ -374,6 +449,32 @@ namespace BECore::Tests {
 
         ASSERT_EQ(f.Lit().size(), 1u);
         EXPECT_NE(f.Lit()[0]->textures[1], bumps.Get());
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderOfItsOwnGetsTheMapsByTheirNamesAndOneThatAsksForNoneStillDraws) {
+        MaterialFixture f;
+        AddShader("R3dMapped", false, false, {"emissiveMap", "baseColor", "occlusionMap", "metallicRoughnessMap"});
+        const IntrusivePtr<MaterialResource> mapped = MakeMaterial("R3dMapped");
+        const IntrusivePtr<ITexture> emissive = New<RecordedTexture>(Vector<uint8_t>(4, 1), 1u, 1u);
+        const IntrusivePtr<ITexture> occlusion = New<RecordedTexture>(Vector<uint8_t>(4, 2), 1u, 1u);
+        const IntrusivePtr<ITexture> metallicRoughness = New<RecordedTexture>(Vector<uint8_t>(4, 3), 1u, 1u);
+        Material surface = f.SurfaceOf(mapped);
+        surface.emissiveMap = emissive;
+        surface.occlusionMap = occlusion;
+        surface.metallicRoughnessMap = metallicRoughness;
+        f.Add(surface);
+        // A shader that declares only the colour is drawn, whatever maps the instance has
+        const IntrusivePtr<MaterialResource> plain = MakeMaterial(kPlain);
+        Material other = f.SurfaceOf(plain);
+        other.occlusionMap = occlusion;
+        f.Add(other);
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(f.Lit()[0]->textures[0], emissive.Get());
+        EXPECT_EQ(f.Lit()[0]->textures[2], occlusion.Get());
+        EXPECT_EQ(f.Lit()[0]->textures[3], metallicRoughness.Get());
+        EXPECT_NE(f.Lit()[1]->textures[0], nullptr);
     }
 
     TEST(InstanceBatchesMaterialTest, AMaterialWithItsOwnPipelineIsADrawOfItsOwnAndTheShadowPassTakesNoNotice) {

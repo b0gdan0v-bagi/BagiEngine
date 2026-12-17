@@ -63,6 +63,7 @@ namespace BECore {
             {"list-checks", ICON_LC_LIST_CHECKS},
             {"loader", ICON_LC_LOADER},
             {"lock", ICON_LC_LOCK},
+            {"log-in", ICON_LC_LOG_IN},
             {"magnet", ICON_LC_MAGNET},
             {"maximize", ICON_LC_MAXIMIZE},
             {"menu", ICON_LC_MENU},

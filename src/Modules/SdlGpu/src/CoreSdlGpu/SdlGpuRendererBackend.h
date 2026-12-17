@@ -78,6 +78,7 @@ namespace BECore {
         /// A texture for IGpuDevice::SetTexture(); one still held at Destroy() loses its SDL texture and is drawn by nothing
         [[nodiscard]] IntrusivePtr<ITexture> CreateTexture(const uint8_t* rgba, uint32_t width, uint32_t height, TextureMips mips) override;
         [[nodiscard]] IntrusivePtr<ITexture> CreateDataTexture(const uint8_t* rgba, uint32_t width, uint32_t height) override;
+        [[nodiscard]] IntrusivePtr<ITexture> CreateHdrTexture(const HdrImage& image) override;
         /// As CreateTexture(), for the pixels of the file @p path, which the texture reports, with the levels @p chain built from them
         [[nodiscard]] IntrusivePtr<ITexture> CreateFileTexture(PoolString path, const uint8_t* rgba, const MipChain& chain);
         /// The same from the blocks of a cooked file, of a format the device samples
@@ -89,6 +90,10 @@ namespace BECore {
         [[nodiscard]] Optional<TextureBlockFormat> GetSampledBlockFormat() const;
         /// A target for passes; one still held at Destroy() loses its SDL texture and is drawn into by nothing
         [[nodiscard]] IntrusivePtr<IRenderTarget> CreateRenderTarget(uint32_t width, uint32_t height) override;
+        /// A target of @p format for the passes of the device (no SetRenderTarget(), no capture, no ImGui); empty for a format the device does not draw into
+        [[nodiscard]] IntrusivePtr<IRenderTarget> CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) override;
+        /// The colour of BeginFrame() for the back buffer; for a target bound by SetRenderTarget() the colour of the Clear() before it
+        [[nodiscard]] Color GetOutputClearColor() const override;
         /// Binds @p target in an open frame, cleared. Dropped (logged): inside a pass of the device, and a target that is not of this backend
         void SetRenderTarget(IRenderTarget* target) override;
         void UnsetRenderTarget() override;
@@ -236,6 +241,11 @@ namespace BECore {
         IntrusivePtr<SdlGpuRenderTarget> _boundTarget;
         // The colour of a Clear() that no SetRenderTarget() has taken yet, linear
         Optional<Vec4> _targetClearColor;
+        // The colours as the engine gave them, for GetOutputClearColor(): of BeginFrame(), of the Clear() the bound target was bound with, and of
+        // a Clear() no SetRenderTarget() has taken yet
+        Color _frameClear{0, 0, 0, 255};
+        Color _boundClear{0, 0, 0, 255};
+        Color _pendingClear{0, 0, 0, 255};
         bool _loggedBoundAtPresent = false;
         bool _holdsVideo = false;
         bool _loggedDrawInGpuPass = false;

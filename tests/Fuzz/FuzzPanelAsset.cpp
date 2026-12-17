@@ -57,6 +57,7 @@ namespace BECore::Fuzz {
                 Text(asset.id);
                 Text(asset.title);
                 Text(asset.command);
+                Text(asset.category);
                 Text(asset.titleBind);
                 Binding(asset.titleBind, false);
                 if (!IsWellFormedId(asset.id) || asset.width < 0.0f || asset.height < 0.0f || asset.sources.size() > PanelAssetLimits::kMaxSources) {
@@ -71,6 +72,9 @@ namespace BECore::Fuzz {
                     }
                 }
                 if ((asset.window == PanelWindowKind::Dialogs || asset.window == PanelWindowKind::Bar) && !asset.open) {
+                    Fail();
+                }
+                if (!asset.category.empty() && (asset.window == PanelWindowKind::Dialogs || asset.window == PanelWindowKind::Bar)) {
                     Fail();
                 }
                 _window = asset.window;
@@ -407,6 +411,10 @@ namespace BECore::Fuzz {
                 } else if (const auto* tab = element.Cast<PanelTab>()) {
                     Text(tab->title);
                     Text(tab->icon);
+                    Text(tab->selectedBind);
+                    Binding(tab->selectedBind, false);
+                    Text(tab->selectRequestBind);
+                    Binding(tab->selectRequestBind, false);
                     if (parent == nullptr || !parent->Is<PanelTabs>() || tab->title.empty() || ++_tabCount > PanelAssetLimits::kMaxTabs) {
                         Fail();
                     }
@@ -419,6 +427,7 @@ namespace BECore::Fuzz {
                 Text(menu.title);
                 Text(menu.enableWhen);
                 Text(menu.openCommand);
+                Text(menu.category);
                 if (_window != PanelWindowKind::Bar || menu.title.empty() || _menuDepth >= PanelAssetLimits::kMaxMenuDepth || ++_menuCount > PanelAssetLimits::kMaxMenus) {
                     Fail();
                 }

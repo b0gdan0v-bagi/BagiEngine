@@ -33,7 +33,7 @@ namespace BECore {
         String externalEditor;
         /// The commands typed in the Console, oldest first
         Vector<String> consoleHistory;
-        /// Start the editor's MCP server when an editor run starts (the Chat panel's Start MCP does it by hand)
+        /// Start the editor's MCP server when an editor run starts (the MCP panel's Start MCP does it by hand)
         bool autostartMcp = false;
         /// The layout of the editor's windows; stored as "auto", "desktop" or "phone"
         EditorLayoutChoice layout = EditorLayoutChoice::Auto;
@@ -94,7 +94,7 @@ namespace BECore {
      * name this build lacks gives the Free shape, never another device. `viewportInputMode` is `"play"` or `"edit"`; a file without
      * the key (an older build) or with another text reads Play. `externalEditor` is a string and `consoleHistory` an array of strings;
      * a wrong type gives the empty default. `autostartMcp` is a bool (a wrong type gives false). `layout` is `"auto"`, `"desktop"` or `"phone"`; a file without the key or with another text reads
-     * Auto.
+     * Auto (with a warning, but for `"chat"`, which an older build wrote: that is TakeLegacyChatLayout).
      *
      * Save writes atomically (`WriteFileAtomically`, `File/File.h`). On failure it keeps the old file, logs the error and returns false; the
      * text is in GetLastSaveError(). With an empty directory it returns false with that text and logs nothing: whoever found no folder has
@@ -109,6 +109,10 @@ namespace BECore {
 
         bool SavePreferences();
         bool SaveHotkeys();
+
+        /// True once after a Load that read the layout `"chat"` of an older build (read as Auto, no warning); the caller shows the Chat workspace instead. Not a
+        /// preference: it is never written back
+        [[nodiscard]] bool TakeLegacyChatLayout();
 
         [[nodiscard]] const EditorPreferences& GetPreferences() const {
             return _preferences;
@@ -148,6 +152,7 @@ namespace BECore {
         JsonMemberMap _unknownBindings;
         bool _preferencesUnreadable = false;
         bool _hotkeysUnreadable = false;
+        bool _legacyChatLayout = false;
     };
 
 }  // namespace BECore

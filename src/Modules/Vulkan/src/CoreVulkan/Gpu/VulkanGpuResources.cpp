@@ -45,6 +45,14 @@ namespace BECore {
             return sampler;
         }
 
+        bool DeviceHasFloatTargets(VkPhysicalDevice device) {
+            VkFormatProperties properties{};
+            vkGetPhysicalDeviceFormatProperties(device, kVulkanFloatColorFormat, &properties);
+            constexpr VkFormatFeatureFlags kFeatures =
+                VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+            return (properties.optimalTilingFeatures & kFeatures) == kFeatures;
+        }
+
     }  // namespace
 
     VulkanGpuResources::~VulkanGpuResources() {
@@ -58,11 +66,15 @@ namespace BECore {
 
         _pipelineContext.device = device;
         _pipelineContext.colorFormat = setup.colorFormat;
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(setup.device->GetPhysicalDevice(), &properties);
+        _pipelineContext.maxBoundDescriptorSets = properties.limits.maxBoundDescriptorSets;
         _pipelineContext.textureSetLayout = setup.texturePipeline->GetDescriptorSetLayout();
         _pipelineContext.frameSetLayout = CreateFrameSetLayout(device, 1);
         _pipelineContext.emptySetLayout = CreateFrameSetLayout(device, 0);
         _pipelineContext.frameStorageSetLayout = CreateFrameSetLayout(device, 2);
         _depthSampler = CreateDepthSampler(device);
+        _floatTargets = DeviceHasFloatTargets(setup.device->GetPhysicalDevice());
         if (_pipelineContext.frameSetLayout == VK_NULL_HANDLE || _pipelineContext.emptySetLayout == VK_NULL_HANDLE || _pipelineContext.frameStorageSetLayout == VK_NULL_HANDLE ||
             _depthSampler == VK_NULL_HANDLE) {
             LOG_ERROR("Vulkan: the descriptor set layouts and the depth sampler of the GPU device could not be made");
@@ -89,6 +101,7 @@ namespace BECore {
         vkDestroyDescriptorSetLayout(device, _pipelineContext.frameStorageSetLayout, nullptr);
         vkDestroySampler(device, _depthSampler, nullptr);
         _depthSampler = VK_NULL_HANDLE;
+        _floatTargets = false;
         _pipelineContext = {};
         _setup = {};
     }
@@ -103,6 +116,10 @@ namespace BECore {
     std::expected<IntrusivePtr<IGpuPipeline>, String> VulkanGpuResources::CreatePipeline(const PipelineDesc& desc) {
         if (_setup.device == nullptr) {
             return std::unexpected(String("Vulkan: the GPU device is destroyed, it makes no pipeline"));
+        }
+        if (desc.colorAttachment && !SupportsColorFormat(desc.colorFormat)) {
+            return std::unexpected(
+                Format("Vulkan: pipeline '{}' has the color format {}, which this device does not draw into", desc.debugName.ToStringView(), EnumUtils<ColorFormat>::ToString(desc.colorFormat)));
         }
         std::expected<IntrusivePtr<VulkanGpuPipeline>, String> pipeline = VulkanGpuPipeline::Create(_pipelineContext, _renderPasses, _retireQueue, desc);
         if (!pipeline) {

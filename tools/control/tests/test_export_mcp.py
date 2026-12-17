@@ -15,9 +15,9 @@ import export_mcp
 mcp = pytest.importorskip("mcp")
 
 import bagi_guide  # noqa: E402
-import bagi_native_mcp  # noqa: E402
+import bagi_mcp_profiles  # noqa: E402
 import bagi_native_texts  # noqa: E402
-from bagi_native_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SIDECAR_ONLY_TOOLS  # noqa: E402
+from bagi_mcp_tools import APP_TOOLS, COMMAND_TOOLS, EDITOR_RUN_TOOLS, JOB_TOOLS, GROUP_ENDING_TOOLS, NATIVE_GROUP_ENDING_TOOLS, SIDECAR_ONLY_TOOLS  # noqa: E402
 
 SAMPLES = {"string": "a", "integer": 1, "number": 0.5, "boolean": True, "array": [], "object": {}}
 
@@ -192,8 +192,8 @@ def test_a_call_by_the_table_is_the_call_the_python_tool_makes():
     """The C++ server's rule: the arguments are the params, renamed as the tool says, a null left out unless the schema requires the member."""
     answers = {"viewport_screenshot": {"png_base64": base64.b64encode(b"png").decode()}, "script_guide": {"text": ""}, "screenshot": {"png_base64": base64.b64encode(b"png").decode()}}
     fake = FakeControlServer(lambda method, params: answers.get(method, {}))
-    link = bagi_native_mcp.EditorLink("127.0.0.1", fake.start(), profile=bagi_native_mcp.APP)
-    server = bagi_native_mcp.build_server(bagi_native_mcp.APP, lambda: link)
+    link = bagi_mcp_profiles.EditorLink("127.0.0.1", fake.start(), profile=bagi_mcp_profiles.APP)
+    server = bagi_mcp_profiles.build_server(bagi_mcp_profiles.APP, lambda: link)
 
     async def run() -> None:
         async with mcp.Client(server) as client:
@@ -230,7 +230,6 @@ def planted(place: str, text: str) -> dict:
         "argument": lambda: next(iter(tool["inputSchema"]["properties"].values())).__setitem__("description", text),
         "next": lambda: tool.__setitem__("next", text),
         "instructions": lambda: content.__setitem__("instructions", content["instructions"] + text),
-        "chat": lambda: content["chat"].__setitem__("systemPrompt", content["chat"]["systemPrompt"] + text),
         "script guide": lambda: content.__setitem__("scriptGuide", content["scriptGuide"] + text),
         "prompt intro": lambda: content["prompts"][0].__setitem__("intro", content["prompts"][0]["intro"] + text),
         "prompt description": lambda: content["prompts"][0].__setitem__("description", content["prompts"][0]["description"] + text),
@@ -243,7 +242,7 @@ def test_the_committed_table_names_no_tool_the_editors_own_server_lacks():
     export_mcp.check_names(table())
 
 
-@pytest.mark.parametrize("place", ["topic", "hint", "description", "argument", "next", "instructions", "chat", "script guide", "prompt intro", "prompt description"])
+@pytest.mark.parametrize("place", ["topic", "hint", "description", "argument", "next", "instructions", "script guide", "prompt intro", "prompt description"])
 def test_a_text_that_names_a_tool_of_another_server_refuses_the_export_with_the_place_and_the_name(place):
     with pytest.raises(export_mcp.ExportError) as refused:
         export_mcp.check_names(planted(place, " Then call launch_game(editor=True)."))
@@ -251,7 +250,7 @@ def test_a_text_that_names_a_tool_of_another_server_refuses_the_export_with_the_
     assert "`launch_game`" in str(refused.value) and "launch_game(editor=True)" in str(refused.value)
 
 
-def test_a_tool_of_the_sidecar_alone_is_refused_too():
+def test_a_tool_that_only_the_local_servers_script_runner_serves_is_refused_too():
     with pytest.raises(export_mcp.ExportError, match="script_run"):
         export_mcp.check_names(planted("topic", "\n\nRun it with script_run."))
 
@@ -277,14 +276,10 @@ def test_main_exits_with_the_bad_text_code_and_writes_nothing(monkeypatch, tmp_p
     assert "launch_game" in capsys.readouterr().err and not (tmp_path / "editor.json").exists()
 
 
-def test_every_tool_the_sidecar_serves_is_one_of_the_names_the_check_knows():
-    sys.path.insert(0, str(export_mcp.ENGINE_ROOT / "tools" / "agentchat"))
-    import agentchat_mcp
-
+def test_every_tool_the_gateway_serves_is_one_of_the_names_the_check_knows():
     known = export_mcp.tools_of_other_servers() | set(APP_TOOLS)
-    for profile in (agentchat_mcp.STDIO, agentchat_mcp.REMOTE):
-        served = {tool.name for tool in asyncio.run(agentchat_mcp.build_server(profile, lambda: None).list_tools())}
-        assert served <= known, sorted(served - known)
+    served = {tool.name for tool in asyncio.run(bagi_mcp_profiles.build_server(bagi_mcp_profiles.REMOTE, lambda: None).list_tools())}
+    assert served <= known, sorted(served - known)
     assert not set(SIDECAR_ONLY_TOOLS) & set(APP_TOOLS)
 
 

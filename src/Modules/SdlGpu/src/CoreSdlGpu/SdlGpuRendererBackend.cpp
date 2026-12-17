@@ -379,6 +379,7 @@ namespace BECore {
             _gpuDevice->BeginFrame();
         }
         _frameClearColor = ColorToLinear(clearColor);
+        _frameClear = clearColor;
     }
 
     void SdlGpuRendererBackend::EndFrame() {
@@ -388,6 +389,11 @@ namespace BECore {
     void SdlGpuRendererBackend::Clear(const Color& color) {
         Flush();
         _targetClearColor = ColorToLinear(color);
+        _pendingClear = color;
+    }
+
+    Color SdlGpuRendererBackend::GetOutputClearColor() const {
+        return _boundTarget ? _boundClear : _frameClear;
     }
 
     SDL_GPURenderPass* SdlGpuRendererBackend::BeginColorPass(SDL_GPUTexture* texture, PassLoadOp loadOp, const Vec4& linearColor) {
@@ -545,6 +551,13 @@ namespace BECore {
         if (!_device || !sdlTarget || !sdlTarget->IsOwnedBy(_objects)) {
             if (callback) {
                 callback(std::unexpected(String("the capture needs a live render target of this renderer")));
+            }
+            return;
+        }
+        if (sdlTarget->GetColorFormat() != ColorFormat::Output) {
+            // The read-back is of four bytes a pixel
+            if (callback) {
+                callback(std::unexpected(String("the capture reads a target of CreateRenderTarget(), not one of another colour format")));
             }
             return;
         }
@@ -715,11 +728,25 @@ namespace BECore {
         return SdlGpuTexture::Create(*this, *_device, _objects, TexturePaths::memory, rgba, width, height, TextureMips::Full(), TexelContent::Data);
     }
 
+    IntrusivePtr<ITexture> SdlGpuRendererBackend::CreateHdrTexture(const HdrImage& image) {
+        if (!_device) {
+            return {};
+        }
+        return SdlGpuTexture::Create(*this, *_device, _objects, TexturePaths::memory, image);
+    }
+
     IntrusivePtr<IRenderTarget> SdlGpuRendererBackend::CreateRenderTarget(uint32_t width, uint32_t height) {
         if (!_device) {
             return {};
         }
         return SdlGpuRenderTarget::Create(*_device, _objects, width, height);
+    }
+
+    IntrusivePtr<IRenderTarget> SdlGpuRendererBackend::CreateColorTarget(uint32_t width, uint32_t height, ColorFormat format) {
+        if (!_device || !_gpuDevice || !_gpuDevice->SupportsColorFormat(format)) {
+            return {};
+        }
+        return SdlGpuRenderTarget::Create(*_device, _objects, width, height, format);
     }
 
     void SdlGpuRendererBackend::SetRenderTarget(IRenderTarget* target) {
@@ -728,6 +755,8 @@ namespace BECore {
         // The colour of a Clear() is for this binding even when it is dropped: it must not wait for a later one of another target
         const Vec4 clearColor = _targetClearColor.value_or(kOpaqueBlack);
         _targetClearColor.reset();
+        _boundClear = _pendingClear;
+        _pendingClear = Color{0, 0, 0, 255};
         if (!_commands) {
             return;
         }
@@ -738,6 +767,11 @@ namespace BECore {
         auto* sdlTarget = dynamic_cast<SdlGpuRenderTarget*>(target);
         if (sdlTarget == nullptr || !sdlTarget->IsOwnedBy(_objects)) {
             LOG_ERROR("SdlGpuRendererBackend: SetRenderTarget() got no render target of this backend");
+            return;
+        }
+        if (sdlTarget->GetColorFormat() != ColorFormat::Output) {
+            // The 2D pipelines are made for the back buffer's format, and a pass of another one cannot draw them
+            LOG_ERROR("SdlGpuRendererBackend: SetRenderTarget() takes a target of CreateRenderTarget(), not one of another colour format; the call does nothing");
             return;
         }
         EndDrawPass();

@@ -8,14 +8,25 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Renderer/Environment/EnvironmentFile.h>
+#include <BECore/Renderer/Render3D/LutTexture.h>
+#include <BECore/Resource/IResourceLoader.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
+#include <BECore/Scene/Spatial/DirectionalLightComponent.h>
+#include <BECore/Scene/Spatial/EnvironmentComponent.h>
+#include <BECore/Scene/Spatial/PointLightComponent.h>
+#include <BECore/Scene/Spatial/SceneSpatialSystem.h>
+#include <BECore/Scene/Spatial/SpotLightComponent.h>
 #include <BECore/UI/UIStrings.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
@@ -37,12 +48,42 @@
 #include <cmath>
 #include <numbers>
 #include <tests/DemoSceneFixture.h>
+#include <tests/DemoSceneQueries.h>
 
 namespace BECore::Demo::Tests {
 
     using BECore::Tests::Require;
 
     namespace {
+
+        /// The test environment has no picture decoder, so a `texturePath` of the scene's boxes would be a logged error: this stands in for it with a white
+        /// texture, as the scene's pictures are not what the cases look at
+        class PictureStandIn : public IResourceLoader {
+        public:
+            static constexpr uint32_t kSide = 4;
+            static constexpr size_t kBytesPerPixel = 4;
+
+            [[nodiscard]] bool CanLoad(StringView extension) const override {
+                return extension == ".png";
+            }
+
+            Task<IntrusivePtr<IResource>> LoadAsync(PoolString path) override {
+                co_return LoadSync(path);
+            }
+
+            IntrusivePtr<IResource> LoadSync(PoolString) override {
+                return New<BECore::Tests::RecordedTexture>(Vector<uint8_t>(static_cast<size_t>(kSide) * kSide * kBytesPerPixel, 255), kSide, kSide);
+            }
+        };
+
+        /// The loader is registered once per process: the resource manager has no way to take one back
+        void UsePictureStandIn() {
+            static const bool registered = [] {
+                CoreManager::GetResourceManager().RegisterLoader(New<PictureStandIn>());
+                return true;
+            }();
+            static_cast<void>(registered);
+        }
 
         constexpr const char* kField = "PhysicsField3D";
         constexpr const char* kPanel = "Physics3DPanel";
@@ -76,6 +117,10 @@ namespace BECore::Demo::Tests {
                 return true;
             }
             return eastl::any_of(node.GetChildren().begin(), node.GetChildren().end(), [](const auto& child) { return HasBelow<T>(*child); });
+        }
+
+        bool IsColoured(const Color& color) {
+            return color.r != 255 || color.g != 255 || color.b != 255;
         }
 
         /// The bits of the position and of the rotation of every body that can move, a line per body in tree order
@@ -156,6 +201,7 @@ namespace BECore::Demo::Tests {
             ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
             ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
 
+            UsePictureStandIn();
             ASSERT_NO_FATAL_FAILURE(LoadScene());
             ASSERT_EQ(GetScene().GetName(), DemoPhysics3DNames::scene);
             GiveDevice();
@@ -240,6 +286,127 @@ namespace BECore::Demo::Tests {
         EXPECT_TRUE(World()->IsBuilt());
         const PhysicsSimulationReport report = PhysicsSimulation::GetInstance().MakeReport();
         EXPECT_EQ(report.bodies, kSceneBodies);
+        ExpectNothingLogged();
+    }
+
+    // The camera opts in to the post chain (config/SceneConfig.xml); a frame draws with the table loaded and a clean log
+    TEST_F(DemoPhysics3DTest, TheCameraDrawsThroughTheTonemapWithTheBloomFxaaVignetteAndTheColourTable) {
+        Vector<IntrusivePtr<Camera3DComponent>> cameras;
+        CollectBelow(GetScene().GetRootNode(), cameras);
+        ASSERT_EQ(cameras.size(), 1u);
+        const Camera3DComponent& camera = *cameras.front();
+        EXPECT_NE(camera._tonemap, Tonemap::None);
+        EXPECT_GT(camera._bloomStrength, 0.0f);
+        EXPECT_TRUE(camera._fxaa);
+        EXPECT_GT(camera._vignetteStrength, 0.0f);
+        EXPECT_GT(camera._lutStrength, 0.0f);
+        ASSERT_FALSE(camera._lutTexture.Empty());
+
+        Steps(1);
+        Draw();
+
+        const SceneSpatialSystem* const spatial = GetScene().FindSystem<SceneSpatialSystem>();
+        ASSERT_NE(spatial, nullptr);
+        const PostSettings& post = spatial->GetFilledScene().post;
+        EXPECT_NE(post.tonemap, Tonemap::None);
+        EXPECT_GT(post.bloom.strength, 0.0f);
+        EXPECT_TRUE(post.ldr.fxaa);
+        EXPECT_NE(post.ldr.grade.lut, nullptr);
+        ExpectNothingLogged();
+    }
+
+    // The table is a file of the demo that is a strip: the PNG header gives its size without a decoder
+    TEST_F(DemoPhysics3DTest, TheColourTableOfTheCameraIsAStripFileOfTheDemo) {
+        Vector<IntrusivePtr<Camera3DComponent>> cameras;
+        CollectBelow(GetScene().GetRootNode(), cameras);
+        ASSERT_EQ(cameras.size(), 1u);
+        const Path file = DemoRoot() / cameras.front()->_lutTexture.ToStringView();
+        ASSERT_TRUE(BECore::Tests::IsFile(file)) << file.CStr();
+
+        constexpr size_t kWidthAt = 16;  // the IHDR chunk follows the 8-byte signature, 4 bytes of length and 4 of type
+        constexpr size_t kHeaderBytes = 24;
+        const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(file);
+        ASSERT_GE(bytes.size(), kHeaderBytes);
+        const auto bigEndian = [&bytes](size_t at) { return (uint32_t{bytes[at]} << 24) | (uint32_t{bytes[at + 1]} << 16) | (uint32_t{bytes[at + 2]} << 8) | uint32_t{bytes[at + 3]}; };
+        EXPECT_TRUE(IsLutStrip(bigEndian(kWidthAt), bigEndian(kWidthAt + 4))) << bigEndian(kWidthAt) << " x " << bigEndian(kWidthAt + 4);
+    }
+
+    // Exactly one point and one spot lamp, both on and with a colour that is not white
+    TEST_F(DemoPhysics3DTest, ThePointLampAndTheSpotLampAreColouredAndDrawWithoutAProblem) {
+        Vector<IntrusivePtr<PointLightComponent>> points;
+        Vector<IntrusivePtr<SpotLightComponent>> spots;
+        CollectBelow(GetScene().GetRootNode(), points);
+        CollectBelow(GetScene().GetRootNode(), spots);
+
+        ASSERT_EQ(points.size(), 1u);
+        ASSERT_EQ(spots.size(), 1u);
+        EXPECT_TRUE(points.front()->IsEnabled());
+        EXPECT_TRUE(spots.front()->IsEnabled());
+        EXPECT_TRUE(IsColoured(points.front()->_color));
+        EXPECT_TRUE(IsColoured(spots.front()->_color));
+
+        Steps(1);
+        Draw();
+        ExpectNothingLogged();
+    }
+
+    // The sky is the generated file of the demo, cooked and current: a changed generator or cook version fails here until BagiTextureCook ran again
+    TEST_F(DemoPhysics3DTest, TheEnvironmentNamesACookedSkyThatIsCurrent) {
+        Vector<IntrusivePtr<EnvironmentComponent>> environments;
+        CollectBelow(GetScene().GetRootNode(), environments);
+        ASSERT_EQ(environments.size(), 1u);
+        const EnvironmentComponent& environment = *environments.front();
+        EXPECT_TRUE(environment.IsEnabled());
+        ASSERT_FALSE(environment._environment.Empty());
+
+        const Path source = DemoRoot() / environment._environment.ToStringView();
+        ASSERT_TRUE(BECore::Tests::IsFile(source)) << source.CStr();
+        const String cookedName = CookedEnvironmentPath(environment._environment.ToStringView());
+        const Path cooked = DemoRoot() / StringView(cookedName);
+        ASSERT_TRUE(BECore::Tests::IsFile(cooked)) << cooked.CStr() << ": run BagiTextureCook tools/demo";
+
+        const Vector<uint8_t> sourceBytes = BECore::Tests::ReadFileBytes(source);
+        const Vector<uint8_t> cookedBytes = BECore::Tests::ReadFileBytes(cooked);
+        const Span<const uint8_t> sourceView{sourceBytes.data(), sourceBytes.size()};
+        const Optional<String> stored = ReadEnvironmentSourceKey({cookedBytes.data(), cookedBytes.size()});
+        ASSERT_TRUE(stored.has_value());
+        EXPECT_EQ(*stored, EnvironmentSourceKey({&sourceView, 1})) << "the cooked sky is not of the committed .hdr: run BagiTextureCook tools/demo";
+        const auto read = ReadEnvironmentFile({cookedBytes.data(), cookedBytes.size()});
+        EXPECT_TRUE(read.has_value()) << (read ? "" : read.error().c_str());
+    }
+
+    // The sun of the picture and the light that casts the shadow must be one: the sky's brightest texel looks where the node Sun's light comes from
+    TEST_F(DemoPhysics3DTest, TheSunOfTheSkyIsWhereTheShadowCastingLightComesFrom) {
+        Vector<IntrusivePtr<EnvironmentComponent>> environments;
+        CollectBelow(GetScene().GetRootNode(), environments);
+        ASSERT_EQ(environments.size(), 1u);
+        const String cookedName = CookedEnvironmentPath(environments.front()->_environment.ToStringView());
+        const Path cooked = DemoRoot() / StringView(cookedName);
+        const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(cooked);
+        const auto sky = ReadEnvironmentFile({bytes.data(), bytes.size()});
+        ASSERT_TRUE(sky.has_value()) << sky.error().c_str();
+
+        const auto sun = Node("Sun").GetComponent<DirectionalLightComponent>();
+        ASSERT_TRUE(sun);
+        const Vec3 towardTheSun = -sun->MakeLight().direction;
+        const Vec3 seen = BrightestDirection(*sky);
+        constexpr float kMostDegrees = 3.0f;  // a texel of the 256-wide sky is 1.4 degrees
+        const float angle = std::acos(std::clamp(Dot(seen, towardTheSun.Normalized()), -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>;
+        EXPECT_LT(angle, kMostDegrees) << "the sky's sun and the light differ: see SUN_AZIMUTH_DEGREES of assets/make_sky.py";
+    }
+
+    // A frame draws with the sky loaded from the file and the fog set, and logs nothing
+    TEST_F(DemoPhysics3DTest, AFrameDrawsWithTheSkyAndTheFog) {
+        Steps(1);
+        Draw();
+
+        const SceneSpatialSystem* const spatial = GetScene().FindSystem<SceneSpatialSystem>();
+        ASSERT_NE(spatial, nullptr);
+        const Scene3D& scene = spatial->GetFilledScene();
+        ASSERT_TRUE(scene.environment.has_value());
+        EXPECT_NE(scene.environment->specular, nullptr);
+        EXPECT_TRUE(scene.environment->showSky);
+        EXPECT_GT(scene.fog.density, 0.0f);
         ExpectNothingLogged();
     }
 

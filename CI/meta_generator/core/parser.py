@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Tuple, Optional, Set
 
 from .models import (
-    ClassData, EventFieldData, FieldAttrs, FieldData, MethodData, MethodParam,
+    ClassData, EditorCommandData, EventFieldData, FieldAttrs, FieldData, MethodData, MethodParam,
     EnumData, ParseWarning, is_bool_type, is_string_type
 )
 
@@ -31,6 +31,11 @@ _RE_KEBAB_NAME = re.compile(r'[a-z0-9-]+')
 _RE_BLANKS_AROUND_HYPHEN = re.compile(r'\s*-\s*')
 # The values of PURPOSE=<part>; a class without the option has the purpose "common" (ClassData.purpose).
 PURPOSE_VALUES = ("sim", "visual", "editor")
+_RE_COMMAND_MARKER = re.compile(r'\bBE_EDITOR_COMMAND\b')
+_RE_COMMAND_NAME = re.compile(r'[A-Za-z_]\w*')
+# The id of a command: one plain literal; a prefix, an escape or two joined literals are no id
+_RE_COMMAND_ID = re.compile(r'"[^"\\\n]+"')
+_RE_COMMAND_OPTION = re.compile(r'([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)')
 _RE_FIELD_MARKER = re.compile(r'\bBE_REFLECT_FIELD\b')
 _RE_METHOD_MARKER = re.compile(r'\bBE_FUNCTION\b')
 _RE_EVENT_FIELD_MARKER = re.compile(r'\bBE_EVENT_FIELD\b')
@@ -611,6 +616,8 @@ class RegexParser:
         self.known_enums = known_enums or set()
         # Warnings of the last parse_file() call, sorted by line.
         self.last_warnings: List[ParseWarning] = []
+        # BE_EDITOR_COMMAND markers of the last parse_file() call, in declaration order; one with an `error` is kept.
+        self.last_commands: List[EditorCommandData] = []
         # State of the file being parsed.
         self._raw = ""  # the file as written; `text` of the parse has its comments and strings blanked
         self._line_starts: List[int] = []
@@ -638,6 +645,7 @@ class RegexParser:
         classes: List[ClassData] = []
         self._find_classes(text, path, classes)
         self._warn_unhandled_markers(text)
+        self.last_commands = self._find_commands(text)
 
         unique = {(w.line, w.kind, w.message): w for w in self._warnings}
         self.last_warnings = sorted(unique.values(), key=lambda w: (w.line, w.kind, w.message))
@@ -987,6 +995,75 @@ class RegexParser:
                 type_name=type_name,
                 line=self._line_at(marker_pos),
             ))
+
+    def _find_commands(self, text: str) -> List[EditorCommandData]:
+        """Read `BE_EDITOR_COMMAND(Name, "id", CATEGORY = X)` markers outside classes.
+
+        *text* is masked, so the id is read from the raw file at the same offsets. A marker the
+        parser cannot read stays in the list with an `error` text: the generator stops on it.
+        """
+        directives = _directive_ranges(text)
+        starts = [d[0] for d in directives]
+        commands: List[EditorCommandData] = []
+        for marker in _RE_COMMAND_MARKER.finditer(text):
+            pos = marker.start()
+            idx = bisect.bisect_right(starts, pos) - 1
+            if idx >= 0 and pos < directives[idx][1]:
+                continue
+            line = self._line_at(pos)
+            if any(start <= pos < end for _, start, end in self._class_defs):
+                commands.append(EditorCommandData("", "", "", line, "BE_EDITOR_COMMAND is declared inside a class; it belongs in a namespace"))
+                continue
+            commands.append(self._read_command(text, marker.end(), line))
+        return commands
+
+    def _read_command(self, text: str, after_name: int, line: int) -> EditorCommandData:
+        def bad(name: str, command_id: str, category: str, message: str) -> EditorCommandData:
+            return EditorCommandData(name, command_id, category, line, message)
+
+        open_pos = _skip_blanks(text, after_name)
+        if open_pos >= len(text) or text[open_pos] != '(':
+            return bad("", "", "", "BE_EDITOR_COMMAND needs `(Name, \"id\", CATEGORY = X)`")
+        close_pos = _matching_paren(text, open_pos)
+        if close_pos < 0:
+            return bad("", "", "", "BE_EDITOR_COMMAND has no closing ')'")
+
+        arguments: List[Tuple[int, int]] = []
+        depth = 0
+        begin = open_pos + 1
+        for pos in range(open_pos + 1, close_pos):
+            ch = text[pos]
+            if ch in '([{':
+                depth += 1
+            elif ch in ')]}':
+                depth -= 1
+            elif ch == ',' and depth == 0:
+                arguments.append((begin, pos))
+                begin = pos + 1
+        arguments.append((begin, close_pos))
+
+        name = self._raw[arguments[0][0]:arguments[0][1]].strip()
+        if not _RE_COMMAND_NAME.fullmatch(name):
+            return bad("", "", "", f"BE_EDITOR_COMMAND: '{name}' is no constant name")
+        if len(arguments) < 2:
+            return bad(name, "", "", f"BE_EDITOR_COMMAND({name}) needs the id literal and CATEGORY = <name>")
+        command_id = self._raw[arguments[1][0]:arguments[1][1]].strip()
+        if not _RE_COMMAND_ID.fullmatch(command_id):
+            return bad(name, "", "", f"BE_EDITOR_COMMAND({name}): the id must be one plain string literal, not `{command_id}`")
+        command_id = command_id[1:-1]
+
+        category = ""
+        for begin, end in arguments[2:]:
+            option = _RE_COMMAND_OPTION.fullmatch(text[begin:end].strip())
+            if not option or option.group(1) != "CATEGORY":
+                shown = self._raw[begin:end].strip().split('=')[0].strip() or "an empty option"
+                return bad(name, command_id, category, f"BE_EDITOR_COMMAND({name}): unknown option '{shown}' (only CATEGORY = <name>)")
+            if category:
+                return bad(name, command_id, category, f"BE_EDITOR_COMMAND({name}): CATEGORY given twice")
+            category = option.group(2)
+        if not category:
+            return bad(name, command_id, "", f"BE_EDITOR_COMMAND({name}, \"{command_id}\") has no CATEGORY = <name>: every command needs a category")
+        return EditorCommandData(name, command_id, category, line)
 
     def _warn_unhandled_markers(self, text: str):
         """Warn about every marker that no class, field or method claimed."""

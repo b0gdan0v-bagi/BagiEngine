@@ -11,7 +11,8 @@ import bagi_qa_editor as editor
 from bagi_session import SessionError
 
 DISPLAY = {"width": 1920.0, "height": 1080.0, "scaleX": 1.0, "scaleY": 1.0}
-VIEW_ITEM = {"x": 94.0, "y": 0.0, "width": 40.0, "height": 24.0}
+MENU_BAR_Y = 0.0
+MENU_BAR_STEP = 60.0
 MENU_ROW_HEIGHT = 20.0
 SAVE = {"x": 10.0, "y": 96.0, "width": 63.0, "height": 24.0}
 ROW_HEIGHT = 30.0
@@ -20,7 +21,15 @@ SPLITTER_X = 211.0
 WIDE_DOCK = 400.0
 PANEL_TITLES = {"Viewport": "Viewport", "Scene Editor": "Scene Editor", "Console": "Console (1 errors)###Console", "Game Panel": "Game###GamePanel", "Profiler": "Profiler", "Field Help": "Field Help###FieldHelp", "Config Editor": "Config Editor###ConfigEditor", "Sprite Library": "Sprite Library###SpriteLibrary", "Asset Browser": "Asset Browser###AssetBrowser"}
 # a menu item's label ends with the id of its element, as the engine draws it
-MENU_ITEMS = [f"{name}###{index}" for index, name in enumerate(["Command Palette...", "Preferences...", "Viewport", "Scene Editor", "Game Panel", "Console", "Profiler", "Field Help", "Layouts", "Reset to Defaults"])]
+MENUS = {
+    "View": ["Command Palette...", "Preferences...", "Layouts", "Reset to Defaults", "Layout"],
+    "Scene": ["Save Scene", "Viewport", "Scene Editor"],
+    "Assets": ["Config Editor", "Asset Browser"],
+    "Game": ["Play / Stop", "Game Panel", "Attach to a Running Game"],
+    "Agents": ["New Chat...", "Todo"],
+    "Build": ["Export"],
+    "Tools": ["Console", "Profiler", "Field Help"],
+}
 TOOLBAR = "##EditorRoot/##MainToolbar_1A2B3C4D"
 PALETTE_COMMANDS = ["Game Panel", "Switch Game and Editor", "Console", "Save Scene"]
 TRANSFORM_FIELDS = 7
@@ -46,11 +55,11 @@ def card_header(component):
 class FakeEditor:
     """A scene `Root` with the children Field and Run, a Transform with seven fields and a dirty flag, in the shape the real editor draws them."""
 
-    def __init__(self, menu_items=None, save_clears=True):
+    def __init__(self, menus=None, save_clears=True):
         self.open_panels = {"Viewport", "Scene Editor"}
-        self.menu_items = menu_items or MENU_ITEMS
+        self.menus = menus or MENUS
         self.save_clears = save_clears
-        self.menu_open = False
+        self.menu_open = None  # the title of the open menu
         self.workspace = "Scene"
         self.stays_closed = set()  # panels a switch fails to open
         self.root_open = False
@@ -82,7 +91,7 @@ class FakeEditor:
         return rows if (self.root_open or self.search) else []
 
     def items(self):
-        found = [item("View", "##EditorRoot", **VIEW_ITEM)]
+        found = [item(menu, "##EditorRoot", 20.0 + index * MENU_BAR_STEP, MENU_BAR_Y, 40.0, 24.0) for index, menu in enumerate(self.menus)]
         if "Config Editor" in self.open_panels:
             found.append(item("ConsolePanel##select", "Config Editor###ConfigEditor/##list_0F0F0F0F", 20.0, 700.0, 200.0, MENU_ROW_HEIGHT))
         for index, name in enumerate(editor.WORKSPACE_PANELS):
@@ -108,8 +117,9 @@ class FakeEditor:
                 found += self.inspector_items()
         # A popup is drawn over every window
         if self.menu_open:
-            for index, label in enumerate(self.menu_items):
-                found.append(item(label, "View###Menu_00", 94.0, 155.0 + index * MENU_ROW_HEIGHT, 217.0, MENU_ROW_HEIGHT))
+            x = 20.0 + list(self.menus).index(self.menu_open) * MENU_BAR_STEP
+            for index, name in enumerate(self.menus[self.menu_open]):
+                found.append(item(f"{name}###{index}", f"{self.menu_open}###Menu_00", x, 155.0 + index * MENU_ROW_HEIGHT, 217.0, MENU_ROW_HEIGHT))
         return found
 
     def inspector_items(self):
@@ -215,11 +225,11 @@ class FakeEditor:
         self.hover_target = None if target is None else (target["label"], target["window"])
         self.focus = None if target is None or target["label"] not in ("##search", "##node_name", "##node_layer") else target["label"]
         if target is None:
-            self.menu_open = False
+            self.menu_open = None
             return
         label, window = target["label"], target["window"]
-        if window == "View###Menu_00":
-            self.menu_open = False
+        if window.startswith(tuple(f"{menu}###Menu_" for menu in self.menus)):
+            self.menu_open = None
             if part_before_hashes(label) == "Reset to Defaults":
                 self.show_workspace(self.workspace)
             else:
@@ -227,8 +237,8 @@ class FakeEditor:
         elif window == TOOLBAR:
             if label != self.workspace:
                 self.show_workspace(label)
-        elif label == "View":
-            self.menu_open = not self.menu_open
+        elif window == "##EditorRoot" and label in self.menus:
+            self.menu_open = None if self.menu_open == label else label
         elif label == "####clear_search":
             self.search = ""
         elif window == HIERARCHY and label.startswith(" "):
@@ -267,7 +277,7 @@ class FakeEditor:
                 self.values[self.focus] = self.typed[-1] if self.typed else None
             self.focus = None
         if event["key"] == "Escape":
-            self.menu_open = False
+            self.menu_open = None
 
 
 @pytest.fixture
@@ -423,11 +433,25 @@ def test_a_panel_that_does_not_appear_is_an_error():
         editor.open_panel(broken, "Profiler")
 
 
-def test_the_view_menu_lists_known_panels_and_names_what_it_does_not_know():
+def test_the_menus_list_known_panels_and_name_what_they_do_not_know():
     known, unknown = editor.view_panels(FakeEditor())
-    assert known == ["Viewport", "Scene Editor", "Game Panel", "Console", "Profiler", "Field Help"] and unknown == []
-    known, unknown = editor.view_panels(FakeEditor(menu_items=[*MENU_ITEMS, "Timeline###timeline"]))
-    assert unknown == ["Timeline"]
+    assert known == ["Viewport", "Scene Editor", "Config Editor", "Asset Browser", "Game Panel", "Console", "Profiler", "Field Help"]
+    assert unknown == ["Attach to a Running Game", "Todo", "Export"]
+    known, unknown = editor.view_panels(FakeEditor(menus={**MENUS, "Tools": [*MENUS["Tools"], "Timeline"]}))
+    assert unknown == ["Attach to a Running Game", "Todo", "Export", "Timeline"]
+
+
+def test_a_menu_whose_title_is_a_workspace_button_is_opened_by_its_bar_item():
+    ed = FakeEditor()
+    assert editor.menu_items(ed, "Scene") == ["Save Scene", "Viewport", "Scene Editor"]
+    editor.open_panel(ed, "Viewport")
+    assert not ed.menu_open
+
+
+def test_a_panel_the_menu_of_its_category_does_not_list_is_an_error():
+    ed = FakeEditor(menus={**MENUS, "Tools": ["Console"]})
+    with pytest.raises(SessionError, match=r"0 visible items are called 'Profiler' in the Tools menu; it shows: 'Console'"):
+        editor.open_panel(ed, "Profiler")
 
 
 def test_a_workspace_button_switches_to_the_panels_of_its_ready_layout(ed):

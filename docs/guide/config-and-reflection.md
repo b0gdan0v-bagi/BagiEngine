@@ -69,7 +69,7 @@ In the **editor** it is a row. Start the demo with the example and `--editor`, s
 ```bash
 mkdir -p $HOME/bagi-reflection
 cp -r docs/guide/examples/tween/config $HOME/bagi-reflection/
-build/macos-debug/bin/BagiDemo --editor --content-overlay=$HOME/bagi-reflection
+build/macos-debug/bin/BagiDemo --editor --catalog --content-overlay=$HOME/bagi-reflection
 ```
 
 ![The editor with the node Slider selected: its DemoTweenComponent is open and shows the rows offsetX, offsetY, turn, duration, delay and ease; a hint over offsetX reads how far to the right the far end is, in scene units, with its type, range -1280 to 1280 and default 0](img/reflection-inspector.png)
@@ -94,7 +94,7 @@ overlay = os.path.join(scratch, "content")
 shutil.copytree("docs/guide/examples/tween", overlay)
 session = GameSession()
 try:
-    session.launch(exe="build/macos-debug/bin/BagiDemo", content_overlay=overlay)
+    session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=overlay)
     session.step(2)
     field = {"node": "Slider", "component": "DemoTweenComponent", "path": "offsetX"}
     print(session.call("scene_get", field)["value"])

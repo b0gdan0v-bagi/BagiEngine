@@ -233,6 +233,70 @@ namespace BECore::Tests {
         ExpectRefused(Import(MakeGlb(json, {kPngBytes, sizeof(kPngBytes)})), "overlap");
     }
 
+    TEST(GltfImportTest, TheMetallicRoughnessOcclusionAndEmissiveMapsAreReadAndAnImageOfTwoOfThemIsKeptOnce) {
+        GlbBuilder builder;
+        const uint32_t orm = builder.View(kPngBytes, sizeof(kPngBytes));
+        const uint32_t glow = builder.View(kJpegBytes, sizeof(kJpegBytes));
+        const String members = Format(R"("images":[{{"bufferView":{}}},{{"bufferView":{}}}],"textures":[{{"source":0}},{{"source":1}}],)"
+                                      R"("materials":[{{}},{{"pbrMetallicRoughness":{{"metallicRoughnessTexture":{{"index":0}}}},"occlusionTexture":{{"index":0,"strength":0.25}},)"
+                                      R"("emissiveTexture":{{"index":1}},"emissiveFactor":[1,0.5,0],)"
+                                      R"("extensions":{{"KHR_materials_emissive_strength":{{"emissiveStrength":4}}}}}}])",
+                                      orm, glow);
+
+        const ModelData model = Require(Import(builder.Build(members)));
+
+        const ModelMaterial& plain = At(model.materials, 0);
+        EXPECT_FALSE(plain.metallicRoughnessImage || plain.occlusionImage || plain.emissiveImage);
+        EXPECT_EQ(plain.occlusionStrength, 1.0f);
+        const ModelMaterial& material = At(model.materials, 1);
+        ASSERT_TRUE(material.metallicRoughnessImage && material.occlusionImage && material.emissiveImage);
+        EXPECT_EQ(model.images.size(), 2u);
+        EXPECT_EQ(material.metallicRoughnessImage, material.occlusionImage);
+        EXPECT_EQ(At(model.images, *material.metallicRoughnessImage).format, ModelImageFormat::Png);
+        EXPECT_EQ(At(model.images, *material.emissiveImage).format, ModelImageFormat::Jpeg);
+        EXPECT_EQ(material.occlusionStrength, 0.25f);
+        EXPECT_EQ(material.emissiveFactor, Vec3(4.0f, 2.0f, 0.0f)) << "the factor is kept in 0 to 1 first, then the strength multiplies it";
+        EXPECT_TRUE(model.warnings.empty());
+    }
+
+    TEST(GltfImportTest, TheOcclusionStrengthAndTheEmissiveStrengthAreKeptInTheirRange) {
+        const auto materialOf = [](StringView material) { return Import(GlbBuilder().Build(Format(R"("materials":[{}])", material))); };
+
+        const ModelData loud = Require(materialOf(R"({"emissiveFactor":[1,1,1],"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":1e30}}})"));
+        EXPECT_EQ(At(loud.materials, 0).emissiveFactor, Vec3(kMaxEmissiveStrength, kMaxEmissiveStrength, kMaxEmissiveStrength));
+        const ModelData dark = Require(materialOf(R"({"emissiveFactor":[1,1,1],"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":-3}}})"));
+        EXPECT_EQ(At(dark.materials, 0).emissiveFactor, Vec3(0.0f, 0.0f, 0.0f));
+        const ModelData unnamed = Require(materialOf(R"({"emissiveFactor":[2,1,1],"extensions":{"KHR_materials_emissive_strength":{}}})"));
+        EXPECT_EQ(At(unnamed.materials, 0).emissiveFactor, Vec3(1.0f, 1.0f, 1.0f)) << "without a strength the factor is the file's, kept in 0 to 1";
+
+        GlbBuilder builder;
+        const uint32_t png = builder.View(kPngBytes, sizeof(kPngBytes));
+        const String members = Format(R"("images":[{{"bufferView":{}}}],"textures":[{{"source":0}}],"materials":[{{"occlusionTexture":{{"index":0,"strength":7}}}}])", png);
+        EXPECT_EQ(At(Require(Import(builder.Build(members))).materials, 0).occlusionStrength, 1.0f);
+    }
+
+    TEST(GltfImportTest, AMapThatIsMalformedIsRefusedAndASecondSetOfCoordinatesIsAWarning) {
+        const auto build = [](StringView material) {
+            GlbBuilder builder;
+            const uint32_t png = builder.View(kPngBytes, sizeof(kPngBytes));
+            return Import(builder.Build(Format(R"("images":[{{"bufferView":{}}}],"textures":[{{"source":0}}],"materials":[{}])", png, material)));
+        };
+
+        ExpectRefused(build(R"({"occlusionTexture":{"index":1}})"), "'index' is 1");
+        ExpectRefused(build(R"({"emissiveTexture":{"index":5}})"), "'index' is 5");
+        ExpectRefused(build(R"({"pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":-1}}})"), "index");
+        ExpectRefused(build(R"({"occlusionTexture":{"index":0,"strength":"high"}})"), "strength");
+        ExpectRefused(build(R"({"occlusionTexture":0})"), "occlusionTexture");
+        ExpectRefused(build(R"({"emissiveTexture":{}})"), "without an index");
+        ExpectRefused(build(R"({"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":"x"}}})"), "emissiveStrength");
+        ExpectRefused(build(R"({"extensions":{"KHR_materials_emissive_strength":1}})"), "KHR_materials_emissive_strength");
+        ExpectRefused(build(R"({"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":1e999}}})"), "emissiveStrength");
+
+        const ModelData model = Require(build(R"({"emissiveTexture":{"index":0,"texCoord":1},"occlusionTexture":{"index":0,"texCoord":0}})"));
+        EXPECT_TRUE(HasWarning(model, "only the first texture coordinates"));
+        EXPECT_TRUE(At(model.materials, 0).emissiveImage.has_value());
+    }
+
     TEST(GltfImportTest, WhatIsNotShownIsAWarningSaidOnce) {
         GlbBuilder builder;
         const uint32_t positions = SquarePositions(builder);

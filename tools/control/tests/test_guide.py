@@ -16,7 +16,6 @@ from bagi_hints import HINTS, LOCAL_ONLY, NATIVE_HINTS, NATIVE_ONLY, PLAYING_ONL
 from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(TOOL_DIR.parent / "agentchat"))
 
 PROFILES = (LOCAL, APP, EDITOR, NATIVE)
 # A call written in a text; a method of an object (`ui.SetVar`, `self:on`) is not one
@@ -33,16 +32,13 @@ def texts(profile: str) -> dict[str, str]:
 
 def instructions() -> dict[str, str]:
     pytest.importorskip("mcp")
-    import agentchat_mcp
+    import bagi_mcp_profiles
     import bagi_mcp
-    import bagi_native_mcp
 
     return {
         "local": bagi_mcp.INSTRUCTIONS,
-        "chat": agentchat_mcp.INSTRUCTIONS,
-        "app": bagi_native_mcp.APP_INSTRUCTIONS,
-        "app chat": bagi_native_mcp.CHAT_INSTRUCTIONS,
-        "remote": agentchat_mcp.REMOTE_INSTRUCTIONS,
+        "app": bagi_mcp_profiles.APP_INSTRUCTIONS,
+        "remote": bagi_mcp_profiles.REMOTE_INSTRUCTIONS,
     }
 
 
@@ -72,15 +68,13 @@ def test_every_file_of_the_guide_belongs_to_a_topic():
 
 def test_every_call_a_topic_writes_is_a_tool_of_every_server_that_serves_it():
     pytest.importorskip("mcp")
-    import agentchat_mcp
+    import bagi_mcp_profiles
     import bagi_mcp
-    import bagi_native_mcp
 
     servers = {
         "local": (LOCAL, {tool.name for tool in bagi_mcp.server._tool_manager.list_tools()}),  # no public list outside the async protocol
-        "chat": (agentchat_mcp.STDIO.guide, set(agentchat_mcp.STDIO.tools)),
-        "app": (bagi_native_mcp.APP.guide, set(bagi_native_mcp.APP.tools)),
-        "remote": (agentchat_mcp.REMOTE.guide, set(agentchat_mcp.REMOTE.tools)),
+        "app": (bagi_mcp_profiles.APP.guide, set(bagi_mcp_profiles.APP.tools)),
+        "remote": (bagi_mcp_profiles.REMOTE.guide, set(bagi_mcp_profiles.REMOTE.tools)),
     }
     for server, (profile, tools) in servers.items():
         for topic, text in texts(profile).items():
@@ -99,15 +93,14 @@ def test_every_server_says_to_call_the_guide_first():
         assert "Call guide() first" in text, name
 
 
-@pytest.mark.parametrize("profile,served", [("STDIO", True), ("APP", True), ("REMOTE", False)])
+@pytest.mark.parametrize("profile,served", [("APP", True), ("REMOTE", False)])
 def test_the_scripts_topic_is_served_where_the_script_tools_are(profile, served):
     mcp = pytest.importorskip("mcp")
-    import agentchat_mcp
+    import bagi_mcp_profiles
     import bagi_mcp
-    import bagi_native_mcp
 
     session = bagi_mcp.session
-    server = agentchat_mcp.build_server(getattr(bagi_native_mcp if profile == "APP" else agentchat_mcp, profile), lambda: None)  # the guide reads no editor
+    server = bagi_mcp_profiles.build_server(getattr(bagi_mcp_profiles, profile), lambda: None)  # the guide reads no editor
 
     async def run():
         async with mcp.Client(server) as client:
@@ -196,15 +189,13 @@ CODE = re.compile(r"\b(?:[a-z]+(?:_[a-z]+)+|interning|hidden|unsupported)\b")
 
 def servers() -> dict:
     """The tools each server lists, by the name of its profile."""
-    import agentchat_mcp
+    import bagi_mcp_profiles
     import bagi_mcp
-    import bagi_native_mcp
 
     built = {
         "local": bagi_mcp.server,
-        "chat": agentchat_mcp.build_server(agentchat_mcp.STDIO, lambda: None),
-        "app": bagi_native_mcp.build_server(bagi_native_mcp.APP, lambda: None),
-        "remote": agentchat_mcp.build_server(agentchat_mcp.REMOTE, lambda: None),
+        "app": bagi_mcp_profiles.build_server(bagi_mcp_profiles.APP, lambda: None),
+        "remote": bagi_mcp_profiles.build_server(bagi_mcp_profiles.REMOTE, lambda: None),
     }
     return {name: {tool.name: tool for tool in asyncio.run(server.list_tools())} for name, server in built.items()}
 
@@ -373,10 +364,10 @@ def test_the_commands_topic_tells_the_long_rows_and_where_the_context_is():
 
 def test_the_instructions_of_the_editor_server_name_the_long_rows_and_the_context():
     pytest.importorskip("mcp")
-    import bagi_native_mcp
+    import bagi_mcp_profiles
 
     # The tool text is always in the agent's context; McpBudgetTest holds the byte budget of the committed table.
-    for text in (bagi_native_mcp.APP_INSTRUCTIONS, bagi_native_mcp.CHAT_INSTRUCTIONS):
+    for text in (bagi_mcp_profiles.APP_INSTRUCTIONS,):
         assert "job_status" in text and "wait" in text and 'log_since(0, "error")' in text
 
 

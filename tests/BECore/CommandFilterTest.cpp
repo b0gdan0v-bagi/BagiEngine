@@ -10,12 +10,12 @@ namespace BECore::Tests {
 
         Vector<EditorCommand> MakeCommands() {
             return {
-                {"file.quit"_intern, "Quit", std::nullopt, true},
-                {"view.resetLayout"_intern, "Reset Layout", std::nullopt, true},
-                {"view.saveLayout"_intern, "Save Layout As", std::nullopt, true},
-                {"scene.save"_intern, "Save Scene", std::nullopt, true},
-                {"config.save"_intern, "Save Config", std::nullopt, true},
-                {"view.preferences"_intern, "Preferences", std::nullopt, true},
+                {"file.quit"_intern, EditorCommandCategory::View, "Quit", std::nullopt, true},
+                {"view.resetLayout"_intern, EditorCommandCategory::View, "Reset Layout", std::nullopt, true},
+                {"view.saveLayout"_intern, EditorCommandCategory::View, "Save Layout As", std::nullopt, true},
+                {"scene.save"_intern, EditorCommandCategory::View, "Save Scene", std::nullopt, true},
+                {"config.save"_intern, EditorCommandCategory::View, "Save Config", std::nullopt, true},
+                {"view.preferences"_intern, EditorCommandCategory::View, "Preferences", std::nullopt, true},
             };
         }
 
@@ -57,10 +57,10 @@ namespace BECore::Tests {
 
     TEST(CommandFilterTest, PrefixAndWordStartBeatScatteredMatches) {
         const Vector<EditorCommand> commands = {
-            {"a.scatter"_intern, "Slow Cardigan Yak", std::nullopt, true},
-            {"b.word"_intern, "Open Layout", std::nullopt, true},
-            {"c.prefix"_intern, "Layout Reset", std::nullopt, true},
-            {"d.inside"_intern, "Play Style", std::nullopt, true},
+            {"a.scatter"_intern, EditorCommandCategory::View, "Slow Cardigan Yak", std::nullopt, true},
+            {"b.word"_intern, EditorCommandCategory::View, "Open Layout", std::nullopt, true},
+            {"c.prefix"_intern, EditorCommandCategory::View, "Layout Reset", std::nullopt, true},
+            {"d.inside"_intern, EditorCommandCategory::View, "Play Style", std::nullopt, true},
         };
         // The two scattered matches tie and keep the order of the table
         EXPECT_EQ(Filter("lay", commands), "Layout Reset|Open Layout|Slow Cardigan Yak|Play Style");
@@ -86,8 +86,8 @@ namespace BECore::Tests {
 
     TEST(CommandFilterTest, TitleMatchBeatsIdMatch) {
         const Vector<EditorCommand> commands = {
-            {"save.thing"_intern, "Open", std::nullopt, true},
-            {"x.y"_intern, "Save It", std::nullopt, true},
+            {"save.thing"_intern, EditorCommandCategory::View, "Open", std::nullopt, true},
+            {"x.y"_intern, EditorCommandCategory::View, "Save It", std::nullopt, true},
         };
         EXPECT_EQ(Filter("save", commands), "Save It|Open");
     }
@@ -141,7 +141,7 @@ namespace BECore::Tests {
         titles.reserve(40);
         for (int i = 0; i < 40; ++i) {
             titles.push_back(Format("Save {}", i));
-            commands.push_back({"x"_intern, StringView(titles.back().data(), titles.back().size()), std::nullopt, true});
+            commands.push_back({"x"_intern, EditorCommandCategory::View, StringView(titles.back().data(), titles.back().size()), std::nullopt, true});
         }
         const Span<const EditorCommand> span{commands.data(), commands.size()};
         const Vector<const EditorCommand*> found = FilterCommands("save", span);
