@@ -171,15 +171,13 @@ namespace BECore {
         BE_EDITOR_COMMAND(kConsoleShowClient, "console.showClient", CATEGORY = Tools);
         /// The chat windows (programs in pseudo-terminals, one dock window per chat: config/panels/TerminalChatPanel.xml). The `terminal.*` rows are the window's
         /// buttons and popups: the window's own TerminalChatModel runs them (a window has no "active chat", the bus cannot say which one clicked), and none takes an
-        /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. The compose field's: `send` pastes
-        /// its text into the program, `insertNode`, `insertAsset` and `insertContext` append the selected node's path, the selected asset's path or the editor
-        /// context to it
+        /// argument but `startChat`. `closeConfirm` / `closeCancel` answer the popup that asks first while the program runs. `insertNode`, `insertAsset` and
+        /// `insertContext` paste the selected node's path, the selected asset's path or the editor context into the program (no Enter)
         BE_EDITOR_COMMAND(kTerminalCloseConfirm, "terminal.closeConfirm", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalCloseCancel, "terminal.closeCancel", CATEGORY = Agents);
         /// The chat's client: `showCalls` opens the Console on its journal lines, `revertTab` takes back the newest steps it authored while nothing else came after
         BE_EDITOR_COMMAND(kTerminalShowCalls, "terminal.showCalls", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalRevertTab, "terminal.revertTab", CATEGORY = Agents);
-        BE_EDITOR_COMMAND(kTerminalSend, "terminal.send", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertNode, "terminal.insertNode", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertAsset, "terminal.insertAsset", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kTerminalInsertContext, "terminal.insertContext", CATEGORY = Agents);

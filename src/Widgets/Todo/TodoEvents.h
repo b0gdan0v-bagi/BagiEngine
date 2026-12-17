@@ -21,7 +21,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The Entries tab asks for a new chat window with the id of the selected entry in its compose field
+     * @brief The Entries tab asks for a new chat window and pastes the id of the selected entry into its program
      *
      * Emitted, not enqueued, by `TodoEntriesModel` (`todo.entries.startAgent`) and answered by `TerminalChatsWidget`, which opens the window itself. The chat
      * sends nothing to the program: the person presses Enter.
