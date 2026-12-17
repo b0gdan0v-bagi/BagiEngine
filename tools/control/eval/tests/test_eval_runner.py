@@ -244,6 +244,84 @@ def test_validate_proves_a_project_scenario(editor, scratch):
     assert result.ok and result.problems == [] and result.error is None
 
 
+CHECKOUT_FILE = "tools/demo/config/SceneConfig.xml"
+
+
+@pytest.fixture
+def repository(tmp_path):
+    """A small git repository: tracked files (one a symlink, one with a mode), an untracked file that must not be copied."""
+    root = tmp_path / "repo"
+    (root / "tools/demo/config").mkdir(parents=True)
+    (root / CHECKOUT_FILE).write_text("<scene/>", encoding="utf-8")
+    (root / "AGENTS.md").write_text("the checkout's own notes", encoding="utf-8")
+    (root / "link.md").symlink_to("AGENTS.md")
+    (root / "untracked.txt").write_text("not tracked", encoding="utf-8")
+    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "--", CHECKOUT_FILE, "AGENTS.md", "link.md"], check=True)
+    return root
+
+
+def checkout_scenario(**changes) -> EvalScenario:
+    return scenario(checkout="BagiDemo", untouched=[CHECKOUT_FILE], **changes)
+
+
+def test_a_checkout_run_works_in_a_copy_of_the_tracked_files_and_not_in_the_repository(editor, scratch, agent, repository, tmp_path):
+    checks = [Check("status", {"pointers": {"/project": None}}), NODE_CHECK]  # no `--project` flag: the editor runs the game itself
+    result = eval_runner.run_scenario(editor, checkout_scenario(checks=checks), agent, scratch, QUICK, repository=repository, keep=True)
+    assert result.passed, result.failures
+    assert "AGENTS.md here: yes" in result.agent.finalText and "editor variables seen: yes" in result.agent.finalText
+    copy = Path(result.folder) / "checkout"
+    assert (copy / CHECKOUT_FILE).read_text(encoding="utf-8") == "<scene/>"
+    assert (copy / "link.md").is_symlink() and os.readlink(copy / "link.md") == "AGENTS.md"
+    assert not (copy / "untracked.txt").exists() and not (copy / ".git").exists()
+
+
+def test_an_agent_that_edits_a_listed_file_of_the_copy_fails_and_the_repository_stays_as_it_was(editor, scratch, agent, repository, monkeypatch):
+    monkeypatch.setenv("FAKE_AGENT_MODE", "edit")
+    monkeypatch.setenv("FAKE_AGENT_EDIT", CHECKOUT_FILE)
+    result = eval_runner.run_scenario(editor, checkout_scenario(checks=[Check("status", {"pointers": {"/project": None}})]), agent, scratch, QUICK, repository=repository)
+    assert result.error is None and not result.passed
+    assert len(result.failures) == 1 and CHECKOUT_FILE in result.failures[0] and "changed by hand" in result.failures[0]
+    assert (repository / CHECKOUT_FILE).read_text(encoding="utf-8") == "<scene/>"
+
+
+def test_a_checkout_file_the_agent_does_not_touch_passes(editor, scratch, agent, repository, monkeypatch):
+    monkeypatch.setenv("FAKE_AGENT_MODE", "edit")
+    monkeypatch.setenv("FAKE_AGENT_EDIT", "AGENTS.md")
+    checks = [Check("status", {"pointers": {"/project": None}})]
+    assert eval_runner.run_scenario(editor, checkout_scenario(checks=checks), agent, scratch, QUICK, repository=repository).passed
+
+
+def test_an_untouched_file_the_repository_does_not_track_is_an_error_not_a_vacuous_pass(editor, scratch, agent, repository):
+    result = eval_runner.run_scenario(editor, scenario(checkout="BagiDemo", untouched=["untracked.txt"]), agent, scratch, QUICK, repository=repository)
+    assert result.error is not None and "untracked.txt" in result.error and not result.passed
+
+
+def test_a_folder_that_is_no_repository_is_an_error_result(editor, scratch, agent, tmp_path):
+    result = eval_runner.run_scenario(editor, checkout_scenario(), agent, scratch, QUICK, repository=tmp_path / "nowhere")
+    assert result.error is not None and not result.passed
+
+
+def test_validate_proves_a_checkout_scenario(editor, scratch, repository):
+    result = eval_runner.validate_scenario(editor, checkout_scenario(), scratch, QUICK, repository=repository)
+    assert result.ok and result.problems == [] and result.error is None
+
+
+def test_a_folder_run_gives_the_default_command_the_content_hint_and_a_plain_run_none(editor, scratch, repository, monkeypatch):
+    seen: list[tuple[bool, str]] = []
+    real = eval_agent.build_command
+
+    def spy(settings, prompt, config, url="", in_project=False, hint=""):
+        seen.append((in_project, hint))
+        return real(agent_with(), prompt, config, url, in_project, hint)
+
+    monkeypatch.setattr(eval_agent, "build_command", spy)
+    default = eval_agent.AgentSettings()  # no custom command: the hint is read
+    eval_runner.run_scenario(editor, checkout_scenario(), default, scratch, QUICK, repository=repository)
+    eval_runner.run_scenario(editor, scenario(), default, scratch, QUICK)
+    assert seen[0] == (True, eval_agent.read_content_hint()) and seen[1] == (False, "")
+
+
 def test_the_flags_the_overlay_and_the_scratch_folder_reach_the_editor(editor, scratch, agent):
     checks = [
         Check("status", {"pointers": {"/overlay": "{tmp}/overlay", "/extra": "{tmp}/extra"}}),

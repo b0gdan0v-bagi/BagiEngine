@@ -520,4 +520,15 @@ namespace BECore::Tests {
         EXPECT_EQ(ChooseTerminalChatFolder(Path(), {}, false, "/home"), "/home");
     }
 
+    TEST(TerminalAgentHintTest, ADevelopersChatKeepsTheNeutralHint) {
+        EXPECT_EQ(ChooseTerminalAgentHint(Path(), false, false), TerminalAgentHint::Neutral);
+    }
+
+    TEST(TerminalAgentHintTest, EveryCombinationWithAFactIsContent) {
+        for (int mask = 1; mask < 8; ++mask) {
+            const Path project = (mask & 1) != 0 ? Path("/e") : Path();
+            EXPECT_EQ(ChooseTerminalAgentHint(project, (mask & 2) != 0, (mask & 4) != 0), TerminalAgentHint::Content) << mask;
+        }
+    }
+
 }  // namespace BECore::Tests

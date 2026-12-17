@@ -40,8 +40,8 @@ namespace BECore {
         }
 
         /// What follows `exec <program>`: the flags that carry the hint, each part quoted
-        String AgentFlags(TerminalLauncherKind kind) {
-            const String hint = QuoteForShell(kEditorAgentHint);
+        String AgentFlags(TerminalLauncherKind kind, TerminalAgentHint agentHint) {
+            const String hint = QuoteForShell(GetTerminalAgentHint(agentHint));
             switch (kind) {
                 case TerminalLauncherKind::Claude:
                     return Format(" --append-system-prompt {} --mcp-config {} --settings {}", hint, QuoteForShell(ClaudeServerConfig()), QuoteForShell(ClaudeSettings()));
@@ -108,6 +108,16 @@ namespace BECore {
         return infos;
     }
 
+    StringView GetTerminalAgentHint(TerminalAgentHint hint) {
+        switch (hint) {
+            case TerminalAgentHint::Neutral:
+                return kEditorAgentHint;
+            case TerminalAgentHint::Content:
+                return kEditorContentAgentHint;
+        }
+        return kEditorAgentHint;
+    }
+
     String QuoteForShell(StringView text) {
         constexpr StringView kEmbeddedQuote = "'\\''";
         String quoted;
@@ -124,7 +134,7 @@ namespace BECore {
         return quoted;
     }
 
-    Vector<String> MakeLauncherArguments(TerminalLauncherKind kind, StringView shellPath) {
+    Vector<String> MakeLauncherArguments(TerminalLauncherKind kind, StringView shellPath, TerminalAgentHint hint) {
         Vector<String> arguments;
         arguments.emplace_back(shellPath.empty() ? kTerminalFallbackShell : shellPath);
         arguments.emplace_back(kLoginFlag);
@@ -132,7 +142,7 @@ namespace BECore {
         if (!program.empty()) {
             arguments.emplace_back(kInteractiveFlag);
             arguments.emplace_back(kCommandFlag);
-            arguments.emplace_back(Format("exec {}{}", program, AgentFlags(kind)));
+            arguments.emplace_back(Format("exec {}{}", program, AgentFlags(kind, hint)));
         }
         return arguments;
     }
