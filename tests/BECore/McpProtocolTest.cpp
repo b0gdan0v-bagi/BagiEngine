@@ -974,7 +974,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(McpProtocolTest, TheCommittedTableOffersTheFourPromptsAndEachCarriesItsRecipesUnderTheBudget) {
+    TEST_F(McpProtocolTest, TheCommittedTableOffersTheFivePromptsAndEachCarriesItsRecipesUnderTheBudget) {
         // MAX_MESSAGE_BYTES of tools/control/bagi_native_prompts.py
         constexpr size_t kMessageBudget = 6000;
         const ControlReply listed = Request("prompts/list");
@@ -982,7 +982,7 @@ namespace BECore::Tests {
         for (const JsonView prompt : MemberOf(listed.Result(), "prompts").Items()) {
             names.push_back(StringOf(prompt, "name"));
         }
-        EXPECT_EQ(names, (Vector<String>{"change-the-scene", "add-an-object", "check-and-save", "write-a-script"}));
+        EXPECT_EQ(names, (Vector<String>{"change-the-scene", "add-an-object", "check-and-save", "write-a-script", "add-a-model"}));
 
         for (const McpPrompt& prompt : _table->GetPrompts()) {
             const ControlReply reply = Request("prompts/get", Format(R"({{"name":"{}"}})", prompt.name));

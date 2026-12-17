@@ -213,6 +213,30 @@
         }
       ],
       "title": "Write a script"
+    },
+    {
+      "argument": {
+        "description": "What you want done, in your own words",
+        "name": "request"
+      },
+      "description": "Put a 3D model the person names on the scene, from their open Blender or the game's own models.",
+      "intro": "Put the model the person names on the open scene. The editor is open on the person's game and the tools of this server are the way to change it. Never edit a content file by hand. Look in their open Blender first when it is connected, then in the game; ask before any library, generation or paid step.",
+      "name": "add-a-model",
+      "reads": [
+        {
+          "recipe": "find-the-model",
+          "topic": "blender"
+        },
+        {
+          "recipe": "export-from-blender",
+          "topic": "blender"
+        },
+        {
+          "recipe": "import-and-place",
+          "topic": "blender"
+        }
+      ],
+      "title": "Add a model"
     }
   ],
   "recipes": [

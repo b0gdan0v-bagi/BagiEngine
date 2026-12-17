@@ -10,8 +10,8 @@ from test_guide import REPOSITORY_REFERENCE
 NATIVE_RECIPES = {(item.topic, item.recipe): item.text for item in bagi_guide.recipes(bagi_guide.NATIVE)}
 
 
-def test_the_four_prompts_of_the_guide_are_there_in_order():
-    assert [prompt.name for prompt in PROMPTS] == ["change-the-scene", "add-an-object", "check-and-save", "write-a-script"]
+def test_the_five_prompts_of_the_guide_are_there_in_order():
+    assert [prompt.name for prompt in PROMPTS] == ["change-the-scene", "add-an-object", "check-and-save", "write-a-script", "add-a-model"]
 
 
 def test_names_are_unique_and_slug_like():
