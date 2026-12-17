@@ -387,7 +387,7 @@ namespace BECore::Tests {
         EXPECT_EQ(LoadTerminalSettings(_file).chats.size(), 1u) << "a mode switch destroys the widget, and the windows come back at the next one";
     }
 
-    TEST_F(TerminalChatWindowTest, TheTodoCardsStartAgentOpensAWindowOfTheRememberedKindWithTheIdInItsFieldAndPastesNothing) {
+    TEST_F(TerminalChatWindowTest, TheTodoCardsStartAgentOpensAWindowOfTheRememberedKindAndTheIdReachesItsProgramWithNoEnter) {
         ASSERT_NO_FATAL_FAILURE(Start(kEchoProgram, true));
         AddByEvent(TerminalLauncherKind::Claude);
         Settle();
@@ -398,9 +398,9 @@ namespace BECore::Tests {
         ASSERT_EQ(_widget->GetChats().GetCount(), 2u);
         const TerminalChatId id = _widget->GetChats().GetView(1).id;
         EXPECT_EQ(Chat(id).kind, TerminalLauncherKind::Claude);
-        EXPECT_EQ(ViewOf(Model(id)).composeText, "fix-the-board");
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "ready"); }));
-        EXPECT_FALSE(ScreenHas(id, "fix-the-board")) << "the person reads the id in the field and sends it";
+        EXPECT_EQ(ViewOf(Model(id)).composeText, "") << "the window's field is not the way";
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(id, "fix-the-board"); }));
+        EXPECT_TRUE(ScreenHas(id, "ready"));
     }
 
     TEST_F(TerminalChatWindowTest, AStartAgentWithNoEntryIdIsAToastAndOpensNothing) {

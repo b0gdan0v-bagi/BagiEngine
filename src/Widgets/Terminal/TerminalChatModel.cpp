@@ -25,6 +25,7 @@ namespace BECore {
         constexpr StringView kNoNodeText = "No node selected: select one in the Scene Editor first";
         constexpr StringView kNoAssetText = "No asset selected: select one in the Asset Browser first";
         constexpr StringView kNoTodoPanelText = "This editor has no Todo panel";
+        constexpr StringView kPasteDroppedText = "The entry id was not sent: the program ended";
         constexpr StringView kMcpNotStartedText = "The editor's MCP server did not start, so the chat did not begin. Start it in the MCP panel";
 
         constexpr StringView kMcpOffBeforeBeginText = "MCP is off: a chat starts with the editor's MCP server, so its agent can read and change the project";
@@ -101,10 +102,61 @@ namespace BECore {
     void TerminalChatModel::Update() {
         const TerminalChatView* const chat = _chats != nullptr ? _chats->Find(_id) : nullptr;
         if (chat == nullptr) {
+            DropPendingPaste();
             return;
         }
         RetryBegin();
+        PastePendingWhenQuiet(*chat);
         SyncState(*chat);
+    }
+
+    void TerminalChatModel::PasteWhenQuiet(String text) {
+        _pendingPaste = std::move(text);
+        _screenRevisionKnown = false;
+        _sawOutput = false;
+        _quietFrames = 0;
+        _pendingWaitFrames = 0;
+    }
+
+    void TerminalChatModel::DropPendingPaste() {
+        if (_pendingPaste.empty()) {
+            return;
+        }
+        _pendingPaste.clear();
+        EditorToastEvent::Emit(ToastLevel::Warning, kPasteDroppedText);
+    }
+
+    // Counts only while the program runs: a chat not begun, or waiting for the MCP gate, has no screen to watch
+    void TerminalChatModel::PastePendingWhenQuiet(const TerminalChatView& chat) {
+        if (_pendingPaste.empty()) {
+            return;
+        }
+        if (chat.phase == TerminalSessionPhase::Exited || chat.phase == TerminalSessionPhase::Failed) {
+            DropPendingPaste();
+            return;
+        }
+        TerminalSession* const session = chat.phase == TerminalSessionPhase::Running ? _chats->GetSession(_id) : nullptr;
+        const TerminalScreen* const screen = session != nullptr ? session->GetScreen() : nullptr;
+        if (screen == nullptr) {
+            return;
+        }
+        const uint64_t revision = screen->GetScreenRevision();
+        if (!_screenRevisionKnown) {
+            _screenRevisionKnown = true;
+        } else if (revision != _lastScreenRevision) {
+            _sawOutput = true;
+            _quietFrames = 0;
+        } else {
+            ++_quietFrames;
+        }
+        _lastScreenRevision = revision;
+        ++_pendingWaitFrames;
+        if ((_sawOutput && _quietFrames >= kPastePendingQuietFrames) || _pendingWaitFrames >= kPastePendingWaitFrames) {
+            // No Enter: the person reads what arrived in the program and submits it there
+            session->Paste(_pendingPaste);
+            _pendingPaste.clear();
+            _screenFocus = true;
+        }
     }
 
     bool TerminalChatModel::RunCommand(StringView id, StringView /*argument*/) {

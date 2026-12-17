@@ -942,17 +942,48 @@ namespace BECore::Tests {
         EXPECT_TRUE(recorder.newEntries.empty());
     }
 
-    TEST_F(TerminalChatPanelAssetTest, InsertTakesTheCardsEntryIdIntoTheFieldAndSendsNothing) {
-        ASSERT_NO_FATAL_FAILURE(Open("stty -echo -icanon; echo ready; exec cat -v", true));
-        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
-        SetCompose("look at");
+    TEST_F(TerminalChatPanelAssetTest, ATextQueuedBeforeTheProgramWroteIsPastedOnlyAfterTheScreenWentQuiet) {
+        ASSERT_NO_FATAL_FAILURE(Open("sleep 0.3; stty -echo -icanon; echo ready; exec cat -v", true));
 
-        _model->Insert("fix-the-board");
+        _model->PasteWhenQuiet(String("fix-the-board"));
+        for (uint32_t i = 0; i < kPastePendingQuietFrames; ++i) {
+            Frame();
+        }
+        EXPECT_FALSE(ScreenHas(Session(), "fix-the-board")) << "the program has written nothing yet: no quiet to wait for";
+
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "ready"); }));
+        EXPECT_FALSE(ScreenHas(Session(), "fix-the-board")) << "the output has just changed the screen";
+        for (uint32_t i = 0; i < kPastePendingQuietFrames + 2; ++i) {
+            Frame();
+        }
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "fix-the-board"); }));
+        EXPECT_TRUE(View().started);
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, ATextQueuedOnAChatWhoseProgramEndedIsDroppedWithAToast) {
+        ASSERT_NO_FATAL_FAILURE(Open("echo bye", true));
+        ASSERT_TRUE(FramesUntil([&] { return View().exited; }));
+        Recorder recorder;
+
+        _model->PasteWhenQuiet(String("fix-the-board"));
         Settle();
 
-        EXPECT_EQ(View().composeText, "look at fix-the-board");
-        EXPECT_TRUE(View().canSend);
-        EXPECT_FALSE(ScreenHas(Session(), "fix-the-board")) << "nothing is pasted: cat would show it";
+        ASSERT_EQ(recorder.toasts.size(), 1u);
+        EXPECT_TRUE(Contains(recorder.toasts[0], "program ended")) << recorder.toasts[0].c_str();
+        EXPECT_FALSE(ScreenHas(Session(), "fix-the-board"));
+    }
+
+    TEST_F(TerminalChatPanelAssetTest, AProgramThatWritesNothingGetsTheTextOnlyAtTheWaitLimit) {
+        // The terminal's own echo shows the paste on the screen of a program that never writes, so the screen says when it arrived
+        ASSERT_NO_FATAL_FAILURE(Open("exec cat", true));
+
+        _model->PasteWhenQuiet(String("fix-the-board"));
+        for (uint32_t i = 0; i + 10 < kPastePendingWaitFrames; ++i) {
+            Frame();
+        }
+        EXPECT_FALSE(ScreenHas(Session(), "fix-the-board"));
+
+        ASSERT_TRUE(FramesUntil([&] { return ScreenHas(Session(), "fix-the-board"); })) << "the id is never lost";
     }
 
 }  // namespace BECore::Tests

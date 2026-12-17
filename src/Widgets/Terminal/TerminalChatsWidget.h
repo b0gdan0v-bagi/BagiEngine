@@ -23,7 +23,7 @@ namespace BECore {
      * `<widget type="TerminalChatsWidget"/>`; it registers no panel in `EditorPanelRegistry` (a chat window is not a workspace panel). At `Initialize` it reads
      * `terminal.json` of the user folder and puts the chats of the last run back as windows that have not begun. It answers `TerminalChatRequestEvent` (a new
      * chat of that kind, remembered as the last choice; the window begins it at once when the MCP server listens) and `TodoStartAgentRequestEvent` (a chat of
-     * the remembered kind with the entry's id in its compose field, nothing pasted). The windows are built in `Update`, as every panel's: `Draw` is empty.
+     * the remembered kind; the entry's id is pasted into its program when the screen is quiet, no Enter). The windows are built in `Update`, as every panel's: `Draw` is empty.
      *
      * `terminal.json` is written when the list changes (add, close) and never at the destructor: a mode switch destroys the widget, which ends every program
      * and revokes every token, and the next one brings the same windows back. Inert (no windows, a toast for a request) where there are no pseudo-terminals

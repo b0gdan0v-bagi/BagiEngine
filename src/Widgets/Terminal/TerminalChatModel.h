@@ -14,6 +14,12 @@ namespace BECore {
     /// How many frames a begin waits for the MCP server it asked to start before it gives up with a toast
     inline constexpr uint32_t kMcpStartWaitFrames = 120;
 
+    /// How many frames the program's screen must stay unchanged, after it wrote something, before `PasteWhenQuiet` pastes: an agent draws its input box
+    /// and then waits, and a text pasted earlier would land before it exists
+    inline constexpr uint32_t kPastePendingQuietFrames = 30;
+    /// How many frames of a running program `PasteWhenQuiet` waits for a quiet screen before it pastes anyway (a program that never stops drawing)
+    inline constexpr uint32_t kPastePendingWaitFrames = 600;
+
     /**
      * @brief What `TerminalChatPanel.xml` binds to: the lines about one chat's program, the MCP notice and the flags of its buttons
      *
@@ -93,7 +99,12 @@ namespace BECore {
         /// The asset the last selection named: a window opened after the selection has no event to learn it from
         void SetSelectedAsset(StringView path);
 
-        /// Appends @p piece to the compose field (the Todo card's Start agent puts an entry's id there); nothing is sent
+        /// Pastes @p text into the program once its screen has been quiet for `kPastePendingQuietFrames` after it wrote something, or after
+        /// `kPastePendingWaitFrames` of a running program (the Todo card's Start agent hands the entry's id over this way); no Enter. Replaces a text still
+        /// waiting. A program that ended or a chat that closed drops it with a toast
+        void PasteWhenQuiet(String text);
+
+        /// Appends @p piece to the compose field; nothing is sent
         void Insert(StringView piece);
 
         /// The chat is gone from the list
@@ -122,6 +133,8 @@ namespace BECore {
         void SyncNotice(const TerminalChatView& chat);
         void SyncClient(const TerminalChatView& chat);
         void SyncCanSend();
+        void PastePendingWhenQuiet(const TerminalChatView& chat);
+        void DropPendingPaste();
         void ShowCalls();
         void RevertChat();
         void Send();
@@ -138,6 +151,13 @@ namespace BECore {
         /// The asset of the last `AssetSelectedEvent` and the rest of the editor context, which the compose field's inserts read
         TodoContextSource _context;
         uint32_t _beginWaitFrames = 0;
+        /// The text `PasteWhenQuiet` waits to paste; empty when none, so a steady frame costs one test
+        String _pendingPaste;
+        uint64_t _lastScreenRevision = 0;
+        bool _screenRevisionKnown = false;
+        bool _sawOutput = false;
+        uint32_t _quietFrames = 0;
+        uint32_t _pendingWaitFrames = 0;
         bool _screenFocus = false;
         bool _consoleFocus = false;
         // What the view was last made from, so a steady frame formats nothing
