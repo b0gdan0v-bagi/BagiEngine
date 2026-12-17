@@ -271,7 +271,12 @@ namespace BECore {
         RegisterFileWatchControl(*_controlService, *_fileWatcher);
         RegisterEditorStateControl(*_controlService, *_editorDocuments);
         RegisterDocumentControl(*_controlService, *_contentDocuments, *_editorDocuments, editorRuns);
-        _sceneDocuments = MakeUnique<SceneDocumentSource>(activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService);
+        _sceneDocuments = MakeUnique<SceneDocumentSource>(
+            activeScene, authoring, *_sceneEditHistory, [] { return &GetConfigManager(); }, *_controlService,
+            [] {
+                const SceneManager* const manager = FindSceneManager();
+                return manager != nullptr ? manager->GetScenes() : Span<const IntrusivePtr<Scene>>();
+            });
         _sceneDocumentsHandle = MakeUnique<ContentDocumentsHandle>(_contentDocuments->Add(*_sceneDocuments));
         // Before the node files: a material under config/ that does not read would look like a broken node file to them
         _materialDocuments = MakeUnique<MaterialDocumentSource>(*_fileSystem, *_shaderLibrary, *_resourceManager);

@@ -57,6 +57,16 @@ namespace BECore::Tests {
 </SceneManager>
 )";
 
+        constexpr const char* kThreeScenes = R"(<?xml version="1.0" encoding="UTF-8"?>
+<SceneManager>
+  <scenes>
+    <scene type="Scene" name="Main"><nodes><node name="Box" /></nodes></scene>
+    <scene type="Scene" name="Menu"><nodes /></scene>
+    <scene type="Scene" name="Credits"><nodes /></scene>
+  </scenes>
+</SceneManager>
+)";
+
         constexpr StringView kX = R"({"document":"scene:Main","node":"Box","component":"TransformComponent","path":"x"})";
         constexpr StringView kSetX = R"({"document":"scene:Main","node":"Box","component":"TransformComponent","path":"x","value":77})";
         constexpr StringView kSetLayer = R"({"document":"scene:Main","node":"Box","path":"layer","value":3})";
@@ -79,7 +89,8 @@ namespace BECore::Tests {
             WriteFile(ConfigFile(), kSceneConfig);
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
             _client = _service.OpenLocalClient("tool");
-            _source = MakeUnique<SceneDocumentSource>([this] { return _active; }, [this] { return _authoring; }, _history, [this] { return _provided; }, _service);
+            _source = MakeUnique<SceneDocumentSource>([this] { return _active; }, [this] { return _authoring; }, _history, [this] { return _provided; }, _service,
+                                                      [this] { return _manager ? _manager->GetScenes() : Span<const IntrusivePtr<Scene>>(); });
             _handle = _documents.Add(*_source);
             Subscribe<SceneEvents::SceneNodeEditedEvent, &DocumentControlSceneTest::OnEdited>(this);
             Subscribe<SceneEvents::SceneSavedEvent, &DocumentControlSceneTest::OnSaved>(this);
@@ -169,6 +180,70 @@ namespace BECore::Tests {
         EXPECT_EQ(Call("doc_open", kOpen).Result().Raw(), row);
         EXPECT_EQ(Call("doc_open", R"({"path":"config/Other.xml"})").ErrorCode(), "unknown_document");
         EXPECT_EQ(Call("doc_get", R"({"document":"scene:Other","node":"Box","path":"layer"})").ErrorCode(), "unknown_document");
+    }
+
+    /// The id, `open` and `dirty` of each row of a `doc_list` answer, as `id=open/dirty;`
+    static String RowsOf(const ControlReply& reply) {
+        String rows;
+        const String raw(reply.Result().Raw());
+        for (const StringView id : {"scene:Credits", "scene:Main", "scene:Menu"}) {
+            const size_t at = raw.find(Format("\"id\":\"{}\"", id));
+            if (at == String::npos) {
+                continue;
+            }
+            // The row's fields are sorted: `dirty` comes first, `open` later, so each is read from this row's own braces
+            const size_t begin = raw.rfind('{', at);
+            const size_t end = raw.find('}', at);
+            const String row = raw.substr(begin, end - begin);
+            rows += Format("{}={}/{};", id, row.find("\"open\":true") != String::npos ? 1 : 0, row.find("\"dirty\":true") != String::npos ? 1 : 0);
+        }
+        return rows;
+    }
+
+    TEST_F(DocumentControlSceneTest, EveryLoadedSceneIsARowAndOnlyTheActiveOneIsOpen) {
+        WriteFile(ConfigFile(), kThreeScenes);
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(RowsOf(Call("doc_list")), "scene:Credits=0/0;scene:Main=1/0;scene:Menu=0/0;");
+        const ControlReply scenes = Call("doc_list", R"({"kind":"scene"})");
+        EXPECT_EQ(RowsOf(scenes), "scene:Credits=0/0;scene:Main=1/0;scene:Menu=0/0;");
+        EXPECT_NE(String(scenes.Result().Raw()).find(R"("path":"config/SceneConfig.xml")"), String::npos);
+        EXPECT_EQ(Call("doc_list", R"({"kind":"config"})").Result().Raw(), R"({"documents":[]})") << "the filter keeps the scene kind alone";
+
+        // The unsaved mark is the active scene's: the others have no steps of their own
+        EXPECT_EQ(Value("doc_set", R"({"document":"scene:Main","node":"Box","path":"layer","value":3})"), "3");
+        EXPECT_EQ(RowsOf(Call("doc_list")), "scene:Credits=0/0;scene:Main=1/1;scene:Menu=0/0;");
+    }
+
+    TEST_F(DocumentControlSceneTest, WhenTheActiveSceneChangesTheRowsSwap) {
+        WriteFile(ConfigFile(), kThreeScenes);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        _active = _manager->GetSceneByName("Menu"_intern);
+        ASSERT_NE(_active, nullptr);
+
+        EXPECT_EQ(RowsOf(Call("doc_list")), "scene:Credits=0/0;scene:Main=0/0;scene:Menu=1/0;");
+    }
+
+    TEST_F(DocumentControlSceneTest, AnInactiveSceneIsNoDocumentAndTheRefusalNamesTheRowThatSwitches) {
+        WriteFile(ConfigFile(), kThreeScenes);
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        const ControlReply reply = Call("doc_get", R"({"document":"scene:Menu","node":"Box","path":"layer"})");
+        EXPECT_EQ(reply.ErrorCode(), "unknown_document");
+        EXPECT_NE(String(reply.ErrorMessage()).find("scene.open"), String::npos);
+        EXPECT_NE(String(Call("doc_open", kOpen).Result().Raw()).find("scene:Main"), String::npos) << "the path still names the active scene";
+    }
+
+    TEST_F(DocumentControlSceneTest, WithoutAListProviderOnlyTheActiveSceneHasARow) {
+        WriteFile(ConfigFile(), kThreeScenes);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        SceneDocumentSource plain([this] { return _active; }, [] { return true; }, _history, [this] { return _provided; }, _service);
+
+        Vector<EditorDocumentState> rows;
+        plain.AppendFiles(rows);
+
+        ASSERT_EQ(rows.size(), 1u);
+        EXPECT_EQ(rows[0].id, "scene:Main");
     }
 
     TEST_F(DocumentControlSceneTest, WithoutASceneThereIsNoDocument) {
