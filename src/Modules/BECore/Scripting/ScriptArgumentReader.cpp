@@ -165,4 +165,18 @@ namespace BECore {
         return true;
     }
 
+    // The inline overrides of the header call ReadNumber in every unit that emits the vtable (MSVC: each one that constructs the reader),
+    // so each type is instantiated here once; the implicit instantiation of this unit is not exported
+    template bool ScriptArgumentReader::ReadNumber(StringView, bool&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, int8_t&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, uint8_t&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, int16_t&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, uint16_t&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, int32_t&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, uint32_t&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, int64_t&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, uint64_t&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, float&);
+    template bool ScriptArgumentReader::ReadNumber(StringView, double&);
+
 }  // namespace BECore

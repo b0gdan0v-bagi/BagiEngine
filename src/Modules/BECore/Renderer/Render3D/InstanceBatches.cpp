@@ -151,13 +151,13 @@ namespace BECore {
             const InstanceBatch draw{.mesh = key.mesh,
                                      .texture = key.texture,
                                      .normalMap = key.normalMap,
-                                     .metallicRoughnessMap = key.metallicRoughnessMap,
-                                     .occlusionMap = key.occlusionMap,
-                                     .emissiveMap = key.emissiveMap,
                                      .surface = key.surface,
                                      .doubleSided = key.doubleSided,
                                      .skinned = key.skinned,
-                                     .material = key.material};
+                                     .material = key.material,
+                                     .metallicRoughnessMap = key.metallicRoughnessMap,
+                                     .occlusionMap = key.occlusionMap,
+                                     .emissiveMap = key.emissiveMap};
             if (!_runs.empty() && BindSame(_runs.back().draw, draw)) {
                 _runs.back().end = position + 1;
                 continue;
