@@ -89,6 +89,13 @@ namespace BECore {
         /// Whether the node with the runtime id @p id is in the active scene's tree at this call; false in remote mode. A walk of the tree that allocates nothing,
         /// for a reader that keeps a `ReadSelection` answer over frames
         [[nodiscard]] virtual bool IsNodeAlive(uint64_t id) const = 0;
+
+        /**
+         * @brief Saves the active scene as the Save button does (the canvas rects into their node files first), and marks it saved when that worked
+         *
+         * @return whether the scene was written; false too without a scene, in remote mode and while the play session blocks the Save (nothing is written then)
+         */
+        [[nodiscard]] virtual bool SaveActiveScene() = 0;
     };
 
     class SceneEditorHostRegistry;

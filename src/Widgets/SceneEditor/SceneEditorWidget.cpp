@@ -815,6 +815,13 @@ namespace BECore {
         }
         _edits.SealFinishedGesture();
         RemoteSession* const remote = FindRemote();
+        // Also while the window is closed: a switch of the active scene (the Scenes panel) leaves the selection in a scene that is no longer shown, and the other panels follow it
+        if (remote == nullptr && _lastScene != nullptr && FindActiveScene() != _lastScene) {
+            Scene* const active = FindActiveScene();
+            AdoptScene(active);
+            AnnounceSelection(active);
+            AnnounceUIElement(active);
+        }
         if (remote != nullptr) {
             // Before the open check: the other panels let go of the local scene also while this window is closed
             if (!_showsRemote) {
@@ -1131,10 +1138,17 @@ namespace BECore {
         }
     }
 
-    void SceneEditorWidget::SaveScene() {
+    bool SceneEditorWidget::SaveActiveScene() {
+        if (FindRemote() != nullptr || CoreManager::GetPlaySession().IsSaveBlocked()) {
+            return false;
+        }
+        return SaveScene();
+    }
+
+    bool SceneEditorWidget::SaveScene() {
         auto* scene = CoreManager::GetSceneManager().GetActiveScene();
         if (!scene) {
-            return;
+            return false;
         }
 
         // The node files first: an instance whose rects are in its file then has nothing to override in the scene file. A failure here is logged and never stops the scene
@@ -1146,9 +1160,10 @@ namespace BECore {
         if (SaveSceneToConfig(Configs(), *scene)) {
             History().Bind(*scene);
             History().MarkSaved();
-        } else {
-            EditorToastEvent::Emit(ToastLevel::Error, kSaveFailedText);
+            return true;
         }
+        EditorToastEvent::Emit(ToastLevel::Error, kSaveFailedText);
+        return false;
     }
 
 }  // namespace BECore

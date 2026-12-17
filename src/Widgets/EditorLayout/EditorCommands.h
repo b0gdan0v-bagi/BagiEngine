@@ -308,6 +308,14 @@ namespace BECore {
         inline constexpr auto kSceneDialogsAddNode = "sceneDialogs.addNode"_intern;
         inline constexpr auto kSceneDialogsAddComponent = "sceneDialogs.addComponent"_intern;
         inline constexpr auto kSceneDialogsCancel = "sceneDialogs.cancel"_intern;
+        /// The Scenes panel (config/panels/ScenesPanel.xml names them). ScenesPanelModel owns them and runs them only while its panel is open. new makes a scene named by
+        /// the argument, else by the panel's name field, and opens it; open takes the name of a loaded scene as the argument. The question that opens for a scene with
+        /// unsaved changes is answered by openSave, openDiscard and openCancel (also the popup's `closeCommand`), which take no argument
+        inline constexpr auto kSceneNew = "scene.new"_intern;
+        inline constexpr auto kSceneOpen = "scene.open"_intern;
+        inline constexpr auto kSceneOpenSave = "scene.openSave"_intern;
+        inline constexpr auto kSceneOpenDiscard = "scene.openDiscard"_intern;
+        inline constexpr auto kSceneOpenCancel = "scene.openCancel"_intern;
         /// The Layouts and Delete Layout menus of the menu bar (config/panels/MainMenuPanel.xml names them). MainMenuModel owns them. menuOpened is the menus' `openCommand`
         /// (the folder is read again); load and delete take the name of a saved layout as the argument and do nothing for an empty or unknown one
         inline constexpr auto kLayoutsMenuOpened = "layouts.menuOpened"_intern;

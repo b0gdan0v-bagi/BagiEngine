@@ -112,6 +112,7 @@ namespace BECore {
         void SetInspectedLayer(int32_t layer) override;
         [[nodiscard]] SceneSelectionRead ReadSelection() override;
         [[nodiscard]] bool IsNodeAlive(uint64_t id) const override;
+        [[nodiscard]] bool SaveActiveScene() override;
 
     private:
         bool _open = true;  // the window's close button and its `view.*` command; a closed panel is skipped like a hidden dock tab
@@ -270,8 +271,10 @@ namespace BECore {
         /**
          * @brief Writes the pending canvas rects into their node files (UINodeFileSession), then saves the active scene with SaveSceneToConfig; the unsaved mark stays when that fails. Not to be
          * called while the PlaySession blocks the Save: the node files would get what the game did
+         *
+         * @return whether the scene file was written; false for no active scene
          */
-        void SaveScene();
+        bool SaveScene();
 
         /// The primary node when the active scene is the one the selection belongs to and the node is alive in its tree, else null; null in remote mode. The models of the
         /// panel assets are updated before this widget, so its own Update has not yet dropped a node that died or a scene that was replaced

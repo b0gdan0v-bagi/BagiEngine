@@ -21,6 +21,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/NodeFileImages.h>
+#include <BECore/Scene/SceneCatalog.h>
 #include <BECore/Scene/SceneControlComponents.h>
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -110,6 +111,7 @@ namespace BECore::Tests {
             }
 
             Vector<const SceneNode*> nodes;
+            size_t told = 0;
             const UIElement* element = nullptr;
             /// An empty selection was told while the session still said Play: before a Stop replaced the nodes
             bool toldNoneWhilePlaying = false;
@@ -117,6 +119,7 @@ namespace BECore::Tests {
         private:
             void OnSelection(const SceneSelectionChangedEvent& event) {
                 nodes.assign(event.nodes.begin(), event.nodes.end());
+                ++told;
                 toldNoneWhilePlaying |= event.nodes.empty() && !CoreManager::GetPlaySession().IsEditing();
             }
             void OnElement(const UIElementSelectedEvent& event) {
@@ -1521,6 +1524,24 @@ namespace BECore::Tests {
         EXPECT_EQ(read.count, 0u);
         EXPECT_TRUE(read.nodes.empty());
         session.Detach();
+    }
+
+    TEST_F(SceneEditorUndoTest, ASwitchOfTheActiveSceneDropsTheSelectionAndTheStepsOfTheSceneLeftEvenWithTheWindowClosed) {
+        Select(Node("Board"));
+        ASSERT_TRUE(History().RenameNode(ActiveScene(), Node("Board"), "Renamed"_intern));
+        History().MarkSaved();                    // what the Scenes panel's question leaves behind: a switch never carries unsaved edits over
+        Run(EditorCommandIds::kViewSceneEditor);  // closes the window: the switch must not wait for it to draw
+        const SelectionRecorder told;
+        ASSERT_TRUE(_manager->AddScene(MakeNewScene("Second"_intern, &ActiveScene())));
+
+        _manager->SetActiveScene("Second"_intern);
+        Settle();
+
+        EXPECT_GE(told.told, 1u) << "the panels that follow the selection must let go of the old scene's nodes";
+        EXPECT_TRUE(told.nodes.empty());
+        EXPECT_FALSE(_editor->GetInspected().hasSelection);
+        EXPECT_FALSE(IsDirty());
+        EXPECT_EQ(StepCount(), 0u);
     }
 
 }  // namespace BECore::Tests

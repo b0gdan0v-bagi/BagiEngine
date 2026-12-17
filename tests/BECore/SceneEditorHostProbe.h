@@ -2,6 +2,7 @@
 
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <cstdint>
 
@@ -39,6 +40,18 @@ namespace BECore::Tests {
             return eastl::find(gone.begin(), gone.end(), id) == gone.end();
         }
 
+        /// Counts the call and answers `saveResult`; a successful save leaves the scene without unsaved changes, as the widget's does
+        [[nodiscard]] bool SaveActiveScene() override {
+            ++saves;
+            if (saveHook) {
+                saveHook();
+            }
+            if (saveResult) {
+                inspected.dirty = false;
+            }
+            return saveResult;
+        }
+
         /// Makes @p name the one selected node of a scene with no unsaved changes
         void SelectOne(StringView name) {
             inspected = SceneInspectedNode{};
@@ -52,6 +65,10 @@ namespace BECore::Tests {
         /// What `ReadSelection` answers
         SceneSelectionRead selection;
         size_t selectionReads = 0;
+        size_t saves = 0;
+        bool saveResult = true;
+        /// Runs inside `SaveActiveScene`, before it answers: what the test wants to see at the moment of the save
+        MoveOnlyFunction<void()> saveHook;
         /// The ids `IsNodeAlive` answers false for
         Vector<uint64_t> gone;
         /// Every call, in order, also the ones the host refused
