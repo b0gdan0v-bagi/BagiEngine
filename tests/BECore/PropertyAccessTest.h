@@ -21,6 +21,15 @@ namespace BECore::PropertyAccessData {
 
     CORE_ENUM(PaShade, uint8_t, Dark, Mid, Light)
 
+    /// More values than a refusal lists
+    CORE_ENUM(PaWide, uint8_t, W00, W01, W02, W03, W04, W05, W06, W07, W08, W09, W10, W11, W12, W13, W14, W15, W16, W17, W18, W19)
+
+    struct PaWideHolder {
+        BE_CLASS(PaWideHolder)
+
+        BE_REFLECT_FIELD PaWide wide = PaWide::W00;
+    };
+
     /// The deepest of three nested structs
     struct PaCore {
         BE_CLASS(PaCore)
