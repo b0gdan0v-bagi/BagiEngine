@@ -62,8 +62,8 @@ A new command is a marker and a row; a new panel with a toggle is a row `view.<n
 
 ## The check for a newer release
 
-- `config/ReleaseConfig.xml` (`<root url="..."/>`, `https://` or `file://`), which only a package made for releases has, turns it on. The address is asked once a run, when the menu bar's model first updates, by `curl` as a child process.
-- The answer is `{"version": "MAJOR.MINOR.PATCH", "url": "https://..."}`; a version above `kEngineVersion` offers the link (`help.openRelease`). A failure is only a log line.
+- `config/ReleaseConfig.xml` (`<root url="..." build="..."/>`, `url` `https://` or `file://`), which only a package made for releases has, turns it on; `build`, optional, is the package's own build number, written by `tools/export`. The address is asked once a run, when the menu bar's model first updates, by `curl` as a child process.
+- The answer is `{"version": "MAJOR.MINOR.PATCH", "url": "https://...", "build": <n>}`, `build` optional. When the answer and the package both name a build, only a higher one offers the link (`help.openRelease`), whatever the versions: the published builds of one engine version differ. Else a version above `kEngineVersion` does, so a hand-hosted file of two texts works. A failure is only a log line.
 - `ReleaseCheck` belongs to the process, not to a model: two bars hold a model each and a mode switch makes them again.
 
 ## Whose folder

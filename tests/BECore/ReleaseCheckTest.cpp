@@ -31,6 +31,18 @@ namespace BECore::Tests {
             return Format(R"({{"version": "{}", "url": "{}"}})", version, url);
         }
 
+        /// @p build is the JSON text of the value, so that a case can spell a wrong one
+        String BuildAnswer(StringView version, StringView build) {
+            return Format(R"({{"version": "{}", "url": "{}", "build": {}}})", version, kLink, build);
+        }
+
+        ReleaseSettings Settings(StringView url = kAddress, uint64_t build = 0) {
+            ReleaseSettings settings;
+            settings.url = String(url.data(), url.size());
+            settings.build = build;
+            return settings;
+        }
+
         class ToastRecorder : public SubscriptionHolder {
         public:
             ToastRecorder() {
@@ -71,13 +83,13 @@ namespace BECore::Tests {
 
     TEST_F(ReleaseCheckTest, OnlyANewerVersionWithAnHttpsLinkIsAnOffer) {
         for (const String& version : {NextPatch(), Format("{}.0.0", kEngineVersionMajor + 1)}) {
-            const auto offer = ParseReleaseAnswer(Answer(version));
+            const auto offer = ParseReleaseAnswer(Answer(version), 0);
             ASSERT_TRUE(offer.has_value() && offer->has_value()) << version.c_str();
             EXPECT_EQ((*offer)->version, version);
             EXPECT_EQ(StringView((*offer)->url), kLink);
         }
         for (const StringView version : {kEngineVersion, StringView("0.0.0")}) {
-            const auto offer = ParseReleaseAnswer(Answer(version));
+            const auto offer = ParseReleaseAnswer(Answer(version), 0);
             ASSERT_TRUE(offer.has_value()) << offer.error().c_str();
             EXPECT_FALSE(offer->has_value());
         }
@@ -102,13 +114,58 @@ namespace BECore::Tests {
             tooLong,
         };
         for (const String& text : refused) {
-            EXPECT_FALSE(ParseReleaseAnswer(text).has_value()) << text.substr(0, 100).c_str();
+            EXPECT_FALSE(ParseReleaseAnswer(text, 0).has_value()) << text.substr(0, 100).c_str();
         }
     }
 
+    TEST_F(ReleaseCheckTest, TwoKnownBuildsDecideWhateverTheVersions) {
+        constexpr uint64_t kOwnBuild = 100;
+        const String running(kEngineVersion.data(), kEngineVersion.size());
+
+        const auto higher = ParseReleaseAnswer(BuildAnswer(running, "101"), kOwnBuild);
+        ASSERT_TRUE(higher.has_value() && higher->has_value());
+        EXPECT_EQ((*higher)->build, 101u);
+
+        for (const String& text : {BuildAnswer(NextPatch(), "100"), BuildAnswer(NextPatch(), "99")}) {
+            const auto offer = ParseReleaseAnswer(text, kOwnBuild);
+            ASSERT_TRUE(offer.has_value()) << offer.error().c_str();
+            EXPECT_FALSE(offer->has_value()) << text.c_str();
+        }
+    }
+
+    TEST_F(ReleaseCheckTest, WithoutEitherBuildTheVersionDecides) {
+        const String running(kEngineVersion.data(), kEngineVersion.size());
+        constexpr uint64_t kOwnBuild = 100;
+        const Pair<String, uint64_t> offered[] = {{Answer(NextPatch()), kOwnBuild}, {BuildAnswer(NextPatch(), "1"), 0}};
+        for (const auto& [text, ownBuild] : offered) {
+            const auto offer = ParseReleaseAnswer(text, ownBuild);
+            EXPECT_TRUE(offer.has_value() && offer->has_value()) << text.c_str();
+        }
+        const Pair<String, uint64_t> notOffered[] = {{Answer(running), kOwnBuild}, {BuildAnswer(running, "101"), 0}};
+        for (const auto& [text, ownBuild] : notOffered) {
+            const auto offer = ParseReleaseAnswer(text, ownBuild);
+            EXPECT_TRUE(offer.has_value() && !offer->has_value()) << text.c_str();
+        }
+    }
+
+    TEST_F(ReleaseCheckTest, AnAnswerWithABuildThatIsNoPositiveWholeNumberIsRefused) {
+        for (const StringView build : {StringView(R"("101")"), StringView("101.5"), StringView("-1"), StringView("0"), StringView("null")}) {
+            EXPECT_FALSE(ParseReleaseAnswer(BuildAnswer(NextPatch(), build), 0).has_value()) << String(build.data(), build.size()).c_str();
+        }
+    }
+
+    TEST_F(ReleaseCheckTest, TheBuildOfThePackageReachesTheComparisonAndTheNotice) {
+        Check().Start(Settings(kAddress, 100));
+        _services->answer = BuildAnswer(kEngineVersion, "101");
+        Check().Update();
+        ASSERT_NE(Check().GetOffer(), nullptr);
+        ASSERT_EQ(_toasts.texts.size(), 1u);
+        EXPECT_NE(_toasts.texts[0].find("(build 101)"), String::npos);
+    }
+
     TEST_F(ReleaseCheckTest, TheAddressIsAskedOnceAndANewerReleaseIsToldOnce) {
-        Check().Start(String(kAddress));
-        Check().Start(String(kAddress));
+        Check().Start(Settings());
+        Check().Start(Settings());
         Check().Update();
         EXPECT_EQ(Check().GetOffer(), nullptr);
         Check().OpenOffer();
@@ -128,7 +185,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReleaseCheckTest, AFailedRequestOffersNothing) {
-        Check().Start(String(kAddress));
+        Check().Start(Settings());
         _services->answer = std::unexpected(String("curl ended with 22"));
         Check().Update();
         EXPECT_EQ(Check().GetOffer(), nullptr);
@@ -136,14 +193,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReleaseCheckTest, AnAddressOfAnotherSchemeIsNeverAsked) {
-        Check().Start(String("http://releases.example/latest.json"));
+        Check().Start(Settings("http://releases.example/latest.json"));
         EXPECT_TRUE(Check().IsStarted());
         EXPECT_TRUE(_services->asked.empty());
     }
 
     TEST_F(ReleaseCheckTest, TheMenuModelShowsAnOfferAndOpensItsPage) {
         const IntrusivePtr<MainMenuModel> model = New<MainMenuModel>();
-        Check().Start(String(kAddress));
+        Check().Start(Settings());
         model->Update();
         EXPECT_FALSE(model->GetView().hasRelease);
         _services->answer = Answer(NextPatch());
@@ -159,15 +216,23 @@ namespace BECore::Tests {
         EXPECT_TRUE(Check().IsStarted());
         EXPECT_TRUE(_services->asked.empty()) << "the engine ships no ReleaseConfig.xml";
 
-        TestTempFolder folder("release_config");
-        WriteFile(folder.PathOf("ReleaseConfig.xml"), Format(R"(<?xml version="1.0"?><root url="{}"/>)", kAddress));
-        FileSystem fileSystem;
-        ASSERT_TRUE(fileSystem.Mount(MountPoints::config, Path(folder.PathOf("ReleaseConfig.xml")).Parent()));
-        ConfigManager configs{fileSystem};
-        configs.Initialize();
-        const Optional<String> address = ReadReleaseAddress(configs);
-        ASSERT_TRUE(address.has_value());
-        EXPECT_EQ(StringView(*address), kAddress);
+        const auto read = [](const char* folderName, StringView rootAttributes) {
+            const TestTempFolder folder(folderName);
+            WriteFile(folder.PathOf("ReleaseConfig.xml"), Format(R"(<?xml version="1.0"?><root {}/>)", rootAttributes));
+            FileSystem fileSystem;
+            EXPECT_TRUE(fileSystem.Mount(MountPoints::config, Path(folder.PathOf("ReleaseConfig.xml")).Parent()));
+            ConfigManager configs{fileSystem};
+            configs.Initialize();
+            return ReadReleaseSettings(configs);
+        };
+
+        const Optional<ReleaseSettings> withoutBuild = read("release_config", Format(R"(url="{}")", kAddress));
+        ASSERT_TRUE(withoutBuild.has_value());
+        EXPECT_EQ(StringView(withoutBuild->url), kAddress);
+        EXPECT_EQ(withoutBuild->build, 0u);
+        const Optional<ReleaseSettings> withBuild = read("release_config_build", Format(R"(url="{}" build="3502")", kAddress));
+        ASSERT_TRUE(withBuild.has_value());
+        EXPECT_EQ(withBuild->build, 3502u);
     }
 
     /// The arguments the real `curl` gets, over a file: no test reaches the network

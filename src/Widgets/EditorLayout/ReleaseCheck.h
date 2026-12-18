@@ -16,22 +16,26 @@ namespace BECore {
 
         /// Where the newest release is asked for, `https://` or `file://`
         BE_REFLECT_FIELD String url;
+        /// The build of this package; 0 when unknown
+        BE_REFLECT_FIELD uint64_t build = 0;
     };
 
     /// A release above the running program
     struct ReleaseOffer {
         String version;
-        String url;  ///< `https://`, printable ASCII: it goes into a log line and to the browser
+        String url;          ///< `https://`, printable ASCII: it goes into a log line and to the browser
+        uint64_t build = 0;  ///< 0 when the answer names none
     };
 
     inline constexpr size_t kMaxReleaseAnswerBytes = 64 * 1024;
 
-    /// Reads an answer `{"version": "MAJOR.MINOR.PATCH", "url": "https://..."}`: none for a release that is not newer than this program, the
-    /// reason for a text that is no such answer
-    [[nodiscard]] std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text);
+    /// Reads an answer `{"version": "MAJOR.MINOR.PATCH", "url": "https://...", "build": <n>}`, `build` optional: none for a release that is
+    /// not newer than this program, the reason for a text that is no such answer. @p ownBuild is 0 when this program's build is unknown;
+    /// when both builds are known they decide, else the version does
+    [[nodiscard]] std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text, uint64_t ownBuild);
 
-    /// The `url` of `ReleaseConfig.xml`; none without that config
-    [[nodiscard]] Optional<String> ReadReleaseAddress(const ConfigManager& configs);
+    /// `ReleaseConfig.xml`; none without that config
+    [[nodiscard]] Optional<ReleaseSettings> ReadReleaseSettings(const ConfigManager& configs);
 
     /// What the check asks of the outside world; a test stands in for it, so that no test reaches the network or opens a browser
     class IReleaseServices {
@@ -61,8 +65,8 @@ namespace BECore {
             _services = std::move(services);
         }
 
-        /// Asks @p address; only the first call counts, and none means that there is nothing to ask
-        void Start(const Optional<String>& address);
+        /// Asks the address of @p settings; only the first call counts, and none means that there is nothing to ask
+        void Start(const Optional<ReleaseSettings>& settings);
 
         [[nodiscard]] bool IsStarted() const {
             return _started;
@@ -82,6 +86,7 @@ namespace BECore {
     private:
         UniquePtr<IReleaseServices> _services;
         Optional<ReleaseOffer> _offer;
+        uint64_t _ownBuild = 0;
         bool _started = false;
         bool _waiting = false;
     };
