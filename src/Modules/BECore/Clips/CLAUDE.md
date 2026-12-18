@@ -99,7 +99,11 @@ A `Sound` sub-track plays the file `target` on the `Sfx` bus from a callback at 
 
 ## Mixing
 
-`ClipMixer::Play` plays a clip as a **layer**: the same `Timeline` as `PlayClip`'s, but its setters hand the sample to a **channel** (one field of one component object) that writes the blend of the layers that count. The blend, weights, `Fade`, `CrossFade`, lifetime and re-entrance are in `ClipMixer.h`.
+`ClipMixer::Play` plays a clip as a **layer**: the same `Timeline` as `PlayClip`'s, but its setters hand the sample to a **channel** (one field of one component object) that writes the blend. The API contracts are in `ClipMixer.h`.
+
+- **The blend:** a layer counts on a channel once it has handed a sample and while its weight is above 0; one whose clip ended keeps counting with its last sample until removed. None counts: the field keeps its value. One: its sample exactly. Several: `float`, `Vec2` and `Color` take the mean weighted and normalized by the weights, `bool` the value of the heaviest, a tie to the layer started later.
+- **Weights** are 0..1, anything else is refused. `Fade` is a tween of the weight in game time, not scaled by the clip's `SetSpeed`; `CrossFade` brings one layer to 1 and removes the others (start the incoming layer at 0).
+- **Lifetime:** a component that owns the mixer and is the target of a clip is a cycle `owner -> mixer -> channel -> owner`, broken by `Clear()` in `OnDetached`, which never resets the pointer. `OnPropertyWritten` and `onCancel` may call back into the same mixer.
 
 ## The component
 
