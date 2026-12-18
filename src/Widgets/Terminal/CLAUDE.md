@@ -7,7 +7,7 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 ## Launchers and `terminal.json`
 
 - **The token is on no command line.** Claude gets the `bagi-editor` server through `--mcp-config` as `${BAGI_MCP_URL}` / `${BAGI_MCP_TOKEN}`, which claude expands itself, and the project's `.mcp.json` copy of the server is turned off, so it is neither asked about nor listed twice.
-- **The agent hints** (`TerminalLaunchers.h`; which one a chat gets: `ChooseTerminalAgentHint`) are ASCII with no `'`, and the content and no-project ones have no `"` or `\` either: `tools/control/eval/eval_agent.py` reads the content text from the header.
+- **The agent hints** (`TerminalLaunchers.h`; which one a chat gets: `ChooseTerminalAgentHint`) are ASCII with no `'`, and the content and no-project ones have no `"` or `\` either: `tools/control/eval/eval_agent.py` reads the content text from the header. The no-project one names the plain editor's page (`kPlainEditorPageUrl`, `EditorHost.h`), where a game of one's own is made.
 - **Availability** is `FindProgram`, so a program the login profile's `PATH` lacks fails inside the window with the shell's own message.
 - **`terminal.json`** (the editor's user folder, `widgets-module.md`, "Per-user files") holds `launcher` (`shell`, `claude`, `opencode`, `gemini`: the last pick of the New chat dialog), `chats` (a list of `{id, kind, title}`, what `TerminalChats::Restore` takes) and `nextChatId`. A bad or wrong-typed value is the default, a chat entry of the wrong type is dropped alone, a title is cleaned and cut; an unknown key is kept and written back, an unreadable file is moved to `.bad` by the first write, loading never writes.
 

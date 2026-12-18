@@ -108,9 +108,10 @@ def test_the_package_is_a_bundle_and_its_zip(tmp_path):
     }
 
 
-def test_the_editor_app_of_the_demo_has_its_own_bundle_id():
+def test_an_editor_app_with_a_page_has_its_own_bundle_id():
     assert package_app.editor_bundle_id("BagiDemo") == "dev.bagi.demoeditor"
-    assert package_app.editor_bundle_id("BagiPlayer") == "dev.bagiengine.editor"
+    assert package_app.editor_bundle_id("BagiPlayer") == "dev.bagi.editor"
+    assert package_app.editor_bundle_id(TARGET) == "dev.bagiengine.editor"
 
 
 def test_the_editor_app_takes_the_bundle_id_of_its_target(tmp_path, monkeypatch):

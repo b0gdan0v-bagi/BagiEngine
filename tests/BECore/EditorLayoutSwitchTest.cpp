@@ -15,6 +15,7 @@
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/EditorLayoutWidget.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
@@ -32,6 +33,17 @@
 namespace BECore::Tests {
 
     namespace {
+
+        /// The addresses RecordPage got: the widget's opener is a plain function, so no test reaches the person's browser
+        Vector<String>& OpenedPages() {
+            static Vector<String> pages;
+            return pages;
+        }
+
+        String RecordPage(StringView url) {
+            OpenedPages().emplace_back(url.data(), url.size());
+            return {};
+        }
 
         /// A docked panel that is only a flag, registered as the editor's panels are
         class FlagPanel : public IEditorPanel {
@@ -155,6 +167,29 @@ namespace BECore::Tests {
         ImGuiFonts _fonts;
         IntrusivePtr<EditorLayoutWidget> _widget;
     };
+
+    TEST_F(EditorLayoutSwitchTest, GetTheEditorOpensThePlainEditorsPageOnceAndOnlyWhereItIsOffered) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedProjectTemplates templates(false);
+        OpenedPages().clear();
+        Start();
+        _widget->SetUrlOpener(&RecordPage);
+        Frame();
+
+        {
+            const ScopedSealedPackage sealed(false);
+            EditorCommandEvent::Emit(EditorCommandIds::kHelpGetEditor);
+            Frame();
+            EXPECT_TRUE(OpenedPages().empty());
+        }
+
+        const ScopedSealedPackage sealed(true);
+        EditorCommandEvent::Emit(EditorCommandIds::kHelpGetEditor);
+        Frame();
+        Frame();
+        ASSERT_EQ(OpenedPages().size(), 1u);
+        EXPECT_EQ(StringView(OpenedPages().front()), kPlainEditorPageUrl);
+    }
 
     TEST_F(EditorLayoutSwitchTest, TheStoredChoiceIsInForceAtTheFirstFrame) {
         WriteFile(_directory / kPreferencesFileName, R"({"version":1,"layout":"phone"})");

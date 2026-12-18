@@ -23,10 +23,11 @@ WEB_PUBLISH_JOB = "publish-web"
 WORKPLACE_PUBLISH_JOB = "publish-workplace"
 APK_PUBLISH_JOB = "publish-apk"
 APK_PAGE = "demo-android"
-# pipeline -> (desktop target, site page, whether the app opens in the Agents workspace): the demo's editor app and the plain one
+# pipeline -> (desktop target, site page, whether the app opens in the Agents workspace, the bundle id the page expects): the demo's
+# editor app and the plain one
 APP_PIPELINES = {
-    "macos": ("BagiDemo", "demo-macos", True),
-    "editor": ("BagiPlayer", "editor-macos", False),
+    "macos": ("BagiDemo", "demo-macos", True, "dev.bagi.demoeditor"),
+    "editor": ("BagiPlayer", "editor-macos", False, "dev.bagi.editor"),
 }
 
 
@@ -87,7 +88,7 @@ class MacosPipelineTest(unittest.TestCase):
         return self.document["pipelines"][pipeline]["jobs"]
 
     def test_the_gate_offers_the_zip_the_build_step_writes(self):
-        for pipeline, (target, _page, chat) in APP_PIPELINES.items():
+        for pipeline, (target, _page, chat, _bundle) in APP_PIPELINES.items():
             with self.subTest(pipeline=pipeline):
                 jobs = self.jobs_of(pipeline)
                 self.assertEqual(jobs["try"]["gate"]["files"], ["app.package"])
@@ -103,7 +104,7 @@ class MacosPipelineTest(unittest.TestCase):
                 self.assertNotIn("--game", words)
 
     def test_the_publish_goes_to_the_apps_page_after_the_try_and_the_tests_on_main_only(self):
-        for pipeline, (_target, page, _chat) in APP_PIPELINES.items():
+        for pipeline, (_target, page, _chat, _bundle) in APP_PIPELINES.items():
             with self.subTest(pipeline=pipeline):
                 job = self.jobs_of(pipeline)["publish"]
                 self.assertEqual(job["needs"], ["try", "tests"])
@@ -120,19 +121,18 @@ class MacosPipelineTest(unittest.TestCase):
                     self.assertFalse([step for step in self.jobs_of(pipeline)[name].get("steps", []) if "--publish" in step])
 
     def test_the_two_apps_go_to_two_pages_the_site_can_name(self):
-        pages = [page for _target, page, _chat in APP_PIPELINES.values()]
+        pages = [page for _target, page, _chat, _bundle in APP_PIPELINES.values()]
         self.assertEqual(len(set(pages)), len(pages))
         for page in pages:
             with self.subTest(page=page):
-                self.assertRegex(page, site_upload.PAGE_PATTERN.pattern)
                 self.assertIsNotNone(site_upload.PAGE_PATTERN.fullmatch(page))
 
-    def test_the_plain_editor_keeps_the_default_bundle_id_and_the_demo_has_its_own(self):
-        plain, demo = APP_PIPELINES["editor"][0], APP_PIPELINES["macos"][0]
-        self.assertNotIn(plain, package_app.EDITOR_BUNDLE_IDS)
-        self.assertEqual(package_app.editor_bundle_id(plain), package_app.BUNDLE_ID)
-        self.assertIn(demo, package_app.EDITOR_BUNDLE_IDS)
-        self.assertNotEqual(package_app.editor_bundle_id(demo), package_app.BUNDLE_ID)
+    def test_each_app_has_the_bundle_id_of_its_page_and_the_ids_differ(self):
+        for pipeline, (target, _page, _chat, bundle) in APP_PIPELINES.items():
+            with self.subTest(pipeline=pipeline):
+                self.assertEqual(package_app.editor_bundle_id(target), bundle)
+        bundles = [bundle for _target, _page, _chat, bundle in APP_PIPELINES.values()]
+        self.assertEqual(len(set(bundles)), len(bundles))
 
     def test_the_two_pipelines_run_the_same_tests_job(self):
         self.assertEqual(self.jobs_of("editor")["tests"], self.jobs_of("macos")["tests"])

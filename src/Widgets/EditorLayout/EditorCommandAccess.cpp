@@ -27,6 +27,7 @@ namespace BECore {
             {"remote.", "Attach and Detach link the editor to a program of the person's choosing and end the link it works through."},
             {"shaders.open", "It starts the person's own editor program."},
             {"help.openRelease", "It opens the person's browser."},
+            {"help.getEditor", "It opens the person's browser."},
             {"export.openFolder", "It opens the person's file manager."},
             {"export.run", "It starts the exported program, or a server and the person's browser."},
         };

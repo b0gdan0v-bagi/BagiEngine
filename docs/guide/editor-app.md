@@ -17,16 +17,23 @@ Two apps carry the editor. This page is about the first one. Look at the **File*
 
 | | The plain editor (this page) | The editor app of the demo |
 |---|---|---|
-| Built with | `--target BagiPlayer`, step 1 | `--target BagiDemo --app --chat`, on a Mac only; the download of the demo's page of the site |
-| **File** menu | **New game...**, **Open project...** and **Quit** | **Quit** only |
+| Built with | `--target BagiPlayer`, step 1 | `--target BagiDemo --app --chat`, on a Mac only |
+| Download, for a Mac and an approved account of the site | [the editor's page](https://engine.bagiz.dev/editor-macos/) | [the demo's page](https://engine.bagiz.dev/demo-macos/) |
+| **File** menu | **New game...**, **Open project...** and **Quit** | **Get the editor to make a game...** and **Quit** |
 | Projects | makes and opens projects, which stay outside the app | has none: no template to start from, nothing to open |
 | What you save | into your project | into this app's own folder, for this version of the app only |
 
+**Get the editor to make a game...** opens the download page of the plain editor. The demo that runs in a browser has this item too.
+
+Both apps are named `BagiEngine.app`, so if you move one into **Applications** over the other, it replaces it.
+
 The demo's editor app is a showcase: you change the demo's content and ask the agent for changes, and you do not make a game in it. A save goes to `~/Library/Application Support/BagiEngine/Player/no-project/<engine version>/`. Only that version of the app reads the folder. After an update the old changes are out of sight and the content starts again from what the new app ships; the old folder stays on disk, so you can still copy a file out of it.
 
-A game of your own is made in the plain editor, which the rest of this page builds. The agent of the demo's editor app knows this and says so when you ask it for a game.
+A game of your own is made in the plain editor, which the rest of this page is about. The agent of the demo's editor app knows this and says so when you ask it for a game.
 
 ## 1. Make the package
+
+A ready Mac zip of the plain editor is on [its page](https://engine.bagiz.dev/editor-macos/). Make one yourself only when you want your own build, or a Windows one.
 
 Each zip is made on the system it is for: the Mac one on a Mac, the Windows one on a Windows PC. Make both from the same release tag or commit, so they carry the same version.
 

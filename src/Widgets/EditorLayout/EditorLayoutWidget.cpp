@@ -237,6 +237,10 @@ namespace BECore {
             }
         } else if (event.commandId == kEditLayerDiscard) {
             _discardOpenPending = IsEditorCommandAvailable(PoolString(kEditLayerDiscard).ToStringView());
+        } else if (event.commandId == kHelpGetEditor) {
+            if (IsEditorCommandAvailable(PoolString(kHelpGetEditor).ToStringView())) {
+                OpenPlainEditorPage();
+            }
         } else {
             RunEditorPlayCommand(event.commandId, event.argument);
         }
@@ -406,6 +410,18 @@ namespace BECore {
             LOG_WARNING("Export Changes: {}", result.message);
         }
         EditorToastEvent::Emit(result.ok ? ToastLevel::Success : ToastLevel::Error, result.message);
+    }
+
+    void EditorLayoutWidget::SetUrlOpener(UrlOpener opener) {
+        _urlOpener = opener;
+    }
+
+    void EditorLayoutWidget::OpenPlainEditorPage() const {
+        const String failure = _urlOpener(kPlainEditorPageUrl);
+        if (!failure.empty()) {
+            LOG_WARNING("Editor: {}", failure);
+            EditorToastEvent::Emit(ToastLevel::Error, failure);
+        }
     }
 
     void EditorLayoutWidget::DrawReloadNotice() {

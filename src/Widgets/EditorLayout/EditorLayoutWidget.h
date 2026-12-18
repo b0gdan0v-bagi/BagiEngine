@@ -21,6 +21,7 @@
 #include <Widgets/GamePanel/GameCommandRunner.h>
 #include <Widgets/GamePanel/GameEditorCommands.h>
 #include <Widgets/GamePanel/GameEditorPanels.h>
+#include <Widgets/Todo/TodoOpenUrl.h>
 #include <expected>
 #include <imgui.h>
 
@@ -38,7 +39,7 @@ namespace BECore {
     // page at a time under its bar; it tells PhoneLayoutModel in every frame which panels are open, so a panel that was opened becomes the page.
     //
     // In a browser it also shows, once per page load, what of the changes made here is kept (EditorHost.h), asks before `editLayer.discard` drops them and runs `editLayer.export` (a toast with the
-    // page's answer).
+    // page's answer). `help.getEditor` is its too: one widget answers, where the menu has a model per bar and the page would open once per model.
     //
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, switch the workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the palette
@@ -69,6 +70,10 @@ namespace BECore {
         std::expected<void, String> SaveCurrentLayoutAs(StringView name) override;
         void LoadLayout(StringView name) override;
         void NotifyPreferencesChanged() override;
+
+        /// Opens the page of `help.getEditor`; the default is OpenTodoUrl. A test sets its own
+        using UrlOpener = String (*)(StringView url);
+        void SetUrlOpener(UrlOpener opener);
 
     private:
         void OnCommand(const EditorCommandEvent& event);
@@ -105,6 +110,8 @@ namespace BECore {
         void DrawBaseNoticeButtons();
         /// Runs `editLayer.export` at once: the page downloads the package, and the toast and the log carry its one line
         void ExportEditLayerWithToast();
+        /// Runs `help.getEditor`: opens kPlainEditorPageUrl; a failure is a toast and a warning
+        void OpenPlainEditorPage() const;
         /// The confirmation of `editLayer.discard`, then the wait for the page: a failed discard stays in the window with its reason, a reload ends the page
         void DrawDiscardEditsModal();
         /// Tells the panels the preferences they read (EditorPreferencesChangedEvent)
@@ -143,6 +150,7 @@ namespace BECore {
         bool _discardOpenPending = false;
         bool _discardRunning = false;
         String _discardError;
+        UrlOpener _urlOpener = &OpenTodoUrl;
     };
 
 }  // namespace BECore

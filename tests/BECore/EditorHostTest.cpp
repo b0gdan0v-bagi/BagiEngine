@@ -61,7 +61,7 @@ namespace BECore::Tests {
                                     "workspace.chat"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
-        for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause", "workspace.profiling"}) {
+        for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause", "workspace.profiling", "help.getEditor"}) {
             EXPECT_TRUE(IsEditorCommandAvailable(id)) << id.data();
         }
     }
@@ -71,8 +71,8 @@ namespace BECore::Tests {
         const ScopedProjectTemplates templates(true);
         const ScopedEngineTools tools(true);
         for (const EditorCommand& command : GetEditorCommands()) {
-            EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport)
-                << command.id.ToStringView().data();
+            const bool offered = command.id != EditorCommandIds::kEditLayerDiscard && command.id != EditorCommandIds::kEditLayerExport && command.id != EditorCommandIds::kHelpGetEditor;
+            EXPECT_EQ(IsEditorCommandAvailable(command.id.ToStringView()), offered) << command.id.ToStringView().data();
         }
     }
 
@@ -96,6 +96,18 @@ namespace BECore::Tests {
             EXPECT_EQ(IsEditorCommandAvailable("project.new"), shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.open"), shipped);
             EXPECT_EQ(Offers(FilterCommands("new game", GetEditorCommands()), "project.new"), shipped);
+        }
+    }
+
+    TEST(EditorHostTest, ThePlainEditorsDownloadIsOfferedByASealedPackageThatCannotMakeAGame) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        for (const bool sealed : {false, true}) {
+            const ScopedSealedPackage package(sealed);
+            for (const bool shipped : {false, true}) {
+                const ScopedProjectTemplates templates(shipped);
+                EXPECT_EQ(IsEditorCommandAvailable("help.getEditor"), sealed && !shipped) << sealed << shipped;
+                EXPECT_EQ(Offers(FilterCommands("get the editor", GetEditorCommands()), "help.getEditor"), sealed && !shipped) << sealed << shipped;
+            }
         }
     }
 

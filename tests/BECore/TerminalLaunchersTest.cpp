@@ -4,6 +4,7 @@
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/Printers.h>
 #include <SDL3/SDL_platform_defines.h>
+#include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/Terminal/TerminalLaunchers.h>
 #include <gtest/gtest.h>
 
@@ -133,10 +134,10 @@ namespace BECore::Tests {
         EXPECT_EQ(kEditorAgentHint.find("by hand"), StringView::npos) << "the neutral hint says nothing about who edits what";
     }
 
-    TEST(TerminalLaunchersTest, TheNoProjectHintIsEvalSafeNamesNoUrlAndOwnsTheMissingMenuItems) {
+    TEST(TerminalLaunchersTest, TheNoProjectHintIsEvalSafeNamesThePlainEditorsPageAndOwnsTheMissingMenuItems) {
         EXPECT_EQ(kEditorNoProjectAgentHint.find('"'), StringView::npos);
         EXPECT_EQ(kEditorNoProjectAgentHint.find('\\'), StringView::npos);
-        EXPECT_EQ(kEditorNoProjectAgentHint.find("http"), StringView::npos) << "no download page of the plain editor is published yet";
+        EXPECT_NE(kEditorNoProjectAgentHint.find(kPlainEditorPageUrl), StringView::npos) << "the agent sends the person where the menu does";
         EXPECT_NE(kEditorNoProjectAgentHint.find("New game"), StringView::npos);
         EXPECT_EQ(kEditorContentAgentHint.find("New game"), StringView::npos);
         EXPECT_EQ(kEditorAgentHint.find("New game"), StringView::npos);
