@@ -58,7 +58,7 @@ namespace BECore::Demo::Tests {
         constexpr ModelSize kModelSizes[] = {
             {"showcase_room.glb", {6.0f, 2.8f, 6.0f}, 0.0f},     {"showcase_table.glb", {0.92f, 0.8f, 0.92f}, 0.0f},  // the felt is 0.76 m up
             {"showcase_chair.glb", {0.44f, 0.9f, 0.45f}, 0.0f},  {"showcase_player_discard.glb", {0.54f, 1.33f, 0.78f}, 0.0f}, {"showcase_player_hookah.glb", {0.54f, 1.33f, 0.78f}, 0.0f},
-            {"showcase_hookah.glb", {0.35f, 0.86f, 0.5f}, 0.0f},  // the rest pose is the hose in East's hand, as the clip starts
+            {"showcase_hookah.glb", {0.32f, 0.89f, 0.5f}, 0.0f},  // the rest pose is the hose in East's hand, as the clip starts
         };
 
         /// The players: the clip each plays, as its model names it
