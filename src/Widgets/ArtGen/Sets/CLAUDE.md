@@ -67,7 +67,7 @@ The session (`ArtGenSessionSets.cpp`) runs the sets through the one run it alrea
 
 ## Control methods
 
-The table is in `ArtGen/CLAUDE.md`; the handlers are in `ArtGenSessionSets.cpp`. All answer at once and keep nothing on a refusal. `artgen_enqueue` is refused only for what makes a bad set (`invalid_params`); it never says `artgen_busy`, a second set joins the line. `artgen_cancel` with `job` and no `set` takes the one set that has that job `Pending` or `Running`; two such sets is `invalid_params`. `artgen_more` is refused whole (a single run in work does not refuse it, the rows wait); the message of `invalid_params` names the rows left out and why. `artgen_pick` is allowed on any job that has the variant (the Accept all check, not the pick, wants `Done`); on a live row it also writes the game.
+The table is in `.claude/rules/control-artgen-api.md`; the handlers are in `ArtGenSessionSets.cpp`. All answer at once and keep nothing on a refusal. `artgen_enqueue` is refused only for what makes a bad set (`invalid_params`); it never says `artgen_busy`, a second set joins the line. `artgen_cancel` with `job` and no `set` takes the one set that has that job `Pending` or `Running`; two such sets is `invalid_params`. `artgen_more` is refused whole (a single run in work does not refuse it, the rows wait); the message of `invalid_params` names the rows left out and why. `artgen_pick` is allowed on any job that has the variant (the Accept all check, not the pick, wants `Done`); on a live row it also writes the game.
 
 ## Accept all
 
