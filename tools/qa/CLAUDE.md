@@ -35,6 +35,7 @@ A `Violation` is `(name, message)` (a plain pair does too); `bagi_qa_checks.Viol
 - **A refusal is an outcome** (`ActOutcome`) of `act` and `call`, never an exception; `expect_refusal` is for an action the charter invented. `reset` raises on one. A `SessionError` (the game is gone, a label that is not there or is there twice) is raised to the script and kept in `session_errors`.
 - **Every control call is recorded** and counted in `session.jsonl`, so a finding's `call_index` is a line of the recording.
 - **Editor runs** (`launch(editor=True)`) always start on a content overlay, so Save writes a copy and never a tracked file; each replay and `shrink` probe has its own. `ContentGuard` is the second line: the editor content files are backed up before the start and put back by `finish()` (also after a lost game), and each restore is the finding `editor.content_file_written`. An editor launch that neither passes `content_files` nor has them in the module is refused (an empty list opts out), and the executable must be of their checkout. A build without the editor raises `NoEditorError`: skip, not a finding.
+- `shot(label)` writes `shots/<NN>-<label>.png`. An editor charter asks for a `max_size` of 1280: the editor's text is unreadable at the default.
 - `finish()` writes the report and the drafts; it can be called twice and works after a lost game.
 - `flag` is a finding of the script's own, for what no check sees (a HUD against the state); replay never shows it.
 

@@ -22,7 +22,7 @@ A game's style lives in its own repository: `<game root>/artgen/presets/<name>.j
 
 - `preset` is the format version; `prompt` is required. `{subject}` in the prompt is replaced by the request's subject (without it the subject goes first). `size` is `[width, height]`.
 - **`provider`** (optional, default `comfyui`) names what makes the preset's files. Its spec checks `workflow`, `kind`, `size`, `negative`, `params` and the reference mode: what it cannot do is refused with the file named, before a generator is asked anything; an unknown name is refused. A provider without workflows refuses `workflow`, and its `params` are the inputs of its spec. Every other key means the same for each provider. `tools/migrate` does not cover presets.
-- **ComfyUI** requires `workflow`. `size` sets its `width` / `height`; `params` sets any other named input of it. A name the workflow does not have, or one the service sets (`prompt`, `negative`, `seed`, `width`, `height`), is refused with the file named, so a typo never passes silently.
+- **ComfyUI** requires `workflow`. `size` sets its `width` / `height`; `params` sets any other named input of it. A name the workflow does not have, or one the service sets (`prompt`, `negative`, `seed`, `width`, `height`), is refused with the file named.
 - **`kind`** (`image` / `audio` / `model`): with a workflow it is the workflow's, and a preset that says it must agree. A sound has no `size` but `params.duration` (seconds, a positive number); an image has no `duration`.
 - **`accept`** and **`atlas`** (an image preset, optional): how the editor processes the picture at Accept, `{"trim", "padding", "maxSize"}` (a missing key keeps the default), and the atlas group (`IsValidSpriteName`) the sprite joins and is packed with. Only the editor reads them (`src/Widgets/ArtGen/CLAUDE.md`, "Accept").
 - **`checks`** (an image preset, optional; a sound has none): `false` switches the checks of a cut-out off, an object sets thresholds by the names of `artgen_checks.DEFAULTS` (an unknown name or a bad value is refused with the file named; a preset with `maxPieces` also raises `maxValley` and sets `minFloor` to 0).
@@ -39,7 +39,7 @@ A provider is a `ProviderSpec` (what a preset knows of it; needs no server) and 
 
 `status()` answers `ready`, `not_running` (installed or remote, not answering: offer **Start**) or `not_installed` (no install, or a manifest model missing: offer **Set up**) with a reason; a provider asked over a network with the user's account says `no_key`, `quota`, `billing` or `offline`. The service refuses a request unless it is `ready`.
 
-**Routing.** The bridge and the command line run a request on the generator of its preset's provider: `--generator comfyui` means the real providers (`--url` is ComfyUI's), `fake` one fake for every name. `artgen.py status` exits 2 when ComfyUI is not installed; the editor and the skill read it.
+**Routing.** The bridge and the command line run a request on the generator of its preset's provider: `--generator comfyui` means the real providers (`--url` is ComfyUI's), `fake` one fake for every name. `artgen.py status` asks one provider, `comfyui` by default (exit 0 ready, 2 not installed, else 1); another exits 0 or 1.
 
 **ComfyUI** (`artgen_comfyui.py`) runs the workflow mapped to the reference mode, refuses a model kind or custom node the status lacks with the install command, and uploads a reference picture into ComfyUI's input folder under the hash of its bytes, so a remote ComfyUI needs no shared folder.
 

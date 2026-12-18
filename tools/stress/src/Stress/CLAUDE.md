@@ -61,7 +61,7 @@ The XML example of the engine's 3D components (`src/Modules/BECore/Scene/Spatial
 
 ## The `cubes` scene
 
-The 3D load: `count` cubes over a floor, instances of one mesh, each with a tint and a model matrix, in a few instanced draws into the shadow map and the picture, so the load is the vertices and the per-instance data, not the draw calls. With no 2D node, a run's draw counters are the 3D draws alone.
+The 3D load: `count` cubes over a floor, instances of one mesh, in three instanced draws (everything into the shadow map; the cubes and the floor apart into the picture): the load is vertices and per-instance data, not draw calls. With no 2D node, a run's draw counters are the 3D draws alone.
 
 - **The cubes shrink as the count grows** while camera, light and shadow radius stay, so every cube is always in the picture and the count changes the instances, not what is looked at. `--stress-world=W` is the exception, the culling load: field and floor are `W` times wider under the same camera and light box.
 - `--stress-no-shadow` leaves the shadow map out; `--stress-no-culling` (the crowd's too; key `culling`) draws what is out of view.
