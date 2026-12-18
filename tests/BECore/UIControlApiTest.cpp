@@ -4,6 +4,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/ControlTouches.h>
 #include <BECore/Control/JsonWriter.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
 #include <BECore/Input/UITextInput.h>
@@ -688,6 +689,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
             CoreManager::GetUIVars().Clear();
             CoreManager::GetUIStrings().Clear();
             EngineEnvironment::UseSceneManager({});
@@ -1408,6 +1410,24 @@ namespace BECore::Tests {
         EXPECT_EQ(touch.field, "");
         EXPECT_EQ(touch.client.Get(), client.Get());
         EXPECT_EQ(_service.Activity().At(_service.Activity().Size() - 1).node, touch.nodeId);
+    }
+
+    TEST_F(UIControlApiTest, AClickIsRefusedWhileTheScenesAreEditedAndPressesInAPlay) {
+        Show("Main");
+        Recorder recorder;
+        PlaySession& session = CoreManager::GetPlaySession();
+
+        session.BeginEditing();
+        EXPECT_EQ(Call("ui_click", Click("Ok")).ErrorCode(), "no_active_game");
+        EXPECT_EQ(Call("ui_click", "{}").ErrorCode(), "invalid_params") << "the params are judged first";
+        EXPECT_EQ(recorder.Total(), 0u);
+        EXPECT_EQ(recorder.downs, 0);
+
+        session.Play(true);
+        Show("Main");
+        EXPECT_TRUE(Call("ui_click", Click("Ok")).IsOk());
+        EXPECT_EQ(recorder.Count("UIControlApiOk"), 1);
+        session.Stop();
     }
 
     TEST_F(UIControlApiTest, AButtonAboveASceneTargetTakesTheClickAndTheTargetGetsNothing) {

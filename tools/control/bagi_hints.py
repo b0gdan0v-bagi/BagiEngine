@@ -16,7 +16,7 @@ NATIVE_ONLY = "only in the editor's own server"
 HINTS: dict[str, str] = {
     # The program and its mode
     "no_active_game": f"No game is running, the editor shows its scenes: edit them with the content tools, or start the game with the tool play ({PLAYING_ONLY}).",
-    "not_controllable": f"This game has no state or actions of its own: drive it through its screen with ui_click ({LOCAL_ONLY}).",
+    "not_controllable": f"This game has no state or actions of its own: drive it through its screen with ui_click ({PLAYING_ONLY}).",
     "not_editor": f"Only the editor can do this, and this program runs a game, not the editor: where launch_game exists ({LOCAL_ONLY}) start the program with editor=True.",
     "no_imgui": f"The program shows no editor UI: start it with launch_game and editor=True ({LOCAL_ONLY}).",
     "not_headless": f"Only a headless window can be changed, which is what launch_game opens by default ({LOCAL_ONLY}).",
@@ -88,16 +88,15 @@ HINTS: dict[str, str] = {
     # A game and its input
     "illegal_action": f"Take an action of list_actions as it is ({LOCAL_ONLY}).",
     "game_over": f"Start over with the tool reset ({LOCAL_ONLY}).",
-    "not_clickable": f"Run a frame with the tool step, then click something that is shown and not covered ({LOCAL_ONLY}).",
+    "not_clickable": f"Run a frame with the tool step, then click something that is shown and not covered ({PLAYING_ONLY}).",
     "not_text_field": f"ui_tree shows which elements are text fields ({PLAYING_ONLY}).",
     "no_focus": f"Name the field to type into with ui_type ({LOCAL_ONLY}).",
 }
 
 
-# What the editor's own server says where the shared sentence names a tool it lacks (it cannot start a game, click or type into one, or open an edit
+# What the editor's own server says where the shared sentence names a tool it lacks (it cannot start a game, type into one, or open an edit
 # group) or is qualified by LOCAL_ONLY. A code of HINTS whose sentence needs no change is not here: its qualifiers are taken out by `hints_for`
 NATIVE_HINTS: dict[str, str] = {
-    "not_controllable": "This game has no state or actions of its own: read its screen with ui_tree, and tell the person what you cannot press, because this server cannot click or type into a game.",
     "not_editor": "The program runs in the Game run mode (status.runMode), not the Editor run mode: nothing here can do this, so tell the person.",
     "no_imgui": "The program shows no editor UI, so its panels and commands are out of reach: status says runMode, and the person has to run the editor.",
     "not_headless": "Only a headless window can be changed, and the window of this editor is the person's: leave it.",
@@ -108,9 +107,8 @@ NATIVE_HINTS: dict[str, str] = {
     "unknown_root": "No such root: the root `game` is the running game and exists only while it plays; for anything else name the reflected type with describe_type(name) or say it is out of reach.",
     "unknown_event": "No event has that name: describe_type(name, fields=[\"allEvents\"]) lists the events of a type; if it has none to name, say the event is out of reach.",
     "not_dispatchable": "That type cannot be subscribed to by name: take an event that describe_type(name, fields=[\"allEvents\"]) lists, or say it is out of reach.",
-    "illegal_action": "The game does not take that action now: this server plays only with play, step and stop, so tell the person which action is needed.",
+    "illegal_action": "The game does not take that action now: this server runs no action by name, so press its button with ui_click or tell the person.",
     "game_over": "The game is over: stop() ends the play and play() starts it again from the scenes being edited.",
-    "not_clickable": "Nothing there can be clicked: ui_tree shows what the game shows, and this server cannot click it, so tell the person what to press.",
     "no_focus": "No field has the focus: this server cannot type into a game, so tell the person what to type.",
 }
 

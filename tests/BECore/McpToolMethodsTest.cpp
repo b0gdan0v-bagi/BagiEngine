@@ -6,6 +6,7 @@
 #include <BECore/Control/PlayControl.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Input/InputControl.h>
 #include <BECore/Mcp/McpTable.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlComponents.h>
@@ -71,6 +72,7 @@ namespace BECore::Tests {
         RegisterScriptControl(service);
         RegisterPlayControl(service, CoreManager::GetPlaySession(), CoreManager::GetTime(), [] { return RunMode::Editor; });
         RegisterUIControl(service);
+        RegisterInputControl(service);
         RegisterScreenshotControl(service);
         RegisterEditorCommandControl(service, [] { return GetEditorCommands(); });
         RegisterPanelRootControl(service);

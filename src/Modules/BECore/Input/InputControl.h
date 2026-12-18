@@ -9,6 +9,7 @@
 
 namespace BECore {
 
+    class ControlCall;
     class ControlService;
     class IUIInputHandler;
     class UIInput;
@@ -31,6 +32,13 @@ namespace BECore {
     /// Moves the pointer to the output pixel (@p x, @p y), presses @p button and releases it through @p input, as a person does
     PointClick ClickOutputPoint(UIInput& input, float x, float y, uint8_t button, uint32_t which);
 
+    /**
+     * @brief Fails @p call with `no_active_game` while the scenes are edited. @return whether it did
+     *
+     * A click then reaches no game, but a toggle or a slider under it would change authored content with no undo step. A pause is no editing.
+     */
+    [[nodiscard]] bool FailClickWhileEditing(ControlCall& call);
+
     /// The SDL button of the member `button` of a click: "left" (also when absent), "right" or "middle"; else its `invalid_params`
     [[nodiscard]] std::expected<uint8_t, ControlError> RequireParamButton(JsonView params);
 
@@ -49,7 +57,7 @@ namespace BECore {
      * | Method | Params | Result |
      * |--------|--------|--------|
      * | click_at | {"x", "y": numbers; "space"?: "output" (default) or "scene"; "button"?: "left" (default), "right" or "middle"; "which"?: pointer id, default `kControlPointerId`} | {"x", "y",
-     * "outputX", "outputY", "consumed"}; errors `invalid_params`, `no_scene` |
+     * "outputX", "outputY", "consumed"}; errors `invalid_params`, `no_active_game` (`FailClickWhileEditing`), `no_scene` |
      *
      * "output" is render output pixels, the pixels of a `screenshot`; "scene" is scene units of the active scene, mapped by the fit of its last draw
      * (`step` a frame first; `no_scene` when there is none). A number that is not finite, or outside +-kMaxClickCoordinate, is `invalid_params`, checked before

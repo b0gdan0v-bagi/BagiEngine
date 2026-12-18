@@ -13,16 +13,16 @@ MAX_NOTE = 80
 MAX_NEXT = 120
 
 # The note of an argument that several tools share
-NODE = "path or id from scene_tree"
-INDEX = "which of that type, from 0"
+NODE = "path or id"
+INDEX = "of that type, from 0"
 DOCUMENT = "id from doc_list"
 CHILD_INDEX = "place among its children; none: the last"
 TREE_LIMIT = "1 to 5000, default 500"
 FIELD_PATH = "x, color.r, elements[0].text"
 LIST_PATH = "ends at the list: elements, elements[0].children"
-DOC_LIST_PATH = "ends at the list: sprites, elements[0].children, components"
-DOC_NODE = "scene: path or id; node file: a path below its node"
-FILE_NODE = "node file: a path below its node"
+DOC_LIST_PATH = "ends at the list: sprites, elements[0].children"
+DOC_NODE = "scene: path or id; node file: below its node"
+FILE_NODE = "node file: below its node"
 FILE_COMPONENT = "node file: a component type"
 
 
@@ -57,17 +57,17 @@ TEXTS: dict[str, Text] = {
         {"limit": TREE_LIMIT},
     ),
     "scene_find": Text(
-        "Finds nodes of the active scene by name, component or a field's value.",
+        "Finds nodes by name, component or a field's value.",
         {"name": "text the node's name contains", "field": "a path in `component`; needs `value`", "limit": TREE_LIMIT},
         next="scene_get reads a found node's component.",
     ),
     "scene_get": Text(
         "Reads a component of a node, or one field of it.",
-        {"node": NODE, "component": "a type name, e.g. TransformComponent", "index": INDEX, "path": "x, color.r; none: every saved field"},
+        {"node": NODE, "component": "e.g. TransformComponent", "index": INDEX, "path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
         "Writes one field of a component; the scene stays unsaved.",
-        {"node": NODE, "component": "a type name, e.g. TransformComponent", "index": INDEX, "path": FIELD_PATH},
+        {"node": NODE, "component": "e.g. TransformComponent", "index": INDEX, "path": FIELD_PATH},
     ),
     "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above.", {"node": NODE}),
     "scene_add_node": Text(
@@ -91,7 +91,7 @@ TEXTS: dict[str, Text] = {
     "scene_remove_component": Text("Removes a component of a node by its type.", {"node": NODE, "index": INDEX}),
     "scene_list_insert": Text(
         "Inserts a default element into a list of a component.",
-        {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0; none: the end", "type": "a class, for a list of several; else none"},
+        {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0; none: the end", "type": "class, for a list of several"},
     ),
     "scene_list_remove": Text(
         "Removes an element of a list of a component.",
@@ -134,7 +134,7 @@ TEXTS: dict[str, Text] = {
             "document": DOCUMENT,
             "path": DOC_LIST_PATH,
             "at": "position from 0; none: the end",
-            "type": "a class, for a list of several; else none",
+            "type": "class, for a list of several",
             "value": "as a file holds it; none: a default one",
             "node": FILE_NODE,
             "component": FILE_COMPONENT,
@@ -192,10 +192,7 @@ TEXTS: dict[str, Text] = {
         "Lists the editor's panels, or reads one panel's controls and values.",
         {"id": "a panel id; none: the list", "since": "a `version` read before: waits for a change"},
     ),
-    "editor_panel_set": Text(
-        "Sets one field of an open panel, as typing does.",
-        {"value": "text or choice: string; check box: boolean; number: number"},
-    ),
+    "editor_panel_set": Text("Sets one field of an open panel, as typing does."),
     "job_status": Text(
         "Reads a job of editor_command: state, progress, lines, result.",
         {"id": "the `job` of editor_command", "wait": "seconds to wait for the end; never loop without it"},
@@ -211,13 +208,15 @@ TEXTS: dict[str, Text] = {
     "status": Text("The editor's clock, playState, runMode, window and log counts."),
     "screenshot": Text("Picture of the whole editor window, panels included.", {"max_size": "longer side in pixels, default 1024"}),
     "ui_tree": Text("The game UI of the active scene, as last drawn."),
+    "ui_click": Text("Presses a button, toggle or slider of the playing game.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
+    "click_at": Text("Clicks a point of the playing game, in ui_tree's outputRect pixels.", {"button": "left (default), right or middle"}),
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
         "Warnings and errors logged since a mark.",
         {"mark": "from log_mark; 0 is the start", "level": "\"warning\" (warnings and errors) or \"error\""},
     ),
     "guide": Text(
-        "How to use these tools; read it first. `guide(\"tools\")` says what a tool takes.",
+        "How to use these tools; read it first.",
         {"topic": "content, tools, commands, ...", "recipe": "a section, by the name howto gives"},
     ),
     "howto": Text("Searches the recipes, editor commands and types for what to do.", {"query": "words of what you want to do"}),

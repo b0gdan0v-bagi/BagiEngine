@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputAnswers.h>
 #include <BECore/Input/UIInput.h>
@@ -117,6 +118,9 @@ namespace BECore {
                 call.Fail(which.error());
                 return;
             }
+            if (FailClickWhileEditing(call)) {
+                return;
+            }
 
             float outputX = *x;
             float outputY = *y;
@@ -143,6 +147,14 @@ namespace BECore {
         }
 
     }  // namespace
+
+    bool FailClickWhileEditing(ControlCall& call) {
+        if (!CoreManager::GetPlaySession().IsEditing()) {
+            return false;
+        }
+        call.Fail(ControlErrors::kNoActiveGame, "no game runs while the scenes are edited, and a click would change the scene: call 'play' first");
+        return true;
+    }
 
     std::expected<uint8_t, ControlError> RequireParamButton(JsonView params) {
         if (!FindParam(params, "button")) {

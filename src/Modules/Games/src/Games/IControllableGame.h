@@ -11,7 +11,7 @@ namespace BECore {
 
     /// Error codes of the game methods of the control API (see Games/CLAUDE.md). A game adds its own where it needs them.
     namespace GameControlErrors {
-        inline constexpr StringView kNoActiveGame = "no_active_game";
+        inline constexpr StringView kNoActiveGame = ControlErrors::kNoActiveGame;
         inline constexpr StringView kNotControllable = "not_controllable";
         inline constexpr StringView kUnknownGame = "unknown_game";
         inline constexpr StringView kNoActiveModel = "no_active_model";
@@ -33,7 +33,8 @@ namespace BECore {
      * the main thread, in frame stage 1b, so a call never races with the game's logic.
      *
      * Everything that comes from the client (the parameters of PerformAction, Reset and SetState) is untrusted: read the `JsonView` with
-     * the checked helpers of BECore/Control/ControlParams.h (a wrong type or an integer past 64 bits reads as nothing), and answer a bad value with an error, not an assert. A view is valid for the call only.
+     * the checked helpers of BECore/Control/ControlParams.h (a wrong type or an integer past 64 bits reads as nothing), and answer a bad value with an error, not an assert. A view is valid for the
+     * call only.
      *
      * Every method that writes (WriteState, WriteActions, PerformAction, WriteReplayStart) writes **exactly one value** into the writer it is given
      * (`Null()` for "nothing to say") and returns success, or returns an error, and whatever it wrote is then dropped. A method that returns success

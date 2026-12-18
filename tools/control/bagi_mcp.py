@@ -389,7 +389,7 @@ def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> d
     how to set a slider: 0 asks for its minimum, 1 for its maximum, in between a value on its step grid; the answer's `value` is the text that came out.
     An element that cannot be pressed is an error:
     not_found (no such element), not_clickable (hidden, not a button, covered by another element, or its canvas takes no input; the message says
-    which), no_scene. `consumed` in the answer says whether a handler took the press and `takenBy` which one: "element" (the element's own canvas),
+    which), no_scene, no_active_game (the scenes are edited: play() first). `consumed` in the answer says whether a handler took the press and `takenBy` which one: "element" (the element's own canvas),
     "target" (something drawn above it: a scene target such as a ClickableComponent, or another canvas; `action` and `value` are then empty because the element
     emitted nothing, the target did) or "none" (the game got the click, as a user's would).
     `action` and `value` in the answer are what the element emitted (a toggle: the value it asks for; a slider: the value under the press). Clicking a
@@ -1019,7 +1019,7 @@ def click_at(
     another pointer, for a game that tells fingers apart.
     `consumed` says whether a scene target (ClickableComponent, a game's pointer target) or a canvas took the press, which a click on empty space does
     not; the game's own raw mouse handlers see an unconsumed click. A number that is not finite or is beyond 1e6, an unknown space or button, or a bad
-    `which` is invalid_params and nothing is pressed. The action runs at once but the picture follows only after a step.
+    `which` is invalid_params and nothing is pressed; while the scenes are edited it is no_active_game. The action runs at once but the picture follows only after a step.
     """
     params: dict[str, Any] = {"x": x, "y": y}
     if space != "output":
