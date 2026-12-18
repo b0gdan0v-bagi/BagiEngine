@@ -156,6 +156,11 @@ namespace BECore::Tests {
         EXPECT_FALSE(materialOf(0).doubleSided);
         // Below opaque even with a whole factor, so that it keeps its place in the list
         EXPECT_EQ(materialOf(2).tint.a, 254);
+        // A see-through surface writes no depth, so another one behind it is not cut away
+        ASSERT_TRUE(materialOf(2).asset && materialOf(0).asset);
+        EXPECT_FALSE(materialOf(2).asset->GetAsset().depthWrite);
+        EXPECT_TRUE(materialOf(2).asset->KeepsListOrder());
+        EXPECT_TRUE(materialOf(0).asset->GetAsset().depthWrite);
         // A mask that lets everything pass would blend with a cutoff of 0
         EXPECT_EQ(materialOf(3).tint.a, 255);
     }

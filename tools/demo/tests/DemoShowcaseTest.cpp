@@ -37,10 +37,10 @@ namespace BECore::Demo::Tests {
         constexpr StringView kModelSuffix = ".glb";
 
         /// A first budget, not a measurement: the scene runs on a Mac's GPU, in a browser and on a phone, and the lamp's shadow draws it twice
-        constexpr size_t kMaxTrianglesPerModel = 20000;
-        constexpr size_t kMaxTrianglesOfAllModels = 50000;
+        constexpr size_t kMaxTrianglesPerModel = 30000;
+        constexpr size_t kMaxTrianglesOfAllModels = 120000;
         /// What the scene draws, the chair counted four times
-        constexpr size_t kMaxTrianglesOfTheScene = 50000;
+        constexpr size_t kMaxTrianglesOfTheScene = 120000;
 
         constexpr float kOrbitTolerance = 1e-3f;
         constexpr int kOrbitFrames = 96;

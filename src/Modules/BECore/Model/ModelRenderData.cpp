@@ -137,6 +137,9 @@ namespace BECore {
 
             MaterialAsset asset;
             asset.cull = source.doubleSided ? CullMode::None : CullMode::Back;
+            // A see-through surface that wrote depth would cut whatever see-through is drawn after it and behind it (two puffs of smoke,
+            // the far side of a glass) along a hard edge; without it the material keeps list order, after the opaque ones
+            asset.depthWrite = AlphaModeOf(source) != ModelAlphaMode::Blend;
             const auto set = [&asset](PoolString name, float x, float y = 0.0f, float z = 0.0f, float w = 1.0f) {
                 MaterialParameter& parameter = asset.parameters.emplace_back();
                 parameter.name = name;
