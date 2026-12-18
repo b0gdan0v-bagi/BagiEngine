@@ -28,12 +28,14 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 
 ## Scenes panel
 
-`ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) lists, makes and opens scenes; its commands, question and guards are in its header.
+`ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) lists, makes, opens and deletes scenes; its commands, questions and guards are in its header.
 
 - **A switch is `SceneManager::SetActiveScene` and nothing more**; the widget follows in its next `Update`, also with its window closed. The unsaved mark would follow to the new scene (`SceneEditHistory::Bind`), so the model never switches an unsaved scene: it asks, and the answer saves or reloads.
 - **Discard is a real discard** (`ReloadSceneFromConfig`); when the file cannot give the scene back nothing changes.
 - **New saves at once** (`ISceneEditorHost::SaveActiveScene()`); a failed save or template placement takes the scene out again. The scene to switch to is kept by name, never by pointer.
 - **The template** (`templateRef`, a node file ref) is checked before the question and again after its answer, then instanced before the first save, so the file has the `<node ref>`; no history step.
+- **Delete writes the file first** (`RemoveSceneFromConfig` cuts one `<scene>`; unlike a save it writes nothing of the loaded scenes) and has no undo: the edit history holds one scene and could not bring one back. For the open scene the history is cleared before the switch, or `Bind` would carry the unsaved mark over.
+- **A deleted scene is held for a frame**: the Scene Editor keeps raw pointers into the open scene until its next `Update`.
 
 ## New Node File
 

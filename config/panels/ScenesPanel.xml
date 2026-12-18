@@ -10,6 +10,7 @@
         <item type="Button" id="open" icon="folder-open" tooltip="Open this scene in the editor" command="scene.open" argument="name" enableField="canOpen"/>
         <item type="Text" id="name" title="Scene" field="name"/>
         <item type="Text" id="mark" title="" field="mark"/>
+        <item type="Button" id="delete" icon="trash-2" tooltip="Delete this scene" command="scene.delete" argument="name" enableField="canDelete"/>
       </columns>
     </element>
     <element type="PanelSeparator" id="newLine" title="New scene"/>
@@ -26,6 +27,17 @@
             <element type="PanelButton" id="save" icon="save" text="Save" command="scene.openSave"/>
             <element type="PanelButton" id="discard" icon="undo-2" text="Discard" command="scene.openDiscard" tooltip="Takes the scene back to what its file says"/>
             <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="scene.openCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+    <element type="PanelPopup" id="deleteScene" title="Delete scene" open="scenes.deleteOpen" closeCommand="scene.deleteCancel">
+      <elements>
+        <element type="PanelText" id="deleteQuestion" bind="scenes.deleteText" wrap="true"/>
+        <element type="PanelRow" id="deleteButtons">
+          <elements>
+            <element type="PanelButton" id="deleteConfirm" icon="trash-2" text="Delete" command="scene.deleteConfirm"/>
+            <element type="PanelButton" id="deleteCancel" icon="x" text="Cancel" command="scene.deleteCancel"/>
           </elements>
         </element>
       </elements>

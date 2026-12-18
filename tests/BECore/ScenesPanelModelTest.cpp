@@ -9,6 +9,7 @@
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -24,6 +25,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Games/GameManager.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
@@ -103,6 +105,13 @@ namespace BECore::Tests {
             _fileSystem.AddContentRoot(_folder / "root");
             _fileSystem.Initialize();
             _loader = MakeFileSystemNodeLoader(_fileSystem);
+            _model->SetRemover([this](StringView name) -> std::expected<void, StringView> {
+                if (_removeFails) {
+                    return std::unexpected(StringView("the file cannot be written"));
+                }
+                _removedFromFile.emplace_back(name.data(), name.size());
+                return {};
+            });
             _model->Initialize();
             _model->SetFileSystem(_fileSystem);
             _model->OnOpenChanged(true);
@@ -155,6 +164,20 @@ namespace BECore::Tests {
             _host.inspected.dirty = true;
         }
 
+        /// Opens a project whose manifest starts the game at @p scene
+        void StartAt(StringView scene) {
+            const Path project = _folder / "project";
+            WriteFile(project / "project.xml", Format(R"(<project name="Test" startScene="{}"/>)", scene));
+            ASSERT_TRUE(_fileSystem.SetProjectFolder(project).has_value());
+            _model->OnOpenChanged(true);
+            _model->Update();
+        }
+
+        [[nodiscard]] bool IsLoaded(StringView scene) {
+            const Optional<PoolString> name = PoolString::Find(scene);
+            return name && _manager->GetSceneByName(*name) != nullptr;
+        }
+
         [[nodiscard]] const SceneRow* Row(StringView name) {
             for (const SceneRow& row : View().rows) {
                 if (StringView(row.name.data(), row.name.size()) == name) {
@@ -170,6 +193,8 @@ namespace BECore::Tests {
         SceneEditorHostHandle _handle;
         IntrusivePtr<ScenesPanelModel> _model;
         size_t _reloads = 0;
+        Vector<String> _removedFromFile;
+        bool _removeFails = false;
         Path _folder;
         FileSystem _fileSystem;
         NodeFileLoader _loader;
@@ -491,6 +516,159 @@ namespace BECore::Tests {
         EXPECT_TRUE(Require(Row("FromClient")).canOpen);
     }
 
+    TEST_F(ScenesPanelModelTest, DeleteAsksFirstAndCancelAndAClosedPanelChangeNothing) {
+        Command(EditorCommandIds::kSceneDelete, "Menu");
+
+        EXPECT_TRUE(View().deleteOpen);
+        EXPECT_NE(View().deleteText.find("Menu"), String::npos);
+        EXPECT_EQ(View().deleteText.find("unsaved"), String::npos);
+        EXPECT_TRUE(IsLoaded("Menu"));
+
+        Command(EditorCommandIds::kSceneDeleteCancel);
+        EXPECT_FALSE(View().deleteOpen);
+        Command(EditorCommandIds::kSceneDeleteConfirm);
+
+        Command(EditorCommandIds::kSceneDelete, "Menu");
+        _model->OnOpenChanged(false);
+        Command(EditorCommandIds::kSceneDeleteConfirm);
+
+        EXPECT_TRUE(IsLoaded("Menu"));
+        EXPECT_TRUE(_removedFromFile.empty());
+    }
+
+    TEST_F(ScenesPanelModelTest, DeletingASceneThatIsNotShownTakesItOutOfTheFileAndTheTableAndKeepsTheOpenOne) {
+        ASSERT_NO_FATAL_FAILURE(EditActiveScene());
+        Command(EditorCommandIds::kSceneDelete, "Menu");
+
+        Command(EditorCommandIds::kSceneDeleteConfirm);
+
+        ASSERT_EQ(_removedFromFile.size(), 1u);
+        EXPECT_EQ(_removedFromFile[0], "Menu");
+        EXPECT_FALSE(IsLoaded("Menu"));
+        EXPECT_EQ(Row("Menu"), nullptr);
+        EXPECT_EQ(ActiveName(), "Main");
+        EXPECT_TRUE(History().IsDirty()) << "the unsaved changes of the open scene stay";
+        EXPECT_FALSE(View().deleteOpen);
+        EXPECT_FALSE(View().hasError);
+    }
+
+    TEST_F(ScenesPanelModelTest, DeletingTheOpenSceneShowsTheStartSceneAndItsUnsavedMarkDoesNotFollow) {
+        ASSERT_NO_FATAL_FAILURE(StartAt("Credits"));
+        ASSERT_NO_FATAL_FAILURE(EditActiveScene());
+        const IntrusivePtr<Scene> deleted(&Active());
+        Command(EditorCommandIds::kSceneDelete, "Main");
+        EXPECT_NE(View().deleteText.find("unsaved"), String::npos);
+
+        ASSERT_TRUE(_model->RunCommand(EditorCommandIds::kSceneDeleteConfirm.View(), {}));
+
+        EXPECT_EQ(ActiveName(), "Credits");
+        EXPECT_FALSE(IsLoaded("Main"));
+        // As the Scene Editor's next Update does
+        History().Bind(Active());
+        EXPECT_FALSE(History().IsDirty());
+        // The Scene Editor still points into the deleted scene until that Update, which may follow one of the model's
+        _model->Update();
+        EXPECT_EQ(deleted->GetRefCount(), 2);
+        _model->Update();
+        EXPECT_EQ(deleted->GetRefCount(), 1);
+    }
+
+    TEST_F(ScenesPanelModelTest, AFileThatKeepsTheSceneLeavesEverythingAsItWas) {
+        ASSERT_NO_FATAL_FAILURE(StartAt("Credits"));
+        ASSERT_NO_FATAL_FAILURE(EditActiveScene());
+        _removeFails = true;
+        Command(EditorCommandIds::kSceneDelete, "Main");
+
+        Command(EditorCommandIds::kSceneDeleteConfirm);
+
+        EXPECT_EQ(ActiveName(), "Main");
+        EXPECT_TRUE(History().IsDirty());
+        EXPECT_TRUE(HasNode("Main", "Renamed"));
+        EXPECT_NE(View().error.find("cannot be written"), String::npos);
+    }
+
+    TEST_F(ScenesPanelModelTest, TheStartSceneOfTheProjectTheOnlySceneAndAnUnknownNameAreNotDeleted) {
+        const WarningRecorder warnings;
+        ASSERT_NO_FATAL_FAILURE(StartAt("Menu"));
+        EXPECT_FALSE(Require(Row("Menu")).canDelete);
+        EXPECT_TRUE(Require(Row("Main")).canDelete);
+
+        Command(EditorCommandIds::kSceneDelete, "Menu");
+        EXPECT_FALSE(View().deleteOpen);
+        EXPECT_TRUE(View().hasError);
+        Command(EditorCommandIds::kSceneDelete, "Nowhere");
+        EXPECT_FALSE(View().deleteOpen);
+
+        ASSERT_TRUE(_manager->RemoveScene(Require(_manager->GetSceneByName("Menu"_intern))));
+        ASSERT_TRUE(_manager->RemoveScene(Require(_manager->GetSceneByName("Credits"_intern))));
+        _model->Update();
+        EXPECT_FALSE(Require(Row("Main")).canDelete);
+        Command(EditorCommandIds::kSceneDelete, "Main");
+
+        EXPECT_FALSE(View().deleteOpen);
+        EXPECT_EQ(warnings.count, 3u);
+        EXPECT_TRUE(IsLoaded("Main"));
+    }
+
+    TEST_F(ScenesPanelModelTest, TheStartSceneIsCheckedAgainWhenTheQuestionIsAnswered) {
+        Command(EditorCommandIds::kSceneDelete, "Menu");
+        ASSERT_TRUE(View().deleteOpen);
+        ASSERT_NO_FATAL_FAILURE(StartAt("Menu"));
+
+        Command(EditorCommandIds::kSceneDeleteConfirm);
+
+        EXPECT_TRUE(IsLoaded("Menu"));
+        EXPECT_TRUE(_removedFromFile.empty());
+        EXPECT_TRUE(View().hasError);
+    }
+
+    TEST_F(ScenesPanelModelTest, WithoutAProjectTheSceneOfARegisteredGameIsNotDeleted) {
+        GameManager& games = GameManager::GetInstance();
+        games.Initialize();
+        for (const IntrusivePtr<IGame>& game : games.GetAll()) {
+            if (auto* plain = game->Cast<FakePlainGame>()) {
+                plain->sceneName = "Menu"_intern;
+            }
+        }
+        _model->OnOpenChanged(true);
+        _model->Update();
+
+        Command(EditorCommandIds::kSceneDelete, "Menu");
+
+        EXPECT_FALSE(View().deleteOpen);
+        EXPECT_TRUE(View().hasError);
+        EXPECT_FALSE(Require(Row("Menu")).canDelete);
+        EXPECT_TRUE(Require(Row("Credits")).canDelete);
+        games.Shutdown();
+    }
+
+    TEST_F(ScenesPanelModelTest, NothingIsDeletedDuringAPlayInRemoteModeOrWithoutASceneEditor) {
+        CoreManager::GetPlaySession().BeginEditing();
+        CoreManager::GetPlaySession().Play(true);
+        Command(EditorCommandIds::kSceneDelete, "Menu");
+        EXPECT_FALSE(View().deleteOpen);
+        EXPECT_TRUE(View().hasError);
+        CoreManager::GetPlaySession().Stop();
+        CoreManager::GetPlaySession().Reset();
+
+        {
+            FakeControlEndpoint endpoint(R"(<node name="Board"/>)");
+            RemoteSession session(endpoint.Factory());
+            const RemoteSessionHandle remote = RemoteSessionRegistry::GetInstance().Register(session);
+            ASSERT_TRUE(session.Attach(kAddress).has_value());
+            Command(EditorCommandIds::kSceneDelete, "Menu");
+            EXPECT_FALSE(View().deleteOpen);
+            session.Detach();
+        }
+
+        _handle.Reset();
+        Command(EditorCommandIds::kSceneDelete, "Menu");
+
+        EXPECT_FALSE(View().deleteOpen);
+        EXPECT_TRUE(IsLoaded("Menu"));
+        EXPECT_TRUE(_removedFromFile.empty());
+    }
+
     /// The shipped asset hosted by a real `AssetPanelWidget`, which makes the model it names
     class ScenesPanelAssetTest : public ScenesPanelModelTest {
     protected:
@@ -547,9 +725,14 @@ namespace BECore::Tests {
 
         /// The Open buttons of the table, in the order of the rows
         Vector<ImGuiItemRecord> OpenButtons() {
+            return Buttons("##open");
+        }
+
+        /// The drawn items whose label holds @p id
+        Vector<ImGuiItemRecord> Buttons(StringView id) {
             Vector<ImGuiItemRecord> buttons;
             for (const ImGuiItemRecord& item : _index.Items()) {
-                if (item.visible && StringView(item.label).find("##open") != StringView::npos) {
+                if (item.visible && StringView(item.label).find(id) != StringView::npos) {
                     buttons.push_back(item);
                 }
             }
@@ -587,6 +770,22 @@ namespace BECore::Tests {
 
         ClickAt(buttons[1]);
         EXPECT_EQ(ActiveName(), "Menu");
+    }
+
+    TEST_F(ScenesPanelAssetTest, TheDeleteButtonOfARowAsksBeforeAnything) {
+        // The hosted panel makes a model of its own, which would take the scene out of the file of the program: the question is cancelled, never confirmed
+        EditorCommandEvent::Emit(EditorCommandIds::kViewScenes);
+        Settle();
+        const Vector<ImGuiItemRecord> buttons = Buttons("##delete");
+        ASSERT_EQ(buttons.size(), 3u);
+
+        ClickAt(buttons[1]);
+
+        ASSERT_EQ(Buttons(" Delete").size(), 1u) << "the button of the question";
+        ASSERT_EQ(Buttons(" Cancel").size(), 1u);
+        ClickAt(Buttons(" Cancel").front());
+        EXPECT_TRUE(Buttons(" Delete").empty());
+        EXPECT_TRUE(IsLoaded("Menu"));
     }
 
 }  // namespace BECore::Tests

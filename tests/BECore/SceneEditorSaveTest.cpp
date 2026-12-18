@@ -1,3 +1,5 @@
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/Edit/NodeFileSync.h>
@@ -1721,6 +1723,69 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(SaveAndReload());
         const SceneNode& hero = Require(FindTopLevelNode(Reloaded("Main"), "Hero"_intern));
         EXPECT_FALSE(Require(hero.GetComponent<TransformComponent>()).IsEnabled());
+    }
+
+    /// RemoveSceneFromConfig over a ConfigManager of its own, whose SceneConfig is a file of the test's folder
+    class SceneEditorRemoveSceneTest : public SceneEditorSaveTest {
+    protected:
+        static constexpr StringView kConfigText = R"(<?xml version="1.0"?>
+<SceneManager contentVersion="{}">
+  <scenes>
+    <!-- the first -->
+    <scene type="Scene" name="Game"><nodes><node name="Board"/></nodes></scene>
+    <!-- the menu -->
+    <scene type="Scene" name="Menu"><nodes><node name="Title"/></nodes></scene>
+    <scene type="Scene" name="Credits"/>
+  </scenes>
+</SceneManager>
+)";
+
+        void SetUp() override {
+            SceneEditorSaveTest::SetUp();
+            WriteFile(SavedPath(), Format(kConfigText, kContentVersion));
+            ASSERT_TRUE(_files.Mount(MountPoints::config, _dir));
+            _configs.Initialize();
+        }
+
+        [[nodiscard]] pugi::xml_node CachedScene(StringView name) {
+            return BECore::FindSceneElement(_configs.GetConfig(ConfigNames::scene).GetPugiNode(), name);
+        }
+
+        FileSystem _files;
+        ConfigManager _configs{_files};
+    };
+
+    TEST_F(SceneEditorRemoveSceneTest, OnlyTheElementOfTheSceneLeavesTheFile) {
+        ASSERT_TRUE(RemoveSceneFromConfig(_configs, "Menu").has_value());
+
+        const String after = ReadFile(SavedPath());
+        EXPECT_EQ(after.find("Menu\""), String::npos);
+        EXPECT_EQ(after.find("Title"), String::npos);
+        for (const StringView kept : {"<!-- the first -->", "<!-- the menu -->", R"(name="Game")", R"(<node name="Board")", R"(name="Credits")"}) {
+            EXPECT_NE(after.find(kept.data()), String::npos) << String(kept.data(), kept.size()).c_str() << " in\n" << after.c_str();
+        }
+        EXPECT_FALSE(CachedScene("Menu"));
+    }
+
+    TEST_F(SceneEditorRemoveSceneTest, ASceneWithNoElementIsNoErrorAndTheFileIsNotWritten) {
+        const String before = ReadFile(SavedPath());
+
+        ASSERT_TRUE(RemoveSceneFromConfig(_configs, "Unsaved").has_value());
+
+        EXPECT_EQ(ReadFile(SavedPath()), before);
+    }
+
+    TEST_F(SceneEditorRemoveSceneTest, AFailedWriteIsAnErrorAndTheElementStaysInItsPlace) {
+        // A folder where the file was: the write cannot replace it
+        ASSERT_TRUE(RemoveFile(SavedPath().View()));
+        MakeDirectory(SavedPath() / "taken");
+
+        EXPECT_FALSE(RemoveSceneFromConfig(_configs, "Menu").has_value());
+
+        const pugi::xml_node menu = CachedScene("Menu");
+        ASSERT_TRUE(menu);
+        EXPECT_EQ(StringView(menu.next_sibling("scene").attribute("name").as_string()), "Credits");
+        EXPECT_EQ(StringView(menu.previous_sibling("scene").attribute("name").as_string()), "Game");
     }
 
     /// The unsaved mark of the Scene Editor itself, which needs the engine services

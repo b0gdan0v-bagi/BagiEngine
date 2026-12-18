@@ -17,7 +17,7 @@ namespace BECore::Tests {
                 {EditorCommandCategory::Edit, {"edit.undo", "edit.redo", "view.history", "history.jump"}},
                 {EditorCommandCategory::Scene,
                  {"scene.save", "sceneEditor.*", "sceneDialogs.*", "view.sceneEditor", "view.scenes", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard", "scene.openCancel",
-                  "view.viewport", "viewport.*", "view.particleEditor", "particles.*"}},
+                  "scene.delete", "scene.deleteConfirm", "scene.deleteCancel", "view.viewport", "viewport.*", "view.particleEditor", "particles.*"}},
                 {EditorCommandCategory::Assets,
                  {"config.save", "texture.save", "view.configEditor", "configEditor.*", "view.spriteLibrary", "spriteLibrary.*", "view.assetBrowser", "assetBrowser.*", "view.fileChanges",
                   "fileChanges.*", "view.shaders", "shaders.*", "view.stringTable", "stringTable.*", "view.themeEditor", "themeEditor.*", "view.generate", "artgen.*"}},

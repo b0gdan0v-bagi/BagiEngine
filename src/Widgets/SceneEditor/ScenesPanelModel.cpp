@@ -1,6 +1,8 @@
 #include "ScenesPanelModel.h"
 
+#include <BECore/Config/ConfigManager.h>
 #include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/ProjectFolder.h>
@@ -8,8 +10,11 @@
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneCatalog.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <EASTL/algorithm.h>
+#include <Games/GameManager.h>
 #include <Generated/ScenesPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -21,14 +26,17 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kRemoteText = "The editor shows an attached program: its scenes are not switched or made here.";
+        constexpr StringView kRemoteText = "The editor shows an attached program: its scenes are not switched, made or deleted here.";
         constexpr StringView kPlayText = "Stop the game first: the scenes hold what it did.";
-        constexpr StringView kNoEditorText = "There is no Scene Editor here: scenes are switched and made there.";
+        constexpr StringView kNoEditorText = "There is no Scene Editor here: scenes are switched, made and deleted there.";
         constexpr StringView kNoSceneText = "Open a scene first: a new scene takes the view size of the open one.";
 
         constexpr StringView kOpenMark = "Open";
         constexpr StringView kStartMark = "Start";
         constexpr StringView kOpenStartMark = "Open, Start";
+
+        /// Model updates after a delete before the scene is let go: the first may run in the frame of the delete, behind the Scene Editor's
+        constexpr uint32_t kRemovedHoldUpdates = 2;
 
         ISceneEditorHost* Host() {
             return SceneEditorHostRegistry::GetInstance().Get();
@@ -36,7 +44,9 @@ namespace BECore {
 
     }  // namespace
 
-    ScenesPanelModel::ScenesPanelModel() : _reloader([](SceneManager& scenes, PoolString name) { return ReloadSceneFromConfig(scenes, name); }) {}
+    ScenesPanelModel::ScenesPanelModel()
+        : _reloader([](SceneManager& scenes, PoolString name) { return ReloadSceneFromConfig(scenes, name); }),
+          _remover([](StringView name) { return RemoveSceneFromConfig(CoreManager::GetConfigManager(), name); }) {}
 
     TypedRef ScenesPanelModel::GetObject() {
         return TypedRef::Of(_view);
@@ -48,6 +58,7 @@ namespace BECore {
             _rowsForced = true;
         } else {
             CancelQuestion();
+            CancelDelete();
         }
     }
 
@@ -68,13 +79,8 @@ namespace BECore {
     void ScenesPanelModel::RebuildRows() {
         _rowsForced = false;
         const SceneManager& scenes = CoreManager::GetSceneManager();
-        _view.startScene.clear();
-        if (const Path& project = CoreManager::GetFileSystem().GetProjectFolder(); !project.Empty()) {
-            if (const auto manifest = ReadProjectManifest(project)) {
-                const StringView start = manifest->_startScene.ToStringView();
-                _view.startScene.assign(start.data(), start.size());
-            }
-        }
+        ReadStartScenes();
+        const bool several = scenes.GetScenes().size() > 1;
         _rowActive = scenes.GetActiveScene();
         _rowScenes.clear();
         _view.rows.clear();
@@ -86,13 +92,39 @@ namespace BECore {
             row.active = scene.Get() == _rowActive;
             row.start = !_view.startScene.empty() && StringView(_view.startScene.data(), _view.startScene.size()) == name;
             row.canOpen = !row.active;
+            row.canDelete = several && eastl::find(_startScenes.begin(), _startScenes.end(), scene->GetName()) == _startScenes.end();
             const StringView mark = row.active ? (row.start ? kOpenStartMark : kOpenMark) : (row.start ? kStartMark : StringView());
             row.mark.assign(mark.data(), mark.size());
         }
         _view.hasRows = !_view.rows.empty();
     }
 
+    void ScenesPanelModel::ReadStartScenes() {
+        _startScenes.clear();
+        _view.startScene.clear();
+        const FileSystem& files = _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
+        if (const Path& project = files.GetProjectFolder(); !project.Empty()) {
+            if (const auto manifest = ReadProjectManifest(project)) {
+                const StringView start = manifest->_startScene.ToStringView();
+                _view.startScene.assign(start.data(), start.size());
+                _startScenes.push_back(manifest->_startScene);
+                return;
+            }
+        }
+        // No manifest says it: a registered game shows its own scene when it starts
+        const GameManager& games = GameManager::GetInstance();
+        if (const IGame* const selected = games.GetSelected()) {
+            _startScenes.push_back(selected->GetSceneName());
+        }
+        for (const IntrusivePtr<IGame>& game : games.GetAll()) {
+            _startScenes.push_back(game->GetSceneName());
+        }
+    }
+
     void ScenesPanelModel::Update() {
+        if (!_removed.empty() && ++_updatesSinceDelete >= kRemovedHoldUpdates) {
+            _removed.clear();
+        }
         if (_rowsForced || RowsAreStale()) {
             RebuildRows();
         }
@@ -111,6 +143,12 @@ namespace BECore {
             AnswerDiscard();
         } else if (id == kSceneOpenCancel.View()) {
             CancelQuestion();
+        } else if (id == kSceneDelete.View()) {
+            RequestDelete(argument);
+        } else if (id == kSceneDeleteConfirm.View()) {
+            AnswerDelete();
+        } else if (id == kSceneDeleteCancel.View()) {
+            CancelDelete();
         } else {
             return false;
         }
@@ -136,10 +174,15 @@ namespace BECore {
         return false;
     }
 
-    void ScenesPanelModel::RequestNew(StringView argument) {
-        CancelQuestion();
+    void ScenesPanelModel::ClearError() {
         _view.error.clear();
         _view.hasError = false;
+    }
+
+    void ScenesPanelModel::RequestNew(StringView argument) {
+        CancelQuestion();
+        CancelDelete();
+        ClearError();
         _view.templateError.clear();
         _view.hasTemplateError = false;
         if (!CanSwitch()) {
@@ -175,8 +218,8 @@ namespace BECore {
 
     void ScenesPanelModel::RequestOpen(StringView argument) {
         CancelQuestion();
-        _view.error.clear();
-        _view.hasError = false;
+        CancelDelete();
+        ClearError();
         if (!CanSwitch()) {
             return;
         }
@@ -300,6 +343,96 @@ namespace BECore {
         _pending.reset();
         _view.confirmOpen = false;
         _view.confirmText.clear();
+    }
+
+    Scene* ScenesPanelModel::CheckDelete(StringView name) {
+        const SceneManager& scenes = CoreManager::GetSceneManager();
+        const Optional<PoolString> known = PoolString::Find(name);
+        Scene* const scene = known ? scenes.GetSceneByName(*known) : nullptr;
+        if (scene == nullptr) {
+            Fail(Format("There is no scene named '{}'.", name));
+            return nullptr;
+        }
+        if (scenes.GetScenes().size() < 2) {
+            Fail(Format("'{}' is the only scene: a game needs one.", name));
+            return nullptr;
+        }
+        ReadStartScenes();
+        if (eastl::find(_startScenes.begin(), _startScenes.end(), *known) != _startScenes.end()) {
+            Fail(Format("The game starts at the scene '{}', so it cannot be deleted.", name));
+            return nullptr;
+        }
+        return scene;
+    }
+
+    PoolString ScenesPanelModel::FindSceneToShow(PoolString deleted) const {
+        const SceneManager& scenes = CoreManager::GetSceneManager();
+        for (const PoolString start : _startScenes) {
+            if (scenes.GetSceneByName(start) != nullptr) {
+                return start;
+            }
+        }
+        for (const IntrusivePtr<Scene>& scene : scenes.GetScenes()) {
+            if (scene->GetName() != deleted) {
+                return scene->GetName();
+            }
+        }
+        return {};
+    }
+
+    void ScenesPanelModel::RequestDelete(StringView argument) {
+        CancelQuestion();
+        CancelDelete();
+        ClearError();
+        if (!CanSwitch()) {
+            return;
+        }
+        const Scene* const scene = CheckDelete(argument);
+        if (scene == nullptr) {
+            return;
+        }
+        _pendingDelete = scene->GetName();
+        const bool losesEdits = scene == CoreManager::GetSceneManager().GetActiveScene() && Host()->GetInspected().dirty;
+        const String text = Format("Delete scene '{}'? It is removed from SceneConfig.xml and cannot be undone.{}", argument, losesEdits ? " Its unsaved changes are lost." : "");
+        _view.deleteText.assign(text.data(), text.size());
+        _view.deleteOpen = true;
+    }
+
+    void ScenesPanelModel::AnswerDelete() {
+        if (!_pendingDelete) {
+            return;
+        }
+        const PoolString name = *_pendingDelete;
+        CancelDelete();
+        // Asked again: a Play, a switch or a changed manifest may have come while the question stood open
+        if (!CanSwitch()) {
+            return;
+        }
+        Scene* const scene = CheckDelete(name.ToStringView());
+        if (scene == nullptr) {
+            return;
+        }
+        // The file first: when it keeps the scene, nothing here changes
+        if (const std::expected<void, StringView> removed = _remover(name.ToStringView()); !removed) {
+            Fail(Format("The scene '{}' was not deleted: {}.", name.ToStringView(), removed.error()));
+            return;
+        }
+        SceneManager& scenes = CoreManager::GetSceneManager();
+        const IntrusivePtr<Scene> held(scene);
+        if (scene == scenes.GetActiveScene()) {
+            // SceneEditHistory::Bind would carry the unsaved mark of the deleted scene to the next one
+            CoreManager::GetSceneEditHistory().Clear();
+            scenes.SetActiveScene(FindSceneToShow(name));
+        }
+        scenes.RemoveScene(*held);
+        _removed.push_back(held);
+        _updatesSinceDelete = 0;
+    }
+
+    void ScenesPanelModel::CancelDelete() {
+        _pendingDelete.reset();
+        _view.deleteOpen = false;
+        _view.deleteText.clear();
     }
 
 }  // namespace BECore

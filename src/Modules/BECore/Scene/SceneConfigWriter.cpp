@@ -26,6 +26,10 @@ namespace BECore {
         constexpr const char* kSceneElement = "scene";
         constexpr const char* kRewrittenNote = "the scene was rewritten whole: its element in the file cannot be edited to load as the scene does";
         constexpr const char* kNoLoaderReason = "no node file loader was given";
+        constexpr StringView kPlayingReason = "the game is playing and the scene holds what it did to it: Stop first";
+        constexpr StringView kCookedReason = "SceneConfig is a cooked file, which is read only";
+        constexpr StringView kNoConfigReason = "there is no SceneConfig";
+        constexpr StringView kWriteFailedReason = "SceneConfig could not be written, the log says why";
 
         /// A note for the topmost authored node of every subtree whose parent was made at run time: the parent is not written, so neither is the node
         void NoteOrphans(const SceneNode& node, bool underGenerated, Vector<SceneWriteNote>& notes) {
@@ -225,10 +229,10 @@ namespace BECore {
 
     std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, const NodeFileLoader& nodeFiles) {
         if (CoreManager::GetPlaySession().IsSaveBlocked()) {
-            return std::unexpected(StringView("the game is playing and the scene holds what it did to it: Stop first"));
+            return std::unexpected(kPlayingReason);
         }
         if (configs.IsBinaryConfig(ConfigNames::scene)) {
-            return std::unexpected(StringView("SceneConfig is a cooked file, which is read only"));
+            return std::unexpected(kCookedReason);
         }
         XmlNode root = configs.GetConfig(ConfigNames::scene);
         Vector<String> notes;
@@ -238,15 +242,47 @@ namespace BECore {
             written = WriteSceneToConfig(root.GetPugiNode(), scene, &nodeFiles, &notes);
         }
         if (!written) {
-            return std::unexpected(StringView("there is no SceneConfig"));
+            return std::unexpected(kNoConfigReason);
         }
         for (const String& note : notes) {
             LOG_WARNING("Scene save: scene '{}': {}", scene.GetName().CStr(), note);
         }
         if (!configs.SaveConfig(ConfigNames::scene)) {
-            return std::unexpected(StringView("SceneConfig could not be written, the log says why"));
+            return std::unexpected(kWriteFailedReason);
         }
         return notes;
+    }
+
+    std::expected<void, StringView> RemoveSceneFromConfig(ConfigManager& configs, StringView sceneName) {
+        if (CoreManager::GetPlaySession().IsSaveBlocked()) {
+            return std::unexpected(kPlayingReason);
+        }
+        if (configs.IsBinaryConfig(ConfigNames::scene)) {
+            return std::unexpected(kCookedReason);
+        }
+        const XmlNode root = configs.GetConfig(ConfigNames::scene);
+        if (!root) {
+            return std::unexpected(kNoConfigReason);
+        }
+        const pugi::xml_node element = FindSceneElement(root.GetPugiNode(), sceneName);
+        if (!element) {
+            return {};
+        }
+        // A copy and the place, to put the element back when the write fails: the document is the cached one, which the next save writes
+        pugi::xml_document kept;
+        const pugi::xml_node copy = kept.append_copy(element);
+        pugi::xml_node scenesEl = element.parent();
+        const pugi::xml_node next = element.next_sibling();
+        scenesEl.remove_child(element);
+        if (configs.SaveConfig(ConfigNames::scene)) {
+            return {};
+        }
+        if (next) {
+            scenesEl.insert_copy_before(copy, next);
+        } else {
+            scenesEl.append_copy(copy);
+        }
+        return std::unexpected(kWriteFailedReason);
     }
 
 }  // namespace BECore
