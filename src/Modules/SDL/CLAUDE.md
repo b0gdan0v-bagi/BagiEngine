@@ -2,63 +2,39 @@
 
 ## Overview
 
-SDL3: window, input events and the SDL renderer backend. `Vulkan` is the alternative backend; both implement `BECore/Renderer` (`.claude/rules/rendering-module.md`).
+SDL3: window, input events and the SDL renderer backend. `Vulkan` is the alternative backend; both implement `BECore/Renderer` (`.claude/rules/rendering-module.md`). `IMainWindow`, `MainWindowManager` and `MainWindowAccessor` live in `BECore/MainWindow/`, not here.
 
-The web (Emscripten) has no Vulkan: its window config and renderer come from the content overlay `web/config/` (`BECore/FileSystem/CLAUDE.md`). A renderer name that no backend registers (`VulkanRendererBackend` in a build without `ENGINE_WITH_VULKAN`) is a logged error of `SDL3ApplicationFabric::Create`. Details: "Web build".
+The web (Emscripten) has no Vulkan: its window config and renderer come from the content overlay `web/config/` ("Web build").
 
-## Key Components
+## Components
 
-| Component | Purpose |
-|-----------|---------|
-| `SDL3ApplicationFabric` | `IApplicationFabric`: takes the reflected `ApplicationConfig` (`Create(const ApplicationConfig&, const ApplicationOptions&)`) and creates the window from the config file named by `path` (an empty `path` is a logged error), the renderer named by `renderer` (default `SDLRendererBackend`, also when `renderer` is empty or the run is headless) and the events provider; `options.backend` overrides the renderer name (see "Headless and screenshots"). The window is made first, so its flags follow the renderer the config names (`SDLUtils::WindowBackendFor`: `SdlGpuRendererBackend` and no `--backend` gives the SDL GPU API's flags, no `SDL_WINDOW_VULKAN` on Apple); a window that fails with the Vulkan flag is made again without it (not for `--backend=vulkan`), and `fallbackRenderer` draws |
-| `SDLMainWindow` | `IMainWindow` implementation; window only, the renderer is separate. `SetHeadless(true)` before `Initialize()` makes it a headless window, which answers size, density and safe area from its simulation (see "Headless and screenshots"). A real window's size, density, display scale and safe area are read live and fall back to the config's size or the neutral values of `IMainWindow` when SDL cannot tell; see "Input and window metrics" |
-| `SDLRendererBackend` | `IRenderer` on the SDL renderer; owns the ImGui SDL backends. Draws arrive ready-made (`.claude/rules/rendering-module.md`, "The minimum of a backend"), a textured draw sets tint and blend mode only on a change ("Mip levels"); the clip stack goes to `SDL_SetRenderClipRect` (grown to whole pixels); geometry is `SDL_RenderGeometryRaw` over scratch arrays kept between calls; SDL only queues it, the software renderer rasterizes at the present (`.claude/rules/ui-shapes.md`); `GetGeometryDetail()` is `Reduced` on the software renderer; capture: "Headless and screenshots"; batching: "Batching"; `CreateRenderTarget()`: "Render targets" |
-| `SDLEventsProvider` | SDL event polling and conversion to engine events; see "Input and window metrics" |
-| `SDLFrameWaiter` | the main loop's `IFrameWaiter` (`BECore/Time/CLAUDE.md`, "The loop"), attached by `SDLEventsProvider`. It flushes the poll sentinel an SDL wait leaves, at which the next `SDL_PollEvent` loop would stop before the input |
-| `SDLScreenshot` | `EncodePng()` (scale down, PNG in memory) and `RegisterScreenshotControl()`: the `screenshot` method of the control API |
-| `SDLRenderTarget` | `IRenderTarget` over a `SDL_TEXTUREACCESS_TARGET` texture (the ImGui texture id is the `SDL_Texture*`); the renderer lists the live ones and releases their texture in `Destroy()`, so a target may outlive it |
-| `SDLTexture` / `SDLTextureLoader` | `ITexture` implementation and its `IResourceLoader` |
-| `ImageLoadJob` | a texture loader's file load: `Decode()` (any thread) reads the cooked file beside the picture, else the picture and builds its `MipChain` (`ReadTextureImage`, also for a device reset); `Finish()` uploads (`LoadSync` runs both) |
-| `CookedTexture` | the reader of a cooked `.ktx2` (`../TextureCook/CLAUDE.md`) |
-| `ImageFile` | `IsImageFileExtension()`: the loaders' extensions. Straight RGBA: `ReadImageFile()`, `DecodePngImage()` (a peer's bytes), `DecodePngOrJpegImage()` (a model's); memory bounded by the sides. PNG: `stb_image`, as Apple's SDL_image premultiplies alpha |
-| `SDLWindowConfig` | Window settings (`config/SDLWindowConfig.xml`: size, `windowFlags`, an optional `title`; the shipped file asks for `SDL_WINDOW_HIGH_PIXEL_DENSITY`); the editor's mirror and why it has no cooker: `BECore/Cook/CLAUDE.md`, "Editable configs" |
-| `SDLWebCanvas` | `FitWindowSize()` and `SafeAreaFromInsets()` (pure, every platform) and, Emscripten only, `WebCanvas` (page size and insets; `SDLMainWindow` owns one); see "Web build" |
-| `SDLAudioBackend` | `BECore/Audio/CLAUDE.md` |
-| `SDLClipboard` | `SDLClipboardBackend` and the pure `IsPasteShortcut`; `BECore/Clipboard/CLAUDE.md` |
-| `SDLWebPost` | `WebPostStart()` / `WebPostPoll()`: a text POST to a path of the page's own origin, answered by polling; a build outside the browser says "unavailable"; see "Web build" |
-| `SDLWebTextInput` | the browser's keyboard for a field of a touch page; see "Web build" |
-| `SDLWebDownload` | `WebDownloadStart()` (a Blob of a `HEAPU8.slice` copy and a clicked temporary link) and `IsWebDownloadNameValid()`; split as `SDLWebPost` |
-| `SDLUtils` | Shared SDL helpers |
+- **`SDL3ApplicationFabric`** creates the window from the config file that `path` names (an empty `path` is a logged error), the renderer that `renderer` names and the events provider. The renderer is `SDLRendererBackend` when `renderer` is empty or the run is headless; `options.backend` overrides the name; a name no backend registers is a logged error. The window is made first, so its flags follow the renderer the config names (`SDLUtils::WindowBackendFor`). A window that fails with the Vulkan flag is made again without it (not for `--backend=vulkan`), and `fallbackRenderer` draws.
+- **`SDLFrameWaiter`** is the main loop's `IFrameWaiter` (`BECore/Time/CLAUDE.md`, "The loop"), attached by `SDLEventsProvider`. It flushes the poll sentinel an SDL wait leaves, at which the next `SDL_PollEvent` loop would stop before the input.
+- **`ImageFile.h`** decodes to straight RGBA (`DecodePngOrJpegImage()` for a model's picture). **PNG goes through `stb_image`, as Apple's SDL_image premultiplies alpha.**
+- **`SDLWindowConfig`:** the editor's mirror of it and why it has no cooker: `BECore/Cook/CLAUDE.md`, "Editable configs".
 
-`IMainWindow`, `MainWindowManager` and `MainWindowAccessor` live in `BECore/MainWindow/`, not here.
-
-**Window title.** `Application` calls `IMainWindow::SetTitle()` with `ComposeWindowTitle` (`BECore/MainWindow/WindowTitle.h`, pure) after `GameManager::Initialize()` and when the game's name or the run mode changes: editor `<Game> — BagiEngine Editor`; game mode the `title` of a game's own `SDLWindowConfig.xml`, else the game's name, else `BagiEngine`.
-
-## Best Practices
-
-- Forward declare SDL types in headers.
-- Do not poll SDL events outside `SDLEventsProvider`; engine-facing code uses `IRenderer` / `ITexture`, never raw SDL handles.
+**Rules:** forward declare SDL types in headers. Only `SDLEventsProvider` polls SDL events; engine-facing code uses `IRenderer` / `ITexture`, never raw SDL handles.
 
 ## Headless and screenshots
 
-`--headless` (`ApplicationOptions::headless`, set by `Application` from `ControlSettings`; `Control/CLAUDE.md`) runs a game with no window at all:
+`--headless` (`ApplicationOptions::headless`; `Control/CLAUDE.md`) runs a game with no window at all:
 
-- `SDLMainWindow` sets the hint `SDL_HINT_VIDEO_DRIVER` to `dummy` before `SDL_Init` (reset on `Destroy()`) and takes `SDL_WINDOW_VULKAN` out of the flags. The window has the configured size, or the one of `--window` / `--density` / `set_window` (`.claude/rules/control-window-api.md`).
-- `SDL3ApplicationFabric` ignores the `renderer` attribute and creates `SDLRendererBackend`, which asks SDL for the `software` renderer when its window is headless. The texture loader follows the renderer (`SDLTextureLoader::CanLoad`).
-- The `dummy` driver with the software renderer works on macOS and Windows 11, and the Editor run mode too (`--headless --editor`: ImGui and the viewport target run on it); a hidden `cocoa` window with it does not (`software not available`), and `offscreen` needs OpenGL.
-- A headless game has no vsync: on the real clock it draws as fast as it can, so use `--manual-clock`.
+- `SDLMainWindow` sets `SDL_HINT_VIDEO_DRIVER` to `dummy` before `SDL_Init` (reset on `Destroy()`) and takes `SDL_WINDOW_VULKAN` out of the flags. Its size is the configured one, or that of `--window` / `--density` / `set_window` (`.claude/rules/control-window-api.md`).
+- The fabric ignores `renderer` and creates `SDLRendererBackend`, which asks SDL for the `software` renderer. The texture loader follows the renderer.
+- The `dummy` driver with the software renderer works on macOS and Windows 11, the Editor run mode included (`--headless --editor`); a hidden `cocoa` window with it does not (`software not available`), and `offscreen` needs OpenGL.
+- There is no vsync, so on the real clock it draws as fast as it can: use `--manual-clock`.
 
-**`--hidden-window`** is the other run with no window on the screen, with a real GPU: a borderless, unfocusable utility window that `SDLMainWindow` moves off every display before showing it. Left hidden it is vsync-paced, which an "uncapped" benchmark would measure. `IMainWindow::IsHidden()` is true for such a window (`IsHeadless()` is false). It drops `SDL_WINDOW_MAXIMIZED` and `SDL_WINDOW_HIGH_PIXEL_DENSITY` so the output is the config's size in pixels on every display (`SDLUtils::ApplyStartOptions`, pure), and the fabric calls `IRenderer::SetUncapped(true)`: SDL's renderer turns vsync off. `--backend=` picks the renderer: `sdl-gpu` (no `SDL_WINDOW_VULKAN`, refuses a software renderer), `vulkan` (adds the flag), `software` (the headless one). A backend that was asked for and cannot start logs `Backend '<name>' is not available on this machine: <reason>` and the start-up fails (`tools/perf/stress_frames.py` and `BACKEND_UNAVAILABLE_MARKER` in `tools/control/game_process.py` match that text to skip).
+**`--hidden-window`** shows no window on the screen but uses a real GPU: a borderless, unfocusable utility window moved off every display and then shown, because one left hidden is vsync-paced, which an "uncapped" benchmark would measure. On macOS the run is also a background app (`SDL_HINT_MAC_BACKGROUND_APP`). `IMainWindow::IsHidden()` is true and `IsHeadless()` false. The output is the config's size in pixels on every display (`SDLUtils::ApplyStartOptions`), and the fabric calls `IRenderer::SetUncapped(true)`.
 
-`IRenderer::RequestCapture(callback)` (the window) and `RequestTargetCapture(target, callback)` (a render target) are how pixels leave a renderer (contract: `IRenderer.h`). `SDLRendererBackend` serves either in `PresentFrame()` just before `SDL_RenderPresent` (`SDL_RenderReadPixels`; the back buffer is undefined after it), binding the target for the read.
+`--backend=` picks the renderer: `sdl-gpu` (refuses a software renderer), `vulkan`, `software` (the headless one). A backend that was asked for and cannot start logs `Backend '<name>' is not available on this machine: <reason>` and fails the start-up; `tools/perf/stress_frames.py` and `BACKEND_UNAVAILABLE_MARKER` in `tools/control/game_process.py` match that text to skip.
 
-The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3ApplicationFabric::Create`) asks for the capture and answers one frame of zero seconds later: on the manual clock a frame of its own, on the real clock the frame being run. `maxSize` cuts the longer side, the proportions are kept, never enlarged.
+Pixels leave a renderer through `IRenderer::RequestCapture()` / `RequestTargetCapture()` (contract: `IRenderer.h`). `SDLRendererBackend` serves them in `PresentFrame()` just before `SDL_RenderPresent`, after which the back buffer is undefined. The `screenshot` method of the control API: `SDLScreenshot.h`.
 
 ## Batching
 
-`SDLRendererBackend` turns the `IRenderer` batcher on (`.claude/rules/rendering-module.md`, "Batching"): `SubmitBatch()` is one `SDL_RenderGeometryRaw` (but see "Mip levels") over the scratch arrays shared with an immediate geometry draw. No `SDL_Renderer` driver draws a sprite material: the sprite is drawn plain. Every immediate draw, `Clear`, the present (before the capture reads the pixels), the ImGui render, `EndFrame` and the target calls `Flush()` first; `Destroy()` drops the open batch.
+`SDLRendererBackend` turns the `IRenderer` batcher on (`.claude/rules/rendering-module.md`, "Batching", with what flushes it): `SubmitBatch()` is one `SDL_RenderGeometryRaw` (but see "Mip levels") over scratch arrays kept between calls. No `SDL_Renderer` driver draws a sprite material: the sprite is drawn plain.
 
-**The software renderer batches only what `SDLBatchCaptureTest` proved byte-equal** (`SetBatchOnlyExactDraws`): a whole-pixel rect with positive size that is opaque, additive or multiplied, and `DrawTransformedRect()`. Drawn at once, because the images differ: a fractional edge, a translucent straight-alpha rect (the triangle blend rounds differently from `SDL_BlendFillRects`), a rect without extent, every textured quad (the texel shrink of "Software rasterizer") and `DrawGeometry()` (`MayGatherGeometry()`). `SetBatchOnlyExactDraws(false)` batches everything there, for the test that compares images.
+**The software renderer batches only what `SDLBatchCaptureTest` proved byte-equal** (`SetBatchOnlyExactDraws`): a whole-pixel rect with positive size that is opaque, additive or multiplied, and `DrawTransformedRect()`. Drawn at once, because the images differ: a fractional edge, a translucent straight-alpha rect (the triangle blend rounds differently from `SDL_BlendFillRects`), a rect without extent, every textured quad and `DrawGeometry()`.
 
 ## Mip levels
 
@@ -66,7 +42,7 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 
 ## Render targets
 
-`SetRenderTarget(target)` flushes the open batch (it belongs to the target it was drawn for; `UnsetRenderTarget()` does the same), then `SDL_SetRenderTarget` and a clear with the colour of the last `Clear()` (then opaque black, as Vulkan). `BeginFrame(color)` fills the back buffer; until the present `Clear()` only names the colour of the next target (outside a frame it fills the back buffer). A target of another backend or one whose renderer is gone keeps the back buffer (`LOG_ERROR`). `PresentFrame()` unsets a target left open first: the window is what is presented and what `RequestCapture` reads, so an editor screenshot is the whole window. SDL keeps the clip per target.
+`SetRenderTarget()` and `UnsetRenderTarget()` flush the open batch (it belongs to the target it was drawn for); the clear colours: `.claude/rules/rendering-module.md`, "`BeginFrame(color)` and `Clear(color)`". `PresentFrame()` unsets a target left open first: the window is what is presented and captured, so an editor screenshot is the whole window. SDL keeps the clip per target.
 
 ## The software present allocates per rotated sprite
 
@@ -74,50 +50,34 @@ The `screenshot` method (`RegisterScreenshotControl`, registered by `SDL3Applica
 
 ## Input and window metrics
 
-`SDLEventsProvider::ConvertSDLEvent` turns SDL events into `SDLEvents` (`Events/SDLEvents.h`) after emitting each raw as `SDLEventWrapper` (ImGui reads those):
+`SDLEventsProvider::ConvertSDLEvent` emits each SDL event raw as `SDLEventWrapper` (ImGui reads those), then converts it into `SDLEvents` (`Events/SDLEvents.h`):
 
-| SDL event | Engine event | Kept back while |
-|-----------|--------------|-----------------|
-| mouse button down / up, motion, wheel | `MouseButtonDownEvent`, `MouseButtonUpEvent`, `MouseMotionEvent`, `MouseWheelEvent`, **through `UIInput`** (below) | an ImGui context exists and `WantCaptureMouse` |
-| finger down / motion / up (a touch screen of a window) | the same four mouse events, each finger with a `which` of its own (`BECore/Input/CLAUDE.md`, "Pointers and touch"); the mouse events SDL synthesizes from touch (`SDL_TOUCH_MOUSEID`) are dropped while SDL sends finger events | the same |
-| key down / up | `KeyDownEvent` (key, modifiers, repeat; none while a field has the text focus), `KeyUpEvent`; Cmd+V (Apple) / Ctrl+V (else) also calls `Clipboard::RequestPaste()` | an ImGui context exists and `WantCaptureKeyboard` |
-| text input, editing | the text focus (`BECore/Input/CLAUDE.md`, "Text focus"), else `TextInputEvent` (UTF-8, copied) | the same; sent only while text input is on (`StartTextInput`: no autocorrect, no capitals) |
-| window resized, pixel size or display scale changed, moved, focus gained / lost, close requested | `WindowEvent`; a close of the main window also emits `QuitEvent` | |
-| `SDL_EVENT_WINDOW_SAFE_AREA_CHANGED` | `SafeAreaChangedEvent` (no payload: read `IMainWindow::GetSafeArea()`) | |
-| `SDL_EVENT_DISPLAY_ORIENTATION` | `DisplayOrientationChangedEvent` (display id, `SDL_DisplayOrientation`) | |
-| render resets, app events, `SDLK_AC_BACK` | `RenderDeviceResetEvent` (raw), then the backend's `DeviceResetEvent`, `DeviceRestoredEvent`; `AppLifecycle` (`mobile/CLAUDE.md`; Back blurs a focused field instead) | |
+- **Capture by ImGui:** mouse and finger events are kept back while an ImGui context exists and `WantCaptureMouse`, key and text events while `WantCaptureKeyboard`.
+- **Mouse and fingers** go through `UIInput` (`BECore/Input/CLAUDE.md`, which has its rules and "Pointers and touch"): it is the one door for mouse input, of the provider and of `ViewportWidget`, and only an event nobody consumed is emitted for game code.
+- **Keys and text:** no `KeyDownEvent` while a field has the text focus; Cmd+V (Apple) / Ctrl+V (else) also calls `Clipboard::RequestPaste()`. Text goes to the text focus, else to `TextInputEvent`, and only while text input is on (`StartTextInput`: no autocorrect, no capitals).
+- **Window:** a close of the main window also emits `QuitEvent`. `SafeAreaChangedEvent` has no payload: read `IMainWindow::GetSafeArea()`.
+- **Device and app:** a render reset emits the raw `RenderDeviceResetEvent`, then the backend's `DeviceResetEvent` and `DeviceRestoredEvent`. App events and `SDLK_AC_BACK` go to `AppLifecycle` (`mobile/CLAUDE.md`; Back blurs a focused field instead).
 
-Mouse positions are in output pixels, not scene units (`Scene::ScreenToSceneX/Y` maps them): SDL reports window units, and the provider multiplies the position of a button, motion (`x`, `y`, `xrel`, `yrel`) and wheel event (`mouse_x`, `mouse_y`) by `IMainWindow::GetPixelDensity()` (1 with no window) before `UIInput` sees it, read per event because a window can move to another display. The raw `SDLEventWrapper` that ImGui reads stays in window units (ImGui scales itself), as does the viewport-local position of `ViewportWidget`.
+**Mouse positions are in output pixels**, not scene units (`Scene::ScreenToSceneX/Y` maps them): SDL reports window units, and the provider multiplies positions and relative motion by `IMainWindow::GetPixelDensity()` before `UIInput` sees them, read per event because a window can move to another display. The raw `SDLEventWrapper` that ImGui reads stays in window units (ImGui scales itself), as does the viewport-local position of `ViewportWidget`.
 
-**`UIInput`** (`BECore/Input/UIInput.h`) is the one door for mouse input: the provider and `ViewportWidget` call `DispatchMouseButtonDown/Up`, `DispatchMouseMotion`, `DispatchMouseWheel` and only an event nobody consumed is emitted for game code. Its rules: `BECore/Input/CLAUDE.md`.
+**While the game is paused or the scenes are edited** (`PlaySession::DropsGameInput()`; the manual clock is a pause) the provider drops the game-bound mouse (so `UIInput` sees nothing), key and text events (a focused field's too): dropped, not queued, so such a click never fires later. A release is dropped like the rest, so a canvas that took a press before the pause keeps it until the next click. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) still works. `ViewportWidget::ForwardMouse` drops too and forgets a press begun before.
 
-**While the game is paused or the scenes are edited** (`PlaySession::DropsGameInput()`; the manual clock is a pause) the provider drops the game-bound branches: mouse (so `UIInput` sees nothing), key and text (a focused field's too); dropped, not queued, so such a click never fires later. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) still works. `ViewportWidget::ForwardMouse` does the same and forgets a press begun before.
-
-`ViewportWidget` (Editor mode) feeds the same door with viewport-local positions: down only while hovered, up and motion also after the pointer leaves (when the press began there), wheel while hovered.
-
-**Window metrics** (`IMainWindow`): `GetWidth()` / `GetHeight()` and `GetSafeArea()` are in window units, `GetPixelDensity()` is output pixels per window unit (2 on a Retina display; both renderer backends follow the window's pixel size), `GetDisplayScale()` is the user's display scale. A headless `SDLMainWindow` answers 1, 1 and the whole window until set.
+**Window metrics** (`IMainWindow`): `GetWidth()` / `GetHeight()` and `GetSafeArea()` are in window units, `GetPixelDensity()` is output pixels per window unit (2 on a Retina display; both renderer backends follow the window's pixel size), `GetDisplayScale()` is the user's display scale. A real window's values are read live and fall back to the config's size or the neutral values of `IMainWindow` when SDL cannot tell. A headless `SDLMainWindow` answers a display scale of 1, and a density of 1 and the whole window as the safe area until set.
 
 ## Web build
 
-The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and their `-single-thread` variants) uses this module with SDL3 built static (`ENGINE_STATIC_SDL`, the target `SDL3-shared` is an interface shim over `SDL3::SDL3-static`). It builds with emsdk 4.0.23 and runs in headless Chromium and Edge (`tools/web/tests/web_smoke.py`, `tools/web/CLAUDE.md`).
+The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and their `-single-thread` variants) uses this module with SDL3 built static (`ENGINE_STATIC_SDL`, the target `SDL3-shared` is an interface shim over `SDL3::SDL3-static`). It runs in headless Chromium and Edge (`tools/web/CLAUDE.md`).
 
-- **Threads.** The default web build is threaded: `cmake/BagiEngine.cmake` sets `SDL_PTHREADS=ON` and `-pthread` reaches SDL and SDL_image through `CMAKE_C_FLAGS`; the single-thread presets set it OFF. The `TaskManager`'s workers are Web Workers (`TaskSystem/CLAUDE.md`, "Browser"). A threaded page must be cross-origin isolated (`SharedArrayBuffer`): `serve.py` sends the COOP and COEP headers (`tools/web/CLAUDE.md`, "The page and the isolation").
-- **Renderer.** The overlay names `WebGlRendererBackend` (`../WebGl/CLAUDE.md`). `SDLRendererBackend` (`opengles2`) serves a game whose overlay names it, and asks for vsync (`#ifdef __EMSCRIPTEN__`), else the loop runs on `setTimeout(0)`, not `requestAnimationFrame`. The overlay `web/config/` asks for `SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY`.
-- **The page.** `web/shell.html` (`--shell-file`) has the `<canvas id="canvas">`; SDL looks for `#canvas`. The canvas is `100vw` x `100vh` by CSS.
-- **Canvas size.** `SDLMainWindow::Initialize` adds `SDL_WINDOW_OPENGL` (else SDL's GLES2 renderer recreates the window and drops the page handlers), then calls `WebCanvas::Install(window)`, which sets the window to the inner size of the page (`FitWindowSize`: rounded, at least 64 units) at once and on every resize. `SDL_WINDOW_HIGH_PIXEL_DENSITY` makes the backing store `devicePixelRatio` times the window, which `GetPixelDensity()` reports.
-- **Fullscreen of the page.** The shell asks for fullscreen on `document.documentElement` (`tools/web/CLAUDE.md`), not the canvas and not `SDL_SetWindowFullscreen`. SDL's `fullscreenchange` handler reports the desktop-mode size without resizing the canvas; ours runs after it and puts the page size back (not when the fullscreen element is a `CANVAS`); `orientationchange` fits too.
-- **Safe area.** SDL's driver answers the whole window. `WebCanvas` reads `env(safe-area-inset-*)` through the padding of a hidden fixed element (`window.bagiSafeAreaProbe`; the shell's `viewport-fit=cover` makes the insets non-zero) at start and on resize, `fullscreenchange` and `orientationchange`; `GetSafeArea()` answers from the insets its `WebCanvas` kept. A change pushes `SDL_EVENT_WINDOW_SAFE_AREA_CHANGED`.
-- **Input.** Fingers as in "Input and window metrics" (`IsDuplicateOfFinger`); the canvas has `touch-action: none`.
-- **Text input.** SDL types a hardware keyboard and opens no on-screen one. Where the pointer is coarse `SDLWebTextInput` focuses a hidden `<input>` over the field, keeps what it types from SDL's window handlers and queues it for a sink (`RouteWebTextEvent`, pure): the provider's `UITextInput` for a game's field, `ImGuiWebTextSink` for an editor field; its listeners wake the loop. `GetKeyboardInset()` reads the page's `visualViewport` (0 on a native host: SDL's text input area is all it opens). Platforms and limits: `.claude/rules/ui-text-field.md`.
-- **Clipboard.** SDL has none on the web: `SDLClipboard.cpp` has `EM_ASM` glue over `navigator.clipboard` and the `paste` event (`BECore/Clipboard/CLAUDE.md`, "Browser").
-- **Posting data.** `SDLWebPost` calls `window.bagiWebPost` (`web/shell.html`): `start` returns an id (0 = refused), `poll` -1 pending, 0 failed, else the HTTP status once; main thread only, the body read from a `HEAPU8.slice` (a view of shared memory is refused). Limits: `SDLWebPost.h`; server end: `serve.py` (`tools/web/CLAUDE.md`).
+- **Threads.** The default web build is threaded (`TaskSystem/CLAUDE.md`, "Browser"), so the page must be cross-origin isolated (`tools/web/CLAUDE.md`, "The page and the isolation").
+- **Renderer.** The overlay names `WebGlRendererBackend` (`../WebGl/CLAUDE.md`). `SDLRendererBackend` (`opengles2`) serves a game whose overlay names it, and asks for vsync, else the loop runs on `setTimeout(0)`, not `requestAnimationFrame`.
+- **Canvas size.** `SDLMainWindow` adds `SDL_WINDOW_OPENGL`, else SDL's GLES2 renderer recreates the window and drops the page handlers; `WebCanvas` then keeps the window at the size of the page. SDL looks for `#canvas`; the shell's canvas has `touch-action: none`.
+- **Fullscreen of the page.** The shell asks for fullscreen on `document.documentElement`, not the canvas and not `SDL_SetWindowFullscreen`. SDL's `fullscreenchange` handler reports the desktop-mode size without resizing the canvas; ours runs after it and puts the page size back (not when the fullscreen element is a `CANVAS`).
+- **Safe area.** SDL's driver answers the whole window, so `WebCanvas` reads `env(safe-area-inset-*)` of the page (the shell's `viewport-fit=cover` makes them non-zero).
+- **Text input.** SDL types a hardware keyboard and opens no on-screen one. Where the pointer is coarse `SDLWebTextInput` focuses a hidden `<input>` over the field, keeps what it types from SDL's window handlers and queues it for a sink (the game's field or an editor field); its listeners wake the loop. Platforms and limits: `.claude/rules/ui-text-field.md`.
+- **Posting data.** `SDLWebPost` calls `window.bagiWebPost` (`web/shell.html`): `start` returns an id (0 = refused), `poll` -1 pending, 0 failed, else the HTTP status once. The body is read from a `HEAPU8.slice` copy (a view of shared memory is refused; `SDLWebDownload` copies for the same reason). Limits: `SDLWebPost.h`.
 - **EM_ASM** code is stringized as written: keep it between `// clang-format off/on`.
 - **Not checked:** the fullscreen, safe area, posting and keyboard glue (compiled, not run), a real phone, a real GPU, Firefox and Safari.
 
 ## ImGui + SDL3
 
-The backends are driven by events, not called from widgets: `ImGuiWidget` emits `ImGuiInitEvent`, `ImGuiNewFrameEvent` (before its `ImGui::NewFrame()`), `ImGuiRenderEvent` (after its `ImGui::Render()`) and `ImGuiShutdownEvent` of `RenderEvents`, and each renderer backend calls its ImGui backends in their handlers, so widget code stays backend-agnostic. The renderer that starts the SDL3 platform backend shuts it down too, after its own; the widget does it, with a warning, for one that does not.
-
-## Error Handling
-
-Log a failed texture load or create and fall back explicitly (skip the draw, a placeholder), never silently. Resolve asset paths through the `FileSystem`.
+The backends are driven by events, not called from widgets: each renderer backend calls its ImGui backends in the handlers of the `ImGui*Event`s of `RenderEvents`, which `ImGuiWidget` emits, so widget code stays backend-agnostic. The renderer that starts the SDL3 platform backend shuts it down too, after its own; the widget does it, with a warning, for one that does not.
