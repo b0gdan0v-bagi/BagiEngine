@@ -165,7 +165,7 @@ TEXTS: dict[str, Text] = {
     ),
     "script_reload": Text("Reloads changed script files into the running code."),
     "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
-    "script_guide": Text("The Luau script API of this game; read it before writing a script.", {"type": "one type; none: the overview"}),
+    "script_guide": Text("The Luau script API and UI element paths; read it before writing a script.", {"type": "one type; none: the overview"}),
     "editor_selection": Text("What the person selected; `primary` is the node they mean by \"this\"."),
     "viewport_screenshot": Text("Picture of the Viewport: what the game draws, without gizmos or panels."),
     "asset_list": Text(

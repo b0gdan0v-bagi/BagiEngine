@@ -342,7 +342,7 @@ What scripts printed and their errors (with file and line): `{lines: [{sequence,
 
 The guide of the Luau script API of this game; read it before you write a script.
 
-- With no `type`: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+- With no `type`: how a script runs, a worked example, the roots, global events and components this game has, with their fields, and for a game with UI canvases their element types, what an element is made of and the paths to it.
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
 
 ## editor_selection

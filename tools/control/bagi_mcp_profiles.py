@@ -217,7 +217,8 @@ def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
     def script_guide(type: str = "") -> str:
         """The guide of the Luau script API of this game; read it before you write a script.
 
-        With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+        With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields, and the paths
+        to the elements of a UI canvas.
         type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
         """
         return bagi_scripts.script_guide(call, type)

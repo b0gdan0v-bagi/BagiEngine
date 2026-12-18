@@ -161,6 +161,24 @@ namespace BECore::Tests {
                          "- TickerComponent: (no fields)\n");
     }
 
+    TEST_F(ScriptGuideTest, AGameWithCanvasesHasTheElementsAndTheirPathsBeforeTheComponents) {
+        SchemaAnswer schema = MakeSchema();
+        AddFactory(schema, "UIElement", {"UIElement", "UIPanel"});
+        AddFactory(schema, "UIComponent", {"UITextComponent"});
+        Add(schema, "UICanvasComponent", "IComponent");
+        Add(schema, "UITextComponent").fields.push_back(Field("textColor", Kind("string")));
+
+        const auto text = MakeScriptGuide(schema, "");
+
+        ASSERT_TRUE(text.has_value());
+        const size_t elements = text->find("### Elements of a canvas");
+        ASSERT_NE(elements, String::npos) << text->c_str();
+        EXPECT_LT(elements, text->find("### Components of `self:component(name)`")) << "a long index is cut at its end";
+        EXPECT_NE(text->find("Element types: UIElement, UIPanel\n"), String::npos) << text->c_str();
+        EXPECT_NE(text->find("- UITextComponent: textColor\n"), String::npos) << text->c_str();
+        EXPECT_NE(text->find("`elements[0].color.r`"), String::npos) << text->c_str();
+    }
+
     TEST_F(ScriptGuideTest, ATypeIsItsAnnotationAndThenItsAncestorsAsTheStubsHaveThem) {
         const auto text = MakeScriptGuide(MakeSchema(), "DoorComponent");
 
