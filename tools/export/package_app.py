@@ -39,6 +39,10 @@ PLATFORM_FOLDER = "platform"
 # The marker's second line: the program keeps its writes out of a package of the editor, and out of a game's app
 EDITOR_LINE = "editor"
 APP_LINE = "app"
+# The identity the macOS apps are signed with, the environment variable that names another one, and what codesign takes for none
+SIGNING_IDENTITY = "BagiEngine Mac"
+SIGNING_IDENTITY_VARIABLE = "BAGIENGINE_MAC_IDENTITY"
+AD_HOC = "-"
 # The game's templates of new projects lie beside its config/ and assets/ (BECore/FileSystem/ProjectTemplates.h)
 TEMPLATES_FOLDER = "templates"
 # A game's root holds its own icon in this folder; the engine's default and the overlay lie in the one beside this file
@@ -76,6 +80,28 @@ def otool_output(arguments: list[str]) -> str:
     if result.returncode != 0:
         raise PackageError(f"otool {' '.join(arguments)} failed: {result.stderr.strip()}")
     return result.stdout
+
+
+# The output of `security <arguments>`
+Security = Callable[[list[str]], str]
+
+
+def security_output(arguments: list[str]) -> str:
+    try:
+        result = subprocess.run(["security", *arguments], capture_output=True, text=True)
+    except OSError as error:
+        raise PackageError(f"cannot run security: {error}") from error
+    if result.returncode != 0:
+        raise PackageError(f"security {' '.join(arguments)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def signing_identity(name: str, security: Security = security_output) -> str | None:
+    """`name` when the keychain has a code signing identity of exactly that name, else None; for AD_HOC None without looking."""
+    if name == AD_HOC:
+        return None
+    # Without -v, which hides a self-signed certificate that nobody has marked as trusted
+    return name if f'"{name}"' in security(["find-identity", "-p", "codesigning"]) else None
 
 
 def check_release_url(url: str) -> None:
@@ -254,10 +280,11 @@ def _relocate(binaries: list[Path], runner: Runner, otool: Otool) -> None:
         raise PackageError(f"{binaries[-1].name} has no search path @executable_path, so it would not find its libraries")
 
 
-def _sign(path: Path, runner: Runner) -> None:
-    """Ad-hoc: no identity. The last signature of the bundle's own folder seals its resources."""
-    if runner(["codesign", "--force", "--sign", "-", str(path)], path.parent) != 0:
-        raise PackageError(f"cannot sign {path}")
+def _sign(path: Path, runner: Runner, identity: str) -> None:
+    """`identity` is a certificate's name or AD_HOC. The last signature of the bundle's own folder seals its resources."""
+    # A secure timestamp comes from Apple's server and only a notarised app needs one
+    if runner(["codesign", "--force", "--sign", identity, "--timestamp=none", str(path)], path.parent) != 0:
+        raise PackageError(f"cannot sign {path} with the identity {identity!r}")
 
 
 def cook_shaders(executable: Path, content: Path, runner: Runner) -> None:
@@ -289,15 +316,16 @@ def write_platform(content: Path, overlay: Path, release_url: str | None, build:
 
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner, otool: Otool = otool_output,
             game: bool = False, release: bool = False, release_url: str | None = None, chat: bool = False, archive_name: str | None = None,
-            checkpoint: Callable[[], None] = lambda: None, build_number: Callable[[Path], int] = commit_count) -> Path:
+            checkpoint: Callable[[], None] = lambda: None, build_number: Callable[[Path], int] = commit_count,
+            identity: str | None = None) -> Path:
     """Makes the app bundle and its zip from the manifest's target and returns `out_dir`, resolved.
 
     Without `game` it is `BagiEngine.app`, the editor, and `release_url` is the address it asks for a newer release. With `game` it
     is the app of the game, named after its executable, and `release` ships cooked config. `chat` (the editor's app only) has the editor
     open the Chat workspace (nothing is connected); `archive_name` names the zip instead of the versioned default. `runner` runs the tools and the cook,
     `otool` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives CFBundleVersion from the root of the
-    game's repository (the engine's for the editor). Whatever fails or raises, a package that was in
-    `out_dir` stays as it was."""
+    game's repository (the engine's for the editor). `identity` names the certificate that signs, None signs ad hoc: the keychain
+    is never asked here. Whatever fails or raises, a package that was in `out_dir` stays as it was."""
     if release_url is not None:
         check_release_url(release_url)
     if archive_name is not None:
@@ -313,6 +341,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     bundle = f"{name}.app"
     archive = archive_name or (game_zip_name(name) if game else zip_name(version))
     out = out_dir.resolve()
+    signer = identity or AD_HOC
     # The manifest lies in <build folder>/export/
     package_desktop.check_output(out, (manifest.engine_root, manifest.game_root), project_dir, manifest_file.resolve().parent.parent)
     with package_desktop.partial_package(out) as partial:
@@ -324,7 +353,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         _relocate(binaries, runner, otool)
         # Before the cook: the system kills a program whose binary changed after it was signed
         for binary in binaries:
-            _sign(binary, runner)
+            _sign(binary, runner, signer)
         content = app / "Contents" / "Resources" / CONTENT_FOLDER
         if game and release:
             package_desktop.cook_content(binaries[-1], content, runner)
@@ -338,9 +367,12 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
             (overlay / APPLICATION_CONFIG_NAME).write_bytes(game_config)
         else:
             write_platform(content, PLATFORM_CONFIG, release_url, build, chat)
-        _sign(app, runner)
+        _sign(app, runner, signer)
         if runner(["codesign", "--verify", "--deep", "--strict", str(app)], partial) != 0:
             raise PackageError(f"the signature of {bundle} does not verify")
+        # For the log: macOS keeps an app's permissions over an update while the new build satisfies this requirement
+        if identity and runner(["codesign", "-d", "-r-", str(app)], partial) != 0:
+            raise PackageError(f"cannot read the designated requirement of {bundle}")
         # ditto, not a zip library: it keeps the executable bits and the signature
         if runner(["ditto", "-c", "-k", "--keepParent", str(app), str(partial / archive)], partial) != 0:
             raise PackageError("cannot zip the app")

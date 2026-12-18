@@ -80,6 +80,25 @@ class FakeOtool:
         return f"{binary}:\n" + "".join(f"\t{path} (compatibility version 1.0.0, current version 1.0.0)\n" for path in dependencies)
 
 
+class FakeSecurity:
+    """`security find-identity`: lists the given names as the keychain does a self-signed certificate that is not trusted."""
+
+    def __init__(self, *names: str):
+        self.names = names
+        self.calls = []
+
+    def __call__(self, arguments):
+        self.calls.append(arguments)
+        rows = "".join(f'  {number}) {"A" * 40} "{name}" (CSSMERR_TP_NOT_TRUSTED)\n' for number, name in enumerate(self.names, 1))
+        return (f"Policy: Code Signing\n  Matching identities\n{rows}     {len(self.names)} identities found\n\n"
+                "  Valid identities only\n     0 valid identities found\n")
+
+
+@pytest.fixture(autouse=True)
+def no_identity_variable(monkeypatch):
+    monkeypatch.delenv(package_app.SIGNING_IDENTITY_VARIABLE, raising=False)
+
+
 def make(built, out: Path, *, tools=None, otool=None, **extra) -> Path:
     return package_app.package(built.manifest, out, project_dir=built.project, runner=tools or FakeTools(), otool=otool or FakeOtool(), **extra)
 
@@ -246,6 +265,7 @@ def last_line(capsys) -> str:
     ["--app", "--zip-name", "a.tar"],
     ["--app", "--zip-name", "..\\a.zip"],
     ["--app", "--zip-name", ".zip"],
+    ["--require-identity"],
 ])
 def test_a_command_line_that_makes_no_app_is_refused(extra):
     with pytest.raises(SystemExit) as refused:
@@ -315,7 +335,7 @@ def test_the_command_passes_chat_and_the_zip_name_on(tmp_path):
         return 0 if command[0] == "cmake" else tools(command, cwd)
 
     code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--preset", "preset",
-                        "--chat", "--zip-name", "Fixed.zip"], runner=runner, system="Darwin", otool=FakeOtool())
+                        "--chat", "--zip-name", "Fixed.zip"], runner=runner, system="Darwin", otool=FakeOtool(), security=FakeSecurity())
 
     out = game.project / "dist" / f"{TARGET}-app"
     assert code == 0
@@ -323,8 +343,8 @@ def test_the_command_passes_chat_and_the_zip_name_on(tmp_path):
     assert (out / "BagiEngine.app/Contents" / CHAT_CONFIG).is_file()
 
 
-@pytest.mark.parametrize("option", [["--chat"], ["--zip-name", "a.zip"]])
-def test_chat_and_the_zip_name_are_the_macos_apps_only(tmp_path, capsys, option):
+@pytest.mark.parametrize("option", [["--chat"], ["--zip-name", "a.zip"], ["--require-identity"]])
+def test_the_options_of_the_macos_app_are_refused_on_windows(tmp_path, capsys, option):
     code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", *option, "--dry-run"],
                        system="Windows")
 
@@ -362,10 +382,91 @@ def test_the_command_builds_and_packages_the_app(tmp_path):
         return 0 if command[0] == "cmake" else tools(command, cwd)
 
     code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--preset", "preset"],
-                       runner=runner, system="Darwin", otool=FakeOtool())
+                       runner=runner, system="Darwin", otool=FakeOtool(), security=FakeSecurity())
 
     assert code == 0
     assert (game.project / "dist" / f"{TARGET}-app" / "BagiEngine.app" / "Contents" / "MacOS" / TARGET).is_file()
+
+
+def signers(tools: FakeTools) -> list[str]:
+    return [command[command.index("--sign") + 1] for command in tools.calls if "--sign" in command]
+
+
+@pytest.mark.parametrize("identity, signer, last_steps", [
+    ("Own Name", "Own Name", ["codesign --verify", "codesign -d", "ditto -c"]),
+    (None, "-", ["codesign --force", "codesign --verify", "ditto -c"]),
+])
+def test_the_identity_signs_everything_and_only_then_is_the_requirement_read(tmp_path, identity, signer, last_steps):
+    tools = FakeTools()
+
+    make(MacGame(tmp_path), tmp_path / "out", tools=tools, identity=identity)
+
+    assert signers(tools) == [signer] * 3
+    assert tools.names()[-3:] == last_steps
+    assert ("codesign -d" in tools.names()) == (identity is not None)
+
+
+def export_app(game: MacGame, tools: FakeTools, security: FakeSecurity, *more: str) -> int:
+    def runner(command, cwd, env, cancel):
+        return 0 if command[0] == "cmake" else tools(command, cwd)
+
+    return export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--preset", "preset",
+                        *more], runner=runner, system="Darwin", otool=FakeOtool(), security=security)
+
+
+@pytest.mark.parametrize("variable, expected", [(None, "BagiEngine Mac"), ("Own Name", "Own Name")])
+def test_the_command_signs_with_the_identity_the_keychain_has(tmp_path, monkeypatch, variable, expected):
+    if variable:
+        monkeypatch.setenv(package_app.SIGNING_IDENTITY_VARIABLE, variable)
+    tools = FakeTools()
+
+    code = export_app(MacGame(tmp_path, preset="preset-app"), tools, FakeSecurity("BagiEngine Mac", "Own Name"), "--require-identity")
+
+    assert code == 0
+    assert signers(tools) == [expected] * 3
+
+
+def test_without_the_identity_the_app_is_signed_ad_hoc_and_a_line_says_so(tmp_path, capsys):
+    tools = FakeTools()
+
+    code = export_app(MacGame(tmp_path, preset="preset-app"), tools, FakeSecurity("BagiEngine Mac 2"))
+
+    assert code == 0
+    assert signers(tools) == ["-"] * 3
+    (line,) = [line for line in capsys.readouterr().out.splitlines() if "ad hoc" in line]
+    assert "'BagiEngine Mac'" in line
+
+
+def test_a_required_identity_that_is_missing_fails_before_anything_is_built(tmp_path, capsys):
+    game = MacGame(tmp_path, preset="preset-app")
+    tools = FakeTools()
+    before = tree(tmp_path)
+
+    code = export_app(game, tools, FakeSecurity(), "--require-identity")
+
+    assert code == 1
+    output = capsys.readouterr().out
+    assert output.splitlines()[-1].startswith("== export failed: ") and "'BagiEngine Mac'" in output
+    assert "$ cmake" not in output
+    assert not tools.calls
+    assert tree(tmp_path) == before
+
+
+def test_a_dry_run_does_not_ask_the_keychain(tmp_path):
+    security = FakeSecurity()
+
+    code = export_app(MacGame(tmp_path), FakeTools(), security, "--require-identity", "--dry-run")
+
+    assert code == 0
+    assert not security.calls
+
+
+def test_only_the_exact_name_is_the_identity_and_ad_hoc_does_not_look():
+    assert package_app.signing_identity("BagiEngine Mac", FakeSecurity("BagiEngine Mac 2")) is None
+    assert package_app.signing_identity("BagiEngine Mac", FakeSecurity("BagiEngine Mac 2", "BagiEngine Mac")) == "BagiEngine Mac"
+    security = FakeSecurity("BagiEngine Mac")
+    assert package_app.signing_identity(package_app.AD_HOC, security) is None
+    assert not security.calls
 
 
 APPLICATION_CONFIG = """<?xml version="1.0"?>
@@ -493,7 +594,7 @@ def test_the_command_makes_the_app_of_the_game(tmp_path):
         return 0 if command[0] == "cmake" else tools(command, cwd)
 
     code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--game",
-                        "--preset", "preset"], runner=runner, system="Darwin", otool=FakeOtool())
+                        "--preset", "preset"], runner=runner, system="Darwin", otool=FakeOtool(), security=FakeSecurity())
 
     assert code == 0
     assert (game.project / "dist" / f"{TARGET}-app" / APP / "Contents/Resources/content/engine/config/App.bin").is_file()
