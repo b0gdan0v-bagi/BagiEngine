@@ -42,7 +42,7 @@ A game template is data and scripts only, with its own names and art, a script o
 
 ## The game
 
-`ProjectGame` is the only `IGame`. Its name, which `list_games` answers, is the manifest's (`Player` without a project), and `startScene` is the scene it shows.
+`ProjectGame` is the only `IGame`. Its name, which `list_games` answers, is the manifest's (`Player` without a project), and `startScene` is the scene a run of the game starts with. The editor's Play runs the open scene instead (`PlaysOpenScene()`).
 
 **Scenes are switched from data.** A bindings document names the game as a level and calls it, and each scene that needs it holds a `BindingsComponent` with that document:
 

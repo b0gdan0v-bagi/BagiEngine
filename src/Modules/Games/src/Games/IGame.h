@@ -19,7 +19,8 @@ namespace BECore {
      *
      * Lifecycle:
      *   - Start()  — called when the game becomes active. The corresponding scene
-     *                (GetSceneName()) is set active in SceneManager just before.
+     *                (GetSceneName()) is set active in SceneManager just before, except
+     *                in a Play of a game that says PlaysOpenScene().
      *   - Stop()   — called before another game becomes active.
      *   - Reset()  — restart a session without changing the active scene.
      */
@@ -34,6 +35,12 @@ namespace BECore {
 
         /// Name of the Scene (in config/SceneConfig.xml) the game wants active.
         virtual PoolString GetSceneName() const = 0;
+
+        /// True for a game whose every scene can be played on its own: the editor's Play then runs the scene that is open instead of showing GetSceneName(). A game whose
+        /// Start() relies on its own scene keeps false. A switch to the game and a start in the Game run mode show GetSceneName() either way
+        [[nodiscard]] virtual bool PlaysOpenScene() const {
+            return false;
+        }
 
         virtual void Start() {}
         virtual void Stop() {}

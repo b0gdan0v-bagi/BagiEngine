@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/PoolString/PoolString.h>
+#include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -24,6 +25,8 @@ namespace BECore {
         BE_REFLECT_FIELD bool start = false;
         /// Its Open button is enabled
         BE_REFLECT_FIELD bool canOpen = false;
+        /// Its Delete button is enabled: the scene is neither the only one nor one a run of the game starts at
+        BE_REFLECT_FIELD bool canDelete = false;
         /// What the table shows of `active` and `start`: "Open", "Start", both or empty
         BE_REFLECT_FIELD String mark;
     };
@@ -47,18 +50,21 @@ namespace BECore {
         /// Why the template cannot be used
         BE_REFLECT_FIELD String templateError;
         BE_REFLECT_FIELD bool hasTemplateError = false;
-        /// Why the last Create or Open did nothing
+        /// Why the last Create, Open or Delete did nothing
         BE_REFLECT_FIELD String error;
         BE_REFLECT_FIELD bool hasError = false;
         /// The `open` of the question about the unsaved changes of the scene being left, and its text
         BE_REFLECT_FIELD bool confirmOpen = false;
         BE_REFLECT_FIELD String confirmText;
+        /// The `open` of the question before a scene is deleted, and its text
+        BE_REFLECT_FIELD bool deleteOpen = false;
+        BE_REFLECT_FIELD String deleteText;
         /// The `startScene` of the open project's manifest; empty without a project
         BE_REFLECT_FIELD String startScene;
     };
 
     /**
-     * @brief The model of the Scenes panel: lists the loaded scenes, makes a new one and opens one, with no ImGui
+     * @brief The model of the Scenes panel: lists the loaded scenes, makes a new one, opens and deletes one, with no ImGui
      *
      * The switch goes through `SceneManager::SetActiveScene`, which the Scene Editor follows by itself (its selection and edit history belong to one scene). The scene the
      * switch is for is kept by name, never by pointer: the question may stay open over frames, and a Discard makes the nodes of the scene being left anew.
@@ -69,17 +75,24 @@ namespace BECore {
      * is active again.
      * - **Open** of a scene with unsaved changes (`SceneInspectedNode::dirty`) opens a question first: Save writes the scene and switches only when that worked, Discard puts it back to what the file
      *   says (`ReloadSceneFromConfig`) and switches, Cancel only closes it. New asks the same before it makes the scene.
+     * - **Delete** always asks, and there is no undo. The answer takes the `<scene>` out of `SceneConfig.xml` (`RemoveSceneFromConfig`) and only then the scene out of the loaded ones: a failed
+     *   write changes nothing. For the open scene another one is shown first (the one the game starts at when it is loaded) and the edit history is cleared, so its unsaved mark does not follow.
+     *   Refused for the only scene and for the one a run of the game starts at: the `startScene` of the project's manifest, without a project the scene of every registered game. Bindings and
+     *   scripts that name the deleted scene are not rewritten.
      * - **Refused** with a toast and the error line, and no change: while the play session blocks the Save (the scenes hold what a game did), in remote mode (the local scenes are not edited) and
      *   without a Scene Editor.
      *
      * Commands (`EditorCommandIds`, only while the panel is open): `scene.new` (the argument is the name; without one the field `newName`), `scene.open` (the argument is the name),
-     * `scene.openSave`, `scene.openDiscard` and `scene.openCancel` (also the popup's `closeCommand`). The panel closing cancels the question.
+     * `scene.openSave`, `scene.openDiscard` and `scene.openCancel` (also the popup's `closeCommand`), `scene.delete` (the argument is the name), `scene.deleteConfirm` and `scene.deleteCancel` (also
+     * its popup's `closeCommand`). One question is open at a time; the panel closing cancels it.
      */
     class ScenesPanelModel : public IPanelModel {
         BE_CLASS(ScenesPanelModel)
     public:
         /// Puts the scene of the name back to what the file says; `ReloadSceneFromConfig` unless a test says otherwise
         using SceneReloader = MoveOnlyFunction<bool(SceneManager& scenes, PoolString name)>;
+        /// Takes the scene of the name out of the file, or says why not; `RemoveSceneFromConfig` unless a test says otherwise
+        using SceneRemover = MoveOnlyFunction<std::expected<void, StringView>(StringView name)>;
 
         ScenesPanelModel();
 
@@ -92,7 +105,11 @@ namespace BECore {
             _reloader = std::move(reloader);
         }
 
-        /// The template is read through @p fileSystem in place of the program's, for a test whose files lie elsewhere; it outlives the model
+        void SetRemover(SceneRemover remover) {
+            _remover = std::move(remover);
+        }
+
+        /// The template and the project's folder are read through @p fileSystem in place of the program's, for a test whose files lie elsewhere; it outlives the model
         void SetFileSystem(const FileSystem& fileSystem) {
             _fileSystem = &fileSystem;
         }
@@ -119,6 +136,17 @@ namespace BECore {
         void AnswerSave();
         void AnswerDiscard();
         void CancelQuestion();
+        void RequestDelete(StringView argument);
+        void AnswerDelete();
+        void CancelDelete();
+        /// The scene of the name when it may be deleted now; else null, and says why
+        [[nodiscard]] Scene* CheckDelete(StringView name);
+        /// Reads what a run of the game starts at into `_startScenes` and the view's `startScene`
+        void ReadStartScenes();
+        /// The scene to show in place of the open one, which is @p deleted
+        [[nodiscard]] PoolString FindSceneToShow(PoolString deleted) const;
+        /// Forgets what the last refusal said
+        void ClearError();
         /// Whether the editor may switch scenes now; else says why (toast and error line)
         [[nodiscard]] bool CanSwitch();
         void CreateAndOpen(PoolString name);
@@ -130,7 +158,16 @@ namespace BECore {
 
         ScenesView _view;
         Optional<Pending> _pending;
+        /// The scene the delete question is about
+        Optional<PoolString> _pendingDelete;
         SceneReloader _reloader;
+        SceneRemover _remover;
+        /// The start scenes of ReadStartScenes(), the selected game's first
+        Vector<PoolString> _startScenes;
+        /// Deleted scenes, held over a whole frame: the Scene Editor keeps raw pointers into the open scene until its own next Update
+        Vector<IntrusivePtr<Scene>> _removed;
+        /// Updates of this model since the last delete
+        uint32_t _updatesSinceDelete = 0;
         const FileSystem* _fileSystem = nullptr;
         /// The scenes and the active one the rows were made for, to make them again only when one moved
         Vector<const Scene*> _rowScenes;

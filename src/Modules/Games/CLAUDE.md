@@ -63,6 +63,7 @@ A game whose content is many documents of a few types registers a content root i
 `Singleton<GameManager>`, driven by `Application`.
 
 - **Selected and active.** `GetSelected()` is the game the program is on, `GetActive()` the one that runs. They differ only while the scenes are edited (`BECore/Edit/CLAUDE.md`, "Play session"): the selected game's scene is the active one, but its `Start()` has not run, it has no editor tools and no game is active. So a component writes a field the scene file holds only while its game is active, or a save keeps it.
+- **The scene of a Play.** A Play shows `GetSceneName()` of the selected game, then starts it. A game that says `PlaysOpenScene()` (a data-only one) is started on the scene open in the editor instead.
 - `Initialize()` creates one instance of every registered `IGame` and selects the default of an optional `GamesConfig.xml` (`Games/GamesConfig.h`), else the first registered; a game executable has one, so it needs no file.
 - `SwitchTo(name)`: see `GameManager.h`; an unknown or already selected name is a no-op.
 - The end of a Play stops the game and ends its recording.

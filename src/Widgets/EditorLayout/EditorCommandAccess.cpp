@@ -83,6 +83,7 @@ namespace BECore {
             {"sceneEditor.newNodeFile", OptionalText("the ref of the new file, `nodes/Hud`; without one the dialog opens for the selected node")},
             {"scene.open", Text("the name of a loaded scene (`doc_list` kind scene)")},
             {"scene.new", OptionalText("the name of the new scene; without one the Scenes panel's name field")},
+            {"scene.delete", Text("the name of a loaded scene that is not the start one (`doc_list` kind scene)")},
             {"layouts.load", Text("the name of a saved layout")},
             {"layouts.delete", Text("the name of a saved layout")},
             {"gamePanel.perform", Integer("the index of a row of the game's actions, a whole number")},

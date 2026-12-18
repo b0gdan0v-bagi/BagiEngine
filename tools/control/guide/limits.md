@@ -12,9 +12,9 @@ When the person asks for one of these, say so and say what they do themselves. D
 - The manifest is a document (`doc_open(path="project.xml")`, topic `format`): its name, start scene and description, not the stamped versions, and not under `--content-overlay`. A bindings document that exists takes rules (topic `bindings`); none creates one, but you can point a `BindingsComponent` at it.
 
 ## The running game
-<!-- keywords: click, type, press, play, cannot click, game input, hear, sound -->
+<!-- keywords: click, type, press, play, cannot type, game input, hear, sound -->
 
-- You can play(), step(), ui_tree(), screenshot() and log_since(): you see the game and its log. You cannot click or type into the running game, or press a key: say what the person should press, and read the effect after they did.
+- You can play(), step(), ui_click(), click_at(), ui_tree(), screenshot() and log_since(): you click the running game, see it and read its log. You cannot type into it or press a key: say what the person should type, and read the effect after they did.
 - You cannot hear a sound: say which clip, bus and action you set and ask the person to listen.
 
 ## Making and changing things

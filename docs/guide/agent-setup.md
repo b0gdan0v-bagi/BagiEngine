@@ -132,7 +132,7 @@ The agent can also work with a game that you started. Start the program with `--
 
 A running editor can serve your agent itself. The agent then works on what you have open: it reads and changes the scene and the content files, writes Luau scripts and attaches them to nodes, undoes, saves and takes a picture of the viewport. A script file is written at once, so undo does not take it back.
 
-This server does not start, play or click the game, so the agent cannot try a script by itself. Press **Play** in the editor, then ask the agent to read the script log: it holds what your scripts printed and their errors.
+The agent can start the game in the editor and press its buttons, so it can try a script itself. It cannot type into the game or press a key: do that yourself, then ask the agent to read the script log. The log holds what your scripts printed and their errors.
 
 There are two ways to use it. A [chat window](editor.md#chats) of the editor needs no setup: press **New chat**, pick your agent and, with the server off, **Start MCP and begin**; it gets the address and a token of its own. To use your agent in its own window, give it the address and the token of the server. Press **Start MCP** in the [MCP panel](editor.md#the-mcp-panel) (or turn on **Autostart MCP** in Preferences), then pick your agent and press **Copy setup**: it copies the lines for a terminal, with a token made for that agent: two `export` lines and, for Claude Code, a `claude mcp add` line (the other agents get the text of their settings file). In the folder of a project made by the engine the two `export` lines are enough, see "Let a terminal agent find the editor by itself" below.
 
@@ -228,7 +228,7 @@ The editor has to run when the agent works. The Activity panel shows what the ag
 
 ## What the agent can do in the editor
 
-Once it is connected to the editor, your agent can use the editor much as you do. It does not click pixels: it works with the same commands and panels you see.
+Once it is connected to the editor, your agent can use the editor much as you do. It does not click through the editor's windows: it works with the same commands and panels you see.
 
 - **Commands.** It finds the rows of the menus, the toolbar and the command palette, and runs them. It can open a panel, add a sprite or a string key, or set the speed of the game.
 - **Panel fields.** It reads and sets the fields of the panels that are open, such as a text box or a check box, then presses the button that uses them. A panel that is closed stays closed until the agent runs the command that opens it. It never changes the layout on its own.

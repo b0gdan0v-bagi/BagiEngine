@@ -115,7 +115,11 @@ namespace BECore::Tests {
         EXPECT_TRUE(open->required);
         EXPECT_EQ(make->kind, EditorArgumentKind::Text);
         EXPECT_FALSE(make->required);
-        for (const StringView id : {"view.scenes", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard", "scene.openCancel"}) {
+        const EditorCommandArgument* remove = FindCommandArgument("scene.delete");
+        ASSERT_NE(remove, nullptr);
+        EXPECT_EQ(remove->kind, EditorArgumentKind::Text);
+        EXPECT_TRUE(remove->required);
+        for (const StringView id : {"view.scenes", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard", "scene.openCancel", "scene.delete", "scene.deleteConfirm", "scene.deleteCancel"}) {
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }
     }

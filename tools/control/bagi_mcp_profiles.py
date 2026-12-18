@@ -50,7 +50,7 @@ NOT_REACHABLE = "the editor is not reachable at {host}:{port} ({reason}); start 
 _APP_CLASSES = """\
 Read: scene_tree, scene_get, scene_snapshot, doc_list, doc_get, doc_snapshot, editor_state, editor_commands, editor_panels, status. Check with content_validate.
 Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_insert, doc_list_remove, script_write; save (scene_save, doc_save) only when asked.
-Acts in the editor: editor_command, editor_panel_set, play, step, stop.
+Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, click_at.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never loop without wait. An answer may carry `next`: the call that likely follows.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
 Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the game's files.
@@ -217,7 +217,8 @@ def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
     def script_guide(type: str = "") -> str:
         """The guide of the Luau script API of this game; read it before you write a script.
 
-        With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+        With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields, and the paths
+        to the elements of a UI canvas.
         type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
         """
         return bagi_scripts.script_guide(call, type)
@@ -380,7 +381,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def play() -> dict[str, Any]:
         """Starts the game from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
 
-        It acts at once: step to let the game move. Refused with not_editor in the Game run mode.
+        A project of data and scripts runs the open scene, a C++ game shows its own. It acts at once: step to let the game move. Refused with not_editor in the Game run mode.
         """
         return call("play", {})
 
@@ -422,6 +423,22 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         return call("ui_tree", {})
 
     @reports_refusals
+    def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> dict[str, Any]:
+        """Presses the visible button, toggle or slider called `name` of the running game, as a person does. Refused while the scenes are edited.
+
+        canvas: the node of the canvas, when the name repeats. at: 0 to 1 across the element's width, how a slider is set.
+        """
+        return call("ui_click", bagi_mcp.given(name=name, canvas=canvas, at=at))
+
+    @reports_refusals
+    def click_at(x: float, y: float, button: str | None = None) -> dict[str, Any]:
+        """Clicks a point of the running game, a scene object included, in the output pixels of the Viewport. Refused while the scenes are edited.
+
+        button: "left" (default), "right" or "middle".
+        """
+        return call("click_at", bagi_mcp.given(x=x, y=y, button=button))
+
+    @reports_refusals
     def log_mark() -> dict[str, Any]:
         """A mark of the editor's log now: {mark, warnings, errors}. Take it before a run and pass `mark` to log_since afterwards."""
         return call("log_mark", {})
@@ -434,7 +451,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
         """
         return call("log_since", {"mark": mark, "level": level})
 
-    return {tool.__name__: tool for tool in (play, stop, step, status, screenshot, ui_tree, log_mark, log_since)}
+    return {tool.__name__: tool for tool in (play, stop, step, status, screenshot, ui_tree, ui_click, click_at, log_mark, log_since)}
 
 
 def make_guide_tool(profile: str) -> Callable[..., str]:

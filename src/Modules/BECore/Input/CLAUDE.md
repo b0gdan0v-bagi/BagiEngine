@@ -34,7 +34,7 @@
 
 ## The point click
 
-`click_at {x, y, space?, button?, which?}` (`InputControl.h`) and `ui_click` move, press and release through `UIInput` at a point, with the pointer `kControlPointerId`, as a person does; `space` is `output` pixels or `scene` units mapped by the active scene's last draw. "consumed" says whether a handler took the press; `UIInput::LastPressTaker()` names it (an identity to compare, it may be gone) and `ui_click` answers `takenBy` from it: `element` (its own canvas), `target` (a handler above it: `action` and `value` are empty, the element emitted nothing) or `none`.
+`click_at {x, y, space?, button?, which?}` (`InputControl.h`) and `ui_click` move, press and release through `UIInput` at a point, with the pointer `kControlPointerId`, as a person does, and are refused while the scenes are edited (`FailClickWhileEditing`); `space` is `output` pixels or `scene` units mapped by the active scene's last draw. "consumed" says whether a handler took the press; `UIInput::LastPressTaker()` names it (an identity to compare, it may be gone) and `ui_click` answers `takenBy` from it: `element` (its own canvas), `target` (a handler above it: `action` and `value` are empty, the element emitted nothing) or `none`.
 
 ## The wheel
 

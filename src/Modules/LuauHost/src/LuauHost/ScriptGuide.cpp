@@ -14,12 +14,23 @@ namespace BECore {
 
         /// The factory whose types a script asks a node for
         constexpr StringView kComponentBase = "IComponent";
+        /// A game whose schema has no canvas has no UI elements to tell of
+        constexpr StringView kCanvasType = "UICanvasComponent";
+        constexpr StringView kElementBase = "UIElement";
+        constexpr StringView kElementComponentBase = "UIComponent";
         constexpr StringView kCutNote = "(cut here: ask script_guide for one type)\n";
 
         constexpr StringView kRootsHead = "## This game's API\n\n"
                                           "Call script_guide with `type` for the types of the fields and the methods of one of these, or of a type they name.\n\n"
                                           "### Roots of `bagi.root(name)`\n\n";
         constexpr StringView kEventsHead = "\n### Global events of `self:on(name, handler)`, with the fields of `event`\n\n";
+        /// The paths are here because the type stubs name `style` and a colour as `any`
+        constexpr StringView kElementsHead =
+            "\n### Elements of a canvas (`UICanvasComponent.elements`, no nodes)\n\n"
+            "Read and write one by a path on the canvas component: `elements[0].style.width.value` (`x`, `y`, `width` and `height` of `style` are lengths, each a `value` and a `unit`), "
+            "`elements[0].style.fontSize`, `elements[0].color.r` (a colour is `r`, `g`, `b`, `a`, never a text), `elements[0].components[0].textColor.r`, "
+            "`elements[0].children[0].name`. Call script_guide with `type` UIElement for the fields every element has.\n\n";
+        constexpr StringView kElementComponentsHead = "\nComponents of an element (`components[i]`), with their fields:\n\n";
         constexpr StringView kComponentsHead = "\n### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n\n";
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
         constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IGame names the games)";
@@ -281,6 +292,35 @@ namespace BECore {
             return names.empty() ? String(kNoFields) : names;
         }
 
+        /// The types the factory of @p base makes; nullptr without such a factory
+        const TypeSchemaFactory* FindFactory(const SchemaAnswer& schema, StringView base) {
+            const auto found = eastl::find_if(schema.factories.begin(), schema.factories.end(), [base](const TypeSchemaFactory& factory) { return factory.base.View() == base; });
+            return found != schema.factories.end() ? &*found : nullptr;
+        }
+
+        /// One line per type the factory of @p base makes: its name and the fields a script sees
+        void AppendFactoryFields(String& text, const SchemaAnswer& schema, StringView base, const TypeMap& types) {
+            if (const TypeSchemaFactory* const factory = FindFactory(schema, base)) {
+                for (const TextView& name : factory->derived) {
+                    text += "- {}: {}\n"_format(name.View(), FieldNames(name.View(), types));
+                }
+            }
+        }
+
+        void AppendElements(String& text, const SchemaAnswer& schema, const TypeMap& types) {
+            Append(text, kElementsHead);
+            if (const TypeSchemaFactory* const factory = FindFactory(schema, kElementBase)) {
+                String names;
+                for (const TextView& name : factory->derived) {
+                    names += names.empty() ? "" : ", ";
+                    Append(names, name.View());
+                }
+                text += "Element types: {}\n"_format(names);
+            }
+            Append(text, kElementComponentsHead);
+            AppendFactoryFields(text, schema, kElementComponentBase, types);
+        }
+
         String Index(const SchemaAnswer& schema, const TypeMap& types) {
             String text(kRootsHead);
             for (const TypeSchemaRoot& root : schema.roots) {
@@ -291,14 +331,12 @@ namespace BECore {
             for (const TypeSchemaEvent& event : schema.events) {
                 text += "- {}: {}\n"_format(event.name.View(), FieldNames(event.name.View(), types));
             }
-            Append(text, kComponentsHead);
-            for (const TypeSchemaFactory& factory : schema.factories) {
-                if (factory.base.View() == kComponentBase) {
-                    for (const TextView& component : factory.derived) {
-                        text += "- {}: {}\n"_format(component.View(), FieldNames(component.View(), types));
-                    }
-                }
+            // Before the components: the cut of a long index is at its end
+            if (types.contains(kCanvasType)) {
+                AppendElements(text, schema, types);
             }
+            Append(text, kComponentsHead);
+            AppendFactoryFields(text, schema, kComponentBase, types);
             return text;
         }
 

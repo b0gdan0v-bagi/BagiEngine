@@ -173,6 +173,10 @@ namespace BECore::Tests {
         const String listed = StringOf(index.Result(), "text");
         EXPECT_NE(listed.find("\n- ScriptComponent: script, error\n"), String::npos) << listed.c_str();
         EXPECT_EQ(StringOf(Call("script_guide", R"({"type":""})").Result(), "text"), listed);
+        // The elements of a canvas are reached through what the index says of them
+        EXPECT_NE(listed.find("\n- UITextComponent: text, "), String::npos) << listed.c_str();
+        const String element = StringOf(Call("script_guide", R"({"type":"UIElement"})").Result(), "text");
+        EXPECT_NE(element.find("---@class UIElement\n"), String::npos) << element.c_str();
 
         const String type = StringOf(Call("script_guide", R"({"type":"ScriptComponent"})").Result(), "text");
         EXPECT_NE(type.find("---@class ScriptComponent : IComponent\n"), String::npos) << type.c_str();

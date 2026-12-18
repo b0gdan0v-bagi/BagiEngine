@@ -2,6 +2,8 @@
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/FileSystem/ProjectTemplates.h>
@@ -194,7 +196,10 @@ namespace BECore::Player::Tests {
             }
 
             void TearDown() override {
+                CoreManager::GetPlaySession().Stop();
                 GameManager::GetInstance().Shutdown();
+                CoreManager::GetPlaySession().Reset();
+                CoreManager::GetSceneEditHistory().Clear();
                 BECore::Tests::EngineEnvironment::UseSceneManager({});
                 _manager.Reset();
                 CoreManager::GetFontAtlasLibrary().Clear();
@@ -423,6 +428,22 @@ namespace BECore::Player::Tests {
 
         EXPECT_EQ(ShownScene(), "Menu"_intern);
         EXPECT_FALSE(PoolString::Find(StringView("Nowhere else")).has_value()) << "a client's text must not grow the pool";
+    }
+
+    TEST_F(ProjectGameTest, APlayFromTheEditorRunsTheOpenSceneAndAStopStaysOnIt) {
+        ASSERT_NO_FATAL_FAILURE(PlaySample());
+        PlaySession& session = CoreManager::GetPlaySession();
+        session.BeginEditing();
+        GameManager::GetInstance().StopPlay();  // the editor's session: no game runs while the scenes are edited
+        _manager->SetActiveScene("Level"_intern);
+
+        session.Play(true);
+        EXPECT_EQ(ShownScene(), "Level"_intern);
+        EXPECT_NE(GameManager::GetInstance().GetActive(), nullptr);
+
+        session.Stop();
+        EXPECT_EQ(ShownScene(), "Level"_intern);
+        EXPECT_EQ(GameManager::GetInstance().GetActive(), nullptr);
     }
 
     TEST_F(ProjectGameTest, AControlClientNamesTheSceneAsText) {

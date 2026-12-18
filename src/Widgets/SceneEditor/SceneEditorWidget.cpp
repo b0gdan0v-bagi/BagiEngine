@@ -816,7 +816,9 @@ namespace BECore {
 
     void SceneEditorWidget::OnSceneSaved(const SceneEvents::SceneSavedEvent& event) {
         Scene* const scene = FindActiveScene();
-        if (scene != nullptr && event.scene == scene && _uiFileSession.PendingCount() == 0) {
+        // The pending rects of any other node are in the scene file that was just written
+        if (scene != nullptr && event.scene == scene && _uiFileSession.PendingFiles(*scene).empty()) {
+            _uiFileSession.Clear();
             History().Bind(*scene);
             History().MarkSaved();
         }

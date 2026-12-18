@@ -15,9 +15,9 @@ namespace BECore {
     /**
      * @brief The text of the control method `script_guide`: what a script sees of the API in @p schema
      *
-     * With an empty @p type the index: the roots, the global events with their fields, the components with theirs. With a @p type the LuaLS
-     * annotation of the type and then of its ancestors, the same bytes `tools/schema/schema_to_luals.py` writes into its stubs. A text over
-     * `kMaxScriptGuideBytes` is cut at the end of a line and says so. A type the schema does not have is `unknown_type`.
+     * With an empty @p type the index: the roots, the global events with their fields, the canvas elements with their paths when the schema has a canvas,
+     * the components with their fields. With a @p type the LuaLS annotation of the type and then of its ancestors, the same bytes
+     * `tools/schema/schema_to_luals.py` writes into its stubs. A text over `kMaxScriptGuideBytes` is cut at the end of a line and says so. A type the schema does not have is `unknown_type`.
      */
     [[nodiscard]] std::expected<String, ControlError> MakeScriptGuide(const SchemaAnswer& schema, StringView type);
 

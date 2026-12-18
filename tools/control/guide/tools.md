@@ -342,7 +342,7 @@ What scripts printed and their errors (with file and line): `{lines: [{sequence,
 
 The guide of the Luau script API of this game; read it before you write a script.
 
-- With no `type`: how a script runs, a worked example, and the roots, global events and components this game has, with their fields.
+- With no `type`: how a script runs, a worked example, the roots, global events and components this game has, with their fields, and for a game with UI canvases their element types, what an element is made of and the paths to it.
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
 
 ## editor_selection
@@ -451,6 +451,7 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 
 Starts the game from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
 
+- A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ game shows its own scene.
 - It acts at once: `step` lets the game move. When `status` already says `Play` the person is playing: leave it.
 - Refused with `not_editor` in the Game run mode.
 
@@ -489,6 +490,25 @@ A picture of the whole editor window as it is presented, panels included. The Vi
 The in-game UI of the active scene: `{scene, canvases}` with the elements, as of the last drawn frame.
 
 - An element has `rect`, `outputRect`, `text`, `action` and `disabled`; the layout `issues` come in the answer.
+
+## ui_click
+<!-- keywords: ui_click, click a button, toggle, slider, press in the game -->
+
+Presses the visible button, toggle or slider called `name` of the playing game, as a person does, and answers `{clicked, canvas, x, y, consumed, takenBy, action?, value?}`.
+
+- `play()` first and `step()` a frame, so the elements have rects. While the scenes are edited it is refused with `no_active_game`: nothing is pressed.
+- `canvas`: the node of the canvas, when the name repeats. `at`: 0 to 1 across the element's width (default the middle); 0 and 1 ask a slider for its minimum and maximum.
+- `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the game sets its variable: `step()`, then `ui_tree()`.
+- Errors: `invalid_params`, `no_active_game`, `no_scene`, `not_found`, `not_clickable` (hidden, covered, not a button; the message says which).
+
+## click_at
+<!-- keywords: click_at, click a point, scene object, board cell, right click -->
+
+Moves the pointer to a point of the playing game, presses and releases, and answers `{x, y, outputX, outputY, consumed}`: the way to click a scene object, which `ui_click` cannot name.
+
+- `x` and `y` are the output pixels of the Viewport, as the `outputRect` of `ui_tree()`: not those of `screenshot()` (the whole window) or `viewport_screenshot()` (shrunk to 1024 pixels unless `max_size` says more).
+- `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
+- Errors: `invalid_params`, `no_active_game` while the scenes are edited.
 
 ## log_mark
 <!-- keywords: log_mark, log mark, log position, before an action -->

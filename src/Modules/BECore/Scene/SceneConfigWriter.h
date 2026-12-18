@@ -87,4 +87,14 @@ namespace BECore {
     /// The same with the node files of the instances read through @p nodeFiles, such as images of the caller's
     std::expected<Vector<String>, StringView> SaveSceneToConfig(ConfigManager& configs, Scene& scene, const NodeFileLoader& nodeFiles);
 
+    /**
+     * @brief Takes the `<scene>` named @p sceneName out of the `SceneConfig` document of @p configs, then ConfigManager::SaveConfig, so a content overlay is honoured
+     *
+     * Only that element goes: what the file says of the other scenes and the comments around them stay, and nothing of a loaded scene is written. A scene without an element (made and
+     * never saved) is no error and writes nothing. Refused while PlaySession::IsSaveBlocked(). The loaded scene is the caller's to remove.
+     *
+     * @return why the element is still there: the save is blocked by a Play, there is no SceneConfig, it is a cooked file, or the write failed (the cached document is then as it was)
+     */
+    std::expected<void, StringView> RemoveSceneFromConfig(ConfigManager& configs, StringView sceneName);
+
 }  // namespace BECore

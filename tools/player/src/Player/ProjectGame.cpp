@@ -38,6 +38,10 @@ namespace BECore::Player {
         return _startScene;
     }
 
+    bool ProjectGame::PlaysOpenScene() const {
+        return true;
+    }
+
     void ProjectGame::Reset() {
         CoreManager::GetSceneManager().SetActiveScene(_startScene);
     }

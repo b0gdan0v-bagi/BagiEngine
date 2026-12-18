@@ -23,6 +23,8 @@ namespace BECore::Player {
 
         PoolString GetName() const override;
         PoolString GetSceneName() const override;
+        /// A project is data: whichever scene is being edited is the one to try
+        bool PlaysOpenScene() const override;
         void Reset() override;
 
         /// Shows the loaded scene @p name; an unknown one is an error of the log and changes nothing. What a binding calls

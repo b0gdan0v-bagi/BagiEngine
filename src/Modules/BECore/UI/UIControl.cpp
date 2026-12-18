@@ -564,6 +564,9 @@ namespace BECore {
                 }
                 at = static_cast<float>(*atNumber);
             }
+            if (FailClickWhileEditing(call)) {
+                return;
+            }
             Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
             if (scene == nullptr) {
                 call.Fail(UIControlErrors::kNoScene, "there is no active scene");

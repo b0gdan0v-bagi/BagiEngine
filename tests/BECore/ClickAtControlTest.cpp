@@ -1,4 +1,5 @@
 #include <BECore/Control/ControlService.h>
+#include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/InputControl.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -119,6 +120,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            CoreManager::GetPlaySession().Reset();
             EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});
@@ -172,6 +174,23 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.downs, 0) << "a target took the press, the game got no raw event";
         EXPECT_NEAR(Number(Result(response), "outputX"), 200.0, kTolerance);
         EXPECT_NEAR(Number(Result(response), "outputY"), 150.0, kTolerance);
+    }
+
+    TEST_F(ClickAtControlTest, APointClickIsRefusedWhileTheScenesAreEditedAndPressesInAPlay) {
+        Show("Plain");
+        Recorder recorder;
+        PlaySession& session = CoreManager::GetPlaySession();
+
+        session.BeginEditing();
+        EXPECT_EQ(Call(At(200.0, 150.0)).ErrorCode(), "no_active_game");
+        EXPECT_EQ(recorder.Total(), 0u);
+        EXPECT_EQ(recorder.downs, 0);
+
+        session.Play(true);
+        Show("Plain");
+        EXPECT_TRUE(Consumed(Call(At(200.0, 150.0))));
+        EXPECT_EQ(recorder.Count("ClickAtButton"), 1);
+        session.Stop();
     }
 
     TEST_F(ClickAtControlTest, AClickOnEmptySpaceIsNotConsumedAndReachesGameCode) {
