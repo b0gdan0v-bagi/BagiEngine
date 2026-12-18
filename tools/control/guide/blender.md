@@ -1,0 +1,36 @@
+# Models from an open Blender
+
+The person has Blender open with its own MCP server beside this one, and names a model ("put the mushroom on the scene"). The Blender tools reach you under that server's names (get_scene_info, execute_blender_code, look, search_assets, import_asset); this server never calls Blender.
+
+## Find the model
+<!-- keywords: blender, model, mushroom, open blender, find a model, scene info, assets/models -->
+
+Look in this order and use what you find (say so); never make a new model in Blender while one exists.
+
+1. The open Blender scene, when the Blender tools are in the session: get_scene_info with its query, or read the object names of its answer. When it takes no query, run execute_blender_code that lists `bpy.data.objects` and `bpy.data.collections` whose name holds the person's word. The person's own work lies there, often in a collection made for the task. Use `look` to see it.
+2. The game's models: `asset_list(kind="Model", name="mushroom")`.
+3. Only on the person's word: a library (search_assets, then import_asset) or a generated model. Generating goes through the Generate panel's rows (`editor_commands(group="artgen")`, topic `limits`: the person sets the service up), not through the Blender server's generate_3d. A paid provider or credit only after the person names it and its cost. Never start one to answer "I found nothing" on your own.
+
+Without the Blender tools only step 2 is there; when it finds nothing, ask the person.
+
+## Export from Blender
+<!-- keywords: export, glb, gltf, export settings, triangles, joints, blender export -->
+
+The engine takes one `.glb` within limits. These settings are the art pipeline's, so a model from this session comes out like one from the pipeline.
+
+- Work on the objects of the model only: select them. Never change or delete the person's scene; duplicate before you decimate and remove the duplicates after.
+- Keep within `triangleBudget` (Decimate on the duplicate), `maxJoints` bones, `influencesPerVertex` weights per vertex and `maxTextureSide`. No baking.
+- Export with `bpy.ops.export_scene.gltf(filepath=<an absolute .glb in the system temp folder, not in the game>, use_selection=True, **settings["gltf"])`. First read the operator's properties (`bpy.ops.export_scene.gltf.get_rna_type().properties`); drop only a key this Blender lacks, and never change an enum value.
+
+<!-- include: tools/artgen/model3d/export_settings.json -->
+
+## Import and place
+<!-- keywords: asset_import, place model, ModelRendererComponent, check model, glb check, scene -->
+
+`asset_import(source=<that file>, name=<snake_case name>)` answers `path` (`assets/models/<name>.glb`). A taken name is `asset_exists`: pick another or ask; never overwrite.
+
+The check: when the answer has a `model` member (meshes, triangles, joints, `warnings`) the engine has read the file, so tell the person the warnings. When the tool list has `model_check`, run it on the exported file before the import. With neither, the engine refuses a bad file only when a scene loads it: after the scene write read `log_since(0, "error")` and `content_validate()`.
+
+Then the scene: `scene_add_node`, `scene_add_component(type="ModelRendererComponent")`, `scene_set` its `model` to the answered `path`. Place and scale it with the `TransformComponent` of the node (read its fields with `describe_type` or `scene_get` of a node that has one). glTF is Y up and in metres: size it from the `world_bounding_box` the Blender tools report and put it on the ground. Look with `viewport_screenshot()`, run `content_validate()`, and save only when the person asks.
+
+If a step fails, say which and stop; do not model another one.

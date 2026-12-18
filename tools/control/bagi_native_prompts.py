@@ -60,4 +60,11 @@ PROMPTS = (
         intro=f"Write the script the person describes, or change the one they name. {_EDITOR_OPEN} Write it with the script tools, read the log after it runs and mend what it reports. {_NO_HAND_EDITS}",
         reads=(("scripts", "working-on-a-script"), ("scripts", "when-the-engine-calls-what"), ("scripts", "a-worked-mechanic")),
     ),
+    Prompt(
+        name="add-a-model",
+        title="Add a model",
+        description="Put a 3D model the person names on the scene, from their open Blender or the game's own models.",
+        intro=f"Put the model the person names on the open scene. {_EDITOR_OPEN} {_NO_HAND_EDITS} Look in their open Blender first when it is connected, then in the game; ask before any library, generation or paid step.",
+        reads=(("blender", "find-the-model"), ("blender", "export-from-blender"), ("blender", "import-and-place")),
+    ),
 )

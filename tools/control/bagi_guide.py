@@ -80,6 +80,7 @@ TOPICS = {
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
     "limits": Topic("what this server cannot do (an import, clicking the game, hearing, C++), and what to tell the person", NATIVE),
     "calls": Topic("which calls answer at once, which after a frame or two, and which start long work", NATIVE),
+    "blender": Topic("a model from the person's open Blender: where to look first, the export settings, importing and placing it", NATIVE),
     "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),
 }
