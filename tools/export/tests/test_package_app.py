@@ -178,10 +178,12 @@ def test_the_binaries_are_signed_before_the_cook_and_the_bundle_after_its_last_f
 
 
 def test_a_release_address_is_written_as_the_config_the_editor_reads(tmp_path):
-    out = make(MacGame(tmp_path), tmp_path / "out", release_url="https://example.com/latest.json?a=1&b=2")
+    out = make(MacGame(tmp_path), tmp_path / "out", release_url="https://example.com/latest.json?a=1&b=2", build_number=lambda root: 42)
 
     config = out / "BagiEngine.app/Contents/Resources/content/platform/config/ReleaseConfig.xml"
-    assert '<root url="https://example.com/latest.json?a=1&amp;b=2"/>' in config.read_text(encoding="utf-8")
+    assert '<root url="https://example.com/latest.json?a=1&amp;b=2" build="42"/>' in config.read_text(encoding="utf-8")
+    # The editor compares this build with the one the site reads from the plist
+    assert plistlib.loads((out / "BagiEngine.app/Contents/Info.plist").read_bytes())["CFBundleVersion"] == "42"
 
 
 @pytest.mark.parametrize("dependency", ["/opt/homebrew/lib/libz.dylib", "@rpath/libmissing.dylib", "libloose.dylib"])

@@ -309,7 +309,9 @@ namespace BECore::Tests {
 
     TEST_F(MainMenuAssetTest, TheUpdateMenuIsThereOnlyWithANewerReleaseAndOpensItsPage) {
         ProbeReleaseServices& services = FreshReleaseCheck();
-        ReleaseCheck::GetInstance().Start(String("https://releases.example/latest.json"));
+        ReleaseSettings release;
+        release.url = "https://releases.example/latest.json";
+        ReleaseCheck::GetInstance().Start(release);
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         EXPECT_EQ(Find("release"), nullptr);
 

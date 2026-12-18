@@ -82,11 +82,12 @@ def _zip(folder: Path, archive: Path, checkpoint: Callable[[], None]) -> None:
 
 def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Runner,
             imports: Imports = pe_imports.imported_libraries, release_url: str | None = None,
-            checkpoint: Callable[[], None] = lambda: None) -> Path:
+            checkpoint: Callable[[], None] = lambda: None,
+            build_number: Callable[[Path], int] = package_app.commit_count) -> Path:
     """Makes `<out_dir>/BagiEngine/` and its zip from the manifest's target and returns `out_dir`, resolved.
 
-    `runner` runs the cook, `imports` reads the binaries, `checkpoint` raises to give the export up. Whatever fails or raises,
-    a package that was in `out_dir` stays as it was."""
+    `runner` runs the cook, `imports` reads the binaries, `checkpoint` raises to give the export up, `build_number` gives the
+    package's build from the engine's repository. Whatever fails or raises, a package that was in `out_dir` stays as it was."""
     if release_url is not None:
         package_app.check_release_url(release_url)
     manifest = package_desktop.read_manifest(manifest_file)
@@ -106,6 +107,6 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         package_app.cook_shaders(binaries[0], content, runner)
         checkpoint()
         # After the cook, which must read the content without the overlay
-        package_app.write_platform(content, PLATFORM_CONFIG, release_url)
+        package_app.write_platform(content, PLATFORM_CONFIG, release_url, build_number(manifest.engine_root))
         _zip(folder, partial / zip_name(version), checkpoint)
     return out

@@ -43,7 +43,7 @@ namespace BECore {
     void MainMenuModel::FollowReleaseCheck() {
         ReleaseCheck& release = ReleaseCheck::GetInstance();
         if (!release.IsStarted()) {
-            release.Start(ReadReleaseAddress(CoreManager::GetConfigManager()));
+            release.Start(ReadReleaseSettings(CoreManager::GetConfigManager()));
         }
         release.Update();
         _view.hasRelease = release.GetOffer() != nullptr;

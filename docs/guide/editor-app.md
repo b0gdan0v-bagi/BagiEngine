@@ -88,12 +88,16 @@ python3 tools/export/export.py build --project . --target BagiPlayer --config re
 
 The file at that address is one line of JSON:
 
-<!-- illustration: a file you publish yourself; the engine has no server of releases -->
+<!-- illustration: a file you publish yourself -->
 ```json
-{"version": "1.2.0", "url": "https://example.com/bagiengine/download"}
+{"version": "1.2.0", "url": "https://example.com/bagiengine/download", "build": 3502}
 ```
 
-`version` has three numbers. `url` starts with `https://` and is the page you want people to open. When the version is higher than the program's own, the program shows the menu **Update available** and a short notice. Without an address it looks for nothing.
+`version` has three numbers. `url` starts with `https://` and is the page you want people to open. `build` is optional: it is the number of the new package, so that you can publish a newer build of the same version. It stands in `content/platform/config/ReleaseConfig.xml` of that package (on a Mac inside `BagiEngine.app/Contents/Resources/`, where it is also the app's `CFBundleVersion`).
+
+When the file has a `build`, the program compares it with its own and offers only a higher one, whatever the version says. Without it `version` decides: it must be higher than the program's own. So a file with `version` and `url` alone works too.
+
+For a newer release the program shows the menu **Update available** and a short notice. Without an address it looks for nothing. The editor apps you download from the site already ask the site when they start.
 
 One file serves both packages: give both the same address, and let the page at `url` offer both zips.
 
@@ -153,6 +157,8 @@ If you prefer the agent in your own terminal, press **Start MCP** and then **Cop
 The editor looks for `claude` on the `PATH` and in the usual install folders; a program it does not find is greyed out in the list of the **New chat** button.
 
 ## Update it
+
+When the program knows a newer release, it shows the menu **Update available**. Its item **Open the download page** opens the page in your browser. The program does not update itself, so you do the rest by hand.
 
 Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.) **On a Mac**, unzip the new version and put it in **Applications** over the old one. **On Windows**, delete the old `BagiEngine` folder and extract the new zip, so that no file of the old version stays behind.
 

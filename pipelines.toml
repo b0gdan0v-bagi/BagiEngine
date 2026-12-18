@@ -80,6 +80,7 @@ steps = ["${python} tools/mobile/apk_target.py --target BagiDemo --publish demo-
 # The editor app of the demo for macOS (tools/export/CLAUDE.md, "The macOS app"): the demo's content in the editor's Agents workspace
 # (Todo, Viewport, Terminal), nothing connected until the person presses Start MCP. Built, tried by the owner while the tests run, and then the same zip goes to the page
 # demo-macos of the engine's site. A todo/ branch gets the build only: it is never published.
+# The app asks its page for a newer build when it starts (--release-url).
 [pipelines.macos]
 title = "The BagiDemo editor app for macOS"
 
@@ -92,7 +93,7 @@ keep = ["build/", ".venv/"]
 # and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
 steps = [
     "bash CI/setup_venv.sh --no-login",
-    "${python} tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip --out dist/BagiDemo-macos",
+    "${python} tools/export/export.py build --project . --target BagiDemo --config release --app --chat --release-url https://engine.bagiz.dev/api/v1/apps/demo-macos/latest --zip-name BagiEngine-macos-arm64.zip --out dist/BagiDemo-macos",
 ]
 artifacts = { package = "dist/BagiDemo-macos/BagiEngine-macos-arm64.zip" }
 
@@ -121,6 +122,7 @@ steps = ["${python} tools/export/app_target.py --publish demo-macos"]
 # The plain editor app for macOS (tools/export/CLAUDE.md, "The macOS app"): the program that makes a game of one's own, File > New game and Open project work;
 # the demo's app of pipeline macos has neither. Built, tried by the owner while the tests run, and then the same zip goes to the page editor-macos of the
 # engine's site. A todo/ branch gets the build only: it is never published.
+# The app asks its page for a newer build when it starts (--release-url).
 [pipelines.editor]
 title = "The plain editor app for macOS"
 
@@ -133,7 +135,7 @@ keep = ["build/", ".venv/"]
 # and venv refuses a link ("Unable to create directory"); setup_venv.sh keeps a .venv that is there and makes one that is not
 steps = [
     "bash CI/setup_venv.sh --no-login",
-    "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --zip-name BagiEngine-macos-arm64.zip --out dist/BagiPlayer-macos",
+    "${python} tools/export/export.py build --project . --target BagiPlayer --config release --app --release-url https://engine.bagiz.dev/api/v1/apps/editor-macos/latest --zip-name BagiEngine-macos-arm64.zip --out dist/BagiPlayer-macos",
 ]
 artifacts = { package = "dist/BagiPlayer-macos/BagiEngine-macos-arm64.zip" }
 

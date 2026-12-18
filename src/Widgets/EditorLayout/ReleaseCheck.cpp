@@ -23,6 +23,7 @@ namespace BECore {
         constexpr StringView kFileScheme = "file://";
         constexpr StringView kVersionKey = "version";
         constexpr StringView kUrlKey = "url";
+        constexpr StringView kBuildKey = "build";
 
 #if defined(SDL_PLATFORM_MACOS)
         /// The system's own: what `PATH` names first may be anything
@@ -119,7 +120,7 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text) {
+    std::expected<Optional<ReleaseOffer>, String> ParseReleaseAnswer(StringView text, uint64_t ownBuild) {
         if (text.size() > kMaxReleaseAnswerBytes) {
             return std::unexpected(Format("the answer is over {} bytes", kMaxReleaseAnswerBytes));
         }
@@ -141,13 +142,20 @@ namespace BECore {
         if (!IsReleaseLink(offer.url)) {
             return std::unexpected(String("'url' of the answer is not an https:// link"));
         }
-        if (!IsNewerThanEngine(*numbers)) {
+        if (const Optional<JsonView> build = root.Find(kBuildKey)) {
+            offer.build = build->AsUint64().value_or(0);
+            if (offer.build == 0) {
+                return std::unexpected(String("'build' of the answer is not a whole number above 0"));
+            }
+        }
+        const bool newer = ownBuild != 0 && offer.build != 0 ? offer.build > ownBuild : IsNewerThanEngine(*numbers);
+        if (!newer) {
             return Optional<ReleaseOffer>();
         }
         return Optional<ReleaseOffer>(std::move(offer));
     }
 
-    Optional<String> ReadReleaseAddress(const ConfigManager& configs) {
+    Optional<ReleaseSettings> ReadReleaseSettings(const ConfigManager& configs) {
         const PoolString name = kReleaseConfigName;
         const UniquePtr<IDeserializer> deserializer = configs.CreateDeserializer(name);
         if (!deserializer) {
@@ -157,29 +165,31 @@ namespace BECore {
         settings.Deserialize(*deserializer);
         deserializer->FinishLoad();
         LogDeserializeErrors(name.ToStringView(), *deserializer);
-        return std::move(settings.url);
+        return settings;
     }
 
     UniquePtr<IReleaseServices> MakeDesktopReleaseServices() {
         return MakeUnique<DesktopReleaseServices>();
     }
 
-    void ReleaseCheck::Start(const Optional<String>& address) {
+    void ReleaseCheck::Start(const Optional<ReleaseSettings>& settings) {
         if (_started) {
             return;
         }
         _started = true;
-        if (!address) {
+        if (!settings) {
             return;
         }
-        if (!StringView(*address).starts_with(kSecureScheme) && !StringView(*address).starts_with(kFileScheme)) {
+        _ownBuild = settings->build;
+        const StringView address = settings->url;
+        if (!address.starts_with(kSecureScheme) && !address.starts_with(kFileScheme)) {
             LogNoCheck("the url of ReleaseConfig.xml is neither https:// nor file://");
             return;
         }
         if (!_services) {
             _services = MakeDesktopReleaseServices();
         }
-        if (const auto asked = _services->Ask(*address); !asked) {
+        if (const auto asked = _services->Ask(address); !asked) {
             LogNoCheck(asked.error());
             return;
         }
@@ -199,14 +209,15 @@ namespace BECore {
             LogNoCheck(answer->error());
             return;
         }
-        auto offer = ParseReleaseAnswer(**answer);
+        auto offer = ParseReleaseAnswer(**answer, _ownBuild);
         if (!offer) {
             LogNoCheck(offer.error());
             return;
         }
         _offer = std::move(*offer);
         if (_offer) {
-            const String text = Format("Version {} is available: {}", _offer->version, _offer->url);
+            const String text = _offer->build != 0 ? Format("Version {} (build {}) is available: {}", _offer->version, _offer->build, _offer->url)
+                                                   : Format("Version {} is available: {}", _offer->version, _offer->url);
             LOG_INFO("Editor: {}", text);
             EditorToastEvent::Emit(ToastLevel::Info, text);
         }

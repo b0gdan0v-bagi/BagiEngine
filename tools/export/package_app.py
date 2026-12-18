@@ -270,17 +270,19 @@ def cook_shaders(executable: Path, content: Path, runner: Runner) -> None:
                 shutil.copyfile(file, target)
 
 
-def release_config_text(url: str) -> str:
-    return f'<?xml version="1.0"?>\n<root url="{html.escape(url)}"/>\n'
+def release_config_text(url: str, build: int | None = None) -> str:
+    """`ReleaseConfig.xml`: the address the editor asks and, when known, the package's own build, which it compares with the answer's."""
+    own = "" if build is None else f' build="{build}"'
+    return f'<?xml version="1.0"?>\n<root url="{html.escape(url)}"{own}/>\n'
 
 
-def write_platform(content: Path, overlay: Path, release_url: str | None, chat: bool = False) -> None:
-    """Makes the platform layer of the packaged `content`: the files of `overlay`, with an address the release config and with `chat`
-    the editor config that opens the Chat workspace."""
+def write_platform(content: Path, overlay: Path, release_url: str | None, build: int, chat: bool = False) -> None:
+    """Makes the platform layer of the packaged `content`: the files of `overlay`, with an address the release config, which carries
+    `build`, and with `chat` the editor config that opens the Chat workspace."""
     config = content / PLATFORM_FOLDER / "config"
     shutil.copytree(overlay, config, copy_function=shutil.copyfile)
     if release_url is not None:
-        (config / RELEASE_CONFIG_NAME).write_text(release_config_text(release_url), encoding="utf-8")
+        (config / RELEASE_CONFIG_NAME).write_text(release_config_text(release_url, build), encoding="utf-8")
     if chat:
         (config / EDITOR_CONFIG_NAME).write_text(EDITOR_CONFIG_TEXT, encoding="utf-8")
 
@@ -335,7 +337,7 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
             overlay.mkdir(parents=True)
             (overlay / APPLICATION_CONFIG_NAME).write_bytes(game_config)
         else:
-            write_platform(content, PLATFORM_CONFIG, release_url, chat)
+            write_platform(content, PLATFORM_CONFIG, release_url, build, chat)
         _sign(app, runner)
         if runner(["codesign", "--verify", "--deep", "--strict", str(app)], partial) != 0:
             raise PackageError(f"the signature of {bundle} does not verify")
