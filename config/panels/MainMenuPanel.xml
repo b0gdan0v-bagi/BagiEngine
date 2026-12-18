@@ -11,6 +11,7 @@
         <element type="PanelMenuItem" id="discardEdits" text="Discard My Edits..." command="editLayer.discard"/>
         <element type="PanelMenuItem" id="newGame" text="New game..." command="project.new"/>
         <element type="PanelMenuItem" id="openProject" text="Open project..." command="project.open"/>
+        <element type="PanelMenuItem" id="getEditor" text="Get the editor to make a game..." command="help.getEditor"/>
         <element type="PanelMenuItem" id="quit" text="Quit" command="file.quit"/>
       </elements>
     </element>

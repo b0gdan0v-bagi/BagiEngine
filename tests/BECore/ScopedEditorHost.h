@@ -34,6 +34,21 @@ namespace BECore::Tests {
         ScopedEngineTools& operator=(const ScopedEngineTools&) = delete;
     };
 
+    /// Says for the life of the object whether the program is a sealed package, then lets the marker beside the executable say again
+    class ScopedSealedPackage {
+    public:
+        explicit ScopedSealedPackage(bool sealed) {
+            SetEditorSealedPackage(sealed);
+        }
+
+        ~ScopedSealedPackage() {
+            SetEditorSealedPackage({});
+        }
+
+        ScopedSealedPackage(const ScopedSealedPackage&) = delete;
+        ScopedSealedPackage& operator=(const ScopedSealedPackage&) = delete;
+    };
+
     /// Gives the editor another host for the life of the object and the previous one back after it
     class ScopedEditorHost {
     public:

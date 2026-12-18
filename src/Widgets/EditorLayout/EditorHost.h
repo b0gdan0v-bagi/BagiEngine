@@ -10,6 +10,9 @@ namespace BECore {
     /// What the editor runs in. A browser page cannot start a process, watch the files of a project or hand the user a file it wrote
     CORE_ENUM(EditorHostKind, uint8_t, Desktop, Browser)
 
+    /// Where the plain editor, the one that makes games, is downloaded. The one address: what leads a person there reads it here
+    inline constexpr StringView kPlainEditorPageUrl = "https://engine.bagiz.dev/editor-macos/";
+
     /// The host of this build (`Browser` under Emscripten) unless SetEditorHost chose another
     [[nodiscard]] EditorHostKind GetEditorHost();
 
@@ -22,12 +25,20 @@ namespace BECore {
     /// Says whether the engine's Python tools are there, for a test; nothing (the default) has the content roots asked for each script
     void SetEditorEngineTools(Optional<bool> shipped);
 
+    /// Whether the program is a packaged editor or an app bundle, which a developer's checkout is not; read once, the executable's folder does not move
+    [[nodiscard]] bool IsEditorSealedPackage();
+
+    /// Says whether the program is such a package, for a test; nothing (the default) has the marker beside the executable asked
+    void SetEditorSealedPackage(Optional<bool> sealed);
+
     /**
      * @brief Whether the host can do what @p commandId asks for; an unavailable command is not offered and its panel is not hosted.
      *
      * The command table stays whole in every host, because the shipped panel assets name these ids and their validator has to know them.
      * An empty or unknown id counts as available. A command of the browser alone (the page's edit layer) is unavailable on a desktop,
      * `project.*` in a program with no `templates/` below a content root, and Export and Generate Art where their script is below none (a package).
+     * `help.getEditor`, the download of the plain editor, is the other side of `project.new`: offered only without it, and then only in a browser
+     * or a sealed package (a developer's checkout is not sent to download an editor).
      */
     [[nodiscard]] bool IsEditorCommandAvailable(StringView commandId);
 

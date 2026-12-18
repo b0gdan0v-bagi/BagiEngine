@@ -2,6 +2,7 @@
 
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
+#include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/FileSystem/ProjectTemplates.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Utils/EngineTools.h>
@@ -37,6 +38,9 @@ namespace BECore {
         /// What only a browser has, matched like kNotInBrowser: the commands of the page's edit layer, a folder of the page's own file system that the page keeps in IndexedDB
         constexpr StringView kOnlyInBrowser[] = {"editLayer."};
 
+        /// What sends a person to the editor that makes games, matched like kNotInBrowser: of no use where this one can
+        constexpr StringView kOnlyWithoutProjects[] = {"help.getEditor"};
+
         template <size_t N>
         bool IsListed(const StringView (&table)[N], StringView commandId) {
             return std::ranges::any_of(table, [commandId](StringView entry) { return entry.ends_with('.') ? commandId.starts_with(entry) : commandId == entry; });
@@ -52,6 +56,11 @@ namespace BECore {
                 return *shipped;
             }
             return CoreManager::IsInstanceCreated() && !ProjectTemplateFolders(CoreManager::GetFileSystem()).empty();
+        }
+
+        Optional<bool>& SealedPackageOfTest() {
+            static Optional<bool> sealed;
+            return sealed;
         }
 
         Optional<bool>& EngineToolsOfTest() {
@@ -98,11 +107,30 @@ namespace BECore {
         EngineToolsOfTest() = shipped;
     }
 
+    bool IsEditorSealedPackage() {
+        if (const Optional<bool> sealed = SealedPackageOfTest()) {
+            return *sealed;
+        }
+        static const bool sealed = [] {
+            const Optional<PackagedContentRoots> packaged = FindPackagedContentRoots(ExecutableDirectory());
+            return packaged && (packaged->editor || packaged->app);
+        }();
+        return sealed;
+    }
+
+    void SetEditorSealedPackage(Optional<bool> sealed) {
+        SealedPackageOfTest() = sealed;
+    }
+
     bool IsEditorCommandAvailable(StringView commandId) {
         if (IsListed(kNeedsTemplates, commandId) && !ShipsTemplates()) {
             return false;
         }
-        if (GetEditorHost() != EditorHostKind::Browser) {
+        const bool browser = GetEditorHost() == EditorHostKind::Browser;
+        if (IsListed(kOnlyWithoutProjects, commandId) && ((!browser && !IsEditorSealedPackage()) || IsEditorCommandAvailable("project.new"))) {
+            return false;
+        }
+        if (!browser) {
             return !IsListed(kOnlyInBrowser, commandId) && HasEngineTool(commandId);
         }
         return !IsListed(kNotInBrowser, commandId);

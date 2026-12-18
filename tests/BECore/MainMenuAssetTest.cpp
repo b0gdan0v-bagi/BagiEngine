@@ -285,6 +285,28 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("exportEdits"), nullptr);
     }
 
+    TEST_F(MainMenuAssetTest, TheFileMenuOfAPackageThatCannotMakeAGameOffersTheEditorThatCan) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedProjectTemplates templates(false);
+        const ScopedSealedPackage sealed(true);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+
+        EXPECT_NE(Find("getEditor"), nullptr);
+        EXPECT_EQ(Find("newGame"), nullptr);
+    }
+
+    TEST_F(MainMenuAssetTest, AProgramThatMakesGamesOffersNoDownloadOfAnEditor) {
+        const ScopedEditorHost host(EditorHostKind::Desktop);
+        const ScopedProjectTemplates templates(true);
+        const ScopedSealedPackage sealed(true);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+
+        EXPECT_NE(Find("quit"), nullptr);
+        EXPECT_EQ(Find("getEditor"), nullptr);
+    }
+
     TEST_F(MainMenuAssetTest, TheUpdateMenuIsThereOnlyWithANewerReleaseAndOpensItsPage) {
         ProbeReleaseServices& services = FreshReleaseCheck();
         ReleaseCheck::GetInstance().Start(String("https://releases.example/latest.json"));

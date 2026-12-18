@@ -13,9 +13,11 @@ namespace BECore::Tests {
 
         const Vector<CategoryRule>& Rules() {
             static const Vector<CategoryRule> rules = {
-                {EditorCommandCategory::File, {"file.quit", "project.*", "help.openRelease", "editLayer.*"}},
+                {EditorCommandCategory::File, {"file.quit", "project.*", "help.openRelease", "help.getEditor", "editLayer.*"}},
                 {EditorCommandCategory::Edit, {"edit.undo", "edit.redo", "view.history", "history.jump"}},
-                {EditorCommandCategory::Scene, {"scene.save", "sceneEditor.*", "sceneDialogs.*", "view.sceneEditor", "view.scenes", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard", "scene.openCancel", "view.viewport", "viewport.*", "view.particleEditor", "particles.*"}},
+                {EditorCommandCategory::Scene,
+                 {"scene.save", "sceneEditor.*", "sceneDialogs.*", "view.sceneEditor", "view.scenes", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard", "scene.openCancel",
+                  "view.viewport", "viewport.*", "view.particleEditor", "particles.*"}},
                 {EditorCommandCategory::Assets,
                  {"config.save", "texture.save", "view.configEditor", "configEditor.*", "view.spriteLibrary", "spriteLibrary.*", "view.assetBrowser", "assetBrowser.*", "view.fileChanges",
                   "fileChanges.*", "view.shaders", "shaders.*", "view.stringTable", "stringTable.*", "view.themeEditor", "themeEditor.*", "view.generate", "artgen.*"}},
@@ -55,9 +57,9 @@ namespace BECore::Tests {
         }
 
         constexpr StringView kInMenu[] = {
-            "scene.save",   "view.scenes",      "view.viewport",    "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.configEditor", "view.spriteLibrary", "view.fileChanges",
-            "view.shaders", "view.stringTable", "view.themeEditor", "view.generate",       "view.game",         "view.physics",      "view.attach",        "terminal.newChat",
-            "view.todo",    "view.mcpConnect",  "view.activity",    "view.export",         "view.console",      "view.profiler",     "view.poolStrings",   "view.fieldHelp",
+            "scene.save",      "view.scenes",      "view.viewport",    "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.configEditor", "view.spriteLibrary", "view.fileChanges",
+            "view.shaders",    "view.stringTable", "view.themeEditor", "view.generate",    "view.game",           "view.physics",      "view.attach",       "terminal.newChat",   "view.todo",
+            "view.mcpConnect", "view.activity",    "view.export",      "view.console",     "view.profiler",       "view.poolStrings",  "view.fieldHelp",
         };
 
     }  // namespace

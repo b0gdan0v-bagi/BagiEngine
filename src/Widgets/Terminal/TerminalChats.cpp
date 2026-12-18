@@ -2,7 +2,6 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/FileSystem/PackagedContent.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/ChildProcess.h>
@@ -39,12 +38,6 @@ namespace BECore {
         String ShellPath() {
             const char* const shell = SDL_getenv(kShellVariable);
             return shell != nullptr ? String(shell) : String();
-        }
-
-        /// Whether the content comes from a package of the editor or an app bundle; both the folder and the hint of a chat read it, so they never disagree
-        bool IsSealedPackage() {
-            const Optional<PackagedContentRoots> packaged = FindPackagedContentRoots(ExecutableDirectory());
-            return packaged && (packaged->editor || packaged->app);
         }
 
         /// The n of a title `<label> <n>`; 0 for any other text
@@ -318,7 +311,8 @@ namespace BECore {
         if (_program.empty()) {
             const IGame* const game = GameManager::GetInstance().GetSelected();
             const bool offersProjects = IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView());
-            const TerminalAgentHint hint = ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsSealedPackage(), game != nullptr && game->AgentsEditContent(), offersProjects);
+            const TerminalAgentHint hint =
+                ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsEditorSealedPackage(), game != nullptr && game->AgentsEditContent(), offersProjects);
             options.arguments = MakeLauncherArguments(chat.view.kind, ShellPath(), hint);
         } else {
             options.arguments = _program;
@@ -393,7 +387,7 @@ namespace BECore {
         const char* const homeFolder = SDL_GetUserFolder(SDL_FOLDER_HOME);
         const String home = homeFolder != nullptr ? String(homeFolder) : String();
         const FileSystem& fileSystem = CoreManager::GetFileSystem();
-        const String folder = ChooseTerminalChatFolder(fileSystem.GetProjectFolder(), fileSystem.GetContentRoots(), IsSealedPackage(), home);
+        const String folder = ChooseTerminalChatFolder(fileSystem.GetProjectFolder(), fileSystem.GetContentRoots(), IsEditorSealedPackage(), home);
         if (const auto info = GetFileInfo(folder); info && info->kind == FileKind::Directory) {
             return folder;
         }
