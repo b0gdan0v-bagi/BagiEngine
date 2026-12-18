@@ -25,9 +25,9 @@ from package_desktop import CONTENT_FOLDER, ENGINE_FOLDER, GAME_FOLDER, MARKER_N
 APP_NAME = "BagiEngine"
 BUNDLE_NAME = f"{APP_NAME}.app"  # the editor's
 BUNDLE_ID = "dev.bagiengine.editor"
-# The editor app of a target that has its own page on the site: the site checks CFBundleIdentifier against the page's id, and an
-# own id keeps its settings and permissions apart from the plain editor's. A target not listed gets BUNDLE_ID, never a guessed one.
-EDITOR_BUNDLE_IDS = {"BagiDemo": "dev.bagi.demoeditor"}
+# The editor apps that have a page on the site: the site checks CFBundleIdentifier against the page's id, and the ids differ so
+# that the apps' settings and permissions stay apart. A target not listed gets BUNDLE_ID, never a guessed one.
+EDITOR_BUNDLE_IDS = {"BagiDemo": "dev.bagi.demoeditor", "BagiPlayer": "dev.bagi.editor"}
 # A game's app is named after its target, in the bundle id too
 GAME_ID_PREFIX = "dev.bagiengine."
 # The content readers use floating std::from_chars, which Apple's libc++ has from this version
