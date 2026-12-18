@@ -19,11 +19,10 @@ namespace BECore {
         constexpr StringView kAssetsMount = "assets";
         constexpr StringView kScriptExtensions[] = {".luau", ".lua"};
 
-        /// The first bytes of the font and model files the engine loads
+        /// The first bytes of the font files the engine loads
         constexpr Array<uint8_t, 4> kTrueTypeMagic = {0x00, 0x01, 0x00, 0x00};
         constexpr Array<uint8_t, 4> kTrueTypeAppleMagic = {'t', 'r', 'u', 'e'};
         constexpr Array<uint8_t, 4> kOpenTypeMagic = {'O', 'T', 'T', 'O'};
-        constexpr Array<uint8_t, 4> kGlbMagic = {'g', 'l', 'T', 'F'};
 
         std::unexpected<AssetImportError> Refuse(AssetImportCode code, String message) {
             return std::unexpected(AssetImportError{code, std::move(message)});
@@ -87,6 +86,7 @@ namespace BECore {
         struct Judged {
             Optional<uint32_t> width;
             Optional<uint32_t> height;
+            Optional<ModelReport> model;
         };
 
         /// Whether @p bytes are what the extension of @p source says, as far as the engine can tell cheaply; a picture also gives its size
@@ -111,11 +111,13 @@ namespace BECore {
                         return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a TrueType or OpenType font: its first bytes say another format", source.Filename().View()));
                     }
                     return Judged{};
-                default:
-                    if (!StartsWithMagic(bytes, kGlbMagic)) {
-                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a binary glTF (.glb): its first bytes say another format", source.Filename().View()));
+                default: {
+                    auto report = InspectModel(bytes);
+                    if (!report) {
+                        return Refuse(AssetImportCode::UnsupportedAsset, Format("'{}' is not a model the engine reads: {}", source.Filename().View(), report.error()));
                     }
-                    return Judged{};
+                    return Judged{{}, {}, std::move(*report)};
+                }
             }
         }
 
@@ -144,6 +146,21 @@ namespace BECore {
             default:
                 return {};
         }
+    }
+
+    std::expected<Vector<uint8_t>, AssetImportError> ReadImportSource(StringView source) {
+        const Optional<FileInfo> info = GetFileInfo(source);
+        if (!info || info->kind != FileKind::File) {
+            return Refuse(AssetImportCode::SourceNotFound, Format("'{}' is not an existing file", source));
+        }
+        if (info->size > kMaxImportBytes) {
+            return Refuse(AssetImportCode::InvalidParams, Format("'{}' is {} bytes, over the {} an import takes", PathFilename(source), info->size, kMaxImportBytes));
+        }
+        auto bytes = ReadFileBytes(source, kMaxImportBytes);
+        if (!bytes) {
+            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be read: {}", source, bytes.error()));
+        }
+        return std::move(*bytes);
     }
 
     std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library) {
@@ -183,18 +200,11 @@ namespace BECore {
         }
 
         const Path sourceFile(source);
-        const Optional<FileInfo> info = GetFileInfo(sourceFile.View());
-        if (!info || info->kind != FileKind::File) {
-            return Refuse(AssetImportCode::SourceNotFound, Format("'{}' is not an existing file", source));
-        }
-        if (info->size > kMaxImportBytes) {
-            return Refuse(AssetImportCode::InvalidParams, Format("'{}' is {} bytes, over the {} an import takes", PathFilename(source), info->size, kMaxImportBytes));
-        }
-        auto bytes = ReadFileBytes(sourceFile.View(), kMaxImportBytes);
+        auto bytes = ReadImportSource(source);
         if (!bytes) {
-            return Refuse(AssetImportCode::ImportFailed, Format("'{}' could not be read: {}", source, bytes.error()));
+            return std::unexpected(std::move(bytes.error()));
         }
-        const auto judged = JudgeContent(kind, sourceFile, {bytes->data(), bytes->size()});
+        auto judged = JudgeContent(kind, sourceFile, {bytes->data(), bytes->size()});
         if (!judged) {
             return std::unexpected(judged.error());
         }
@@ -225,6 +235,7 @@ namespace BECore {
         plan.bytes = std::move(*bytes);
         plan.width = judged->width;
         plan.height = judged->height;
+        plan.model = std::move(judged->model);
         if (withSprite) {
             plan.sprite = request.sprite;
         }
@@ -264,6 +275,7 @@ namespace BECore {
         imported.width = plan->width;
         imported.height = plan->height;
         imported.sprite = std::move(plan->sprite);
+        imported.model = std::move(plan->model);
         imported.savedLibrary = savedLibrary;
         return imported;
     }

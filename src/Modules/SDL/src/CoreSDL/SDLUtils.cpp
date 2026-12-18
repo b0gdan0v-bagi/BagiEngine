@@ -106,6 +106,10 @@ namespace BECore {
         return flags;
     }
 
+    RenderBackendChoice SDLUtils::WindowBackendFor(RenderBackendChoice requested, bool configNamesSdlGpuApi) {
+        return requested == RenderBackendChoice::Auto && configNamesSdlGpuApi ? RenderBackendChoice::SdlGpuApi : requested;
+    }
+
     SDL_WindowFlags SDLUtils::GetWindowFlagValue(StringView flagName) {
         auto it = std::ranges::lower_bound(kFlagTable, flagName, {}, &FlagEntry::name);
 

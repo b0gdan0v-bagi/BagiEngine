@@ -139,6 +139,12 @@ namespace BECore {
         const int createWidth = _headless ? SimulatedOutputPixels(_simulation.width, _simulation.density) : windowConfig._width;
         const int createHeight = _headless ? SimulatedOutputPixels(_simulation.height, _simulation.density) : windowConfig._height;
         _window = SDL_CreateWindow(firstTitle.c_str(), createWidth, createHeight, flags);
+        if (!_window && (flags & SDL_WINDOW_VULKAN) != 0 && _backend != RenderBackendChoice::Vulkan) {
+            // A machine without a Vulkan driver cannot make such a window; the renderer of the config may not need one, and a Vulkan
+            // renderer that finds no flag refuses the window, so the fallback renderer takes over. An explicit --backend=vulkan is not retried
+            LOG_WARNING("[SDLMainWindow] cannot create the window with SDL_WINDOW_VULKAN, trying without it: {}", SDL_GetError());
+            _window = SDL_CreateWindow(firstTitle.c_str(), createWidth, createHeight, flags & ~SDL_WINDOW_VULKAN);
+        }
         if (!_window) {
             LOG_ERROR("[SDLMainWindow] cannot create the window: {}", SDL_GetError());  // before the guard quits SDL, which clears the error
             return false;

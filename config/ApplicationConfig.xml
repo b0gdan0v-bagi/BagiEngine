@@ -2,6 +2,7 @@
 <root
   type="SDL3ApplicationFabric"
   renderer="VulkanRendererBackend"
+  fallbackRenderer="SDLRendererBackend"
   path="config/SDLWindowConfig.xml"
   mode="Editor">
   <clearColor r="30" g="30" b="30" a="255" />

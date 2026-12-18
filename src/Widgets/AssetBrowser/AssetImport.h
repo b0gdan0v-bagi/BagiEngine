@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/Model/ModelCheckCommand.h>
 #include <BECore/Resource/AssetKind.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -56,6 +57,7 @@ namespace BECore {
         Optional<uint32_t> width;
         Optional<uint32_t> height;
         Optional<String> sprite;
+        Optional<ModelReport> model;  ///< a model only: what the engine's own import made of the bytes
     };
 
     /// What an import did
@@ -66,6 +68,7 @@ namespace BECore {
         Optional<uint32_t> width;
         Optional<uint32_t> height;
         Optional<String> sprite;
+        Optional<ModelReport> model;  ///< a model only
         bool savedLibrary = false;
     };
 
@@ -80,9 +83,16 @@ namespace BECore {
     [[nodiscard]] StringView DefaultImportFolder(AssetKind kind);
 
     /**
+     * @brief The whole file at the absolute @p source, within `kMaxImportBytes`: the read of an import and of a model check
+     *
+     * A file that is none, or a folder, is `SourceNotFound`; one over the limit is `InvalidParams` and is not read; a read that fails is `ImportFailed`.
+     */
+    [[nodiscard]] std::expected<Vector<uint8_t>, AssetImportError> ReadImportSource(StringView source);
+
+    /**
      * @brief Decides whether @p request may be imported and where it would land, reading the source and writing nothing
      *
-     * Reads the source whole to judge it (a picture decodes, a sound decodes, a font and a model begin with their magic bytes).
+     * Reads the source whole to judge it (a picture, a sound and a model are read by the engine's own importer, a font begins with its magic bytes).
      * @p library is the one a `sprite` entry would join (null: none).
      */
     [[nodiscard]] std::expected<AssetImportPlan, AssetImportError> CheckAssetImport(const FileSystem& fileSystem, const AssetImportRequest& request, const TextureLibrary* library);

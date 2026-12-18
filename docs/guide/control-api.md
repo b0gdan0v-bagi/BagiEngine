@@ -52,7 +52,7 @@ A node is named by its path from the scene's root, `Text/Title`, and a component
 
 A path says where a node is, so it can lead to another node after one is added, removed or renamed. `scene_find` lists only the nodes with a given name, component or field value. `scene_tree` also gives every node an `id`, a number you can pass as `node` instead of the path, and it stays with that node. An id lasts only while the scene is loaded, so write paths into anything you want to run again.
 
-A picture, sound, font or model that is not in the game yet comes in with `asset_import` (the editor's control API and its MCP server): it copies the file into `assets/` and answers the path a field takes, because a field never takes a path of this machine and `content_validate` reports one. `asset_list` lists the files the game has by kind.
+A picture, sound, font or model that is not in the game yet comes in with `asset_import` (the editor's control API and its MCP server): it copies the file into `assets/` and answers the path a field takes, because a field never takes a path of this machine and `content_validate` reports one. A model goes through the engine's own import first, so one it would not load is refused with its sentence; `model_check` says the same of a `.glb` without importing it. `asset_list` lists the files the game has by kind.
 
 A write the game refuses changes nothing and raises a `ControlError` whose `code` you can test: here `not_found`, because `TextComponent` has no field `nope`. A wrong type is `type_mismatch`, a number outside a field's range is `out_of_range`. The game's refusal is always a `ControlError`; a `SessionError` is the session's own (no game, a lost connection, a missing executable).
 

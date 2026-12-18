@@ -31,6 +31,19 @@ namespace BECore {
 
     [[nodiscard]] ModelCounts CountModel(const ModelData& model);
 
+    /// What the engine makes of a model file it reads: its counts and the warnings the importer raised
+    struct ModelReport {
+        ModelCounts counts;
+        Vector<String> warnings;
+    };
+
+    /**
+     * @brief The one check of a `.glb` that `--check-model` and the asset import share: ImportGlb over @p bytes, then CountModel
+     *
+     * The error is the sentence of ImportGlb for a file it refuses. Takes no service, window or GPU.
+     */
+    [[nodiscard]] std::expected<ModelReport, String> InspectModel(Span<const uint8_t> bytes);
+
     /**
      * @brief The file named by `--check-model=<file>` among the program's arguments (without the program's name)
      *

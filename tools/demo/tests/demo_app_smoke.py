@@ -4,7 +4,7 @@
     python tools/demo/tests/demo_app_smoke.py --app dist/BagiDemo-app/BagiDemo.app      # takes an app that exists, on a copy
 
 The app is made with cooked config, which a release ships, and runs as on another person's Mac: from `/`, with an empty PATH, no
-VULKAN_SDK and its per-user folder in a temp folder. It starts in the Game mode, draws over Metal in a hidden window, shows the 3D
+VULKAN_SDK and no Vulkan driver, and its per-user folder in a temp folder. It starts in the Game mode, draws over Metal in a hidden window, shows the 3D
 physics scene and goes back, logs no Warning or Error, and leaves the bundle as it was, its signature intact.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (not macOS, no window session, no executable).
 """

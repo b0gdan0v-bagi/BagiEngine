@@ -326,7 +326,15 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         """
         return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite))
 
-    return {"asset_list": asset_list, "asset_import": asset_import}
+    @reports_refusals
+    def model_check(source: str) -> dict[str, Any]:
+        """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}}; imports nothing.
+
+        source: the absolute path of the file on this machine, or a virtual path of the game (assets/...). A file the engine refuses is ok: false with the importer's sentence in `error`.
+        """
+        return call("model_check", {"source": source})
+
+    return {"asset_list": asset_list, "asset_import": asset_import, "model_check": model_check}
 
 
 def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:

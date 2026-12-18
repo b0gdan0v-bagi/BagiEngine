@@ -6,11 +6,13 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
@@ -52,13 +54,27 @@ namespace BECore::Tests {
             int rescans = 0;
         };
 
+        /// A model of one mesh with one triangle; @p pointPrimitive adds a primitive of points, which the import skips with a warning
+        String ModelBytes(bool pointPrimitive = false) {
+            GlbBuilder glb;
+            const uint32_t triangle = glb.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+            const String points = pointPrimitive ? Format(R"(,{{"attributes":{{"POSITION":{}}},"mode":0}})", triangle) : String();
+            const Vector<uint8_t> bytes = glb.Build(Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{}}}}}{}]}}])", triangle, points));
+            return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        }
+
+        String RefusedModelBytes() {
+            const Vector<uint8_t> bytes = GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])");
+            return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        }
+
         String Params(StringView source, StringView extra = {}) {
             return Format("{{\"source\":\"{}\"{}{}}}", source, extra.empty() ? "" : ",", extra);
         }
 
     }  // namespace
 
-    /// `asset_list` and `asset_import` of a widget over a game folder of its own, a sprite library over a temporary file and a folder of sources outside the content
+    /// `asset_list`, `asset_import` and `model_check` of a widget over a game folder of its own, a sprite library over a temporary file and a folder of sources outside the content
     class AssetFilesControlTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -193,6 +209,101 @@ namespace BECore::Tests {
         EXPECT_TRUE(_evicted.empty());
     }
 
+    TEST_F(AssetFilesControlTest, AnImportedModelAnswersWhatTheEngineMadeOfIt) {
+        const ControlReply imported = Call("asset_import", Params(Source("rock.glb", ModelBytes())));
+
+        ASSERT_TRUE(imported.IsOk()) << imported.ErrorMessage().c_str();
+        EXPECT_EQ(StringOf(imported.Result(), "path"), "assets/models/rock.glb");
+        const JsonView model = MemberOf(imported.Result(), "model");
+        EXPECT_EQ(IntOf(model, "meshes"), 1);
+        EXPECT_EQ(IntOf(model, "triangles"), 1);
+        EXPECT_EQ(IntOf(model, "vertices"), 3);
+        EXPECT_EQ(RawOf(model, "warnings"), "[]");
+        EXPECT_TRUE(IsFile(_dir / "game" / "assets/models/rock.glb"));
+        EXPECT_FALSE(MemberOf(Call("asset_import", Params(PictureSource("hero.png"))).Result(), "model").IsValid());
+    }
+
+    TEST_F(AssetFilesControlTest, AnImportedModelWithAWarningListsIt) {
+        const ControlReply imported = Call("asset_import", Params(Source("points.glb", ModelBytes(true))));
+
+        ASSERT_TRUE(imported.IsOk()) << imported.ErrorMessage().c_str();
+        EXPECT_EQ(MemberOf(MemberOf(imported.Result(), "model"), "warnings").Size(), 1u);
+    }
+
+    TEST_F(AssetFilesControlTest, AModelTheEngineRefusesIsNotImported) {
+        const ControlReply reply = Call("asset_import", Params(Source("bad.glb", RefusedModelBytes())));
+
+        EXPECT_EQ(reply.ErrorCode(), AssetFilesControlErrors::kUnsupportedAsset);
+        EXPECT_NE(reply.ErrorMessage().find("KHR_draco_mesh_compression"), String::npos) << reply.ErrorMessage().c_str();
+        EXPECT_FALSE(IsFile(_dir / "game" / "assets/models/bad.glb"));
+        EXPECT_TRUE(_evicted.empty());
+    }
+
+    TEST_F(AssetFilesControlTest, ModelCheckAnswersACountedFileOfThisMachineAndWritesNothing) {
+        const ControlReply reply = Call("model_check", Params(Source("rock.glb", ModelBytes(true))));
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "ok"), true);
+        EXPECT_FALSE(MemberOf(reply.Result(), "error").IsValid());
+        const JsonView model = MemberOf(reply.Result(), "model");
+        EXPECT_EQ(IntOf(model, "meshes"), 1);
+        EXPECT_EQ(IntOf(model, "triangles"), 1);
+        EXPECT_EQ(IntOf(model, "materials"), 0);
+        EXPECT_EQ(MemberOf(model, "warnings").Size(), 1u);
+        EXPECT_FALSE(IsFile(_dir / "game" / "assets/models/rock.glb"));
+        EXPECT_TRUE(_evicted.empty());
+    }
+
+    TEST_F(AssetFilesControlTest, ModelCheckOfARefusedFileIsAnAnswerWithTheSentence) {
+        const ControlReply reply = Call("model_check", Params(Source("bad.glb", RefusedModelBytes())));
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "ok"), false);
+        EXPECT_NE(StringOf(reply.Result(), "error").find("KHR_draco_mesh_compression"), String::npos) << String(reply.Text()).c_str();
+        EXPECT_FALSE(MemberOf(reply.Result(), "model").IsValid());
+        EXPECT_TRUE(_library.GetAll().empty());
+        EXPECT_FALSE(IsFile(_dir / "game" / "assets/models/bad.glb"));
+    }
+
+    TEST_F(AssetFilesControlTest, ModelCheckReadsAVirtualPathOfTheGame) {
+        MakeDirectory(_dir / "game" / "assets" / "models");
+        WriteFile(_dir / "game" / "assets/models/inside.glb", ModelBytes());
+        _fileSystem.Initialize();
+
+        const ControlReply reply = Call("model_check", Params("assets/models/inside.glb"));
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        EXPECT_EQ(BoolOf(reply.Result(), "ok"), true);
+        EXPECT_EQ(IntOf(MemberOf(reply.Result(), "model"), "meshes"), 1);
+    }
+
+    TEST_F(AssetFilesControlTest, ModelCheckRefusesWhatIsNoModelFileOfThisMachineOrTheGame) {
+        const String picture = PictureSource("hero.png");
+        const String big = Source("big.glb", "x");
+        ResizeFile(Path(big), kMaxImportBytes + 1);
+        struct Case {
+            String params;
+            StringView code;
+        };
+        const Vector<Case> cases = {
+            {Params(Format("{}/missing.glb", (_dir / "src").View())), "source_not_found"},
+            {Params("assets/models/missing.glb"), "source_not_found"},
+            {Params(picture), "unsupported_asset"},
+            {Params("relative/rock.glb"), "invalid_params"},
+            {Params("config/rock.glb"), "invalid_params"},
+            {Params("assets/../config/rock.glb"), "invalid_params"},
+            {Params(big), "invalid_params"},
+            {R"({})", "invalid_params"},
+            {R"({"source":7})", "invalid_params"},
+            {Params("/x.glb", R"("folder":"assets")"), "invalid_params"},
+        };
+        for (const Case& item : cases) {
+            const ControlReply reply = Call("model_check", item.params);
+            EXPECT_EQ(reply.ErrorCode(), item.code) << item.params.c_str() << ": " << reply.ErrorMessage().c_str();
+            EXPECT_FALSE(reply.ErrorMessage().empty());
+        }
+    }
+
     TEST_F(AssetFilesControlTest, ALibraryThatDoesNotSaveIsImportFailedAndTheCopyIsGone) {
         _file.succeed = false;
 
@@ -228,7 +339,7 @@ namespace BECore::Tests {
     TEST_F(AssetFilesControlTest, BothMethodsAreDescribedAndGoWithTheWidget) {
         const ControlReply methods = Call("list_methods");
         ASSERT_TRUE(methods.IsOk());
-        for (const StringView name : {"asset_list", "asset_import"}) {
+        for (const StringView name : {"asset_list", "asset_import", "model_check"}) {
             const String needle = Format("\"name\":\"{}\"", name);
             EXPECT_NE(methods.Text().find(needle), StringView::npos) << name.data();
         }
@@ -238,6 +349,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Call("asset_list").ErrorCode(), "unknown_method");
         EXPECT_EQ(Call("asset_import", Params("/x.png")).ErrorCode(), "unknown_method");
+        EXPECT_EQ(Call("model_check", Params("/x.glb")).ErrorCode(), "unknown_method");
     }
 
     TEST_F(AssetFilesControlTest, TheJournalHoldsTheImportUnderItsClientAndNotTheList) {
@@ -248,6 +360,7 @@ namespace BECore::Tests {
         };
 
         post("asset_list", "{}");
+        post("model_check", Params(Source("rock.glb", ModelBytes())));
         post("asset_import", Params(PictureSource("hero.png")));
 
         ASSERT_EQ(_service.Activity().Size(), 1u);
