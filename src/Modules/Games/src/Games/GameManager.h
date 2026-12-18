@@ -46,7 +46,7 @@ namespace BECore {
             return _selected.Get();
         }
 
-        /// Activates the selected game
+        /// Activates the selected game: on its scene, or on the active one when it says PlaysOpenScene()
         void StartPlay() override;
 
         /// Stops the active game, which stays selected, and ends a recording of it

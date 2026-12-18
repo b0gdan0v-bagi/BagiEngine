@@ -24,7 +24,7 @@ A project holds content and no settings of the program. A file of the folder tak
 | Attribute | What it says | |
 |-----------|--------------|-|
 | `name` | the name of the game | required |
-| `startScene` | the scene the game starts with and the editor edits | required |
+| `startScene` | where a run of the game starts and the scene the editor opens with; the editor's Play runs the open scene, whichever it is | required |
 | `description` | one line about the game | optional |
 | `engineVersion` | the engine that wrote the project last | written for you |
 | `contentVersion` | the version of the content format the project was written in last | written for you |

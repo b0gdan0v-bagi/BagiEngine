@@ -203,7 +203,7 @@ TEXTS: dict[str, Text] = {
     "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
-        "Starts the game; the scene cannot be saved until stop.",
+        "Starts the game on the open scene; no scene save until stop.",
         next="step runs frames, status reads the clock, stop brings the scenes back.",
     ),
     "stop": Text("Stops the game; the scenes are again as at play."),

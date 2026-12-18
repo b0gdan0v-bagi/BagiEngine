@@ -451,6 +451,7 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 
 Starts the game from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
 
+- A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ game shows its own scene.
 - It acts at once: `step` lets the game move. When `status` already says `Play` the person is playing: leave it.
 - Refused with `not_editor` in the Game run mode.
 

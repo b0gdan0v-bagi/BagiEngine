@@ -76,7 +76,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 A Play runs the game on the edited scenes and throws away what it did to them. `PlaySession` (`CoreManager::GetPlaySession()`) does the way both ways; the game is behind `IPlayHost`, since BECore knows no game.
 
 - **States.** A session starts in `Play` with nothing to go back to, so a game that never meets an editor just runs. `BeginEditing()` puts it in `Edit`; `Stop()` ends only a Play that `Play()` began.
-- **Play:** captures the scenes, opens a trial of the history, says `Play`, sends `ScenesCapturedEvent`, then `StartPlay()`.
+- **Play:** captures the scenes, opens a trial of the history, says `Play`, sends `ScenesCapturedEvent`, then `StartPlay()`. Which scene runs is the host's choice (`IGame::PlaysOpenScene()`); Stop returns to the one that was active at Play.
 - **Stop, in this order:** `ScenesWillRestoreEvent` (every holder of a pointer into a scene drops it), `Edit`, `StopPlay()`; tweens cleared without callbacks, sounds and music stopped, `UIVars` cleared, time scale and pause released (the manual clock keeps its own); scenes restored, trial dropped (a partial restore marks the history changed outside), `ScenesRestoredEvent`.
 - **The save** is blocked (`IsSaveBlocked()`) from a Play that an editor started or showed until its Stop is done; `SaveSceneToConfig` refuses then, which covers every caller.
 

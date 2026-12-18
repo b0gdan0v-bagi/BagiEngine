@@ -98,14 +98,19 @@ namespace BECore {
             ShowSelectedScene();
             LOG_INFO("GameManager: selected '{}'", _selected->GetName().ToStringView());
         } else {
+            ShowSelectedScene();
             ActivateSelected();
         }
     }
 
     void GameManager::StartPlay() {
-        if (_selected) {
-            ActivateSelected();
+        if (!_selected) {
+            return;
         }
+        if (!_selected->PlaysOpenScene()) {
+            ShowSelectedScene();
+        }
+        ActivateSelected();
     }
 
     void GameManager::StopPlay() {
@@ -126,7 +131,6 @@ namespace BECore {
     }
 
     void GameManager::ActivateSelected() {
-        ShowSelectedScene();
         _active = _selected;
         {
             BE_MEM_TAG(Game);
