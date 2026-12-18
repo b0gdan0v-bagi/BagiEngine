@@ -15,6 +15,7 @@ import web_target
 ENGINE_DIR = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_DIR / "tools" / "export"))
 
+import app_target  # noqa: E402
 import package_app  # noqa: E402
 
 PIPELINE = "demo"
@@ -113,6 +114,15 @@ class MacosPipelineTest(unittest.TestCase):
                 (step,) = job["steps"]
                 self.assertIn("app_target.py", step)
                 self.assertEqual(option_of(step, "--publish"), page)
+
+    def test_each_app_asks_the_page_it_is_published_to_for_a_newer_build(self):
+        for pipeline in APP_PIPELINES:
+            with self.subTest(pipeline=pipeline):
+                jobs = self.jobs_of(pipeline)
+                (build,) = [step for step in jobs["app"]["steps"] if "export.py" in step]
+                (publish,) = jobs["publish"]["steps"]
+                page = option_of(publish, "--publish")
+                self.assertEqual(option_of(build, "--release-url"), f"https://{app_target.DEFAULT_SITE}/api/v1/apps/{page}/latest")
 
     def test_only_the_publish_job_publishes(self):
         for pipeline in APP_PIPELINES:

@@ -101,10 +101,14 @@ def test_the_cook_runs_without_the_platform_layer(tmp_path):
 
 
 def test_a_release_address_is_written_into_the_platform_layer(tmp_path):
-    out = make(WindowsGame(tmp_path), tmp_path / "out", release_url="https://example.com/latest.json?a=1&b=2")
+    game = WindowsGame(tmp_path)
+    roots = []
+    out = make(game, tmp_path / "out", release_url="https://example.com/latest.json?a=1&b=2",
+               build_number=lambda root: roots.append(root) or 42)
 
     config = out / "BagiEngine" / "content" / "platform" / "config" / "ReleaseConfig.xml"
-    assert '<root url="https://example.com/latest.json?a=1&amp;b=2"/>' in config.read_text(encoding="utf-8")
+    assert '<root url="https://example.com/latest.json?a=1&amp;b=2" build="42"/>' in config.read_text(encoding="utf-8")
+    assert roots == [game.engine_root]
 
 
 @pytest.mark.parametrize("name", [
