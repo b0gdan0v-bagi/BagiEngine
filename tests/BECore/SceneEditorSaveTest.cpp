@@ -270,6 +270,17 @@ namespace BECore::Tests {
   </nodes></scene>
 </scenes></SceneManager>)";
 
+        /// `Game` holds a canvas written in the scene itself, no node file
+        constexpr const char* kInlineCanvasXml = R"(
+<SceneManager><scenes>
+  <scene type="Scene" name="Menu"><nodes/></scene>
+  <scene type="Scene" name="Game"><nodes>
+    <node name="Board"><components>
+      <component type="UICanvasComponent"><elements><element type="UIElement" name="Dragged"/></elements></component>
+    </components></node>
+  </nodes></scene>
+</scenes></SceneManager>)";
+
         SceneNode* FindTopLevelNode(Scene& scene, PoolString name) {
             for (const auto& node : scene.GetRootNode().GetChildren()) {
                 if (node->GetName() == name) {
@@ -1726,9 +1737,34 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            // While the editor's scenes are there: a Stop puts them back
+            CoreManager::GetPlaySession().Stop();
+            CoreManager::GetPlaySession().Reset();
             EngineEnvironment::UseSceneManager({});
             SceneEditorSaveTest::TearDown();
             CoreManager::GetSceneEditHistory().Clear();
+        }
+
+        /// The editor's widget over `Game`, the active scene
+        IntrusivePtr<SceneEditorWidget> EditGame() {
+            _manager->SetActiveScene("Game"_intern);
+            EngineEnvironment::UseSceneManager(_manager);
+            const IntrusivePtr<SceneEditorWidget> editor = New<SceneEditorWidget>();
+            XmlDeserializer config;
+            EXPECT_TRUE(editor->Initialize(config));
+            return editor;
+        }
+
+        /// A finished drag in the viewport of the element `Dragged` of the top node `Board` of `Game`: one step of the history
+        void DragElementOfBoard() {
+            Scene& game = GetScene("Game");
+            SceneNode& board = Require(FindTopLevelNode(game, "Board"_intern));
+            const IntrusivePtr<UIElement> element(Require(board.GetComponent<UICanvasComponent>()).GetRoot().FindByName("Dragged"_intern));
+            ASSERT_TRUE(element);
+            const UIRectSpec start = element->style.rect;
+            UIRectDragEvent::Emit(UIRectDragPhase::Begin, &game, &board, element.Get(), start, start, true);
+            element->style.rect.x.value += 10.0f;
+            UIRectDragEvent::Emit(UIRectDragPhase::Commit, &game, &board, element.Get(), start, element->style.rect, true);
         }
     };
 
@@ -1772,16 +1808,66 @@ namespace BECore::Tests {
         SceneEvents::SceneSavedEvent::Emit(&game);
         EXPECT_FALSE(editor->GetInspected().dirty);
 
-        // A finished drag of a canvas element waits for the editor's own Save, which writes the node files
+        // A drag in the only instance of a node file waits for the editor's own Save, which writes that file
+        board.SetSourceRef("nodes/Board"_intern);
         board.AddComponent(New<UICanvasComponent>());
-        const IntrusivePtr<UIElement> element = Require(board.GetComponent<UICanvasComponent>()).GetRoot().AddChild("Dragged"_intern);
-        const UIRectSpec start = element->style.rect;
-        UIRectDragEvent::Emit(UIRectDragPhase::Begin, &game, &board, element.Get(), start, start, true);
-        element->style.rect.x.value += 10.0f;
-        UIRectDragEvent::Emit(UIRectDragPhase::Commit, &game, &board, element.Get(), start, element->style.rect, true);
+        Require(board.GetComponent<UICanvasComponent>()).GetRoot().AddChild("Dragged"_intern);
+        DragElementOfBoard();
         SceneEvents::SceneSavedEvent::Emit(&game);
 
         EXPECT_TRUE(editor->GetInspected().dirty);
+    }
+
+    TEST_F(SceneEditorUnsavedTest, ASaveByAControlClientClearsTheMarkOfARectWrittenIntoTheSceneFileAfterAPlay) {
+        ASSERT_NO_FATAL_FAILURE(LoadOwnScenes(kInlineCanvasXml));
+        const IntrusivePtr<SceneEditorWidget> editor = EditGame();
+        DragElementOfBoard();
+        PlaySession& session = CoreManager::GetPlaySession();
+        session.BeginEditing();
+        session.Play(true);
+        _manager->SetActiveScene("Menu"_intern);
+        session.Stop();
+        ASSERT_TRUE(editor->GetInspected().dirty) << "the drag was not saved yet";
+
+        SceneEvents::SceneSavedEvent::Emit(&GetScene("Game"));
+
+        EXPECT_FALSE(editor->GetInspected().dirty);
+    }
+
+    TEST_F(SceneEditorUnsavedTest, ASaveByAControlClientClearsTheMarkOfARectThatWasTakenBackOrRedone) {
+        ASSERT_NO_FATAL_FAILURE(LoadOwnScenes(kInlineCanvasXml));
+        const IntrusivePtr<SceneEditorWidget> editor = EditGame();
+        Scene& game = GetScene("Game");
+        DragElementOfBoard();
+        SceneEvents::SceneSavedEvent::Emit(&game);
+        EXPECT_FALSE(editor->GetInspected().dirty);
+
+        CoreManager::GetSceneEditHistory().Undo(game);
+        ASSERT_TRUE(editor->GetInspected().dirty);
+        SceneEvents::SceneSavedEvent::Emit(&game);
+        EXPECT_FALSE(editor->GetInspected().dirty);
+
+        CoreManager::GetSceneEditHistory().Redo(game);
+        ASSERT_TRUE(editor->GetInspected().dirty);
+        SceneEvents::SceneSavedEvent::Emit(&game);
+        EXPECT_FALSE(editor->GetInspected().dirty);
+    }
+
+    TEST_F(SceneEditorUnsavedTest, ASavedSceneStaysCleanThroughAPlayThatShowsAnotherOne) {
+        ASSERT_NO_FATAL_FAILURE(LoadScenes());
+        const IntrusivePtr<SceneEditorWidget> editor = EditGame();
+        Scene& game = GetScene("Game");
+        SceneEvents::SceneNodeEditedEvent::Emit(&game, &Require(FindTopLevelNode(game, "Board"_intern)));
+        SceneEvents::SceneSavedEvent::Emit(&game);
+        PlaySession& session = CoreManager::GetPlaySession();
+        session.BeginEditing();
+        session.Play(true);
+        _manager->SetActiveScene("Menu"_intern);
+        // What the inspector does for the scene it shows during the Play
+        CoreManager::GetSceneEditHistory().Bind(GetScene("Menu"));
+        session.Stop();
+
+        EXPECT_FALSE(editor->GetInspected().dirty);
     }
 
     TEST_F(SceneEditorSaveTest, AnInvalidRootIsRejected) {

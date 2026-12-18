@@ -24,6 +24,8 @@ What the inspector edits is a step of `CoreManager::GetSceneEditHistory()` (`src
 - **A control client's `doc_set`** of the scene is a step with no event: the cards read the live values.
 - **The History panel** (`Widgets/EditorLayout/CLAUDE.md`, "Undo targets") jumps through the history alone; the selection after it comes from the widget's answer to `SceneEditAppliedEvent`, as after an undo.
 
+**A save by a control client** (`SceneSavedEvent`) writes the scene file only. It clears the unsaved mark unless a pending rect has to go into a node file (`UINodeFileSession::PendingFiles`: a node file with one top-level instance), which only the editor's Save writes.
+
 ## Scenes panel
 
 `ScenesPanelModel` (no ImGui; asset `ScenesPanel.xml`) lists, makes and opens scenes; its commands, question and guards are in its header.
