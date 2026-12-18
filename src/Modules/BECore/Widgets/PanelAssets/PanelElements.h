@@ -6,8 +6,8 @@
 
 namespace BECore {
 
-    // The kinds of PanelElement. A text that names a field or a path is a binding: `source.path` (`PanelBinding.h`). The format and the
-    // meaning of every field: `BECore/Widgets/PanelAssets/CLAUDE.md`.
+    // The kinds of PanelElement. A text that names a field or a path is a binding: `source.path` (`PanelBinding.h`). The file format and
+    // what crosses elements: `BECore/Widgets/PanelAssets/CLAUDE.md`; what a field means is the comment of its class here.
 
     CORE_ENUM(PanelTextStyle, uint8_t, Normal, Disabled, Success, Warning, Error)
 

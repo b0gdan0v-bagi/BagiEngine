@@ -2,43 +2,21 @@
 
 ## Overview
 
-Python 3.10+ tools that drive a game through the control API (`src/Modules/RemoteControl/CLAUDE.md`; protocol: `src/Modules/BECore/Control/CLAUDE.md`) as separate processes: the engine has no MCP or Python dependency. Nothing here names a game but `BagiStress`; a game's tools live in its repository and import the client from here.
+Python 3.10+ tools that drive a game through the control API (`src/Modules/RemoteControl/CLAUDE.md`; protocol: `src/Modules/BECore/Control/CLAUDE.md`) as separate processes: the engine has no MCP or Python dependency. Nothing here names a game but `BagiStress`; a game's tools live in its repository and import the client, `bagi_control_client.py`, from here.
 
-| File | Purpose |
-|------|---------|
-| `bagi_control_client.py` | Standard-library WebSocket client: `BagiControlClient.call(method, params)`, pushes in `events`, `ControlError` for an error answer; an optional `name` ("Client names") |
-| `game_process.py` | `GameProcess` starts an executable with `--control`, retries until it listens, keeps its log; `build_game_command`, `free_port`, `preset_executable`, `log_problems` (Warning and above), `PORT_TAKEN_MARKER` |
-| `scenario.py` | The scenario format: `load` / `dump`, `evaluate`, `minimal_expect` / `full_expect` / `updated_expect`. No other I/O |
-| `bagi_session.py` | `GameSession`: one game, started (`launch`) or reached (`connect`), as plain calls; records scenarios, keeps pushes (`take_event`). No MCP code. `SessionError` is the session's refusal; the game's stays a `ControlError` |
-| `scenario_shrink.py` | `shrink(items, fails, max_probes)`: delta debugging to the 1-minimal failing sublist; pure |
-| `bagi_play.py` | The scenario player: `play(exe, header, steps, update, lenient)` and the command line |
-| `bagi_reference.py` | `check_reference`: the `reference` expectation of a screenshot; `default_failures_dir` |
-| `bagi_backends.py` | The backend comparison (`PROFILES`, `capture_profile`) |
-| `bagi_equivalence.py` | The equivalence check of two versions of a game on one scenario |
-| `bagi_image.py` | `run_image_diff` (the `image_diff` tool without MCP), `ImageError`; the comparison is `tools/shots/png_diff.py` |
-| `bagi_mcp.py` | The MCP server (stdio), one line per tool over `GameSession`; needs `mcp` |
-| `export_mcp.py` | Writes `assets/mcp/editor.json` ("The tool profiles"); needs `mcp` |
-| `bagi_mcp_profiles.py`, `bagi_mcp_tools.py` | The profiles `APP` and `REMOTE`, `build_server`, and the tool lists by kind ("The tool profiles"); the tools file imports nothing |
-| `bagi_mcp_artgen.py`, `_files.py`, `_scripts.py`, `_group.py` | Art, file, `script_run` and edit-group logic over a `call(method, params)`; no profile serves them now |
-| `bagi_guide.py`, `guide/` | The topics of the `guide` tool ("The guide"); standard library only |
-| `bagi_hints.py` | What to do after a refusal, by error code; standard library only |
-| `bagi_scripts.py` | `script_guide` of this server and of the profiles': `guide/scripts.md` before the program's `script_guide`; standard library only |
-| `bagi_native_texts.py` | The description of each `APP_TOOLS` tool (one sentence, at most 160 characters) and its argument notes (80), read by `export_mcp.py` (`TEXTS`, `apply`) |
-| `bagi_native_prompts.py` | The prompts of the editor's own server (`PROMPTS`, one optional argument `request`), read by `export_mcp.py` |
-| `bagi_project.py` | `create_project`: the folder of a new data-only game (`tools/player/CLAUDE.md`), with the agent files `AGENT_FILES`, equal to `ProjectAgentConfig.h` (a test); standard library only |
-| `bagi_bridge.py` | The bridge for a game in a browser page: the page dials it, and while the page is linked it offers the control endpoint; `Bridge` runs it in a thread |
-| `eval/` | The agent eval of the editor's own MCP server: scenarios, a headless editor each, a model agent, a baseline; no model in any test (`eval/CLAUDE.md`) |
-| `tests/` | pytest and `smoke.py`, the game-neutral smoke (common methods, screenshot, UI tree, the scene by path, `set_window`) behind `be_add_game_control_tests`; a game with rules writes its own `SCRIPT` calling `run_smoke()`. `BagiStress`: `tools/stress/tests/stress_smoke.py`; the other `*_smoke.py` are `BagiStress*Smoke` ctests; `mcp_smoke.py` is `BagiEditorMcpSmoke`: the editor's own MCP server over HTTP, with commands and Play |
-
-**A game in a browser page** cannot listen, so it dials `bagi_bridge.py`, and the tools here connect to the bridge as to a desktop game (link protocol, security and command line: `.claude/rules/control-web-link.md`; tests play the page with `tests/fake_page.py`).
+- `tests/smoke.py` is the game-neutral smoke behind `be_add_game_control_tests`; a game with rules writes its own `SCRIPT` that calls `run_smoke()`.
+- `bagi_mcp_tools.py` imports nothing.
+- `AGENT_FILES` of `bagi_project.py` equals `ProjectAgentConfig.h`, which a test holds.
+- The agent eval of the editor's MCP server: `eval/CLAUDE.md`.
+- A game in a browser page cannot listen, so it dials `bagi_bridge.py` (`.claude/rules/control-web-link.md`).
 
 ## Running
 
-The repository venv from `CI/setup_venv.*` (Windows `.venv\Scripts\python`), which installs `tools/control/requirements.txt` too (`mcp` 2.x, `pytest`, `websockets` for `tools/agentremote`). Tests: `.venv/bin/python -m pytest tools/control/tests`.
+The repository venv from `CI/setup_venv.*` (Windows `.venv\Scripts\python`). Tests: `.venv/bin/python -m pytest tools/control/tests`.
 
 ## Client names
 
-The editor's activity journal shows who did what by a connection's name (`client_hello`, `.claude/rules/control-activity.md`). `BagiControlClient(name=...)` sends it in `connect()` and `GameSession(client_name=...)` passes it on. The MCP server is `mcp`, the art bridge `artgen`, the profiles' tool servers `agentchat` (a name kept for the Activity rows); plain scripts, `bagi_play.py` and the QA player send nothing. An engine without the method (`unknown_method`) is no error; another failure closes the connection.
+A connection's name (`client_hello`, `.claude/rules/control-activity.md`) is what `BagiControlClient(name=...)` and `GameSession(client_name=...)` send. The MCP server is `mcp`, the art bridge `artgen`, the profiles' tool servers `agentchat` (a name kept for the Activity rows); plain scripts, `bagi_play.py` and the QA player send nothing. An engine without the method (`unknown_method`) is no error; another failure closes the connection.
 
 ## Scenario files
 
@@ -51,70 +29,78 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
   - `result` (the whole answer), `equal` (top-level members), `pointers` (RFC 6901 pointer to value; a missing path is "absent", not `null`). JSON equality: `true` is not `1`.
   - `reference` (screenshot only): `{"png", "threshold"?, "maxShare"?, "region"?}`, `png` relative to the scenario; tolerance as in `tools/shots/CLAUDE.md`, "Comparing two pictures". Another size fails: nothing is scaled silently.
   - `versionStep`: `version` minus the last `version` seen earlier in the run, relative so a counter starting elsewhere breaks nothing.
-  - `event`: `{"name", "equal"?, "timeout"? (5)}`: a matching push arrives; it is consumed.
+  - `event`: `{"name", "equal"?, "timeout"?}`: a matching push arrives; it is consumed.
   - `logClean: true`: no Warning or above in the game's log since start.
-- **Written by a recording:** mode `minimal` (default) only `error` and `versionStep`, so a scenario survives data changes and fails on what the API promises; `full` adds `result` (a screenshot gets `width` / `height` in `equal`, never the picture). `equal`, `pointers`, `reference`, `event`, `logClean` are written by hand.
-- **Recording** (`launch(record=)`, `connect(record=)`, `start_recording` / `stop_recording`) hooks `GameSession.call` alone: an answered or refused call is a line; not the session's own `list_games` / `status`, a `SessionError` or a trailing `quit`.  The file is written at `stop_recording`, `quit` or `close`, so a crash keeps it. The header, and the `game` of a launch answer (beside `activeGame`), come from `selected_game`: an editor that edits runs no game, so the one game `list_games` names is taken; with several and none active a recording is refused.
+- **A recording** writes only `error` and `versionStep` in the default `minimal` mode, so a scenario survives data changes and fails on what the API promises; `full` adds `result` (a screenshot gets `width` / `height` in `equal`, never the picture). The other members are written by hand.
+- Not recorded: the session's own `list_games` / `status`, a `SessionError` or a trailing `quit`.
 - A node id of a scene call or answer belongs to one run, so a scenario names nodes by path and pins no `id` of a scene answer (`full` mode writes it into `result`: cut it).
-- Pushes are kept in a bounded deque (oldest dropped).
 
 ### Playing a scenario
 
-`bagi_play.py <exe> <scenario.jsonl>` (or `--preset P --game G`) stops at the first failing line and prints `FAILED <file>:<line>  <method> <params>` (params cut at `PARAMS_SHOWN`), the expectation and the actual value; a pass prints `PASSED <file>: N calls`. Exit codes: 0 passed; 1 failed (also a game that did not start, was lost or exited non-zero); 2 a bad file or argument (judged first, so a broken scenario fails where the game is not built); 77 no executable (ctest: skipped).
+`bagi_play.py` stops at the first failing line. Exit codes: 0 passed; 1 failed (also a game that did not start, was lost or exited non-zero); 2 a bad file or argument (judged first, so a broken scenario fails where the game is not built); 77 no executable (ctest: skipped).
 
 - **`logClean` is judged after `quit`**: redirected stdout is block-buffered, so a Warning may not be in the file at its line. Put it on the last line.
-- **`--update`** plays everything, rewrites the expectations and writes the file only after a complete run and prints the changed lines; `event` is not waited for; it also writes missing or changed reference PNGs (threshold 0). A reference it cannot write fails the run.
-- **Reference pictures:** `references/` next to the scenario, committed, small (fixed `maxSize`, long side about 400, manual clock, after a `step`). A failure writes `<name>.actual.png` and `<name>.diff.png` into `<temp>/bagi-reference/<scenario>/` (`--failures DIR`, never inside a git work tree) and names both in the failure. A change on purpose is `--update`, reviewed like code.
+- **`--update`** writes the file only after a complete run; `event` is not waited for. It also writes missing or changed reference PNGs, and a reference it cannot write fails the run.
+- **Reference pictures:** `references/` next to the scenario, committed, small (a fixed `maxSize`, manual clock, after a `step`). A change on purpose is `--update`, reviewed like code.
 
-`be_add_game_scenario_tests(<ExeTarget> DIR <folder>)` makes every `*.jsonl` of the folder a ctest entry `<ExeTarget>Scenario.<file>`; a game adds its own folder in its CMakeLists, and a new file needs no CMake edit.
+`be_add_game_scenario_tests` (`.claude/rules/cmake-rules.md`) makes every `*.jsonl` of a folder a ctest entry.
 
 ### Shrinking
 
-`bagi_play.py <exe> <scenario> --shrink OUT` cuts a failing scenario to the calls the failure needs (exit 2 if it passes). Each probe plays a candidate list with every `expect` stripped but the failing line's, in `lenient` mode, since dropped calls move the versions and answers of later ones; the target line is strict (`strict_step`), because an error there is another failure. A probe fails when that line fails with the same expectation name. `--max-probes` bounds launches; at the limit the best list so far is written. The output keeps the header and the surviving calls with their original `expect`.
+`bagi_play.py <exe> <scenario> --shrink OUT` cuts a failing scenario to the calls the failure needs. Each probe plays a candidate list with every `expect` stripped but the failing line's, in `lenient` mode, since dropped calls move the versions and answers of later ones; the target line is strict (`strict_step`), because an error there is another failure.
 
 ## Comparing backends
 
-`bagi_backends.py <exe> <scenario> --out DIR [--backends software,window] [--threshold N] [--max-share X]` plays the calls on each profile of `PROFILES` without expectations, keeps every screenshot in `DIR/<profile>/` and diffs each with the first available profile. `software` (`--headless`) always runs; `window` uses the config's renderer on the screen, `vulkan` and `sdl-gpu-api` are `--backend=<name>` in a hidden window; a machine without the display or driver says "not available"; `browser` is never started. Informational: exit 0 whatever differs, 1 only when `--max-share` is exceeded, 2 bad input, 77 no executable. `--out` is refused inside a git work tree.
+`bagi_backends.py` plays a scenario on each profile of `PROFILES`; `browser` is never started, and a machine without the display or driver says "not available". Flags and exit codes are in its docstring.
 
 ## Equivalence of two versions
 
-`bagi_equivalence.py <exe> <scenario> [--a-setup F] [--b-setup F] [--a-flag=X]... [--b-flag=X]... [--tolerance T] [--ignore POINTER]...` plays the scenario once per side and compares every answer: it holds a port (a script rewritten in C++) to the original. Expectations are ignored; side A is the reference.
+`bagi_equivalence.py` holds a port (a script rewritten in C++) to the original. Sides, setups and exit codes are in its docstring.
 
-- **A side** is the header's flags plus its own (`--content-overlay=<dir>` gives it its own content; the folder must exist) and its **setup**, a scenario file played first that must answer no error and is not compared (to swap a component by the scene methods). A setup's header flags are not used, so one the side lacks is refused.
-- **Compared:** the result, or the error code; numbers within `--tolerance` (a bool is none); `png_base64` as pictures, exactly. The integer `id` members of `scene_*` answers are dropped (they belong to one run); `--ignore` drops an RFC 6901 pointer of every answer.
+- A setup's header flags are not used, so one the side lacks is refused.
+- **Compared:** the result, or the error code; numbers within `--tolerance` (a bool is none); `png_base64` as pictures, exactly. The integer `id` members of `scene_*` answers are dropped (they belong to one run).
 - **Against a vacuous pass:** a scenario of `step`, `ping` and `quit` alone is bad input, and a run in which every other call was refused on both sides fails.
-- Exit codes: 0 the same; 1 the first difference (file, line, pointer, both values), a failed side or a Warning or Error in a side's log; 2 bad input; 77 no executable.
 
 ## The smoke test and the free port
 
-`free_port()` binds port 0 and releases it, so another process may take the number first. `play_with_retry` replays once on a new port when the log holds `cannot listen on 127.0.0.1:` (`PortTaken`); other failures and a hand-given `--port` are not retried. In ctest the `bagi_control_smoke` lock keeps two smoke tests apart (`.claude/rules/cmake-rules.md`).
+`free_port()` binds port 0 and releases it, so another process may take the number first. `play_with_retry` replays once on a new port when the log holds `cannot listen on 127.0.0.1:` (`PortTaken`); other failures and a hand-given `--port` are not retried. In ctest the `bagi_control_smoke` lock keeps two smoke tests apart. A smoke whose executable does not exist exits 77, which ctest reads as skipped; the frame benchmarks of `tools/perf` follow the same convention.
 
 ## The MCP server
 
-`claude mcp add bagi -- .venv/bin/python tools/control/bagi_mcp.py`; no `.mcp.json` (the interpreter path is per machine). `launch_game` starts `--headless --manual-clock`; `window` / `density` set its window, `editor=True` adds `--editor` and the game methods are `no_active_game` until `play`; `content_overlay=<dir>` adds `--content-overlay=` and `editor_state` reads the unsaved changes (`.claude/rules/control-editor-api.md`; outside the editor a `SessionError` says to use `editor=True`). `project_new` writes a project folder (no control method creates a content file) and `launch_game(project=<dir>)` adds `--project=`; only this server has both. Contracts: the `.claude/rules/control-*-api.md` and `ui-control-api.md` files, `src/Modules/LuauHost/CLAUDE.md` ("Control methods") for `script_*`, `Reflection/CLAUDE.md` ("Reflection methods") for `get_property` .. `schema`.
+`bagi_mcp.py` (setup: its docstring); no `.mcp.json` (the interpreter path is per machine). `project_new` writes a project folder (no control method creates a content file) and `launch_game(project=<dir>)` opens it; only this server has both. Contracts of the methods: the `.claude/rules/control-*-api.md` and `ui-control-api.md` files, `src/Modules/LuauHost/CLAUDE.md` ("Control methods") for `script_*`, `Reflection/CLAUDE.md` ("Reflection methods") for `get_property` .. `schema`.
 
-- **Content editing:** one tool per control method, named as the method with its param names, adding no behaviour: a member left out is not sent (`given`), but `parent` of `scene_move_node` and `node` of `scene_put` are always sent (`null` is the scene root), and `edit_rollback` sends `force` only when true. `scene_save`, and `doc_save` of a scene or node file, are refused while a group is open. `doc_list` sends `scope=game` unless given (the C++ server: `DEFAULTS` of `export_mcp.py`).
-
-- **`image_diff(a, b, out?, threshold?, region?)`:** an operand is a PNG or `screen` (the game's picture now, `step` first). Answers stats and a preview map of at most `PREVIEW_SIZE`; `out` writes the full map outside every git work tree. An `ImageError` reaches the model like a refusal.
-- **ImGui (editor only):** `GameSession.imgui_find` / `imgui_input` and `imgui_click` (by label: zero or several matches are a `SessionError`), `imgui_type`, `imgui_key`, `imgui_wheel` mirror `.claude/rules/control-imgui-api.md`; MCP has `imgui_find`, `imgui_click`, `imgui_type`, `imgui_key`. No `step` needed, `no_imgui` in Game mode, a recording keeps them.
-- **Every tool is wrapped in `reports_errors`:** the model sees only a `ToolError`'s message, so without it `illegal_action` would read "Error executing tool X". A code of `HINTS` in `bagi_hints.py` adds a second line that says what to do; the profiles' tools and the guide topic `errors` use the same table (the editor's own server `hints_for(True)`), so a sentence says where a tool exists when not every server has it. A new code gets one there.
+- **Content editing:** one tool per control method, named as the method with its param names, adding no behaviour: a member left out is not sent (`given`), but `parent` of `scene_move_node` and `node` of `scene_put` are always sent (`null` is the scene root), and `edit_rollback` sends `force` only when true. `doc_list` sends `scope=game` unless given (the C++ server: `DEFAULTS` of `export_mcp.py`).
+- **Wrap every tool in `reports_errors`.** A code of `HINTS` in `bagi_hints.py` adds a second line that says what to do; the profiles' tools and the guide topic `errors` use the same table (the editor's own server `hints_for(True)`), so a sentence says where a tool exists when not every server has it. A new code gets one there.
 - The game's stdout goes to a log file: the server's stdout is the protocol.
 - `GameSession.call` drops the connection on a timeout, or the late answer would be taken for the next call's.
 
 ### The guide
 
-A model that connects to a server has no file of this repository: the instructions, `guide(topic="start")` and the tool descriptions are all it knows. **A change of a tool, a UI or bindings grammar or a content rule updates its topic.** `guide/<topic>.md` is a topic, `guide/<topic>.<profile>.md` its ending for one profile: `local` (this server, which starts games), `editor` (the remote gateway: content only), `app` (content and scripts, after the `editor` ending) or `native` (the editor's own server, which also runs commands, sets panel fields and plays: the topics `commands`, `panels`, `tools` (what each tool takes and answers), `limits` and `calls`; it reads only the first of `native`, `app`, `editor` a topic has, so `start.native.md` and `scripts.native.md` replace the endings that say it cannot play). **A `## ` section is a recipe** (`recipes(profile)`; its slug is the lower-cased heading, `## Node paths` is `node-paths`): a line `<!-- keywords: a, b -->` under its heading names the words an agent searches for and is dropped from every served text; a native recipe has 3 to 8 of them and at most 2000 bytes (`tests/test_recipes.py`). A call written as `name(...)` has to be a tool of every server that serves the text, and no text names a repository document (`tests/test_guide.py`); a runnable example is a file behind `<!-- include: path -->`. `BagiPlayerControlSmoke` runs the `python` block of `guide/project.md` call by call: a tool there is named as its control method.
+A model that connects to a server has no file of this repository: the instructions, `guide(topic="start")` and the tool descriptions are all it knows. **A change of a tool, a UI or bindings grammar or a content rule updates its topic.** `guide/<topic>.md` is a topic, `guide/<topic>.<profile>.md` its ending for one profile: `local` (this server, which starts games), `editor` (the remote gateway: content only), `app` (content and scripts, after the `editor` ending) or `native` (the editor's own server, which also runs commands, sets panel fields and plays). The native server reads only the first of `native`, `app`, `editor` a topic has.
+
+- A `## ` section is a recipe; its slug is the lower-cased heading (`## Node paths` is `node-paths`). `tests/test_recipes.py` bounds the keywords and the size of a native recipe.
+- A call written as `name(...)` has to be a tool of every server that serves the text, and no text names a repository document (`tests/test_guide.py`).
+- `BagiPlayerControlSmoke` runs the `python` block of `guide/project.md` call by call: a tool there is named as its control method.
 
 ### The tool profiles
 
-`bagi_mcp_profiles.build_server(profile, current_link)` makes an MCP server of a `Profile` over a control connection named `agentchat`, made at the first call and again after a loss. A tool is served by being listed in `bagi_mcp_tools.py`, never by a prompt. The content tools are `bagi_mcp.py`'s, called as they are (`bagi_mcp.session` is never rebound: `SessionRouter` answers with the running call's session); the others are the module's own.
+`bagi_mcp_profiles.build_server` makes an MCP server of a `Profile`. A tool is served by being listed in `bagi_mcp_tools.py`, never by a prompt. The content tools are `bagi_mcp.py`'s, called as they are. No profile serves the logic of `bagi_mcp_artgen.py`, `_files.py`, `_scripts.py` and `_group.py` now.
 
-- **`REMOTE`** (`tools/agentremote/`): `REMOTE_TOOLS`, no script tool (a network client writes no code), no `host:port` in its errors.
-- **`APP`**, the editor's own server, runs no Python: the C++ server serves `assets/mcp/editor.json`, which `export_mcp.py` writes from this profile; the file is committed and never edited by hand. Run the script after any change of what is served: ctest `BagiMcpExport` (`--check`) fails on a stale file, and `build()` refuses (exit 3) a text that names a tool of another server this one lacks (`SIDECAR_ONLY_TOOLS`: tools no profile serves). Its tools are `APP_TOOLS`: the gateway's less `NATIVE_OMITTED_TOOLS` (`schema`), the script tools without `script_run`, the command, job and run tools (a test lists the game-driving ones it leaves out). A description is one line of `bagi_native_texts.py`, its prose a section of the topic `tools`, the schemas are slimmed; a `Text` may carry `next` (at most 120 characters: the call that likely follows) and `next_when`, which the C++ server adds to a successful object answer, never to `tools/list`. The server runs a tool by its row (`run`, `renames`, `writes`, `endsGroup`; `play`, `stop` and `editor_command` end the open group): a tool that does more needs a new kind of `run` there and in C++. A test holds `SCENE_WRITE_TOOLS` to `kWriteMethods` of `SceneControlGroup.cpp`.
-- **`prompts` and `recipes`** are in the file too: `bagi_native_prompts.py` is the source of an intro and the `(topic, recipe)` it reads, which the C++ server joins from `recipes` (a missing recipe is exit 3). `howto(query)` (`HOWTO_TOOLS`; its guide part needs no editor, as `guide`) searches the recipes and, in C++, also the commands and types the words match (`McpHowtoLive`): a word of 3 or more bytes scores its best of 3 (title), 2 (keyword), 1 (text), the sum ranks, 5 hits and `total`; the rule is written twice, `bagi_guide.howto` and `AnswerHowto` of `McpProtocol.cpp`, and `GOLDEN_QUERIES` of `test_recipes.py` hold both to one answer.
-- **The budget:** `McpBudgetTest` measures `tools/list` and `instructions` of the committed table, which every agent reads every turn; over it, move prose to `guide/tools.md`, and raise a constant only with a reason.
-- **The context has no tool of its own:** the selection is `editor_selection`, the Viewport `viewport_screenshot`, recent errors `log_since(0, "error")`, the state `editor_state`, `editor_panels()` and `status`. A long row's answer (`started`, `watch`, `job`) is C++, told by the topic `commands`; its wait is `job_status`'s `wait`.
+**`REMOTE`** (`tools/agentremote/`): `REMOTE_TOOLS`, no script tool (a network client writes no code), no `host:port` in its errors.
+
+#### The editor's own MCP server
+
+It is the `APP` profile and runs no Python: the C++ server serves `assets/mcp/editor.json`, which `export_mcp.py` writes. The file is committed and never edited by hand.
+
+- Run the script after any change of what is served: ctest `BagiMcpExport` fails on a stale file, and `export_mcp.py` refuses (exit 3) a text that names a tool of another server this one lacks (`SIDECAR_ONLY_TOOLS`: tools no profile serves).
+- Its tools are `APP_TOOLS`: the gateway's less `NATIVE_OMITTED_TOOLS`, the script tools without `script_run`, the command, job and run tools.
+- A tool's text is its row of `bagi_native_texts.py`, not its docstring: one short description and notes for the arguments that need them. Its prose is a section of the guide topic `tools`. A `Text` may carry `next` (the call that likely follows) and `next_when`, which the C++ server adds to a successful object answer, never to `tools/list`.
+- The server runs a tool by its row (`run`, `renames`, `writes`, `endsGroup`; `play`, `stop` and `editor_command` end the open group): a tool that does more needs a new kind of `run` there and in C++. A test holds `SCENE_WRITE_TOOLS` to `kWriteMethods` of `SceneControlGroup.cpp`.
+- `prompts` and `recipes` are in the file too: `bagi_native_prompts.py` is the source of an intro and the `(topic, recipe)` it reads, which the C++ server joins from `recipes` (a missing recipe is exit 3).
+- `howto(query)` searches the recipes (that part needs no editor) and, in C++, also the commands and types the words match (`McpHowtoLive`): a word of 3 or more bytes scores its best of 3 (title), 2 (keyword), 1 (text), the sum ranks, 5 hits and `total`. The rule is written twice, `bagi_guide.howto` and `AnswerHowto` of `McpProtocol.cpp`, and `GOLDEN_QUERIES` of `test_recipes.py` hold both to one answer.
+- **The budget:** `McpBudgetTest` measures the bytes of `tools/list` and of `instructions` of the committed table, which every agent reads every turn. **A new tool pays for itself by a cut elsewhere in `tools/list`** (prose to `guide/tools.md`, shorter rows) before a budget is raised, and a raise states its reason.
+- The context has no tool of its own: the selection is `editor_selection`, the Viewport `viewport_screenshot`, recent errors `log_since(0, "error")`, the state `editor_state`, `editor_panels()` and `status`.
 
 ## Tests without the real things
 
-`tests/fake_control_server.py` answers from a Python function (`push` before or after the answer); `fake_game.py` serves it as a game executable: a growing version with a `state_changed` push per action, log lines and counts, `batch`, `run_until`, a `FAKE_GAME_PICTURE` screenshot, `set_window` with the engine's limits, `imgui_find` / `imgui_input` on a fixed list of matches with `--editor`. The `fake_game_exe` fixture makes it runnable on Windows too (`FakeGame.bat`), where `fake_game.py` exits after `WATCHDOG_SECONDS` without a `quit`.
+`tests/fake_control_server.py` answers from a Python function; `fake_game.py` serves it as a game executable.

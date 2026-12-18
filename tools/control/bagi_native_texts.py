@@ -13,17 +13,17 @@ MAX_NOTE = 80
 MAX_NEXT = 120
 
 # The note of an argument that several tools share
-NODE = "a node path (string) or id (number), as scene_tree lists them"
-INDEX = "which of several of that type, from 0"
+NODE = "path or id from scene_tree"
+INDEX = "which of that type, from 0"
 DOCUMENT = "id from doc_list"
-DOC_NODE = "scene/node file: path or id"
-DOC_ONLY = "scene/node file only"
-LIST_PATH = "path that ends at the list: elements, elements[0].children"
-LIST_PATH_DOC = "list path: sprites, sinks, elements[0].children, a node's components"
-EDIT_PATH = "field names joined by dots, [i] for a list element"
-WRITE_NODE = "node file: a path below its node"
-WRITE_COMPONENT = "node file: a component type"
-WRITE_INDEX = "of several of the type"
+CHILD_INDEX = "place among its children; none: the last"
+TREE_LIMIT = "1 to 5000, default 500"
+FIELD_PATH = "x, color.r, elements[0].text"
+LIST_PATH = "ends at the list: elements, elements[0].children"
+DOC_LIST_PATH = "ends at the list: sprites, elements[0].children, components"
+DOC_NODE = "scene: path or id; node file: a path below its node"
+FILE_NODE = "node file: a path below its node"
+FILE_COMPONENT = "node file: a component type"
 
 
 @dataclass(frozen=True)
@@ -53,233 +53,174 @@ class Text:
 
 TEXTS: dict[str, Text] = {
     "scene_tree": Text(
-        "Lists the nodes of the active scene depth first: path, id, layer, name and component types.",
-        {"limit": "most nodes, 1 to 5000, default 500", "node": "list only this node and what is below it"},
+        "Lists the active scene's nodes depth first: path, id, layer, name, components.",
+        {"limit": TREE_LIMIT},
     ),
     "scene_find": Text(
-        "Finds the nodes of the active scene by name, component or a field's value; answers as scene_tree.",
-        {
-            "name": "text the node's name contains",
-            "component": "a type name the node holds",
-            "field": "path in component; needs value",
-            "value": "equals the field: number, string or bool",
-            "limit": "most nodes, 1 to 5000, default 500",
-        },
+        "Finds nodes of the active scene by name, component or a field's value.",
+        {"name": "text the node's name contains", "field": "a path in `component`; needs `value`", "limit": TREE_LIMIT},
         next="scene_get reads a found node's component.",
     ),
     "scene_get": Text(
-        "Reads a component of a node, or one field of it with `path`.",
-        {"node": NODE, "component": "a type name, e.g. TransformComponent", "index": INDEX, "path": "one field: x, color.r; none: every saved field"},
+        "Reads a component of a node, or one field of it.",
+        {"node": NODE, "component": "a type name, e.g. TransformComponent", "index": INDEX, "path": "x, color.r; none: every saved field"},
     ),
     "scene_set": Text(
-        "Writes one field of a component as the inspector does; the scene stays unsaved until it is saved.",
-        {"node": NODE, "component": "a type name, e.g. TransformComponent", "index": INDEX, "path": "the field: x, color.r, elements[0].text", "value": "the new value"},
+        "Writes one field of a component; the scene stays unsaved.",
+        {"node": NODE, "component": "a type name, e.g. TransformComponent", "index": INDEX, "path": FIELD_PATH},
     ),
-    "scene_set_node": Text("Sets the draw layer of a node (a higher one is drawn above); one history step.", {"node": NODE}),
+    "scene_set_node": Text("Sets a node's draw layer; a higher one is drawn above.", {"node": NODE}),
     "scene_add_node": Text(
-        "Adds an empty node below a parent; one history step.",
-        {"parent": "a node path or id; none: the scene root", "index": "place among its children; none: the last"},
+        "Adds an empty node; without `parent`, below the scene root.",
+        {"parent": NODE, "index": CHILD_INDEX},
         next="scene_add_component gives the new node its components.",
     ),
-    "scene_remove_node": Text("Removes a node and what is below it; one history step.", {"node": NODE}),
-    "scene_move_node": Text(
-        "Moves a node below another; `parent` is required and null is the scene root; one history step.",
-        {"node": NODE, "parent": "a node path or id; null is the scene root", "index": "place among its children; none: the last"},
-    ),
-    "scene_rename_node": Text("Renames a node; paths through the old name may name another node after.", {"node": NODE}),
+    "scene_remove_node": Text("Removes a node and what is below it.", {"node": NODE}),
+    "scene_move_node": Text("Moves a node below another.", {"node": NODE, "parent": "path or id; null is the scene root", "index": CHILD_INDEX}),
+    "scene_rename_node": Text("Renames a node; a path through the old name may then mean another node.", {"node": NODE}),
     "scene_duplicate_node": Text(
-        "Copies a node with its components and children right after it and answers the copy; one history step.",
+        "Copies a node with all below it and answers the copy.",
         {"node": NODE, "name": "name of the copy; none: 'Name (copy)'"},
         next="scene_set or scene_rename_node changes the copy.",
     ),
     "scene_add_component": Text(
-        "Adds a component of a creatable type with its default fields; scene_set then writes them.",
+        "Adds a component with default fields.",
         {"node": NODE, "component": "a creatable type, from list_types"},
         next="scene_set writes its fields, scene_get reads them.",
     ),
-    "scene_remove_component": Text("Removes a component of a node by its type; one history step.", {"node": NODE, "component": "a type name", "index": INDEX}),
+    "scene_remove_component": Text("Removes a component of a node by its type.", {"node": NODE, "index": INDEX}),
     "scene_list_insert": Text(
-        "Inserts a default element into a list of a component, e.g. the `elements` of a canvas.",
-        {
-            "node": NODE,
-            "component": "a type name",
-            "index": INDEX,
-            "path": LIST_PATH,
-            "at": "position from 0; none: the end",
-            "type": "a class of the list's factory, for mixed lists; else none",
-        },
+        "Inserts a default element into a list of a component.",
+        {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0; none: the end", "type": "a class, for a list of several; else none"},
     ),
     "scene_list_remove": Text(
-        "Removes the element at a position of a list of a component.",
-        {"node": NODE, "component": "a type name", "index": INDEX, "path": LIST_PATH, "at": "position from 0"},
+        "Removes an element of a list of a component.",
+        {"node": NODE, "index": INDEX, "path": LIST_PATH, "at": "position from 0"},
     ),
     "scene_snapshot": Text(
-        "Reads a node and what is below it as exact JSON, to edit and give to scene_put.",
-        {"node": "a node path or id; none: the scene root", "depth": "levels below the node; 0: that node alone; none: all"},
+        "Reads a node and all below it as exact JSON, to edit and give to scene_put.",
+        {"node": "path or id; none: the scene root", "depth": "levels below the node; 0: that node alone; none: all"},
     ),
     "scene_put": Text(
-        "Makes a node and what is below it match an edited snapshot, all or nothing; one history step.",
-        {"node": "a node path or id; null is the scene root", "snapshot": "an entry of a scene_snapshot answer"},
+        "Makes a node and all below it match an edited snapshot, all or nothing.",
+        {"node": "path or id; null is the scene root", "snapshot": "an entry of a scene_snapshot answer"},
     ),
-    "undo": Text("Takes back steps of the scene's edit history, or of one document's; dropped: a step that no longer fits was skipped.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
-    "redo": Text("Re-applies undone steps of the scene's edit history, or of one document's; dropped: as undo.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
-    "history": Text(
-        "Lists the newest steps of the scene's edit history, oldest first, or of one document's; a field edit names node, component and its edits (path, before, after).",
-        {"limit": "most steps, default 50", "document": DOCUMENT + "; none: the scene"},
-    ),
-    "scene_save": Text("Writes the active scene to its file; refused while an edit group is open."),
+    "undo": Text("Undoes steps of the scene's history, or of a document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
+    "redo": Text("Redoes undone steps of the scene's history, or of a document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
+    "history": Text("Lists the newest history steps of the scene, or of a document.", {"limit": "default 50", "document": DOCUMENT + "; none: the scene"}),
+    "scene_save": Text("Writes the active scene to its file."),
     "content_validate": Text(
-        "Checks the active scene, a document or with `project` the whole project, unsaved edits included; writes nothing.",
+        "Checks the scene, a document or the whole project; writes nothing.",
         {"cook": "also run the cook; use it before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document, not with document"},
     ),
     "doc_list": Text(
-        "Lists the content documents the editor can edit: id, kind, path and whether unsaved.",
-        {
-            "kind": "scene, nodeFile, config, library, uiDocument or material",
-            "scope": "game (default: the product's), editor (the editor's own panel files) or all",
-        },
+        "Lists the content documents: id, kind, path, whether unsaved.",
+        {"kind": "scene, nodeFile, config, library, uiDocument or material", "scope": "game (default), editor or all"},
     ),
     "doc_open": Text(
-        "Opens an existing content file and answers its row; the row's id is the `document` of the other doc tools.",
-        {"path": "virtual path of a doc_list row"},
+        "Opens a content file; the answered `id` is the `document` of the doc tools.",
+        {"path": "as doc_list gives it"},
         next="The row's id is the `document` of doc_get and doc_set.",
     ),
-    "doc_get": Text(
-        "Reads one value of a document by its address.",
-        {"document": DOCUMENT, "path": EDIT_PATH, "node": DOC_NODE, "component": DOC_ONLY, "index": INDEX},
-    ),
-    "doc_set": Text(
-        "Writes one value of a document as one history step; it stays in memory until doc_save.",
-        {"document": DOCUMENT, "path": EDIT_PATH, "value": "the new value", "node": DOC_NODE, "component": DOC_ONLY, "index": INDEX},
-    ),
+    "doc_get": Text("Reads one value of a document.", {"document": DOCUMENT, "path": FIELD_PATH, "node": DOC_NODE, "index": INDEX}),
+    "doc_set": Text("Writes one value of a document; in memory until doc_save.", {"document": DOCUMENT, "path": FIELD_PATH, "node": DOC_NODE, "index": INDEX}),
     "doc_put": Text(
-        "Replaces a leaf, an object, a list or an element of a document by JSON, as one history step, all or nothing.",
-        {"document": DOCUMENT, "path": EDIT_PATH, "value": "JSON of the field's own types, as doc_snapshot shows", "node": WRITE_NODE, "component": WRITE_COMPONENT, "index": WRITE_INDEX},
+        "Replaces a value, object, list or element of a document by JSON.",
+        {"document": DOCUMENT, "value": "JSON as doc_snapshot shows it", "node": FILE_NODE, "component": FILE_COMPONENT},
     ),
     "doc_list_insert": Text(
-        "Adds an element to a list of a document (a sprite, a sink, a screen element) as one history step.",
+        "Adds an element to a list of a document.",
         {
             "document": DOCUMENT,
-            "path": LIST_PATH_DOC,
+            "path": DOC_LIST_PATH,
             "at": "position from 0; none: the end",
-            "type": "a class of the list's factory (a sink); else none",
-            "value": "the new element as a file holds it; none: a default one",
-            "node": WRITE_NODE,
-            "component": WRITE_COMPONENT,
-            "index": WRITE_INDEX,
+            "type": "a class, for a list of several; else none",
+            "value": "as a file holds it; none: a default one",
+            "node": FILE_NODE,
+            "component": FILE_COMPONENT,
         },
     ),
     "doc_list_remove": Text(
-        "Removes the element at a position of a list of a document, as one history step.",
-        {"document": DOCUMENT, "path": LIST_PATH_DOC, "at": "position from 0", "node": WRITE_NODE, "component": WRITE_COMPONENT, "index": WRITE_INDEX},
+        "Removes an element of a list of a document.",
+        {"document": DOCUMENT, "path": DOC_LIST_PATH, "at": "position from 0", "node": FILE_NODE, "component": FILE_COMPONENT},
     ),
-    "doc_snapshot": Text(
-        "Reads a document, or what an address names, as JSON.",
-        {"document": DOCUMENT, "path": EDIT_PATH, "node": DOC_NODE, "component": DOC_ONLY, "index": INDEX},
-    ),
-    "doc_save": Text("Writes the unsaved edits of a document to its file.", {"document": DOCUMENT}),
+    "doc_snapshot": Text("Reads a document, or what an address names, as JSON.", {"document": DOCUMENT, "node": DOC_NODE}),
+    "doc_save": Text("Writes a document's unsaved edits to its file.", {"document": DOCUMENT}),
     "list_types": Text(
-        "Lists reflected type names in tiers: groups and counts, or rows of types scene_add_component takes as `component`; scene_list_insert and snapshots as `type`.",
+        "Lists type names in tiers: groups with no argument, rows with `base` or `query`.",
         {
-            "base": "only types derived from this one; with none and no query: groups and counts",
-            "creatable": "only types a factory can make",
-            "recursive": "false: direct ones only; default true",
+            "base": "only types derived from this one",
             "query": "substring of a type, field or help text",
             "limit": "rows, 1 to 200",
             "fields": "extra members: parent, purpose, icon, abstract, creatable, fields, methods",
         },
     ),
-    "describe_type": Text(
-        "Describes one reflected type: bases, the fields with their ranges and owners; more by `fields`.",
-        {"name": "a type name, from list_types", "fields": "extra members: methods, allEvents, derived, help"},
-    ),
-    "editor_state": Text("Lists the editor's documents and whether each has unsaved changes."),
-    "script_list": Text("Lists the Luau script files under assets/."),
-    "script_read": Text("Reads the text of a Luau script file.", {"path": "assets/...luau, as script_list gives it"}),
+    "describe_type": Text("Describes a type: bases, fields and their ranges.", {"fields": "extra members: methods, allEvents, derived, help"}),
+    "editor_state": Text("Lists the editor's documents and their unsaved changes."),
+    "script_list": Text("Lists the Luau script files."),
+    "script_read": Text("Reads a Luau script file.", {"path": "assets/...luau"}),
     "script_write": Text(
-        "Writes a whole Luau script file, new or over the old one, with no undo; read script_guide first.",
-        {"path": "assets/...luau", "text": "the whole file, at most 64 KiB"},
+        "Writes a whole Luau script file, with no undo; read script_guide first.",
+        {"path": "assets/...luau", "text": "the whole file"},
     ),
-    "script_reload": Text("Reads changed script files again and replaces the running code.", {"path": "reload only this script"}),
-    "script_log": Text("Reads what scripts printed and their errors, with file and line.", {"mark": "the `next` of an earlier answer; none: every kept line"}),
-    "script_guide": Text(
-        "The guide of the Luau script API of this game; read it before you write a script.",
-        {"type": "one type, for its fields and methods; none: the overview"},
-    ),
-    "editor_selection": Text("What the person has selected in the Scene Editor; `primary` is the node they mean by \"this\"."),
-    "viewport_screenshot": Text(
-        "A picture of the Viewport: what the game draws in the scene being edited, without gizmos, outlines or panels.",
-        {"max_size": "longer side in pixels, 16 to 4096, default 1024"},
-    ),
+    "script_reload": Text("Reloads changed script files into the running code."),
+    "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
+    "script_guide": Text("The Luau script API of this game; read it before writing a script.", {"type": "one type; none: the overview"}),
+    "editor_selection": Text("What the person selected; `primary` is the node they mean by \"this\"."),
+    "viewport_screenshot": Text("Picture of the Viewport: what the game draws, without gizmos or panels."),
     "asset_list": Text(
-        "Lists the game's content files by kind, folder or name part, sorted by path.",
-        {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "folder": "every file below this virtual folder", "limit": "1 to 500, default 200"},
+        "Lists the game's content files, sorted by path.",
+        {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "folder": "a virtual folder", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
-        "Copies a picture, sound, font or model of this machine into assets/, answers its path; never replaces a file.",
-        {"source": "absolute path on this machine", "folder": "under assets/; none: by kind", "name": "without extension; none: the source's", "sprite": "picture only: its sprite entry"},
+        "Copies a picture, sound, font or model into assets/; never replaces a file.",
+        {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: a sprite of this name"},
         next="`path` is what scene_set or doc_set writes into a field.",
     ),
-    "model_check": Text(
-        "Checks a .glb with the engine's import: counts and warnings, or why it is refused. Imports nothing.",
-        {"source": "absolute path, or assets/..."},
-    ),
+    "model_check": Text("Checks a .glb with the engine's import; imports nothing.", {"source": "absolute path, or assets/..."}),
     "editor_commands": Text(
-        "Lists the editor's command rows (menus, toolbar, palette): the groups, the rows of a group or a search, or one row in full.",
-        {"group": "a group of the no-argument list: its rows", "query": "words of a row's label: the rows that match", "id": "one row, read in full"},
+        "Lists editor commands (menus, toolbar, palette): groups, rows, or one row.",
+        {"query": "words of a row's label", "id": "one row, read in full"},
     ),
     "editor_command": Text(
-        "Runs a command row as a click does; `ran` means sent, not changed. A long row also answers `started`, `watch`, `job`.",
-        {"id": "a row id from editor_commands", "argument": "a string, or a number for a number row; none for most rows"},
+        "Runs a command row as a click; `ran` means sent, not changed. A long one answers `job`.",
+        {"id": "a row id from editor_commands", "argument": "only for a row that takes one"},
         next="`job`: job_status(id, wait=30), never without wait. No `job`: `watch` says why.",
         next_when="started",
     ),
     "editor_panels": Text(
-        "Lists the editor's panels, or reads one panel's controls, read-outs and state; `since` waits for a change.",
-        {
-            "id": "a panel id: its controls and state; none: the list of panels",
-            "bind": "one binding of that panel; a table's first rows too",
-            "since": "a `version` read before: waits a few frames for it to move",
-        },
+        "Lists the editor's panels, or reads one panel's controls and values.",
+        {"id": "a panel id; none: the list", "since": "a `version` read before: waits for a change"},
     ),
     "editor_panel_set": Text(
-        "Sets one field of an open panel as typing in it does and reads the value back.",
-        {"id": "a panel id from editor_panels", "bind": "the field, from the controls of editor_panels", "value": "text or choice: string; check box: boolean; number: number"},
+        "Sets one field of an open panel, as typing does.",
+        {"value": "text or choice: string; check box: boolean; number: number"},
     ),
     "job_status": Text(
-        "Reads a job that editor_command started: state, progress, lines, result. `wait` waits for the end.",
-        {"id": "the `job` of editor_command", "wait": "seconds, 0 to 30; never loop without it", "since": "a `logNext` read before"},
+        "Reads a job of editor_command: state, progress, lines, result.",
+        {"id": "the `job` of editor_command", "wait": "seconds to wait for the end; never loop without it"},
     ),
-    "job_cancel": Text("Asks a job to cancel, as the panel's Cancel does; answers its state.", {"id": "a job id"}),
+    "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
-        "Starts the game from the scenes being edited; the scene cannot be saved until stop.",
+        "Starts the game; the scene cannot be saved until stop.",
         next="step runs frames, status reads the clock, stop brings the scenes back.",
     ),
-    "stop": Text("Stops the game and brings the scenes back as they were at play."),
-    "step": Text(
-        "Lets the game run `frames` frames of the editor's real clock and answers the clock after them; keep it to a few hundred.",
-        {"frames": "1 to 36000", "dt": "0 to 0.25 s; the editor ignores it"},
-    ),
-    "status": Text("The editor's clock, playState, runMode, window, engineVersion and the warnings and errors logged since its start."),
-    "screenshot": Text(
-        "A picture of the whole editor window, panels included; viewport_screenshot is the game alone.",
-        {"max_size": "longer side in pixels, 16 to 4096, default 1024"},
-    ),
-    "ui_tree": Text("The in-game UI of the active scene: canvases, elements, rects and layout issues, as of the last drawn frame."),
-    "log_mark": Text("A mark of the editor's log now; pass it to log_since after a run."),
+    "stop": Text("Stops the game; the scenes are again as at play."),
+    "step": Text("Runs frames of the game; keep it to a few hundred.", {"frames": "1 to 36000", "dt": "the editor ignores it"}),
+    "status": Text("The editor's clock, playState, runMode, window and log counts."),
+    "screenshot": Text("Picture of the whole editor window, panels included.", {"max_size": "longer side in pixels, default 1024"}),
+    "ui_tree": Text("The game UI of the active scene, as last drawn."),
+    "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
-        "The warnings and errors logged since a mark of log_mark (0 is the start): the newest 200 lines and the totals.",
+        "Warnings and errors logged since a mark.",
         {"mark": "from log_mark; 0 is the start", "level": "\"warning\" (warnings and errors) or \"error\""},
     ),
     "guide": Text(
-        "How to use these tools; read it first. `guide(\"tools\")` says what a tool takes and answers.",
-        {"topic": "a topic of the start topic's list: content, tools, commands, ...", "recipe": "one section of the topic: its name as howto gives it"},
+        "How to use these tools; read it first. `guide(\"tools\")` says what a tool takes.",
+        {"topic": "content, tools, commands, ...", "recipe": "a section, by the name howto gives"},
     ),
-    "howto": Text(
-        "Searches the guide's recipes, editor commands and types for what to do; answers up to 5 hits and where to read them.",
-        {"query": "words of what you want to do"},
-    ),
+    "howto": Text("Searches the recipes, editor commands and types for what to do.", {"query": "words of what you want to do"}),
 }
 
 
