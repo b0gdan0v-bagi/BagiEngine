@@ -71,7 +71,7 @@ The backend makes it at its start, since the 2D draws go through it, and a start
 
 `Initialize(window)` takes an `SDLMainWindow` that is not headless. It drives its frames as the offscreen backend does, except that the application's events call `Present()` and `Destroy()`; `Destroy()` gives the window back, which must still live.
 
-- **Driver:** Metal on Apple, SDL's Vulkan elsewhere (the build has no DXIL, so no D3D12). The window flags follow it (`SDLUtils::ApplyStartOptions`); a Vulkan window of a config that names the renderer is turned into a Metal one by SDL itself.
+- **Driver:** Metal on Apple, SDL's Vulkan elsewhere (the build has no DXIL, so no D3D12). The window flags follow it (`SDLUtils::ApplyStartOptions`); a config that names `SdlGpuRendererBackend`, with no `--backend`, gets the SDL GPU API's flags from the fabric (`SDLUtils::WindowBackendFor`), so no `SDL_WINDOW_VULKAN` on Apple.
 - **One back buffer:** the frame is never drawn into the swapchain image; `Present()` copies the back buffer into it. So the 2D pipelines have one colour format, and capture and the pixel tests are the same with and without a window. The swapchain is `SDR_LINEAR` (sRGB, the copy changes no value); a window without it fails the start.
 - **Present mode** (`SdlGpuSwapchainPolicy.h`) is chosen as Vulkan's.
 - **Resize:** `BeginFrame()` gives the back buffer the window's pixel size. A minimized or zero-sized window records nothing, keeps a pending capture and sleeps.

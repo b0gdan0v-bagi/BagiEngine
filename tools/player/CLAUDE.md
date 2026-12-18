@@ -76,7 +76,7 @@ The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE
 
 ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each game template, played, and one made through the "New game" dialog. `BagiPlayerCookVerify` cooks the player's own content, with no project.
 
-ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes the app of `tools/export` from the build and runs it as a friend's Mac would, so what only a bundle has is checked: the search paths, the Metal overlay, the writes outside the sealed bundle. It needs a window session and `slangc`.
+ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes the app of `tools/export` from the build and runs it as a friend's Mac would, so what only a bundle has is checked: the search paths, the Metal overlay (it runs with no Vulkan driver visible), the writes outside the sealed bundle. It needs a window session and `slangc`.
 
 ctest `BagiEditorFlatAppSmoke` (the same script with `--flat`, macOS and Windows) does so for the flat folder of the Windows package, made from the host's build: on a Mac it runs the C++ rules a Windows PC will, with the package folder as the working folder, and says nothing about Windows itself (its libraries, its imports, a window).
 

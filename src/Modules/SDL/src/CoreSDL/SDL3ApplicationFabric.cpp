@@ -17,6 +17,7 @@
 #include <CoreSDL/SDLEventsProvider.h>
 #include <CoreSDL/SDLMainWindow.h>
 #include <CoreSDL/SDLScreenshot.h>
+#include <CoreSDL/SDLUtils.h>
 #include <Events/EventsProviderManager.h>
 #include <Generated/SDL3ApplicationFabric.gen.hpp>
 
@@ -63,7 +64,9 @@ namespace BECore {
         auto window = BECore::New<SDLMainWindow>();
         window->SetHeadless(options.headless);
         window->SetHeadlessSimulation(options.windowSize, options.density);
-        window->SetStartOptions(options.hiddenWindow, options.backend);
+        // The window is made before the renderer: one that draws over Metal must not be started with SDL_WINDOW_VULKAN
+        const bool configNamesSdlGpuApi = !options.headless && config._renderer == kSdlGpuApiRendererName;
+        window->SetStartOptions(options.hiddenWindow, SDLUtils::WindowBackendFor(options.backend, configNamesSdlGpuApi));
         const bool explicitBackend = options.backend != RenderBackendChoice::Auto;
         if (!window->Initialize(config._path)) {
             if (explicitBackend) {

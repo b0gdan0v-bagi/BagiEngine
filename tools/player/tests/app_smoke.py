@@ -153,6 +153,12 @@ def friend_environment(work: Path) -> None:
     os.environ["BAGI_PYTHON"] = str(work / "no-python")
     os.environ["BAGI_PACKAGE_USER_DIR"] = str(work / "user")
     os.environ["BAGI_EDITOR_DIR"] = str(work / "editor")
+    # What a Mac without MoltenVK or the Vulkan SDK sees: the loader is there, no driver is. A json that lists none leaves SDL's Vulkan
+    # window without "VK_KHR_surface", so a window that asks for SDL_WINDOW_VULKAN cannot be made and the app fails at start
+    no_driver = work / "no-vulkan-driver.json"
+    no_driver.write_text('{"file_format_version": "1.0.0"}', encoding="utf-8")
+    os.environ["VK_DRIVER_FILES"] = str(no_driver)
+    os.environ["VK_ICD_FILENAMES"] = str(no_driver)
 
 
 @contextlib.contextmanager
