@@ -146,8 +146,8 @@ namespace BECore::Demo::Tests {
         ASSERT_NO_FATAL_FAILURE(ExpectOnlyTheTitleLineChanges());
     }
 
-    /// The camera's orbit, the crystal's spin and the lantern's flicker write while they run: a Save of a run takes their poses, as with a running tween, and
-    /// must keep every node and write no note
+    /// The camera's orbit and the coal's flicker write while they run: a Save of a run takes their poses, as with a running tween, and must keep every node and
+    /// write no note
     TEST_F(DemoSaveTest, ASaveOfTheShowcaseAfterSomeFramesKeepsEveryNode) {
         LoadScene();
         BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(DemoShowcaseNames::scene);
@@ -165,7 +165,7 @@ namespace BECore::Demo::Tests {
         EXPECT_TRUE(notes.empty()) << notes.front().c_str();
         const String saved = BECore::Tests::ReadFile(SavedPath());
         EXPECT_EQ(CountOf(saved, "<node "), CountOf(_shipped, "<node ")) << "a node was added or lost";
-        EXPECT_EQ(CountOf(saved, "ref=\"nodes/ShowcasePine\""), CountOf(_shipped, "ref=\"nodes/ShowcasePine\"")) << "a pine turned into an inline node";
+        EXPECT_EQ(CountOf(saved, "ref=\"nodes/SceneSwitcher\""), CountOf(_shipped, "ref=\"nodes/SceneSwitcher\"")) << "a reference turned into an inline node";
     }
 
     TEST_F(DemoSaveTest, ASaveOfAStressSceneAfterItsFieldIsBuiltChangesOnlyTheEditedCount) {

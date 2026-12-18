@@ -1,8 +1,0 @@
-<!-- A polished metal for the ball of DemoShowcase: the lit surface (no shader) with a metal's factors; it shows the sky, since a metal has no diffuse -->
-<Material>
-  <parameters>
-    <item name="tint" x="0.88" y="0.9" z="0.95"/>
-    <item name="metallicFactor" x="1"/>
-    <item name="roughnessFactor" x="0.15"/>
-  </parameters>
-</Material>

@@ -43,10 +43,12 @@ The example of `src/Modules/BECore/Board/`, a board assembled in data that stand
 
 ## The showcase scene
 
-`DemoShowcase`, the first scene of `config/SceneConfig.xml` and the game's choice with no flag (`DemoGame::GetSceneName`), is made to look good, not to be browsed: an island in a sea of mist that `DemoOrbitComponent` on the camera circles. Its 3D nodes are top level, the island's middle is the origin, and each prop stands at the height of `island_height(x, z)` of the model script: the positions are hand-written, so a changed height means moving them.
+`DemoShowcase`, the first scene of `config/SceneConfig.xml` and the game's choice with no flag (`DemoGame::GetSceneName`), is made to look good, not to be browsed: four people play mahjong in a dim room under one lamp, and `DemoOrbitComponent` on the camera circles the table. There is no 2D but the switcher. Units are metres, the table's middle is the origin and the floor is y = 0; a chair and its player share the transform of their seat.
 
-- **The models are the engine's own work**, `showcase_*.glb`, written by `assets/make_showcase_models.py` (standard library, the same bytes every run).
-- The camera's far plane must reach the mist plane's edge, or the sky's brown lower half shows.
+- **The models are made in Blender**, `showcase_*.glb`: the room, the table, one chair the scene places four times, and one model per player with its one clip (the skin, the phone, the hookah and its smoke are part of it). The `.blend` and its generator scripts are the owner's, outside git; the faces of the tiles are the Mahjong game's `tiles.png` and the phone's screen a shot of BagiMatch3, both the owner's own work. A changed model is exported again and checked with `BagiDemo --check-model=<file>`; `DemoShowcaseTest` holds the sizes the scene counts on.
+- **Only a directional light casts a shadow** (`Scene/Spatial/CLAUDE.md`), so the lamp is two lights: `LampShadow` straight down for the shadow and `LampSpot` for the fall-off into the dark. `CoalGlow` and `PhoneGlow` stand where the models put the coal and the phone: moving a player means moving them.
+- **The smoke is puffs on bones of the smoker's model:** the engine has no 3D particles (todo `particles-3d`) and a clip moves no alpha, so a puff grows, drifts and shrinks away.
+- **Clip names come from the export:** Blender's glTF exporter names a clip after its NLA track (an active action exports as `Animation`), and `AnimatorComponent` finds it by that name.
 
 ## The scene switcher
 

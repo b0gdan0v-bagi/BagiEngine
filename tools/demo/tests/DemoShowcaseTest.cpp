@@ -1,29 +1,28 @@
 #include <BECore/File/File.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Model/GltfImport.h>
-#include <BECore/Renderer/Material/MaterialAsset.h>
+#include <BECore/Model/ModelAnimator.h>
+#include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/Components/SkeletonComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Spatial/AnimatorComponent.h>
 #include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/EnvironmentComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
 #include <BECore/Scene/Spatial/PointLightComponent.h>
 #include <BECore/Scene/Spatial/SpotLightComponent.h>
-#include <BECore/UI/UIStrings.h>
-#include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UICanvasComponent.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TestFiles.h>
 #include <Demo/Components/DemoOrbitComponent.h>
 #include <Demo/Components/DemoSceneSwitcherComponent.h>
-#include <Demo/Components/DemoSpinComponent.h>
 #include <Demo/DemoGame.h>
 #include <cmath>
 #include <gtest/gtest.h>
-#include <numbers>
 #include <tests/DemoSceneFixture.h>
 #include <tests/DemoSceneQueries.h>
 
@@ -31,43 +30,46 @@ namespace BECore::Demo::Tests {
 
     namespace {
 
-        /// The models of `make_showcase_models.py`; a file of that folder that is not here is checked too, a file here that is missing fails
-        constexpr StringView kModelNames[] = {"showcase_island.glb", "showcase_pine.glb", "showcase_rock.glb", "showcase_hut.glb", "showcase_lantern.glb", "showcase_pedestal.glb"};
+        /// The models of the scene, made in Blender; a `showcase_*.glb` of that folder that is not here is checked too, a file here that is missing fails
+        constexpr StringView kModelNames[] = {"showcase_room.glb",         "showcase_table.glb",        "showcase_chair.glb", "showcase_player_discard.glb", "showcase_player_discard_b.glb",
+                                              "showcase_player_phone.glb", "showcase_player_hookah.glb"};
         constexpr StringView kModelPrefix = "showcase_";
         constexpr StringView kModelSuffix = ".glb";
-        constexpr StringView kChromeMaterial = "ShowcaseChrome.material.xml";
 
-        /// The scene is a diorama on a Mac's GPU in a window: the models stay small (the island and the pine are instanced by the scene)
-        constexpr size_t kMaxTrianglesPerModel = 4000;
-        constexpr size_t kMaxTrianglesOfAllModels = 12000;
+        /// A first budget, not a measurement: the scene runs on a Mac's GPU, in a browser and on a phone, and the lamp's shadow draws it twice
+        constexpr size_t kMaxTrianglesPerModel = 20000;
+        constexpr size_t kMaxTrianglesOfAllModels = 50000;
+        /// What the scene draws, the chair counted four times
+        constexpr size_t kMaxTrianglesOfTheScene = 50000;
 
-        /// What the scene draws, instances counted; the sun's shadow draws it a second time, and the frame must fit the 60 fps of a Mac's GPU in a window
-        constexpr size_t kMaxTrianglesOfTheScene = 8000;
-        const PoolString kLanguages[] = {"en"_intern, "ru"_intern};
         constexpr float kOrbitTolerance = 1e-3f;
         constexpr int kOrbitFrames = 96;
-        constexpr float kMostSunDegrees = 3.0f;  // a texel of the 256-wide sky is 1.4 degrees
-
         constexpr float kSizeTolerance = 0.02f;
         constexpr float kUnitLengthTolerance = 1e-3f;
-        constexpr float kMostSunkRock = 0.15f;
-        constexpr float kLargestRock = 1.0f;
 
-        /// What the scene counts on of a model: the size of its box, and the height of the lowest point
+        /// What the scene counts on of a model: the size of its box in metres, and the height of the lowest point
         struct ModelSize {
             StringView file;
             Vec3 size;
             float bottom;
         };
 
+        /// A player and a chair stand on the same seat transform; a player's box is its rest pose, seated
         constexpr ModelSize kModelSizes[] = {
-            {"showcase_island.glb", {14.0f, 2.05f, 14.0f}, -1.6f},  // the top's middle is at y = 0, hills of 0.45 at most
-            {"showcase_pine.glb", {2.0f, 3.0f, 2.0f}, 0.0f},
-            // the roof included
-            {"showcase_hut.glb", {3.6f, 3.1f, 3.0f}, 0.0f},
-            {"showcase_lantern.glb", {0.34f, 2.37f, 0.34f}, 0.0f},
-            {"showcase_pedestal.glb", {1.24f, 0.9f, 1.24f}, 0.0f},  // the crystal stands on its top, 0.9 m up
+            {"showcase_room.glb", {6.0f, 2.8f, 6.0f}, 0.0f},
+            {"showcase_table.glb", {0.92f, 0.8f, 0.92f}, 0.0f},  // the felt is 0.76 m up
+            {"showcase_chair.glb", {0.44f, 0.9f, 0.45f}, 0.0f},
+            {"showcase_player_discard.glb", {0.54f, 1.33f, 0.78f}, 0.0f},
+            {"showcase_player_hookah.glb", {0.8f, 1.34f, 0.78f}, 0.0f},  // the hookah stands on the floor beside the chair
         };
+
+        /// The players: the clip each plays, as its model names it
+        struct Player {
+            StringView node;
+            StringView clip;
+        };
+
+        constexpr Player kPlayers[] = {{"PlayerSouth", "Discard"}, {"PlayerWest", "Phone"}, {"PlayerNorth", "DiscardB"}, {"PlayerEast", "Smoke"}};
 
         Path AssetsFolder() {
             return Path(BagiContentRoots::kEngine) / "tools" / "demo" / "assets";
@@ -126,7 +128,6 @@ namespace BECore::Demo::Tests {
             return count;
         }
 
-        /// Whether a primitive of the model has a material that gives off light
         bool HasEmissivePrimitive(const ModelData& model) {
             for (const ModelMesh& mesh : model.meshes) {
                 for (const ModelPrimitive& primitive : mesh.primitives) {
@@ -138,10 +139,10 @@ namespace BECore::Demo::Tests {
             return false;
         }
 
-        bool HasMetalPrimitive(const ModelData& model, float least) {
+        bool HasBlendedPrimitive(const ModelData& model) {
             for (const ModelMesh& mesh : model.meshes) {
                 for (const ModelPrimitive& primitive : mesh.primitives) {
-                    if (primitive.material && model.materials[*primitive.material].metallicFactor >= least) {
+                    if (primitive.material && model.materials[*primitive.material].alphaMode == ModelAlphaMode::Blend) {
                         return true;
                     }
                 }
@@ -170,18 +171,9 @@ namespace BECore::Demo::Tests {
     class DemoShowcaseTest : public DemoSceneFixture {
     protected:
         void SetUp() override {
-            auto strings = XmlConfig::Create();
-            const Path file = DemoRoot() / "config" / "UIStrings.xml";
-            ASSERT_TRUE(strings.LoadFromFile(file)) << file.CStr();
-            ASSERT_TRUE(CoreManager::GetUIStrings().LoadFromXml(strings.GetRoot()).empty());
             ASSERT_NO_FATAL_FAILURE(LoadScene());
             BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(DemoShowcaseNames::scene);
             ASSERT_EQ(GetScene().GetName(), DemoShowcaseNames::scene);
-        }
-
-        void TearDown() override {
-            DemoSceneFixture::TearDown();
-            CoreManager::GetUIStrings().Clear();
         }
 
         void Frames(int count) {
@@ -259,16 +251,6 @@ namespace BECore::Demo::Tests {
         }
     }
 
-    TEST(DemoShowcaseModelsTest, TheRockIsSmallAndSitsJustIntoTheGround) {
-        const auto model = ImportNamed("showcase_rock.glb");
-        ASSERT_TRUE(model.has_value());
-        const Aabb box = ModelBox(*model);
-        EXPECT_LE(box.min.y, 0.0f);
-        EXPECT_GE(box.min.y, -kMostSunkRock);
-        EXPECT_LT(box.max.x - box.min.x, kLargestRock);
-        EXPECT_LT(box.max.z - box.min.z, kLargestRock);
-    }
-
     TEST(DemoShowcaseModelsTest, TheTrianglesStayUnderTheBudget) {
         size_t total = 0;
         for (const String& name : ModelFiles()) {
@@ -281,37 +263,20 @@ namespace BECore::Demo::Tests {
         EXPECT_LE(total, kMaxTrianglesOfAllModels);
     }
 
-    TEST(DemoShowcaseModelsTest, TheHutAndTheLanternGiveOffLightAndThePedestalHasAMetalRim) {
-        const auto hut = ImportNamed("showcase_hut.glb");
-        const auto lantern = ImportNamed("showcase_lantern.glb");
-        const auto pedestal = ImportNamed("showcase_pedestal.glb");
-        ASSERT_TRUE(hut.has_value() && lantern.has_value() && pedestal.has_value());
-        EXPECT_TRUE(HasEmissivePrimitive(*hut));
-        EXPECT_TRUE(HasEmissivePrimitive(*lantern));
-        EXPECT_FALSE(HasEmissivePrimitive(*pedestal));
-        EXPECT_TRUE(HasMetalPrimitive(*pedestal, 0.5f));
+    /// The lamp, the phone's screen and the coal are what glows; the hookah's glass and the smoke are seen through
+    TEST(DemoShowcaseModelsTest, TheLampThePhoneAndTheCoalGiveOffLightAndTheGlassAndTheSmokeAreSeenThrough) {
+        const auto room = ImportNamed("showcase_room.glb");
+        const auto phone = ImportNamed("showcase_player_phone.glb");
+        const auto hookah = ImportNamed("showcase_player_hookah.glb");
+        ASSERT_TRUE(room.has_value() && phone.has_value() && hookah.has_value());
+        EXPECT_TRUE(HasEmissivePrimitive(*room));
+        EXPECT_TRUE(HasEmissivePrimitive(*phone));
+        EXPECT_FALSE(phone->images.empty()) << "the picture of the match-3 on the screen";
+        EXPECT_TRUE(HasEmissivePrimitive(*hookah));
+        EXPECT_TRUE(HasBlendedPrimitive(*hookah));
     }
 
-    TEST(DemoShowcaseModelsTest, TheChromeMaterialReadsAsAMetalOfTheLitSurface) {
-        const String text = BECore::Tests::ReadFile(AssetsFolder() / "materials" / Path(kChromeMaterial));
-        const auto material = ReadMaterialAsset(text);
-        ASSERT_TRUE(material.has_value()) << (material ? "" : material.error().front().c_str());
-        EXPECT_TRUE(material->shader.Empty());
-        float metallic = -1.0f;
-        float roughness = -1.0f;
-        for (const MaterialParameter& parameter : material->parameters) {
-            if (parameter.name.ToStringView() == "metallicFactor") {
-                metallic = parameter.x;
-            } else if (parameter.name.ToStringView() == "roughnessFactor") {
-                roughness = parameter.x;
-            }
-        }
-        EXPECT_FLOAT_EQ(metallic, 1.0f);
-        EXPECT_GE(roughness, 0.0f);
-        EXPECT_LE(roughness, 0.3f);
-    }
-
-    TEST_F(DemoShowcaseTest, TheCameraHasTheTonemapTheBloomAndTheColourTableAndCirclesTheIsland) {
+    TEST_F(DemoShowcaseTest, TheCameraHasTheTonemapTheBloomAndTheColourTableAndCirclesTheTable) {
         const auto cameras = All<Camera3DComponent>();
         ASSERT_EQ(cameras.size(), 1u);
         const Camera3DComponent& camera = *cameras.front();
@@ -326,31 +291,26 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(&orbits.front()->GetNode(), &camera.GetNode());
     }
 
-    TEST_F(DemoShowcaseTest, TheCrystalSpinsAndTheSunIsTheOnlyShadow) {
-        const auto spins = All<DemoSpinComponent>();
-        ASSERT_EQ(spins.size(), 1u);
-        EXPECT_EQ(&spins.front()->GetNode(), &Node("Crystal"));
-
-        const auto suns = All<DirectionalLightComponent>();
-        ASSERT_EQ(suns.size(), 1u);
-        EXPECT_TRUE(suns.front()->_castShadow);
-        EXPECT_EQ(CountEnabled(All<PointLightComponent>()) + CountEnabled(All<SpotLightComponent>()), 3u) << "two warm lamps and the cyan spot";
+    /// Only the lamp casts a shadow; the coal's glow flickers through a clip, the tween DemoSceneFixture::kClipTweens counts
+    TEST_F(DemoShowcaseTest, TheLampIsTheOnlyShadowAndTheCoalFlickers) {
+        const auto lamps = All<DirectionalLightComponent>();
+        ASSERT_EQ(lamps.size(), 1u);
+        EXPECT_TRUE(lamps.front()->_castShadow);
+        EXPECT_EQ(CountEnabled(All<PointLightComponent>()) + CountEnabled(All<SpotLightComponent>()), 3u) << "the lamp's cone, the coal and the phone";
+        EXPECT_NE(Node("CoalGlow").GetComponent<AnimationPlayerComponent>(), nullptr);
     }
 
-    TEST_F(DemoShowcaseTest, TheSkyIsACookedFileAndItsSunIsWhereTheShadowComesFrom) {
+    /// The room hides the sky, so it only lights; indoors there is no fog
+    TEST_F(DemoShowcaseTest, TheSkyIsACookedFileThatLightsButIsNotShownAndThereIsNoFog) {
         const auto environments = All<EnvironmentComponent>();
         ASSERT_EQ(environments.size(), 1u);
-        ASSERT_TRUE(environments.front()->IsEnabled());
-        const String cookedName = CookedEnvironmentPath(environments.front()->_environment.ToStringView());
+        const EnvironmentComponent& environment = *environments.front();
+        ASSERT_TRUE(environment.IsEnabled());
+        const String cookedName = CookedEnvironmentPath(environment._environment.ToStringView());
         const Path cooked = DemoRoot() / StringView(cookedName);
         ASSERT_TRUE(BECore::Tests::IsFile(cooked)) << cooked.CStr() << ": run BagiTextureCook tools/demo";
-        const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(cooked);
-        const auto sky = ReadEnvironmentFile({bytes.data(), bytes.size()});
-        ASSERT_TRUE(sky.has_value()) << sky.error().c_str();
-
-        const Vec3 towardTheSun = -Node("Sun").GetComponent<DirectionalLightComponent>()->MakeLight().direction;
-        const float angle = std::acos(std::clamp(Dot(BrightestDirection(*sky), towardTheSun.Normalized()), -1.0f, 1.0f)) * 180.0f / std::numbers::pi_v<float>;
-        EXPECT_LT(angle, kMostSunDegrees) << "the sky's sun and the light differ: see SUN_AZIMUTH_DEGREES of assets/make_sky.py";
+        EXPECT_FALSE(environment._showSky);
+        EXPECT_FALSE(environment._fogEnabled);
     }
 
     TEST_F(DemoShowcaseTest, EveryModelOfTheSceneIsAFileThatExistsAndTheTrianglesStayUnderTheBudget) {
@@ -364,30 +324,36 @@ namespace BECore::Demo::Tests {
             const auto model = ImportModel(bytes);
             ASSERT_TRUE(model.has_value()) << renderer->_model.CStr();
             triangles += TriangleCount(*model);
-            if (!renderer->_materialPath.Empty()) {
-                EXPECT_TRUE(FindAsset(renderer->_materialPath.ToStringView()).has_value()) << renderer->_materialPath.CStr();
-            }
         }
         EXPECT_LE(triangles, kMaxTrianglesOfTheScene) << "of " << renderers.size() << " models";
     }
 
-    TEST_F(DemoShowcaseTest, TheTwoDimensionalLayerHoldsTheWordsTheFirefliesThePuppetAndTheSwitcher) {
-        for (const StringView key : {"demo.showcase.title", "demo.showcase.hint"}) {
-            for (const PoolString language : kLanguages) {
-                ASSERT_TRUE(CoreManager::GetUIStrings().SetLanguage(language));
-                EXPECT_TRUE(CoreManager::GetUIStrings().Find(key).has_value()) << String(key).c_str() << " in " << language.CStr();
-            }
+    /// Each player plays a clip its own model has; the two tile players play the same move at different speeds, so they never reach together
+    TEST_F(DemoShowcaseTest, EveryPlayerPlaysAClipOfItsModelAndTheTwoTilePlayersKeepApart) {
+        for (const Player& player : kPlayers) {
+            const auto animator = Node(player.node).GetComponent<AnimatorComponent>();
+            const auto renderer = Node(player.node).GetComponent<ModelRendererComponent>();
+            ASSERT_NE(animator, nullptr) << String(player.node).c_str();
+            ASSERT_NE(renderer, nullptr) << String(player.node).c_str();
+            EXPECT_EQ(animator->_clip.ToStringView(), player.clip) << String(player.node).c_str();
+            const Optional<Path> file = FindAsset(renderer->_model.ToStringView());
+            ASSERT_TRUE(file.has_value()) << renderer->_model.CStr();
+            const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(*file);
+            const auto model = ImportModel(bytes);
+            ASSERT_TRUE(model.has_value()) << renderer->_model.CStr();
+            EXPECT_TRUE(FindClip(*model, animator->_clip).has_value()) << renderer->_model.CStr() << " has no clip " << animator->_clip.CStr();
+            EXPECT_FALSE(model->skins.empty()) << renderer->_model.CStr();
         }
-        CoreManager::GetUIStrings().SetLanguage("en"_intern);
+        EXPECT_NE(Node("PlayerSouth").GetComponent<AnimatorComponent>()->_speed, Node("PlayerNorth").GetComponent<AnimatorComponent>()->_speed);
+    }
 
-        auto& caption = Component<UICanvasComponent>("Caption");
-        for (const char* name : {"Title", "Hint"}) {
-            const auto* text = ElementOf(caption, name).GetComponent<UITextComponent>();
-            ASSERT_NE(text, nullptr) << name;
-            EXPECT_TRUE(StringView(text->text).starts_with("{#demo.showcase.")) << text->text.c_str();
-        }
-        EXPECT_TRUE(Node("Fireflies").GetComponent<ParticleEmitterComponent>());
-        EXPECT_TRUE(Node("Puppet").GetComponent<SkeletonComponent>());
+    /// No words, no 2D character and no 2D effects over the room: the switcher's canvas is the only 2D of the scene
+    TEST_F(DemoShowcaseTest, TheSwitcherIsTheOnlyTwoDimensionalNode) {
+        EXPECT_TRUE(All<ParticleEmitterComponent>().empty());
+        EXPECT_TRUE(All<SkeletonComponent>().empty());
+        const auto canvases = All<UICanvasComponent>();
+        ASSERT_EQ(canvases.size(), 1u);
+        EXPECT_EQ(&canvases.front()->GetNode(), &Node("SceneSwitcher"));
         EXPECT_TRUE(Node("SceneSwitcher").GetComponent<DemoSceneSwitcherComponent>());
     }
 
@@ -400,7 +366,7 @@ namespace BECore::Demo::Tests {
         const Vec3 first = camera.GetPosition();
         Frames(kOrbitFrames);
         const Vec3 later = camera.GetPosition();
-        EXPECT_GT((later - first).Length(), 0.1f) << "the camera stands";
+        EXPECT_GT((later - first).Length(), 0.01f) << "the camera stands";
         for (const Vec3& at : {first, later}) {
             EXPECT_NEAR(std::hypot(at.x - orbit._target.x, at.z - orbit._target.z), orbit._radius, kOrbitTolerance);
             EXPECT_NEAR(at.y - orbit._target.y, orbit._height, kOrbitTolerance);
