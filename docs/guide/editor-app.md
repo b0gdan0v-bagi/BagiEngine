@@ -111,6 +111,8 @@ One file serves both packages: give both the same address, and let the page at `
 
 The package has no signature of Apple or Microsoft, so the system warns about a downloaded copy. Open it only when the zip comes from a person you trust.
 
+A Mac zip from [the editor's page](https://engine.bagiz.dev/editor-macos/) is signed with the engine's own certificate, which Apple does not know. A zip built on a Mac without that certificate is signed without a name, and the export says so. Both open in the same way.
+
 ### On a Mac
 
 macOS refuses to open the app. Do this once:
@@ -162,6 +164,8 @@ When the program knows a newer release, it shows the menu **Update available**. 
 
 Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.) **On a Mac**, unzip the new version and put it in **Applications** over the old one. **On Windows**, delete the old `BagiEngine` folder and extract the new zip, so that no file of the old version stays behind.
 
+A Mac app downloaded before the engine had its own certificate has to be replaced by hand once. macOS may then ask for the app's permissions again, such as the one for your **Documents** folder.
+
 A newer version may bring an older project up to date when it opens it, and keeps the old files in the project's `.bagi-backup` folder. An older one refuses a project whose files are in a newer format than it knows.
 
 ## What the package cannot do
@@ -170,7 +174,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 - A shader that your project adds is not compiled: the package has no shader tools.
 - It cannot export your game. That needs a build of the engine.
 - The panels that need Python (Export, Generate Art) are not there.
-- It has no signature, hence step 3.
+- It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.
 
 When something goes wrong after a double click, the log is `engine.log`. It lies in `~/Library/Application Support/BagiEngine/Player/` on a Mac and in `%APPDATA%\BagiEngine\Player\` on Windows.

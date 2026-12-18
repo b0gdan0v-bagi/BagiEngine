@@ -124,6 +124,12 @@ class MacosPipelineTest(unittest.TestCase):
                 page = option_of(publish, "--publish")
                 self.assertEqual(option_of(build, "--release-url"), f"https://{app_target.DEFAULT_SITE}/api/v1/apps/{page}/latest")
 
+    def test_each_app_is_built_only_with_the_engines_certificate(self):
+        for pipeline in APP_PIPELINES:
+            with self.subTest(pipeline=pipeline):
+                (build,) = [step for step in self.jobs_of(pipeline)["app"]["steps"] if "export.py" in step]
+                self.assertIn("--require-identity", build.split())
+
     def test_only_the_publish_job_publishes(self):
         for pipeline in APP_PIPELINES:
             for name in ("app", "tests", "try"):

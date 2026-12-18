@@ -7,7 +7,7 @@ Turns a game into a folder that runs without the sources or the build: a desktop
 ```bash
 export.py build (--exe <path> | --project <dir> --target <name>) --config debug|release [--platform desktop|web]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
-                [--app [--game | [--release-url <url>] [--chat]] [--zip-name <name>.zip]]
+                [--app [--game | [--release-url <url>] [--chat]] [--zip-name <name>.zip] [--require-identity]]
 export.py run --dir <package>
 export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-close]
 ```
@@ -71,13 +71,22 @@ Only the libraries the manifest lists travel: a game that links shared libraries
 
 The order of the steps matters:
 
-1. Copy. 2. Delete every search path of the binaries that is not relative (`install_name_tool`): the build's point into the checkout, where the friend's machine has nothing and the builder's would hide a missing library; a dependency that is neither a system library nor in `Contents/MacOS` is refused. 3. Sign the binaries ad hoc, libraries first: the system kills a program changed after its signature. 4. Run the app's executable `--cook=<temp> --cook-verify` and copy only the `.shaderbin` files beside their sources, because a friend's machine has no `slangc` or `spirv-cross`; the configs stay XML, which the editor's panels edit. 5. Only then write `content/platform/config/`, which the cook must not read: `macos/config/` (Metal through `SdlGpuRendererBackend`: the window is made without `SDL_WINDOW_VULKAN`, nothing creates a Vulkan instance, so the bundle carries `libvulkan.1.dylib` only because the executable links it and no driver (no MoltenVK); the smokes hide every driver), with `--release-url` `ReleaseConfig.xml` (the address and the build of this package, the number of `CFBundleVersion`: `src/Widgets/EditorLayout/CLAUDE.md`, "The check for a newer release") and with `--chat`, `EditorConfig.xml`. 6. Sign the bundle, verify it, zip it.
+1. Copy. 2. Delete every search path of the binaries that is not relative (`install_name_tool`): the build's point into the checkout, where the friend's machine has nothing and the builder's would hide a missing library; a dependency that is neither a system library nor in `Contents/MacOS` is refused. 3. Sign the binaries ("Signing"), libraries first: the system kills a program changed after its signature. 4. Run the app's executable `--cook=<temp> --cook-verify` and copy only the `.shaderbin` files beside their sources, because a friend's machine has no `slangc` or `spirv-cross`; the configs stay XML, which the editor's panels edit. 5. Only then write `content/platform/config/`, which the cook must not read: `macos/config/` (Metal through `SdlGpuRendererBackend`: the window is made without `SDL_WINDOW_VULKAN`, nothing creates a Vulkan instance, so the bundle carries `libvulkan.1.dylib` only because the executable links it and no driver (no MoltenVK); the smokes hide every driver), with `--release-url` `ReleaseConfig.xml` (the address and the build of this package, the number of `CFBundleVersion`: `src/Widgets/EditorLayout/CLAUDE.md`, "The check for a newer release") and with `--chat`, `EditorConfig.xml`. 6. Sign the bundle with the same identity, verify it, zip it.
 
 **`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--game`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Chat"`, so the app opens the Chat workspace of the Desktop layout (the chat windows and the Viewport); nothing is connected until a chat begins (its Begin button starts the MCP server first when it is off) (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). It is an option, not the default: the guide's editor app and its smoke tests use the Desktop layout's menus. `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of `BagiEngine-<engine version>-macos-arm64.zip`, so a CI job can name the file it hands on.
 
 **Versions in `Info.plist`** (the editor's and a game's app): `CFBundleShortVersionString` is the engine version, which people see; `CFBundleVersion` is the commit count of HEAD (`git rev-list --count`) of the game's repository (the engine's for the editor), the rule of the APK's version code (`tools/mobile/apk_target.py`). The site orders a page's apps by it, refuses one that is not a whole number above its newest and names the file after it, so a dotted version is refused (422). Outside a git checkout it is 1.
 
-The signature has no identity and nothing is notarised, so a downloaded app is opened past Gatekeeper by hand. The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
+The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
+
+## Signing
+
+A macOS app is signed with the certificate "BagiEngine Mac" of the keychain, or the one `BAGIENGINE_MAC_IDENTITY` names (`-`: ad hoc). `export.py` looks for it before the configure (never in a dry run or on Windows) and without it signs ad hoc and says so; `--require-identity`, which the pipelines `macos` and `editor` pass, makes that a failure. `package_app.package()` signs ad hoc unless given `identity=`, so the app smoke tests never use the key.
+
+- macOS keeps an app's permissions over a new build that meets the app's designated requirement, `identifier "<bundle id>" and certificate root = H"<hash>"` (`codesign -d -r-`, printed by an export that signs with a certificate). So every CI Mac has the same certificate, and a new certificate means every installed app is installed again by hand.
+- The apps signed ad hoc before never update themselves: the first build with the certificate is installed by hand.
+- No hardened runtime: its library validation needs a Team ID. Nothing is notarised, so a downloaded app is still opened past Gatekeeper by hand.
+- The key is in no repository, worker or commit, and a loop never signs with it.
 
 ## A game's app
 
@@ -134,4 +143,4 @@ The checks compare the folders themselves, not their spelling, so a link or anot
 
 ## Tests
 
-`.venv/bin/python -m pytest tools/export/tests`: a fake built game in a temp folder and a fake runner for the commands (a fake `otool` for the app, a fake import reader for the Windows package); no build is made. The cancel cases start real processes, the serve cases a real server on a free port.
+`.venv/bin/python -m pytest tools/export/tests`: a fake built game in a temp folder and a fake runner for the commands (a fake `otool` and `security` for the app, a fake import reader for the Windows package); no build is made. The cancel cases start real processes, the serve cases a real server on a free port.
