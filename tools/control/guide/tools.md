@@ -212,7 +212,7 @@ Opens an existing content file by its virtual path (the `path` of a `doc_list` r
 
 Reads one value of a document: `{document, path, value}`.
 
-- The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as `scene_get` does (the scene needs `node`); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone.
+- The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as `scene_get` does (the scene needs `node`; a node file's is a path below its node, never an id, and none is that node); a config, the sprite library (`sprites[0].name`) and a screen take `path` alone.
 - Errors: `not_editor`, `unknown_document`, `not_editable`, `invalid_params`, `not_found`, `not_a_value`, `node_not_found`, `component_not_found`, `invalid_path`.
 
 ## doc_set

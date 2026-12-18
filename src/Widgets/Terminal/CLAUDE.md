@@ -2,98 +2,64 @@
 
 A real program (a shell, `claude`, `opencode` or `gemini`) in a pseudo-terminal, drawn in a dock window of its own, one per chat. **Editor only**: the folder is in `BE_EDITOR_WIDGET_FOLDERS` (`cmake/BagiEngine.cmake`), so a game build carries neither the PTY nor libvterm (`external/libvterm`, `THIRD_PARTY_NOTICES.md`; the target `libvterm` is linked `PRIVATE` into `RuntimeModule`, and no engine header includes `vterm.h`, so the tests need no include path).
 
-## Layers, each tested alone, none but the slot, the window and the widget with ImGui
+Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window and the widget use ImGui: the PTY (`PtyProcess`, no libvterm), the screen over libvterm, the view (cells as runs), the session that joins the three, the chat list (`TerminalChats`: a session and an MCP client per chat) and the models do not. What each class does is in its header.
 
-| File | Role |
-|------|------|
-| `TerminalScreen.{h,cpp}` | libvterm behind a pimpl: bytes in, cells, cursor, title, scrollback and revisions out, keys and paste in as the bytes a program expects |
-| `PtyProcess.{h,cpp}` | a program in a pseudo-terminal on a thread of its own: bytes in and out, window size, exit code; no libvterm, no ImGui |
-| `TerminalView.{h,cpp}` | the cells as runs per row, rebuilt for the rows that changed only; no ImGui |
-| `TerminalSession.{h,cpp}` | the three together: start, per-frame `Update`, resize, typing, scroll, the state (`NotStarted`, `Running`, `Exited{code}`, `Failed{message}`); no ImGui |
-| `TerminalKeyMap.{h,cpp}` | ImGui keys and modifiers to what the program gets: pure, no context needed |
-| `TerminalSlots.{h,cpp}` | the slot `terminalScreen` (ImGui): draws the session it is given, owns the keyboard and the wheel while focused |
-| `TerminalLaunchers.{h,cpp}` | what a chat can run (`TerminalLauncherKind`: Shell, Claude, OpenCode, Gemini): key, label, program, availability through a finder, the arguments; no ImGui, no session |
-| `TerminalSettings.{h,cpp}` | `terminal.json`: the remembered launcher; no ImGui |
-| `TerminalChats.{h,cpp}` | the chat list: a session and an MCP client per chat, the MCP gate (`Begin`), close requests, the revoke of every token, the list `terminal.json` restores; no ImGui |
-| `TerminalChatModel.{h,cpp}` | the model of one chat window (`config/panels/TerminalChatPanel.xml`): one chat of `TerminalChats`, the MCP notice, the paste buttons, Start agent's id, Show calls, Revert, File; no ImGui |
-| `TerminalChatWindow.{h,cpp}` | the dock window of one chat: its model, interpreter and screen slot over `TerminalChatPanel.xml` (ImGui) |
-| `TerminalChatsWidget.{h,cpp}`, `TerminalChatEvents.h` | the `IWidget`: the list, a window per chat, the restore and the persisting, the answers to `TerminalChatRequestEvent` and the Todo card (ImGui) |
-| `TerminalNewChatModel.{h,cpp}` | the model of the "New chat" dialog (`config/panels/NewChatPanel.xml`): the programs, greyed when missing; no ImGui |
-| `TerminalRevert.{h,cpp}` | the rule of a chat's Revert over the scene edit history: how many of the newest applied steps its client authored, and the jump back; no ImGui |
-| `TerminalInsert.{h,cpp}` | the context the Editor context button pastes (`BuildTodoContext` without the log tail, capped); no ImGui |
+## Launchers and `terminal.json`
 
-## TerminalLaunchers and TerminalSettings
-
-- **Arguments.** The Shell is `<shell> -l`; an agent is `<shell> -l -i -c "exec <program> <flags>"` (the login shell gives the program the `PATH` of a login profile; the one argument after `-c` is fixed text, every part through `QuoteForShell`). The flags carry one of three hints (`TerminalAgentHint`): `kEditorAgentHint`, the neutral one (inside the editor, `bagi-editor` is connected, prefer its tools), `kEditorContentAgentHint` (the task is the open content, through the server's tools only) or `kEditorNoProjectAgentHint` (the content hint plus: no New game, Open project or export here, a save stays for this engine version, a game of one's own is made in the plain editor; no URL). `ChooseTerminalAgentHint(project, sealedPackage, gameEditsContent, offersProjects)` picks the content one for an open project, sealed content (`IsSealedPackage`) or a game whose `AgentsEditContent()` says so, and `NoProject` first when no project is open in a sealed package and `offersProjects` is false; the folder cannot decide it. `offersProjects` is `IsEditorCommandAvailable(project.new)`, the predicate that hides File > New game (no `templates/`: the demo's editor), so hint and menu agree. All texts are ASCII with no `'`, the content ones no `"` or `\` either (`tools/control/eval/eval_agent.py` reads the content text from the header). With the hint: Claude gets `--append-system-prompt`, `--mcp-config` with the `bagi-editor` server from `${BAGI_MCP_URL}` / `${BAGI_MCP_TOKEN}` (claude expands them: the token is on no command line) and `--settings '{"disabledMcpjsonServers":["bagi-editor"]}'`, so a project's `.mcp.json` copy is neither asked about nor listed twice; OpenCode `--prompt`, Gemini `-i` (the hint is their first prompt). Availability is `FindProgram`, so a program the profile's `PATH` lacks fails inside the window with the shell's own message.
+- **The token is on no command line.** Claude gets the `bagi-editor` server through `--mcp-config` as `${BAGI_MCP_URL}` / `${BAGI_MCP_TOKEN}`, which claude expands itself, and the project's `.mcp.json` copy of the server is turned off, so it is neither asked about nor listed twice.
+- **The agent hints** (`TerminalLaunchers.h`; which one a chat gets: `ChooseTerminalAgentHint`) are ASCII with no `'`, and the content and no-project ones have no `"` or `\` either: `tools/control/eval/eval_agent.py` reads the content text from the header.
+- **Availability** is `FindProgram`, so a program the login profile's `PATH` lacks fails inside the window with the shell's own message.
 - **`terminal.json`** (the editor's user folder, `widgets-module.md`, "Per-user files") holds `launcher` (`shell`, `claude`, `opencode`, `gemini`: the last pick of the New chat dialog), `chats` (a list of `{id, kind, title}`, what `TerminalChats::Restore` takes) and `nextChatId`. A bad or wrong-typed value is the default, a chat entry of the wrong type is dropped alone, a title is cleaned and cut; an unknown key is kept and written back, an unreadable file is moved to `.bad` by the first write, loading never writes.
 
-## TerminalChats
+## Chats and tokens
 
-- **Ids and cap.** A chat id is a counter, never reused (also across runs: `Snapshot().nextChatId`). At most `kMaxTerminalChats` (8): `McpServer::kMaxIssuedClients` is shared with the setup line's tokens, and an evicted token would cut a live chat off silently. Titles are `<Label> <n>`, n one above the highest of that kind in the list; a chat is not renamed.
-- **The gate.** `Add` makes a chat that has **not begun** and starts nothing; it refuses at the cap and for a missing program with a sentence. `Begin(id)` is the only start: the server must listen (`SetServerState`, default `GetMcpServerState` of `McpConnect/`), else `NeedsMcp` and nothing changes, a running program included. A begun chat is hung up and started again with a new client, and its old token is revoked only after the new environment is in hand.
-- **Folder and environment.** A chat starts where `ChooseTerminalChatFolder` says and is told what `ChooseTerminalAgentHint` says. Its environment drops an outer IDE's variables (`kOuterIdeVariables`, `PtyOptions::removedVariablePrefixes`): with them claude attaches to that IDE and reads the file open there.
-- **Revoked once.** A client `terminal-<n>` is revoked (`RevokeMcpTerminalClient`, which refuses any other prefix) when its chat closes or begins again, its program did not start or ended (seen in `Update`, also for a chat nobody looks at), and at the destructor. The view has the name and the generation of the server that issued it (`serverGeneration`), never the token: the token is in the session's environment only.
-- **Restore** (`terminal.json`) puts chats back not begun; it drops a kind that is none, a zero or repeated id and whatever passes the cap, cleans titles (`CleanTerminalChatTitle`) and keeps the next id above every id seen.
-- **Close is a request** (`RequestClose`, settled by `Update`): a draw may still hold the session. A chat that does not run closes at once, a running one becomes `GetPendingClose` until `ConfirmClose` / `CancelClose`. `GetVersion()` moves with add, close and restore: what the owner persists on.
+- **The gate.** A chat's program never starts without the MCP server. `Add` makes a chat that has not begun and `Begin` is the only start; a running program is never ended because the server is off, and a restart revokes the old token only after the new environment is in hand. A restored chat is not begun, and nothing begins it unasked.
+- **Environment.** A chat's program does not inherit an outer IDE's variables (`kOuterIdeVariables`): with them claude attaches to that IDE and reads the file open there.
+- **Revoked once.** A client `terminal-<n>` is revoked (`RevokeMcpTerminalClient`, which refuses any other prefix) when its chat closes or begins again, its program did not start or ended (seen in `Update`, also for a chat nobody looks at), and at the destructor. The chat's view has the name and `serverGeneration` of the server that issued it, never the token: the token is in the session's environment only.
+- **A chat is not renamed**, and its id is never reused, across runs too. The cap (`kMaxTerminalChats`) is there because the server's tokens are limited and an evicted one cuts a live chat off without a word.
+- **Close is a request**, settled by `TerminalChats::Update`: a draw may still hold the session.
 
-## TerminalRevert
+## Revert
 
-- **A run, not a step.** `FindRevertableSteps` counts the newest applied steps (from the history's position down) whose author is the chat's client and stops at anyone else's, so a person's step never goes. 0 when the history is bound to another scene, a group is open (the control gate refuses undo; the agent's step closes about 10 s after its last call), a remote program is attached, there is no scene, or the newest applied step is not the client's. `RevertClientSteps` is `JumpTo(position - count)`: the steps stay in redo.
+`FindRevertableSteps` counts the newest applied steps authored by the chat's client and stops at anyone else's. **A step is not always one author's:** while the agent's edit group is open, a person's scene edits join it, and the group keeps the agent's name, so Revert takes them with it. The group commits after `McpServer::kGroupIdleCommit` without a call, and Revert does nothing while it is open. The reverted steps stay in redo (`TerminalRevert.h` has the other refusals).
 
-## The chat window's model and asset
+## The chat window
 
-- **One model per window.** `TerminalChatModel` (source `chat`, view `TerminalChatPanelView`) holds `TerminalChats&` and its chat's id (`SetChat` before `Initialize`). The window hands the screen slot `GetSession()` (null while not begun) and turns `TakeScreenFocusRequest()` / `TakeConsoleFocusRequest()` (Show calls) into focus; the model runs the commands that are its own (`terminal.begin`, `closeConfirm|closeCancel` for its own pending close only, `showCalls`, `revertTab`, `insert*`, `fileTodo`); the window runs them directly, the bus cannot say which clicked.
-- **The notice is derived each frame** from `GetServerState()` and the chat (never stored): not begun and the server off, the line and "Start MCP and begin"; not begun and listening, "Begin"; running and the server off, "MCP is off" and "Start MCP and begin" (the program is never ended because the server is off); running, listening and no client or another `serverGeneration`, "Restart with MCP" (no "MCP is off" then); an ended or failed program has its status and "Restart". At most one of the three offers; all run `terminal.begin`.
-- **`terminal.begin`** emits `StartMcpServerRequestEvent` when the server is off (synchronous) and calls `Begin`; a `NeedsMcp` answer is retried for `kMcpStartWaitFrames` frames, then a toast; `Unavailable` is a toast with the sentence. `BeginIfServerListens()` is what a new window calls once (it never asks the server to start); a restored window never begins unasked.
-- **Show calls and Revert** show while the chat has a client: Show calls is `ShowConsoleOnClient` plus a Console focus request (a chat with no client gets a toast); Revert is `FindRevertableSteps` over the active scene and `RevertClientSteps`, and `canRevert` is asked every frame (the history has no signal).
-- **The paste buttons** (`insertNode`, `insertAsset`, `insertContext`, icon-only in the top row) paste with `TerminalSession::Paste`: bracketed only after the program asked for it, never an Enter, so the person reads the text there first; the screen gets the keyboard after a paste. `canInsertNode|Asset|Context` are made each frame: the program runs and a selected node (`ISceneEditorHost`) or an asset (the last `AssetSelectedEvent`, or `SetSelectedAsset` for a window opened later) exists; the context needs only the running program. The context is `TodoContextSource` through `BuildInsertContext`, read only on a click and capped, since it is read in the program.
-- **`PasteWhenQuiet`** is the Todo card's Start agent: the id is pasted once the program's screen has been quiet for some frames (an agent draws its input box late) or at a wait limit, never with an Enter, and dropped when the program ended.
-- **File** emits `TodoNewEntryRequestEvent` (title and program label) when a Todo panel exists, else a toast: a chat never creates or opens the Todo panel. The asset has no `command` and is listed in no `WidgetsConfig.xml`: the window makes its name (`<title>###chat<id>`).
+- **One model per window.** A window has its own `TerminalChatModel` (`config/panels/TerminalChatPanel.xml`, source `chat`), `PanelDataSources`, `PanelSlots` and interpreter. It runs a clicked command on its own model (`closeConfirm` / `closeCancel` answer only its own pending close) and emits `EditorCommandEvent` only for one it does not own.
+- **The MCP notice is derived each frame**, never stored (the cases: `TerminalChatModel.h`). Revert's flag is asked every frame too: the history has no signal.
+- **The paste buttons** (node path, asset path, editor context) paste with `TerminalSession::Paste`, bracketed only after the program asked for it and never with an Enter, so the person reads the text there first. The context is read only on a click and capped, since it is read in the program.
+- **File** emits `TodoNewEntryRequestEvent` (title and program label) when a Todo panel exists, else a toast: a chat never creates or opens the Todo panel.
+- **The asset** has no `command` and is listed in no `WidgetsConfig.xml`: the window makes its name, `<title>[ (ended)| (failed)]###chat<id>`, again only when the title or phase changes.
 
-## The windows
+## The widget
 
-- **Widget.** `TerminalChatsWidget` (`<widget type="TerminalChatsWidget"/>`, in no `EditorPanelRegistry`) owns `TerminalChats` and a `TerminalChatWindow` per chat, and builds the windows in `Update`. Each `Update`: the list, then windows whose chat closed are erased (never inside a draw), then `terminal.json` when `GetVersion()` moved, then every window's `Update` and `Draw`. Inert without PTYs and in a browser. The destructor ends every program and revokes every token and **writes nothing**: a mode switch brings the windows back, not begun.
-- **Asset and window.** The widget reads `TerminalChatPanel` once and the windows prepare their own interpreter when its version moves. A window has its own `PanelDataSources` (source `chat`), `PanelSlots` and model, runs a clicked command on that model and emits `EditorCommandEvent` only for one it does not own. The name is `<title>[ (ended)| (failed)]###chat<id>`, made again only when the title or phase changes. The close button is `RequestClose`; one pending close at a time. Nothing is drawn in the Phone layout. Each window holds an `EditorChatWindowHandle` (`EditorLayout/EditorChatWindows.h`), so the Chat workspace docks it by that id (`EditorLayout/CLAUDE.md`, "The first workspace"); the registration ends with the window.
-- **Starts.** `TerminalNewChatModel` (`terminal.newChat` opens the modal, `terminal.startChat` with a launcher key emits `TerminalChatRequestEvent`, `terminal.newChatCancel`) describes the programs when it opens and reads the last pick from `terminal.json`; it makes no chat. The widget answers the event with `Add`, a window that begins at once, and writes the pick as `launcher`; a refused `Add` is a toast. The Todo card's request opens a chat of the remembered launcher and pastes the id (`PasteWhenQuiet`).
+- `TerminalChatsWidget` (in no `EditorPanelRegistry`) owns the chats and a window per chat. A window whose chat closed is erased in `Update`, never inside a draw, and `terminal.json` is written when `GetVersion()` moved. Inert without PTYs and in a browser.
+- **The destructor** ends every program and revokes every token and **writes nothing**: a mode switch brings the windows back, not begun.
+- Nothing is drawn in the Phone layout. Each window holds an `EditorChatWindowHandle` (`EditorLayout/EditorChatWindows.h`), so the Chat workspace docks it by that id (`EditorLayout/CLAUDE.md`, "The first workspace"); the registration ends with the window.
+- **Starts.** The "New chat" dialog (`config/panels/NewChatPanel.xml`) and the Todo card's Start agent only ask with an event; the widget makes the chat, and its window begins at once if the server listens. Start agent takes the remembered launcher and pastes the entry id once the program's screen is quiet (an agent draws its input box late), with no Enter.
 
-## TerminalScreen
+## Screen, view, session
 
-- **Threads.** libvterm is not thread safe and every call goes through the main thread only; a PTY thread never touches the screen (it queues bytes, the main thread feeds `Write`).
-- **Cells.** One code point per cell (a combining mark is dropped); the right half of a wide character is a cell of width 0. A colour is RGB or "default"; reverse video is left to the view.
-- **Revisions** come from one clock, so a number is never reused: a view that remembers the number it saw knows its row is the same iff the number is. Damage is merged to whole rows at the end of each `Write`.
-- **Scrollback** is a ring allocated at the constructor (a steady `Write` allocates nothing); a full ring drops the oldest line. The alternate screen never touches it.
-- **UTF-8 split by a write.** libvterm decodes a character cut by the end of a write wrongly when the run began with ASCII, so `Write` holds back the cut tail (at most 3 bytes) and feeds it with the next write.
-- **Keys.** `SendText(utf8, modifiers)` is typed text: Ctrl + `c` is 0x03, Alt + `x` is ESC `x`. `SendKey` is a `TerminalKey`; libvterm tracks the modes an arrow depends on.
-- **Paste** is bracketed only after the program asked (`ESC[?2004h`). The payload skips libvterm's key path: line breaks become CR and every control character but tab is dropped, so the text can neither end its own bracket (ESC) nor run as keys.
+- **UTF-8 split by a write.** libvterm decodes a character cut by the end of a write wrongly when the run began with ASCII, so `TerminalScreen::Write` holds back the cut tail and feeds it with the next write.
+- **Cells.** One code point per cell; the right half of a wide character is a cell of width 0.
+- **Reverse video is applied by the view**, not the screen: a default colour stays symbolic because the view does not know the palette.
+- **The frame budget** (`kTerminalFrameOutputBytes`) keeps a flood (`yes`) from holding the frame: the rest waits in the PTY's buffer and a leftover wakes the main loop.
+- **Scroll** is an offset in lines, not a place in the text: output while scrolled up leaves it alone; any typing returns to the live screen.
 
-## TerminalView
+## Keyboard, focus and drawing
 
-- **Rebuild rule.** A visible row is rebuilt only when its source (a screen row, or which scrollback line), its revision, the screen object or the screen size differ from the last `Update`. A steady `Update` rebuilds nothing and allocates nothing.
-- **Runs.** Adjacent cells with the same colours and attributes are one `TerminalRun`; a wide character counts two cells.
-- **Reverse is applied here.** The paints are `TerminalPaint`: an RGB value or a symbolic default, because the view does not know the palette and reversed default text is drawn in the background colour; the run's attributes never carry reverse.
-- **Scroll offset** is the caller's (the session's), clamped by `Update` to the scrollback and 0 on the alternate screen; `GetScrollOffset` is the value used. The cursor shows only at offset 0 and when the program shows it.
-
-## TerminalSession
-
-- **Update** drains at most `kTerminalFrameOutputBytes` into the screen, then asks `GetExitCode` and brings the view up to date. The budget keeps a flood (`yes`) from holding the frame: the rest waits in the PTY's buffer and a leftover wakes the main loop.
-- **States.** `Start` makes a new screen and view every time (a restart is `Start` again; the old program is hung up first). A program that ended is `Exited{code}`: the PTY is released, the screen keeps its last picture, typing is ignored. A failed start is `Failed{message}` with the same picture rules. Before any start everything is a no-op.
-- **Scroll** is an offset in lines, not a place in the text: output while scrolled up leaves it alone; any typing returns to the live screen. **Resize** acts only when the size differs (SIGWINCH).
-
-## TerminalSlots and TerminalKeyMap
-
-- **A session is given, not owned.** The window hands the slot its chat's session (`SetSession`; null draws nothing and takes no keys), every frame it changes, and asks the focus once for the new one. The session must outlive its time in the slot: a chat that closes is replaced in the slot first. Each window registers its slot in its own `PanelSlots`. The grid is resized to the slot's region for whichever session it holds.
-- **Drawing.** The cell is the advance of `M` by the line height of the mono font (`ScopedMonoFont`); a run is a background rectangle and its text at `col` times the cell width. Bold is a brighter colour; italic and blink are not drawn. The child is as high as the free room, never under a few rows: a panel too short scrolls.
-- **The focus** is the child window's: an `InvisibleButton` under the picture takes the click (a drag moves nothing), and ImGui's own rule gives it back on a click elsewhere. A panel that is focused but not clicked in has no keyboard.
-- **The keyboard** is owned while focused: every key from Tab to Oem102 is claimed (`SetKeyOwner`) **each frame**, because `DispatchEditorHotkeys` runs before the panels draw and sees the claim of the frame before; owner-aware readers (`Shortcut` with `RouteGlobal`, navigation, Escape) then skip them. `SetNextFrameWantCaptureKeyboard(true)` keeps the keys from the game and `PlatformImeData.WantTextInput` starts SDL's text input. Escape and Tab are the program's.
-- **Keys and text.** Characters come from `io.InputQueueCharacters` (control characters dropped); `MapTerminalKey` keys from `IsKeyPressed` with repeat. A frame that sent a Ctrl or Alt stroke drops its characters (Option + a types another letter on macOS). Ctrl + I, J and M are unmapped. Ctrl + C is 0x03, never a copy.
-- **Modifiers** are the trap: with `ConfigMacOSXBehaviors` ImGui swaps the two keys, so `io.KeyCtrl` is Cmd and `io.KeySuper` the Control key. The program's Control is `KeySuper` there and `KeyCtrl` elsewhere (`GetTerminalModifiers`); a press with the other held is the system's. Paste is Cmd + V on macOS, Ctrl + Shift + V elsewhere.
-- **The wheel** scrolls the scrollback three lines a notch, the remainder kept for a trackpad; the alternate screen has no scrollback and no mouse reporting, so a full-screen program gets no wheel.
+- **A session is given, not owned:** the slot is handed another one, or null, before a chat closes. Each window registers its slot in its own `PanelSlots`, and the grid is resized to the slot's region for whichever session it holds.
+- **The focus** is the child window's: an `InvisibleButton` under the picture takes the click (a drag moves nothing). A panel that is focused but not clicked in has no keyboard.
+- **The keyboard** is claimed key by key **each frame** while focused, because `DispatchEditorHotkeys` runs before the panels draw and sees the claim of the frame before. It is also kept from the game. Escape and Tab are the program's.
+- **Keys and text.** Characters come from `io.InputQueueCharacters`, named keys and strokes from `MapTerminalKey`. A frame that sent a Ctrl or Alt stroke drops its characters (Option + a types another letter on macOS).
+- **Modifiers** are the trap: with `ConfigMacOSXBehaviors` ImGui swaps the two keys, so `io.KeyCtrl` is Cmd and `io.KeySuper` the Control key. The program's Control is `KeySuper` there and `KeyCtrl` elsewhere (`GetTerminalModifiers`); a press with the other held is the system's.
+- **The wheel** scrolls the scrollback; the alternate screen has no scrollback and there is no mouse reporting, so a full-screen program gets no wheel.
+- Bold is a brighter colour; italic and blink are not drawn.
 
 ## PtyProcess
 
 - **Why not `ChildProcess`** (`BECore/Utils`): that is two pipes and no standard input; a PTY gives the program a controlling terminal and a window size.
-- **Threading.** One thread (`Thread`, the lock `Pty process`, `Threading/CLAUDE.md`) `poll`s the master and a self-pipe; the main thread never waits for it. Output is read into a buffer bounded by `kPtyMaxBufferedOutputBytes`: when full the thread stops reading, the program blocks, and the next `Drain` that frees room wakes the thread. `Write` queues into a bounded buffer and refuses when it is full. `onActivity` runs on the thread of the object.
-- **Exit.** The thread reaps with `waitpid(WNOHANG)` on a short tick (a grandchild may keep the terminal open), reads what is left, and only then sets the code. `GetExitCode` answers only once `Drain` has handed over the last byte, so a consumer that drains and then asks never loses the end of the output.
+- **The main thread never waits:** one thread per process reads and writes the master, and the output buffer is bounded, so a program nobody drains blocks.
+- **Exit.** The thread polls `waitpid(WNOHANG)`, because a grandchild may keep the terminal open after the program has ended.
 - **After the fork.** The child of a threaded process may call only async-signal-safe functions, so everything is made before the fork and the child only calls `chdir`, `sigaction`, `close`, `execve` and `_exit(127)`; signals are blocked across the fork and the child resets the handlers it copied (SDL ignores `SIGPIPE`). `TERM` and `COLORTERM` are the caller's `environment`.
-- **Shutdown order.** The destructor wakes the thread: `SIGHUP` (then `SIGCONT`) to the program, its group and the terminal's foreground group, `SIGKILL` after `killGraceMs`; the thread reaps, `join`, then the descriptors close.
-- **Platforms.** The real body is under `SDL_PLATFORM_APPLE || SDL_PLATFORM_LINUX` (`forkpty`); elsewhere `Start` is the error "no terminal on this platform".
+- **Platforms.** Only macOS and Linux can start one (`forkpty`); elsewhere `Start` is an error.

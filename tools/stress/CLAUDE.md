@@ -2,7 +2,7 @@
 
 ## Overview
 
-`BagiStress` is an executable of the engine with an `IGame` of its own (`StressGame`, name `Stress`, namespace `BECore::Stress`) and no game rules: scenes that load the engine in different ways, chosen by argument. It is the target of the engine's benchmarks (`tools/perf`), of a control smoke and of recorded control scenarios, so a change to the renderer, the scene or the UI is measured and tried without a game. How a game plugs in: `src/Modules/Games/CLAUDE.md`. Each scene, its component and its flags: `src/Stress/CLAUDE.md` (`rmlui`: `src/Stress/RmlUi/CLAUDE.md`).
+`BagiStress` is an executable of the engine with an `IGame` of its own (`StressGame`, name `Stress`, namespace `BECore::Stress`) and no game rules: scenes that load the engine in different ways, chosen by argument. It is the target of the engine's benchmarks (`tools/perf`), of a control smoke and of recorded control scenarios, so a change to the renderer, the scene or the UI is measured and tried without a game. How a game plugs in: `src/Modules/Games/CLAUDE.md`. Each scene and its flags: `src/Stress/CLAUDE.md` (`rmlui`: `src/Stress/RmlUi/CLAUDE.md`).
 
 | Scene (`SceneConfig.xml`) | Flag value | Loads |
 |---------------------------|------------|-------|
