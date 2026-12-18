@@ -6,7 +6,7 @@ A game loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, 
 
 ## The engine's verdict on a file (`ModelCheckCommand.h`)
 
-`<exe> --check-model=<file>` is a mode of every game executable for tools that have no editor: it is `ImportGlb()` itself, so what it passes the game loads. It prints one JSON line (`CheckModelFile()` says what is in it) and exits before any window, GPU, content or control server. Exit 0: read; 1: refused; 2: no verdict (the flag is wrong or the file cannot be read; stderr says why, stdout is empty). Desktop only.
+`<exe> --check-model=<file>` is a mode of every game executable for tools that have no editor: it is `ImportGlb()` itself, so what it passes the game loads. It prints one JSON line (`CheckModelFile()` says what is in it) and exits before any window, GPU, content or control server. The check over bytes is `InspectModel()` (`ImportGlb()` + `CountModel()` to a `ModelReport`): `CheckModelFile()` and the asset import of `Widgets/AssetBrowser` both call it, so a file one passes the other passes. Exit 0: read; 1: refused; 2: no verdict (the flag is wrong or the file cannot be read; stderr says why, stdout is empty). Desktop only.
 
 ## Untrusted bytes
 

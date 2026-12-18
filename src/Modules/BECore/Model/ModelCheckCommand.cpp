@@ -12,8 +12,8 @@ namespace BECore {
         constexpr StringView kCheckPrefix = "--check-model=";
         constexpr StringView kCheckFlag = "--check-model";
 
-        void WriteCounts(JsonWriter& writer, const ModelData& model) {
-            const ModelCounts counts = CountModel(model);
+        void WriteCounts(JsonWriter& writer, const ModelReport& report) {
+            const ModelCounts& counts = report.counts;
             writer.Member("meshes", counts.meshes);
             writer.Member("vertices", counts.vertices);
             writer.Member("triangles", counts.triangles);
@@ -24,7 +24,7 @@ namespace BECore {
             writer.Member("clips", counts.clips);
             writer.Key("warnings");
             writer.BeginArray();
-            for (const String& warning : model.warnings) {
+            for (const String& warning : report.warnings) {
                 writer.Value(StringView(warning));
             }
             writer.EndArray();
@@ -53,6 +53,14 @@ namespace BECore {
         return counts;
     }
 
+    std::expected<ModelReport, String> InspectModel(Span<const uint8_t> bytes) {
+        auto model = ImportGlb(bytes);
+        if (!model) {
+            return std::unexpected(std::move(model.error()));
+        }
+        return ModelReport{CountModel(*model), std::move(model->warnings)};
+    }
+
     std::expected<Optional<String>, String> ParseModelCheckArguments(Span<const String> arguments) {
         Optional<String> file;
         for (const String& argument : arguments) {
@@ -76,16 +84,16 @@ namespace BECore {
         if (!bytes) {
             return std::unexpected(bytes.error());
         }
-        const auto model = ImportGlb({bytes->data(), bytes->size()});
+        const auto report = InspectModel({bytes->data(), bytes->size()});
 
         ModelVerdict verdict;
         JsonWriter writer(verdict.json);
         writer.BeginObject();
-        writer.Member("ok", model.has_value());
-        if (model) {
-            WriteCounts(writer, *model);
+        writer.Member("ok", report.has_value());
+        if (report) {
+            WriteCounts(writer, *report);
         } else {
-            writer.Member("error", StringView(model.error()));
+            writer.Member("error", StringView(report.error()));
             verdict.exitCode = kModelCheckExitRefused;
         }
         writer.EndObject();

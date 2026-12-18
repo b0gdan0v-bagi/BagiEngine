@@ -92,6 +92,29 @@ namespace BECore::Tests {
         EXPECT_EQ(error, imported.error());
     }
 
+    TEST(ModelCheckCommandTest, InspectModelGivesTheCountsAndWarningsOfBytes) {
+        GlbBuilder glb;
+        const uint32_t triangle = glb.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+        const String members = Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{0}}}}},{{"attributes":{{"POSITION":{0}}},"mode":0}}]}}])", triangle);
+        const Vector<uint8_t> bytes = glb.Build(members);
+
+        const auto report = InspectModel({bytes.data(), bytes.size()});
+        ASSERT_TRUE(report.has_value()) << report.error().c_str();
+        EXPECT_EQ(report->counts.meshes, 1u);
+        EXPECT_EQ(report->counts.triangles, 1u);
+        EXPECT_EQ(report->warnings.size(), 1u);
+    }
+
+    TEST(ModelCheckCommandTest, InspectModelRefusesWithTheSentenceOfTheImport) {
+        const Vector<uint8_t> bytes = GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])");
+        const auto imported = ImportGlb({bytes.data(), bytes.size()});
+        ASSERT_FALSE(imported.has_value());
+
+        const auto report = InspectModel({bytes.data(), bytes.size()});
+        ASSERT_FALSE(report.has_value());
+        EXPECT_EQ(report.error(), imported.error());
+    }
+
     TEST(ModelCheckCommandTest, AFileThatCannotBeReadHasNoVerdict) {
         const TestTempFolder folder("ModelCheck");
         const String missing = folder.PathOf("missing.glb");

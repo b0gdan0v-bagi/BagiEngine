@@ -216,9 +216,13 @@ TEXTS: dict[str, Text] = {
         {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "folder": "every file below this virtual folder", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
-        "Copies a picture, sound, font or model of this machine into assets/ and answers its path; never replaces a file.",
+        "Copies a picture, sound, font or model of this machine into assets/, answers its path; never replaces a file.",
         {"source": "absolute path on this machine", "folder": "under assets/; none: by kind", "name": "without extension; none: the source's", "sprite": "picture only: its sprite entry"},
         next="`path` is what scene_set or doc_set writes into a field.",
+    ),
+    "model_check": Text(
+        "Checks a .glb with the engine's import: counts and warnings, or why it is refused. Imports nothing.",
+        {"source": "absolute path, or assets/..."},
     ),
     "editor_commands": Text(
         "Lists the editor's command rows (menus, toolbar, palette): the groups, the rows of a group or a search, or one row in full.",

@@ -2,7 +2,9 @@
 #include <BECore/Config/XmlDocument.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Format/Format.h>
+#include <BECore/Model/GltfImport.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <Common/GlbBuilder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Common/TempPath.h>
@@ -23,9 +25,19 @@ namespace BECore::Tests {
         constexpr uint32_t kSampleRate = 8000;
         constexpr size_t kSampleCount = 80;
 
-        /// The bytes of a file that only begins like a font or a model: an import judges those by their first bytes
+        /// The bytes of a file that only begins like a font: an import judges those by their first bytes
         String MagicFile(StringView magic) {
             return Format("{}{}", magic, "............");
+        }
+
+        /// A model of one mesh with one triangle, plus @p extraPrimitives (JSON of more primitives, a point one makes a warning)
+        String ModelBytes(StringView extraPrimitives = {}) {
+            GlbBuilder glb;
+            const uint32_t triangle = glb.Accessor<float>("VEC3", {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f});
+            const String members = Format(R"("meshes":[{{"primitives":[{{"attributes":{{"POSITION":{0}}}}}{1}]}}])", triangle,
+                                          extraPrimitives.empty() ? String() : Format(R"(,{{"attributes":{{"POSITION":{}}},{}}})", triangle, extraPrimitives));
+            const Vector<uint8_t> bytes = glb.Build(members);
+            return String(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         }
 
         /// What a save of the library writes: its sprites into the file the test reads back
@@ -163,7 +175,7 @@ namespace BECore::Tests {
         const String picture = PictureSource("hero.png");
         const String sound = SoundSource("boom.wav");
         const String font = Source("serif.ttf", MagicFile(StringView("\0\1\0\0", 4)));
-        const String model = Source("rock.glb", MagicFile("glTF"));
+        const String model = Source("rock.glb", ModelBytes());
 
         const auto png = Import(Request(picture));
         const auto wav = Import(Request(sound));
@@ -304,7 +316,41 @@ namespace BECore::Tests {
         ExpectRefused(Request(Source("fake.wav", "this is text")), AssetImportCode::UnsupportedAsset, "sound");
         ExpectRefused(Request(Source("fake.ttf", "this is text")), AssetImportCode::UnsupportedAsset, "font");
         ExpectRefused(Request(Source("fake.otf", "")), AssetImportCode::UnsupportedAsset, "font");
-        ExpectRefused(Request(Source("fake.glb", "gl")), AssetImportCode::UnsupportedAsset, "glTF");
+        ExpectRefused(Request(Source("fake.glb", "gl")), AssetImportCode::UnsupportedAsset, "model");
+        ExpectRefused(Request(Source("magic.glb", MagicFile("glTF"))), AssetImportCode::UnsupportedAsset, "model");
+    }
+
+    TEST_F(AssetImportTest, AModelIsImportedWithWhatTheEngineMakesOfIt) {
+        const String model = Source("rock.glb", ModelBytes());
+
+        const auto imported = Import(Request(model));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        const ModelReport& report = Require(imported->model);
+        EXPECT_EQ(report.counts.meshes, 1u);
+        EXPECT_EQ(report.counts.triangles, 1u);
+        EXPECT_EQ(report.counts.vertices, 3u);
+        EXPECT_TRUE(report.warnings.empty());
+        EXPECT_EQ(ReadFile(InGame("assets/models/rock.glb")), ReadFile(Path(model)));
+    }
+
+    TEST_F(AssetImportTest, AModelWithAWarningIsImportedAndListsIt) {
+        const String model = Source("points.glb", ModelBytes(R"("mode":0)"));
+
+        const auto imported = Import(Request(model));
+
+        ASSERT_TRUE(imported.has_value()) << imported.error().message.c_str();
+        EXPECT_EQ(Require(imported->model).warnings.size(), 1u);
+    }
+
+    TEST_F(AssetImportTest, AModelTheImporterRefusesIsRefusedWithItsSentenceAndNothingIsWritten) {
+        const Vector<uint8_t> draco = GlbBuilder().Build(R"("extensionsRequired":["KHR_draco_mesh_compression"])");
+        const Vector<uint8_t> twoBuffers = GlbBuilder().Build(R"("buffers":[{"byteLength":4},{"byteLength":4}])");
+        for (const Vector<uint8_t>* bytes : {&draco, &twoBuffers}) {
+            const auto refused = ImportGlb({bytes->data(), bytes->size()});
+            ASSERT_FALSE(refused.has_value());
+            ExpectRefused(Request(Source("bad.glb", String(reinterpret_cast<const char*>(bytes->data()), bytes->size()))), AssetImportCode::UnsupportedAsset, StringView(refused.error()));
+        }
     }
 
     TEST_F(AssetImportTest, AFolderOutsideTheAssetsIsRefused) {
