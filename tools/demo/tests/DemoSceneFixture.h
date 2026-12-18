@@ -47,7 +47,7 @@ namespace BECore::Demo::Tests {
         /// The output is the scene's view, so a canvas unit and a scene unit are a pixel
         static constexpr float kOutputWidth = 1280.0f;
         static constexpr float kOutputHeight = 720.0f;
-        /// The tweens that the Animate toggle does not stop: the looping clip of the Dissolve cell, and the lantern's flicker of DemoShowcase, whose
+        /// The tweens that the Animate toggle does not stop: the looping clip of the Dissolve cell, and the coal's flicker of DemoShowcase, whose
         /// player starts when the manager activates that first scene and is not cancelled when the game shows DemoScene
         static constexpr size_t kClipTweens = 2;
         static constexpr const char* kBindingsNode = "Bindings";

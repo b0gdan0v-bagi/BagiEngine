@@ -1,212 +1,162 @@
 <?xml version="1.0"?>
 <SceneManager contentVersion="8">
   <scenes>
-    <!-- The showcase: the scene made to look good on a first launch, a diorama of the 3D renderer (assets/models/showcase_*.glb, written by assets/make_showcase_models.py) with the 2D layer over it. The camera circles the island in a minute (DemoOrbitComponent);
-         every 3D node is top level, the island's middle is the origin, and the props stand on the hills at the height the script's island_height gives (tools/demo/CLAUDE.md, "The showcase scene") -->
+    <!-- The showcase: the scene made to look good on a first launch, a diorama of the 3D renderer with no 2D layer but the switcher. Four people play mahjong in a dim
+         room under one lamp, the camera circling the table in a minute (DemoOrbitComponent). The models are showcase_*.glb, made in Blender (tools/demo/CLAUDE.md,
+         "The showcase scene"); a chair and a player share the transform of their seat, the table's middle is the origin and the floor is y = 0 -->
     <scene type="Scene" name="DemoShowcase" viewWidth="1280" viewHeight="720">
       <nodes>
-        <!-- 13 m from the island's middle and 6 m above its target, a little over the ground, so the whole island and a strip of sky over the horizon are in the picture. It draws through the post chain of DemoPhysics3D's camera with a touch more bloom for the lamps and the window; the far plane lets the mist plane reach the horizon -->
+        <!-- 2.2 m from the table and 0.95 m over its felt, about the eyes of a standing onlooker. The post chain of DemoPhysics3D's camera with a faint bloom, only the coal and the bulb bloom -->
         <node name="Camera3D">
           <components>
-            <component type="TransformComponent" y="6.3" z="13" />
-            <component type="Camera3DComponent" farPlane="4000" tonemap="Aces" exposure="1" bloomStrength="0.2" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.3" vignetteRadius="0.5" />
-            <component type="DemoOrbitComponent" radius="13" height="6" degreesPerSecond="6">
-              <target x="0" y="0.3" z="0" />
+            <component type="TransformComponent" y="1.7" z="2.2" />
+            <component type="Camera3DComponent" nearPlane="0.05" farPlane="30" tonemap="Aces" exposure="1.1" bloomStrength="0.08" bloomThreshold="1.5" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.45" vignetteRadius="0.45" />
+            <component type="DemoOrbitComponent" radius="2.2" height="0.95" degreesPerSecond="6">
+              <target x="0" y="0.75" z="0" />
             </component>
           </components>
         </node>
-        <node name="Sun">
+        <!-- The lamp's light on the table, straight down and a little tilted so no shadow edge is exactly along a tile: the only shadow caster, its box just over the
+             table, the chairs and the people. The ambient light is the dim cool rest of the room -->
+        <node name="LampShadow">
           <components>
             <component type="TransformComponent">
-              <rotation x="-0.54436733" y="-0.27218366" z="0" w="0.79346094" />
+              <rotation x="-0.67559" y="0.0" z="-0.03" w="0.73668" />
             </component>
-            <component type="DirectionalLightComponent" castShadow="true" shadowRadius="9" shadowResolution="2048" shadowBias="0.03" />
+            <component type="DirectionalLightComponent" intensity="0.55" ambientIntensity="0.3" castShadow="true" shadowRadius="1.7" shadowResolution="2048" shadowBias="0.01">
+              <color r="255" g="216" b="168" a="255" />
+              <ambientColor r="110" g="118" b="150" a="255" />
+            </component>
           </components>
         </node>
-        <!-- The sky of DemoPhysics3D, whose sun is opposite to the node Sun. The camera circles, so the whole sky shows over the horizon. The island is 6.5 to 20 m from the camera: the fog starts at 14 m and takes a seventh
-             of the far side's colour (1 - e^(-0.02 * 8)), while the mist plane under the island, which reaches the horizon, fades into fogColor, the horizon's colour written out by make_sky.py -->
+        <!-- The lamp's warm cone: what makes the floor and the walls fall off into the dark -->
+        <node name="LampSpot">
+          <components>
+            <component type="TransformComponent" y="1.62">
+              <rotation x="-0.70711" y="0" z="0" w="0.70711" />
+            </component>
+            <component type="SpotLightComponent" intensity="4" range="4.5" innerAngle="35" outerAngle="75">
+              <color r="255" g="200" b="140" a="255" />
+            </component>
+          </components>
+        </node>
+        <!-- The sky only lights: the room hides it, and there is no fog indoors -->
         <node name="Environment">
           <components>
-            <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="1" yawDegrees="0" showSky="true" skyIntensity="1" fogEnabled="true" fogDensity="0.02" fogHeightFalloff="0" fogBaseHeight="0" fogStartDistance="14">
-              <fogColor r="206" g="223" b="246" a="255" />
+            <component type="EnvironmentComponent" environment="assets/textures/demo_sky.hdr" intensity="0.2" yawDegrees="0" showSky="false" skyIntensity="1" fogEnabled="false" />
+          </components>
+        </node>
+        <node name="Room">
+          <components>
+            <component type="TransformComponent" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_room.glb" />
+          </components>
+        </node>
+        <node name="MahjongTable">
+          <components>
+            <component type="TransformComponent" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_table.glb" />
+          </components>
+        </node>
+        <node name="ChairSouth">
+          <components>
+            <component type="TransformComponent" x="-0.0000" z="-0.6700">
+              <rotation x="0" y="0.000000" z="0" w="1.000000" />
             </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_chair.glb" />
           </components>
         </node>
-        <!-- The plane far below the island that the fog turns into a sea of mist -->
-        <node name="Ground">
+        <!-- plays a tile from the hand onto the discards, then takes the hookah's hose from East, smokes and hands it back: the same length as
+             East's clip and the hookah's, at the same speed, so the three meet at the hand-overs -->
+        <node name="PlayerSouth">
           <components>
-            <component type="TransformComponent" y="-3" />
-            <component type="MeshRendererComponent" shape="Plane">
-              <size x="4000" y="0" z="4000" />
-              <material>
-                <tint r="206" g="223" b="246" a="255" />
-              </material>
+            <component type="TransformComponent" x="-0.0000" z="-0.6700">
+              <rotation x="0" y="0.000000" z="0" w="1.000000" />
             </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_player_discard.glb" />
+            <component type="AnimatorComponent" clip="Share" />
           </components>
         </node>
-        <node name="Island">
+        <node name="ChairWest">
           <components>
-            <component type="TransformComponent" x="0" y="0" z="0" />
-            <component type="ModelRendererComponent" model="assets/models/showcase_island.glb" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine1">
-          <components>
-            <component type="TransformComponent" x="-5" y="-0.197" z="-1" scaleX="1.2" scaleY="1.2" scaleZ="1.2" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine2">
-          <components>
-            <component type="TransformComponent" x="-4.4" y="-0.04" z="-4" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine3">
-          <components>
-            <component type="TransformComponent" x="-1.5" y="0.139" z="-5.2" scaleX="1.3" scaleY="1.3" scaleZ="1.3" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine4">
-          <components>
-            <component type="TransformComponent" x="1.2" y="-0.381" z="-5.6" scaleX="1.1" scaleY="1.1" scaleZ="1.1" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine5">
-          <components>
-            <component type="TransformComponent" x="3.8" y="-0.202" z="-4.4" scaleX="1.25" scaleY="1.25" scaleZ="1.25" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine6">
-          <components>
-            <component type="TransformComponent" x="5.4" y="-0.118" z="-1.8" scaleX="0.9" scaleY="0.9" scaleZ="0.9" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine7">
-          <components>
-            <component type="TransformComponent" x="5.2" y="-0.211" z="2.6" scaleX="1.15" scaleY="1.15" scaleZ="1.15" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine8">
-          <components>
-            <component type="TransformComponent" x="3.2" y="-0.404" z="4.8" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine9">
-          <components>
-            <component type="TransformComponent" x="-0.5" y="-0.142" z="5.4" scaleX="1.2" scaleY="1.2" scaleZ="1.2" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine10">
-          <components>
-            <component type="TransformComponent" x="-3.6" y="0.137" z="4.4" scaleX="0.95" scaleY="0.95" scaleZ="0.95" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcasePine" name="Pine11">
-          <components>
-            <component type="TransformComponent" x="-5.6" y="0.057" z="1.8" scaleX="1.1" scaleY="1.1" scaleZ="1.1" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcaseRock" name="Rock1">
-          <components>
-            <component type="TransformComponent" x="-2.6" y="-0.01" z="2.3" scaleX="1.2" scaleY="1.2" scaleZ="1.2" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcaseRock" name="Rock2">
-          <components>
-            <component type="TransformComponent" x="-1.9" y="0.094" z="3" scaleX="0.7" scaleY="0.7" scaleZ="0.7" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcaseRock" name="Rock3">
-          <components>
-            <component type="TransformComponent" x="4.4" y="-0.191" z="-2.6" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcaseRock" name="Rock4">
-          <components>
-            <component type="TransformComponent" x="2.2" y="-0.074" z="3.4" scaleX="0.8" scaleY="0.8" scaleZ="0.8" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcaseRock" name="Rock5">
-          <components>
-            <component type="TransformComponent" x="-4.8" y="-0.028" z="-0.2" scaleX="1.1" scaleY="1.1" scaleZ="1.1" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcaseRock" name="Rock6">
-          <components>
-            <component type="TransformComponent" x="0.4" y="-0.113" z="-3.9" scaleX="0.9" scaleY="0.9" scaleZ="0.9" />
-          </components>
-        </node>
-        <node ref="nodes/ShowcaseRock" name="Rock7">
-          <components>
-            <component type="TransformComponent" x="1.8" y="0.008" z="-2.4" scaleX="0.6" scaleY="0.6" scaleZ="0.6" />
-          </components>
-        </node>
-        <node name="Hut">
-          <components>
-            <component type="TransformComponent" x="-2.2" y="-0.049" z="-2.6" />
-            <component type="ModelRendererComponent" model="assets/models/showcase_hut.glb" />
-          </components>
-        </node>
-        <node name="Lantern">
-          <components>
-            <component type="TransformComponent" x="-0.2" y="-0.02" z="-1.2" />
-            <component type="ModelRendererComponent" model="assets/models/showcase_lantern.glb" />
-          </components>
-        </node>
-        <node name="Pedestal">
-          <components>
-            <component type="TransformComponent" x="3" y="-0.02" z="0.8" />
-            <component type="ModelRendererComponent" model="assets/models/showcase_pedestal.glb" />
-          </components>
-        </node>
-        <node name="Crystal">
-          <components>
-            <component type="TransformComponent" x="3" y="1.58" z="0.8" />
-            <component type="ModelRendererComponent" model="assets/models/demo_crystal.glb" />
-            <component type="DemoSpinComponent" degreesPerSecond="40" />
-          </components>
-        </node>
-        <node name="ChromeBall">
-          <components>
-            <component type="TransformComponent" x="-1.2" y="0.455" z="1.8" scaleX="1.3" scaleY="1.3" scaleZ="1.3" />
-            <component type="ModelRendererComponent" model="assets/models/demo_ball.glb" materialPath="assets/materials/ShowcaseChrome.material.xml" />
-          </components>
-        </node>
-        <node name="Figure">
-          <components>
-            <component type="TransformComponent" x="0.9" y="0" z="-0.4">
-              <rotation x="0.000000" y="-0.216440" z="0.000000" w="0.976296" />
+            <component type="TransformComponent" x="-0.6700" z="-0.0000">
+              <rotation x="0" y="0.707107" z="0" w="0.707107" />
             </component>
-            <component type="ModelRendererComponent" model="assets/models/crowd_figure.glb" />
-            <component type="AnimatorComponent" clip="idle">
-              <layers>
-                <item name="upper" clip="wave">
-                  <joints>
-                    <item value="spine" />
-                  </joints>
-                </item>
-              </layers>
-            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_chair.glb" />
           </components>
         </node>
-        <node name="LanternLight">
+        <!-- plays our match-3 on a phone; the screen is a picture of BagiMatch3 -->
+        <node name="PlayerWest">
           <components>
-            <component type="TransformComponent" x="-0.2" y="2.08" z="-1.2" />
-            <component type="PointLightComponent" intensity="3" range="7">
-              <color r="255" g="168" b="72" a="255" />
+            <component type="TransformComponent" x="-0.6700" z="-0.0000">
+              <rotation x="0" y="0.707107" z="0" w="0.707107" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_player_phone.glb" />
+            <component type="AnimatorComponent" clip="Phone" />
+          </components>
+        </node>
+        <node name="ChairNorth">
+          <components>
+            <component type="TransformComponent" x="-0.0000" z="0.6700">
+              <rotation x="0" y="1.000000" z="0" w="0.000000" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_chair.glb" />
+          </components>
+        </node>
+        <!-- the same move as South, slower, so the two never reach together -->
+        <node name="PlayerNorth">
+          <components>
+            <component type="TransformComponent" x="-0.0000" z="0.6700">
+              <rotation x="0" y="1.000000" z="0" w="0.000000" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_player_discard_b.glb" />
+            <component type="AnimatorComponent" clip="DiscardB" speed="0.87" />
+          </components>
+        </node>
+        <node name="ChairEast">
+          <components>
+            <component type="TransformComponent" x="0.6700" z="-0.0000">
+              <rotation x="0" y="-0.707107" z="0" w="0.707107" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_chair.glb" />
+          </components>
+        </node>
+        <!-- smokes the hookah and hands the hose to South; the smoke is puffs on bones of the model -->
+        <node name="PlayerEast">
+          <components>
+            <component type="TransformComponent" x="0.6700" z="-0.0000">
+              <rotation x="0" y="-0.707107" z="0" w="0.707107" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_player_hookah.glb" />
+            <component type="AnimatorComponent" clip="Smoke" />
+          </components>
+        </node>
+        <!-- The hookah between East and South: its hose is a bone chain whose clip is a rope simulated and baked in Blender (todo physics3d-rope) -->
+        <node name="Hookah">
+          <components>
+            <component type="TransformComponent" x="0.55" z="-0.42" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_hookah.glb" />
+            <component type="AnimatorComponent" clip="Hose" />
+          </components>
+        </node>
+        <!-- The glow of the hookah's coal, flickering -->
+        <node name="CoalGlow">
+          <components>
+            <component type="TransformComponent" x="0.55" y="0.74" z="-0.42" />
+            <component type="PointLightComponent" intensity="0.3" range="0.8">
+              <color r="255" g="120" b="40" a="255" />
             </component>
             <component type="AnimationPlayerComponent">
               <clip loop="true">
                 <tracks>
                   <track path="component/PointLightComponent/intensity" kind="Float">
                     <keys>
-                        <key time="0" ease="SineInOut" value="3.0" />
-                        <key time="0.5" ease="SineInOut" value="2.6" />
-                        <key time="1.1" ease="SineInOut" value="3.2" />
-                        <key time="1.8" ease="SineInOut" value="2.7" />
-                        <key time="2.4" ease="SineInOut" value="3.1" />
-                        <key time="3.0" ease="SineInOut" value="2.5" />
-                        <key time="3.6" ease="SineInOut" value="3.2" />
-                        <key time="4.2" value="3.0" />
+                        <key time="0" ease="SineInOut" value="0.3" />
+                        <key time="0.4" ease="SineInOut" value="0.22" />
+                        <key time="0.9" ease="SineInOut" value="0.34" />
+                        <key time="1.5" ease="SineInOut" value="0.25" />
+                        <key time="2.1" ease="SineInOut" value="0.33" />
+                        <key time="2.6" value="0.3" />
                     </keys>
                   </track>
                 </tracks>
@@ -214,70 +164,12 @@
             </component>
           </components>
         </node>
-        <node name="WindowLight">
+        <!-- The phone's screen on West's face -->
+        <node name="PhoneGlow">
           <components>
-            <component type="TransformComponent" x="-1.45" y="1.081" z="-0.8" />
-            <component type="PointLightComponent" intensity="2" range="4.5">
-              <color r="255" g="140" b="55" a="255" />
-            </component>
-          </components>
-        </node>
-        <node name="CrystalSpot">
-          <components>
-            <component type="TransformComponent" x="4.8" y="3.38" z="2.8">
-              <rotation x="-0.271258" y="0.342809" z="0.104092" w="0.893345" />
-            </component>
-            <component type="SpotLightComponent" intensity="45" range="8" innerAngle="18" outerAngle="40">
-              <color r="30" g="190" b="255" a="255" />
-            </component>
-          </components>
-        </node>
-        <!-- The 2D layer, over the 3D. Floating light: gold specks that drift up from the bottom edge of the view, a few at a time -->
-        <node name="Fireflies" layer="1">
-          <components>
-            <component type="TransformComponent" x="640" y="700" />
-            <component type="RectComponent" width="1280" height="60" />
-            <component type="ParticleEmitterComponent">
-              <effect looping="true" rate="12" maxParticles="128" seed="11" lifetimeMin="5" lifetimeMax="8" shape="Rect" speedMin="14" speedMax="34" direction="270" spread="40" sizeJitter="0.5" spriteId="DemoSpark" blend="Add" frameClass="DecorativeLoop">
-                <size from="28" to="8" />
-                <color ease="QuadIn">
-                  <from r="255" g="226" b="140" a="230" />
-                  <to r="255" g="170" b="80" a="0" />
-                </color>
-              </effect>
-            </component>
-          </components>
-        </node>
-        <node name="Puppet" layer="2">
-          <components>
-            <component type="TransformComponent" x="80" y="500" />
-            <component type="RectComponent" width="110" height="190" />
-            <component type="SkeletonComponent" skeleton="assets/skeleton/puppet.skeleton.xml" clip="walk">
-              <layers>
-                <item name="arm" clip="wave">
-                  <bones>
-                    <item value="front-upper-arm" />
-                  </bones>
-                </item>
-              </layers>
-            </component>
-          </components>
-        </node>
-        <node name="Caption" layer="10">
-          <components>
-            <component type="UICanvasComponent" space="SceneView">
-              <elements>
-                <element type="UIElement" name="Title" anchor="Top" y="20" width="900" height="68" fontSize="54">
-                  <components>
-                    <component type="UITextComponent" text="{#demo.showcase.title}" fontFamily="Russo One" textColor="255,236,180,255" align="Center" verticalAlign="Center" wrap="false" textOutline="3,40,30,60,255" textShadow="3,4,#0000008C" />
-                  </components>
-                </element>
-                <element type="UIElement" name="Hint" anchor="Bottom" y="-20" width="1000" height="40" fontSize="24">
-                  <components>
-                    <component type="UITextComponent" text="{#demo.showcase.hint}" textColor="255,255,255,255" align="Center" verticalAlign="Center" wrap="false" textOutline="2,30,40,70,255" textShadow="2,2,#0000008C" />
-                  </components>
-                </element>
-              </elements>
+            <component type="TransformComponent" x="-0.4" y="1.02" z="0" />
+            <component type="PointLightComponent" intensity="0.08" range="0.5">
+              <color r="150" g="190" b="255" a="255" />
             </component>
           </components>
         </node>

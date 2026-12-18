@@ -1,8 +1,0 @@
-<?xml version="1.0"?>
-<!-- A pine of the showcase scene: assets/models/showcase_pine.glb, 3 m tall, its foot at the node's origin; a scale makes it taller or smaller -->
-<node contentVersion="8" name="ShowcasePine">
-  <components>
-    <component type="TransformComponent" />
-    <component type="ModelRendererComponent" model="assets/models/showcase_pine.glb" />
-  </components>
-</node>
