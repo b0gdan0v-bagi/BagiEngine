@@ -6,11 +6,11 @@
          "The showcase scene"); a chair and a player share the transform of their seat, the table's middle is the origin and the floor is y = 0 -->
     <scene type="Scene" name="DemoShowcase" viewWidth="1280" viewHeight="720">
       <nodes>
-        <!-- 2.2 m from the table and 0.95 m over its felt, about the eyes of a standing onlooker. The post chain of DemoPhysics3D's camera with more bloom for the lamp -->
+        <!-- 2.2 m from the table and 0.95 m over its felt, about the eyes of a standing onlooker. The post chain of DemoPhysics3D's camera with a faint bloom, only the coal and the bulb bloom -->
         <node name="Camera3D">
           <components>
             <component type="TransformComponent" y="1.7" z="2.2" />
-            <component type="Camera3DComponent" nearPlane="0.05" farPlane="30" tonemap="Aces" exposure="1.1" bloomStrength="0.25" bloomThreshold="1" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.45" vignetteRadius="0.45" />
+            <component type="Camera3DComponent" nearPlane="0.05" farPlane="30" tonemap="Aces" exposure="1.1" bloomStrength="0.08" bloomThreshold="1.5" fxaa="true" lutTexture="assets/textures/demo_grade_lut.png" lutStrength="0.6" vignetteStrength="0.45" vignetteRadius="0.45" />
             <component type="DemoOrbitComponent" radius="2.2" height="0.95" degreesPerSecond="6">
               <target x="0" y="0.75" z="0" />
             </component>
@@ -66,14 +66,15 @@
             <component type="ModelRendererComponent" model="assets/models/showcase_chair.glb" />
           </components>
         </node>
-        <!-- plays a tile from the hand onto the discards -->
+        <!-- plays a tile from the hand onto the discards, then takes the hookah's hose from East, smokes and hands it back: the same length as
+             East's clip and the hookah's, at the same speed, so the three meet at the hand-overs -->
         <node name="PlayerSouth">
           <components>
             <component type="TransformComponent" x="-0.0000" z="-0.6700">
               <rotation x="0" y="0.000000" z="0" w="1.000000" />
             </component>
             <component type="ModelRendererComponent" model="assets/models/showcase_player_discard.glb" />
-            <component type="AnimatorComponent" clip="Discard" />
+            <component type="AnimatorComponent" clip="Share" />
           </components>
         </node>
         <node name="ChairWest">
@@ -120,7 +121,7 @@
             <component type="ModelRendererComponent" model="assets/models/showcase_chair.glb" />
           </components>
         </node>
-        <!-- smokes the hookah beside his chair; the smoke is puffs on bones of the model -->
+        <!-- smokes the hookah and hands the hose to South; the smoke is puffs on bones of the model -->
         <node name="PlayerEast">
           <components>
             <component type="TransformComponent" x="0.6700" z="-0.0000">
@@ -130,7 +131,15 @@
             <component type="AnimatorComponent" clip="Smoke" />
           </components>
         </node>
-        <!-- The glow of the hookah's coal (East's model), flickering -->
+        <!-- The hookah between East and South: its hose is a bone chain whose clip is a rope simulated and baked in Blender (todo physics3d-rope) -->
+        <node name="Hookah">
+          <components>
+            <component type="TransformComponent" x="0.55" z="-0.42" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_hookah.glb" />
+            <component type="AnimatorComponent" clip="Hose" />
+          </components>
+        </node>
+        <!-- The glow of the hookah's coal, flickering -->
         <node name="CoalGlow">
           <components>
             <component type="TransformComponent" x="0.55" y="0.74" z="-0.42" />

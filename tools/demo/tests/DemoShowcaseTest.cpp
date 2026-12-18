@@ -31,8 +31,8 @@ namespace BECore::Demo::Tests {
     namespace {
 
         /// The models of the scene, made in Blender; a `showcase_*.glb` of that folder that is not here is checked too, a file here that is missing fails
-        constexpr StringView kModelNames[] = {"showcase_room.glb",         "showcase_table.glb",        "showcase_chair.glb", "showcase_player_discard.glb", "showcase_player_discard_b.glb",
-                                              "showcase_player_phone.glb", "showcase_player_hookah.glb"};
+        constexpr StringView kModelNames[] = {"showcase_room.glb",         "showcase_table.glb",         "showcase_chair.glb", "showcase_player_discard.glb", "showcase_player_discard_b.glb",
+                                              "showcase_player_phone.glb", "showcase_player_hookah.glb", "showcase_hookah.glb"};
         constexpr StringView kModelPrefix = "showcase_";
         constexpr StringView kModelSuffix = ".glb";
 
@@ -56,11 +56,9 @@ namespace BECore::Demo::Tests {
 
         /// A player and a chair stand on the same seat transform; a player's box is its rest pose, seated
         constexpr ModelSize kModelSizes[] = {
-            {"showcase_room.glb", {6.0f, 2.8f, 6.0f}, 0.0f},
-            {"showcase_table.glb", {0.92f, 0.8f, 0.92f}, 0.0f},  // the felt is 0.76 m up
-            {"showcase_chair.glb", {0.44f, 0.9f, 0.45f}, 0.0f},
-            {"showcase_player_discard.glb", {0.54f, 1.33f, 0.78f}, 0.0f},
-            {"showcase_player_hookah.glb", {0.8f, 1.34f, 0.78f}, 0.0f},  // the hookah stands on the floor beside the chair
+            {"showcase_room.glb", {6.0f, 2.8f, 6.0f}, 0.0f},     {"showcase_table.glb", {0.92f, 0.8f, 0.92f}, 0.0f},  // the felt is 0.76 m up
+            {"showcase_chair.glb", {0.44f, 0.9f, 0.45f}, 0.0f},  {"showcase_player_discard.glb", {0.54f, 1.33f, 0.78f}, 0.0f}, {"showcase_player_hookah.glb", {0.54f, 1.33f, 0.78f}, 0.0f},
+            {"showcase_hookah.glb", {0.35f, 0.86f, 0.5f}, 0.0f},  // the rest pose is the hose in East's hand, as the clip starts
         };
 
         /// The players: the clip each plays, as its model names it
@@ -69,7 +67,7 @@ namespace BECore::Demo::Tests {
             StringView clip;
         };
 
-        constexpr Player kPlayers[] = {{"PlayerSouth", "Discard"}, {"PlayerWest", "Phone"}, {"PlayerNorth", "DiscardB"}, {"PlayerEast", "Smoke"}};
+        constexpr Player kPlayers[] = {{"PlayerSouth", "Share"}, {"PlayerWest", "Phone"}, {"PlayerNorth", "DiscardB"}, {"PlayerEast", "Smoke"}};
 
         Path AssetsFolder() {
             return Path(BagiContentRoots::kEngine) / "tools" / "demo" / "assets";
@@ -267,7 +265,7 @@ namespace BECore::Demo::Tests {
     TEST(DemoShowcaseModelsTest, TheLampThePhoneAndTheCoalGiveOffLightAndTheGlassAndTheSmokeAreSeenThrough) {
         const auto room = ImportNamed("showcase_room.glb");
         const auto phone = ImportNamed("showcase_player_phone.glb");
-        const auto hookah = ImportNamed("showcase_player_hookah.glb");
+        const auto hookah = ImportNamed("showcase_hookah.glb");
         ASSERT_TRUE(room.has_value() && phone.has_value() && hookah.has_value());
         EXPECT_TRUE(HasEmissivePrimitive(*room));
         EXPECT_TRUE(HasEmissivePrimitive(*phone));
@@ -345,6 +343,32 @@ namespace BECore::Demo::Tests {
             EXPECT_FALSE(model->skins.empty()) << renderer->_model.CStr();
         }
         EXPECT_NE(Node("PlayerSouth").GetComponent<AnimatorComponent>()->_speed, Node("PlayerNorth").GetComponent<AnimatorComponent>()->_speed);
+    }
+
+    /// South and East hand the hookah's hose to each other: their clips and the hookah's have one length and one speed, so the hand-overs meet
+    TEST_F(DemoShowcaseTest, TheHookahAndItsTwoSmokersPlayOneCycle) {
+        constexpr StringView kSharing[] = {"Hookah", "PlayerSouth", "PlayerEast"};
+        constexpr float kDurationTolerance = 1e-3f;
+        Optional<float> duration;
+        for (const StringView name : kSharing) {
+            const auto animator = Node(name).GetComponent<AnimatorComponent>();
+            const auto renderer = Node(name).GetComponent<ModelRendererComponent>();
+            ASSERT_NE(animator, nullptr) << String(name).c_str();
+            ASSERT_NE(renderer, nullptr) << String(name).c_str();
+            EXPECT_FLOAT_EQ(animator->_speed, 1.0f) << String(name).c_str();
+            const Optional<Path> file = FindAsset(renderer->_model.ToStringView());
+            ASSERT_TRUE(file.has_value()) << renderer->_model.CStr();
+            const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(*file);
+            const auto model = ImportModel(bytes);
+            ASSERT_TRUE(model.has_value()) << renderer->_model.CStr();
+            const Optional<uint32_t> clip = FindClip(*model, animator->_clip);
+            ASSERT_TRUE(clip.has_value()) << renderer->_model.CStr() << " has no clip " << animator->_clip.CStr();
+            const float length = model->clips[*clip].duration;
+            if (!duration) {
+                duration = length;
+            }
+            EXPECT_NEAR(length, *duration, kDurationTolerance) << renderer->_model.CStr();
+        }
     }
 
     /// No words, no 2D character and no 2D effects over the room: the switcher's canvas is the only 2D of the scene
