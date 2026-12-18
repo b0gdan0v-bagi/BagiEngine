@@ -1,93 +1,71 @@
 # tests/Fuzz: fuzz targets for input nobody trusts
 
-Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void Fuzz<Name>(const uint8_t* data, size_t size)` in `BECore::Fuzz` (`FuzzTargets.h`), the deterministic mutator (`FuzzMutator.h`) and the writer of the generated seeds (`FuzzSeeds.h`). The remote MCP gateway's Python target lives with its tool (`tools/agentremote/CLAUDE.md`, "Fuzzing"). Two ways run the same functions:
+Library `BagiFuzzTargets`: one plain function per kind of untrusted input, `void Fuzz<Name>(const uint8_t* data, size_t size)` in `BECore::Fuzz` (`FuzzTargets.h`), the deterministic mutator and the writer of the generated seeds. The remote MCP gateway's Python target lives with its tool (`tools/agentremote/CLAUDE.md`, "Fuzzing"). Two ways run the same functions (commands: `.claude/rules/build-project.md`, "Fuzzing"):
 
-- **`FuzzCorpusTest`** (`tests/BECore`, part of `BagiEngineTests`, so of every `ctest`): replays every file of `corpus/<folder>/` through its target, then `BAGI_FUZZ_ITERATIONS` / cost weight mutations of the seeds taken in turn, with the seeded generator of `FuzzMutator` ("The mutator"). Unset, it only replays; the `extended` ctest entry `BagiFuzzMutations` sets it (a longer run: `build-project.md`, "Fuzzing"). An engine `ASSERT` reached by input is a gtest failure (`AssertBridge`), a `FUZZ_CHECK` or a sanitizer report kills the process.
-- **libFuzzer**, for long runs: preset `macos-fuzz` (Homebrew LLVM, ASan + UBSan on all code, asserts and expects ON; `cmake/CLAUDE.md`, "Sanitizers and fuzzing") and `macos-fuzz-shipped` (the same with Release and asserts and expects OFF), one executable `BagiFuzz<Name>` per target, made by `be_add_fuzz_executable(<Name> <Function>)` in `CMakeLists.txt` over the same function. `InstallAssertAbort()` (`FuzzAssertAbort.h`) makes an engine assertion that an input reaches abort the run, because a libFuzzer process has no gtest. `tools/fuzz/run_fuzzers.py` runs every executable for N seconds over a copy of its corpus (the commands: `.claude/rules/build-project.md`, "Fuzzing").
-- **Why the corpus also runs with asserts off** (`macos-release`, `macos-fuzz-shipped`): an `ASSERT` or `EXPECT` that compiles out leaves the code after it to run on the bad input, so a check that only an assertion held is a hole in a shipped build. The properties of a target are `FUZZ_CHECK`s for that reason, and the hook of `InstallAssertAbort()` never fires there.
+- **`FuzzCorpusTest`** (part of `BagiEngineTests`, so of every `ctest`) replays every corpus file through its target; the `extended` entry `BagiFuzzMutations` also mutates the seeds (`BAGI_FUZZ_ITERATIONS` over the target's cost weight). An engine `ASSERT` reached by input is a gtest failure, a `FUZZ_CHECK` or a sanitizer report kills the process.
+- **libFuzzer**, for long runs: preset `macos-fuzz` (ASan + UBSan, asserts and expects ON; `cmake/CLAUDE.md`, "Sanitizers and fuzzing") and `macos-fuzz-shipped` (Release, both OFF), one executable `BagiFuzz<Name>` per target over the same function. A libFuzzer process has no gtest, so `InstallAssertAbort()` makes a reached engine assertion abort.
+- **Why the corpus also runs with asserts off** (`macos-release`, `macos-fuzz-shipped`): an `ASSERT` or `EXPECT` that compiles out leaves the code after it to run on the bad input, so a check that only an assertion held is a hole in a shipped build. The properties of a target are `FUZZ_CHECK`s for that reason.
 
 ## The targets
 
-| Target (`Fuzz<Name>`) | Corpus folder | Guards |
-|-----------------------|---------------|--------|
-| `BinaryDeserializer` | `binary` | `BinaryDeserializer::LoadFromBuffer` (`BECore/Reflection`) |
-| `BinaryContent` | `binary_content` | `LoadContentBytes`, the one loader that trusts a file's hashes, and `BinaryDeserializer::LoadFromContent` (`BECore/Reflection`) |
-| `XmlDeserializer` | `xml` | `XmlDeserializer::LoadFromString`, lenient and strict (`BECore/Reflection`) |
-| `JsonDeserializer` | `json` | `JsonTape` and `JsonDeserializer` over the probe types, `WriteJson` of the tape, a round trip through `JsonStreamSerializer`, and `CallMethod` with the document as arguments (`BECore/Control`, `BECore/Reflection`) |
-| `SaveEnvelope` | `save` | `SaveGameService::Peek` / `Load` (`BECore/Save`) |
-| `SceneNode` | `scene` | node references and component deserialization (`BECore/Scene`) |
-| `WebSocketFrame` | `ws_frame` | `WebSocketFrameParser`, both peers (`RemoteControl`) |
-| `Handshake` | `ws_handshake` | the opening handshake, request, response and URL (`RemoteControl`) |
-| `RoomProtocol` | `room_protocol` | `ParseClientMessage`, `ParseServerMessage`, `SanitizePlayerName` (`Rooms`) |
-| `RoomHub` | `room_hub` | `RoomHub` fed with operations over the demo game (`Rooms`, `RoomServer`) |
-| `ControlRequest` | `control_request` | `ControlService::Post` with the builtins, game, scene and document methods (`BECore/Control`) |
-| `McpRequest` | `mcp_request` | the editor's MCP server without its socket: `HttpRequestReader`, the local policy (`RemoteControl`), `HandleMcpMessage` (`BECore/Mcp`) |
-| `HttpResponse` | `http_response` | `HttpResponseReader`, the HTTP client's reader of an answer (`RemoteControl`) |
-| `WebUi` | `web_ui` | `UIWebCompiler::Compile` (`UIHtmlParser`, `UICssParser`) and the XML it writes (`BECore/UI`) |
-| `UiTables` | `ui_tables` | `UIStrings::LoadFromXml`, `UIThemes::LoadFromXml` (`BECore/UI`) |
-| `PanelAsset` | `panel_asset` | `LoadPanelAsset`, the reader of a panel file, and its validator (`BECore/Widgets/PanelAssets`) |
-| `ClipFile` | `clip` | `ReadClip`, `ReadCookedClip` and `CheckClip` over a local tree (`BECore/Clips`) |
-| `UiGeometry` | `ui_geometry` | the numbers of a content file in `UIBoxMesh`, `UINineSlice`, `UILayout`, `UICanvasScaler`, `UICanvasLayout` (`BECore/UI`) |
-| `AudioWav` | `audio_wav` | `DecodeWav`, the engine's own RIFF WAVE reader (`BECore/Audio`) |
-| `AudioFlac` | `audio_flac` | `DecodeFlac`, its stream, `EncodeWav` |
-| `Glb` | `glb` | `ImportGlb` and the sampling of its clips (`BECore/Model`); seeds: `tests/BECore/ModelData/make_sample_glb.py` |
-| `JpegSides` | `jpeg` | `ReadJpegSides` (`BECore/Renderer`); seeds: `tools/artgen/tests/fixtures/jpeg` |
-| `Skeleton` | `skeleton` | `ReadSkeletonData`, the reader and validator of a 2D skeleton file, and the animator over what passes (`BECore/Skeleton2D`); seeds: the tests' helper skeleton and hand-written files |
-| `ShaderBinary` | `shader_binary` | `ReadShaderBinary` and its write-back (`BECore/Renderer/Shader`) |
-| `ScriptSource` | `script_source` | a script file run by `LuauVm` with its hooks (`LuauHost`) |
-| `ScriptCall` | `script_call` | `ScriptHost`, what a script reaches the engine through (`BECore/Scripting`) |
-| `XmlText` | `xml_text` | `XmlTextDocument` of the content migration (`BECore/Migrate`): a refusal with a place, or the bytes written back and an edit that parses to the same tree |
-| `CookedTexture` | `cooked_texture` | `CookedTexture::Open`, the engine's reader of a cooked KTX2 file, and the reads of what opens (`CoreSDL`); seeds: `tests/WebGl/CookedSample` |
-| `EnvironmentFile` | `environment_file` | `ReadEnvironmentFile`, the reader of a cooked `.env` sky, and its key lookup (`BECore/Renderer/Environment`) |
-| `RadianceImage` | `radiance_image` | `ReadRadianceImage`, the reader of a Radiance `.hdr` source (`BECore/Renderer/Environment`) |
+| Target (`Fuzz<Name>`) | Guards |
+|-----------------------|--------|
+| `BinaryDeserializer` | `BinaryDeserializer::LoadFromBuffer` |
+| `BinaryContent` | `LoadContentBytes`, the one loader that trusts a file's hashes, and `LoadFromContent` |
+| `XmlDeserializer` | `XmlDeserializer`, lenient and strict |
+| `JsonDeserializer` | `JsonTape`, `JsonDeserializer`, the JSON writers, `CallMethod` |
+| `SaveEnvelope` | `SaveGameService::Peek` / `Load` |
+| `SceneNode` | node references and component deserialization |
+| `WebSocketFrame` | `WebSocketFrameParser`, both peers |
+| `Handshake` | the WebSocket opening handshake and URL |
+| `RoomProtocol` | the room messages and `SanitizePlayerName` |
+| `RoomHub` | `RoomHub` over the demo game |
+| `ControlRequest` | `ControlService::Post` |
+| `McpRequest` | the editor's MCP server without its socket |
+| `HttpResponse` | the HTTP client's reader of an answer |
+| `WebUi` | `UIWebCompiler::Compile` and the XML it writes |
+| `UiTables` | the loaders of `UIStrings` and `UIThemes` |
+| `PanelAsset` | the reader and validator of a panel file |
+| `ClipFile` | the clip readers and `CheckClip` |
+| `UiGeometry` | the numbers of a content file in the UI layout and meshes |
+| `AudioWav` | `DecodeWav` |
+| `AudioFlac` | `DecodeFlac`, its stream, `EncodeWav` |
+| `Glb` | `ImportGlb` and the sampling of its clips |
+| `JpegSides` | `ReadJpegSides` |
+| `Skeleton` | `ReadSkeletonData` and the animator over what passes |
+| `ShaderBinary` | `ReadShaderBinary` and its write-back |
+| `ScriptSource` | a script file run by `LuauVm` with its hooks |
+| `ScriptCall` | `ScriptHost`, what a script reaches the engine through |
+| `XmlText` | `XmlTextDocument` of the content migration |
+| `CookedTexture` | `CookedTexture::Open` and the reads of what opens |
+| `EnvironmentFile` | the reader of a cooked `.env` sky |
+| `RadianceImage` | the reader of a Radiance `.hdr` source |
 
-Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py` over real sockets), `LoadFromFile` of both readers (a path is not a byte input), image and Ogg assets (vendored decoders), the editor's user files, the other control methods (`ui_*`, `screenshot`, the profiler: they need a scene, renderer or profiler), and the pool of interned strings, which never frees. Cost weights follow the time of one input; a new target keeps its share of `BAGI_FUZZ_ITERATIONS` near 2 s in Debug.
+Not covered: the sockets and threads of the transports (`tools/rooms/hostile.py` over real sockets), `LoadFromFile` of both readers (a path is not a byte input), image and Ogg assets (vendored decoders), the editor's user files, the other control methods (`ui_*`, `screenshot`, the profiler: they need a scene, renderer or profiler), and the pool of interned strings, which never frees.
 
 ## A target
 
-- Feeds the bytes to the real code and checks properties inside (`FUZZ_CHECK(cond)`: prints and `std::abort()`s in every build; not the engine `ASSERT`, which compiles out in Release). Exception free like the engine: a malformed input is a refusal or undefined behaviour, and the second is the finding.
+- Feeds the bytes to the real code and checks properties inside (`FUZZ_CHECK`, which holds in every build; not the engine `ASSERT`). Exception free like the engine: a malformed input is a refusal or undefined behaviour, and the second is the finding.
 - Reads no file and no clock, uses no service that needs the repository directory, and never sizes an allocation by a number read from the input unless the code under test checked it. State is local to the call.
-- Bounded work: the cost of one input is limited by a budget in the target, because a reader that finds a name by scanning its scope costs scope-size per read.
-- To add one: `Fuzz<Name>.cpp` (picked up by the glob), the declaration and a row in `FuzzTargetList()` (`FuzzTargets.h/.cpp`; the last field is the cost weight, which divides `BAGI_FUZZ_ITERATIONS`), a folder `corpus/<folder>/` with seeds, and a `be_add_fuzz_executable` line in `CMakeLists.txt`. `run_fuzzers.py` reads the rows of `FuzzTargets.cpp` with a regex: keep one row per line in the shape `{"Name", &FuzzName, "folder", weight}`.
-- `FuzzBinaryDeserializer` feeds the input again under a true header (versions 1 to 3 stay as they are, anything else becomes the current one), since a changed length breaks the payload size first. It walks the loaded document by parsing the bytes itself (an accepted document that does not parse is a finding) and reads every name with every overload: only the overload of the entry's own type may succeed.
-- `FuzzBinaryContent`: each input as it is, under a true header and with the pool checksum made true, through `LoadContentBytes` with `verifyHashes` on and off. Checking more never accepts more; with it on every adopted string has the hash of its text. **Differential** against `LoadFromView` of the whole stream: the content is accepted exactly when the stream is and its pool section's checksum is right (an empty section has none to check), `LoadFromContent` has the same verdict, and the shared walk of `FuzzBinaryWalk.h` reads equal digests through both.
-- **Reflected probe** (`tests/BECore/FuzzProbe.h`, a scan dir of `BECoreModule`): `ProbeState` has a field of every kind a content file or a save has. The generated code is included in `FuzzProbeAccess.cpp` only (the `.gen.hpp` holds non-inline definitions), every other file uses `ProbeState::Deserialize` through `FuzzProbeAccess.h` (`MakeFilledProbe`, `DigestProbe`).
-- `FuzzXmlDeserializer`: reads the text lenient and strict. A pugixml parse gives the walk its names; every attribute and element is read with every overload. Strict refusals are checked against a grammar of integers and booleans written in the target: same verdict, same value, one error per refusal, the target untouched; a float that is accepted is finite.
-- `FuzzJsonDeserializer`: the text goes to `JsonTape::Parse` and `JsonDeserializer::Load` as it is (a refusal is one `Invalid JSON` error). **Write back:** a text the tape takes is written by `WriteJson(JsonWriter&, JsonView)` and by `WriteJsonSorted` into texts the tape takes, `WriteJson` writes them again unchanged and the sorted one is `JsonEquals` to itself. `ProbeState`, `ProbeNode` and `ProbeShapes` are read from the text under `Off`, `Warn` and `Error`: the same digest in all three, the same error count under `Off` and `Warn`. **Round trip:** the loaded state saved by `JsonStreamSerializer` reads again under `Error` with no error and the same digest, and saves to the same text. **Calls:** the document is the argument object of every method of `ProbeCalls`, read from text and from a `JsonView` with one outcome.
-- `FuzzSaveEnvelope`: the bytes (and the same under a true header) are a slot of a `SaveGameService` in a folder of the process (removed at exit); `Peek` and `Load` with the probe state.
-- `FuzzSceneNode`: the input is `scene text, NUL, node file[, NUL, inner node file]` (no NUL: all of it is the node file, under a scene with one reference). Every reference is expanded or reported and none is left where a node stands, in the content of the node file too; a second expansion does nothing, each file is read once and the instances stay within the limit; then `LoadSceneManager` deserializes the scene, components included. No window or renderer is needed; the target initializes the game's `ConfigManager`, empty, for the clips a component reads when attached.
-- `FuzzWebSocketFrame`: the first byte picks the chunk pattern, message limit and sender (`FuzzWebSocketInput.h`, which the seed writer shares), the rest is the byte stream of a `WebSocketFrameParser`. **Differential:** the whole stream at once is the reference, any chunking must give the same messages and the same first error; after an error `Pop` keeps returning that error. A message is within its limit (control messages have their own), and the messages re-encoded in the form of the other role (masked or not) are read back equal.
-- `FuzzHandshake`: the first byte picks a policy (`HandshakePolicyKind`), the rest is read as a request head, as a response head and as a URL. Ties between them: an accepted request gets an accept response that a client of that key accepts and a client of another key does not; a health check is never a handshake; a refusal has a known status and is no accepted response; a refusal message is printable ASCII; a parsed URL gives a `Host` header that parses back to the same host and port, and the request built for it is accepted by a public policy with its key.
+- Bounded work: the cost of one input is limited by a budget in the target, because a reader that finds a name by scanning its scope costs scope-size per read. Cost weights follow the time of one input; a new target keeps its share of `BAGI_FUZZ_ITERATIONS` near 2 s in Debug.
+- To add one: `Fuzz<Name>.cpp` (picked up by the glob), the declaration and a row in `FuzzTargetList()` (`FuzzTargets.h/.cpp`), a folder `corpus/<folder>/` with seeds, and a `be_add_fuzz_executable` line in `CMakeLists.txt`. `run_fuzzers.py` reads the rows of `FuzzTargets.cpp` with a regex: keep one row per line in the shape `{"Name", &FuzzName, "folder", weight}`.
+- **Reflected probe** (`tests/BECore/FuzzProbe.h`): `ProbeState` has a field of every kind a content file or a save has. Its `.gen.hpp` holds non-inline definitions, so `FuzzProbeAccess.cpp` alone includes it; every other file goes through `FuzzProbeAccess.h`.
 
-- `FuzzRoomProtocol`: the first byte picks the side and the size limit (`FuzzRoomInput.h`), the rest is one message. A refusal carries a documented code and a tidy message; a message that was read is rebuilt (`SerializeClientMessage`, the `Make*Message` builders) into one that reads the same.
-- `FuzzRoomHub`: a `RoomHub` over the demo card game, with accounts and records in a `MemoryRoomStore`, fed with a bounded stream of operations (`RoomHubInput` in `FuzzRoomInput.h`, which the seeds on disk depend on). Small limits reach the refusals of a full hub; the clock and the random function are fixed. Judged on every text the hub sends: valid JSON with `v` and `type`; a token only in `joined`, to a connection that sent it or got it first; a stable seat; a card outside the connection's seat, its view's table and the text it sent is a leak (`WireJudge.h`); a `rooms` text goes to a connection in no room and lists only public rooms with a free seat. Records: no text to a gone connection, no account id in any text, `account_deleted` only to a connection that asked, the store takes every request.
-- `FuzzControlRequest`: `ControlService` with the builtins, the game methods (no game active) and the scene methods over a scene local to the call (none that needs a window, a renderer or the profiler; `scene_pick` stops before the pick), the `doc_*` methods over documents in memory (`MemoryDocuments.h`) and over that scene (no config manager, never authoring) and the roots `state` and `probe` over a filled `ProbeState` and a `ProbeCalls`: one answer, an object with the request's `id` (null when there is none), `ok` with a `result` or an `error` with a code and a message.
-- `FuzzMcpRequest`: an input that opens with `{` is the body of an admitted request, so mutations reach the protocol; any other is the whole request. The table is the target's own (no file). Only its tools are called, and no answer tells the token unless the body sent it.
-- `FuzzHttpResponse`: the first byte picks the body limit, the second a piece size (`FuzzHttpResponseInput.h`), the rest is the stream of an answer. **Differential:** whole, byte by byte and in pieces give one result. A `Done` has a final status (no `3xx` but 304), a body within the limit (none for 204 and 304); a `Failed` has a fault and a tidy sentence.
-- `FuzzWebUi`: the input is `html, NUL, css` (no NUL: all of it is the html); the loader of linked style sheets gives the css part for any `href`. `Compile` twice gives the same text and the same report; the report holds at most `kMaxIssues` entries (+ the one that says more follow), each with a known source (`html`, `css`, `css:<href>`), a line inside the input, a message of at most `kMaxMessageBytes` and no control character; the text of a document the report calls clean is well-formed XML; the text goes through `XmlDeserializer` and `UIScreenContent::Deserialize` as `UIDocument` reads it.
-- `FuzzUiTables`: the input is an XML text, and a root named `UIStrings` or `UIThemes` picks the table (anything else goes to both, so the loaders' answer to a file of the wrong kind is covered).
+## Before changing a reader or its seeds
 
-- `FuzzPanelAsset`: the input is the XML text of a panel file. `LoadPanelAsset` twice gives the same issues, at most `kMaxIssues`, each short with no control character. **Oracle:** `AssetJudge` walks the returned tree and decides from the format alone (limits, well-formed unique ids, required fields, binding and path syntax): there is no issue exactly when the tree has no violation and the deserializer alone, under the loader's strict diagnostics, has no finding.
-
-- `FuzzClipFile`: the input is the XML text of a clip file or, from the magic on, a cooked document (`ReadCookedClip`). A clip or messages of one line (at most `kMaxProblemBytes`, naming the document), the same twice. **An accepted clip is inside every `ClipLimits`** (the judge restates them) and `Sanitized()` changes nothing. **Round trip:** written by `XmlSerializer` it reads with no message and equal (not with a NUL in a name), as a cooked document likewise; `CheckClip` runs over a small tree and a config manager of the call, sounds left out: at most one fault per track and sub-track.
-
-- `FuzzUiGeometry`: the input is rounds of fields (`FuzzUiGeometryInput.h`, shared with the seed maker), floats as raw bits so NaN, infinity, denormals and the largest floats appear. Properties: a call appends at most `kMaxVerticesPerCall` vertices and `kMaxIndicesPerCall` indices (whole triangles, finite vertices); a rect has numbers within `UIBounds::kMaxExtent` and no negative size; the scale is in its range; a nine-slice piece is finite with area on both sides or neither.
-
-- `FuzzSkeleton`: the bytes as an XML file, as a binary file and as one under a true header, each through `ReadSkeletonData`; a refusal is one line without control characters. A skeleton that passes plays on a `SkeletonAnimator` with a masked second track and cross-fades, and every pose is whole: the draw order a permutation, a vertex buffer of the right size filled and one a vertex short untouched, passed events naming real events. **Finite only when tame:** the validator bounds sizes, not magnitudes, so world maps and vertices are judged finite only for tame locals and attachments.
-
-- `FuzzScriptSource`: the bytes are a script file, loaded, instanced and run through its hooks over the probe roots, with small budgets and **the time limits off** (a verdict must not depend on the machine). So the native work of one step is bounded by the memory cap alone: an input that runs long points at a builtin to bound (`LuauHost/CLAUDE.md`, "The sandbox"). The chunk that shows the VM still serves allocates nothing, because the input may hold the whole cap.
-- `FuzzScriptCall`: a stream of operations on a `ScriptHost` (`FuzzScriptCallInput.h`, shared with the seeds, whose name table grows at the end only). A refusal has a message, only an accepted write or call changes an object, an ended handle stays ended.
-- `FuzzCookedTexture`: a mutated file fails the digest, so the mutations test the key-value parser; sealed again, they reach the rest of `Open`. Levels are read only of a file as it is: the transcoder asserts on damaged blocks.
-
-- `FuzzEnvironmentFile`: the bytes as they are and sealed again with a true digest (a mutation breaks the digest first). An accepted file passes `Validate()` and is written back into the same bytes.
-- `FuzzRadianceImage`: an accepted image has `width * height` finite texels from zero up, reads the same with its longest side as the limit and is refused one below it.
+- **Input layouts** are contracts with the committed seeds. Those in `Fuzz*Input.h` are shared with the code that writes the seeds; an operation or a name is its place in a list, so those lists grow **at the end only**. `SceneNode` takes `scene text, NUL, node file[, NUL, inner node file]` and `WebUi` `html, NUL, css`; `McpRequest` takes an input that opens with `{` as the body of an admitted request, so mutations reach the protocol.
+- **Judges restate the format** and change with it: the panel format (`FuzzPanelAsset`), `ClipLimits` (`FuzzClipFile`), the grammar of strict integers and booleans (`FuzzXmlDeserializer`), what a room client may be told (`WireJudge.h`).
+- **Checksums and digests hide mutations.** The binary targets feed the bytes again under a true header (and pool checksum), `CookedTexture` and `EnvironmentFile` seal them again. Texture levels are read only of a file as it is: the transcoder asserts on damaged blocks.
+- `FuzzBinaryDeserializer` reads every name with every overload: only the overload of the entry's own type may succeed, except that a `String` and a `PoolString` read either text tag (`FuzzBinaryWalk.h`).
+- `FuzzSkeleton`, **finite only when tame:** the validator bounds sizes, not magnitudes, so world maps and vertices are judged finite only for tame locals and attachments.
+- `FuzzScriptSource` runs with **the time limits off** (a verdict must not depend on the machine), so the native work of one step is bounded by the memory cap alone: an input that runs long points at a builtin to bound (`LuauHost/CLAUDE.md`, "The sandbox"). The chunk that shows the VM still serves allocates nothing, because the input may hold the whole cap.
 - **What the targets cannot show.** `PoolString` interns the text of an input (a `PoolString` field) and never frees it, so a long run keeps growing, and `FuzzBinaryContent` adopts every accepted input as a block. An array of more than `kMaxArrayElements` needs a seed over `kMaxFuzzInputSize`: its test is in `ReaderLimitsTest`, not in the corpus.
 
 ## The corpus
 
-- `corpus/<folder>/`, small files (one over `kMaxFuzzInputSize` fails the replay), real inputs where a real one exists, no hand-typed hex.
+- `corpus/<folder>/`, small files (one over `kMaxFuzzInputSize` fails the replay), real inputs where a real one exists, no hand-typed hex. Real ones come from `tests/BECore/ModelData/make_sample_glb.py` (`Glb`), `tools/artgen/tests/fixtures/jpeg` (`JpegSides`) and `tests/WebGl/CookedSample` (`CookedTexture`).
 - Generated seeds come from `MakeGeneratedSeeds()` (`FuzzSeeds.cpp`), made with the engine's own writers. After a format changes, `FuzzCorpusTest.GeneratedSeedsAreTheCommittedFiles` fails: write them again with `BAGI_FUZZ_WRITE_SEEDS=<repo>/tests/Fuzz/corpus build/<preset>/bin/BagiEngineTests --gtest_filter=FuzzCorpusTest.WriteSeeds` and commit the files.
-- `.gitattributes` marks `corpus/**` binary: a seed is raw bytes, and `text=auto eol=lf` would rewrite it in the repository and break `GeneratedSeedsAreTheCommittedFiles` on a fresh checkout.
+- `.gitattributes` marks `corpus/**` binary: a seed is raw bytes, and `text=auto eol=lf` would rewrite it in the repository and break that test on a fresh checkout.
 - A finding becomes a regression seed `fix-<what>` in the folder of its target, committed with the fix and a test next to the fixed code. Seeds are never deleted to make a run pass.
 
 ## The mutator
