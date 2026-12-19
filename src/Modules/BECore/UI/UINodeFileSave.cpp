@@ -175,12 +175,14 @@ namespace BECore {
             if (IsInsideNodeInstance(*node)) {
                 report.notes.push_back(
                     Format("UI '{}': not written to {}: the instance is nested inside another instance, so the edit stays an override in the scene file", node->GetName().ToStringView(), refText));
+                ++report.overridesKept;
                 continue;
             }
             const size_t instances = CountWithSourceRef(nodes, ref);
             if (instances > 1) {
                 report.notes.push_back(
                     Format("UI '{}': not written to {}: the file has {} instances in the scene, so the edit stays an override in the scene file", node->GetName().ToStringView(), refText, instances));
+                ++report.overridesKept;
                 continue;
             }
             if (!IsValidNodeRef(ref.ToStringView())) {

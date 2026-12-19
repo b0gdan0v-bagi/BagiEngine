@@ -495,6 +495,33 @@ namespace BECore::Tests {
         EXPECT_TRUE(Set("ClickableComponent", "actionName", Format("\"{}\"", longest)).IsOk());
     }
 
+    TEST_F(SceneControlSetTest, ANewNameHoldsNoControlCharacter) {
+        RegisterWithAuthoring();
+        _authoring = true;
+        const String stem = FreshText("sceneControlName");
+
+        for (const char control : {'\0', '\n'}) {
+            const String name = stem + control + 'x';
+            const String value = Format("\"{}{}x\"", stem, control == '\0' ? "\\u0000" : "\\n");
+
+            EXPECT_EQ(Set("ClickableComponent", "actionName", value).ErrorCode(), "interning") << value.c_str();
+
+            EXPECT_FALSE(PoolString::Find(StringView(name)).has_value());
+            EXPECT_EQ(Read("ClickableComponent", "actionName"), R"("SceneControlKnown")");
+        }
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+    }
+
+    TEST_F(SceneControlSetTest, AComponentThatCannotBeDisabledIsNotSwitchedOff) {
+        const ControlReply reply = Set("TransformComponent", "enabled", "false");
+
+        EXPECT_EQ(reply.ErrorCode(), "read_only");
+        EXPECT_NE(reply.ErrorMessage().find("enabled"), String::npos) << reply.ErrorMessage().c_str();
+        EXPECT_TRUE(Component<TransformComponent>().IsEnabled());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(Set("TransformComponent", "enabled", "true").IsOk());
+    }
+
     TEST_F(SceneControlSetTest, AWriteTheFieldRefusesInternsNothingWhileAuthoring) {
         RegisterWithAuthoring();
         _authoring = true;

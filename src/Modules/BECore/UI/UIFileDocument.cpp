@@ -113,6 +113,36 @@ namespace BECore {
             serializer.Finish();
         }
 
+        /// The colour channels of a write, the members of a `Color`
+        constexpr Array<StringView, 4> kChannelNames = {"r", "g", "b", "a"};
+
+        /// How many theme tokens (`@name`) the form of a screen refers to, a text that holds the sign included
+        size_t CountTokenSigns(StringView form) {
+            return static_cast<size_t>(eastl::count(form.begin(), form.end(), '@'));
+        }
+
+        /**
+         * Whether a write at @p text of the screen with the form @p held would turn a theme-token colour into a literal one. A path does not reach the token,
+         * so a copy takes two values at the channel, of which one at least differs from what it holds, and is asked whether it lost a token
+         */
+        bool WouldDropThemeToken(StringView held, StringView text) {
+            const std::expected<PropertyPath, PathError> path = ParsePropertyPath(text);
+            if (!path || path->segments.empty() || path->segments.back().kind != PathSegmentKind::Field ||
+                eastl::find(kChannelNames.begin(), kChannelNames.end(), StringView(path->segments.back().text)) == kChannelNames.end()) {
+                return false;
+            }
+            UIScreenContent probe;
+            if (!LoadContent(held, probe)) {
+                return false;
+            }
+            for (const int64_t channel : {int64_t{0}, int64_t{1}}) {
+                if (!SetProperty(TypedRef::Of(probe), *path, PropertyValue(std::in_place_type<int64_t>, channel))) {
+                    return false;
+                }
+            }
+            return CountTokenSigns(FormOf(probe)) < CountTokenSigns(held);
+        }
+
         std::unexpected<ControlError> NotEditable(String message) {
             return std::unexpected(MakeControlError(ControlErrors::kNotEditable, std::move(message)));
         }
@@ -390,6 +420,9 @@ namespace BECore {
         UIScreenContent content;
         if (auto loaded = Load(address, content); !loaded) {
             return loaded;
+        }
+        if (WouldDropThemeToken(GetForm(), address.path)) {
+            return std::unexpected(MakePropertyControlError({PropertyErrorCode::read_only, Format("'{}': a theme token: edit the theme", address.path)}));
         }
         // The documents are the editor's, so a new name is content
         if (const auto written = SetClientProperty(TypedRef::Of(content), address.path, value, /*authoring=*/true); !written) {

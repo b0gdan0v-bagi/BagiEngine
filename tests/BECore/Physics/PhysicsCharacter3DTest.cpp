@@ -339,16 +339,21 @@ namespace BECore::Tests {
         const String mover = Format(R"(<node name="Mover"><components><component type="TransformComponent"/><component type="RigidBodyComponent" bodyType="Kinematic"/></components>
             <children>{}</children></node>)",
                                     node("Rider", Format("{}{}{}", kPlace, kController, kCapsule)));
+        const String twin = node("Twin", Format(R"(<component type="TransformComponent" x="4" y="5"/>{}{}{})", kController, kController, kCapsule));
         LogRecorder log;
-        ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}{}{}{}{}", naked, bodied, hollow, meshed, squashed, mover)));
+        ASSERT_NO_FATAL_FAILURE(LoadOnFloor(Format("{}{}{}{}{}{}{}", naked, bodied, hollow, meshed, squashed, mover, twin)));
         Step(3);
         LogEvent::Flush();
 
         const ContentFindings findings = Validate();
 
-        const std::initializer_list<Pair<StringView, StringView>> refused{
-            {"Naked", "no TransformComponent"},       {"Bodied", "a RigidBodyComponent too"},          {"Hollow", "no collider that is no sensor"},
-            {"Meshed", "a mesh cannot be the shape"}, {"Squashed", "a scale of the node or above it"}, {"Mover/Rider", "a body that is not static"}};
+        const std::initializer_list<Pair<StringView, StringView>> refused{{"Naked", "no TransformComponent"},
+                                                                          {"Bodied", "a RigidBodyComponent too"},
+                                                                          {"Hollow", "no collider that is no sensor"},
+                                                                          {"Meshed", "a mesh cannot be the shape"},
+                                                                          {"Squashed", "a scale of the node or above it"},
+                                                                          {"Mover/Rider", "a body that is not static"},
+                                                                          {"Twin", "another CharacterControllerComponent"}};
         for (const auto& [name, reason] : refused) {
             const String found(name);
             EXPECT_EQ(CountFindings(findings, ContentSeverity::Error, name, "", reason), 1u) << found.c_str();
@@ -359,6 +364,8 @@ namespace BECore::Tests {
         EXPECT_EQ(Component<CharacterControllerComponent>("Bodied").GetGroundState(), CharacterGroundState::InAir);
         // The body of the node that holds one takes the collider, so it falls as any ball would
         EXPECT_LT(Require(Node("Bodied").FindTransform()).GetPosition().y, 5.0f);
+        // The first controller of the twin is its character still
+        EXPECT_LT(Require(Node("Twin").FindTransform()).GetPosition().y, 5.0f);
     }
 
     TEST_F(PhysicsCharacter3DTest, A2DSceneHasNoCharacter) {

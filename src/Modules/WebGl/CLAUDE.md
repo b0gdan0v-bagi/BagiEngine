@@ -22,7 +22,7 @@ The same code over the NDK's `libGLESv3` (the module links it; only the lost-con
 - makes its own context (the attributes of `CreateContext()`, so a later pause keeps it), the back buffer, the present pass and a new device, reads each file texture of the resource cache into the same `WebGlTexture` and gives each render target new storage of its size; `DisownEmpty()` then refuses the rest (a texture made from pixels: its owner makes it again);
 - starts ImGui again, carries on the frame the reset came in, and sends `RenderEvents::DeviceRestoredEvent`.
 
-A context that cannot be made leaves the backend drawing nothing, logged. `--webgl-lose-context=N` (`LoseContextForCheck()`) destroys the context after N presented frames and queues the reset as SDL does; a debuggable APK takes it from `android_apk.py run --lose-gl-context`.
+A context that cannot be made leaves the backend drawing nothing, logged, until a later reset sets one up; what the failed one refused stays refused. `--webgl-lose-context=N` (`LoseContextForCheck()`) destroys the context after N presented frames and queues the reset as SDL does; a debuggable APK takes it from `android_apk.py run --lose-gl-context`.
 
 ## 2D draws
 

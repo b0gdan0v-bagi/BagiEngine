@@ -477,6 +477,7 @@ void main() {
             LOG_ERROR("WebGlRendererBackend: the system took the GL context and no new one can be set up, so nothing is drawn any more");
             return;
         }
+        _contextLost = false;  // a reset that failed before this one left it set
         SetSwapInterval();
         const RemadeCounts remade = RemakeResources();
         _objects.DisownEmpty();

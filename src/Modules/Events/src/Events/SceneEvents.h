@@ -82,6 +82,21 @@ namespace BECore::SceneEvents {
         explicit SceneStructureEditedEvent(const Scene* s) : scene(s) {}
     };
 
+    /**
+     * @brief SceneEditHistory::RemoveNode() is about to take `node` of `scene`, with everything below it, out of the tree, keeping for the undo what they
+     * hold at that moment.
+     *
+     * Sent synchronously while the node is still in the tree, so that who holds values in it that are not an edit yet (a drag in progress) gives them
+     * back first. A handler changes no structure and makes no step.
+     */
+    struct SceneNodeRemovingEvent : public EventBase<SceneNodeRemovingEvent> {
+        const Scene* scene = nullptr;
+        const SceneNode* node = nullptr;
+
+        SceneNodeRemovingEvent() = default;
+        SceneNodeRemovingEvent(const Scene* s, const SceneNode* n) : scene(s), node(n) {}
+    };
+
     /// A client of the control API saved `scene` into SceneConfig (`scene_save`, `doc_save`). Sent after the file is written, for who keeps track of unsaved changes
     struct SceneSavedEvent : public EventBase<SceneSavedEvent> {
         const Scene* scene = nullptr;

@@ -8,6 +8,8 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneControl.h>
 #include <BECore/Scene/SceneControlSnapshot.h>
@@ -119,6 +121,9 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
+                SpriteEntry sprite;
+                sprite.name = "SnapshotTestSprite"_intern;
+                CoreManager::GetTextureLibrary().AddOrUpdate(eastl::move(sprite));
                 _folder = TestTempDirectory("BagiEngineSceneControlSnapshotTest");
                 RemoveDirectory(_folder);
                 WriteFile(_folder / "root" / "config" / "SceneConfig.xml", kSceneConfig);
@@ -138,6 +143,7 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 _manager.Reset();
+                CoreManager::GetTextureLibrary().Remove("SnapshotTestSprite"_intern);
                 RemoveDirectory(_folder);
             }
 

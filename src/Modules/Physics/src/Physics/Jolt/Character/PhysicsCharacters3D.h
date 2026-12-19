@@ -47,9 +47,10 @@ namespace BECore {
         PhysicsBodyInputs3D inputs;             // with no refusal
     };
 
-    [[nodiscard]] PhysicsCharacterCheck3D CheckCharacter3D(const SceneNode& node, float unitsPerMeter);
+    /// @p controller is a component of @p node; the node's character is that of its first one
+    [[nodiscard]] PhysicsCharacterCheck3D CheckCharacter3D(const CharacterControllerComponent& controller, const SceneNode& node, float unitsPerMeter);
 
-    /// For a person, why @p node has no character; @p refusal is not None
+    /// For a person, why @p node, or a further controller of it, has no character; @p refusal is not None
     [[nodiscard]] String DescribeCharacterRefusal3D(PhysicsCharacterRefusal refusal, const SceneNode& node);
 
     /// Refuses or reads each character ahead of the colliders, which take their place from it; destroys what is no character any more

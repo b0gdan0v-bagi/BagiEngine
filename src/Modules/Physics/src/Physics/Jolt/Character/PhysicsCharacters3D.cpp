@@ -198,12 +198,15 @@ namespace BECore {
 
     }  // namespace
 
-    PhysicsCharacterCheck3D CheckCharacter3D(const SceneNode& node, float unitsPerMeter) {
+    PhysicsCharacterCheck3D CheckCharacter3D(const CharacterControllerComponent& controller, const SceneNode& node, float unitsPerMeter) {
         PhysicsCharacterCheck3D check;
         const auto refuse = [&check](PhysicsCharacterRefusal refusal) {
             check.refusal = refusal;
             return check;
         };
+        if (FindCharacterComponent(node) != &controller) {
+            return refuse(PhysicsCharacterRefusal::SecondController);
+        }
         if (FindBodyComponent(node) != nullptr) {
             return refuse(PhysicsCharacterRefusal::BodyOnNode);
         }
@@ -255,6 +258,8 @@ namespace BECore {
                 return "the node has no collider that is no sensor to take its shape from";
             case PhysicsCharacterRefusal::MeshCollider:
                 return "a mesh cannot be the shape of a character: use a sphere, box, capsule or convex hull";
+            case PhysicsCharacterRefusal::SecondController:
+                return "the node holds another CharacterControllerComponent ahead of this one, and a node is one character";
         }
         return {};
     }
@@ -267,7 +272,7 @@ namespace BECore {
                 continue;
             }
             const SceneNode& node = record.component->GetNode();
-            const PhysicsCharacterCheck3D check = CheckCharacter3D(node, state.built.unitsPerMeter);
+            const PhysicsCharacterCheck3D check = CheckCharacter3D(*record.component, node, state.built.unitsPerMeter);
             if (check.refusal != PhysicsCharacterRefusal::None) {
                 DropPhysicsCharacter3D(state, record);
                 if (check.refusal != record.refused && check.refusal != PhysicsCharacterRefusal::ColliderDisabled) {

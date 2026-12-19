@@ -62,15 +62,21 @@ namespace BECore {
             StringView field;
         };
 
+        /// What a write of a plan did. A part that did not go in leaves the rest written, so a write that is not complete may still have changed
+        struct PutResult {
+            bool changed = false;
+            bool complete = true;
+        };
+
         /// Writes a plan into a scene as edits of its history, and notes what the touch record is told
         class PutWriter {
         public:
             PutWriter(Scene& scene, SceneEditHistory& history) : _scene(scene), _history(history) {}
 
-            /// Writes @p plan as one step labelled @p label; whether anything changed
-            std::expected<bool, ControlError> Write(ScenePutPlan& plan, StringView label) {
+            /// Writes @p plan as one step labelled @p label
+            PutResult Write(ScenePutPlan& plan, StringView label) {
                 if (plan.IsEmpty()) {
-                    return false;
+                    return {};
                 }
                 _history.BeginGroup(_scene, String(label));
                 WriteNodeValues(plan.nodes);
@@ -91,10 +97,7 @@ namespace BECore {
                     Check(_history.RemoveNode(_scene, *node));
                 }
                 const bool changed = _history.EndGroup();
-                if (!_complete) {
-                    return std::unexpected(MakeControlError(ControlErrors::kInternalError, "a part of the snapshot was not written; scene_snapshot shows what holds now"));
-                }
-                return changed;
+                return {changed, _complete};
             }
 
             void Report(ControlService& service) const {
@@ -282,14 +285,15 @@ namespace BECore {
             }
             PutWriter writer(**scene, source.history);
             const String label = isRoot ? String("Put the scene") : Format("Put {}", target->GetName().ToStringView());
-            const auto changed = writer.Write(*plan, label);
-            if (!changed) {
-                call.Fail(changed.error());
-                return;
-            }
-            if (*changed) {
+            const PutResult written = writer.Write(*plan, label);
+            // Ahead of the failure too: what went in stays, and the editor and the journal have to hear of it
+            if (written.changed) {
                 writer.Report(service);
                 SceneEvents::SceneStructureEditedEvent::Emit(*scene);
+            }
+            if (!written.complete) {
+                call.Fail(ControlErrors::kInternalError, "a part of the snapshot was not written; scene_snapshot shows what holds now");
+                return;
             }
             String path;
             if (!isRoot) {
@@ -304,7 +308,7 @@ namespace BECore {
                     answer.Value(added);
                 }
                 answer.EndArray();
-                answer.Member("changed", *changed);
+                answer.Member("changed", written.changed);
                 answer.Member("id", id);
                 answer.Member("node", StringView(path));
                 answer.Member("scene", (*scene)->GetName());

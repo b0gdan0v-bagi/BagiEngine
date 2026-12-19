@@ -194,6 +194,23 @@ namespace BECore::Tests {
         EXPECT_NE(report.errors.find("is not a folder"), String::npos) << report.errors.c_str();
     }
 
+    TEST_F(MigrationRunTest, ARootNamedConfigLeavesItsBackupAndItsBuildFoldersAlone) {
+        const Path root = _base / "config";
+        const Path backup = root / ".bagi-backup";
+        const Array<StringView, 3> files{"SceneConfig.xml", "build/SceneConfig.xml", ".git/SceneConfig.xml"};
+        for (const StringView file : files) {
+            WriteFile(root / file, kScene);
+        }
+
+        EXPECT_EQ(Migrate::RunMigration(root, Registry(), {.backup = backup}).exitCode, Migrate::kMigrationExitOk);
+        EXPECT_EQ(Migrate::RunMigration(root, Registry(), {.backup = backup}).exitCode, Migrate::kMigrationExitOk);
+
+        EXPECT_EQ(ReadFile(root / "SceneConfig.xml"), String(kMigratedScene));
+        EXPECT_EQ(ReadFile(backup / "SceneConfig.xml"), String(kScene));
+        EXPECT_EQ(ReadFile(root / "build/SceneConfig.xml"), String(kScene));
+        EXPECT_EQ(ReadFile(root / ".git/SceneConfig.xml"), String(kScene));
+    }
+
     TEST_F(MigrationRunTest, TheArgumentsNameTheFolderAndTheMode) {
         const Vector<String> arguments{"--root", "game", "game", "--check", "--out=o", "--backup", "b", "--content-version", "8"};
 

@@ -99,6 +99,11 @@ namespace BECore::Migrate {
             return text ? String(SniffRootName(*text)) : String();
         }
 
+        /// At a root that is itself a `config` folder, which is otherwise searched whole: what a run or a tool writes beside the content
+        bool IsSkippedAtContentRoot(StringView name) {
+            return name == kRepositoryMark || name == kProjectBackupFolder || name.starts_with(kSkippedFolderPrefix);
+        }
+
         bool IsSkippedFolder(const Path& parent, bool parentIsRoot, StringView name) {
             if (eastl::find(kSkippedFolders.begin(), kSkippedFolders.end(), name) != kSkippedFolders.end() || name.starts_with(kSkippedFolderPrefix)) {
                 return true;
@@ -158,7 +163,8 @@ namespace BECore::Migrate {
                 }
                 // Pushed last to first, so that they are taken first to last
                 for (auto name = folders.rbegin(); name != folders.rend(); ++name) {
-                    if (folder.inConfig || !IsSkippedFolder(folder.path, folder.rel.empty(), *name)) {
+                    const bool skipped = folder.inConfig ? folder.rel.empty() && IsSkippedAtContentRoot(*name) : IsSkippedFolder(folder.path, folder.rel.empty(), *name);
+                    if (!skipped) {
                         pending.push_back({folder.path / *name, relOf(*name), folder.inConfig || StringView(*name) == kContentFolder});
                     }
                 }

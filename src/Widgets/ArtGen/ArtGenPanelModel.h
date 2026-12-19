@@ -690,7 +690,7 @@ namespace BECore {
         int32_t _shownMaxSizeIndex = -1;
         int32_t _shownRefModeIndex = -1;
         float _shownRefWeight = 0.0f;
-        Vector<int32_t> _workflowOfRow;  // the session's workflow index of each row of `workflows`
+        Vector<String> _workflowOfRow;  // the name of the workflow of each row of `workflows`
         uint64_t _presetVersion = 0;
         uint64_t _formRevision = 0;
         bool _presetStale = true;

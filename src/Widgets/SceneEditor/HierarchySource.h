@@ -30,7 +30,8 @@ namespace BECore {
         [[nodiscard]] virtual HierarchyRow GetChild(HierarchyRow row, size_t index) const = 0;
         [[nodiscard]] virtual const char* GetName(HierarchyRow row) const = 0;
         [[nodiscard]] virtual const char* GetIcon(HierarchyRow row) const = 0;
-        /// What names the row to ImGui below the rows above it: the same for the same node from frame to frame, so an open row stays open
+        /// What names the row to ImGui below the rows above it: the same for the same node from frame to frame, so an open row stays open, and no
+        /// other node's later on
         [[nodiscard]] virtual const void* GetId(HierarchyRow row) const = 0;
         /// The row's own hidden flag; the panel dims what is below it too
         [[nodiscard]] virtual bool IsHidden(HierarchyRow row) const = 0;

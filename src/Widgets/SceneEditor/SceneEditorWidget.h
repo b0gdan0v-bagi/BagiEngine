@@ -92,7 +92,7 @@ namespace BECore {
             _nodeFileSync = &sync;
         }
 
-        /// The node files of New Node File and Add Node File are read and written through @p fileSystem in place of the program's, for a test whose files lie elsewhere; before
+        /// The node files of New Node File, Add Node File and Save are read and written through @p fileSystem in place of the program's, for a test whose files lie elsewhere; before
         /// Initialize, and it outlives the widget
         void SetNodeFileSystem(const FileSystem& fileSystem) {
             _nodeFileSystem = &fileSystem;

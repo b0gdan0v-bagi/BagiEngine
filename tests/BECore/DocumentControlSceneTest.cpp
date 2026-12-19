@@ -8,6 +8,7 @@
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Scene/Components/ChangeToRandomColorDebugComponent.h>
+#include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneDocumentSource.h>
@@ -70,7 +71,7 @@ namespace BECore::Tests {
         constexpr StringView kX = R"({"document":"scene:Main","node":"Box","component":"TransformComponent","path":"x"})";
         constexpr StringView kSetX = R"({"document":"scene:Main","node":"Box","component":"TransformComponent","path":"x","value":77})";
         constexpr StringView kSetLayer = R"({"document":"scene:Main","node":"Box","path":"layer","value":3})";
-        constexpr StringView kSetEnabled = R"({"document":"scene:Main","node":"Box","component":"TransformComponent","path":"enabled","value":false})";
+        constexpr StringView kSetEnabled = R"({"document":"scene:Main","node":"Box","component":"QuadRendererComponent","path":"enabled","value":false})";
         constexpr StringView kSave = R"({"document":"scene:Main"})";
         constexpr StringView kOpen = R"({"path":"config/SceneConfig.xml"})";
 
@@ -323,7 +324,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.Undo(*_active), EditResult::Applied);
         EXPECT_EQ(Box().GetLayer(), 0);
         EXPECT_EQ(_history.Undo(*_active), EditResult::Applied);
-        EXPECT_TRUE(Transform().IsEnabled());
+        EXPECT_TRUE(Require(Box().GetComponent<QuadRendererComponent>()).IsEnabled());
         EXPECT_EQ(_history.Undo(*_active), EditResult::Applied);
         EXPECT_EQ(Transform().GetPosition2D().x, 77.0f);
         EXPECT_TRUE(_history.IsDirty());

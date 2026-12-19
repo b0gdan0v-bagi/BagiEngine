@@ -56,7 +56,7 @@ ImGui's vertex colours are sRGB values, so on an sRGB swapchain they would come 
 
 - No event and no ImGui: the caller runs `BeginFrame()` (which acquires the frame), draws, then `Present()`. The submit has no semaphores.
 - The "swapchain pass" is the pass of the `VulkanOffscreenOutput`; the frames in flight share its image, so a barrier precedes the first pass of a frame.
-- `Destroy()` is safe after a failed start (call it then) and leaves the object able to start again, except after a lost device (`_deviceLost` is not reset). Release targets before it; a texture or GPU resource still held is harmless: its Vulkan objects are gone.
+- `Destroy()` is safe after a failed start (call it then) and leaves the object able to start again, after a lost device too. Release targets before it; a texture or GPU resource still held is harmless: its Vulkan objects are gone.
 
 ## Capture
 

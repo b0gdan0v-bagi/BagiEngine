@@ -170,7 +170,7 @@ namespace BECore {
             state.node = &canvas->GetNode();
             state.name = state.node->GetName();
             state.enabled = isEnabled(state.node);
-            _canvasRows.push_back({state.node, state.name});
+            _canvasRows.push_back({state.node->GetRuntimeId(), state.name});
             ++place;
         }
         _states.erase(_states.begin() + static_cast<ptrdiff_t>(place), _states.end());

@@ -121,7 +121,7 @@ namespace BECore {
      * `viewport.gizmoSpace` and `viewport.snap` (all three snap switches off when any is on, otherwise all on) set the gizmo's choices, which are session state
      * like the keys that reach them through `SetTool` and `ToggleSpace`. The rows, the view text and the zoom text are
      * made again only when what they show changed, so a steady `Update` allocates nothing. The per-canvas switches and the checked devices are session state,
-     * never stored; a canvas switched off is kept by its node (compared, never dereferenced) until a canvas list of another scene comes or the scenes are
+     * never stored; a canvas switched off is kept by its node's runtime id (`SceneNode::GetRuntimeId`) until a canvas list of another scene comes or the scenes are
      * restored (ScenesWillRestoreEvent: the nodes are made anew). While the scenes are edited the view shows the input mode in effect (EffectiveInputMode) and
      * `viewport.inputMode` does nothing; the choice stays and `GetInputMode` answers it. The physics checkboxes are not the model's choice: they show the
      * switch of `PhysicsDebugDraw`, which the control API sets too, and are neither stored nor told with an event.
@@ -206,10 +206,10 @@ namespace BECore {
         Vector<PoolString> _itemsNames;
         bool _hasTextView = false;
         ActiveSceneView _textView;
-        Optional<int32_t> _zoomShown;             // the rounded percent zoomText shows
-        const Scene* _canvasScene = nullptr;      // the scene of the last published canvases, compared only
-        Vector<CanvasSwitchRow> _canvasList;      // the canvases the rows of `canvases` show
-        Vector<const SceneNode*> _disabledNodes;  // the canvases switched off, compared with the published ones, never dereferenced
+        Optional<int32_t> _zoomShown;         // the rounded percent zoomText shows
+        const Scene* _canvasScene = nullptr;  // the scene of the last published canvases, compared only
+        Vector<CanvasSwitchRow> _canvasList;  // the canvases the rows of `canvases` show
+        Vector<uint64_t> _disabledNodes;      // the runtime ids of the nodes whose canvas is switched off
         ViewportToolbarHandle _registration;
     };
 

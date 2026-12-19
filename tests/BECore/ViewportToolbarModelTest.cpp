@@ -5,6 +5,7 @@
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/UI/UICanvasComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -514,11 +515,32 @@ namespace BECore::Tests {
         PublishCanvasesOf(Plain());
         Controls().canvases[1].enabled = false;
 
-        const CanvasSwitchRow onlyMenu[] = {{CanvasNode(1), "Menu"_intern}};
+        const CanvasSwitchRow onlyMenu[] = {{CanvasNode(1)->GetRuntimeId(), "Menu"_intern}};
         _model->PublishCanvases(&Plain(), onlyMenu);
         EXPECT_FALSE(_model->IsCanvasEnabled(CanvasNode(1)));
         ASSERT_EQ(_model->GetView().canvases.size(), 1u);
         EXPECT_FALSE(_model->GetView().canvases[0].enabled);
+    }
+
+    TEST_F(ViewportToolbarModelTest, ACanvasMadeAtTheAddressOfASwitchedOffOneStartsOn) {
+        // Made as the node that follows it is, so that the pool gives the same address again
+        IntrusivePtr<SceneNode> popup = Plain().CreateNode("Popup"_intern);
+        popup->AddComponent(New<UICanvasComponent>());
+        PublishCanvasesOf(Plain());
+        ASSERT_EQ(_model->GetView().canvases.size(), 3u);
+        Controls().canvases[2].enabled = false;
+        _model->Update();
+        const SceneNode* const removed = popup.Get();
+
+        Plain().GetRootNode().RemoveChild(popup.Get());
+        popup.Reset();
+        popup = Plain().CreateNode("Popup"_intern);
+        ASSERT_EQ(popup.Get(), removed) << "the pool no longer reuses the address, so this case shows nothing";
+        popup->AddComponent(New<UICanvasComponent>());
+        PublishCanvasesOf(Plain());
+
+        EXPECT_TRUE(_model->IsCanvasEnabled(popup.Get()));
+        EXPECT_TRUE(At(_model->GetView().canvases, 2).enabled);
     }
 
     TEST_F(ViewportToolbarModelTest, ACanvasListOfAnotherSceneForgetsTheSwitches) {

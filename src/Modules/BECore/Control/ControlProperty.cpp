@@ -2,11 +2,14 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Reflection/ReaderLimits.h>
+#include <EASTL/algorithm.h>
 #include <cmath>
 
 namespace BECore {
 
     namespace {
+
+        constexpr char kDelete = 0x7F;
 
         std::unexpected<ControlError> InvalidValue(String message) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
@@ -16,16 +19,28 @@ namespace BECore {
         template <typename TPath>
         std::expected<void, PropertyError> SetAsClient(TypedRef root, const TPath& path, const PropertyValue& value, bool authoring) {
             const String* const text = std::get_if<String>(&value);
-            const SetOptions options{.allowInterning = text != nullptr && ((authoring && text->size() <= ReaderLimits::kMaxPoolStringBytes) || PoolString::Find(StringView(*text)).has_value())};
+            const bool control = text != nullptr && HasControlCharacter(StringView(*text));
+            const bool newAllowed = authoring && !control && text != nullptr && text->size() <= ReaderLimits::kMaxPoolStringBytes;
+            const SetOptions options{.allowInterning = text != nullptr && (newAllowed || PoolString::Find(StringView(*text)).has_value())};
             std::expected<void, PropertyError> written = SetProperty(root, path, value, options);
             if (!written && written.error().code == PropertyErrorCode::interning) {
-                written.error().message = authoring ? Format("a new name is at most {} bytes: a longer one would not load back", ReaderLimits::kMaxPoolStringBytes)
-                                                    : String("outside the editor run mode a name field takes only a text the program already knows, so that a client cannot grow the string pool");
+                if (!authoring) {
+                    written.error().message = "outside the editor run mode a name field takes only a text the program already knows, so that a client cannot grow the string pool";
+                } else if (control) {
+                    written.error().message = "a new name holds no control character";
+                } else {
+                    written.error().message = Format("a new name is at most {} bytes: a longer one would not load back", ReaderLimits::kMaxPoolStringBytes);
+                }
             }
             return written;
         }
 
     }  // namespace
+
+    bool HasControlCharacter(StringView text) {
+        // The bytes of a UTF-8 sequence are negative where `char` is signed, so they are compared unsigned
+        return eastl::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) < ' ' || c == kDelete; });
+    }
 
     Optional<PropertyValue> ScalarPropertyValue(JsonView value) {
         switch (value.Kind()) {

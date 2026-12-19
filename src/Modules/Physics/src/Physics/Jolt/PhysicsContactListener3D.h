@@ -59,6 +59,7 @@ namespace BECore {
         JPH::Vec3 point = JPH::Vec3::sZero();   // in metres: the mean of the manifold's points on body 1
         JPH::Vec3 normal = JPH::Vec3::sZero();  // from body 1 to body 2
         float approachSpeed = 0.0f;             // in metres per second, along the normal, before the contact was solved
+        uint32_t order = 0;                     // its place in the order of arrival, set by the read for its sort
     };
 
     /**

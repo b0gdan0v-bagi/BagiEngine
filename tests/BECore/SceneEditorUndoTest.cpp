@@ -583,6 +583,20 @@ namespace BECore::Tests {
         EXPECT_EQ(UnsavedNodeFiles(), 0u) << "the files hold this rect already";
     }
 
+    TEST_F(SceneEditorUndoTest, ASaveWarnsWhenANodeFileTakesNoWrite) {
+        const WarningRecorder warnings;
+        MovePanel();
+        Run(EditorCommandIds::kSceneSave);
+        ASSERT_EQ(warnings.count, 0u);
+
+        WriteFile(_dir / "nodes" / "UndoPanel.xml", "<node");
+        MovePanel();
+        Run(EditorCommandIds::kSceneSave);
+
+        EXPECT_EQ(warnings.count, 1u);
+        EXPECT_FALSE(IsDirty()) << "the scene itself is saved";
+    }
+
     TEST_F(SceneEditorUndoTest, InRemoteModeUndoLeavesTheLocalSceneAsItIs) {
         ASSERT_TRUE(History().RenameNode(ActiveScene(), Node("Board"), "Renamed"_intern));
         FakeControlEndpoint endpoint(R"(<node name="Board"/>)");
@@ -1299,6 +1313,76 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Token"})"));
 
         EXPECT_FALSE(session.IsActive());
+    }
+
+    TEST_F(SceneEditorUndoTest, ANodeRemovedInTheMiddleOfADragBelowItComesBackAsItStoodBeforeTheDrag) {
+        SceneNode& cell = Node("Cell");
+        cell.AddComponent(New<TransformComponent>());
+        cell.AddComponent(New<RectComponent>());
+        cell.AddComponent(New<BoxColliderComponent>());
+        const String loaded = SceneText();
+        SceneNode* const nodes[] = {&cell};
+        GizmoEditSession gizmo;
+        ASSERT_NO_FATAL_FAILURE(MoveWithGizmo(gizmo, nodes));
+        ASSERT_NE(SceneText(), loaded);
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Board"})"));
+        EXPECT_FALSE(gizmo.IsActive());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
+        EXPECT_FALSE(IsDirty());
+
+        BoxColliderComponent& box = Require(Node("Cell").GetComponent<BoxColliderComponent>());
+        const Optional<ColliderOutline> outline = OutlineCollider(box);
+        ASSERT_TRUE(outline.has_value());
+        const ColliderHandle& corner = outline->handles.front();
+        ColliderEditSession collider;
+        ASSERT_TRUE(collider.Begin(ActiveScene(), box, corner.id, corner.position, 0.0f));
+        collider.Update(ActiveScene(), corner.position + Vec2{kDragPixels, kDragPixels}, false);
+        ASSERT_NE(SceneText(), loaded);
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Board"})"));
+        EXPECT_FALSE(collider.IsActive());
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(SceneText(), loaded);
+        EXPECT_FALSE(IsDirty());
+    }
+
+    TEST_F(SceneEditorUndoTest, ARowDragOfARemovedNodeDoesNotMoveTheNodeMadeAtItsAddress) {
+        Select(Node("Cell"));
+        const ImGuiItemRecord* const cell = FindRow("Cell");
+        const ImGuiItemRecord* const hud = FindRow("Hud");
+        ASSERT_NE(cell, nullptr);
+        ASSERT_NE(hud, nullptr);
+        const ImVec2 target{hud->CenterX(), hud->CenterY()};
+        const SceneNode* const removed = &Node("Cell");
+        PressMouse({cell->CenterX(), cell->CenterY()});
+        ImGui::GetIO().AddMousePosEvent(target.x, target.y);
+        Settle();
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Board/Cell"})"));
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_add_node", R"({"name":"Cell","parent":"Board"})"));
+        ASSERT_EQ(&Node("Cell"), removed) << "the pool no longer reuses the address, so this case shows nothing";
+        Settle();
+        ReleaseMouse();
+
+        EXPECT_EQ(Node("Cell").GetParent(), &Node("Board"));
+        EXPECT_EQ(StepCount(), 2u) << "the client's two edits and no move";
+    }
+
+    TEST_F(SceneEditorUndoTest, TheRowMenuOfARemovedNodeClosesAndIsNotThatOfTheNodeMadeAtItsAddress) {
+        Select(Node("Cell"));
+        const SceneNode* const removed = &Node("Cell");
+        ASSERT_NO_FATAL_FAILURE(RightClick(FindRow("Cell")));
+        ASSERT_NE(FindRow("Add Child"), nullptr);
+
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_remove_node", R"({"node":"Board/Cell"})"));
+        ASSERT_NO_FATAL_FAILURE(ClientCall("scene_add_node", R"({"name":"Cell","parent":"Board"})"));
+        ASSERT_EQ(&Node("Cell"), removed) << "the pool no longer reuses the address, so this case shows nothing";
+        Settle();
+
+        EXPECT_EQ(FindRow("Add Child"), nullptr);
+        EXPECT_FALSE(ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
     }
 
     TEST_F(SceneEditorUndoTest, AStopBringsBackTheSelectionOfThePlayAndTheStepsBeforeIt) {

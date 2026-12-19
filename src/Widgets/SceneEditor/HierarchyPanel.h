@@ -28,7 +28,7 @@ namespace BECore {
         bool typeComboOpen = false;
         HierarchyModel::FilterMatches filterMatches;  ///< made again by each draw with a filter on
         bool focusSearch = false;                     ///< Ctrl+F: the search box takes the keyboard focus
-        SceneNode* dragNode = nullptr;                ///< the node being dragged, once found alive in the tree (the payload holds only a pointer)
+        SceneNode* dragNode = nullptr;                ///< the node being dragged, once found in the tree by the runtime id the payload holds
 
         // Answers to the widget
         SceneNode* clickedNode = nullptr;      ///< a row was clicked: the widget applies the click to its SceneSelection (@c clickModifiers) and clears this

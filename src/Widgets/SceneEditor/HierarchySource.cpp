@@ -38,7 +38,8 @@ namespace BECore {
     }
 
     const void* LocalHierarchySource::GetId(HierarchyRow row) const {
-        return row.handle;
+        // Not the address: the pool gives it to a node made after this one is gone, which would inherit the drag, the menu and the open state of its row
+        return reinterpret_cast<const void*>(static_cast<uintptr_t>(NodeOf(row).GetRuntimeId()));
     }
 
     bool LocalHierarchySource::IsHidden(HierarchyRow row) const {

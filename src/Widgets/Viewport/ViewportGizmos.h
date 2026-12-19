@@ -13,6 +13,7 @@
 namespace BECore {
 
     namespace SceneEvents {
+        struct SceneNodeRemovingEvent;
         struct SceneStructureEditedEvent;
     }  // namespace SceneEvents
 
@@ -178,6 +179,7 @@ namespace BECore {
     private:
         void Emit(NodeTransformEditPhase phase) const;
         void OnSceneStructureEdited(const SceneEvents::SceneStructureEditedEvent& event);
+        void OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event);
         void OnScenesWillRestore();
 
         // One walk of the tree of @p scene: every node of the drag is in it and still has a transform

@@ -325,6 +325,7 @@ namespace BECore {
 
     GizmoEditSession::GizmoEditSession() {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &GizmoEditSession::OnSceneStructureEdited>(this);
+        Subscribe<SceneEvents::SceneNodeRemovingEvent, &GizmoEditSession::OnSceneNodeRemoving>(this);
         Subscribe<ScenesWillRestoreEvent, &GizmoEditSession::OnScenesWillRestore>(this);
     }
 
@@ -347,6 +348,18 @@ namespace BECore {
         // Asked now: by the next frame a new node may have the address of one the drag lost
         if (active == nullptr || active != _scene || !ConfirmNodes(*active)) {
             Abort(active);
+        }
+    }
+
+    void GizmoEditSession::OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event) {
+        if (!_drag.IsActive() || event.scene != _scene) {
+            return;
+        }
+        // Looked for below the leaving node, so that no pointer of the drag is read
+        const bool leaves = eastl::any_of(_nodes.begin(), _nodes.end(), [&event](const SceneNode* node) { return HierarchyModel::ContainsNode(*event.node, node); });
+        if (leaves) {
+            SceneManager* const sceneManager = CoreManager::FindSceneManager();
+            Abort(sceneManager != nullptr ? sceneManager->GetActiveScene() : nullptr);
         }
     }
 

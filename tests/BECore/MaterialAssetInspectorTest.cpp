@@ -553,6 +553,53 @@ namespace BECore::Tests {
         EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 2u);
     }
 
+    TEST_F(MaterialAssetInspectorTest, AValueTypedIntoOneFieldAndADragOfAnotherAreAStepEach) {
+        Write(kPlain);
+        Open(kWaterPath);
+        const ImGuiItemRecord* const red = _index.FindById(ImHashStr("##X", 0, ImHashStr("##value", 0, RowId("tint_value"))));
+        ASSERT_NE(red, nullptr);
+        // A number of one component has no label: it is the nearest such field below the colour
+        const ImGuiItemRecord* below = nullptr;
+        for (const ImGuiItemRecord& item : _index.Items()) {
+            if (item.visible && item.label.empty() && item.window == red->window && item.CenterY() > red->CenterY() + 1.0f && (below == nullptr || item.CenterY() < below->CenterY())) {
+                below = &item;
+            }
+        }
+        ASSERT_NE(below, nullptr);
+        const ImVec2 belowStart(below->CenterX(), below->CenterY());
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(red->CenterX(), red->CenterY());
+        Frame();
+        for (int click = 0; click < 2; ++click) {
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMouseButtonEvent(0, false);
+            Frame();
+        }
+        io.AddInputCharactersUTF8("0.25");
+        Settle();
+
+        // The press that leaves the text field takes up the other one, so no frame passes with nothing held
+        io.AddMousePosEvent(belowStart.x, belowStart.y);
+        Frame();
+        io.AddMouseButtonEvent(0, true);
+        Frame();
+        for (int step = 1; step <= kDragFrames; ++step) {
+            io.AddMousePosEvent(belowStart.x + static_cast<float>(step * kDragPixels), belowStart.y);
+            Frame();
+        }
+        Release();
+
+        EXPECT_EQ(Inspector().GetHistory().GetStepCount(), 2u);
+        ASSERT_EQ(Asset().parameters.size(), 2u);
+        EXPECT_EQ(Asset().parameters.front().name, "normalScale"_intern);
+        EXPECT_GT(Asset().parameters.front().x, 1.0f);
+        Run(EditorCommandIds::kEditUndo);
+        ASSERT_EQ(Asset().parameters.size(), 1u);
+        EXPECT_EQ(Asset().parameters.front().name, "tint"_intern);
+        EXPECT_EQ(Asset().parameters.front().x, 0.25f);
+    }
+
     TEST_F(MaterialAssetInspectorTest, AResetTakesTheItemOutByOneStep) {
         Write(kOwnShader);
         Open(kWaterPath);

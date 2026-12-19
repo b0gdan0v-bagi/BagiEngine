@@ -4,7 +4,6 @@
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/ProjectFolder.h>
-#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
@@ -68,10 +67,6 @@ namespace BECore {
 
     Vector<PoolString> UINodeFileSession::PendingFiles(Scene& scene) const {
         return NodeFilesToPatch(scene, Span<const IntrusivePtr<UIElement>>(_elements.data(), _elements.size()));
-    }
-
-    UINodeFileReport UINodeFileSession::Save(Scene& scene) {
-        return Save(scene, CoreManager::GetFileSystem());
     }
 
     UINodeFileReport UINodeFileSession::Save(Scene& scene, const FileSystem& fileSystem) {

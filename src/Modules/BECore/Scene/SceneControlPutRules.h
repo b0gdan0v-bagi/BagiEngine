@@ -9,6 +9,8 @@
 
 namespace BECore {
 
+    class IComponent;
+
     /// The `bad_snapshot` of the part of a snapshot at @p path (empty for the snapshot itself)
     [[nodiscard]] ControlError MakeSnapshotError(StringView path, StringView reason);
 
@@ -21,5 +23,8 @@ namespace BECore {
      * @param path Names the object of the field in the snapshot, for the message
      */
     [[nodiscard]] std::expected<void, ControlError> RequireWritable(const FieldDesc& field, const TypedRef& from, const TypedRef& to, StringView path);
+
+    /// RequireMayDisable() of a component of a put, whose entry is at @p path
+    [[nodiscard]] std::expected<void, ControlError> RequireMayDisableInPut(const IComponent& component, bool wasEnabled, bool enabled, StringView path);
 
 }  // namespace BECore

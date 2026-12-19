@@ -25,12 +25,15 @@ namespace BECore {
     /// @p value as the writer writes it: the bare scalar
     void WritePropertyValue(JsonWriter& writer, const PropertyValue& value);
 
+    /// Whether @p text holds a byte below 0x20 or 0x7F, which a name a client brings must not: an XML file does not give all of them back
+    [[nodiscard]] bool HasControlCharacter(StringView text);
+
     /**
      * @brief `SetProperty` as a client writes content: the one rule for the names a client brings
      *
      * A name field (`PoolString`) takes a text the pool already holds. A new one goes into the pool, which never frees, only while @p authoring (new
-     * content needs names no file had yet) and up to `ReaderLimits::kMaxPoolStringBytes` (a longer one would not load back); else `interning`, whose
-     * message says which of the two.
+     * content needs names no file had yet), up to `ReaderLimits::kMaxPoolStringBytes` (a longer one would not load back) and with no control character;
+     * else `interning`, whose message says why. A `String` field takes any text.
      */
     [[nodiscard]] std::expected<void, PropertyError> SetClientProperty(TypedRef root, StringView path, const PropertyValue& value, bool authoring);
     [[nodiscard]] std::expected<void, PropertyError> SetClientProperty(TypedRef root, const PropertyPath& path, const PropertyValue& value, bool authoring);

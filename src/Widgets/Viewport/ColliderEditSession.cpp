@@ -22,6 +22,7 @@ namespace BECore {
 
     ColliderEditSession::ColliderEditSession() {
         Subscribe<SceneEvents::SceneStructureEditedEvent, &ColliderEditSession::OnSceneStructureEdited>(this);
+        Subscribe<SceneEvents::SceneNodeRemovingEvent, &ColliderEditSession::OnSceneNodeRemoving>(this);
         Subscribe<ScenesWillRestoreEvent, &ColliderEditSession::OnScenesWillRestore>(this);
     }
 
@@ -113,6 +114,12 @@ namespace BECore {
         // Asked now: by the next frame a new node may have the address of one the drag lost
         if (Scene* const active = FindActiveScene(); IsActive() && !CanContinue(active)) {
             Abort(active);
+        }
+    }
+
+    void ColliderEditSession::OnSceneNodeRemoving(const SceneEvents::SceneNodeRemovingEvent& event) {
+        if (IsActive() && event.scene == _scene && HierarchyModel::ContainsNode(*event.node, _node)) {
+            Abort(FindActiveScene());
         }
     }
 

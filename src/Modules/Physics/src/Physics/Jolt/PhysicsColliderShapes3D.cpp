@@ -49,7 +49,7 @@ namespace BECore {
             if (!character.IsEnabled()) {
                 return {};
             }
-            const PhysicsCharacterCheck3D check = CheckCharacter3D(node, unitsPerMeter);
+            const PhysicsCharacterCheck3D check = CheckCharacter3D(character, node, unitsPerMeter);
             if (check.refusal != PhysicsCharacterRefusal::None || check.collider != &collider) {
                 return {};
             }

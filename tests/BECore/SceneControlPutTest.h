@@ -5,6 +5,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <cstdint>
 
 namespace BECore::Tests {
@@ -57,10 +58,15 @@ namespace BECore::Tests {
 
         /// What `OnPropertyWritten` was called for
         Vector<String> written;
+        /// Runs at each of those calls
+        MoveOnlyFunction<void()> onWritten;
         int32_t enabledChanges = 0;
 
         void OnPropertyWritten(StringView field) override {
             written.emplace_back(field.data(), field.size());
+            if (onWritten) {
+                onWritten();
+            }
         }
 
         bool HasOnDraw() const override {

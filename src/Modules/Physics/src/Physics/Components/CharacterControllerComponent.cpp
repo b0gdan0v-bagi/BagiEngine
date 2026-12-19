@@ -38,7 +38,7 @@ namespace BECore {
             return;
         }
         const float unitsPerMeter = kind == PhysicsWorldKind::ThreeD ? FindUnitsPerMeter(node) : PhysicsLimits::kDefaultUnitsPerMeter3D;
-        const PhysicsCharacterCheck3D check = CheckCharacter3D(node, unitsPerMeter);
+        const PhysicsCharacterCheck3D check = CheckCharacter3D(*this, node, unitsPerMeter);
         if (check.refusal != PhysicsCharacterRefusal::None && check.refusal != PhysicsCharacterRefusal::ColliderDisabled) {
             problems.Add(ContentSeverity::Error, {}, DescribeCharacterRefusal3D(check.refusal, node));
         }

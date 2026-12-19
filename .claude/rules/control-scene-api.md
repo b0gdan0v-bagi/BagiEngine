@@ -46,7 +46,7 @@ The param `node` of every method that takes one, and `parent` of the node method
 While the program is authored, a client's new names may go into the `PoolString` pool, which never frees: new content needs names no file had yet.
 
 - It is the **editor run mode** (a headless `--editor` included), asked on every request, so a switch of the mode takes effect at once. A registration with no `SceneAuthoringProvider` never has it.
-- A new name is at most `ReaderLimits::kMaxPoolStringBytes` bytes (the readers refuse a longer one, so it would not load back); the size of a request bounds how many one call brings. A refused call interns nothing.
+- A new name is at most `ReaderLimits::kMaxPoolStringBytes` bytes (the readers refuse a longer one, so it would not load back) and holds no control character (below 0x20, or 0x7F: an XML file does not give all of them back); the size of a request bounds how many one call brings. A refused call interns nothing.
 - Outside it, and in the Game mode always, a scene method takes only a text the pool holds, else `interning`.
 - It does not reach the game roots of `set_property` / `call_method`: their state is a game's, not content, and each root keeps its own `allowInterning`.
 
@@ -91,7 +91,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 ## Writing (`scene_set`)
 
 - The value rules and refusals are those of `set_property` (`type_mismatch`, `out_of_range` with a field's `range`, `read_only`, `hidden`); a refused write changes nothing and reports nothing. It writes one leaf; nodes, components and list elements are added and removed by their own methods (below), and the layer of a node is `scene_set_node`'s.
-- `enabled` is the one hidden field it writes: `true` or `false` (else `type_mismatch`), through `IComponent::SetEnabled`, then as any successful write; `scene_get` reads it (`Scene/CLAUDE.md`, "Component lifecycle").
+- `enabled` is the one hidden field it writes: `true` or `false` (else `type_mismatch`), through `IComponent::SetEnabled`, then as any successful write; `scene_get` reads it (`Scene/CLAUDE.md`, "Component lifecycle"). `false` for a component that cannot be disabled (`IComponent::CanBeDisabled`) is `read_only`, unless it is off already; `scene_put` and a `doc_set` of a scene or node file refuse the same.
 - A name field (`PoolString`) takes a text the pool already holds (a known sprite, action or path, or `""`); a new one only in the authoring mode ("Authoring mode"), else `interning`, whose message says why.
 - The editor's Locked and Hidden flags do not stop a write: they are the human editor's own state, and the method also works in the Game mode.
 - A successful write calls `IComponent::OnPropertyWritten(<top-level field>)` and reports a touch of the node with the component and that field (`control-activity.md`). It is **one step** of the scene edit history (`CoreManager::GetSceneEditHistory()`, `Edit/CLAUDE.md`) that joins no other, labelled `Set <field> of <Type>`: an undo takes it back, with the unsaved mark. The value held already is no step; a change the history cannot capture marks the scene unsaved until a save. Like `doc_set` of the scene it sends no `SceneEvents::SceneNodeEditedEvent` for an authored node: the Scene Editor would mark a change no undo clears.
@@ -130,6 +130,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 - The history, the event, the refusals that leave no trace, the editor's flags and `generated_node` are as in "Editing the node tree".
 - `component` and `index` name a component as in `scene_get`. `path` is a property path that **ends at** the list: a sequence of values or of objects (`elements`, `elements[0].children`, `elements[0].components`, `variants`); a map is `not_a_list`.
 - `at` is a position from 0. An insert takes one up to the size and the end without it; a removal requires it.
+- A list that holds `ReaderLimits::kMaxArrayElements` elements takes no insert (`out_of_range`): the readers refuse a longer one.
 - The new element has default values, which `scene_set` then fills where a path reaches them (no path reaches into a variant). A list of objects of several classes takes `type`, a class of its factory (a canvas: a UI element, or a UI component for `components`), looked up and never interned; every other list takes none. A UI element holds one component of each class.
 - Neither method interns, in any run mode.
 - An undo of a removal brings the element back with its fields and what is below it; an element that is an object comes back as a new one.
@@ -165,6 +166,7 @@ Makes a node and what is below it match an entry of the snapshot shape: read, ed
 - Writes are in place: the nodes, components and elements that stay are the same objects, moved nodes too. A field a component reads only when it is made (a canvas's `source` and `variants`) shows after a reload.
 - The rules of `scene_set` hold at any depth of a value: types, `range`, `readonly`, `hidden`; `enabled` is the one hidden field a client writes. Names new to the pool go in only in the authoring mode; node names and `generated_node` (the target or a node above it) are those of the node methods.
 - **All or nothing:** the whole put is checked before the first write. A refused call leaves no trace, as in "Editing the node tree"; in the authoring mode, what is refused only once two new names differ (the keys of a map, a protected name field that was empty) may leave them in the pool.
+- A write that still fails past those checks (code that answered a written field moved or removed a node) is `internal_error`: what went in stays, as one step, with its touches and its event.
 - A put that changes something is **one step** of the scene edit history and sends one `SceneEvents::SceneStructureEditedEvent`. One that changes nothing succeeds with `changed: false`, no step, no event and no touch.
 
 ## Undo, redo and history (`undo`, `redo`, `history`)

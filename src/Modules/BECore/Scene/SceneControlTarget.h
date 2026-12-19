@@ -38,10 +38,17 @@ namespace BECore {
     [[nodiscard]] std::expected<ComponentTarget, ControlError> RequireComponent(SceneProvider& activeScene, const ComponentRequest& request);
 
     /**
+     * @brief `read_only` naming `enabled` for a write that would switch off a component that cannot be (IComponent::CanBeDisabled())
+     *
+     * @p wasEnabled and @p enabled are the flag before and after the write, so a value the component already holds passes.
+     */
+    [[nodiscard]] std::expected<void, PropertyError> RequireMayDisable(const IComponent& component, bool wasEnabled, bool enabled);
+
+    /**
      * @brief The write of a client into a component, by the rules of `SetClientProperty`
      *
-     * The hidden field `enabled`, which the generic write refuses, takes a bool and goes through SetEnabled() and so through the component's hook. The
-     * caller tells the component of the write (OnPropertyWritten).
+     * The hidden field `enabled`, which the generic write refuses, takes a bool and goes through SetEnabled() and so through the component's hook, by
+     * RequireMayDisable(). The caller tells the component of the write (OnPropertyWritten).
      */
     [[nodiscard]] std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring);
 

@@ -48,15 +48,12 @@ namespace BECore {
         [[nodiscard]] Status StatusFor(Scene& scene, const SceneNode& node) const;
 
         /**
-         * @brief Writes the pending rects into the node files (resolved through the FileSystem like the Config editor does, written atomically), logs one warning per note and one line for the count,
-         * forgets the elements
+         * @brief Writes the pending rects into the node files (resolved through @p fileSystem like the Config editor does, written atomically to `FileSystem::WriteTarget`, the content overlay
+         * when one is set), logs one warning per note and one line for the count, forgets the elements
          *
          * While the scenes are edited it writes what was authored (AuthoredView, `Edit/DrawWriteLedger.h`), so a rect a draw wrote reaches no file.
          * Never stops the caller: a file that fails is a warning, and the scene is still saved by the caller.
          */
-        UINodeFileReport Save(Scene& scene);
-
-        /// Save() over @p fileSystem: reads the file where it resolves, writes it to `FileSystem::WriteTarget` (the content overlay, when one is set)
         UINodeFileReport Save(Scene& scene, const FileSystem& fileSystem);
 
         /// Gives up the pending elements ahead of objects of @p scene being made anew, and remembers where each of them stands in it

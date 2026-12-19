@@ -39,10 +39,9 @@ namespace BECore {
         bool WantsInspectorWrites() const override {
             return true;
         }
-        /// With a sprite id the library gives the path and the rect at every attach: a copy in a file would have no effect and go stale
-        bool IsFieldSaved(StringView field) const override {
-            return _spriteId.Empty() || (field != "texturePath" && field != "srcRect");
-        }
+        /// Of a sprite id the library knows it gives the path and the rect at every attach: a copy in a file would have no effect and go stale. Of an id it lacks
+        /// the fields are all there is, and are kept
+        bool IsFieldSaved(StringView field) const override;
 
         /**
          * @brief Reload the texture from the sprite id or _texturePath

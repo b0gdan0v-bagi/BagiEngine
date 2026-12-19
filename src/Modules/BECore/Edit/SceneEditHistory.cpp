@@ -9,6 +9,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <EASTL/algorithm.h>
+#include <Events/SceneEvents.h>
 
 namespace BECore {
 
@@ -284,6 +285,8 @@ namespace BECore {
         if (!IsBelowRoot(scene, node)) {
             return false;
         }
+        // Ahead of the snapshot the removal takes
+        SceneEvents::SceneNodeRemovingEvent::Emit(&scene, &node);
         String label = "Delete {}"_format(node.GetName().CStr());
         // The node is gone after the removal: its parent and its name are asked first
         EditKey removed = EditKey::OfChildRemoved(node.GetParent()->GetRuntimeId(), node.GetName());

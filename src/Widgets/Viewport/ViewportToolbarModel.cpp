@@ -90,7 +90,7 @@ namespace BECore {
                 return false;
             }
             for (size_t i = 0; i < canvases.size(); ++i) {
-                if (canvases[i].node != kept[i].node || canvases[i].name != kept[i].name) {
+                if (canvases[i].nodeId != kept[i].nodeId || canvases[i].name != kept[i].name) {
                     return false;
                 }
             }
@@ -245,13 +245,13 @@ namespace BECore {
             ViewportCanvasRow& row = _view.canvases[i];
             const PoolString name = canvases[i].name;
             row.name = name.Empty() ? String(kUnnamedCanvas) : String(name.ToStringView().data(), name.ToStringView().size());
-            row.enabled = IsCanvasEnabled(canvases[i].node);
+            row.enabled = std::find(_disabledNodes.begin(), _disabledNodes.end(), canvases[i].nodeId) == _disabledNodes.end();
         }
         _view.hasCanvases = !canvases.empty();
     }
 
     bool ViewportToolbarModel::IsCanvasEnabled(const SceneNode* node) const {
-        return std::find(_disabledNodes.begin(), _disabledNodes.end(), node) == _disabledNodes.end();
+        return std::find(_disabledNodes.begin(), _disabledNodes.end(), node->GetRuntimeId()) == _disabledNodes.end();
     }
 
     void ViewportToolbarModel::ClearFindingsOverlay() {
@@ -272,7 +272,7 @@ namespace BECore {
     void ViewportToolbarModel::ReadCanvasRows() {
         const size_t count = std::min(_view.canvases.size(), _canvasList.size());
         for (size_t i = 0; i < count; ++i) {
-            const SceneNode* node = _canvasList[i].node;
+            const uint64_t node = _canvasList[i].nodeId;
             const auto found = std::find(_disabledNodes.begin(), _disabledNodes.end(), node);
             const bool wasEnabled = found == _disabledNodes.end();
             if (_view.canvases[i].enabled == wasEnabled) {
@@ -287,7 +287,7 @@ namespace BECore {
     }
 
     void ViewportToolbarModel::OnScenesWillRestore() {
-        // A node made after the restore may get the address of a canvas that is switched off
+        // The canvases are made anew: the list and the switches start over
         _disabledNodes.clear();
         _canvasList.clear();
         _canvasScene = nullptr;

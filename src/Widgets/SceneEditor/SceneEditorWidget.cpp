@@ -60,6 +60,7 @@ namespace BECore {
         constexpr float kDefaultWindowWidth = 1000.0f;  ///< until a layout holds the window's size
         constexpr float kDefaultWindowHeight = 600.0f;
         constexpr StringView kSaveFailedText = "Scene save failed";
+        constexpr StringView kNodeFilesNotWrittenText = "Scene saved; some node files were not written (see log)";
         constexpr StringView kSaveBlockedText = "Stop the game first: a scene is not saved while it plays";
         constexpr StringView kToolbarAsset = "SceneEditorToolbarPanel";
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
@@ -1242,8 +1243,9 @@ namespace BECore {
             return false;
         }
 
-        // The node files first: an instance whose rects are in its file then has nothing to override in the scene file. A failure here is logged and never stops the scene
-        if (_uiFileSession.Save(*scene).filesWritten > 0) {
+        // The node files first: an instance whose rects are in its file then has nothing to override in the scene file. A failure here never stops the scene
+        const UINodeFileReport nodeFiles = _uiFileSession.Save(*scene, NodeFileSystem());
+        if (nodeFiles.filesWritten > 0) {
             // The instances take what was written, so the scene save below writes no override for it
             CoreManager::GetNodeFileSync().Apply();
         }
@@ -1251,6 +1253,9 @@ namespace BECore {
         if (SaveSceneToConfig(Configs(), *scene)) {
             History().Bind(*scene);
             History().MarkSaved();
+            if (nodeFiles.notes.size() > nodeFiles.overridesKept) {
+                EditorToastEvent::Emit(ToastLevel::Warning, kNodeFilesNotWrittenText);
+            }
             return true;
         }
         EditorToastEvent::Emit(ToastLevel::Error, kSaveFailedText);
