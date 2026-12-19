@@ -37,3 +37,13 @@ The code with its verifier, and later the session cookie, are each enough to act
 - Never in a file with the default mode: curl writes the response headers, which carry the cookie, to its pipe.
 - No redirect is followed, so nothing is sent to a second address.
 - The session file (`AppSessionFile`) is in the editor's person folder, names its origin and gives its cookie to no other; a file others can read is refused.
+
+## The download
+
+`DownloadAppBuild` asks for `<page of the offer><build>.zip` with the session and holds the file against the `X-Content-Sha256` of the same answer. The digest guards the transfer; what guards against a foreign build is the signature check of the staging. An answer without a digest is refused.
+
+- 401: the session has ended. It is removed, and the person signs in again.
+- 403: the account may not see the page. A new sign-in with it changes nothing, so the session stays.
+- A transfer has a size limit and a stall limit, no limit of its whole time.
+- A failed or cancelled download leaves no file.
+
