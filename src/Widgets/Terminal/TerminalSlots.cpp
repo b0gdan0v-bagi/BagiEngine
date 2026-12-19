@@ -32,6 +32,34 @@ namespace BECore {
         constexpr ImWchar kDelete = 0x7F;
         constexpr ImWchar kLastC1Control = 0x9F;
 
+        struct MouseButton {
+            ImGuiMouseButton imguiButton;
+            TerminalMouseButton button;
+        };
+
+        constexpr MouseButton kMouseButtons[] = {
+            {ImGuiMouseButton_Left, TerminalMouseButton::Left},
+            {ImGuiMouseButton_Middle, TerminalMouseButton::Middle},
+            {ImGuiMouseButton_Right, TerminalMouseButton::Right},
+        };
+
+        TerminalImGuiMods CurrentMods() {
+            const ImGuiIO& io = ImGui::GetIO();
+            return {io.KeyCtrl, io.KeyShift, io.KeyAlt, io.KeySuper};
+        }
+
+        uint16_t CellAt(float offset, float cellSize, uint16_t cellCount) {
+            return static_cast<uint16_t>(std::clamp(std::floor(offset / cellSize), 0.0f, static_cast<float>(cellCount - 1)));
+        }
+
+        /// Adds @p amount to @p remainder and takes the whole part out of it
+        int32_t TakeWhole(float& remainder, float amount) {
+            remainder += amount;
+            const float whole = std::trunc(remainder);
+            remainder -= whole;
+            return static_cast<int32_t>(whole);
+        }
+
         ImU32 ToU32(const ImVec4& color) {
             return ImGui::ColorConvertFloat4ToU32(color);
         }
@@ -75,7 +103,9 @@ namespace BECore {
     void TerminalSlots::SetSession(TerminalSession* session) {
         if (session != _session) {
             _session = session;
-            _wheelRemainder = 0.0f;
+            _wheelLines = 0.0f;
+            _wheelNotches = 0.0f;
+            _heldButtons = 0;
         }
     }
 
@@ -108,7 +138,8 @@ namespace BECore {
             const ImVec2 origin = ImGui::GetCursorScreenPos();
             ImGui::InvisibleButton("##terminalInput", available);
             const bool focused = ImGui::IsWindowFocused();
-            if (ImGui::IsItemHovered()) {
+            const bool hovered = ImGui::IsItemHovered();
+            if (hovered) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
             }
 
@@ -117,6 +148,7 @@ namespace BECore {
             DrawRows(origin, cellWidth, cellHeight);
             DrawCursor(origin, cellWidth, cellHeight, focused);
 
+            HandleMouse(origin, cellWidth, cellHeight, hovered);
             HandleWheel();
             if (focused) {
                 HandleKeyboard(ImGui::GetID("##terminalKeys"));
@@ -190,20 +222,63 @@ namespace BECore {
         }
     }
 
-    void TerminalSlots::HandleWheel() {
-        if (!ImGui::IsWindowHovered()) {
-            _wheelRemainder = 0.0f;
+    void TerminalSlots::HandleMouse(const ImVec2& origin, float cellWidth, float cellHeight, bool hovered) {
+        const TerminalScreen* const screen = _session->GetScreen();
+        if (screen == nullptr) {
             return;
         }
-        const float wheel = ImGui::GetIO().MouseWheel;
+        const ImGuiIO& io = ImGui::GetIO();
+        if (ImGui::IsMousePosValid()) {
+            _mouseRow = CellAt(io.MousePos.y - origin.y, cellHeight, screen->GetRows());
+            _mouseCol = CellAt(io.MousePos.x - origin.x, cellWidth, screen->GetCols());
+        }
+        // Scrolled back, the program has other text in the cells the person points at
+        const bool pointing = hovered && _session->GetView().GetScrollOffset() == 0 && _session->GetMouseMode() != TerminalMouseMode::Off;
+        const uint8_t modifiers = GetTerminalModifiers(CurrentMods(), io.ConfigMacOSXBehaviors);
+        if (pointing || _heldButtons != 0) {
+            _session->SendMouseMove(_mouseRow, _mouseCol, modifiers);
+        }
+        for (const MouseButton& mouse : kMouseButtons) {
+            const uint8_t bit = static_cast<uint8_t>(1U << static_cast<uint8_t>(mouse.button));
+            if (pointing && ImGui::IsMouseClicked(mouse.imguiButton)) {
+                _session->SendMouseButton(_mouseRow, _mouseCol, mouse.button, true, modifiers);
+                _heldButtons |= bit;
+            }
+            // The state is asked, not the release event: the button may have come up while the slot was not drawn
+            if ((_heldButtons & bit) != 0 && !ImGui::IsMouseDown(mouse.imguiButton)) {
+                _session->SendMouseButton(_mouseRow, _mouseCol, mouse.button, false, modifiers);
+                _heldButtons &= static_cast<uint8_t>(~bit);
+            }
+        }
+    }
+
+    void TerminalSlots::HandleWheel() {
+        if (!ImGui::IsWindowHovered()) {
+            _wheelLines = 0.0f;
+            _wheelNotches = 0.0f;
+            return;
+        }
+        const ImGuiIO& io = ImGui::GetIO();
+        const float wheel = io.MouseWheel;
         if (wheel == 0.0f) {
             return;
         }
-        _wheelRemainder += wheel * kWheelLinesPerNotch;
-        const float whole = std::trunc(_wheelRemainder);
-        _wheelRemainder -= whole;
-        // A positive wheel is up: further back in the scrollback
-        _session->Scroll(static_cast<int32_t>(whole));
+        // A positive wheel is up: further back in the scrollback. Once scrolled back, the wheel stays with the scrollback
+        if (_session->GetView().GetScrollOffset() == 0 && _session->GetMouseMode() != TerminalMouseMode::Off) {
+            const int32_t notches = TakeWhole(_wheelNotches, wheel);
+            const TerminalMouseButton button = notches > 0 ? TerminalMouseButton::WheelUp : TerminalMouseButton::WheelDown;
+            const uint8_t modifiers = GetTerminalModifiers(CurrentMods(), io.ConfigMacOSXBehaviors);
+            bool heard = false;
+            for (int32_t i = 0; i < std::abs(notches); ++i) {
+                heard = _session->SendMouseButton(_mouseRow, _mouseCol, button, true, modifiers) || heard;
+            }
+            // A terminal reset leaves the mode stale (`TerminalScreen::GetMouseMode`): notches nothing was sent for scroll
+            if (!heard) {
+                _session->Scroll(static_cast<int32_t>(static_cast<float>(notches) * kWheelLinesPerNotch));
+            }
+            return;
+        }
+        _session->Scroll(TakeWhole(_wheelLines, wheel * kWheelLinesPerNotch));
     }
 
     void TerminalSlots::HandleKeyboard(ImGuiID owner) {
@@ -219,7 +294,7 @@ namespace BECore {
         context.PlatformImeData.WantTextInput = true;
 
         const bool macBehaviors = io.ConfigMacOSXBehaviors;
-        const TerminalImGuiMods mods{io.KeyCtrl, io.KeyShift, io.KeyAlt, io.KeySuper};
+        const TerminalImGuiMods mods = CurrentMods();
         const uint8_t modifiers = GetTerminalModifiers(mods, macBehaviors);
         const bool commandKey = HoldsTerminalCommandKey(mods, macBehaviors);
 

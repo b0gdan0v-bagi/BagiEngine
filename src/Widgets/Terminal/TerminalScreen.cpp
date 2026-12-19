@@ -113,6 +113,24 @@ namespace BECore {
             return static_cast<VTermModifier>(out);
         }
 
+        TerminalMouseMode ToMouseMode(int property) {
+            switch (property) {
+                case VTERM_PROP_MOUSE_CLICK:
+                    return TerminalMouseMode::Click;
+                case VTERM_PROP_MOUSE_DRAG:
+                    return TerminalMouseMode::Drag;
+                case VTERM_PROP_MOUSE_MOVE:
+                    return TerminalMouseMode::Move;
+                default:
+                    return TerminalMouseMode::Off;
+            }
+        }
+
+        /// libvterm counts the buttons from 1, in the order of `TerminalMouseButton`
+        int ToVTermButton(TerminalMouseButton button) {
+            return static_cast<int>(button) + 1;
+        }
+
         VTermKey ToVTermKey(TerminalKey key) {
             switch (key) {
                 case TerminalKey::Enter:
@@ -175,6 +193,8 @@ namespace BECore {
 
         TerminalCursor cursor;
         bool altScreen = false;
+        TerminalMouseMode mouseMode = TerminalMouseMode::Off;
+        uint64_t outputCount = 0;
         String titleBuilding;
         String title;
 
@@ -240,6 +260,9 @@ namespace BECore {
                     break;
                 case VTERM_PROP_ALTSCREEN:
                     self->altScreen = value->boolean != 0;
+                    break;
+                case VTERM_PROP_MOUSE:
+                    self->mouseMode = ToMouseMode(value->number);
                     break;
                 case VTERM_PROP_TITLE:
                     if (value->string.initial) {
@@ -317,6 +340,7 @@ namespace BECore {
 
         static void OnOutput(const char* bytes, size_t length, void* user) {
             auto* self = static_cast<Impl*>(user);
+            ++self->outputCount;
             if (self->output) {
                 self->output(StringView{bytes, length});
             }
@@ -479,6 +503,27 @@ namespace BECore {
 
     void TerminalScreen::SendKey(TerminalKey key, uint8_t modifiers) {
         vterm_keyboard_key(_impl->vterm, ToVTermKey(key), ToVTermModifier(modifiers));
+    }
+
+    TerminalMouseMode TerminalScreen::GetMouseMode() const {
+        return _impl->mouseMode;
+    }
+
+    bool TerminalScreen::SendMouseMove(uint16_t row, uint16_t col, uint8_t modifiers) {
+        Impl& impl = *_impl;
+        const uint64_t before = impl.outputCount;
+        const int lastRow = impl.rows - 1;
+        const int lastCol = impl.cols - 1;
+        vterm_mouse_move(impl.vterm, row < lastRow ? row : lastRow, col < lastCol ? col : lastCol, ToVTermModifier(modifiers));
+        return impl.outputCount != before;
+    }
+
+    bool TerminalScreen::SendMouseButton(uint16_t row, uint16_t col, TerminalMouseButton button, bool pressed, uint8_t modifiers) {
+        const bool moved = SendMouseMove(row, col, modifiers);
+        Impl& impl = *_impl;
+        const uint64_t before = impl.outputCount;
+        vterm_mouse_button(impl.vterm, ToVTermButton(button), pressed, ToVTermModifier(modifiers));
+        return moved || impl.outputCount != before;
     }
 
     void TerminalScreen::Paste(StringView text) {

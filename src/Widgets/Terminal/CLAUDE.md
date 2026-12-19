@@ -54,7 +54,7 @@ Each layer is tested alone, and only the slot (`TerminalSlots`), the chat window
 - **The keyboard** is claimed key by key **each frame** while focused, because `DispatchEditorHotkeys` runs before the panels draw and sees the claim of the frame before. It is also kept from the game. Escape and Tab are the program's.
 - **Keys and text.** Characters come from `io.InputQueueCharacters`, named keys and strokes from `MapTerminalKey`. A frame that sent a Ctrl or Alt stroke drops its characters (Option + a types another letter on macOS). A Ctrl chord sends the byte of a legacy terminal where there is one (a shell reads nothing else), and libvterm's CSI u where there is none.
 - **Modifiers** are the trap: with `ConfigMacOSXBehaviors` ImGui swaps the two keys, so `io.KeyCtrl` is Cmd and `io.KeySuper` the Control key. The program's Control is `KeySuper` there and `KeyCtrl` elsewhere (`GetTerminalModifiers`); a press with the other held is the system's.
-- **The wheel** scrolls the scrollback; the alternate screen has no scrollback and there is no mouse reporting, so a full-screen program gets no wheel.
+- **The mouse** is the program's only when it asked for it (modes 1000, 1002, 1003; libvterm picks the encoding); otherwise the wheel scrolls the scrollback, which the alternate screen does not have. While the view is scrolled back nothing is reported: the cells on screen are not the ones the program has there. A terminal reset (RIS, `reset`) clears libvterm's mouse flags without a callback, so the kept mode goes stale and whether bytes went out is what counts.
 - Bold is a brighter colour; italic and blink are not drawn.
 
 ## PtyProcess

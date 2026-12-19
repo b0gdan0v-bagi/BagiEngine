@@ -96,6 +96,19 @@ namespace BECore::Tests {
             EXPECT_TRUE(WaitForText(session, "hello-from-session"));
         }
 
+        TEST(TerminalSessionTest, TheMouseIsTheProgramsOnlyWhileItRuns) {
+            TerminalSession session;
+            session.Start(ShellOptions("printf '\\033[?1000h'; echo ready; read line"));
+            ASSERT_TRUE(WaitForText(session, "ready"));
+            EXPECT_EQ(session.GetMouseMode(), TerminalMouseMode::Click);
+            EXPECT_TRUE(session.SendMouseButton(0, 0, TerminalMouseButton::WheelUp, true));
+
+            session.SendKey(TerminalKey::Enter);
+            ASSERT_TRUE(WaitForExit(session));
+            EXPECT_EQ(session.GetMouseMode(), TerminalMouseMode::Off);
+            EXPECT_FALSE(session.SendMouseButton(0, 0, TerminalMouseButton::WheelUp, true));
+        }
+
         TEST(TerminalSessionTest, TermAndColorTermAreSetUnlessTheCallerNamesThem) {
             TerminalSession session;
             TerminalSessionOptions options = ShellOptions("echo t:$TERM:$COLORTERM");

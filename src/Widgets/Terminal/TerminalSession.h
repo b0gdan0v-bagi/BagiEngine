@@ -45,7 +45,7 @@ namespace BECore {
      *
      * No ImGui. Main thread only; the PTY's thread is inside `PtyProcess` and never touches the screen. A session is started once and
      * again with `Start` (the old program is hung up, the screen is new). After the program ends, or when it did not start, the screen
-     * keeps its last picture and the typing calls do nothing.
+     * keeps its last picture and the typing and mouse calls do nothing.
      */
     class TerminalSession {
     public:
@@ -69,6 +69,11 @@ namespace BECore {
         void SendText(StringView utf8, uint8_t modifiers = 0);
         void SendKey(TerminalKey key, uint8_t modifiers = 0);
         void Paste(StringView text);
+
+        /// The mouse, while the program runs (`Off` and nothing sent otherwise); the view stays where it is. See `TerminalScreen`
+        [[nodiscard]] TerminalMouseMode GetMouseMode() const;
+        bool SendMouseMove(uint16_t row, uint16_t col, uint8_t modifiers = 0);
+        bool SendMouseButton(uint16_t row, uint16_t col, TerminalMouseButton button, bool pressed, uint8_t modifiers = 0);
 
         /// Scrolls the view back (positive) or forward (negative) by lines; clamped to the scrollback
         void Scroll(int32_t lines);

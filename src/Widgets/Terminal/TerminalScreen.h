@@ -45,6 +45,12 @@ namespace BECore {
     /// The keys that are not text; what a program receives for them depends on its modes (application cursor keys)
     CORE_ENUM(TerminalKey, uint8_t, Enter, Tab, Backspace, Escape, Up, Down, Left, Right, Home, End, PageUp, PageDown, Insert, Delete, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12)
 
+    /// What the program asked to hear of the mouse: presses (mode 1000), also motion with a button held (1002), or all motion (1003)
+    CORE_ENUM(TerminalMouseMode, uint8_t, Off, Click, Drag, Move)
+
+    /// The buttons in the order a terminal numbers them; a wheel has presses only
+    CORE_ENUM(TerminalMouseButton, uint8_t, Left, Middle, Right, WheelUp, WheelDown)
+
     struct TerminalCursor {
         uint16_t row = 0;
         uint16_t col = 0;
@@ -53,8 +59,8 @@ namespace BECore {
     };
 
     /**
-     * @brief The screen of a terminal: bytes a program wrote go in, cells, a cursor and a scrollback come out, and keys become the
-     * bytes the program expects.
+     * @brief The screen of a terminal: bytes a program wrote go in, cells, a cursor and a scrollback come out, and keys and the
+     * mouse become the bytes the program expects.
      *
      * A model with no ImGui and no PTY over libvterm (`vterm.h` stays in the .cpp). Not thread safe: one thread calls everything.
      *
@@ -66,8 +72,8 @@ namespace BECore {
      * **Scrollback.** A ring of `scrollbackLines` lines that is allocated once; a line pushed into a full ring drops the oldest. Lines
      * leave it again when the screen grows taller (libvterm pops them). The alternate screen never touches it.
      *
-     * **Output.** Whatever the program must receive (keys, replies to queries such as the cursor report) goes to the handler, in order,
-     * during the call that caused it. Without a handler it is dropped.
+     * **Output.** Whatever the program must receive (keys, the mouse, replies to queries such as the cursor report) goes to the handler,
+     * in order, during the call that caused it. Without a handler it is dropped.
      *
      * Steady `Write`, `GetCell`, `CopyRow` and the keys allocate nothing.
      */
@@ -119,6 +125,17 @@ namespace BECore {
         void SendText(StringView utf8, uint8_t modifiers = 0);
 
         void SendKey(TerminalKey key, uint8_t modifiers = 0);
+
+        /// The mode the program turned on last. A terminal reset turns the mouse off without saying so, so this can be stale: what the two
+        /// calls below return is the truth.
+        [[nodiscard]] TerminalMouseMode GetMouseMode() const;
+
+        /// The pointer is at this cell (clamped to the screen), which a program that asked for motion hears of. True when bytes went out.
+        bool SendMouseMove(uint16_t row, uint16_t col, uint8_t modifiers = 0);
+
+        /// A press or a release at this cell, in the encoding the program asked for. A press needs its release, also after the program
+        /// turned the mouse off: the screen keeps which buttons are down. True when bytes went out.
+        bool SendMouseButton(uint16_t row, uint16_t col, TerminalMouseButton button, bool pressed, uint8_t modifiers = 0);
 
         /// Text of a paste. Wrapped in the bracketed-paste markers when the program asked for them (ESC [ ? 2004 h). Line breaks become CR,
         /// and the control characters other than tab are left out so the text cannot end the bracket or run as keys.
