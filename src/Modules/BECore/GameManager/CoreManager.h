@@ -48,6 +48,7 @@ namespace BECore {
     class NodeFileDocumentSource;
     class NodeFileImages;
     class NodeFileSync;
+    class ModelHotReload;
     class SceneDocumentSource;
     class UIFileDocumentSource;
     class XmlShapeDocumentSource;
@@ -245,6 +246,11 @@ namespace BECore {
             return *GetInstance()._nodeFileSync;
         }
 
+        /// Takes changed `.glb` files in while the editor runs (`Model/CLAUDE.md`, "Reload of a changed file"). Main thread only
+        static ModelHotReload& GetModelHotReload() {
+            return *GetInstance()._modelHotReload;
+        }
+
         /// The sound: clips on the voices of the backend the application fabric sets (`Audio/CLAUDE.md`); no backend in the gtest executable
         static AudioManager& GetAudio() {
             return *GetInstance()._audioManager;
@@ -381,6 +387,7 @@ namespace BECore {
         IntrusivePtr<AssertHandlerManager> _assertHandlerManager;
         UniquePtr<TestManager> _testManager;
         UniquePtr<ResourceManager> _resourceManager;
+        UniquePtr<ModelHotReload> _modelHotReload;  // over _resourceManager; its watch goes before _fileWatcher
         UniquePtr<WidgetManager> _widgetManager;
         UniquePtr<EventsProviderManager> _eventsProviderManager;
         UniquePtr<Clipboard> _clipboard;

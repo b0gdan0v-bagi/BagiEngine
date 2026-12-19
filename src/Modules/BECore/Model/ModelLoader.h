@@ -4,7 +4,13 @@
 
 namespace BECore {
 
+    class FileSystem;
     class ModelResource;
+
+    inline constexpr StringView kModelFileSuffix{".glb"};
+
+    /// The model of the `.glb` at the virtual path @p path, read now and not cached, or one sentence saying why there is none. Logs what the import left out
+    [[nodiscard]] std::expected<IntrusivePtr<ModelResource>, String> ReadModelFile(const FileSystem& fileSystem, PoolString path);
 
     /**
      * @brief Loads .glb files into ModelResource resources.

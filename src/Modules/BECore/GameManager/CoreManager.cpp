@@ -36,6 +36,7 @@
 #include <BECore/MainWindow/MainWindowManager.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Memory/MemTag.h>
+#include <BECore/Model/ModelHotReload.h>
 #include <BECore/PoolString/PoolStringMonitor.h>
 #include <BECore/PoolString/PoolStringsControl.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
@@ -115,7 +116,8 @@ namespace BECore {
           _commandLine(MakeUnique<CommandLine>()), _fileSystem(MakeUnique<FileSystem>()), _fileWatcher(MakeUnique<FileWatcher>(*_fileSystem)), _editorDocuments(MakeUnique<EditorDocuments>()),
           _contentDocuments(MakeUnique<ContentDocuments>()), _sceneEditHistory(MakeUnique<SceneEditHistory>()), _playSession(MakeUnique<PlaySession>()),
           _nodeFileImages(MakeUnique<NodeFileImages>(*_fileSystem)), _nodeFileSync(MakeUnique<NodeFileSync>(*_nodeFileImages)), _configManager(MakeUnique<ConfigManager>()),
-          _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()), _widgetManager(MakeUnique<WidgetManager>()),
+          _testManager(MakeUnique<TestManager>()), _resourceManager(MakeUnique<ResourceManager>()),
+          _modelHotReload(MakeUnique<ModelHotReload>(*_fileSystem, *_resourceManager, [] { return GetWidgetManager().GetMode() == RunMode::Editor; })), _widgetManager(MakeUnique<WidgetManager>()),
           _eventsProviderManager(MakeUnique<EventsProviderManager>()), _clipboard(MakeUnique<Clipboard>()), _audioManager(MakeUnique<AudioManager>()),
           _mainWindowManager(MakeUnique<MainWindowManager>()), _rendererManager(MakeUnique<RendererManager>()), _uiInput(MakeUnique<UIInput>()), _uiEnvironment(MakeUnique<UIEnvironment>()),
           _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
@@ -172,6 +174,7 @@ namespace BECore {
         _controlService->Shutdown();
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
+        _modelHotReload->StopWatching();
         _materialDocuments->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
@@ -313,6 +316,7 @@ namespace BECore {
             _fileWatcher->Start(MakePlatformFileWatchBackend());
             _configManager->StartWatching(*_fileWatcher);
             _nodeFileSync->StartWatching(*_fileWatcher);
+            _modelHotReload->StartWatching(*_fileWatcher);
             _materialDocuments->StartWatching(*_fileWatcher);
             _shaderReloader->StartWatching(*_fileWatcher);
         }
@@ -502,6 +506,7 @@ namespace BECore {
         _controlService->Shutdown();
         _configManager->StopWatching();
         _nodeFileSync->StopWatching();
+        _modelHotReload->StopWatching();
         _materialDocuments->StopWatching();
         _shaderReloader->Stop();  // waits for a compile that runs, so before the task system goes
         _fileWatcher->Stop();
