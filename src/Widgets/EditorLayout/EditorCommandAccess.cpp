@@ -6,6 +6,7 @@ namespace BECore {
 
         constexpr StringView kShortcutsReason = "Shortcuts are the person's to rebind.";
         constexpr StringView kTerminalReason = "The chat windows run programs of the person's machine.";
+        constexpr StringView kSelfUpdateReason = "It replaces the program and signs in to the person's account.";
 
         constexpr AgentDenial kDenials[] = {
             {"file.quit", "An agent does not end the editor it works in."},
@@ -27,6 +28,8 @@ namespace BECore {
             {"remote.", "Attach and Detach link the editor to a program of the person's choosing and end the link it works through."},
             {"shaders.open", "It starts the person's own editor program."},
             {"help.openRelease", "It opens the person's browser."},
+            {"help.updateApp", kSelfUpdateReason},
+            {"help.cancelUpdate", kSelfUpdateReason},
             {"help.getEditor", "It opens the person's browser."},
             {"export.openFolder", "It opens the person's file manager."},
             {"export.run", "It starts the exported program, or a server and the person's browser."},

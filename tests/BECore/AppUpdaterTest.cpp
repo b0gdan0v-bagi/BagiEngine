@@ -17,6 +17,7 @@ namespace BECore::Tests {
 
         constexpr uint64_t kOfferedBuild = 42;
         constexpr uint64_t kWaitLimitMs = 10'000;
+        constexpr uint32_t kSettleMs = 50;
 
 #if defined(PLATFORM_MACOS)
         constexpr bool kHasMacTools = true;
@@ -123,8 +124,14 @@ namespace BECore::Tests {
         _world.inspectError = "it does not run from an .app";
         Updater().SetServices(MakeUnique<FakeAppUpdateServices>(_world));
         Updater().Offer(kUpdateAddress, Offer());
-        EXPECT_FALSE(WaitFor(AppUpdateState::NeedsSignIn) || !_world.opened.empty());
+        while (!_world.inspected.load()) {
+            SDL_Delay(1);
+        }
+        SDL_Delay(kSettleMs);  // the step ends right after Inspect returns
+        Updater().Update();
+        Updater().Advance();
         EXPECT_EQ(Updater().GetState(), AppUpdateState::Unavailable);
+        EXPECT_TRUE(_world.opened.empty());
     }
 
     TEST_F(AppUpdaterTest, SignsInThenDownloadsAndQuitsForTheCheckedBuild) {

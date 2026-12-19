@@ -58,7 +58,8 @@ namespace BECore::Tests {
                                     "terminal.begin",     "view.mcpConnect",
                                     "mcpConnect.start",   "workspace.agents",
                                     "terminal.fileTodo",  "todo.entries.startAgent",
-                                    "workspace.chat"}) {
+                                    "workspace.chat",     "help.updateApp",
+                                    "help.cancelUpdate"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
         for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause", "workspace.profiling", "help.getEditor"}) {

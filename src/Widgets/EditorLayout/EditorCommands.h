@@ -86,6 +86,9 @@ namespace BECore {
         BE_EDITOR_COMMAND(kProjectOpenClose, "project.open.close", CATEGORY = File);
         /// Opens the page of the newer release in the browser. MainMenuModel owns it and does nothing while ReleaseCheck knows none
         BE_EDITOR_COMMAND(kHelpOpenRelease, "help.openRelease", CATEGORY = File);
+        /// The next step of the program's own update, and the end of the one that runs (AppUpdate/CLAUDE.md). MainMenuModel owns both
+        BE_EDITOR_COMMAND(kHelpUpdateApp, "help.updateApp", CATEGORY = File);
+        BE_EDITOR_COMMAND(kHelpCancelUpdate, "help.cancelUpdate", CATEGORY = File);
         /// Opens the page of the plain editor's download (kPlainEditorPageUrl) in the browser; EditorLayoutWidget runs it. Only a packaged or browser editor that can make no project offers it
         /// (EditorHost.h)
         BE_EDITOR_COMMAND(kHelpGetEditor, "help.getEditor", CATEGORY = File);

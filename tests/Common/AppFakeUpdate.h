@@ -28,6 +28,7 @@ namespace BECore::Tests {
         String project;
         Vector<String> opened;
         std::atomic<int> downloads{0};
+        std::atomic<bool> inspected{false};
     };
 
     class FakeAppSignIn final : public IAppSignIn {
@@ -60,6 +61,7 @@ namespace BECore::Tests {
         explicit FakeAppUpdateServices(FakeUpdateWorld& world) : _world(world) {}
 
         std::expected<InstalledApp, String> Inspect() override {
+            _world.inspected = true;
             if (!_world.inspectError.empty()) {
                 return std::unexpected(_world.inspectError);
             }

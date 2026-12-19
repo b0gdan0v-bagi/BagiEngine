@@ -160,11 +160,25 @@ The editor looks for `claude` on the `PATH` and in the usual install folders; a 
 
 ## Update it
 
-When the program knows a newer release, it shows the menu **Update available**. Its item **Open the download page** opens the page in your browser. The program does not update itself, so you do the rest by hand.
+When the program knows a newer release, it shows the menu **Update available**. Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.)
 
-Your projects are not inside the package, so they stay. (The demo's editor app has no projects: what you saved in it does not follow to a new version, as the table at the top says.) **On a Mac**, unzip the new version and put it in **Applications** over the old one. **On Windows**, delete the old `BagiEngine` folder and extract the new zip, so that no file of the old version stays behind.
+### Let the Mac app replace itself
 
-A Mac app downloaded before the engine had its own certificate has to be replaced by hand once. macOS may then ask for the app's permissions again, such as the one for your **Documents** folder.
+A Mac app downloaded from the site can do the update. It needs an account that the site has approved, and the app in a folder you can write to, such as **Applications**. Move it there with Finder: macOS runs an app that was never moved from a temporary place, where it cannot be replaced.
+
+1. Save your work, and close other windows of the app.
+2. Choose **Update available** > **Sign in to update**. Your browser opens: sign in, then go back to the app. The app keeps the sign-in, and asks again when the site no longer takes it.
+3. Choose **Update available** > **Update and restart**. The app downloads the new version, checks it, quits, puts it in the place of the old one and starts again, with your project open.
+
+**Cancel** in the same menu stops a step. If something is not saved, the app says so and does not quit: save, then choose **Update and restart** again. A failed update leaves the old app as it was.
+
+### Replace it by hand
+
+**Open the download page**, in the same menu, opens the page in your browser. It is the only way on Windows, for a program that asks a release file of your own, and for a Mac app that has no certificate or was downloaded before the app could update itself.
+
+**On a Mac**, unzip the new version and put it in **Applications** over the old one. **On Windows**, delete the old `BagiEngine` folder and extract the new zip, so that no file of the old version stays behind.
+
+A Mac app downloaded before the engine had its own certificate may ask for the app's permissions again, such as the one for your **Documents** folder.
 
 A newer version may bring an older project up to date when it opens it, and keeps the old files in the project's `.bagi-backup` folder. An older one refuses a project whose files are in a newer format than it knows.
 
