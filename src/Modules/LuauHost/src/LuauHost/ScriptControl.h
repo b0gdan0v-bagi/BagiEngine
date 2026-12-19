@@ -26,8 +26,9 @@ namespace BECore {
      * - `script_profile {enable?, reset?, limit?}` to `{enabled, functions: [{path, name, line, selfMs, samples}], hooks: [{path, hook, calls, totalMs,
      *   maxMs}]}` (ScriptProfiler): `enable` switches profiling and it stays so; both lists sorted by time, hottest first, at most `limit` rows
      *   each; with `reset` the record is dropped after the answer. A function's time is its own, a hook's holds everything its call did.
-     * - `script_log {mark?}` to `{lines: [{sequence, level, message}], next, dropped}`: the lines of ScriptLog from `mark` on. `next` is the
-     *   mark of the next call, `dropped` how many lines since the mark are no longer kept.
+     * - `script_log {mark?}` to `{lines: [{sequence, level, message}], next, dropped, truncated?}`: the lines of ScriptLog from `mark` on. `next`
+     *   is the mark of the next call, `dropped` how many lines since the mark are no longer kept. Without `mark` it holds the newest
+     *   ControlLog::kMaxLogSinceLines lines at most, and `truncated` is true when older kept ones were left out; with one, `0` too, the whole span.
      *
      * @p files is what the list, a read and a write work on; a reload reads through the engine's own file system, so another one is for a test.
      */

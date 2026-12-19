@@ -331,10 +331,10 @@ Reads the changed script files again and replaces the running code: `{scripts: [
 ## script_log
 <!-- keywords: script_log, script log, script errors, print -->
 
-What scripts printed and their errors (with file and line): `{lines: [{sequence, level, message}], next, dropped}`.
+What scripts printed and their errors (with file and line): `{lines: [{sequence, level, message}], next, dropped, truncated?}`.
 
 - The lines of `print`, which the program's log of warnings and errors leaves out, are here.
-- `mark` is the `next` of an earlier answer, for the lines since then; without it every kept line. `dropped`: how many lines since the mark are no longer kept.
+- `mark` is the `next` of an earlier answer, for the lines since then; without it the newest 200 at most, with `truncated: true` when older ones were left out (`mark: 0` is every kept line). `dropped`: how many lines since the mark are no longer kept.
 - Errors: `invalid_params`.
 
 ## script_guide

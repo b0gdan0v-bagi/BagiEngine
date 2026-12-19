@@ -1,6 +1,7 @@
 #include "ScriptControl.h"
 
 #include <BECore/Control/ControlCall.h>
+#include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
@@ -306,14 +307,13 @@ namespace BECore {
         }
 
         void HandleLog(ControlCall& call, const ScriptLog& log) {
-            int64_t mark = 0;
+            Optional<int64_t> mark;
             if (FindParam(call.Params(), "mark")) {
-                const auto given = GetParamInt(call.Params(), "mark");
-                if (!given || *given < 0) {
+                mark = GetParamInt(call.Params(), "mark");
+                if (!mark || *mark < 0) {
                     call.Fail(ControlErrors::kInvalidParams, "'mark' has to be an integer, 0 or more (the 'next' of an earlier answer)");
                     return;
                 }
-                mark = *given;
             }
 
             LogEvent::Flush();
@@ -321,14 +321,20 @@ namespace BECore {
             const uint64_t next = history.GetNextSequence();
             // The sequences kept are consecutive and start at 1
             const uint64_t oldest = next - history.Size();
-            const uint64_t wanted = std::max<uint64_t>(static_cast<uint64_t>(mark), 1);
+            const uint64_t wanted = std::max<uint64_t>(static_cast<uint64_t>(mark.value_or(0)), 1);
+            uint64_t first = std::max(wanted, oldest);
+            // A caller with a mark asked for that span; one without gets no more than `log_since` gives
+            const bool truncated = !mark && next - first > ControlLog::kMaxLogSinceLines;
+            if (truncated) {
+                first = next - ControlLog::kMaxLogSinceLines;
+            }
 
             call.Reply([&](JsonWriter& writer) {
                 writer.BeginObject();
                 writer.Member("dropped", wanted < oldest ? oldest - wanted : uint64_t{0});
                 writer.Key("lines");
                 writer.BeginArray();
-                for (uint64_t sequence = std::max(wanted, oldest); sequence < next; ++sequence) {
+                for (uint64_t sequence = first; sequence < next; ++sequence) {
                     const LogRecord& record = history.At(static_cast<size_t>(sequence - oldest));
                     writer.BeginObject();
                     writer.Member("level", ScriptLevelName(record.level));
@@ -338,6 +344,9 @@ namespace BECore {
                 }
                 writer.EndArray();
                 writer.Member("next", next);
+                if (truncated) {
+                    writer.Member("truncated", true);
+                }
                 writer.EndObject();
             });
         }
@@ -460,7 +469,7 @@ namespace BECore {
                                                 {{"type", "string", false, "A type of the game; the index of the API when omitted or empty"}},
                                                 /*quiet=*/true});
         service.DescribeMethod("script_log", {"The lines scripts printed and their errors since a mark",
-                                              {{"mark", "integer", false, "The 'next' of an earlier answer; every kept line when omitted"}},
+                                              {{"mark", "integer", false, Format("The 'next' of an earlier answer; the newest {} lines at most when omitted", ControlLog::kMaxLogSinceLines)}},
                                               /*quiet=*/true});
         service.DescribeMethod("script_profile", {"Where the time of scripts goes while profiling is on: the functions by their own time, the hooks and event handlers per script file, hottest first",
                                                   {{"enable", "boolean", false, "Turns profiling on or off; it is off at start"},

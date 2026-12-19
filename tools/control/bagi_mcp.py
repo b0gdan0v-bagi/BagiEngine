@@ -986,10 +986,10 @@ def script_reload(path: str | None = None) -> dict[str, Any]:
 @server.tool()
 @reports_errors
 def script_log(mark: int | None = None) -> dict[str, Any]:
-    """What scripts printed and their errors (with file and line): {lines: [{sequence, level, message}], next, dropped}.
+    """What scripts printed and their errors (with file and line): {lines: [{sequence, level, message}], next, dropped, truncated?}.
 
-    The lines of print, which the program's log of warnings and errors leaves out, are here. mark: the `next` of an earlier answer, for the lines since then; without it every kept
-    line. dropped: how many lines since the mark are no longer kept. Errors: invalid_params.
+    The lines of print, which the program's log of warnings and errors leaves out, are here. mark: the `next` of an earlier answer, for the lines since then; without it the newest
+    200 at most, with truncated: true when older ones were left out. dropped: how many lines since the mark are no longer kept. Errors: invalid_params.
     """
     return session.call("script_log", given(mark=mark))
 
