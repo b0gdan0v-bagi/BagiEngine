@@ -1,6 +1,6 @@
 # Particles
 
-A 2D particle effect in three layers; this folder holds the first two (`ParticleEmitterComponent`, in `Scene/Components/`, is the third).
+A particle effect, 2D or 3D, in three layers; this folder holds the first two (`ParticleEmitterComponent`, in `Scene/Components/`, is the third).
 
 | Layer | Where | Knows |
 |-------|-------|-------|
@@ -12,7 +12,7 @@ A 2D particle effect in three layers; this folder holds the first two (`Particle
 
 Reflected like `SpriteEntry`: the field names have no underscore, so they are the attribute names of the file. `BE_CLASS` gives the struct and its helpers a vptr, so none is an aggregate (`ParticleCurve` has a constructor for that). Helpers: `ParticleCurve` (`from`, `to`, `ease` of a float), `ParticleColorCurve` (the same for a `Color`) and `ParticleFlipbook` (a grid of frames in the sprite, "The simulation"), all written as child elements; the enums `ParticleShape` (`Point`, `Rect`, `Circle`) and `ParticleFrameClass` (`Interactive`, `FiniteEffect`, `DecorativeLoop`) are attributes. The defaults are a usable small burst: a one-shot of 24 white squares flying out in all directions and fading in about half a second.
 
-- **Units:** scene units and seconds; angles in degrees, 0 is right and positive is clockwise (the direction of `TransformComponent::SetRotationDegrees`, y points down). `spread` is the full width of the cone around `direction`, 360 is all around.
+- **Units:** scene units (2D) or world units (3D, "In 3D") and seconds; angles in degrees, 0 is right and positive is clockwise (the direction of `TransformComponent::SetRotationDegrees`, y points down). `spread` is the full width of the cone around `direction`, 360 is all around.
 - **Sprite:** `spriteId` (a `TextureLibrary` entry) wins over `texturePath` (the whole texture); neither draws plain squares.
 - **`frameClass`** is the rate class the effect asks the main loop for ("The component", "Frames"): a looping effect that only decorates says `DecorativeLoop`.
 
@@ -45,7 +45,7 @@ Tests: `tests/BECore/ParticleEffectTest.cpp`.
 
 ## The simulation (`ParticleSimulation`)
 
-Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, center, count, tint)`, `Play` / `Stop` / `Clear`, and `BuildGeometry` (fills caller-owned `GeometryVertex` / index vectors, one rotated square per live particle, returns the quads). `BuildGeometry` is `PrepareGeometry` (serial: sanitizes the effect, sizes the vertices, writes the index pattern, returns a `GeometryFrame`) plus `BuildQuads(frame, begin, end, vertices)`, a `const` function of one particle's data and the frame that writes only `vertices[4 * begin, 4 * end)`: no member, lock or allocation, so disjoint ranges may run on several threads and the bytes do not depend on the split (any order, any number of ranges). The simulation stays free of `TaskSystem`; the component forks. Emitter time (`GetTime()`) is the sum of the `dt` given, in double; a `dt` that is not finite or is negative advances nothing.
+Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, center, count, tint)` (3D: a `Mat4` in the place of each, "In 3D"), `Play` / `Stop` / `Clear`, and `BuildGeometry` (fills caller-owned `GeometryVertex` / index vectors, one rotated square per live particle, returns the quads). `BuildGeometry` is `PrepareGeometry` (serial: sanitizes the effect, sizes the vertices, writes the index pattern, returns a `GeometryFrame`) plus `BuildQuads(frame, begin, end, vertices)`, a `const` function of one particle's data and the frame that writes only `vertices[4 * begin, 4 * end)`: no member, lock or allocation, so disjoint ranges may run on several threads and the bytes do not depend on the split (any order, any number of ranges). The simulation stays free of `TaskSystem`; the component forks. Emitter time (`GetTime()`) is the sum of the `dt` given, in double; a `dt` that is not finite or is negative advances nothing.
 
 - **A position is a function of time, not an integration.** A particle stores its spawn time and what was drawn at birth (origin, velocity, lifetime, jitters, tint); at emitter time `t`, `age = t - spawnTime`, position = `origin + velocity * age + gravity * age^2 / 2`, and size, rotation and color are the effect's curves of `age / lifetime` (`Ease`, `Lerp`). So a lower or uneven frame rate gives the same picture at the same game time, and a burst that arrives in a long frame is not late. Gravity and the curves are read from the effect at draw time, so an inspector edit changes the live particles too. No drag, no collisions: they would need integration.
 - **Looping emission is a schedule.** Particle `n` (from 1) is born at `n / rate` of the time since `Play()`; an update spawns every `n` that is due, spawn time backdated, so a 0.25 s frame loses none. A rate edited while playing moves the schedule: nothing is spawned until the new count catches up. A one-shot effect fires `burstCount` at `Play()`: it is fired by the next `Update`, which knows the effect and the area, with the spawn time of `Play()`, and then `IsEmitting()` is false. A particle already dead on arrival (frame longer than its life) is neither spawned nor dropped, except in a one-step drop of a full pool (below).
@@ -56,6 +56,17 @@ Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, cent
 - **Flipbook.** `flipbook` cuts the sprite's source rect (the whole texture when there is none) into `columns x rows` equal cells, counted row by row from the top left; the first `frames` of them (0 is all) are the frames, and the default 1 x 1 is off: the whole rect, the UVs of a plain sprite. The frame is a function of the age too: `OverLife` shows every frame once over the life (`floor(progress * count)`), `Loop` advances `fps` frames a second and wraps; `randomStart` shifts it by `floor(frameSeed * count)`, the seed being one more `ParticleRandom` stream (`StartFrame`, last in the enum so no other stream moves) that is drawn at birth whether or not `randomStart` is set. The offset is made at draw time, so an edit of `frames` keeps every particle valid. Still one `DrawGeometry` per emitter: only the UVs of each quad change (`ParticleSimulation::FrameOf`). **Trap:** with linear filtering the edge of a cell mixes in its neighbour, so a strip needs padding between frames or a sampler without filtering; the engine does not pad. Two frames are never blended (the 2D path has no shader for two samples).
 - **Tint:** the tint of a `Burst` multiplies the whole color curve of the particles of that burst and no other.
 - **Not there:** drag, collisions, sub-emitters, local space (particles that follow a moving node), trails. Tests: `tests/BECore/ParticleSimulationTest.cpp`.
+
+### In 3D
+
+`Update(effect, emitter, dt)` and `Burst(effect, emitter, count, tint)` take the emitter's world matrix; `BuildBillboards` (`PrepareBillboards` and `BuildBillboardRange`, split like the quads) writes one `Billboard` per particle (`Renderer/Render3D/Billboard.h`). Schedule, pool, seed, curves and flipbook are those of 2D, and no stream of 2D moved for it.
+
+- **Aim:** the cone's axis is the emitter's +Y, `spread` its full angle (360 is the whole sphere), uniform over the cap; `direction` is not read. Turning the node aims it, and its scale changes no speed.
+- **Shape:** `Point` is the node's place; `Circle` a disc of `shapeRadius` world units across the axis, scale or not; `Rect` the unit square of the node's local XZ, sized by its scale.
+- **Gravity** is (`gravityX`, `gravityY`, `gravityZ`), a vector of the world with Y up, so a positive `gravityY` rises where it falls in 2D.
+- A matrix that is not finite or has a zero scale still gives finite particles (the axis falls back to the world's +Y).
+
+Tests: `tests/BECore/ParticleSimulation3DTest.cpp`.
 
 
 ## The component (`ParticleEmitterComponent`)

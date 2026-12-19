@@ -57,6 +57,7 @@
         <element type="PanelField" id="spread" bind="particleEffect.spread" tooltip="Degrees, the full width of the cone around the direction; 360 is all around"/>
         <element type="PanelField" id="gravityX" bind="particleEffect.gravityX" tooltip="Acceleration to the right, in scene units per second squared"/>
         <element type="PanelField" id="gravityY" bind="particleEffect.gravityY" tooltip="Acceleration down, in scene units per second squared"/>
+        <element type="PanelField" id="gravityZ" bind="particleEffect.gravityZ" tooltip="Acceleration along the world's Z; a 3D emitter alone reads it"/>
       </elements>
     </element>
     <element type="PanelSection" id="lookOverLife" title="Look over life" visible="panel.canEdit">

@@ -68,6 +68,129 @@ namespace BECore {
             return {x / textureSize.x, y / textureSize.y, (x + cellW) / textureSize.x, (y + cellH) / textureSize.y};
         }
 
+        /// The UVs of the flipbook's cell a particle of @p age shows; zeroes when the frame is untextured
+        UvRect UvOf(const ParticleSimulation::GeometryFrame& frame, const Particle& particle, float age) {
+            if (!frame.textured) {
+                return {};
+            }
+            const ParticleFlipbook& flipbook = frame.effect.flipbook;
+            const int32_t cell = ParticleSimulation::FrameOf(flipbook, age / particle.lifetime, age, particle.frameSeed);
+            return CellUv(frame.part, frame.textureSize, flipbook.columns, flipbook.rows, cell);
+        }
+
+        /// A 2D birth in @p area
+        void PlaceInArea(const ParticleEffect& effect, const Rect& area, uint64_t serial, float speed, Particle& particle) {
+            const float angle = (effect.direction + (Unit(effect, serial, ParticleStream::Angle) - kHalf) * effect.spread) * kDegreesToRadians;
+            particle.velocityX = speed * std::cos(angle);
+            particle.velocityY = speed * std::sin(angle);
+
+            const float centerX = area.x + kHalf * area.w;
+            const float centerY = area.y + kHalf * area.h;
+            const float shapeA = Unit(effect, serial, ParticleStream::ShapeA);
+            const float shapeB = Unit(effect, serial, ParticleStream::ShapeB);
+            switch (effect.shape) {
+                case ParticleShape::Rect:
+                    particle.originX = area.x + shapeA * area.w;
+                    particle.originY = area.y + shapeB * area.h;
+                    break;
+                case ParticleShape::Circle: {
+                    const float radius = effect.shapeRadius * std::sqrt(shapeA);  // uniform over the disc
+                    particle.originX = centerX + radius * std::cos(kTwoPi * shapeB);
+                    particle.originY = centerY + radius * std::sin(kTwoPi * shapeB);
+                    break;
+                }
+                case ParticleShape::Point:
+                default:
+                    particle.originX = centerX;
+                    particle.originY = centerY;
+                    break;
+            }
+        }
+
+        /// What a 3D birth takes from the emitter's matrix, worked out once for all the particles of a call
+        struct EmitterSpace {
+            Vec3 center;
+            Vec3 sideX;   ///< the local X with the node's scale: one side of `Rect`
+            Vec3 sideZ;   ///< and the other
+            Vec3 axis;    ///< unit, the emitter's +Y
+            Vec3 across;  ///< unit, square to the axis, along the local X
+            Vec3 ahead;   ///< unit, square to both: the local +Z of an emitter that is not turned
+        };
+
+        Vec3 FiniteColumn(const Mat4& matrix, size_t column) {
+            const Vec4 value = matrix.Column(column);
+            return {FiniteOrZero(value.x), FiniteOrZero(value.y), FiniteOrZero(value.z)};
+        }
+
+        /// The unit part of @p wanted that is square to the unit @p axis; zero when there is none
+        Vec3 SquareTo(const Vec3& axis, const Vec3& wanted) {
+            return (wanted - axis * Dot(wanted, axis)).Normalized();
+        }
+
+        EmitterSpace MakeEmitterSpace(const Mat4& emitter) {
+            EmitterSpace space;
+            space.center = FiniteColumn(emitter, 3);
+            space.sideX = FiniteColumn(emitter, 0);
+            space.sideZ = FiniteColumn(emitter, 2);
+            space.axis = FiniteColumn(emitter, 1).Normalized();
+            if (space.axis == Vec3{}) {
+                space.axis = {0.0f, 1.0f, 0.0f};
+            }
+            space.across = SquareTo(space.axis, space.sideX);
+            if (space.across == Vec3{}) {
+                // A zero scale leaves no local X to follow; the cone and the disc are round, so any square direction does
+                space.across = SquareTo(space.axis, std::abs(space.axis.x) < kHalf ? Vec3{1.0f, 0.0f, 0.0f} : Vec3{0.0f, 0.0f, 1.0f});
+            }
+            space.ahead = Cross(space.across, space.axis);
+            return space;
+        }
+
+        /// A 3D birth around @p space
+        void PlaceInSpace(const ParticleEffect& effect, const EmitterSpace& space, uint64_t serial, float speed, Particle& particle) {
+            // Uniform over the cap of the sphere: the drop from the axis is uniform, not the angle
+            const float capDepth = 1.0f - std::cos(effect.spread * kHalf * kDegreesToRadians);
+            const float depth = Unit(effect, serial, ParticleStream::Angle) * capDepth;
+            const float sinTilt = std::sqrt(std::max(0.0f, depth * (2.0f - depth)));
+            const float turn = kTwoPi * Unit(effect, serial, ParticleStream::Azimuth);
+            const Vec3 sideways = space.across * std::cos(turn) + space.ahead * std::sin(turn);
+            const Vec3 velocity = (space.axis * (1.0f - depth) + sideways * sinTilt) * speed;
+
+            const float shapeA = Unit(effect, serial, ParticleStream::ShapeA);
+            const float shapeB = Unit(effect, serial, ParticleStream::ShapeB);
+            Vec3 origin = space.center;
+            switch (effect.shape) {
+                case ParticleShape::Rect:
+                    origin = origin + space.sideX * (shapeA - kHalf) + space.sideZ * (shapeB - kHalf);
+                    break;
+                case ParticleShape::Circle: {
+                    const float radius = effect.shapeRadius * std::sqrt(shapeA);  // uniform over the disc
+                    origin = origin + space.across * (radius * std::cos(kTwoPi * shapeB)) + space.ahead * (radius * std::sin(kTwoPi * shapeB));
+                    break;
+                }
+                case ParticleShape::Point:
+                default:
+                    break;
+            }
+
+            particle.originX = origin.x;
+            particle.originY = origin.y;
+            particle.originZ = origin.z;
+            particle.velocityX = velocity.x;
+            particle.velocityY = velocity.y;
+            particle.velocityZ = velocity.z;
+        }
+
+        Vec3 PositionAt3D(const Particle& particle, double time, const Vec3& gravity) {
+            const float age = static_cast<float>(time - particle.spawnTime);
+            const Vec3 origin{particle.originX, particle.originY, particle.originZ};
+            const Vec3 velocity{particle.velocityX, particle.velocityY, particle.velocityZ};
+            return origin + velocity * age + gravity * (kHalf * age * age);
+        }
+
+        Vec3 GravityOf(const ParticleEffect& effect) {
+            return {effect.gravityX, effect.gravityY, effect.gravityZ};
+        }
+
         void WriteIndexPattern(Vector<int>& indices, size_t quads) {
             size_t quad = indices.size() / kQuadIndices;
             indices.resize(quads * kQuadIndices);
@@ -95,7 +218,17 @@ namespace BECore {
     void ParticleSimulation::Update(const ParticleEffect& effect, const Rect& area, float dt) {
         const ParticleEffect clean = effect.Sanitized();
         const Rect safeArea = SanitizeArea(area);
-        Reserve(clean.maxParticles);
+        Advance(clean, dt, [&](uint64_t serial, float speed, Particle& particle) { PlaceInArea(clean, safeArea, serial, speed, particle); });
+    }
+
+    void ParticleSimulation::Update(const ParticleEffect& effect, const Mat4& emitter, float dt) {
+        const ParticleEffect clean = effect.Sanitized();
+        const EmitterSpace space = MakeEmitterSpace(emitter);
+        Advance(clean, dt, [&](uint64_t serial, float speed, Particle& particle) { PlaceInSpace(clean, space, serial, speed, particle); });
+    }
+
+    void ParticleSimulation::Advance(const ParticleEffect& effect, float dt, PlaceAtBirth place) {
+        Reserve(effect.maxParticles);
 
         if (std::isfinite(dt) && dt > 0.0f) {
             _time += static_cast<double>(dt);
@@ -106,13 +239,13 @@ namespace BECore {
 
         if (_playPending) {
             _playPending = false;
-            if (!clean.looping) {
-                SpawnBurst(clean, safeArea, clean.burstCount, _playStart, kWhite);
+            if (!effect.looping) {
+                SpawnBurst(effect, place, effect.burstCount, _playStart, kWhite);
                 _emitting = false;
             }
         }
-        if (_emitting && clean.looping) {
-            SpawnLoopDue(clean, safeArea);
+        if (_emitting && effect.looping) {
+            SpawnLoopDue(effect, place);
         }
     }
 
@@ -120,7 +253,14 @@ namespace BECore {
         const ParticleEffect clean = effect.Sanitized();
         Reserve(clean.maxParticles);
         const Rect point{FiniteOrZero(center.x), FiniteOrZero(center.y), 0.0f, 0.0f};
-        SpawnBurst(clean, point, count, _time, tint);
+        SpawnBurst(clean, [&](uint64_t serial, float speed, Particle& particle) { PlaceInArea(clean, point, serial, speed, particle); }, count, _time, tint);
+    }
+
+    void ParticleSimulation::Burst(const ParticleEffect& effect, const Mat4& emitter, int32_t count, Color tint) {
+        const ParticleEffect clean = effect.Sanitized();
+        Reserve(clean.maxParticles);
+        const EmitterSpace space = MakeEmitterSpace(emitter);
+        SpawnBurst(clean, [&](uint64_t serial, float speed, Particle& particle) { PlaceInSpace(clean, space, serial, speed, particle); }, count, _time, tint);
     }
 
     void ParticleSimulation::Play() {
@@ -146,6 +286,10 @@ namespace BECore {
     Vec2 ParticleSimulation::PositionOf(const Particle& particle, const ParticleEffect& effect) const {
         const ParticleEffect clean = effect.Sanitized();
         return PositionAt(particle, _time, clean.gravityX, clean.gravityY);
+    }
+
+    Vec3 ParticleSimulation::Position3DOf(const Particle& particle, const ParticleEffect& effect) const {
+        return PositionAt3D(particle, _time, GravityOf(effect.Sanitized()));
     }
 
     int32_t ParticleSimulation::FrameOf(const ParticleFlipbook& flipbook, float progress, float age, float frameSeed) {
@@ -190,6 +334,10 @@ namespace BECore {
             WriteIndexPattern(indices, quads);
         }
 
+        return MakeFrame(effect, source, textureSize);
+    }
+
+    ParticleSimulation::GeometryFrame ParticleSimulation::MakeFrame(const ParticleEffect& effect, const Rect& source, Vec2 textureSize) const {
         GeometryFrame frame;
         frame.effect = effect.Sanitized();
         frame.textureSize = textureSize;
@@ -201,7 +349,6 @@ namespace BECore {
 
     void ParticleSimulation::BuildQuads(const GeometryFrame& frame, size_t begin, size_t end, GeometryVertex* vertices) const {
         const ParticleEffect& clean = frame.effect;
-        const ParticleFlipbook& flipbook = clean.flipbook;
         const double time = frame.time;
 
         for (size_t i = begin; i < end; ++i) {
@@ -214,11 +361,7 @@ namespace BECore {
             const float cosA = std::cos(angle);
             const float sinA = std::sin(angle);
             const Color color = Multiply(look.color, particle.tint);
-            UvRect uv;
-            if (frame.textured) {
-                const int32_t cell = FrameOf(flipbook, age / particle.lifetime, age, particle.frameSeed);
-                uv = CellUv(frame.part, frame.textureSize, flipbook.columns, flipbook.rows, cell);
-            }
+            const UvRect uv = UvOf(frame, particle, age);
 
             const float cornerX[kQuadVertices] = {-half, half, half, -half};
             const float cornerY[kQuadVertices] = {-half, -half, half, half};
@@ -242,7 +385,39 @@ namespace BECore {
         return quads;
     }
 
-    void ParticleSimulation::Spawn(const ParticleEffect& effect, const Rect& area, uint64_t serial, double spawnTime, Color tint) {
+    ParticleSimulation::GeometryFrame ParticleSimulation::PrepareBillboards(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<Billboard>& billboards) const {
+        billboards.resize(_particles.size());
+        return MakeFrame(effect, source, textureSize);
+    }
+
+    void ParticleSimulation::BuildBillboardRange(const GeometryFrame& frame, size_t begin, size_t end, Billboard* billboards) const {
+        const ParticleEffect& clean = frame.effect;
+        const Vec3 gravity = GravityOf(clean);
+
+        for (size_t i = begin; i < end; ++i) {
+            const Particle& particle = _particles[i];
+            const float age = static_cast<float>(frame.time - particle.spawnTime);
+            const ParticleLook look = SampleLook(clean, age / particle.lifetime);
+            const float side = look.size * particle.sizeScale;
+            const UvRect uv = UvOf(frame, particle, age);
+
+            Billboard& out = billboards[i];
+            out.position = PositionAt3D(particle, frame.time, gravity);
+            out.size = {side, side};
+            out.rotation = look.rotation + particle.rotationOffset;
+            out.color = Multiply(look.color, particle.tint);
+            out.uvOffset = {uv.u0, uv.v0};
+            out.uvSize = {uv.u1 - uv.u0, uv.v1 - uv.v0};
+        }
+    }
+
+    size_t ParticleSimulation::BuildBillboards(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<Billboard>& billboards) const {
+        const GeometryFrame frame = PrepareBillboards(effect, source, textureSize, billboards);
+        BuildBillboardRange(frame, 0, billboards.size(), billboards.data());
+        return billboards.size();
+    }
+
+    void ParticleSimulation::Spawn(const ParticleEffect& effect, PlaceAtBirth place, uint64_t serial, double spawnTime, Color tint) {
         Particle particle;
         particle.spawnTime = spawnTime;
         particle.lifetime = Lerp(effect.lifetimeMin, effect.lifetimeMax, Unit(effect, serial, ParticleStream::Lifetime));
@@ -255,32 +430,7 @@ namespace BECore {
             return;
         }
 
-        const float speed = Lerp(effect.speedMin, effect.speedMax, Unit(effect, serial, ParticleStream::Speed));
-        const float angle = (effect.direction + (Unit(effect, serial, ParticleStream::Angle) - kHalf) * effect.spread) * kDegreesToRadians;
-        particle.velocityX = speed * std::cos(angle);
-        particle.velocityY = speed * std::sin(angle);
-
-        const float centerX = area.x + kHalf * area.w;
-        const float centerY = area.y + kHalf * area.h;
-        const float shapeA = Unit(effect, serial, ParticleStream::ShapeA);
-        const float shapeB = Unit(effect, serial, ParticleStream::ShapeB);
-        switch (effect.shape) {
-            case ParticleShape::Rect:
-                particle.originX = area.x + shapeA * area.w;
-                particle.originY = area.y + shapeB * area.h;
-                break;
-            case ParticleShape::Circle: {
-                const float radius = effect.shapeRadius * std::sqrt(shapeA);  // uniform over the disc
-                particle.originX = centerX + radius * std::cos(kTwoPi * shapeB);
-                particle.originY = centerY + radius * std::sin(kTwoPi * shapeB);
-                break;
-            }
-            case ParticleShape::Point:
-            default:
-                particle.originX = centerX;
-                particle.originY = centerY;
-                break;
-        }
+        place(serial, Lerp(effect.speedMin, effect.speedMax, Unit(effect, serial, ParticleStream::Speed)), particle);
 
         particle.sizeScale = 1.0f + effect.sizeJitter * Signed(effect, serial, ParticleStream::SizeJitter);
         particle.rotationOffset = effect.rotationJitter * Signed(effect, serial, ParticleStream::RotationJitter);
@@ -291,7 +441,7 @@ namespace BECore {
         _nextDeath = std::min(_nextDeath, death);
     }
 
-    void ParticleSimulation::SpawnBurst(const ParticleEffect& effect, const Rect& area, int32_t count, double spawnTime, Color tint) {
+    void ParticleSimulation::SpawnBurst(const ParticleEffect& effect, PlaceAtBirth place, int32_t count, double spawnTime, Color tint) {
         if (count <= 0) {
             return;
         }
@@ -300,12 +450,12 @@ namespace BECore {
         const auto wanted = static_cast<size_t>(count);
         const size_t attempts = std::min(wanted, room);
         for (size_t i = 0; i < attempts; ++i) {
-            Spawn(effect, area, kBurstSerialBit | _burstSerial++, spawnTime, tint);
+            Spawn(effect, place, kBurstSerialBit | _burstSerial++, spawnTime, tint);
         }
         _dropped += wanted - attempts;  // counted without a loop, so a hostile count costs nothing
     }
 
-    void ParticleSimulation::SpawnLoopDue(const ParticleEffect& effect, const Rect& area) {
+    void ParticleSimulation::SpawnLoopDue(const ParticleEffect& effect, PlaceAtBirth place) {
         if (effect.rate <= 0.0f) {
             return;
         }
@@ -328,7 +478,7 @@ namespace BECore {
                 _dropped += due - next;  // one step, not a loop over the rest: the lifetimes are not drawn, so the dead on arrival count too
                 break;
             }
-            Spawn(effect, area, next, _playStart + static_cast<double>(next + 1) / rate, kWhite);
+            Spawn(effect, place, next, _playStart + static_cast<double>(next + 1) / rate, kWhite);
         }
         _loopSpawned = due;
     }
