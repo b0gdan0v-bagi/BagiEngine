@@ -3,6 +3,7 @@
 #include <BECore/Format/Format.h>
 #include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/SerializationTraits.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <array>
@@ -28,6 +29,23 @@ namespace BECore {
 
         inline bool Visit(IPropertyVisitor& v, PoolString& value, eastl::string_view key) {
             return v.Visit(key, value);
+        }
+
+        template <IsObjectReference T>
+        bool Visit(IPropertyVisitor& v, T& value, eastl::string_view key) {
+            ReferenceInfo info{T::kTarget, T::kSoft};
+            if (const auto meta = ::BECore::Detail::ReferenceObjectMeta<T>()) {
+                info.typeName = meta().typeName;
+            }
+            if constexpr (T::kTarget == ReferenceTarget::Asset) {
+                info.assetKind = AssetKindOf<typename T::Object>::kValue;
+            }
+            PoolString text = value.GetText();
+            if (!v.VisitReference(key, info, text)) {
+                return false;
+            }
+            value.SetText(text);
+            return true;
         }
 
         namespace Detail {

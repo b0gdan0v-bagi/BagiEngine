@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/FieldAttributes.h>
 #include <BECore/Reflection/FieldTypeId.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
@@ -36,6 +37,16 @@ namespace BECore {
         StringView kind;
         StringView source;
         FunctionRef<void(const Context&, const ContextDecl&, ValueExplanation&)> explain;
+    };
+
+    /// What a visitor is told about a reference field (`IPropertyVisitor::VisitReference`)
+    struct ReferenceInfo {
+        ReferenceTarget target = ReferenceTarget::None;
+        bool soft = false;
+        /// The class of the component or the asset; empty for a node and for a class with no `BE_CLASS`
+        StringView typeName;
+        /// What a file of the asset is; `None` when the target is no asset
+        AssetKind assetKind = AssetKind::None;
     };
 
     CORE_ENUM(ListAction, uint8_t, None, Add, Remove, Insert)
@@ -131,6 +142,16 @@ namespace BECore {
         virtual bool Visit(StringView name, double& value) = 0;
         virtual bool Visit(StringView name, PoolString& value) = 0;
         virtual bool Visit(StringView name, String& value) = 0;
+
+        /**
+         * @brief Visit a reference (`ObjectRef.h`): @p text is what names the target
+         * @return true if the text was changed
+         *
+         * The default edits it as any other text, so a visitor that overrides nothing sees a `PoolString` field. A visitor that wraps another forwards the call, or the kind is lost.
+         */
+        virtual bool VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) {
+            return Visit(name, text);
+        }
 
         /**
          * @brief Visit a reflected enum field; @p selectedIndex is in [0, enumCount)

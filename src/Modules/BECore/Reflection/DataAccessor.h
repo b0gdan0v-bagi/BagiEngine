@@ -6,6 +6,7 @@
 #include <BECore/Reflection/FieldAttributes.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/ISerializer.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/SerializationTraits.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -162,6 +163,8 @@ namespace BECore {
             void SaveElement(ISerializer& s, const T& item) {
                 if constexpr (IsVariant<T>) {
                     SaveVariantBody(s, item);
+                } else if constexpr (IsObjectReference<T>) {
+                    s.WriteAttribute("value", item.GetText());
                 } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
                     if (item) {
                         using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
@@ -227,6 +230,11 @@ namespace BECore {
             void LoadElement(IDeserializer& d, T& item) {
                 if constexpr (IsVariant<T>) {
                     LoadVariantBody(d, item);
+                } else if constexpr (IsObjectReference<T>) {
+                    PoolString text;
+                    if (d.ReadAttribute("value", text)) {
+                        item.SetText(text);
+                    }
                 } else if constexpr (::BECore::Detail::IsIntrusivePtr<T>) {
                     using Pointee = typename ::BECore::Detail::IntrusivePtrPointeeType<T>::type;
                     if (!item) {
@@ -594,6 +602,26 @@ namespace BECore {
 
             static bool Load(IDeserializer& d, PoolString& value, eastl::string_view key) {
                 return d.ReadAttribute(key, value);
+            }
+        };
+
+        // =================================================================
+        // Object references: the text alone. Not kWalkable, so a diff takes one whole
+        // =================================================================
+
+        template <typename T>
+        struct DataAccessor<T, std::enable_if_t<IsObjectReference<T>>> {
+            static void Save(ISerializer& s, const T& value, StringView key) {
+                s.WriteAttribute(key, value.GetText());
+            }
+
+            static bool Load(IDeserializer& d, T& value, StringView key) {
+                PoolString text;
+                if (!d.ReadAttribute(key, text)) {
+                    return false;
+                }
+                value.SetText(text);
+                return true;
             }
         };
 

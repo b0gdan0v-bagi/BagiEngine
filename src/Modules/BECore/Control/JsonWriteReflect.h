@@ -73,9 +73,9 @@ namespace BECore::JsonWrite {
         /// An object of fewer fields may serialize to the single member `value`, which the bridge writes as a scalar
         inline constexpr size_t kFieldsThatNeverCollapse = 2;
 
-        /// Written as one bare value: a number, a bool, a string of any kind (`TextTraits` is the list of the accessors, `PoolString` included)
+        /// Written as one bare value: a number, a bool, a string of any kind (`TextTraits` is the list of the accessors, `PoolString` included), a reference
         template <typename T>
-        concept IsScalar = IsJsonNumber<T> || ::BECore::Detail::TextTraits<T>::kMatch;
+        concept IsScalar = IsJsonNumber<T> || ::BECore::Detail::TextTraits<T>::kMatch || IsObjectReference<T>;
 
         template <typename T>
         concept IsObjectElement = HasWriteJson<T> && HasStaticFieldCount<T>;
@@ -84,6 +84,8 @@ namespace BECore::JsonWrite {
         void WriteScalar(JsonWriter& w, const T& value) {
             if constexpr (IsJsonNumber<T> || std::same_as<T, PoolString>) {
                 w.Value(value);
+            } else if constexpr (IsObjectReference<T>) {
+                w.Value(value.GetText());
             } else {
                 w.Value(StringView(value.data(), value.size()));
             }
