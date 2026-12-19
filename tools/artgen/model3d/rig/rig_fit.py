@@ -432,15 +432,21 @@ def _fit_normalised(vertices, triangles):
     return landmarks
 
 
+def require_standing(low, high):
+    """Refuses a model whose box, from `low` to `high`, is not that of something standing."""
+    height = high[2] - low[2]
+    if height <= 0.0 or max(high[0] - low[0], high[1] - low[1]) > height * LYING_EXTENT:
+        _refuse("the model lies down")
+
+
 def fit(vertices, triangles):
     """The landmarks of the humanoid whose watertight proxy is `vertices` ((x, y, z) each) and `triangles` (index triples)."""
     if not vertices or not triangles:
         _refuse("the model has no surface")
     low = [min(v[i] for v in vertices) for i in range(3)]
     high = [max(v[i] for v in vertices) for i in range(3)]
+    require_standing(low, high)
     height = high[2] - low[2]
-    if height <= 0.0 or max(high[0] - low[0], high[1] - low[1]) > height * LYING_EXTENT:
-        _refuse("the model lies down")
     origin = ((low[0] + high[0]) * 0.5, (low[1] + high[1]) * 0.5, low[2])
     normalised = [tuple((v[i] - origin[i]) / height for i in range(3)) for v in vertices]
     landmarks = _fit_normalised(normalised, triangles)

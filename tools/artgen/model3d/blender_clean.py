@@ -10,6 +10,7 @@ export_settings.json. It runs inside Blender (`bpy`) and never outside it.
 """
 
 import argparse
+import contextlib
 import json
 import sys
 import tempfile
@@ -254,6 +255,8 @@ def _limit_influences(bound, limit):
     """At most `limit` influences per vertex, weights summing to 1: the exporter writes JOINTS_0 only, and the engine loses the
     influences of a second set."""
     for obj in bound:
+        # The operators pass over a mesh that is not selected, without a word.
+        obj.select_set(True)
         with _context_of(obj):
             bpy.ops.object.vertex_group_limit_total(group_select_mode=DEFORM_GROUPS, limit=limit)
             bpy.ops.object.vertex_group_normalize_all(group_select_mode=DEFORM_GROUPS, lock_active=False)
@@ -298,6 +301,20 @@ def _selected(objects):
         obj.select_set(obj in objects)
 
 
+@contextlib.contextmanager
+def _keeping_the_session():
+    """Removes the data made inside the block, so that a live scene of a Blender session is left as it was."""
+    before = {kind: set(_data_of(kind)) for kind in DATA_KINDS}
+    try:
+        yield
+    finally:
+        for kind in DATA_KINDS:
+            collection = getattr(bpy.data, kind)
+            for item in _data_of(kind):
+                if item not in before[kind]:
+                    collection.remove(item)
+
+
 def clean(input, output, triangles=None, settings=None):
     """Cleans the `.glb` at `input` into `output` and returns the report (the object of the ARTGEN_CLEAN line). Only what this
     call imports is touched and removed again, so a live scene of a Blender session is left as it was. Raises CleanError."""
@@ -306,15 +323,8 @@ def clean(input, output, triangles=None, settings=None):
     output = Path(output)
     if not input.is_file():
         raise CleanError(f"{input} is not a file")
-    before = {kind: set(_data_of(kind)) for kind in DATA_KINDS}
-    try:
+    with _keeping_the_session():
         return _clean_imported(input, output, settings)
-    finally:
-        for kind in DATA_KINDS:
-            collection = getattr(bpy.data, kind)
-            for item in _data_of(kind):
-                if item not in before[kind]:
-                    collection.remove(item)
 
 
 def _clean_imported(input, output, settings):
@@ -386,5 +396,6 @@ def main(argv=None):
     sys.exit(code)
 
 
-if "--" in sys.argv and "--input" in sys.argv[sys.argv.index("--") :]:
+# Only as the script Blender runs: blender_rig.py imports this file under the same kind of arguments.
+if __name__ == "__main__" and "--" in sys.argv and "--input" in sys.argv[sys.argv.index("--") :]:
     main()

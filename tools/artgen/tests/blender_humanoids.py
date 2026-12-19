@@ -203,7 +203,7 @@ def humanoid(spec=STANDARD, arms=(A_ARM, A_ARM), with_arms=True, head=True, turn
 
 
 def parts():
-    """A T pose whose eyes, hat and hand-held rod are meshes of their own, the body textured."""
+    """A T pose whose eyes, hat, hand-held rod and an orb floating beside the head are meshes of their own, the body textured."""
     objects, joints = humanoid(arms=(T_ARM, T_ARM))
     texture(objects[0])
     eyes = bmesh.new()
@@ -215,7 +215,9 @@ def parts():
     rod = bmesh.new()
     grip = Vector(joints["wrist.R"]) + (Vector(joints["hand_tip.R"]) - Vector(joints["wrist.R"])) * 0.5
     capsule(rod, grip, grip + Vector((0.0, -0.16, 0.0)), 0.012)
-    objects += [object_of("Eyes", eyes), object_of("Hat", hat), object_of("Rod", rod)]
+    orb = bmesh.new()
+    hull(orb, ((0.2, 0.0, 0.93), (0.025,) * 3))
+    objects += [object_of("Eyes", eyes), object_of("Hat", hat), object_of("Rod", rod), object_of("Orb", orb)]
     joints["head_top"] = (0.0, 0.0, 1.05)
     return objects, joints
 

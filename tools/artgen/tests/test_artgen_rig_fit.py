@@ -3,7 +3,6 @@ headless Blender, which records the joints it built them from; skipped without B
 
 import json
 import math
-import subprocess
 import sys
 from pathlib import Path
 
@@ -13,11 +12,10 @@ ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 sys.path.insert(0, str(ARTGEN_DIR / "model3d" / "rig"))
 
-import artgen_blender  # noqa: E402
 import rig_fit  # noqa: E402
+from test_artgen_blender import BLENDER, blender  # noqa: E402
 
 FIGURES_SCRIPT = Path(__file__).with_name("blender_humanoids.py")
-RUN_LIMIT_S = 300
 # Of the figure's height
 TOLERANCE = 0.04
 HUMANOIDS = ("standard_t", "standard_a", "scaled", "stylised", "parts")
@@ -33,20 +31,22 @@ REFUSED = {
     "sideways": "faces sideways",
     "lying": "lies down",
 }
-BLENDER = artgen_blender.find_blender()
+
+
+def make_figures(tmp_path_factory, *names):
+    """A folder with the named figures of blender_humanoids.py."""
+    if BLENDER is None:
+        pytest.skip("no Blender found")
+    folder = tmp_path_factory.mktemp("figures")
+    run = blender("--python", str(FIGURES_SCRIPT), "--", "--out", str(folder), *names)
+    assert run.returncode == 0, run.stderr.decode("utf-8", "replace")[-600:]
+    return folder
 
 
 @pytest.fixture(scope="module")
 def figures(tmp_path_factory):
     """Every figure of the module, made once."""
-    if BLENDER is None:
-        pytest.skip("no Blender found")
-    folder = tmp_path_factory.mktemp("figures")
-    command = [BLENDER, "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(FIGURES_SCRIPT)]
-    command += ["--", "--out", str(folder), *HUMANOIDS, *REFUSED]
-    run = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=RUN_LIMIT_S, check=False)
-    assert run.returncode == 0, run.stderr.decode("utf-8", "replace")[-600:]
-    return folder
+    return make_figures(tmp_path_factory, *HUMANOIDS, *REFUSED)
 
 
 def read(figures, name):
