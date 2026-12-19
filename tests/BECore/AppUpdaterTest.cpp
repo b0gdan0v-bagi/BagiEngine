@@ -3,6 +3,7 @@
 #include <Common/AppFakeUpdate.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
+#include <Common/Wait.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <SDL3/SDL_timer.h>
@@ -16,7 +17,6 @@ namespace BECore::Tests {
     namespace {
 
         constexpr uint64_t kOfferedBuild = 42;
-        constexpr uint64_t kWaitLimitMs = 10'000;
         constexpr uint32_t kSettleMs = 50;
 
 #if defined(PLATFORM_MACOS)
@@ -68,13 +68,10 @@ namespace BECore::Tests {
             }
 
             bool WaitFor(AppUpdateState state) {
-                const uint64_t deadline = SDL_GetTicks() + kWaitLimitMs;
-                Updater().Update();
-                while (Updater().GetState() != state && SDL_GetTicks() < deadline) {
-                    SDL_Delay(1);
+                return WaitUntil([&] {
                     Updater().Update();
-                }
-                return Updater().GetState() == state;
+                    return Updater().GetState() == state;
+                });
             }
 
             void StartWith(AppUpdateState expected) {
@@ -124,9 +121,7 @@ namespace BECore::Tests {
         _world.inspectError = "it does not run from an .app";
         Updater().SetServices(MakeUnique<FakeAppUpdateServices>(_world));
         Updater().Offer(kUpdateAddress, Offer());
-        while (!_world.inspected.load()) {
-            SDL_Delay(1);
-        }
+        ASSERT_TRUE(WaitUntil([&] { return _world.inspected.load(); }));
         SDL_Delay(kSettleMs);  // the step ends right after Inspect returns
         Updater().Update();
         Updater().Advance();

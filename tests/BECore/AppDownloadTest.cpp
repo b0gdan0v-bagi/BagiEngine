@@ -3,7 +3,7 @@
 #include <Common/AppFakeCurl.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
-#include <SDL3/SDL_timer.h>
+#include <Common/Wait.h>
 #include <Widgets/EditorLayout/AppUpdate/AppDownload.h>
 #include <Widgets/EditorLayout/AppUpdate/AppSession.h>
 #include <gtest/gtest.h>
@@ -159,10 +159,8 @@ namespace BECore::Tests {
             const Path half = Staging() / "42.zip";
             std::atomic<bool> ended{false};
             Thread cancels("download test", [this, &half, &ended] {
-                while (!ended && !GetFileInfo(half.View())) {
-                    SDL_Delay(1);
-                }
-                _cancel = true;
+                EXPECT_TRUE(WaitUntil([&] { return ended || GetFileInfo(half.View()).has_value(); }));
+                _cancel = true;  // after a failed wait too: the download would sit out the sleep
             });
 
             const auto archive = Run(program);

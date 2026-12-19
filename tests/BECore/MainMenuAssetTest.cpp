@@ -19,6 +19,7 @@
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/Wait.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -338,10 +339,10 @@ namespace BECore::Tests {
         services.answer = Format(R"({{"version": "999.0.0", "url": "{}", "build": 2}})", kUpdatePage);
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         const auto settleUntil = [this](AppUpdateState state) {
-            const uint64_t deadline = SDL_GetTicks() + 10'000;
-            do {
+            WaitUntil([&] {
                 Settle();
-            } while (AppUpdater::GetInstance().GetState() != state && SDL_GetTicks() < deadline);
+                return AppUpdater::GetInstance().GetState() == state;
+            });
             Settle();
             return AppUpdater::GetInstance().GetState() == state;
         };
