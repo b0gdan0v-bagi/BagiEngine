@@ -24,7 +24,7 @@ namespace BECore {
         constexpr StringView kProjectDocument = "project";
 
         /// What a check of the request reads; what is missing is a finding, so that an answer without errors does not claim more than was checked
-        ContentCheckSources MakeCheckSources(ConfigManager* configs, const TextureLibrary* library, const TextSettings* text, Optional<Vec2> fallbackOutput, ContentFindings& findings) {
+        ContentCheckSources MakeCheckSources(ConfigManager* configs, const TextureLibrary* library, const TextSettings* text, ContentFindings& findings) {
             ContentCheckSources check;
             check.configs = configs;
             if (check.configs != nullptr) {
@@ -41,13 +41,11 @@ namespace BECore {
             if (check.references.text == nullptr) {
                 findings.AddUnchecked("there are no text settings: no font family was checked");
             }
-            check.fallbackOutput = fallbackOutput;
             return check;
         }
 
         ContentCheckSources MakeCheckSources(ContentValidateSources& sources, ContentFindings& findings) {
-            return MakeCheckSources(sources.configs ? sources.configs() : nullptr, sources.library ? sources.library() : nullptr, sources.text ? sources.text() : nullptr,
-                                    sources.fallbackOutput ? sources.fallbackOutput() : std::nullopt, findings);
+            return MakeCheckSources(sources.configs ? sources.configs() : nullptr, sources.library ? sources.library() : nullptr, sources.text ? sources.text() : nullptr, findings);
         }
 
         struct ValidateParams {
@@ -256,9 +254,9 @@ namespace BECore {
 
     }  // namespace
 
-    SceneSaveProblems CountSceneProblems(Scene& scene, ConfigManager* configs, const TextureLibrary* library, const TextSettings* text, Optional<Vec2> fallbackOutput) {
+    SceneSaveProblems CountSceneProblems(Scene& scene, ConfigManager* configs, const TextureLibrary* library, const TextSettings* text) {
         ContentFindings findings;
-        const ContentCheckSources check = MakeCheckSources(configs, library, text, fallbackOutput, findings);
+        const ContentCheckSources check = MakeCheckSources(configs, library, text, findings);
         ValidateSceneContent(scene, check, findings);
         SceneSaveProblems counts;
         counts.errors = findings.GetErrorCount();

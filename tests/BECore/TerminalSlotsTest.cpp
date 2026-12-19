@@ -27,6 +27,10 @@ namespace BECore::Tests {
         constexpr uint32_t kShortGraceMs = 300;
         constexpr StringView kSlotName = "terminalScreen";
 
+        /// A program that turns the mouse on (presses, SGR) and shows what it reads, ESC as `E`
+        constexpr StringView kShowsItsMouse = "stty raw -echo; printf '\\033[?1000h\\033[?1006h'; echo ready; esc=$(printf '\\033'); "
+                                              "while :; do c=$(dd bs=1 count=1 2>/dev/null); if [ \"$c\" = \"$esc\" ]; then c=E; fi; printf %s \"$c\"; done";
+
         String ScreenText(const TerminalView& view) {
             String text;
             for (uint16_t row = 0; row < view.GetRowCount(); ++row) {
@@ -91,7 +95,9 @@ namespace BECore::Tests {
                 }
                 PanelSlotDraw* const slot = PanelSlots::GetInstance().Find(kSlotName);
                 ASSERT_NE(slot, nullptr);
-                (*slot)();
+                if (_drawSlot) {
+                    (*slot)();
+                }
             }
             ImGui::End();
             ImGui::Render();
@@ -143,6 +149,7 @@ namespace BECore::Tests {
         ImGuiFonts _fonts;
         ImVec2 _windowSize = kWindowSize;
         int _hotkeyPresses = 0;
+        bool _drawSlot = true;
     };
 
     TEST_F(TerminalSlotsTest, TextAndEnterReachTheProgramOnlyWhileTheSlotHasTheFocus) {
@@ -226,6 +233,75 @@ namespace BECore::Tests {
         ImGui::GetIO().AddMouseWheelEvent(0.0f, -100.0f);
         Settle();
         EXPECT_EQ(_session.GetView().GetScrollOffset(), 0U);
+    }
+
+    TEST_F(TerminalSlotsTest, TheWheelAndAClickReachAProgramThatAskedForTheMouse) {
+        Start(kShowsItsMouse);
+        ASSERT_TRUE(FramesUntilText("ready"));
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(kInsideTheSlot.x, kInsideTheSlot.y);
+        Settle();
+
+        io.AddMouseWheelEvent(0.0f, 1.0f);
+        Settle();
+        EXPECT_TRUE(FramesUntilText("E[<64;"));
+
+        io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
+        Settle();
+        EXPECT_TRUE(FramesUntilText("E[<2;"));
+
+        // Released past the bottom right corner of the slot: the report is for the last cell
+        io.AddMousePosEvent(kOutsideTheWindow.x, kOutsideTheWindow.y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
+        Settle();
+        const TerminalScreen* const screen = _session.GetScreen();
+        const String release = Format("E[<2;{};{}m", screen->GetCols(), screen->GetRows());
+        EXPECT_TRUE(FramesUntilText(StringView(release)));
+    }
+
+    TEST_F(TerminalSlotsTest, AButtonReleasedWhileTheSlotWasNotDrawnIsStillReleased) {
+        Start(kShowsItsMouse);
+        ASSERT_TRUE(FramesUntilText("ready"));
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(kInsideTheSlot.x, kInsideTheSlot.y);
+        Settle();
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        Settle();
+
+        _drawSlot = false;
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        Settle();
+        _drawSlot = true;
+
+        EXPECT_TRUE(FramesUntilText("m"));
+    }
+
+    TEST_F(TerminalSlotsTest, ScrolledBackTheWheelStaysWithTheScrollback) {
+        Start("printf '\\033[?1000h'; i=0; while [ $i -lt 100 ]; do echo line$i; i=$((i+1)); done; while :; do sleep 0.05; done");
+        ASSERT_TRUE(FramesUntilText("line99"));
+        ImGui::GetIO().AddMousePosEvent(kInsideTheSlot.x, kInsideTheSlot.y);
+        Settle();
+
+        ImGui::GetIO().AddMouseWheelEvent(0.0f, 2.0f);
+        Settle();
+        EXPECT_EQ(_session.GetView().GetScrollOffset(), 0U) << "the wheel is the program's";
+
+        _session.Scroll(9);
+        Settle();
+        ImGui::GetIO().AddMouseWheelEvent(0.0f, 1.0f);
+        Settle();
+        EXPECT_EQ(_session.GetView().GetScrollOffset(), 12U);
+    }
+
+    TEST_F(TerminalSlotsTest, AfterATerminalResetTheWheelScrollsAgain) {
+        Start("printf '\\033[?1000h\\033c'; i=0; while [ $i -lt 100 ]; do echo line$i; i=$((i+1)); done; while :; do sleep 0.05; done");
+        ASSERT_TRUE(FramesUntilText("line99"));
+        ImGui::GetIO().AddMousePosEvent(kInsideTheSlot.x, kInsideTheSlot.y);
+        Settle();
+
+        ImGui::GetIO().AddMouseWheelEvent(0.0f, 2.0f);
+        Settle();
+        EXPECT_GT(_session.GetView().GetScrollOffset(), 0U);
     }
 
     TEST_F(TerminalSlotsTest, WithNoSessionTheSlotDrawsNothingAndTakesNoKeys) {

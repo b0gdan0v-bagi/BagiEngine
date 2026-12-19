@@ -3,6 +3,7 @@
 #include <BECore/FileSystem/ProjectAgentConfig.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Common/Printers.h>
+#include <Common/TempPath.h>
 #include <SDL3/SDL_platform_defines.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/Terminal/TerminalLaunchers.h>
@@ -68,6 +69,13 @@ namespace BECore::Tests {
 
         constexpr TerminalAgentHint kHints[] = {TerminalAgentHint::Neutral, TerminalAgentHint::Content, TerminalAgentHint::NoProject};
 
+        /// The OpenCode start line of @p hint: the script chooses the flags when it runs
+        String ExpectedOpenCodeLine(StringView hint) {
+            return Format("exec /bin/sh -c 'case \"$(opencode --help </dev/null 2>&1)\" in *--standalone*) exec opencode --standalone --prompt \"$1\" ;; "
+                          "*) exec opencode --prompt \"$1\" ;; esac' sh '{}'",
+                          hint);
+        }
+
         /// The Claude start line of @p hint: the server and the settings do not depend on it
         String ExpectedClaudeLine(StringView hint) {
             return Format("exec claude --append-system-prompt '{}' --mcp-config "
@@ -95,9 +103,10 @@ namespace BECore::Tests {
     }
 
     TEST(TerminalLaunchersTest, OpenCodeAndGeminiGetTheHintAsTheirFirstPrompt) {
-        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::Neutral).back(), Format("exec opencode --prompt '{}'", kEditorAgentHint));
-        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::Content).back(), Format("exec opencode --prompt '{}'", kEditorContentAgentHint));
-        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::NoProject).back(), Format("exec opencode --prompt '{}'", kEditorNoProjectAgentHint));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::Neutral).back(), ExpectedOpenCodeLine(kEditorAgentHint));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::Content).back(), ExpectedOpenCodeLine(kEditorContentAgentHint));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::NoProject).back(), ExpectedOpenCodeLine(kEditorNoProjectAgentHint));
+        EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::OpenCode, "/bin/bash", TerminalAgentHint::Content).size(), 5u);
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash", TerminalAgentHint::Neutral).back(), Format("exec gemini -i '{}'", kEditorAgentHint));
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash", TerminalAgentHint::Content).back(), Format("exec gemini -i '{}'", kEditorContentAgentHint));
         EXPECT_EQ(MakeLauncherArguments(TerminalLauncherKind::Gemini, "/bin/bash", TerminalAgentHint::NoProject).back(), Format("exec gemini -i '{}'", kEditorNoProjectAgentHint));
@@ -169,6 +178,26 @@ namespace BECore::Tests {
         for (const StringView text : {StringView("it's a 'test'"), StringView("a b  c"), StringView("$HOME `id` $(id) \\ \"x\" ; & | > *"), StringView("line1\nline2"),
                                       StringView(R"({"url":"${BAGI_MCP_URL}","Authorization":"Bearer ${BAGI_MCP_TOKEN}"})"), kEditorAgentHint, kEditorContentAgentHint, kEditorNoProjectAgentHint}) {
             EXPECT_EQ(ThroughShell(text), String(text)) << String(text).c_str();
+        }
+    }
+
+    TEST(TerminalLaunchersTest, OpenCodeGetsAPrivateServerOnlyWhenItsHelpListsTheFlag) {
+        const TestTempFolder folder("terminal_opencode");
+        for (const bool listsStandalone : {true, false}) {
+            const String program = folder.Write("opencode", Format("#!/bin/sh\n"
+                                                                   "if [ \"$1\" = --help ]; then echo '{}' >&2; exit 0; fi\n"
+                                                                   "printf '[%s]\\n' \"$@\"\n",
+                                                                   listsStandalone ? "  --standalone  run a private server" : "  --prompt  the first prompt"));
+            const StringView runnable[] = {"/bin/chmod", "700", program};
+            ASSERT_TRUE(RunTool(runnable));
+            for (const TerminalAgentHint hint : kHints) {
+                const String script = Format("PATH={}:/usr/bin:/bin; export PATH; {}", QuoteForShell(folder.PathOf(".")), MakeLauncherArguments(TerminalLauncherKind::OpenCode, "", hint).back());
+                const StringView argv[] = {"/bin/sh", "-c", script};
+                const std::expected<ToolResult, String> result = RunTool(argv);
+                ASSERT_TRUE(result);
+                EXPECT_EQ(result->standardOutput, Format("{}[--prompt]\n[{}]\n", listsStandalone ? "[--standalone]\n" : "", GetTerminalAgentHint(hint)));
+                EXPECT_EQ(result->standardError, "") << "the probe shows nothing of its own";
+            }
         }
     }
 

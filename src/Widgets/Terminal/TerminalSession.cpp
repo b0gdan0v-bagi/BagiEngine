@@ -106,6 +106,18 @@ namespace BECore {
         _screen->Paste(text);
     }
 
+    TerminalMouseMode TerminalSession::GetMouseMode() const {
+        return _pty != nullptr ? _screen->GetMouseMode() : TerminalMouseMode::Off;
+    }
+
+    bool TerminalSession::SendMouseMove(uint16_t row, uint16_t col, uint8_t modifiers) {
+        return _pty != nullptr && _screen->SendMouseMove(row, col, modifiers);
+    }
+
+    bool TerminalSession::SendMouseButton(uint16_t row, uint16_t col, TerminalMouseButton button, bool pressed, uint8_t modifiers) {
+        return _pty != nullptr && _screen->SendMouseButton(row, col, button, pressed, modifiers);
+    }
+
     void TerminalSession::Scroll(int32_t lines) {
         if (_screen == nullptr) {
             return;

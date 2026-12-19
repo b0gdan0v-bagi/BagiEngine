@@ -110,7 +110,7 @@ namespace BECore::Tests {
             _rowsHandle = _panels.Add([this](Vector<EditorDocumentState>& out) { _materials->AppendUnsaved(out); });
             RegisterDocumentControl(_service, _documents, _panels, [] { return true; });
             RegisterSceneUndoControl(_service, [] { return nullptr; }, _history, {&_documents, &_panels, [] { return true; }});
-            RegisterContentValidateControl(_service, {[] { return nullptr; }, [] { return nullptr; }, [] { return nullptr; }, [] { return std::nullopt; }, &_documents, &_panels, [] { return true; }});
+            RegisterContentValidateControl(_service, {[] { return nullptr; }, [] { return nullptr; }, [] { return nullptr; }, &_documents, &_panels, [] { return true; }});
         }
 
         ControlReply Call(StringView method, StringView params = {}) {

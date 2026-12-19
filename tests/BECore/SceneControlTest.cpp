@@ -28,6 +28,7 @@
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Common/TestText.h>
 #include <Events/SceneEvents.h>
 #include <gtest/gtest.h>
 
@@ -346,7 +347,7 @@ namespace BECore::Tests {
   <component type="ClickableComponent" actionName="SceneControlKnown"/>
   <component type="SpriteRendererComponent"/>
   <component type="AudioSourceComponent" clip="test_scene_control/stereo-tone.ogg" volume="0.5"/>
-  <component type="UICanvasComponent"><elements><element type="UIPanel" name="Plate"/></elements></component>
+  <component type="UICanvasComponent"><elements><element type="UIPanel" name="Plate" width="30"/></elements></component>
 </components></node>)";
 
         class NodeEdits : public SubscriptionHolder {
@@ -424,6 +425,19 @@ namespace BECore::Tests {
             EXPECT_EQ(RawOf(reply.Result(), "value"), write.held) << String(write.path).c_str();
             EXPECT_EQ(Read(write.component, write.path), write.held) << String(write.path).c_str();
         }
+    }
+
+    TEST_F(SceneControlSetTest, ASavedElementAttributeIsRefusedWithThePathThatWritesIt) {
+        EXPECT_TRUE(Contains(Get("Thing", "UICanvasComponent").Text(), R"("width":"30")"));
+
+        const ControlReply flat = Set("UICanvasComponent", "elements[0].width", "50");
+        EXPECT_EQ(flat.ErrorCode(), "not_found");
+        EXPECT_TRUE(Contains(flat.ErrorMessage(), "'elements[0].style.width' (members: value, unit)")) << flat.ErrorMessage().c_str();
+        EXPECT_EQ(Get("Thing", "UICanvasComponent", R"(,"path":"elements[0].width")").ErrorMessage(), flat.ErrorMessage());
+
+        ASSERT_TRUE(Set("UICanvasComponent", "elements[0].style.width.value", "50").IsOk());
+        const ControlReply fields = Get("Thing", "UICanvasComponent");
+        EXPECT_TRUE(Contains(fields.Text(), R"("width":"50")")) << String(fields.Text()).c_str();
     }
 
     TEST_F(SceneControlSetTest, ARefusedWriteChangesNothingAndReportsNothing) {

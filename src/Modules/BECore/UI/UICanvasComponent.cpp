@@ -182,6 +182,16 @@ namespace BECore {
         _layout.Update(context);
     }
 
+    void UICanvasComponent::ProbeLayout(const UILayoutContext& context, FunctionRef<void()> visit) {
+        BE_MEM_TAG(UI);
+        SyncParams();
+        _layout.time = CoreManager::GetTime().GetTotalTime();
+        Vector<UICanvasLayout::Probe::SavedTransition> saved;
+        UICanvasLayout::Probe probe(_layout, saved);
+        probe.Lay(context);
+        visit();
+    }
+
     Vector<UILayoutIssue> UICanvasComponent::ValidateLayout() const {
         if (!_layout.HasLayout()) {
             return {};

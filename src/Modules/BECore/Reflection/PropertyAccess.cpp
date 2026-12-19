@@ -60,6 +60,227 @@ namespace BECore {
             return inElements && ParseDigits(label, parsed) && parsed == index;
         }
 
+        /// Whether @p label names @p segment in the open scope; @p inElements: the scope holds the entries of a sequence or a map
+        bool LabelMatches(const PathSegment& segment, StringView label, bool inElements) {
+            const StringView text(segment.text.data(), segment.text.size());
+            switch (segment.kind) {
+                case PathSegmentKind::Field:
+                    return !inElements && label == text;
+                case PathSegmentKind::Index:
+                    return IsIndexLabel(label, segment.index, inElements);
+                case PathSegmentKind::Key:
+                    return inElements && label == text;
+            }
+            return false;
+        }
+
+        /// Places, and members of a found struct, a refusal names before it only counts the rest
+        constexpr size_t kMaxPlacesListed = 3;
+        constexpr size_t kMaxMembersListed = 8;
+
+        /**
+         * Says where a member lies that a path names some structs too high up. It follows the matched segments as PathVisitor does, then opens every struct below and no list, map or pointer
+         * list, so that no other element is ever suggested; a matched scope that is one of those gets no suggestion at all. A `hidden` field is not visited. Reads only, interns nothing.
+         */
+        class MemberFinder final : public IPropertyVisitor {
+        public:
+            MemberFinder(const PropertyPath& path, size_t matched) : _path(path), _matched(matched), _wanted(path.segments[matched].text.data(), path.segments[matched].text.size()) {}
+
+            /// What the refusal adds, empty when the name lies nowhere below
+            String Run(TypedRef root) {
+                root.type->acceptVisitor(root.object, *this);
+                if (_count == 0) {
+                    return {};
+                }
+                if (_count > kMaxPlacesListed) {
+                    _places += Format(", ... {} more", _count - kMaxPlacesListed);
+                }
+                return Format("; {} at {}", _count == 1 ? "a member of that name is" : "members of that name are", _places);
+            }
+
+            bool Visit(StringView name, bool& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, int8_t& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, uint8_t& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, int16_t& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, uint16_t& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, int32_t& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, uint32_t& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, int64_t& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, uint64_t& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, float& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, double& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, PoolString& /*value*/) override {
+                return Value(name);
+            }
+            bool Visit(StringView name, String& /*value*/) override {
+                return Value(name);
+            }
+            bool VisitEnum(StringView name, const StringView* /*enumNames*/, size_t /*enumCount*/, size_t& /*selectedIndex*/) override {
+                return Value(name);
+            }
+
+            bool BeginCompound(StringView name) override {
+                // A pointer list opens a compound of its elements right after it was offered as a list
+                const bool list = std::exchange(_pointerList, false);
+                if (_depth < _matched) {
+                    return Follow(name, list, false);
+                }
+                if (list) {
+                    return false;
+                }
+                const bool found = Member(name);
+                if (_inList || _depth + 1 >= kMaxPathSegments) {
+                    CloseFound(found);
+                    return false;
+                }
+                _lengths[_depth] = _below.size();
+                _below.append(name.data(), name.size());
+                _below += '.';
+                ++_depth;
+                if (found) {
+                    _foundDepth = _depth;
+                }
+                return true;
+            }
+
+            void EndCompound() override {
+                if (_depth == _foundDepth) {
+                    CloseFound(true);
+                }
+                --_depth;
+                if (_depth >= _matched) {
+                    _below.resize(_lengths[_depth]);
+                }
+            }
+
+            bool BeginList(StringView name, const ListInfo& /*info*/) override {
+                if (_depth < _matched) {
+                    return Follow(name, true, true);
+                }
+                CloseFound(Member(name));
+                return false;
+            }
+
+            bool VisitPointerList(StringView name, IPointerList& /*list*/) override {
+                _pointerList = true;
+                if (_depth >= _matched) {
+                    CloseFound(Member(name));
+                }
+                return false;
+            }
+
+            void VisitSealedList(StringView name, const ListInfo& /*info*/, ListRequest& /*request*/) override {
+                if (_depth >= _matched) {
+                    CloseFound(Member(name));
+                }
+            }
+
+        private:
+            /// Opens the scope the next matched segment names
+            bool Follow(StringView label, bool list, bool elements) {
+                if (!LabelMatches(_path.segments[_depth], label, _elements[_depth])) {
+                    return false;
+                }
+                ++_depth;
+                _elements[_depth] = elements;
+                if (_depth == _matched) {
+                    _inList = list;
+                }
+                return true;
+            }
+
+            bool Value(StringView name) {
+                if (_depth >= _matched) {
+                    CloseFound(Member(name));
+                }
+                return false;
+            }
+
+            /// A member of the open scope, of any kind; true when it is one the path asked for, whose place is then open until CloseFound
+            bool Member(StringView name) {
+                if (_inList) {
+                    return false;
+                }
+                if (_foundDepth != 0) {
+                    if (_depth == _foundDepth && _count <= kMaxPlacesListed) {
+                        if (_members < kMaxMembersListed) {
+                            _places += _members == 0 ? " (members: " : ", ";
+                            _places.append(name.data(), name.size());
+                        }
+                        ++_members;
+                    }
+                    return false;
+                }
+                if (name != _wanted) {
+                    return false;
+                }
+                ++_count;
+                if (_count <= kMaxPlacesListed) {
+                    if (_count > 1) {
+                        _places += ", ";
+                    }
+                    const String prefix = _matched == 0 ? String{} : FormatPropertyPath(_path.segments, _matched) + ".";
+                    _places += Format("'{}{}{}'", prefix, _below, name);
+                }
+                return true;
+            }
+
+            /// Ends the list of members of a found struct; nothing for a find with no members to tell
+            void CloseFound(bool found) {
+                if (!found) {
+                    return;
+                }
+                if (_members > kMaxMembersListed) {
+                    _places += Format(", ... {} more", _members - kMaxMembersListed);
+                }
+                if (_members > 0) {
+                    _places += ')';
+                }
+                _members = 0;
+                _foundDepth = 0;
+            }
+
+            const PropertyPath& _path;
+            size_t _matched;
+            StringView _wanted;
+
+            /// Scopes open below the root; `_elements[_depth]` says what LabelMatches needs of the innermost one, up to `_matched`
+            size_t _depth = 0;
+            Array<bool, kMaxPathSegments + 1> _elements{};
+            /// The names of the structs open below the matched scope, each with its dot, and where each began
+            String _below;
+            Array<size_t, kMaxPathSegments> _lengths{};
+            bool _pointerList = false;
+            bool _inList = false;
+
+            String _places;
+            size_t _count = 0;
+            size_t _foundDepth = 0;
+            size_t _members = 0;
+        };
+
         /// The edit of the list a path names, made in place of a read or a write of a leaf
         struct ListEdit {
             ListAction action = ListAction::None;  // Insert or Remove
@@ -107,7 +328,7 @@ namespace BECore {
                     return std::unexpected(std::move(*_error));
                 }
                 if (!_reached) {
-                    return Refuse(PropertyErrorCode::not_found, NotFoundReason());
+                    return Refuse(PropertyErrorCode::not_found, NotFoundReason(root));
                 }
                 return {};
             }
@@ -346,13 +567,14 @@ namespace BECore {
                 _result.template emplace<T>(std::move(value));
             }
 
-            [[nodiscard]] String NotFoundReason() const {
+            [[nodiscard]] String NotFoundReason(TypedRef root) const {
                 const size_t unmatched = _deepest < _path.segments.size() ? _deepest : _path.segments.size() - 1;
                 const String segment = FormatPropertyPath(Span<const PathSegment>(_path.segments.data() + unmatched, 1), 1);
+                const String elsewhere = _path.segments[unmatched].kind == PathSegmentKind::Field ? MemberFinder(_path, unmatched).Run(root) : String{};
                 if (unmatched == 0) {
-                    return Format("the object has no member '{}'", segment);
+                    return Format("the object has no member '{}'{}", segment, elsewhere);
                 }
-                return Format("'{}' has no member '{}'", FormatPropertyPath(_path.segments, unmatched), segment);
+                return Format("'{}' has no member '{}'{}", FormatPropertyPath(_path.segments, unmatched), segment, elsewhere);
             }
 
             /// Whether @p label is the next segment, in the scope that is open
@@ -360,18 +582,7 @@ namespace BECore {
                 if (_finished) {
                     return false;
                 }
-                const PathSegment& segment = _path.segments[Position()];
-                const bool inElements = _frames[Position()].elements;
-                const StringView text(segment.text.data(), segment.text.size());
-                switch (segment.kind) {
-                    case PathSegmentKind::Field:
-                        return !inElements && label == text;
-                    case PathSegmentKind::Index:
-                        return IsIndexLabel(label, segment.index, inElements);
-                    case PathSegmentKind::Key:
-                        return inElements && label == text;
-                }
-                return false;
+                return LabelMatches(_path.segments[Position()], label, _frames[Position()].elements);
             }
 
             void NoteMatched() {

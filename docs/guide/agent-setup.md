@@ -51,17 +51,18 @@ Without more, Claude Code knows the server in this folder only. Put `--scope use
 
 ### opencode
 
-Make the file `opencode.json` in your folder. If you have one already, add only the `bagi` entry under `mcp`.
+Make the file `opencode.json` in your folder. If you have one already, add only the `bagi` entry under `mcp.servers`. This is the layout of OpenCode 2; OpenCode 1 cannot read it, there the entry goes directly under `mcp`.
 
 <!-- illustration: not run, opencode was not installed on the writer's machine -->
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "bagi": {
-      "type": "local",
-      "command": ["/path/to/BagiEngine/.venv/bin/python", "/path/to/BagiEngine/tools/control/bagi_mcp.py"],
-      "enabled": true
+    "servers": {
+      "bagi": {
+        "type": "local",
+        "command": ["/path/to/BagiEngine/.venv/bin/python", "/path/to/BagiEngine/tools/control/bagi_mcp.py"]
+      }
     }
   }
 }
@@ -167,9 +168,9 @@ export BAGI_MCP_URL=http://127.0.0.1:8767/mcp
 export BAGI_MCP_TOKEN=YOUR_TOKEN
 ```
 
-Then start the agent in that folder. The address has a default, so only the token is needed when the editor listens on 8767.
+Then start the agent in that folder. The address has a default, so only the token is needed when the editor listens on 8767. Start OpenCode 2 as `opencode --standalone`: a plain `opencode` talks to a background service shared by your terminals, and that service does not see the variables you exported here.
 
-You can skip the export: press **New chat** in the toolbar (or **Agents > New Chat...**) and pick Claude, OpenCode, Gemini or Shell. The chat opens in a window of its own, in the project folder (with no project, in the game's folder), with `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` already set. Claude Code gets the `bagi-editor` server on its command line from those two variables, so it finds the editor in any folder and asks nothing; it is also told that it runs inside the editor and, in a project, in the editor app or in the demo, that its task is the content that is open and that it should use the editor's tools instead of editing files or engine code. OpenCode and Gemini find the server through the project's files. Each chat gets its own token, and the token stops working when its window is closed, the chat begins again or its program ends. Closing a window whose program still runs asks first. A chat never starts without the MCP server: with the server off the window offers **Start MCP and begin**, and a chat begun before a restart of the server offers **Restart with MCP**. What a chat's agent did is in the Console under the chat's name (`terminal-1`, shown beside the buttons): **Show calls** opens the Console on the Agent category with that name in its filter. **Revert** takes back what the agent changed in the scene. It is grey while the agent's step is still open (about ten seconds after its last call), and a change of your own made in that time joins the step and goes back with it; once the step is closed, a step of your own on top makes the button grey. The agent's changes appear as steps called `Agent terminal-1` in the History panel, and they stay in redo after a revert. The small **Node path**, **Asset path** and **Editor context** icon buttons in the top row of the window paste the selected node's path, the last picked asset's path or the editor's context straight into the program, like a paste from the clipboard: no Enter is pressed, so you read it there first. **Node path** and **Asset path** are grey while nothing is selected, and all three are grey while the program does not run. The small list button beside them files a Todo entry about the chat when the Todo panel is there: it hands the chat's name and program to its **New entry** tab. The other way round, **Start agent** on an entry's card in the Todo panel opens a new chat of your last choice and pastes the entry's id into the program once it is up; you press Enter yourself. Chats work on macOS and Linux; there is no Windows version yet.
+You can skip the export: press **New chat** in the toolbar (or **Agents > New Chat...**) and pick Claude, OpenCode, Gemini or Shell. The chat opens in a window of its own, in the project folder (with no project, in the game's folder), with `BAGI_MCP_URL` and `BAGI_MCP_TOKEN` already set. Claude Code gets the `bagi-editor` server on its command line from those two variables, so it finds the editor in any folder and asks nothing; it is also told that it runs inside the editor and, in a project, in the editor app or in the demo, that its task is the content that is open and that it should use the editor's tools instead of editing files or engine code. OpenCode and Gemini find the server through the project's files, and the editor starts OpenCode 2 with `--standalone` itself. Each chat gets its own token, and the token stops working when its window is closed, the chat begins again or its program ends. Closing a window whose program still runs asks first. A chat never starts without the MCP server: with the server off the window offers **Start MCP and begin**, and a chat begun before a restart of the server offers **Restart with MCP**. What a chat's agent did is in the Console under the chat's name (`terminal-1`, shown beside the buttons): **Show calls** opens the Console on the Agent category with that name in its filter. **Revert** takes back what the agent changed in the scene. It is grey while the agent's step is still open (about ten seconds after its last call), and a change of your own made in that time joins the step and goes back with it; once the step is closed, a step of your own on top makes the button grey. The agent's changes appear as steps called `Agent terminal-1` in the History panel, and they stay in redo after a revert. The small **Node path**, **Asset path** and **Editor context** icon buttons in the top row of the window paste the selected node's path, the last picked asset's path or the editor's context straight into the program, like a paste from the clipboard: no Enter is pressed, so you read it there first. **Node path** and **Asset path** are grey while nothing is selected, and all three are grey while the program does not run. The small list button beside them files a Todo entry about the chat when the Todo panel is there: it hands the chat's name and program to its **New entry** tab. The other way round, **Start agent** on an entry's card in the Todo panel opens a new chat of your last choice and pastes the entry's id into the program once it is up; you press Enter yourself. Chats work on macOS and Linux; there is no Windows version yet.
 
 A token from **Copy setup** works until you press **Stop MCP** or close the editor. A token that survives a restart is the one in the file `mcp-token` (the folder is in the table above). Put this line in your shell profile and treat it as a password, like the file:
 
@@ -207,18 +208,20 @@ claude mcp add --transport http bagi-editor http://127.0.0.1:8767/mcp --header "
 
 ### opencode
 
-A new project's `opencode.json` already has this entry, with the address and the token read from the two variables. For a folder without one, add this entry under `mcp`. Do not commit a file that holds your token.
+A new project's `opencode.json` already has this entry, with the address and the token read from the two variables; it is written for OpenCode 2. For a folder without one, add this entry under `mcp.servers`. OpenCode 1 cannot read this layout, there the entry goes directly under `mcp`. Do not commit a file that holds your token.
 
 <!-- illustration: not run, opencode was not installed on the writer's machine -->
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "bagi-editor": {
-      "type": "remote",
-      "url": "http://127.0.0.1:8767/mcp",
-      "headers": { "Authorization": "Bearer YOUR_TOKEN" },
-      "enabled": true
+    "servers": {
+      "bagi-editor": {
+        "type": "remote",
+        "oauth": false,
+        "url": "http://127.0.0.1:8767/mcp",
+        "headers": { "Authorization": "Bearer YOUR_TOKEN" }
+      }
     }
   }
 }

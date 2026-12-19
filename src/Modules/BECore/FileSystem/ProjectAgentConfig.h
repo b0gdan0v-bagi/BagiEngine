@@ -18,6 +18,7 @@ namespace BECore {
     // variable that is not set is the CLI's to report. The text is kept equal to `AGENT_FILES` of `tools/control/bagi_project.py`.
     // Claude Code's file is the only one run against a server; opencode's and Gemini CLI's follow their documentation, and so does
     // Gemini's `context.fileName` that makes it read `AGENTS.md` (opencode reads that file as it is, Claude Code through `CLAUDE.md`).
+    // opencode's is the layout of OpenCode 2, which OpenCode 1 cannot read.
 
     inline constexpr StringView kClaudeMcpJson = R"json({
   "mcpServers": {
@@ -33,12 +34,16 @@ namespace BECore {
 )json";
 
     inline constexpr StringView kOpenCodeJson = R"json({
+  "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "bagi-editor": {
-      "type": "remote",
-      "url": "{env:BAGI_MCP_URL}",
-      "headers": {
-        "Authorization": "Bearer {env:BAGI_MCP_TOKEN}"
+    "servers": {
+      "bagi-editor": {
+        "type": "remote",
+        "oauth": false,
+        "url": "{env:BAGI_MCP_URL}",
+        "headers": {
+          "Authorization": "Bearer {env:BAGI_MCP_TOKEN}"
+        }
       }
     }
   }

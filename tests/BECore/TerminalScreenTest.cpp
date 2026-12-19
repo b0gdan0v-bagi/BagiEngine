@@ -278,6 +278,70 @@ namespace BECore::Tests {
         EXPECT_EQ(probe.Take(), "h\xC3\xA9");
     }
 
+    TEST(TerminalScreenTest, TheMouseIsReportedAsTheProgramAskedForIt) {
+        Probe probe;
+        probe.screen.Write(Escape("[?1000h") + Escape("[?1006h"));
+        EXPECT_EQ(probe.screen.GetMouseMode(), TerminalMouseMode::Click);
+
+        EXPECT_TRUE(probe.screen.SendMouseButton(1, 2, TerminalMouseButton::Left, true));
+        EXPECT_EQ(probe.Take(), Escape("[<0;3;2M"));
+        EXPECT_FALSE(probe.screen.SendMouseMove(2, 5)) << "mode 1000 has no drag";
+        EXPECT_TRUE(probe.screen.SendMouseButton(2, 5, TerminalMouseButton::Left, false));
+        EXPECT_EQ(probe.Take(), Escape("[<0;6;3m"));
+
+        EXPECT_TRUE(probe.screen.SendMouseButton(0, 0, TerminalMouseButton::WheelUp, true));
+        EXPECT_TRUE(probe.screen.SendMouseButton(0, 0, TerminalMouseButton::WheelDown, true, kTerminalModCtrl));
+        EXPECT_EQ(probe.Take(), Escape("[<64;1;1M") + Escape("[<81;1;1M"));
+
+        // A cell outside the screen is its last one
+        EXPECT_TRUE(probe.screen.SendMouseButton(100, 100, TerminalMouseButton::Right, true));
+        EXPECT_TRUE(probe.screen.SendMouseButton(100, 100, TerminalMouseButton::Right, false));
+        EXPECT_EQ(probe.Take(), Escape("[<2;12;4M") + Escape("[<2;12;4m"));
+    }
+
+    TEST(TerminalScreenTest, DragAndMotionAreReportedUnderTheirModes) {
+        Probe probe;
+        probe.screen.Write(Escape("[?1002h") + Escape("[?1006h"));
+        EXPECT_EQ(probe.screen.GetMouseMode(), TerminalMouseMode::Drag);
+        EXPECT_FALSE(probe.screen.SendMouseMove(1, 1)) << "no button is down";
+        probe.screen.SendMouseButton(1, 1, TerminalMouseButton::Left, true);
+        probe.Take();
+        EXPECT_TRUE(probe.screen.SendMouseMove(1, 3));
+        EXPECT_EQ(probe.Take(), Escape("[<32;4;2M"));
+        probe.screen.SendMouseButton(1, 3, TerminalMouseButton::Left, false);
+        probe.Take();
+
+        probe.screen.Write(Escape("[?1003h"));
+        EXPECT_EQ(probe.screen.GetMouseMode(), TerminalMouseMode::Move);
+        EXPECT_TRUE(probe.screen.SendMouseMove(2, 2));
+        EXPECT_EQ(probe.Take(), Escape("[<35;3;3M"));
+    }
+
+    TEST(TerminalScreenTest, WithoutSgrTheMouseIsTheX10Report) {
+        Probe probe;
+        probe.screen.Write(Escape("[?1000h"));
+        probe.screen.SendMouseButton(1, 2, TerminalMouseButton::Left, true);
+        probe.screen.SendMouseButton(1, 2, TerminalMouseButton::Left, false);
+        // Each number is a byte offset by 32: the button (3 is a release), then column and row from 1
+        EXPECT_EQ(probe.Take(), Escape("[M #\"") + Escape("[M##\""));
+    }
+
+    TEST(TerminalScreenTest, NothingIsSentWithNoMouseModeOrAfterAReset) {
+        Probe probe;
+        EXPECT_EQ(probe.screen.GetMouseMode(), TerminalMouseMode::Off);
+        EXPECT_FALSE(probe.screen.SendMouseButton(1, 1, TerminalMouseButton::Left, true));
+        EXPECT_FALSE(probe.screen.SendMouseButton(1, 1, TerminalMouseButton::Left, false));
+        EXPECT_FALSE(probe.screen.SendMouseButton(1, 1, TerminalMouseButton::WheelUp, true));
+
+        probe.screen.Write(Escape("[?1003h") + Escape("[?1006h") + Escape("c"));
+        EXPECT_FALSE(probe.screen.SendMouseMove(2, 2));
+        EXPECT_FALSE(probe.screen.SendMouseButton(2, 2, TerminalMouseButton::WheelUp, true));
+        EXPECT_EQ(probe.Take(), "");
+
+        probe.screen.Write(Escape("[?1000h") + Escape("[?1000l"));
+        EXPECT_EQ(probe.screen.GetMouseMode(), TerminalMouseMode::Off);
+    }
+
     TEST(TerminalScreenTest, APasteIsBracketedOnlyAfterTheProgramAsked) {
         Probe probe;
         probe.screen.Paste("a\nb\r\nc");

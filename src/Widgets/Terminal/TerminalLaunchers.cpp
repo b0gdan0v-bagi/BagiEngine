@@ -39,17 +39,23 @@ namespace BECore {
             return Format(R"({{"disabledMcpjsonServers":["{}"]}})", kProjectAgentServerName);
         }
 
-        /// What follows `exec <program>`: the flags that carry the hint, each part quoted
-        String AgentFlags(TerminalLauncherKind kind, TerminalAgentHint agentHint) {
+        /// OpenCode's start, `$1` the hint. It is for `/bin/sh`, since `$SHELL` need not read POSIX (fish), and it holds the probe's output so that
+        /// the first thing the chat's terminal shows is the agent's own
+        constexpr StringView kOpenCodeStartScript =
+            R"sh(case "$(opencode --help </dev/null 2>&1)" in *--standalone*) exec opencode --standalone --prompt "$1" ;; *) exec opencode --prompt "$1" ;; esac)sh";
+
+        /// The one argument after `-c`, every part of it quoted; empty for the Shell
+        String StartCommand(TerminalLauncherKind kind, TerminalAgentHint agentHint) {
+            const StringView program = GetTerminalLauncherProgram(kind);
             const String hint = QuoteForShell(GetTerminalAgentHint(agentHint));
             switch (kind) {
                 case TerminalLauncherKind::Claude:
-                    return Format(" --append-system-prompt {} --mcp-config {} --settings {}", hint, QuoteForShell(ClaudeServerConfig()), QuoteForShell(ClaudeSettings()));
+                    return Format("exec {} --append-system-prompt {} --mcp-config {} --settings {}", program, hint, QuoteForShell(ClaudeServerConfig()), QuoteForShell(ClaudeSettings()));
                 case TerminalLauncherKind::OpenCode:
-                    return Format(" --prompt {}", hint);
+                    return Format("exec /bin/sh -c {} sh {}", QuoteForShell(kOpenCodeStartScript), hint);
                 case TerminalLauncherKind::Gemini:
                     // `-i` is `--prompt-interactive`: the prompt runs and the session stays open
-                    return Format(" -i {}", hint);
+                    return Format("exec {} -i {}", program, hint);
                 case TerminalLauncherKind::Shell:
                     break;
             }
@@ -140,11 +146,10 @@ namespace BECore {
         Vector<String> arguments;
         arguments.emplace_back(shellPath.empty() ? kTerminalFallbackShell : shellPath);
         arguments.emplace_back(kLoginFlag);
-        const StringView program = GetTerminalLauncherProgram(kind);
-        if (!program.empty()) {
+        if (!GetTerminalLauncherProgram(kind).empty()) {
             arguments.emplace_back(kInteractiveFlag);
             arguments.emplace_back(kCommandFlag);
-            arguments.emplace_back(Format("exec {}{}", program, AgentFlags(kind, hint)));
+            arguments.emplace_back(StartCommand(kind, hint));
         }
         return arguments;
     }

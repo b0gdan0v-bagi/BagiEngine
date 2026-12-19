@@ -30,6 +30,38 @@ namespace BECore {
      */
     class UICanvasLayout {
     public:
+        /**
+         * @brief Lays a live canvas out for other contexts and gives it back when it goes out of scope: the context, the rects and `active` of the elements and the runs of their
+         * `UITransitionComponent`s. A canvas that had no layout has none again.
+         *
+         * A probed layout shows the authored state: no transition animates and no element is "leaving". The tree is not to be edited while the probe lives. `GetLayoutRuns()` moves, so whatever is
+         * keyed by it looks again.
+         */
+        class Probe {
+        public:
+            struct SavedTransition {
+                UITransitionComponent* component = nullptr;  ///< into the tree of the canvas
+                UITransitionRun run;
+                bool held = false;
+            };
+
+            /// @p saved is the caller's, so a probe that repeats allocates nothing
+            Probe(UICanvasLayout& canvas, Vector<SavedTransition>& saved);
+            ~Probe();
+
+            Probe(const Probe&) = delete;
+            Probe& operator=(const Probe&) = delete;
+
+            /// Lays the canvas out for @p context, with its `params` and `regions` as they are
+            void Lay(const UILayoutContext& context);
+
+        private:
+            UICanvasLayout& _canvas;
+            Vector<SavedTransition>& _saved;
+            UILayoutContext _live;
+            bool _hadLayout = false;
+        };
+
         UICanvasScaleParams params;
         IntrusivePtr<UIElement> root = New<UIElement>();  ///< the canvas itself: its children are the elements; its rect is the content bounds
         Vector<UIVariant> variants;
@@ -110,6 +142,9 @@ namespace BECore {
         [[nodiscard]] Vector<UILayoutIssue> Validate(const UILayoutValidatorOptions& options) const;
 
     private:
+        /// Back to the state of a canvas that no Update() ran on
+        void ForgetLayout();
+
         UICanvasScaleParams _params;
         UIRegionSet _regions;
         UILayoutContext _context;

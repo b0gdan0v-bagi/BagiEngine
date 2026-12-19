@@ -114,6 +114,11 @@ namespace BECore {
         float GetViewWidth() const;
         float GetViewHeight() const;
 
+        /// The size of the default view (the XML `viewWidth`, `viewHeight`) whatever view is active, so it does not follow the output; 0 for none
+        Vec2 GetDefaultViewSize() const {
+            return {_viewWidth, _viewHeight};
+        }
+
         /**
          * @brief The view the scene draws with: the default one (`index` -1, empty name) or the first variant that holds for the output.
          *
