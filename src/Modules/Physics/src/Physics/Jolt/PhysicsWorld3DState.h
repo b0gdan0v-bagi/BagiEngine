@@ -23,6 +23,7 @@
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/Query/PhysicsQueryHits3D.h>
 #include <Physics/Jolt/Rope/PhysicsRopes3D.h>
+#include <Physics/Jolt/Rope/RopeCollision3D.h>
 #include <cstdint>
 
 namespace BECore {
@@ -121,6 +122,7 @@ namespace BECore {
         Vector<PhysicsVisitor3D> keptVisitors;         // scratch of the update of the sensors
         Vector<PhysicsSensorHit3D> sensorHits;         // scratch of the update of the sensors
         Vector<PhysicsQueryRawHit3D> queryHits;        // scratch of the queries
+        RopeObstacles3D ropeObstacles;                 // scratch of the step of a rope
         Vector<PhysicsTouch3D> touching;               // the pairs of solid shapes in touch, sorted by key; changed only outside a step
         Vector<PhysicsTouch3D> pendingEnds;            // pairs whose body was taken away or reshaped: ended by the next read of the contacts
         Vector<PhysicsRawContact3D> noted;             // scratch of the read of the contacts

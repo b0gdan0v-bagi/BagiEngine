@@ -15,6 +15,15 @@ The component is a record of `PhysicsWorld3D`, stepped after the bodies of a ste
 - **Laid** straight between two pins or, when longer than that, bent in the middle the way of gravity; with a free end it hangs from the pinned one, with two from the component's node.
 - A value out of range is clamped, with one error per write and a `content_validate` finding.
 
+## Collision (`RopeObstacles3D`)
+
+A rope meets the colliders of **static and kinematic** bodies, characters included, that a query with `collidesWith` as its layers would: on, not a sensor, the collider's mask not asked. It is one way: a rope pushes and pulls no body, and passes through dynamic ones, which would not give way.
+
+- The obstacles are gathered once a step, from the box the rope can reach, and applied in the order of (body, sub shape), so the answer does not depend on the broad phase. Every substep meets them where the step left them: a kinematic body that moves more than its own size in a step may pass through.
+- The rope is **spheres** at its particles and at the middles of its segments, so something thinner than the gaps passes between them. A `radius` of 0 is taken as the least size a shape has.
+- A rope **laid** through an obstacle comes out on the nearest side of each sphere, so it may hang under a table it was meant to lie on. A mesh is one-sided: what is behind a triangle stays there.
+- Friction is against the world standing still: what lies on a moving body is not carried along.
+
 ## The solver (`RopeSolver3D`)
 
 Particles of one mass in **metres** and seconds, stepped by XPBD in `kSubsteps` substeps; no scene, component or service. A substep: integrate (the damping takes speed, gravity adds it), the pinned particles go a share of the way to their targets, bending, lengths, the collider.
@@ -22,8 +31,8 @@ Particles of one mass in **metres** and seconds, stepped by XPBD in `kSubsteps` 
 - **Lengths do not give.** The equations of all segments are solved together (a chain makes them tridiagonal), so a long chain stretches no more than a short one. The one exception is asked for: two pins farther apart than the chain between them make its segments longer, all in the same proportion.
 - A pin holds its particle against everything, the collider too: it has no mass. An end can be clamped, which pins its neighbour one segment along an axis.
 - **Bending** is a distance constraint between every second particle, its compliance from `stiffness`. Near straight its effect is weak by nature (the distance hardly changes with a small bend): a stiffness of 1 makes a rope droop less, not a rod.
-- **The collider** is a callable that answers how far to push a point out of the obstacles; it is asked for each particle and each middle of a segment, after the lengths, so what it pushed out ends the substep outside. Friction takes the slide of the substep against the push.
+- **The collider** is a callable that answers how far to push a point out of the obstacles; it is asked for each particle and each middle of a segment, after the lengths, so what it pushed out ends the substep outside. A push gives no speed away from the obstacle (a particle that starts deep inside one would else be thrown), and friction takes the slide of the substep against it.
 - **Determinism:** a fixed order of the constraints, no libm trigonometry, and the float rule of the module (`../CLAUDE.md`, "Determinism"): the same calls give the same bits.
 - **Allocation:** `Lay()` allocates, pinning and stepping do not.
 
-Tests: `tests/BECore/Physics/PhysicsRopeSolverTest.cpp` (the solver), `PhysicsRopeTest.cpp` (the component).
+Tests: `tests/BECore/Physics/PhysicsRopeSolverTest.cpp` (the solver), `PhysicsRopeTest.cpp` (the component), `PhysicsRopeCollisionTest.cpp` (what it meets).

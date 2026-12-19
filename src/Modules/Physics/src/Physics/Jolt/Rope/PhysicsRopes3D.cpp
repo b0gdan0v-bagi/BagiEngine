@@ -168,7 +168,12 @@ namespace BECore {
             }
 
             const RopeStep3D step{gravity, deltaTime, values.stiffness, values.damping, values.friction};
-            record.solver.Step(step, [](const JPH::Vec3& /*point*/) { return JPH::Vec3::sZero(); });
+            // A sphere of no size would meet nothing
+            const float radius = eastl::max(values.radius, PhysicsLimits::kMinShapeMetres);
+            const Vector<PoolString>& layers = component.GetCollidesWith();
+            state.ropeObstacles.Gather(state, record.solver.GetReach(step, radius), {layers.data(), layers.size()});
+            record.solver.Step(step, [&state, radius](const JPH::Vec3& point) { return state.ropeObstacles.PushOut(point, radius); });
+            state.ropeObstacles.Clear();
 
             const Span<const JPH::Vec3> positions = record.solver.GetPositions();
             record.particles.resize(positions.size());

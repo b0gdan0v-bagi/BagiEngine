@@ -85,6 +85,24 @@ namespace BECore {
         }
     }
 
+    JPH::AABox RopeSolver3D::GetReach(const RopeStep3D& step, float margin) const {
+        JPH::AABox reach;
+        float longest = 0.0f;
+        const JPH::Vec3 fall = step.gravity * (step.seconds * step.seconds);
+        for (size_t i = 0; i < _positions.size(); ++i) {
+            const JPH::Vec3 position = _positions[i];
+            reach.Encapsulate(position);
+            // At the speed of its last substep for all of those to come, which have the same length in a world of fixed steps
+            reach.Encapsulate(_inverseMasses[i] == 0.0f ? _targets[i] : position + (position - _previous[i]) * static_cast<float>(kSubsteps) + fall);
+        }
+        for (const float length : _restLengths) {
+            longest = eastl::max(longest, length);
+        }
+        // A segment's length more: what the constraints and the pushes move a particle by beside that
+        reach.ExpandBy(JPH::Vec3::sReplicate(longest + margin));
+        return reach;
+    }
+
     void RopeSolver3D::Step(const RopeStep3D& step, RopeCollider3D collide) {
         if (_positions.empty() || !(step.seconds > 0.0f)) {
             return;
@@ -227,10 +245,16 @@ namespace BECore {
         if (depth <= kMinLength) {
             return;
         }
+        const JPH::Vec3 normal = push / depth;
         JPH::Vec3& position = _positions[particle];
+        const float approach = (position - _previous[particle]).Dot(normal);
         position += push;
 
-        const JPH::Vec3 normal = push / depth;
+        // The push takes the particle out and gives it no speed away from the obstacle, else what starts deep inside one is thrown
+        const float gained = depth + eastl::min(approach, 0.0f);
+        if (gained > 0.0f) {
+            _previous[particle] += normal * gained;
+        }
         const JPH::Vec3 moved = position - _previous[particle];
         const JPH::Vec3 along = moved - normal * moved.Dot(normal);
         const float slide = along.Length();

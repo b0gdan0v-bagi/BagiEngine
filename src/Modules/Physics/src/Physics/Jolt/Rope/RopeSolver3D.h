@@ -3,6 +3,7 @@
 // Jolt.h comes first: every other Jolt header relies on what it defines
 // clang-format off
 #include <Jolt/Jolt.h>
+#include <Jolt/Geometry/AABox.h>
 #include <Jolt/Math/Vec3.h>
 // clang-format on
 #include <BECore/Types/Types.h>
@@ -51,6 +52,10 @@ namespace BECore {
          */
         void HoldEnd(uint32_t end, const JPH::Vec3& target, const Optional<JPH::Vec3>& axis = {});
         void ReleaseEnd(uint32_t end);
+
+        /// A box around everywhere a particle may be asked about by the collider of a Step() of @p step, with @p margin around it; a collider
+        /// gathers its obstacles by it
+        [[nodiscard]] JPH::AABox GetReach(const RopeStep3D& step, float margin) const;
 
         void Step(const RopeStep3D& step, RopeCollider3D collide);
 
