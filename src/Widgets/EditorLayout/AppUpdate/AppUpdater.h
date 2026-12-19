@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/File/Path.h>
+#include <BECore/Threading/Thread.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/FunctionRef.h>
