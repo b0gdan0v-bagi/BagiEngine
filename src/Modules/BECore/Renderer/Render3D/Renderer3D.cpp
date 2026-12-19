@@ -380,20 +380,33 @@ namespace BECore {
         BE_PROFILE_SCOPE("Renderer3D::MeasureBounds");
         const size_t count = scene.instances.size();
         const size_t blocks = (count + AabbBlock::kLanes - 1) / AabbBlock::kLanes;
+        const size_t chunks = (blocks + kCullChunkBlocks - 1) / kCullChunkBlocks;
         _bounds.resize(blocks);
         _boxed.assign(blocks, 0);
+        _chunkBounds.resize(chunks);
         constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
         constexpr CenterExtents kNoBox{{kNan, kNan, kNan}, {}};
-        for (size_t i = 0; i < count; ++i) {
-            const MeshInstance& instance = scene.instances[i];
-            const size_t block = i / AabbBlock::kLanes;
-            const size_t lane = i % AabbBlock::kLanes;
-            if (const Optional<Aabb> local = LocalBounds(instance)) {
-                _bounds[block].Set(lane, TransformCenterExtents(instance.model, *local));
-                _boxed[block] |= static_cast<uint8_t>(1u << lane);
-            } else {
-                _bounds[block].Set(lane, kNoBox);
+        constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        for (size_t chunk = 0; chunk < chunks; ++chunk) {
+            const size_t end = std::min(count, (chunk + 1) * kCullChunkInstances);
+            // Aabb::Extend() keeps what it had when a coordinate is a NaN, so a box with one stays out of the union without a test
+            Aabb around{{kInfinity, kInfinity, kInfinity}, {-kInfinity, -kInfinity, -kInfinity}};
+            for (size_t i = chunk * kCullChunkInstances; i < end; ++i) {
+                const MeshInstance& instance = scene.instances[i];
+                const size_t block = i / AabbBlock::kLanes;
+                const size_t lane = i % AabbBlock::kLanes;
+                if (const Optional<Aabb> local = LocalBounds(instance)) {
+                    const CenterExtents world = TransformCenterExtents(instance.model, *local);
+                    _bounds[block].Set(lane, world);
+                    _boxed[block] |= static_cast<uint8_t>(1u << lane);
+                    around.Extend(Aabb{world.center - world.half, world.center + world.half});
+                } else {
+                    _bounds[block].Set(lane, kNoBox);
+                }
             }
+            // A box still inverted on an axis took no box with a number on it
+            const bool measured = around.min.x <= around.max.x && around.min.y <= around.max.y && around.min.z <= around.max.z;
+            _chunkBounds[chunk] = measured ? Optional<Aabb>(around) : std::nullopt;
         }
     }
 
@@ -438,21 +451,46 @@ namespace BECore {
         CulledCounts culled;
         const size_t count = scene.instances.size();
         _visibility.resize(count);
-        for (size_t block = 0; block < _bounds.size(); ++block) {
-            const size_t first = block * AabbBlock::kLanes;
-            const size_t lanes = std::min(count - first, AabbBlock::kLanes);
-            const uint32_t listed = (1u << lanes) - 1u;  // the last block has lanes past the end of the list
-            const uint32_t picture = camera.IntersectsEach(_bounds[block]) & listed;
-            // Without a shadow one set serves, so that the two passes' instances are written once
-            uint32_t shadowMap = lightCount == 0 || lightHoldsView ? picture : 0;
-            for (uint32_t i = 0; i < lightCount && shadowMap != listed; ++i) {
-                shadowMap |= light[i].IntersectsEach(_bounds[block]) & listed;
+        // A chunk whose boxes a frustum holds whole needs no test of its blocks. Every plane keeps an instance without a box and one with a NaN,
+        // so only the boxes in the union matter
+        const auto chunkIsKept = [&](size_t chunk) {
+            const Optional<Aabb>& around = _chunkBounds[chunk];
+            if (!around) {
+                return true;
             }
-            for (size_t lane = 0; lane < lanes; ++lane) {
-                _visibility[first + lane] = static_cast<uint8_t>(((picture >> lane) & 1u) * kDrawnInPicture | ((shadowMap >> lane) & 1u) * kDrawnInShadowMap);
+            if (!camera.Contains(*around)) {
+                return false;
             }
-            culled.picture += static_cast<uint32_t>(lanes) - static_cast<uint32_t>(std::popcount(picture));
-            culled.shadowMap += lightCount == 0 ? 0 : static_cast<uint32_t>(lanes) - static_cast<uint32_t>(std::popcount(shadowMap));
+            bool shadowKeeps = lightCount == 0 || lightHoldsView;
+            for (uint32_t i = 0; i < lightCount && !shadowKeeps; ++i) {
+                shadowKeeps = light[i].Contains(*around);
+            }
+            return shadowKeeps;
+        };
+        constexpr uint8_t kInBoth = kDrawnInPicture | kDrawnInShadowMap;
+        for (size_t chunk = 0; chunk < _chunkBounds.size(); ++chunk) {
+            const size_t firstInstance = chunk * kCullChunkInstances;
+            if (chunkIsKept(chunk)) {
+                std::fill(_visibility.begin() + firstInstance, _visibility.begin() + std::min(count, firstInstance + kCullChunkInstances), kInBoth);
+                continue;
+            }
+            const size_t endBlock = std::min(_bounds.size(), (chunk + 1) * kCullChunkBlocks);
+            for (size_t block = chunk * kCullChunkBlocks; block < endBlock; ++block) {
+                const size_t first = block * AabbBlock::kLanes;
+                const size_t lanes = std::min(count - first, AabbBlock::kLanes);
+                const uint32_t listed = (1u << lanes) - 1u;  // the last block has lanes past the end of the list
+                const uint32_t picture = camera.IntersectsEach(_bounds[block]) & listed;
+                // Without a shadow one set serves, so that the two passes' instances are written once
+                uint32_t shadowMap = lightCount == 0 || lightHoldsView ? picture : 0;
+                for (uint32_t i = 0; i < lightCount && shadowMap != listed; ++i) {
+                    shadowMap |= light[i].IntersectsEach(_bounds[block]) & listed;
+                }
+                for (size_t lane = 0; lane < lanes; ++lane) {
+                    _visibility[first + lane] = static_cast<uint8_t>(((picture >> lane) & 1u) * kDrawnInPicture | ((shadowMap >> lane) & 1u) * kDrawnInShadowMap);
+                }
+                culled.picture += static_cast<uint32_t>(lanes) - static_cast<uint32_t>(std::popcount(picture));
+                culled.shadowMap += lightCount == 0 ? 0 : static_cast<uint32_t>(lanes) - static_cast<uint32_t>(std::popcount(shadowMap));
+            }
         }
         return culled;
     }

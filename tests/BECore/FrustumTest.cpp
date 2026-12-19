@@ -126,6 +126,38 @@ namespace BECore::Tests {
         EXPECT_FALSE(Box(-11.0f, 11.0f, 11.0f).Contains(Mat4::Translation({std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f})));
     }
 
+    TEST(FrustumTest, ABoxIsContainedOnlyWhenEveryCornerOfItIsInsideEveryPlane) {
+        const Frustum frustum = Orthographic();
+        EXPECT_TRUE(frustum.Contains(Cube({0.0f, 0.0f, -5.0f})));
+        // The sides touch the planes of x and y from inside
+        EXPECT_TRUE(frustum.Contains({{-2.0f, -1.0f, -5.0f}, {2.0f, 1.0f, -2.0f}}));
+        EXPECT_FALSE(frustum.Contains({{-2.0f, -1.0f, -5.0f}, {2.01f, 1.0f, -2.0f}})) << "one corner is out";
+        EXPECT_FALSE(frustum.Contains({{-2.0f, -1.0f, -5.0f}, {2.0f, 1.0f, -0.5f}})) << "it reaches the camera side of the near plane";
+        EXPECT_FALSE(frustum.Contains(Cube({0.0f, 0.0f, -5.0f}, 100.0f))) << "a box around the volume is not inside it";
+        EXPECT_FALSE(frustum.Contains(Cube({0.0f, 0.0f, 5.0f})));
+
+        // What Contains() holds, Intersects() keeps
+        for (const Aabb& box : SpreadOfCubes()) {
+            for (const Frustum& volume : {Perspective(), frustum}) {
+                if (volume.Contains(box)) {
+                    EXPECT_TRUE(volume.Intersects(box));
+                }
+            }
+        }
+    }
+
+    TEST(FrustumTest, ABoxThatIsNotANumberOrNotFiniteIsNotContained) {
+        constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+        constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        const Aabb inside = Cube({0.0f, 0.0f, -5.0f});
+        for (const Frustum& frustum : {Perspective(), Orthographic()}) {
+            EXPECT_FALSE(frustum.Contains({{kNan, inside.min.y, inside.min.z}, inside.max}));
+            EXPECT_FALSE(frustum.Contains({inside.min, {inside.max.x, inside.max.y, kNan}}));
+            EXPECT_FALSE(frustum.Contains({inside.min, {kInfinity, inside.max.y, inside.max.z}}));
+            EXPECT_FALSE(frustum.Contains({{-kInfinity, -kInfinity, -kInfinity}, {kInfinity, kInfinity, kInfinity}}));
+        }
+    }
+
     TEST(FrustumTest, ABoxThatIsNotANumberIsKept) {
         const float nan = std::numeric_limits<float>::quiet_NaN();
         const Aabb far = Cube({100.0f, 0.0f, -5.0f});

@@ -147,13 +147,16 @@ namespace BECore {
         static constexpr size_t kLitVariantCount = 5;
         static constexpr size_t kShadowVariantCount = 4;  ///< static and skinned, each with and without culling
 
+        static constexpr size_t kCullChunkBlocks = 8;  ///< blocks of _bounds that one box in _chunkBounds stands for
+        static constexpr size_t kCullChunkInstances = kCullChunkBlocks * AabbBlock::kLanes;
+
         /// How many instances each pass leaves out
         struct CulledCounts {
             uint32_t picture = 0;
             uint32_t shadowMap = 0;
         };
 
-        /// Writes into _bounds and _boxed the box of each instance of @p scene
+        /// Writes into _bounds and _boxed the box of each instance of @p scene, and into _chunkBounds the box around the boxes of each chunk
         void MeasureBounds(const Scene3D& scene);
         /// The box MeasureBounds() found for instance @p index, the WorldBounds() of it
         [[nodiscard]] Optional<Aabb> MeasuredBounds(size_t index) const;
@@ -209,7 +212,10 @@ namespace BECore {
         /// The world box of instance i in lane i % kLanes of block i / kLanes; a lane of an instance without one holds a NaN center, which every
         /// frustum keeps
         Vector<AabbBlock> _bounds;
-        Vector<uint8_t> _boxed;                ///< per block of _bounds, a bit for each lane whose instance has a box
+        Vector<uint8_t> _boxed;  ///< per block of _bounds, a bit for each lane whose instance has a box
+        /// Per chunk of kCullChunkInstances instances, the box around their boxes (left out for one with a NaN); none when none has a box. A frustum
+        /// that holds it keeps every instance of the chunk, so Cull() tests no block of the chunk against it
+        Vector<Optional<Aabb>> _chunkBounds;
         ShadowCascades _cascades;              ///< of this Render(); a count of 0 without them
         Vector<Optional<Aabb>> _casterBounds;  ///< the boxes of the instances with a mesh, for the fit of the cascades
         LocalLightSelection _lightSelection;

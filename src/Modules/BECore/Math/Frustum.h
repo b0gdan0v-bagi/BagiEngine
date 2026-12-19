@@ -66,6 +66,24 @@ namespace BECore {
         }
 
         /**
+         * @brief Whether the whole of @p box is inside every plane, so that every box within it is kept by Intersects() without a test.
+         *
+         * False for a box with a NaN or an infinite end: unlike Intersects(), an uncertain answer here must be no.
+         */
+        [[nodiscard]] bool Contains(const Aabb& box) const {
+            const Vec3 center = (box.min + box.max) * 0.5f;
+            const Vec3 half = (box.max - box.min) * 0.5f;
+            for (const Vec4& plane : _planes) {
+                const float reach = std::abs(plane.x) * half.x + std::abs(plane.y) * half.y + std::abs(plane.z) * half.z;
+                // Not `< 0`: a NaN must answer no
+                if (!(Dot(plane.XYZ(), center) + plane.w - reach >= 0.0f)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /**
          * @brief Whether the whole of what @p viewProjection keeps is inside this volume.
          *
          * False when the matrix has no inverse or a corner of what it keeps is not a number.
