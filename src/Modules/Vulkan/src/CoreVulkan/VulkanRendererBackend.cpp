@@ -302,6 +302,10 @@ namespace BECore {
         _captureOutcome.reset();
         _currentFrame = 0;
         _currentExtent = {};
+        // The next start makes its own device and swapchain
+        _deviceLost = false;
+        _lastLoggedFailure = VK_SUCCESS;
+        _swapchainDirty = false;
 
         // Last: the callback may call the renderer
         _capture.Answer(std::unexpected(String("the renderer was destroyed before the capture was taken")));

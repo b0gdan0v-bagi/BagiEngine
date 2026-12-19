@@ -319,6 +319,7 @@ namespace BECore {
             return;
         }
         BindVertices(sdlBuffer->GetSdlBuffer(), 0);
+        _bound.heldVertexBuffer = IntrusivePtr<IGpuBuffer>(&buffer);
     }
 
     void SdlGpuDevice::SetIndexBuffer(IGpuBuffer& buffer, IndexType type) {
@@ -348,6 +349,7 @@ namespace BECore {
         if (!range) {
             // Logged. A draw that follows is dropped, not made of the geometry bound before
             _bound.vertexBuffer = nullptr;
+            _bound.heldVertexBuffer = {};
             _bound.indexCapacity = 0;
             return;
         }
@@ -444,6 +446,7 @@ namespace BECore {
         const SDL_GPUBufferBinding binding{buffer, offset};
         SDL_BindGPUVertexBuffers(_renderPass, kSdlGpuVertexSlot, &binding, 1);
         _bound.vertexBuffer = buffer;
+        _bound.heldVertexBuffer = {};
         _bound.vertexOffset = offset;
     }
 

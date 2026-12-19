@@ -223,6 +223,17 @@ namespace BECore::Tests::GpuPass {
         backend.WaitIdle();
     }
 
+    /// The pipeline description @p desc of a `Painter` with the UV taken once per instance
+    inline PipelineDesc WithUvPerInstance(PipelineDesc desc) {
+        desc.vertexLayout = {};
+        desc.vertexLayout.stride = sizeof(Vertex3D);
+        desc.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
+        desc.vertexLayout.AddAttribute(kVertex3DNormalLocation, VertexFormat::Float3, offsetof(Vertex3D, normal));
+        desc.instanceLayout.stride = sizeof(Vec2);
+        desc.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
+        return desc;
+    }
+
     /// Instanced draws on a real device. A block is added before the passes of its frame and before one that makes the device grow its memory, and
     /// is drawn from two passes. The counters take an instanced draw for one submission with a primitive per instance, and the instance bytes for
     /// one upload. There is no block outside a frame, a block of the frame before is not drawn, and a steady frame makes no memory.
@@ -232,15 +243,7 @@ namespace BECore::Tests::GpuPass {
         ASSERT_TRUE(painter.device);
         IGpuDevice& device = *painter.device;
 
-        // The pipeline of the painter with the UV taken once per instance
-        PipelineDesc desc = painter.pipeline->GetDesc();
-        desc.vertexLayout = {};
-        desc.vertexLayout.stride = sizeof(Vertex3D);
-        desc.vertexLayout.AddAttribute(kVertex3DPositionLocation, VertexFormat::Float3, offsetof(Vertex3D, position));
-        desc.vertexLayout.AddAttribute(kVertex3DNormalLocation, VertexFormat::Float3, offsetof(Vertex3D, normal));
-        desc.instanceLayout.stride = sizeof(Vec2);
-        desc.instanceLayout.AddAttribute(kVertex3DUvLocation, VertexFormat::Float2, 0);
-        const std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = device.CreatePipeline(desc);
+        const std::expected<IntrusivePtr<IGpuPipeline>, String> pipeline = device.CreatePipeline(WithUvPerInstance(painter.pipeline->GetDesc()));
         ASSERT_TRUE(pipeline.has_value()) << pipeline.error().c_str();
         const IntrusivePtr<Mesh> quad = painter.Quad(-1.0f, -1.0f, 1.0f, 1.0f);
 

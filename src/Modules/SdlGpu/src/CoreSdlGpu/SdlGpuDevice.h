@@ -128,6 +128,8 @@ namespace BECore {
             Array<IntrusivePtr<SdlGpuDepthTexture>, kMaxTextureSlots> depthTextures;
             Array<IntrusivePtr<SdlGpuRenderTarget>, kMaxTextureSlots> targetTextures;
             SDL_GPUBuffer* vertexBuffer = nullptr;
+            // The caller's buffer behind vertexBuffer, empty over the frame geometry: BindInstances() binds the pointer again at the draw
+            IntrusivePtr<IGpuBuffer> heldVertexBuffer;
             uint32_t vertexOffset = 0;    // bytes
             uint32_t indexCapacity = 0;   // in indices, 0 without an index buffer
             GpuFrameInstances instances;  // empty without one
