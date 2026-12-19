@@ -70,6 +70,12 @@ namespace BECore {
 
         explicit AsyncHandle(IntrusivePtr<ResourceRequest> request) : _request(std::move(request)) {}
 
+        /// The same request read as a resource of the class @p U: Get() is null when the resource is none
+        template <std::derived_from<IResource> U>
+        [[nodiscard]] AsyncHandle<U> As() const {
+            return AsyncHandle<U>(_request);
+        }
+
         [[nodiscard]] bool IsLoading() const noexcept {
             return _request && _request->GetState() == ResourceState::Loading;
         }

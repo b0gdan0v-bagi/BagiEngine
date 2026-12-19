@@ -219,10 +219,9 @@ namespace BECore {
         friend class IComponent;
         friend class TransformComponent;
 
-        /// Attaches this node and what is below it: every link of the subtree first, then the components in tree order
-        void WireToScene(Scene* scene, SceneNode* parent);
         /// Tells the transforms and the rects below their nodes, and the children their parents, so that the first OnAttached() finds every box where it is
         void LinkSubtree();
+        /// Attaches the components of this node and of those below it, in tree order; after LinkSubtree() of the whole subtree
         void AttachSubtree(Scene* scene, SceneNode* parent);
 
         /// IComponent::OnDetached() of @p component, when it is attached here: one not wired yet, or attached to another node since, is not told

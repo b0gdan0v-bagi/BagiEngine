@@ -214,12 +214,6 @@ namespace BECore {
         _rect = SearchComponent<RectComponent>();
     }
 
-    void SceneNode::WireToScene(Scene* scene, SceneNode* parent) {
-        _parent = parent;
-        LinkSubtree();
-        AttachSubtree(scene, parent);
-    }
-
     void SceneNode::LinkSubtree() {
         // A load wrote the list directly, and the first OnAttached() may ask for a sibling listed after its component
         RefreshGeometry();

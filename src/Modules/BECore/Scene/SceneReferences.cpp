@@ -1,8 +1,12 @@
 #include "SceneReferences.h"
 
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Resource/ResourceManager.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/sort.h>
 #include <random>
 
@@ -32,8 +36,9 @@ namespace BECore {
             return scope.GetParent() != nullptr ? &ScopeOf(*scope.GetParent()) : nullptr;
         }
 
-        const SceneNode& TopOf(const SceneNode& node) {
-            const SceneNode* top = &node;
+        template <typename TNode>
+        TNode& TopOf(TNode& node) {
+            TNode* top = &node;
             while (top->GetParent() != nullptr) {
                 top = top->GetParent();
             }
@@ -64,7 +69,8 @@ namespace BECore {
             if (id.empty()) {
                 return nullptr;
             }
-            if (const Scene* const scene = from.TryGetScene()) {
+            // Of the top: a node that is not attached yet has no scene of its own, and what it names may stand outside its subtree
+            if (const Scene* const scene = TopOf(from).TryGetScene()) {
                 return scene->FindNodeByReferenceId(scope, id);
             }
             if (scope.GetRefId().ToStringView() == id) {
@@ -140,7 +146,190 @@ namespace BECore {
             }
         }
 
+        constexpr StringView kComponentsField = "components";
+        constexpr StringView kChildrenField = "children";
+        constexpr size_t kPlaceCapacity = 128;  // a longer property path goes to the heap
+
+        /// Walks a subtree and notes the references that name nothing; changes nothing but the assets a hard reference takes in
+        class ReferenceCheckVisitor final : public IPropertyVisitor {
+        public:
+            ReferenceCheckVisitor(ReferenceCheck check, Vector<ReferenceProblem>& problems) : _check(check), _problems(problems) {}
+
+            void Walk(SceneNode& node) {
+                _hasIds = _hasIds || !node.GetRefId().Empty() || !node.GetInstanceId().Empty();
+                _node = &node;
+                // The own fields of a subclass: a plain node has no reference, and its lists are walked below
+                if (node.GetTypeMeta() != SceneNode::GetStaticTypeMeta()) {
+                    _component = {};
+                    node.AcceptPropertyVisitor(*this);
+                }
+                for (const auto& component : node.GetComponents()) {
+                    _node = &node;
+                    _component = component->GetTypeMeta().typeName;
+                    component->AcceptPropertyVisitor(*this);
+                }
+                for (const auto& child : node.GetChildren()) {
+                    Walk(*child);
+                }
+            }
+
+            /// Whether a node of the walk has an id
+            [[nodiscard]] bool HasIds() const {
+                return _hasIds;
+            }
+
+            bool Visit(StringView /*name*/, bool& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, int8_t& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, uint8_t& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, int16_t& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, uint16_t& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, int32_t& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, uint32_t& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, int64_t& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, uint64_t& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, float& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, double& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, PoolString& /*value*/) override {
+                return false;
+            }
+            bool Visit(StringView /*name*/, String& /*value*/) override {
+                return false;
+            }
+
+            bool VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) override {
+                if (text.Empty() || (info.soft && _check == ReferenceCheck::Load)) {
+                    return false;
+                }
+                const StringView target = text.ToStringView();
+                switch (info.target) {
+                    case ReferenceTarget::Node:
+                    case ReferenceTarget::Component: {
+                        const SceneNode* const node = FindReferencedNode(*_node, target);
+                        if (node == nullptr) {
+                            Report(name, text, Format("no node has the id '{}'", target));
+                        } else if (info.target == ReferenceTarget::Component && !node->GetComponent(info.typeName)) {
+                            Report(name, text, Format("the node '{}' has no {}", target, info.typeName));
+                        }
+                        break;
+                    }
+                    case ReferenceTarget::Asset:
+                        if (_check == ReferenceCheck::Load && info.loadAsset != nullptr && !info.loadAsset(info.reference)) {
+                            Report(name, text, Format("the asset '{}' cannot be loaded", target));
+                        }
+                        break;
+                    case ReferenceTarget::None:
+                        break;
+                }
+                return false;
+            }
+
+            bool BeginCompound(StringView name) override {
+                if (_component.empty() && _places.empty() && (name == kComponentsField || name == kChildrenField)) {
+                    return false;
+                }
+                _places.push_back(_place.size());
+                Append(_place, name);
+                return true;
+            }
+
+            void EndCompound() override {
+                _place.resize(_places.back());
+                _places.pop_back();
+            }
+
+            // A hidden field is saved and read like any other
+            bool ShowsHidden() const override {
+                return true;
+            }
+
+        private:
+            /// A list element is labelled `[i]` and takes no dot
+            template <typename Text>
+            static void Append(Text& path, StringView name) {
+                if (!path.empty() && !name.starts_with('[')) {
+                    path.push_back('.');
+                }
+                path.append(name.data(), name.size());
+            }
+
+            void Report(StringView name, PoolString text, String message) {
+                ReferenceProblem problem{_node};
+                AppendSceneNodePath(problem.nodePath, *_node);
+                problem.component = _component;
+                problem.field.assign(_place.data(), _place.size());
+                Append(problem.field, name);
+                problem.text = text;
+                problem.message = eastl::move(message);
+                _problems.push_back(eastl::move(problem));
+            }
+
+            ReferenceCheck _check;
+            Vector<ReferenceProblem>& _problems;
+            SceneNode* _node = nullptr;
+            StringView _component;
+            SmallVector<size_t, 8> _places;  // the length of _place before each open compound
+            FixedString<kPlaceCapacity> _place;
+            bool _hasIds = false;
+        };
+
+        void AddDuplicateIds(SceneNode& subtree, Vector<ReferenceProblem>& problems) {
+            SceneNode& top = TopOf(subtree);
+            const auto isIn = [&subtree](const SceneNode& node) { return &node == &subtree || node.IsDescendantOf(subtree); };
+            const auto report = [&](SceneNode& first, SceneNode& later, PoolString id) {
+                if (!isIn(first) && !isIn(later)) {
+                    return;
+                }
+                ReferenceProblem problem{&later};
+                AppendSceneNodePath(problem.nodePath, later);
+                String found;
+                AppendSceneNodePath(found, first);
+                problem.field = later.GetRefId() == id ? "refId" : "instanceId";
+                problem.text = id;
+                problem.message = Format("the id '{}' is also that of the node '{}', which references find", id.ToStringView(), found);
+                problems.push_back(eastl::move(problem));
+            };
+            if (Scene* const scene = top.TryGetScene()) {
+                scene->ForEachDuplicateReferenceId(report);
+            } else {
+                SceneIdIndex().ForEachDuplicate(top, report);
+            }
+        }
+
     }  // namespace
+
+    namespace Detail {
+
+        IntrusivePtr<IResource> LoadReferencedAsset(PoolString path) {
+            return CoreManager::GetResourceManager().Load<IResource>(path.ToStringView()).GetPtr();
+        }
+
+        AsyncHandle<IResource> RequestReferencedAsset(PoolString path) {
+            return CoreManager::GetResourceManager().Request<IResource>(path.ToStringView());
+        }
+
+    }  // namespace Detail
 
     void SceneIdIndex::SubtreeChanged(const SceneNode& subtree) {
         if (!_valid) {
@@ -156,21 +345,52 @@ namespace BECore {
         }
     }
 
-    SceneNode* SceneIdIndex::Find(SceneNode& root, const SceneNode& scope, StringView id) {
-        if (!_valid) {
-            _entries.clear();
-            Add(root, nullptr);
-            eastl::sort(_entries.begin(), _entries.end(), [](const Entry& a, const Entry& b) {
-                if (a.scope != b.scope) {
-                    return eastl::less<const SceneNode*>{}(a.scope, b.scope);
-                }
-                if (a.id != b.id) {
-                    return a.id.ToStringView() < b.id.ToStringView();
-                }
-                return a.order < b.order;
-            });
-            _valid = true;
+    void SceneIdIndex::Join(SceneNode& node) {
+        _joining.push_back(&node);
+        SubtreeChanged(node);
+    }
+
+    void SceneIdIndex::Joined(const SceneNode& node) {
+        const auto found = eastl::find(_joining.begin(), _joining.end(), &node);
+        ASSERT(found != _joining.end());
+        _joining.erase(found);
+    }
+
+    void SceneIdIndex::Refresh(SceneNode& root) {
+        if (_valid) {
+            return;
         }
+        _entries.clear();
+        Add(root, nullptr);
+        for (SceneNode* const node : _joining) {
+            Add(*node, &ScopeOf(*node->GetParent()));
+        }
+        eastl::sort(_entries.begin(), _entries.end(), [](const Entry& a, const Entry& b) {
+            if (a.scope != b.scope) {
+                return eastl::less<const SceneNode*>{}(a.scope, b.scope);
+            }
+            if (a.id != b.id) {
+                return a.id.ToStringView() < b.id.ToStringView();
+            }
+            return a.order < b.order;
+        });
+        _valid = true;
+    }
+
+    void SceneIdIndex::ForEachDuplicate(SceneNode& root, FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report) {
+        Refresh(root);
+        size_t first = 0;
+        for (size_t i = 1; i < _entries.size(); ++i) {
+            if (_entries[i].scope != _entries[first].scope || _entries[i].id != _entries[first].id) {
+                first = i;
+            } else {
+                report(*_entries[first].node, *_entries[i].node, _entries[i].id);
+            }
+        }
+    }
+
+    SceneNode* SceneIdIndex::Find(SceneNode& root, const SceneNode& scope, StringView id) {
+        Refresh(root);
         const auto found = eastl::lower_bound(_entries.begin(), _entries.end(), id, [&scope](const Entry& entry, StringView wanted) {
             if (entry.scope != &scope) {
                 return eastl::less<const SceneNode*>{}(entry.scope, &scope);
@@ -221,6 +441,14 @@ namespace BECore {
     IComponent* FindReferencedComponent(const SceneNode& from, StringView text, StringView typeName) {
         const SceneNode* const node = FindReferencedNode(from, text);
         return node != nullptr ? node->GetComponent(typeName).Get() : nullptr;
+    }
+
+    void FindReferenceProblems(SceneNode& subtree, ReferenceCheck check, Vector<ReferenceProblem>& problems) {
+        ReferenceCheckVisitor visitor(check, problems);
+        visitor.Walk(subtree);
+        if (visitor.HasIds()) {
+            AddDuplicateIds(subtree, problems);
+        }
     }
 
     Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target) {

@@ -27,7 +27,7 @@ namespace BECore {
         virtual void Initialize() {}
 
         /**
-         * @brief Called when the component is attached to a node, with GetNode() and GetScene() ready: by WireToScene (after deserialization) and AddComponent (runtime).
+         * @brief Called when the component is attached to a node, with GetNode() and GetScene() ready: by the wiring of a scene (after deserialization) and AddComponent (runtime).
          *
          * Use Initialize() for reflection hooks (it runs even when there is no node), OnAttached() for node-dependent setup (event subscriptions, resource lookups).
          * A component that updates registers in an update list of its scene from here (SubscribeInScene of SceneUpdateEvent, SceneFixedUpdateEvent or

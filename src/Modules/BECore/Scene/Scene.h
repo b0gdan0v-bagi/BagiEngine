@@ -183,6 +183,9 @@ namespace BECore {
         /// The node the id @p id names in the scope @p scope, a node of this tree: the lookup under FindReferencedNode()
         [[nodiscard]] SceneNode* FindNodeByReferenceId(const SceneNode& scope, StringView id) const;
 
+        /// SceneIdIndex::ForEachDuplicate() over the ids of this scene
+        void ForEachDuplicateReferenceId(FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report) const;
+
         /// Makes a node under @p parent (the root when null). It is generated (SceneNode::IsGenerated()), so it is not saved unless SetGenerated(false) says an editor made it
         IntrusivePtr<SceneNode> CreateNode(PoolString name, SceneNode* parent = nullptr);
 
@@ -356,6 +359,14 @@ namespace BECore {
         /// True when following the parents from @p node ends at the root of this scene
         bool IsInTree(const SceneNode& node) const;
         void ReleaseSubtree(SceneNode& node);
+
+        /**
+         * @brief Makes @p node, which has no parent yet, the child of @p parent at @p index (clamped): its references are checked, then its components
+         * are attached, and only then is it among the children. Its ids are found from the first of those steps
+         */
+        void AttachChild(const IntrusivePtr<SceneNode>& node, SceneNode& parent, size_t index);
+        /// Logs what FindReferenceProblems() finds after a load in @p subtree, which has its parents, and takes in its hard assets
+        void CheckReferences(SceneNode& subtree) const;
         SceneUpdateList& GetUpdateList(SceneUpdateKind kind);
         void DropUpdaters(IComponent& component);
         void PickView(float outputWidth, float outputHeight);

@@ -47,6 +47,9 @@ namespace BECore {
         StringView typeName;
         /// What a file of the asset is; `None` when the target is no asset
         AssetKind assetKind = AssetKind::None;
+        /// A hard asset reference only, else null: what `AssetRef::Get()` does for @p reference, false when the asset cannot be loaded. Call it during the visit only
+        bool (*loadAsset)(const void* reference) = nullptr;
+        const void* reference = nullptr;
     };
 
     CORE_ENUM(ListAction, uint8_t, None, Add, Remove, Insert)

@@ -39,6 +39,10 @@ namespace BECore {
             }
             if constexpr (T::kTarget == ReferenceTarget::Asset) {
                 info.assetKind = AssetKindOf<typename T::Object>::kValue;
+                if constexpr (!T::kSoft) {
+                    info.reference = &value;
+                    info.loadAsset = +[](const void* reference) { return static_cast<const T*>(reference)->Get() != nullptr; };
+                }
             }
             PoolString text = value.GetText();
             if (!v.VisitReference(key, info, text)) {

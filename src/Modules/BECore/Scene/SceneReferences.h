@@ -3,6 +3,8 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 
 // Node ids and the references that name them: Scene/CLAUDE.md, "Object references"
@@ -25,8 +27,19 @@ namespace BECore {
         /// @p subtree joined the tree, left it or moved in it: a subtree with no id in it changes nothing here
         void SubtreeChanged(const SceneNode& subtree);
 
+        /**
+         * @brief Ids are found in @p node and below it before it is among the children of its parent, which it names already: a load or an insert
+         * attaches components first. Until Joined()
+         */
+        void Join(SceneNode& node);
+        /// @p node is among the children of its parent now
+        void Joined(const SceneNode& node);
+
         /// The node the id @p id names in the scope @p scope (the first in tree order), null when there is none
         [[nodiscard]] SceneNode* Find(SceneNode& root, const SceneNode& scope, StringView id);
+
+        /// Calls @p report for every node whose id an earlier node of its scope, @p first, has too: references find the first one
+        void ForEachDuplicate(SceneNode& root, FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report);
 
     private:
         struct Entry {
@@ -36,10 +49,13 @@ namespace BECore {
             SceneNode* node = nullptr;
         };
 
+        /// Builds the index of @p root and of what is joining, when it is not up to date
+        void Refresh(SceneNode& root);
         void Add(SceneNode& node, const SceneNode* scopeAbove);
         void Insert(const SceneNode& scope, PoolString id, SceneNode& node);
 
         Vector<Entry> _entries;  // by (scope, id, order); keeps its capacity over rebuilds
+        SmallVector<SceneNode*, 4> _joining;
         bool _valid = false;
     };
 
@@ -52,5 +68,29 @@ namespace BECore {
      * nearer to @p from shadows the way to it
      */
     [[nodiscard]] Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target);
+
+    /// What FindReferenceProblems() looks at
+    CORE_ENUM(ReferenceCheck, uint8_t,
+              Load,    ///< the hard references: a node or a component must be there, an asset is loaded and held
+              Content  ///< the node and component references, hard and soft; loads nothing and leaves the asset references to the caller
+    )
+
+    /// A reference that names nothing, or an id that two nodes of one scope have
+    struct ReferenceProblem {
+        const SceneNode* node = nullptr;  ///< the owner of the reference; for an id written twice, the node references do not find
+        String nodePath;                  ///< of `node`, from below the top of its tree (SceneNodePath.h)
+        StringView component;             ///< the class of the component that holds the field, empty for a field of the node itself
+        String field;                     ///< the property path below the component or the node, `targets[2]`
+        PoolString text;                  ///< what names the missing target, or the id written twice
+        String message;
+    };
+
+    /**
+     * @brief Appends what is wrong with the references of the components and the fields of @p subtree and of the nodes below it, and the ids of those
+     * nodes that another node of their scope has too
+     *
+     * The nodes need their parents linked and no more: a tree of no scene is checked as it is. A subtree with no reference and no id allocates nothing.
+     */
+    void FindReferenceProblems(SceneNode& subtree, ReferenceCheck check, Vector<ReferenceProblem>& problems);
 
 }  // namespace BECore
