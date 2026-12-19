@@ -30,6 +30,7 @@ Reads a component of a node of the active scene: `{node, id, component, path, va
 
 - The answer has both the path and the id, and `node` is the node's path now when you gave the id.
 - `component` is a type name of the node's components ("TransformComponent"); `index` picks one of several of that type, from 0; `path` is one field ("x", "color.r").
+- A UI element shows its style in `fields` as flat values (`width`), but a path goes through `style`: `elements[0].style.width.value` and `elements[0].style.width.unit`. A `not_found` message names where a member lies.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`, `too_long`.
 
 ## scene_set
