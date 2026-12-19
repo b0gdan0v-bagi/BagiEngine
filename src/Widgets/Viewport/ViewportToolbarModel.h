@@ -206,10 +206,10 @@ namespace BECore {
         Vector<PoolString> _itemsNames;
         bool _hasTextView = false;
         ActiveSceneView _textView;
-        Optional<int32_t> _zoomShown;             // the rounded percent zoomText shows
-        const Scene* _canvasScene = nullptr;      // the scene of the last published canvases, compared only
-        Vector<CanvasSwitchRow> _canvasList;      // the canvases the rows of `canvases` show
-        Vector<const SceneNode*> _disabledNodes;  // the canvases switched off, compared with the published ones, never dereferenced
+        Optional<int32_t> _zoomShown;         // the rounded percent zoomText shows
+        const Scene* _canvasScene = nullptr;  // the scene of the last published canvases, compared only
+        Vector<CanvasSwitchRow> _canvasList;  // the canvases the rows of `canvases` show
+        Vector<uint64_t> _disabledNodes;      // the runtime ids of the nodes whose canvas is switched off
         ViewportToolbarHandle _registration;
     };
 

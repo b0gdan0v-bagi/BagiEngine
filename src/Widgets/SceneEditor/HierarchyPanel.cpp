@@ -37,9 +37,9 @@ namespace BECore {
         }
 
         // The eye and the lock of a row, drawn over its right edge. They change editor state only: the scene is not dirty, nothing is saved
-        void DrawToggles(SceneNode& node, float rowRight, float rowTop) {
+        void DrawToggles(SceneNode& node, const void* rowId, float rowRight, float rowTop) {
             ImGui::SetCursorScreenPos(ImVec2(rowRight - ToggleStripWidth(), rowTop));
-            ImGui::PushID(&node);
+            ImGui::PushID(rowId);
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
             const bool hidden = node.HasEditorFlag(EditorFlags::Hidden);
             if (IconButton(hidden ? ICON_LC_EYE_OFF : ICON_LC_EYE, hidden ? "Show in the editor" : "Hide in the editor", "##hide")) {
@@ -161,7 +161,7 @@ namespace BECore {
                 return;
             }
             if (node.GetParent() != nullptr && !IsLocked(node) && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoHoldToOpenOthers)) {
-                SceneNode* dragged = &node;
+                const uint64_t dragged = node.GetRuntimeId();
                 ImGui::SetDragDropPayload(kNodePayload, &dragged, sizeof(dragged));
                 ImGui::Text("%s %s", IconOfNode(node), node.GetName().CStr());
                 ImGui::EndDragDropSource();
@@ -248,7 +248,7 @@ namespace BECore {
                     HandleDragDrop(state, *node, filterOn);
                     DrawContextMenu(state, *node);
                 }
-                DrawToggles(*node, rowRight, rowTop);
+                DrawToggles(*node, id, rowRight, rowTop);
             }
 
             if (isOpen) {
@@ -443,11 +443,9 @@ namespace BECore {
         }
 
         void Draw(Scene& scene, HierarchyState& state, const SceneSelection& selection, SceneEditHistory& history) {
-            // The payload of a drag holds a pointer: it is used only when the node is found in the tree
             state.dragNode = nullptr;
             if (const ImGuiPayload* payload = ImGui::GetDragDropPayload(); payload != nullptr && payload->IsDataType(kNodePayload)) {
-                SceneNode* dragged = *static_cast<SceneNode* const*>(payload->Data);
-                state.dragNode = HierarchyModel::ContainsNode(scene.GetRootNode(), dragged) ? dragged : nullptr;
+                state.dragNode = FindNodeByRuntimeId(scene.GetRootNode(), *static_cast<const uint64_t*>(payload->Data));
             }
 
             LocalHierarchySource source(scene, state, selection);

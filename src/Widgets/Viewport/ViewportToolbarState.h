@@ -16,9 +16,9 @@ namespace BECore {
     /// The devices of `UIPreview::GetDevices()` the shapes overlay can check: the width of the mask of `IViewportToolbar::GetShapeMask()`
     inline constexpr size_t kMaxShapeDevices = 64;
 
-    /// A canvas the viewport's pass found, for its switch in the Overlays popup. The node is compared, never dereferenced, by whoever keeps it
+    /// A canvas the viewport's pass found, for its switch in the Overlays popup
     struct CanvasSwitchRow {
-        const SceneNode* node = nullptr;
+        uint64_t nodeId = 0;  ///< SceneNode::GetRuntimeId(): unlike an address, never that of a node made later
         PoolString name;
     };
 
