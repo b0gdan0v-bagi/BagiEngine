@@ -181,6 +181,34 @@ The click above is an action like any other, so every component that listens for
 
 This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your game ([NEW_GAME.md](../../NEW_GAME.md)) and put it on the node next to the animator.
 
+## Change the model in Blender
+
+A model you edit in Blender can go into the game at every save. The editor takes the new file while it runs. This was tried with Blender 5.3.
+
+**Install the panel**, once on a machine, from the engine's folder. On macOS:
+
+<!-- command -->
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background --python tools/artgen/model3d/blender_live.py -- --install
+```
+
+On Windows run the same with the path of `blender.exe`. In a game the script is under `engine/`. The command writes a small startup script into your Blender. It loads the panel from the engine's folder, so an update of the engine updates it too. The same command with `--uninstall` takes it out.
+
+**Say which program checks a file.** The engine reads each new file before the game gets it, and any built game can do that. Put the full path of one into the file `local.json` in the folder `tools/artgen/`. The file is yours and not in git. Keep the other keys when it has some.
+
+<!-- illustration: a file of your machine that is not in git, with your own path -->
+```json
+{"engineProgram": "/path/to/BagiEngine/build/macos-debug/bin/BagiDemo"}
+```
+
+**Link your `.blend`.** To try it on the figure of this page, start Blender, delete the start cube, import `figure.glb` (`File`, `Import`, `glTF 2.0`) and save a `.blend` wherever you like. Then press `N` in the 3D view, open the tab **Bagi**, press **Link to a game model** and choose `figure.glb` in the `assets/models` folder of your copy. A new name works too, for a model the game does not have yet. The dialog also offers a collection: then only that collection goes to the game, otherwise everything you see. Save the `.blend` to keep the link.
+
+**Turn on Export on save** in the same panel. It is off until you do, and each `.blend` remembers it. Start the editor as above, change the model in Blender and save. The editor shows the new model without a restart, because it watches its files. It does so unless `fileWatch` of `ApplicationConfig.xml` is `Off`. **Export to game** does the same without a save.
+
+A save does not make the model smaller. More triangles or a larger image than the art settings allow (`tools/artgen/model3d/export_settings.json`) is a warning in the panel. A file the engine refuses does not reach the game: the old model stays, and Blender says why. Your `.blend` is saved in every case.
+
+The `.blend` remembers the game by the name of its folder, not by a path. On another computer, link it once more. A copy of the `.blend` keeps the link, so press **Unlink** in a copy you only experiment with.
+
 ## What you did
 
 You looked into a `.glb`, put it into a 3D scene with a camera and a light, played a clip, laid a second one over the upper body, named two moments of the walk and made the figure take a click, all in one XML file. The C++ then stopped and started the walk.

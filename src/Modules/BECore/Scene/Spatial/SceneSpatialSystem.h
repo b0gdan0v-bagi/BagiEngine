@@ -14,6 +14,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/PassKey.h>
+#include <Events/ModelEvents.h>
 #include <Events/RenderEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <cstdint>
@@ -178,6 +179,8 @@ namespace BECore {
         void Release();
         void OnApplicationCleanUp();
         void OnDeviceReset(const RenderEvents::DeviceResetEvent& event);
+        /// The model renderers of the reloaded file take the new model; no field of theirs is written
+        void OnModelReloaded(const ModelEvents::ModelReloadedEvent& event);
 
         Scene& _scene;
         // In the order they registered: the first camera and light that count are the ones used, and the instances are drawn in this order

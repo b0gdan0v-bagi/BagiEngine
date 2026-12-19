@@ -5,6 +5,7 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Body/Body.h>
 // clang-format on
+#include <BECore/Model/ModelHotReload.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <BECore/Reflection/PropertyAccess.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
@@ -35,6 +36,19 @@ namespace BECore::Tests {
 
         class PhysicsModelCollider3DTest : public PhysicsModelScene3DTest {
         protected:
+            /// Writes @p bytes over the model @p name and takes the file in as the editor does; false when it is refused
+            bool Reload(const char* name, const String& bytes) const {
+                WriteModel(name, bytes);
+                return CoreManager::GetModelHotReload().Reload(PoolString::Intern(ModelFile(name))).has_value();
+            }
+
+            /// Whether a pick straight down at @p x meets the shape of the hull of @p node where its node is now
+            bool IsPickedAt(StringView node, float x) const {
+                const Ray3 down{{x, 5.0f, 0.0f}, {0.0f, -1.0f, 0.0f}};
+                const Optional<ScenePickShape> picked = Physics3D().FindPickShape(Component<ConvexHullColliderComponent>(node), down, 10.0f);
+                return picked && picked->enter;
+            }
+
             Vec3 Position3D(StringView node) const {
                 return Require(Node(node).FindTransform()).GetPosition();
             }
@@ -193,6 +207,42 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(WriteField(Component<ConvexHullColliderComponent>("Own"), "model", ModelFile("big.glb")));
         Step();
         ExpectBounds(*RecordOf<ConvexHullColliderComponent>("Own").shape, JPH::Vec3(-1.0f, -1.0f, -1.0f), JPH::Vec3(1.0f, 1.0f, 1.0f));
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, AReloadedModelRemakesTheShapesOfItsCollidersAndARefusedFileKeepsThem) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format(
+            "{}{}{}", kWorld3D, Placed("Hull", 0.0f, Format(R"(<component type="RigidBodyComponent" bodyType="Static"/>{})", ModelCollider("ConvexHullColliderComponent", ModelFile("box.glb")))),
+            Ground("Mesh", ModelFile("box.glb")))));
+        Step();
+        ExpectBounds(*RecordOf<ConvexHullColliderComponent>("Hull").shape, JPH::Vec3(-0.5f, -0.5f, -0.5f), JPH::Vec3(0.5f, 0.5f, 0.5f));
+
+        ASSERT_TRUE(Reload("box.glb", CubeGlb(2.0f)));
+        Step();
+        ExpectBounds(*RecordOf<ConvexHullColliderComponent>("Hull").shape, JPH::Vec3(-1.0f, -1.0f, -1.0f), JPH::Vec3(1.0f, 1.0f, 1.0f));
+        ExpectBounds(*RecordOf<MeshColliderComponent>("Mesh").shape, JPH::Vec3(-1.0f, -1.0f, -1.0f), JPH::Vec3(1.0f, 1.0f, 1.0f));
+
+        const JPH::Shape* const kept = RecordOf<ConvexHullColliderComponent>("Hull").shape.GetPtr();
+        EXPECT_FALSE(Reload("box.glb", "not a model"));
+        Step();
+        EXPECT_EQ(RecordOf<ConvexHullColliderComponent>("Hull").shape.GetPtr(), kept);
+    }
+
+    TEST_F(PhysicsModelCollider3DTest, ThePreviewShapeWithoutAWorldFollowsAReloadAlsoOfAModelThatHadFailed) {
+        WriteModel("late.glb", "not a model");
+        const auto hull = [](StringView name, StringView model) {
+            return Placed(name, 0.0f, Format(R"(<component type="RigidBodyComponent" bodyType="Static"/>{})", ModelCollider("ConvexHullColliderComponent", model)));
+        };
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, hull("Hull", ModelFile("box.glb")), hull("Late", ModelFile("late.glb")))));
+        ASSERT_TRUE(IsPickedAt("Hull", 0.25f));
+        ASSERT_FALSE(IsPickedAt("Hull", 0.75f));
+        ASSERT_FALSE(IsPickedAt("Late", 0.25f));
+
+        ASSERT_TRUE(Reload("box.glb", CubeGlb(2.0f)));
+        ASSERT_TRUE(Reload("late.glb", CubeGlb(1.0f)));
+
+        EXPECT_TRUE(IsPickedAt("Hull", 0.75f));
+        EXPECT_TRUE(IsPickedAt("Late", 0.25f));
+        EXPECT_FALSE(Physics3D().IsBuilt());
     }
 
     TEST_F(PhysicsModelCollider3DTest, LayersAndMasksHoldForAHullAndAMeshAsForAnyShape) {

@@ -9,7 +9,7 @@ import bagi_guide
 from bagi_guide import APP, EDITOR, LOCAL, NATIVE, GuideError
 from test_guide import CALL, REPOSITORY_REFERENCE
 
-SLUGS = ["find-the-model", "export-from-blender", "import-and-place"]
+SLUGS = ["find-the-model", "export-from-blender", "import-and-place", "publish-a-linked-model"]
 EXPORT_SETTINGS = bagi_guide.ENGINE_ROOT / "tools" / "artgen" / "model3d" / "export_settings.json"
 EDITOR_JSON = bagi_guide.ENGINE_ROOT / "assets" / "mcp" / "editor.json"
 
@@ -31,7 +31,7 @@ def test_the_topic_list_of_start_names_it_and_start_points_to_it():
     assert "topic `blender`" in bagi_guide.read("start", NATIVE, "this-session")
 
 
-def test_the_topic_has_its_three_recipes_in_order():
+def test_the_topic_has_its_recipes_in_order():
     assert list(blender_recipes()) == SLUGS
 
 

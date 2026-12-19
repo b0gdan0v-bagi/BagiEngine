@@ -133,7 +133,8 @@ def _drop_shape_keys(meshes):
     return dropped
 
 
-def _images_of(objects):
+def images_of(objects):
+    """The images the materials of the objects name, each once."""
     images = []
     for obj in objects:
         for slot in obj.material_slots:
@@ -328,7 +329,7 @@ def _clean_imported(input, output, settings):
         raise CleanError(f"{input.name} holds no mesh")
 
     triangles_before = sum(_triangles_of(obj) for obj in meshes)
-    images = _images_of(meshes)
+    images = images_of(meshes)
     side_before = max((max(image.size) for image in images), default=0)
     shape_keys = _drop_shape_keys(meshes)
     joints, influences = _reduce_skins(armatures, meshes, settings)
@@ -386,5 +387,6 @@ def main(argv=None):
     sys.exit(code)
 
 
-if "--" in sys.argv and "--input" in sys.argv[sys.argv.index("--") :]:
+# blender_live.py imports this module in a session whose arguments are its own
+if __name__ == "__main__" and "--" in sys.argv and "--input" in sys.argv[sys.argv.index("--") :]:
     main()

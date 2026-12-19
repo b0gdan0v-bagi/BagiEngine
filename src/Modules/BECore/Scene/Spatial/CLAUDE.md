@@ -14,7 +14,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 
 ## The pose of a model
 
-`ModelRendererComponent` is the skeleton of what it shows: it holds a `ModelPose` of its model and what the pose gives, the matrix of every node and the palette of every skin, at rest after a load. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. An empty name shows nothing, and so does a file that does not load.
+`ModelRendererComponent` is the skeleton of what it shows: it holds a `ModelPose` of its model and what the pose gives, the matrix of every node and the palette of every skin, at rest after a load. `SetPose()` is the only way to move it. The model is loaded on the main thread at the attach and on `OnPropertyWritten()`; code that writes `model` calls `ReloadModel()`. An empty name shows nothing, and so does a file that does not load. After a reload of a changed file (`Model/CLAUDE.md`) the pose is at rest again.
 
 ## The animator
 

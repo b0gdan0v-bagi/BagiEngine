@@ -25,7 +25,9 @@
 
 namespace BECore {
 
-    PhysicsWorld3D::PhysicsWorld3D(Scene& scene) : _scene(scene), _state(MakeUnique<PhysicsWorld3DState>()) {}
+    PhysicsWorld3D::PhysicsWorld3D(Scene& scene) : _scene(scene), _state(MakeUnique<PhysicsWorld3DState>()) {
+        Subscribe<ModelEvents::ModelReloadedEvent, &PhysicsWorld3D::OnModelReloaded>(this);
+    }
 
     PhysicsWorld3D::~PhysicsWorld3D() {
         Drop();
@@ -210,6 +212,18 @@ namespace BECore {
         ClearPhysicsContacts3D(state);
         ClearPhysicsSensors3D(state);
         state.structureStale = true;
+    }
+
+    void PhysicsWorld3D::OnModelReloaded(const ModelEvents::ModelReloadedEvent& event) {
+        for (PhysicsColliderRecord3D& record : _state->colliders.GetAll()) {
+            if (record.modelPath == event.path) {
+                record.stale = true;
+            }
+            // Dropped whole: a stale preview takes its model again only when it had one, and one that failed to load is to be tried too
+            if (record.preview.modelPath == event.path) {
+                record.preview = {};
+            }
+        }
     }
 
     void PhysicsWorld3D::AddBody(RigidBodyComponent& component, PassKey<RigidBodyComponent>) {

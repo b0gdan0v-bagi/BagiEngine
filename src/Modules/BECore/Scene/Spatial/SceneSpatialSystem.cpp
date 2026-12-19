@@ -63,6 +63,7 @@ namespace BECore {
         // Subscribed after the renderer's own handler, so it runs before the renderer destroys its device
         Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &SceneSpatialSystem::OnApplicationCleanUp>(this);
         Subscribe<RenderEvents::DeviceResetEvent, &SceneSpatialSystem::OnDeviceReset>(this);
+        Subscribe<ModelEvents::ModelReloadedEvent, &SceneSpatialSystem::OnModelReloaded>(this);
     }
 
     SceneSpatialSystem::~SceneSpatialSystem() {
@@ -481,6 +482,15 @@ namespace BECore {
         // next Draw() makes again
         if (!event.targetsOnly) {
             Release();
+        }
+    }
+
+    void SceneSpatialSystem::OnModelReloaded(const ModelEvents::ModelReloadedEvent& event) {
+        for (const ModelRendererComponent* component : _modelRenderers) {
+            if (component->_model == event.path) {
+                // It registered itself, so it is not a const object
+                const_cast<ModelRendererComponent*>(component)->ReloadModel();
+            }
         }
     }
 
