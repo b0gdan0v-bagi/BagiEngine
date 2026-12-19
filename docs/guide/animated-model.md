@@ -32,7 +32,7 @@ build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-model
 
 A figure made of boxes walks on the spot on a blue floor and waves with one arm. The line at the top is ordinary 2D, drawn over the 3D.
 
-Your own model goes the same way: put the `.glb` into the `models` folder under your `assets` and name it in the scene. Its clips and joints have their own names, so change those in the scene too. The next section shows where to read the clip names.
+Your own model goes the same way: put the `.glb` into the `models` folder under your `assets` and name it in the scene. Its clips and joints have their own names, so change those in the scene too. The next section shows where to read the clip names. In a game of your own, `ctest` fails on a model under `assets` that the engine cannot load, and names the file.
 
 ## Look at the model
 

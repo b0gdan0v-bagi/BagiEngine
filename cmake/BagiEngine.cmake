@@ -978,6 +978,13 @@ function(be_add_game_executable NAME)
         endif()
         add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
         set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)
+
+        # --check-model is a mode of a desktop build only. The script globs when it runs, so a model added later needs no configure
+        if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE)
+            add_test(NAME ${NAME}ModelCheck COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_models.py
+                --exe $<TARGET_FILE:${NAME}> --root ${BAGI_ENGINE_DIR} --root ${ARG_GAME_ROOT})
+            set_tests_properties(${NAME}ModelCheck PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 LABELS smoke)
+        endif()
     endif()
 
     be_deploy_vulkan_loader(${NAME} _EXPORT_VULKAN_LOADER)
