@@ -5,6 +5,7 @@
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
@@ -680,6 +681,20 @@ namespace BECore::Tests {
         EXPECT_EQ(std::memcmp(expected.vertices.data(), actual.vertices.data(), expected.vertices.size() * sizeof(GeometryVertex)), 0);
         EXPECT_EQ(expected.indices, actual.indices);
         EXPECT_EQ(expected.texture, actual.texture);
+    }
+
+    TEST_F(ParticleEmitterComponentTest, AnEmitterOnANodeWithoutATransformIsAWarning) {
+        const auto node = FindNodeByName(*_manager->GetSceneByName("A"_intern), "Manual");
+        const auto emitter = Emitter("Manual");
+        ComponentProblems placed;
+        emitter->ReportProblems(*node, placed);
+        EXPECT_TRUE(placed.GetAll().empty());
+
+        node->RemoveComponent("TransformComponent"_intern);
+        ComponentProblems unplaced;
+        emitter->ReportProblems(*node, unplaced);
+        ASSERT_EQ(unplaced.GetAll().size(), 1u);
+        EXPECT_EQ(unplaced.GetAll().front().severity, ContentSeverity::Warning);
     }
 
     TEST_F(ParticleEmitterComponentTest, AParallelDrawOfAFullPoolAllocatesNothing) {

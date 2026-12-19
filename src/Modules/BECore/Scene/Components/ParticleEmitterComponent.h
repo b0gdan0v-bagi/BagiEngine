@@ -39,6 +39,7 @@ namespace BECore {
 
         void OnAttached() override;
         void OnDraw() override;
+        void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
         /// Restart the schedule (a one-shot effect fires at the next update); the live particles stay and finish
         void Play();

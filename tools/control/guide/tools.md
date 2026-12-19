@@ -499,7 +499,7 @@ Presses the visible button, toggle or slider called `name` of the playing game, 
 - `play()` first and `step()` a frame, so the elements have rects. While the scenes are edited it is refused with `no_active_game`: nothing is pressed.
 - `canvas`: the node of the canvas, when the name repeats. `at`: 0 to 1 across the element's width (default the middle); 0 and 1 ask a slider for its minimum and maximum.
 - `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the game sets its variable: `step()`, then `ui_tree()`.
-- Errors: `invalid_params`, `no_active_game`, `no_scene`, `not_found`, `not_clickable` (hidden, covered, not a button; the message says which).
+- Errors: `invalid_params`, `no_active_game`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
 
 ## click_at
 <!-- keywords: click_at, click a point, scene object, board cell, right click -->
