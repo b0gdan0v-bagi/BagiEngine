@@ -1,15 +1,22 @@
 """
-The live link of a `.blend` to a model of a game (tools/artgen/model3d/CLAUDE.md, "Live link"), run inside Blender. A Blender MCP
-session loads this file by its path and calls `link()` and `publish()`. The export has the `gltf` settings of export_settings.json
-and nothing else of the cleanup; blender_publish.py has the engine judge it and replaces the game's file.
+The live link of a `.blend` to a model of a game (tools/artgen/model3d/CLAUDE.md, "Live link"), run inside Blender:
+
+    blender --background --python blender_live.py -- --install      # every later Blender loads this file from this checkout
+    blender --background --python blender_live.py -- --uninstall
+
+Installed, it gives the "Bagi" panel of the 3D view and export on save. A Blender MCP session loads this file by its path and calls
+`link()` and `publish()`, installed or not. The export has the `gltf` settings of export_settings.json and nothing else of the
+cleanup; blender_publish.py has the engine judge it and replaces the game's file.
 """
 
 import sys
 import tempfile
+import textwrap
 from contextlib import contextmanager
 from pathlib import Path
 
 import bpy
+from bpy.app.handlers import persistent
 
 MODEL3D = Path(__file__).resolve().parent
 # At the end, so that nothing of the person's Blender is shadowed
@@ -24,6 +31,42 @@ import blender_publish  # noqa: E402
 GAME_PROPERTY = "bagi_game"
 MODEL_PROPERTY = "bagi_model"
 COLLECTION_PROPERTY = "bagi_collection"
+# A registered property of the scene ("Export on save"), so it exists only where this script is registered
+LIVE_PROPERTY = "bagi_live"
+STARTUP_FILE = "bagi_live_startup.py"
+PANEL_TEXT_WIDTH = 40
+POPUP_TEXT_WIDTH = 80
+
+# What Blender imports from its startup folder: this file stays in the checkout, so an update of the engine updates the panel
+STARTUP_STUB = """\
+# Written by `blender_live.py -- --install` of BagiEngine and removed by `-- --uninstall`.
+import importlib.util
+import sys
+from pathlib import Path
+
+SCRIPT = Path({script})
+MODULE = "bagi_blender_live"
+
+
+def register():
+    if not SCRIPT.is_file():
+        print(f"Bagi: {{SCRIPT}} is gone: run its --install again from the engine checkout")
+        return
+    spec = importlib.util.spec_from_file_location(MODULE, SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[MODULE] = module
+    spec.loader.exec_module(module)
+    module.register()
+
+
+def unregister():
+    module = sys.modules.pop(MODULE, None)
+    if module:
+        module.unregister()
+"""
+
+# The last publish of each scene of each file, for the panel. Not a property of the scene: a save would leave the file modified
+_results = {}
 
 
 def linked(scene):
@@ -48,11 +91,23 @@ def link(game_root, target, collection=None):
     return {"game": name, "model": target, "collection": collection or ""}
 
 
+def _result_key(scene):
+    return (bpy.data.filepath, scene.name)
+
+
 def publish():
     """Exports the current scene and replaces the model it is linked to: {"ok": True, "path", "metrics", "warnings"}, else
     {"ok": False, "error": "<one sentence>"} with the game's file as it was. Nothing is raised, and the selection, the mode and
     the frame stay the person's."""
     scene = bpy.context.scene
+    result = _results[_result_key(scene)] = _publish(scene)
+    print(f"Bagi: {result['path'] if result['ok'] else result['error']}")
+    for warning in result.get("warnings", []):
+        print(f"Bagi: warning: {warning}")
+    return result
+
+
+def _publish(scene):
     link_of_scene = linked(scene)
     if link_of_scene is None:
         return blender_publish.failed("this scene is not linked to a model of a game")
@@ -127,3 +182,185 @@ def _budget_warnings(metrics, meshes, settings):
         if max(width, height) > side:
             warnings.append(f"image '{image.name}' is {width} x {height}, over {side} a side: it was not scaled")
     return warnings
+
+
+class BAGI_OT_link(bpy.types.Operator):
+    bl_idname = "bagi.link"
+    bl_label = "Link to a game model"
+    bl_description = "Choose the .glb under a game's assets/ that this scene is exported to; a new name may be typed"
+    # An undo step is what marks the .blend as changed, so that the link gets saved
+    bl_options = {"UNDO"}
+
+    filepath: bpy.props.StringProperty(subtype="FILE_PATH")
+    filter_glob: bpy.props.StringProperty(default="*.glb", options={"HIDDEN"})
+    collection: bpy.props.StringProperty(name="Collection", description="Export this collection only; empty exports what is visible")
+
+    def invoke(self, context, event):
+        current = linked(context.scene)
+        # Blender keeps an operator's values of its last run, which may be of another file
+        self.collection = ""
+        if current:
+            game, model, self.collection = current
+            try:
+                self.filepath = str(blender_publish.game_root(game) / model)
+            except blender_publish.PublishError:
+                pass
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def draw(self, context):
+        self.layout.prop_search(self, "collection", bpy.data, "collections")
+
+    def execute(self, context):
+        try:
+            game_root, target = blender_publish.split_model_path(bpy.path.abspath(self.filepath))
+            link(game_root, target, self.collection or None)
+        except blender_publish.PublishError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"Linked to {target}: save the .blend to keep the link")
+        return {"FINISHED"}
+
+
+class BAGI_OT_unlink(bpy.types.Operator):
+    bl_idname = "bagi.unlink"
+    bl_label = "Unlink"
+    bl_description = "Forget the game model of this scene; the game's file stays"
+    bl_options = {"UNDO"}
+
+    def execute(self, context):
+        for key in (GAME_PROPERTY, MODEL_PROPERTY, COLLECTION_PROPERTY):
+            context.scene.pop(key, None)
+        setattr(context.scene, LIVE_PROPERTY, False)
+        _results.pop(_result_key(context.scene), None)
+        return {"FINISHED"}
+
+
+class BAGI_OT_export(bpy.types.Operator):
+    bl_idname = "bagi.export"
+    bl_label = "Export to game"
+    bl_description = "Export this scene and replace the linked model, once the engine has read the new file"
+
+    @classmethod
+    def poll(cls, context):
+        return linked(context.scene) is not None
+
+    def execute(self, context):
+        result = publish()
+        if not result["ok"]:
+            self.report({"ERROR"}, result["error"])
+            return {"CANCELLED"}
+        for warning in result["warnings"]:
+            self.report({"WARNING"}, warning)
+        self.report({"INFO"}, f"Exported to {result['path']}")
+        return {"FINISHED"}
+
+
+def _wrapped(layout, sentence, icon):
+    for index, line in enumerate(textwrap.wrap(sentence, PANEL_TEXT_WIDTH)):
+        layout.label(text=line, icon="BLANK1" if index else icon)
+
+
+class BAGI_PT_live(bpy.types.Panel):
+    bl_idname = "BAGI_PT_live"
+    bl_label = "Live link"
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "Bagi"
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        current = linked(scene)
+        if current is None:
+            layout.operator(BAGI_OT_link.bl_idname)
+            return
+        game, model, collection = current
+        layout.label(text=f"{game}: {model}")
+        layout.label(text=f"Collection: {collection}" if collection else "Exports what is visible")
+        layout.prop(scene, LIVE_PROPERTY)
+        layout.operator(BAGI_OT_export.bl_idname, icon="EXPORT")
+        row = layout.row()
+        row.operator(BAGI_OT_link.bl_idname, text="Change link")
+        row.operator(BAGI_OT_unlink.bl_idname)
+        result = _results.get(_result_key(scene))
+        if result is None:
+            return
+        box = layout.box()
+        if not result["ok"]:
+            _wrapped(box, result["error"], "ERROR")
+            return
+        box.label(text="Exported", icon="CHECKMARK")
+        for warning in result["warnings"]:
+            _wrapped(box, warning, "INFO")
+
+
+def _popup(sentence):
+    def draw(menu, context):
+        for line in textwrap.wrap(sentence, POPUP_TEXT_WIDTH):
+            menu.layout.label(text=line)
+
+    bpy.context.window_manager.popup_menu(draw, title="Bagi: not exported to the game", icon="ERROR")
+
+
+@persistent
+def _on_save(*_):
+    """Export on save, of the scene on screen. It runs after the .blend is written, and nothing leaves it: a save is never
+    stopped."""
+    try:
+        scene = bpy.context.scene
+        if not getattr(scene, LIVE_PROPERTY, False) or linked(scene) is None:
+            return
+        result = publish()
+        # A popup without a window takes Blender down
+        if not result["ok"] and not bpy.app.background and bpy.context.window:
+            _popup(result["error"])
+    except Exception as error:
+        print(f"Bagi: export on save failed: {type(error).__name__}: {error}")
+
+
+CLASSES = (BAGI_OT_link, BAGI_OT_unlink, BAGI_OT_export, BAGI_PT_live)
+
+
+def register():
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
+    description = "Export to the linked game model at every save of this .blend"
+    setattr(bpy.types.Scene, LIVE_PROPERTY, bpy.props.BoolProperty(name="Export on save", description=description, default=False))
+    bpy.app.handlers.save_post.append(_on_save)
+
+
+def unregister():
+    bpy.app.handlers.save_post.remove(_on_save)
+    delattr(bpy.types.Scene, LIVE_PROPERTY)
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)
+
+
+def _startup_file(create):
+    return Path(bpy.utils.user_resource("SCRIPTS", path="startup", create=create)) / STARTUP_FILE
+
+
+def install():
+    """Writes the startup script of the person's Blender and returns its path."""
+    path = _startup_file(create=True)
+    path.write_text(STARTUP_STUB.format(script=repr(str(Path(__file__).resolve()))), encoding="utf-8")
+    return path
+
+
+def main(argv):
+    if "--install" in argv:
+        print(f"Bagi: installed {install()}, which loads {Path(__file__).resolve()}. Restart Blender")
+    elif "--uninstall" in argv:
+        path = _startup_file(create=False)
+        if path.is_file():
+            path.unlink()
+            print(f"Bagi: removed {path}. Restart Blender")
+        else:
+            print(f"Bagi: nothing to remove, there is no {path}")
+    else:
+        print("Bagi: pass --install or --uninstall after --")
+
+
+if __name__ == "__main__" and "--" in sys.argv:
+    main(sys.argv[sys.argv.index("--") + 1 :])

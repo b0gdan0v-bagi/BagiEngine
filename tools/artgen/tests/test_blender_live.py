@@ -174,19 +174,36 @@ def cube(name, collection=None, location=(0, 0, 0)):
     return obj
 
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
+# An empty scene. read_factory_settings() would do it too, and would unregister what a startup script registered
+for leftover in list(bpy.data.objects):
+    bpy.data.objects.remove(leftover)
 """
 
 
-def run_in_blender(folder, steps, **options):
+def installed_environment(folder):
+    """An environment whose Blender has every user folder of its own, so that no test reads or writes the person's settings."""
+    user = {"BLENDER_USER_RESOURCES": "user", "BLENDER_USER_CONFIG": "config", "BLENDER_USER_SCRIPTS": "scripts"}
+    return os.environ | {name: str(folder / sub) for name, sub in user.items()}
+
+
+def blender_command(folder, installed):
+    """(command, options of its run). Factory settings skip the startup scripts of a user, so a run that needs the installed one
+    has folders of its own instead."""
+    command = [BLENDER, "--background", "--python-exit-code", "1"]
+    if installed:
+        return command, {"env": installed_environment(folder)}
+    return command + ["--factory-startup"], {}
+
+
+def run_in_blender(folder, steps, installed=False):
     """Runs `steps` in a headless Blender and returns what each `say()` of them gave."""
     script = folder / "steps.py"
     prelude = PRELUDE.format(
         artgen=str(ARTGEN_DIR), settings=str(comfyui_check.LOCAL_SETTINGS), script=str(MODEL3D / "blender_live.py"), prefix=RESULT_PREFIX
     )
     script.write_text(prelude + steps, encoding="utf-8")
-    command = [BLENDER, "--background", "--factory-startup", "--python-exit-code", "1", "--python", str(script)]
-    run = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=RUN_LIMIT_S, check=False, **options)
+    command, options = blender_command(folder, installed)
+    run = subprocess.run(command + ["--python", str(script)], capture_output=True, stdin=subprocess.DEVNULL, timeout=RUN_LIMIT_S, check=False, **options)
     output = run.stdout.decode("utf-8", "replace")
     assert run.returncode == 0, output[-1500:] + run.stderr.decode("utf-8", "replace")[-1500:]
     return [json.loads(line[len(RESULT_PREFIX) :]) for line in output.splitlines() if line.startswith(RESULT_PREFIX)]
@@ -265,3 +282,81 @@ def test_the_engine_reads_what_a_scene_publishes(tmp_path):
     assert said["result"]["ok"] is True, said
     assert said["result"]["metrics"]["triangles"] == 12
     assert said["result"]["warnings"] == []
+
+
+def install(folder, argument):
+    command, options = blender_command(folder, installed=True)
+    command += ["--python", str(MODEL3D / "blender_live.py"), "--", argument]
+    run = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=RUN_LIMIT_S, check=False, **options)
+    assert run.returncode == 0, run.stderr.decode("utf-8", "replace")[-1500:]
+    return run.stdout.decode("utf-8", "replace")
+
+
+# The installed module is the one Blender loaded at its start, not the copy the prelude loads
+INSTALLED = """
+import comfyui_check
+installed = sys.modules.get("bagi_blender_live")
+"""
+
+
+@needs_blender
+def test_an_installed_blender_has_the_operators_until_uninstalled(tmp_path):
+    install(tmp_path, "--install")
+    stub = tmp_path / "scripts" / "startup" / "bagi_live_startup.py"
+    assert stub.is_file()
+    steps = INSTALLED + """
+say(installed=installed is not None, operators=sorted(dir(bpy.ops.bagi)), live=getattr(bpy.context.scene, "bagi_live", None))
+"""
+    (said,) = run_in_blender(tmp_path, steps, installed=True)
+    assert said == {"installed": True, "operators": ["export", "link", "unlink"], "live": False}
+
+    assert str(stub) in install(tmp_path, "--uninstall")
+    assert not stub.exists()
+    (said,) = run_in_blender(tmp_path, steps, installed=True)
+    assert said == {"installed": False, "operators": [], "live": None}
+
+
+@needs_blender
+def test_a_save_publishes_only_when_turned_on_and_is_never_stopped(tmp_path):
+    root = make_game(tmp_path)
+    write_settings(engineProgram=str(stand_in(tmp_path, READS)))
+    install(tmp_path, "--install")
+    blend = tmp_path / "crate.blend"
+    refusing = tmp_path / "refusing"
+    refusing.mkdir()
+    steps = INSTALLED + f"""
+from pathlib import Path
+target = Path({str(root / TARGET)!r})
+blend = Path({str(blend)!r})
+
+
+def save(step):
+    before = blend.stat().st_mtime_ns if blend.exists() else 0
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend))
+    say(step=step, published=target.read_bytes() != {OLD!r}, saved=blend.stat().st_mtime_ns != before, dirty=bpy.data.is_dirty)
+
+
+cube("Crate")
+bpy.ops.bagi.link(filepath=str(target))
+save("off")
+comfyui_check.LOCAL_SETTINGS.write_text(json.dumps({{"engineProgram": {str(stand_in(refusing, REFUSES))!r},
+                                                     "gameRoots": {{"game": {str(root)!r}}}}}))
+bpy.context.scene.bagi_live = True
+save("refused")
+comfyui_check.LOCAL_SETTINGS.write_text(json.dumps({{"engineProgram": {str(stand_in(tmp_path, READS))!r},
+                                                     "gameRoots": {{"game": {str(root)!r}}}}}))
+save("on")
+bpy.ops.wm.open_mainfile(filepath=str(blend))
+say(step="reopened", live=bpy.context.scene.bagi_live)
+bpy.ops.bagi.unlink()
+target.write_bytes({OLD!r})
+save("unlinked")
+"""
+    said = run_in_blender(tmp_path, steps, installed=True)
+    off, refused, on, reopened, unlinked = said
+    assert off == {"step": "off", "published": False, "saved": True, "dirty": False}
+    assert refused == {"step": "refused", "published": False, "saved": True, "dirty": False}
+    assert on == {"step": "on", "published": True, "saved": True, "dirty": False}
+    assert reopened["live"] is True
+    assert unlinked["published"] is False
+    assert files_of(root) == [TARGET]
