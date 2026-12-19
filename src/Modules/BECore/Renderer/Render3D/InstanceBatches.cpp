@@ -227,6 +227,7 @@ namespace BECore {
     }
 
     bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights) {
+        BE_PROFILE_SCOPE("InstanceBatches::Build");
         ASSERT(visibility.empty() || visibility.size() == instances.size(), "InstanceBatches: the visibility is per instance");
         ASSERT(lights.empty() || lights.size() == instances.size(), "InstanceBatches: the lights are per instance");
         const bool reorder = !HasSameKeys(instances);

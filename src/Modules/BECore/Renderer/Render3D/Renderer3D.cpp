@@ -9,6 +9,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/ShadowCascades.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
+#include <bit>
 #include <cmath>
 
 namespace BECore {
@@ -376,10 +377,33 @@ namespace BECore {
     }
 
     void Renderer3D::MeasureBounds(const Scene3D& scene) {
-        _bounds.resize(scene.instances.size());
-        for (size_t i = 0; i < scene.instances.size(); ++i) {
-            _bounds[i] = WorldBounds(scene.instances[i]);
+        BE_PROFILE_SCOPE("Renderer3D::MeasureBounds");
+        const size_t count = scene.instances.size();
+        const size_t blocks = (count + AabbBlock::kLanes - 1) / AabbBlock::kLanes;
+        _bounds.resize(blocks);
+        _boxed.assign(blocks, 0);
+        constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+        constexpr CenterExtents kNoBox{{kNan, kNan, kNan}, {}};
+        for (size_t i = 0; i < count; ++i) {
+            const MeshInstance& instance = scene.instances[i];
+            const size_t block = i / AabbBlock::kLanes;
+            const size_t lane = i % AabbBlock::kLanes;
+            if (const Optional<Aabb> local = LocalBounds(instance)) {
+                _bounds[block].Set(lane, TransformCenterExtents(instance.model, *local));
+                _boxed[block] |= static_cast<uint8_t>(1u << lane);
+            } else {
+                _bounds[block].Set(lane, kNoBox);
+            }
         }
+    }
+
+    Optional<Aabb> Renderer3D::MeasuredBounds(size_t index) const {
+        const size_t block = index / AabbBlock::kLanes;
+        const size_t lane = index % AabbBlock::kLanes;
+        if ((_boxed[block] & (1u << lane)) == 0) {
+            return std::nullopt;
+        }
+        return _bounds[block].Get(lane);
     }
 
     ShadowCascades Renderer3D::FitCascades(const Scene3D& scene, float aspect) {
@@ -387,14 +411,16 @@ namespace BECore {
         for (size_t i = 0; i < scene.instances.size(); ++i) {
             // An instance without a mesh casts nothing; the fit would take it for a caster whose place is unknown
             if (scene.instances[i].mesh != nullptr) {
-                _casterBounds.push_back(_bounds[i]);
+                _casterBounds.push_back(MeasuredBounds(i));
             }
         }
         return FitShadowCascades(scene.camera, aspect, scene.light.direction, *scene.light.shadow, {_casterBounds.data(), _casterBounds.size()});
     }
 
     Renderer3D::CulledCounts Renderer3D::Cull(const Scene3D& scene, float aspect) {
-        const Frustum camera = Frustum::FromViewProjection(ViewProjection(scene.camera, aspect));
+        BE_PROFILE_SCOPE("Renderer3D::Cull");
+        const Mat4 viewProjection = ViewProjection(scene.camera, aspect);
+        const Frustum camera = Frustum::FromViewProjection(viewProjection);
         // What the shadow map looks through: a box, or one per cascade
         Array<Frustum, kMaxShadowCascades> light{};
         uint32_t lightCount = 0;
@@ -406,17 +432,27 @@ namespace BECore {
                 light[lightCount++] = Frustum::FromViewProjection(_cascades.viewProjections[i]);
             }
         }
+        // A light's box that holds the whole view reaches whatever the view reaches, so what is in the picture needs no test against it. Each
+        // cascade is around a part of the view and answers for none of the rest
+        const bool lightHoldsView = lightCount > 0 && _cascades.count == 0 && light[0].Contains(viewProjection);
         CulledCounts culled;
-        _visibility.resize(scene.instances.size());
-        for (size_t i = 0; i < scene.instances.size(); ++i) {
-            const Optional<Aabb>& bounds = _bounds[i];
-            const bool inPicture = !bounds || camera.Intersects(*bounds);
+        const size_t count = scene.instances.size();
+        _visibility.resize(count);
+        for (size_t block = 0; block < _bounds.size(); ++block) {
+            const size_t first = block * AabbBlock::kLanes;
+            const size_t lanes = std::min(count - first, AabbBlock::kLanes);
+            const uint32_t listed = (1u << lanes) - 1u;  // the last block has lanes past the end of the list
+            const uint32_t picture = camera.IntersectsEach(_bounds[block]) & listed;
             // Without a shadow one set serves, so that the two passes' instances are written once
-            const bool inShadowMap =
-                lightCount == 0 ? inPicture : !bounds || std::any_of(light.begin(), light.begin() + lightCount, [&](const Frustum& frustum) { return frustum.Intersects(*bounds); });
-            _visibility[i] = static_cast<uint8_t>((inPicture ? kDrawnInPicture : 0) | (inShadowMap ? kDrawnInShadowMap : 0));
-            culled.picture += inPicture ? 0 : 1;
-            culled.shadowMap += lightCount > 0 && !inShadowMap ? 1 : 0;
+            uint32_t shadowMap = lightCount == 0 || lightHoldsView ? picture : 0;
+            for (uint32_t i = 0; i < lightCount && shadowMap != listed; ++i) {
+                shadowMap |= light[i].IntersectsEach(_bounds[block]) & listed;
+            }
+            for (size_t lane = 0; lane < lanes; ++lane) {
+                _visibility[first + lane] = static_cast<uint8_t>(((picture >> lane) & 1u) * kDrawnInPicture | ((shadowMap >> lane) & 1u) * kDrawnInShadowMap);
+            }
+            culled.picture += static_cast<uint32_t>(lanes) - static_cast<uint32_t>(std::popcount(picture));
+            culled.shadowMap += lightCount == 0 ? 0 : static_cast<uint32_t>(lanes) - static_cast<uint32_t>(std::popcount(shadowMap));
         }
         return culled;
     }
@@ -433,7 +469,7 @@ namespace BECore {
                 _objectLights[i] = {};
                 continue;
             }
-            const Optional<Aabb> bounds = _cullingEnabled ? _bounds[i] : WorldBounds(instance);
+            const Optional<Aabb> bounds = _cullingEnabled ? MeasuredBounds(i) : WorldBounds(instance);
             _objectLights[i] = bounds ? _lightSelection.ChooseForBox(*bounds) : _lightSelection.ChooseAt(instance.model.TransformPoint({}));
         }
     }
@@ -718,10 +754,17 @@ namespace BECore {
             renderer.CountLights(static_cast<uint32_t>(_lightSelection.PictureLights().size()), _lightSelection.DroppedLights(), _lightSelection.LimitedObjects());
         }
         // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
-        const Span<const InstanceData> data = _batches.Instances();
-        const GpuFrameInstances instances = data.empty() ? GpuFrameInstances{} : gpu.AddFrameInstances(BytesOfAll(data), sizeof(InstanceData));
-        const Span<const Mat4> poses = _batches.Joints();
-        const GpuFrameStorage joints = poses.empty() ? GpuFrameStorage{} : gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
+        GpuFrameInstances instances;
+        GpuFrameStorage joints;
+        {
+            BE_PROFILE_SCOPE("Renderer3D::Upload");
+            if (const Span<const InstanceData> data = _batches.Instances(); !data.empty()) {
+                instances = gpu.AddFrameInstances(BytesOfAll(data), sizeof(InstanceData));
+            }
+            if (const Span<const Mat4> poses = _batches.Joints(); !poses.empty()) {
+                joints = gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
+            }
+        }
 
         LitFrameConstants frame;
         if (lit) {
