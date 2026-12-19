@@ -874,6 +874,20 @@ namespace BECore::Tests {
         EXPECT_EQ(f.renderer.TakeRenderCounters().culledInstances, 1u);
     }
 
+    TEST(Renderer3DCullingTest, AnInstanceWithoutAMeshIsNeverCountedWhateverBoxItNames) {
+        Renderer3DFixture f;
+        MeshInstance meshless{nullptr, Material{}, Mat4::Translation(kFarAside)};
+        meshless.bounds = Aabb{Vec3{-1.0f, -1.0f, -1.0f}, Vec3{1.0f, 1.0f, 1.0f}};
+        f.scene.instances = {At(f.cube, Vec3{}), meshless};
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), Vector<float>{0.0f});
+        const RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, 0u);
+        EXPECT_EQ(counted.culledShadowInstances, 0u);
+    }
+
     TEST(Renderer3DCullingTest, EachPassDrawsWhatItLooksThrough) {
         Renderer3DFixture f;
         // The light's box is behind the camera: the cube at the origin is in the picture alone, the one there in the shadow map alone

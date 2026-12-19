@@ -400,11 +400,13 @@ namespace BECore {
                 const size_t block = i / AabbBlock::kLanes;
                 const size_t lane = i % AabbBlock::kLanes;
                 Optional<CenterExtents> local;
-                if (instance.bounds) {
+                if (instance.mesh == nullptr) {
+                    // No mesh, no box, whatever `bounds` says (LocalBounds())
+                } else if (instance.bounds) {
                     local = CenterExtentsOf(*instance.bounds);
-                } else if (instance.mesh != nullptr && instance.mesh == runMesh) {
+                } else if (instance.mesh == runMesh) {
                     local = runBox;
-                } else if (instance.mesh != nullptr) {
+                } else {
                     const Optional<Aabb> box = instance.mesh->GetBounds(instance.joints);
                     if (box) {
                         local = CenterExtentsOf(*box);
@@ -784,7 +786,7 @@ namespace BECore {
         Span<const uint8_t> visibility;
         if (_cullingEnabled) {
             culled = Cull(scene, width / height);
-            // No instance culled from the picture means every one has both bits (see Cull), the case the build has a shorter path for
+            // Both counts 0 mean every instance has both bits (with no light the shadow-map bit copies the picture bit, see Cull), the case the build has a shorter path for
             if (culled.picture != 0 || culled.shadowMap != 0) {
                 visibility = {_visibility.data(), _visibility.size()};
             }
