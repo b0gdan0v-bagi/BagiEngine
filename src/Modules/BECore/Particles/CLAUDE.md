@@ -1,12 +1,13 @@
 # Particles
 
-A particle effect, 2D or 3D, in three layers; this folder holds the first two (`ParticleEmitterComponent`, in `Scene/Components/`, is the third).
+A particle effect, 2D or 3D, in three layers; this folder holds the first two, the components are the third.
 
 | Layer | Where | Knows |
 |-------|-------|-------|
 | `ParticleEffect` | `Particles/ParticleEffect.{h,cpp}` | reflected data only: what to emit and how it looks |
 | `ParticleSimulation` | `Particles/` | plain C++ over an effect; no `CoreManager`, no scene, no renderer |
-| `ParticleEmitterComponent` | `Scene/Components/` | glue: game time, the node's box, the texture, `OnDraw()` |
+| `ParticleEmitterBaseComponent` | `Scene/Components/` | glue of either dimension, abstract: the effect's fields, game time, the texture, the frames it asks for |
+| `ParticleEmitterComponent` | `Scene/Components/` | the 2D emitter: the node's box, `OnDraw()` |
 
 ## The effect (`ParticleEffect`)
 
@@ -71,7 +72,7 @@ Tests: `tests/BECore/ParticleSimulation3DTest.cpp`.
 
 ## The component (`ParticleEmitterComponent`)
 
-`<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`. Add it to a node that has a box (`TransformComponent`, `RectComponent`: `Scene/NodeBox.h`); its upright rect (scaled, not turned) is the emission area. Without a `TransformComponent` that area is (0, 0) of the scene, which `content_validate` warns about; only `Burst` with a point needs no box.
+`<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`, all three of `ParticleEmitterBaseComponent`. What the bullets below say of time, frames, the sprite and the preview is the base's too. Add it to a node that has a box (`TransformComponent`, `RectComponent`: `Scene/NodeBox.h`); its upright rect (scaled, not turned) is the emission area. Without a `TransformComponent` that area is (0, 0) of the scene, which `content_validate` warns about; only `Burst` with a point needs no box.
 
 ```xml
 <node name="Sparks"><components>
