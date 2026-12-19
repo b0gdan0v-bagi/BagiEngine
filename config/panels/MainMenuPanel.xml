@@ -66,6 +66,10 @@
     </element>
     <element type="PanelMenu" id="release" title="Update available" visible="menu.hasRelease">
       <elements>
+        <element type="PanelMenuItem" id="signInToUpdate" text="Sign in to update" command="help.updateApp" visible="menu.updateNeedsSignIn"/>
+        <element type="PanelMenuItem" id="updateApp" text="Update and restart" command="help.updateApp" visible="menu.canUpdate"/>
+        <element type="PanelText" id="updateStep" bind="menu.updateStep" style="Disabled" visible="menu.updateRunning"/>
+        <element type="PanelMenuItem" id="cancelUpdate" text="Cancel" command="help.cancelUpdate" visible="menu.updateRunning"/>
         <element type="PanelMenuItem" id="openRelease" text="Open the download page" command="help.openRelease"/>
       </elements>
     </element>

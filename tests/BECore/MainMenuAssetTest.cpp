@@ -12,12 +12,14 @@
 #include <BECore/ScopedEditorHost.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
+#include <Common/AppFakeUpdate.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/PanelTreeHelpers.h>
 #include <Common/Printers.h>
 #include <Common/SceneTestSupport.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Common/Wait.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -118,6 +120,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
+            AppUpdater::DestroyInstance();
             ReleaseCheck::DestroyInstance();
             _index.Disarm();
             ImGui::DestroyContext();
@@ -320,6 +323,51 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("release"));
         ASSERT_NO_FATAL_FAILURE(Click("openRelease"));
         EXPECT_EQ(services.opened.size(), 1u);
+    }
+
+    TEST_F(MainMenuAssetTest, TheUpdateMenuOffersTheNextStepOfTheUpdate) {
+        const TestTempFolder folder{"menu_update"};
+        FakeUpdateWorld world;
+        world.app = Path(folder.PathOf("Editor.app"));
+        world.sessionFile = Path(folder.PathOf("session.txt"));
+        AppUpdater::GetInstance().SetServices(MakeUnique<FakeAppUpdateServices>(world));
+        ProbeReleaseServices& services = FreshReleaseCheck();
+        ReleaseSettings release;
+        release.url = kUpdateAddress;
+        release.build = 1;
+        ReleaseCheck::GetInstance().Start(release);
+        services.answer = Format(R"({{"version": "999.0.0", "url": "{}", "build": 2}})", kUpdatePage);
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        const auto settleUntil = [this](AppUpdateState state) {
+            WaitUntil([&] {
+                Settle();
+                return AppUpdater::GetInstance().GetState() == state;
+            });
+            Settle();
+            return AppUpdater::GetInstance().GetState() == state;
+        };
+
+        ASSERT_TRUE(settleUntil(AppUpdateState::NeedsSignIn));
+        ASSERT_NO_FATAL_FAILURE(Click("release"));
+        EXPECT_NE(Find("openRelease"), nullptr);
+        EXPECT_EQ(Find("updateApp"), nullptr);
+        EXPECT_EQ(Find("cancelUpdate"), nullptr);
+
+        world.hold = true;
+        ASSERT_NO_FATAL_FAILURE(Click("signInToUpdate"));
+        ASSERT_NO_FATAL_FAILURE(Click("release"));
+        EXPECT_EQ(Find("signInToUpdate"), nullptr);
+        EXPECT_NE(Find("openRelease"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("cancelUpdate"));
+        ASSERT_TRUE(settleUntil(AppUpdateState::NeedsSignIn));
+
+        world.hold = false;
+        ASSERT_NO_FATAL_FAILURE(Click("release"));
+        ASSERT_NO_FATAL_FAILURE(Click("signInToUpdate"));
+        ASSERT_TRUE(settleUntil(AppUpdateState::Ready));
+        ASSERT_NO_FATAL_FAILURE(Click("release"));
+        EXPECT_NE(Find("updateApp"), nullptr);
+        EXPECT_EQ(Find("signInToUpdate"), nullptr);
     }
 
     TEST_F(MainMenuAssetTest, ACategoryMenuListsItsExplicitItemsAndThenTheRowsOfTheTableInTheOrderOfTheTable) {

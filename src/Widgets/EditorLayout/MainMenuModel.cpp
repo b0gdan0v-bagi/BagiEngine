@@ -2,12 +2,35 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <Generated/MainMenuModel.gen.hpp>
+#include <Widgets/EditorLayout/AppUpdate/AppUpdater.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/IEditorLayoutHost.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 
 namespace BECore {
+
+    namespace {
+
+        /// What the menu says of the step that runs; empty when none does
+        StringView DescribeUpdateStep(AppUpdateState state) {
+            switch (state) {
+                case AppUpdateState::SigningIn:
+                    return "Sign in with your browser...";
+                case AppUpdateState::Downloading:
+                    return "Downloading the update...";
+                case AppUpdateState::Checking:
+                    return "Checking the update...";
+                case AppUpdateState::Unavailable:
+                case AppUpdateState::NeedsSignIn:
+                case AppUpdateState::Ready:
+                case AppUpdateState::Restarting:
+                    break;
+            }
+            return {};
+        }
+
+    }  // namespace
 
     TypedRef MainMenuModel::GetObject() {
         return TypedRef::Of(_view);
@@ -47,6 +70,25 @@ namespace BECore {
         }
         release.Update();
         _view.hasRelease = release.GetOffer() != nullptr;
+        FollowUpdate(release);
+    }
+
+    void MainMenuModel::FollowUpdate(const ReleaseCheck& release) {
+        const ReleaseOffer* offer = release.GetOffer();
+        if (offer == nullptr) {
+            return;
+        }
+        AppUpdater& updater = AppUpdater::GetInstance();
+        updater.Offer(release.GetAddress(), *offer);
+        updater.Update();
+        const AppUpdateState state = updater.GetState();
+        const StringView step = DescribeUpdateStep(state);
+        _view.updateNeedsSignIn = state == AppUpdateState::NeedsSignIn;
+        _view.canUpdate = state == AppUpdateState::Ready;
+        _view.updateRunning = !step.empty();
+        if (StringView(_view.updateStep) != step) {
+            _view.updateStep.assign(step.data(), step.size());
+        }
     }
 
     void MainMenuModel::Update() {
@@ -68,6 +110,14 @@ namespace BECore {
         const auto is = [id](const auto& command) { return id == command.View(); };
         if (is(kHelpOpenRelease)) {
             ReleaseCheck::GetInstance().OpenOffer();
+            return true;
+        }
+        if (is(kHelpUpdateApp)) {
+            AppUpdater::GetInstance().Advance();
+            return true;
+        }
+        if (is(kHelpCancelUpdate)) {
+            AppUpdater::GetInstance().Cancel();
             return true;
         }
         if (!is(kLayoutsMenuOpened) && !is(kLayoutsLoad) && !is(kLayoutsDelete)) {

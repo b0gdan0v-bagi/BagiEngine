@@ -72,6 +72,8 @@ namespace BECore {
                 {kProjectOpen, "Open Project", std::nullopt, true},
                 {kProjectOpenClose, "Open Project: Close", std::nullopt, false},
                 {kHelpOpenRelease, "Open Release Page", std::nullopt, false},
+                {kHelpUpdateApp, "Update the App", std::nullopt, false},
+                {kHelpCancelUpdate, "Cancel the Update", std::nullopt, false},
                 {kHelpGetEditor, "Get the Editor to Make a Game", std::nullopt, false},
                 {kEditLayerExport, "Export Changes", std::nullopt, false},
                 {kEditLayerDiscard, "Discard My Edits", std::nullopt, false},

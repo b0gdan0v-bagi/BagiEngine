@@ -7,6 +7,7 @@
 namespace BECore {
 
     class IEditorLayoutHost;
+    class ReleaseCheck;
 
     /// What `MainMenuPanel.xml` binds to: whether the Edit menu has a step to take, the saved layouts the View menu offers and the layout choice in force
     struct MainMenuView {
@@ -28,6 +29,12 @@ namespace BECore {
         BE_REFLECT_FIELD bool layoutIsPhone = false;
         /// A newer release is known (ReleaseCheck); the menu that opens its page is shown only then
         BE_REFLECT_FIELD bool hasRelease = false;
+        /// The program can update itself to that release (AppUpdater), and waits for the person: to sign in, or to download and restart
+        BE_REFLECT_FIELD bool updateNeedsSignIn = false;
+        BE_REFLECT_FIELD bool canUpdate = false;
+        /// A step of the update runs, the one `updateStep` names, and can be cancelled
+        BE_REFLECT_FIELD bool updateRunning = false;
+        BE_REFLECT_FIELD String updateStep;
     };
 
     /**
@@ -36,7 +43,8 @@ namespace BECore {
      * The folder is read when the first `Update` finds a layouts folder and again on `layouts.menuOpened`, the `openCommand` of the two layout menus, so an open menu
      * never scans on a draw and a layout saved or deleted elsewhere shows the next time the menu opens. `layouts.load` hands the name to the host
      * (`IEditorLayoutHost::LoadLayout`), `layouts.delete` removes the file; both do nothing for an empty name or a layout that is not saved. It also drives the
-     * process's `ReleaseCheck` and answers `help.openRelease`. The other commands of the menus (quit, undo and redo, the panels, `game.pause`) are the editor's, not the model's.
+     * process's `ReleaseCheck` and `AppUpdater` and answers `help.openRelease`, `help.updateApp` and `help.cancelUpdate`. The other commands of the menus (quit, undo and redo, the panels,
+     * `game.pause`) are the editor's, not the model's.
      */
     class MainMenuModel : public IPanelModel {
         BE_CLASS(MainMenuModel)
@@ -57,6 +65,8 @@ namespace BECore {
         void ReadLayoutChoice();
         /// Asks for a newer release at the first call of the program and shows the answer
         void FollowReleaseCheck();
+        /// Hands a newer release to the updater and shows where the update stands
+        void FollowUpdate(const ReleaseCheck& release);
 
         MainMenuView _view;
         bool _scanned = false;

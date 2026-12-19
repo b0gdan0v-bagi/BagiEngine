@@ -13,7 +13,7 @@ namespace BECore::Tests {
 
         const Vector<CategoryRule>& Rules() {
             static const Vector<CategoryRule> rules = {
-                {EditorCommandCategory::File, {"file.quit", "project.*", "help.openRelease", "help.getEditor", "editLayer.*"}},
+                {EditorCommandCategory::File, {"file.quit", "project.*", "help.openRelease", "help.updateApp", "help.cancelUpdate", "help.getEditor", "editLayer.*"}},
                 {EditorCommandCategory::Edit, {"edit.undo", "edit.redo", "view.history", "history.jump"}},
                 {EditorCommandCategory::Scene,
                  {"scene.save", "sceneEditor.*", "sceneDialogs.*", "view.sceneEditor", "view.scenes", "scene.new", "scene.open", "scene.openSave", "scene.openDiscard", "scene.openCancel",

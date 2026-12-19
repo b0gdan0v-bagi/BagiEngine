@@ -11,7 +11,7 @@
 #include <Generated/ReleaseCheck.gen.hpp>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
-#include <SDL3/SDL_platform_defines.h>
+#include <Widgets/EditorLayout/AppUpdate/CurlRequest.h>
 #include <Widgets/Feedback/ToastEvents.h>
 
 namespace BECore {
@@ -25,12 +25,6 @@ namespace BECore {
         constexpr StringView kUrlKey = "url";
         constexpr StringView kBuildKey = "build";
 
-#if defined(SDL_PLATFORM_MACOS)
-        /// The system's own: what `PATH` names first may be anything
-        constexpr StringView kCurlProgram = "/usr/bin/curl";
-#else
-        constexpr StringView kCurlProgram = "curl";
-#endif
         constexpr uint32_t kCurlMaxSeconds = 10;
         /// Short: quitting the editor waits for a request still under way
         constexpr uint32_t kCurlKillGraceMs = 500;
@@ -186,6 +180,7 @@ namespace BECore {
             LogNoCheck("the url of ReleaseConfig.xml is neither https:// nor file://");
             return;
         }
+        _address = String(address.data(), address.size());
         if (!_services) {
             _services = MakeDesktopReleaseServices();
         }
