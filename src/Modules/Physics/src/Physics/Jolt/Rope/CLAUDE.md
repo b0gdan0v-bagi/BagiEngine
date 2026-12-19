@@ -9,9 +9,11 @@ A rope is the engine's own particle chain that asks Jolt's queries what is in it
 The component is a record of `PhysicsWorld3D`, stepped after the bodies of a step were written into their nodes and before the contacts are sent, since a handler of those may drop the world.
 
 - **3D only.** A scene that the 2D world simulates lays no rope: one error per component.
-- **Pins** name a node by its path, resolved every step (a rename or a removal needs no hook) and composed from the local values of the transforms, never the world cache, so a node pin has the same bits on every platform. A clamped end leaves along the -Y of the node turned by the pin's `rotation`.
-- **A pin that names nothing** (or an uneven scale, or a place out of reach) lays no rope; a rope that hangs already keeps that end where it was. Either way one error, repeated only after the cause went and came back.
-- **Laid anew**, from the pins as they are: after `segments`, `length` or the set of pinned ends changed, after a switch of the component, with a new world, and when a pin jumped farther than the rope is long in one step (followed, it would whip across the scene). A change of where a pin holds or of another field reaches the hanging rope.
+- **Pins** name a node by its path, resolved every step (a rename or a removal needs no hook) and composed from the local values of the transforms, never the world cache, so a node pin has the same bits on every platform (a joint pin those of the pose it read). A clamped end leaves along the -Y of the node turned by the pin's `rotation`.
+- **A joint pin** (`joint`, a node of the model of `node`'s `ModelRendererComponent`) holds by that node of the pose. The physics step runs before the animators, so the pose read is that of the last frame, or the rest one before the first. The name is searched again after a reload of the model.
+- **A switch** (a pin written, or `SetPin()` with a time of its own) is no jump: the end goes from where it was to where the new pin holds, in the time of the world's steps, its turn from the way the chain left it. Freeing an end or pinning a free one is no switch.
+- **A pin that names nothing** (no node or joint, an uneven scale, or a place out of reach) lays no rope; a rope that hangs already keeps that end where it was. Either way one error, repeated only after the cause went and came back.
+- **Laid anew**, from the pins as they are: after `segments`, `length` or the set of pinned ends changed, after the component was switched off and on, with a new world, and when the place an end is held at jumped farther than the rope is long in one step (followed, it would whip across the scene). A change of where a pin holds or of another field reaches the hanging rope.
 - **Laid** straight between two pins or, when longer than that, bent in the middle the way of gravity; with a free end it hangs from the pinned one, with two from the component's node.
 - A value out of range is clamped, with one error per write and a `content_validate` finding.
 
@@ -41,4 +43,4 @@ Particles of one mass in **metres** and seconds, stepped by XPBD in `kSubsteps` 
 - **Determinism:** a fixed order of the constraints, no libm trigonometry, and the float rule of the module (`../CLAUDE.md`, "Determinism"): the same calls give the same bits.
 - **Allocation:** `Lay()` allocates, pinning and stepping do not.
 
-Tests: `tests/BECore/Physics/PhysicsRopeSolverTest.cpp` (the solver), `PhysicsRopeTest.cpp` (the component), `PhysicsRopeCollisionTest.cpp` (what it meets), `PhysicsRopeDeterminismTest.cpp` (the reference bits).
+Tests: `tests/BECore/Physics/PhysicsRopeSolverTest.cpp` (the solver), `PhysicsRopeTest.cpp` (the component), `PhysicsRopePinTest.cpp` (joint pins and switches), `PhysicsRopeCollisionTest.cpp` (what it meets), `PhysicsRopeDeterminismTest.cpp` (the reference bits).

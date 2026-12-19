@@ -200,6 +200,7 @@ namespace BECore {
         values.stiffness = CheckPhysicsValue(component.GetStiffness(), 0.0f, 1.0f, 0.0f, "stiffness", problems);
         values.damping = CheckPhysicsValue(component.GetDamping(), 0.0f, PhysicsLimits::kMaxDamping, 0.0f, "damping", problems);
         values.friction = CheckPhysicsValue(component.GetFriction(), 0.0f, PhysicsLimits::kMaxFriction, 0.0f, "friction", problems);
+        values.switchSeconds = CheckPhysicsValue(component.GetSwitchSeconds(), 0.0f, PhysicsLimits::kMaxRopeSwitchSeconds, 0.0f, "switchSeconds", problems);
         return values;
     }
 

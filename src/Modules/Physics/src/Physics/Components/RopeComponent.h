@@ -6,6 +6,7 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/EnumUtils.h>
 #include <Physics/PhysicsVec3.h>
 #include <cstdint>
 
@@ -13,30 +14,35 @@ namespace BECore {
 
     class PhysicsWorld3D;
 
+    CORE_ENUM(RopeEnd, uint8_t, Start, End)
+
     /**
      * @brief What holds one end of a rope
      *
-     * `node` is a node path from the scene root (`Scene/SceneNodePath.h`); an empty one leaves the end free. `offset` is a point of that node, in its
-     * space and scaled as the `offset` of a collider. A clamped end leaves its pin along the -Y of the node turned by `rotation`.
+     * `node` is a node path from the scene root (`Scene/SceneNodePath.h`); an empty one leaves the end free. With `joint`, a node of the model that
+     * the ModelRendererComponent of `node` shows, the end is held by that node of the model's pose in place of the node itself. `offset` is a point
+     * of what holds, in its space and scaled as the `offset` of a collider. A clamped end leaves its pin along the -Y of what holds, turned by
+     * `rotation`.
      */
     struct RopePin {
         BE_CLASS(RopePin)
 
         BE_REFLECT_FIELD String node;
-        BE_REFLECT_FIELD PoolString joint;  // nothing reads it yet: the end is held by the node
+        BE_REFLECT_FIELD PoolString joint;
         BE_REFLECT_FIELD PhysicsVec3 offset;
         BE_REFLECT_FIELD Quat rotation;
         BE_REFLECT_FIELD bool clamp = false;
+
+        [[nodiscard]] bool operator==(const RopePin&) const = default;
     };
 
     /**
      * @brief A rope of the 3D physics world of the scene: a chain of particles between two pins (`Physics/Jolt/Rope/CLAUDE.md`)
      *
      * It is laid at the first step of the world and after a change of `segments`, `length` or which ends are pinned; other writes reach the rope as
-     * it hangs. `length` and `radius` are in scene units, a `length` of 0 being the distance between the two pins when the rope is laid.
-     * `stiffness` goes from 0 (limp) to 1, `damping` is the share of its speed a particle loses in a second and `friction` that against what the
-     * rope lies on, which `collidesWith` names by the collision layers, all of them when it is empty. The flag of IComponent::IsEnabled() takes the
-     * rope away, and it is laid anew when switched on.
+     * it hangs, and an end whose pin was written goes to the new place in `switchSeconds` of the world's steps. `length` and `radius` are in scene units, a `length` of 0 being the distance between
+     * the two pins when the rope is laid. `stiffness` goes from 0 (limp) to 1, `damping` is the share of its speed a particle loses in a second and `friction` that against what the rope lies on,
+     * which `collidesWith` names by the collision layers, all of them when it is empty. The flag of IComponent::IsEnabled() takes the rope away, and it is laid anew when switched on.
      */
     class RopeComponent : public IComponent {
         BE_CLASS(RopeComponent, ICON = spline, CATEGORY = physics)
@@ -63,6 +69,17 @@ namespace BECore {
             return _end;
         }
         void SetEnd(const RopePin& pin);
+        /**
+         * @brief Writes the pin of @p end and hands the end over in @p blendSeconds in place of `switchSeconds`: it goes from where it is to where
+         * @p pin holds, 0 being at once
+         *
+         * Freeing an end or pinning a free one is no handover: the rope is laid anew.
+         */
+        void SetPin(RopeEnd end, const RopePin& pin, float blendSeconds);
+        [[nodiscard]] float GetSwitchSeconds() const {
+            return _switchSeconds;
+        }
+        void SetSwitchSeconds(float seconds);
 
         [[nodiscard]] int32_t GetSegments() const {
             return _segments;
@@ -105,6 +122,7 @@ namespace BECore {
 
         BE_REFLECT_FIELD RopePin _start;
         BE_REFLECT_FIELD RopePin _end;
+        BE_REFLECT_FIELD float _switchSeconds = 0.25f;
         BE_REFLECT_FIELD int32_t _segments = 16;
         BE_REFLECT_FIELD float _length = 0.0f;
         BE_REFLECT_FIELD float _radius = 0.02f;

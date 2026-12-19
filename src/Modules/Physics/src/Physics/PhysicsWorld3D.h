@@ -7,6 +7,7 @@
 #include <Events/ModelEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/Components/CharacterControllerComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Physics/PhysicsContacts.h>
 #include <Physics/PhysicsQueries3D.h>
 #include <cstdint>
@@ -19,7 +20,6 @@ namespace BECore {
     class PhysicsWorld2D;
     class PhysicsWorld3DComponent;
     class RigidBodyComponent;
-    class RopeComponent;
     class Scene;
     struct PhysicsWorld3DState;
 
@@ -121,6 +121,8 @@ namespace BECore {
         void ApplyEnabled(const RopeComponent& component, PassKey<RopeComponent>);
         /// After a field of the rope was written: the next step takes it
         void ApplyChange(const RopeComponent& component, PassKey<RopeComponent>);
+        /// After the pin of @p end was written with a blend of its own, which the next step takes it with
+        void SwitchPin(const RopeComponent& component, RopeEnd end, float blendSeconds, PassKey<RopeComponent>);
         /// The particles of the rope in scene units, empty while it has none
         [[nodiscard]] Span<const Vec3> FindParticles(const RopeComponent& component, PassKey<RopeComponent>) const;
         /// For a scene that is simulated in 2D, which lays no rope: an error for each that has not had one

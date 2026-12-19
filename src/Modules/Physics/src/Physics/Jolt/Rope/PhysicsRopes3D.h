@@ -3,11 +3,13 @@
 // Jolt.h comes first: every other Jolt header relies on what it defines
 // clang-format off
 #include <Jolt/Jolt.h>
+#include <Jolt/Math/Quat.h>
 #include <Jolt/Math/Vec3.h>
 // clang-format on
 #include <BECore/Math/Vec3.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Physics/Internal/PhysicsRules.h>
 #include <Physics/Jolt/Rope/RopeSolver3D.h>
 #include <cstdint>
@@ -21,28 +23,43 @@
 namespace BECore {
 
     class ComponentProblems;
-    class RopeComponent;
     class Scene;
     class SceneNode;
     struct PhysicsWorld3DState;
-    struct RopePin;
 
     /// Why a RopeComponent has no rope; a pin refusal of a rope that is there leaves that end where it was
-    CORE_ENUM(PhysicsRopeRefusal, uint8_t, None, TwoDimensional, NoStartNode, NoEndNode, BadStartPin, BadEndPin, NoLength)
+    CORE_ENUM(PhysicsRopeRefusal, uint8_t, None, TwoDimensional, NoStartNode, NoEndNode, NoStartJoint, NoEndJoint, BadStartPin, BadEndPin, NoLength)
 
     /// Where a pin holds its end, in metres
     struct PhysicsRopeHold3D {
         JPH::Vec3 position = JPH::Vec3::sZero();
-        JPH::Vec3 axis = -JPH::Vec3::sAxisY();  // the way a clamped end leaves it, a unit vector
+        JPH::Quat rotation = JPH::Quat::sIdentity();  // of what holds, turned by the pin's own
+    };
+
+    /// Where the joint a pin names was last found among the nodes of its model
+    struct PhysicsRopeJoint3D {
+        uint32_t loadCount = 0;  // of the ModelRendererComponent
+        uint32_t node = 0;
+    };
+
+    /// One end of a hanging rope
+    struct PhysicsRopeEnd3D {
+        RopePin pin;             // as the rope last took it: another one is a switch
+        PhysicsRopeHold3D held;  // where the end was last held
+        PhysicsRopeHold3D from;  // where it was when the pin was switched
+        float seconds = 0.0f;    // of the blend from there
+        float elapsed = 0.0f;
+        Optional<float> asked;  // the blend SetPin() asked of the switch the next step sees
+        PhysicsRopeJoint3D joint;
     };
 
     struct PhysicsRopeRecord3D {
         RopeComponent* component = nullptr;
-        RopeSolver3D solver;                                    // holds the rope while `laid`
-        Vector<Vec3> particles;                                 // of the last step, in scene units; empty while there is no rope
-        PhysicsRopeValues3D values;                             // as last checked
-        Array<bool, 2> pinned{};                                // which ends it was laid with
-        Array<JPH::Vec3, 2> held{};                             // where the pins last held, in metres
+        RopeSolver3D solver;         // holds the rope while `laid`
+        Vector<Vec3> particles;      // of the last step, in scene units; empty while there is no rope
+        PhysicsRopeValues3D values;  // as last checked
+        Array<bool, 2> pinned{};     // which ends it was laid with
+        Array<PhysicsRopeEnd3D, 2> ends{};
         uint32_t laidSegments = 0;                              // of the values it was laid with
         float laidLength = 0.0f;                                // as laidSegments
         float restLength = 0.0f;                                // of the whole rope, in metres
@@ -54,9 +71,11 @@ namespace BECore {
     /**
      * @brief Where @p pin, whose `node` is not empty, holds its end below @p root, the root of its scene; @p end is 0 for the start
      *
-     * @p segmentBuffer is scratch: a caller that keeps it allocates nothing once it holds the longest name.
+     * @p joint spares the search for the joint of the pin; @p segmentBuffer is scratch: a caller that keeps both allocates nothing once the buffer
+     * holds the longest name.
      */
-    [[nodiscard]] std::expected<PhysicsRopeHold3D, PhysicsRopeRefusal> ResolveRopePin3D(SceneNode& root, const RopePin& pin, size_t end, float unitsPerMeter, String& segmentBuffer);
+    [[nodiscard]] std::expected<PhysicsRopeHold3D, PhysicsRopeRefusal> ResolveRopePin3D(SceneNode& root, const RopePin& pin, size_t end, float unitsPerMeter, PhysicsRopeJoint3D& joint,
+                                                                                        String& segmentBuffer);
 
     /// Lays what is to be laid and steps every rope of an enabled component, after the bodies of the step were written into their nodes
     void StepPhysicsRopes3D(PhysicsWorld3DState& state, Scene& scene, float deltaTime);

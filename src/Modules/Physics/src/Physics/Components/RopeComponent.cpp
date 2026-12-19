@@ -61,6 +61,19 @@ namespace BECore {
         OnPropertyWritten("end");
     }
 
+    void RopeComponent::SetPin(RopeEnd end, const RopePin& pin, float blendSeconds) {
+        (end == RopeEnd::Start ? _start : _end) = pin;
+        if (_world3D != nullptr) {
+            // Written so that a number that is not one is no blend
+            _world3D->SwitchPin(*this, end, blendSeconds > 0.0f ? eastl::min(blendSeconds, PhysicsLimits::kMaxRopeSwitchSeconds) : 0.0f, {});
+        }
+    }
+
+    void RopeComponent::SetSwitchSeconds(float seconds) {
+        _switchSeconds = seconds;
+        OnPropertyWritten("switchSeconds");
+    }
+
     void RopeComponent::SetSegments(int32_t segments) {
         _segments = segments;
         OnPropertyWritten("segments");

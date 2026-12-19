@@ -421,6 +421,10 @@ namespace BECore {
         _state->ropes.Get(component).stale = true;
     }
 
+    void PhysicsWorld3D::SwitchPin(const RopeComponent& component, RopeEnd end, float blendSeconds, PassKey<RopeComponent>) {
+        _state->ropes.Get(component).ends[static_cast<size_t>(end)].asked = blendSeconds;
+    }
+
     Span<const Vec3> PhysicsWorld3D::FindParticles(const RopeComponent& component, PassKey<RopeComponent>) const {
         const Vector<Vec3>& particles = _state->ropes.Get(component).particles;
         return {particles.data(), particles.size()};

@@ -88,6 +88,7 @@ namespace BECore {
         inline constexpr float kMinRopeMetres = 1.0e-2f;
         inline constexpr float kMaxRopeMetres = 1.0e3f;
         inline constexpr float kMaxRopeRadiusMetres = 10.0f;
+        inline constexpr float kMaxRopeSwitchSeconds = 60.0f;
         /// Box2D holds a hinge within 0.99 of half a turn
         inline constexpr float kMaxLimitDegrees = 178.0f;
         inline constexpr float kMaxTargetDegrees = 180.0f;
@@ -146,6 +147,7 @@ namespace BECore {
         float stiffness = 0.0f;
         float damping = 0.0f;
         float friction = 0.0f;
+        float switchSeconds = 0.0f;
     };
 
     /// The numbers of the surface and the matter of a shape as Box2D takes them
