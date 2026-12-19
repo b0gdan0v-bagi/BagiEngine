@@ -156,6 +156,9 @@ namespace BECore {
                 if (const auto loaded = Load(*baseline, live, *wanted, given, canvas != nullptr); !loaded) {
                     return loaded;
                 }
+                if (const auto allowed = RequireMayDisableInPut(_live, _live.IsEnabled(), wanted->IsEnabled(), _path); !allowed) {
+                    return allowed;
+                }
                 _put.component = &_live;
                 if (const auto planned = PlanFields(TypedRef::Of(_live), TypedRef::Of(*baseline), TypedRef::Of(*wanted), wanted.Get(), {}, {}, _path); !planned) {
                     return planned;

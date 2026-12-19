@@ -2,6 +2,7 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlProperty.h>
+#include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 
@@ -68,11 +69,21 @@ namespace BECore {
             MakeControlError(SceneControlErrors::kComponentNotFound, Format("node '{}' has no component '{}' at index {}", ShownClientText(node.path), ShownClientText(type), index)));
     }
 
+    std::expected<void, PropertyError> RequireMayDisable(const IComponent& component, bool wasEnabled, bool enabled) {
+        if (wasEnabled && !enabled && !component.CanBeDisabled()) {
+            return std::unexpected(PropertyError{PropertyErrorCode::read_only, Format("{}: a {} cannot be switched off", kEnabledPath, component.GetTypeMeta().typeName)});
+        }
+        return {};
+    }
+
     std::expected<void, PropertyError> WriteComponentField(IComponent& component, StringView path, const PropertyValue& value, bool authoring) {
         if (path == kEnabledPath) {
             const bool* const enabled = std::get_if<bool>(&value);
             if (enabled == nullptr) {
                 return std::unexpected(PropertyError{PropertyErrorCode::type_mismatch, Format("'{}' takes true or false", kEnabledPath)});
+            }
+            if (auto allowed = RequireMayDisable(component, component.IsEnabled(), *enabled); !allowed) {
+                return allowed;
             }
             component.SetEnabled(*enabled);
             return {};

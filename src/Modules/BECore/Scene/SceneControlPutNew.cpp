@@ -239,6 +239,10 @@ namespace BECore {
         if (const auto writable = RequireWritableObject(*component, component.Get(), path); !writable) {
             return std::unexpected(writable.error());
         }
+        // A new component starts switched on
+        if (const auto allowed = RequireMayDisableInPut(*component, true, component->IsEnabled(), path); !allowed) {
+            return std::unexpected(allowed.error());
+        }
         if (canvas != nullptr) {
             for (size_t i = 0; i < canvas->_elements.size(); ++i) {
                 if (canvas->_elements[i]) {

@@ -2,7 +2,9 @@
 
 #include <BECore/Control/ControlProperty.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
+#include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneControl.h>
+#include <BECore/Scene/SceneControlTarget.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 
@@ -169,6 +171,13 @@ namespace BECore {
             return MakePropertyControlError({PropertyErrorCode::interning, Format("{}: {}", StringView(place), reason)});
         }
         return MakeSnapshotError(place, reason);
+    }
+
+    std::expected<void, ControlError> RequireMayDisableInPut(const IComponent& component, bool wasEnabled, bool enabled, StringView path) {
+        if (auto allowed = RequireMayDisable(component, wasEnabled, enabled); !allowed) {
+            return std::unexpected(MakePropertyControlError({allowed.error().code, Format("{}.{}", path, StringView(allowed.error().message))}));
+        }
+        return {};
     }
 
     std::expected<void, ControlError> RequireWritable(const FieldDesc& field, const TypedRef& from, const TypedRef& to, StringView path) {

@@ -512,6 +512,16 @@ namespace BECore::Tests {
         EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
     }
 
+    TEST_F(SceneControlSetTest, AComponentThatCannotBeDisabledIsNotSwitchedOff) {
+        const ControlReply reply = Set("TransformComponent", "enabled", "false");
+
+        EXPECT_EQ(reply.ErrorCode(), "read_only");
+        EXPECT_NE(reply.ErrorMessage().find("enabled"), String::npos) << reply.ErrorMessage().c_str();
+        EXPECT_TRUE(Component<TransformComponent>().IsEnabled());
+        EXPECT_EQ(_history.GetSteps().GetStepCount(), 0u);
+        EXPECT_TRUE(Set("TransformComponent", "enabled", "true").IsOk());
+    }
+
     TEST_F(SceneControlSetTest, AWriteTheFieldRefusesInternsNothingWhileAuthoring) {
         RegisterWithAuthoring();
         _authoring = true;

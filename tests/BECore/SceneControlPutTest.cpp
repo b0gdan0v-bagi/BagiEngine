@@ -278,6 +278,29 @@ namespace BECore::Tests {
         EXPECT_FALSE(PoolString::Find(StringView(Format("{}_element", StringView(fresh)))).has_value());
     }
 
+    TEST_F(SceneControlPutTest, AComponentThatCannotBeDisabledIsNotSwitchedOff) {
+        const String box = Snapshot("Box");
+        ExpectRefused("Box", With(box, R"("enabled":true)", R"("enabled":false)"), "read_only", "components[0].enabled");
+        ExpectRefused("Group/Other", R"({"components":[{"type":"TransformComponent","enabled":false}]})", "read_only", "components[0].enabled");
+    }
+
+    TEST_F(SceneControlPutTest, APutThatFailsPartWayStillTellsWhatItChanged) {
+        SceneNode& group = Node("Group");
+        group.AddComponent(New<PutProbeComponent>());
+        PutProbeComponent& probe = Require(group.GetComponent<PutProbeComponent>());
+        const IntrusivePtr<SceneNode> cell(&Node("Cell"));
+        // Code that answers a write takes away a node the put is still to remove, so the removal fails
+        probe.onWritten = [&] { group.RemoveChild(cell.Get()); };
+        const PutEvents events;
+
+        const ControlReply reply = Put("Group", R"({"components":[{"type":"PutProbeComponent","label":"other"}],"children":[]})");
+
+        EXPECT_EQ(reply.ErrorCode(), "internal_error") << reply.ErrorMessage().c_str();
+        EXPECT_EQ(probe.label, "other");
+        EXPECT_EQ(events.structure, 1u);
+        EXPECT_NE(_service.Touches().Size(), 0u);
+    }
+
     TEST_F(SceneControlPutTest, OutsideTheAuthoringModeOnlyNamesTheProgramKnowsAreWritten) {
         _authoring = false;
         const String fresh = FreshText("putUnknown");
