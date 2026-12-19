@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Format/Format.h>
 #include <Common/TestFiles.h>
 #include <SDL3/SDL_timer.h>
 #include <Widgets/EditorLayout/AppUpdate/AppSession.h>
