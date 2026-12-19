@@ -37,6 +37,8 @@ namespace BECore {
         static constexpr auto shadowDepth3DSkinned = "ShadowDepth3DSkinned"_intern;  ///< ShadowDepth3D.slang compiled with SKINNED and INSTANCED
         // The sky of the lit pass (Renderer3D): config/shaders/Sky.slang, a full-screen triangle that reads the environment texture by direction
         static constexpr auto sky = "Sky"_intern;
+        // The billboards of the lit pass (Renderer3D): config/shaders/Particle3D.slang, camera-facing quads, an instance each
+        static constexpr auto particle3D = "Particle3D"_intern;
         // The tonemap pass of the post chain (PostChain): config/shaders/Tonemap.slang compiled with TONEMAP_ACES or TONEMAP_AGX
         static constexpr auto tonemapAces = "TonemapAces"_intern;
         static constexpr auto tonemapAgx = "TonemapAgx"_intern;

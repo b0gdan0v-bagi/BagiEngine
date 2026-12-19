@@ -29,6 +29,9 @@ namespace BECore {
             if (id == PoolString(ShaderIds::sky)) {
                 return Renderer3D::MakeSkyPipelineDesc(ColorFormat::Output);
             }
+            if (id == PoolString(ShaderIds::particle3D)) {
+                return Renderer3D::MakeBillboardPipelineDesc(BlendMode::Alpha, ColorFormat::Output);
+            }
             if (id == PoolString(ShaderIds::bloomThreshold)) {
                 return BloomChain::MakePipelineDesc(BloomStep::Threshold);
             }

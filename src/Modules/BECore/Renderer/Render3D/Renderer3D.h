@@ -4,6 +4,7 @@
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Renderer/Gpu/IGpuDevice.h>
 #include <BECore/Renderer/ITexture.h>
+#include <BECore/Renderer/Render3D/BillboardBatches.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/LocalLightSelection.h>
@@ -24,7 +25,7 @@ namespace BECore {
      * @brief The 3D renderer, written once for any IGpuDevice: turns a Scene3D into a depth-tested pass, after a depth-only pass that draws the
      * shadow map when the light casts a shadow (DirectionalLight::shadow).
      *
-     * Needs a renderer that has a device to draw a mesh (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
+     * Needs a renderer that has a device to draw a mesh or a billboard (RequireGpuDevice(); the SDL 2D renderer has none, so Render() says why and records nothing). Keeps what it
      * made for the last device it drew on (the pipelines it has needed, a depth texture of the target's size, the shadow map, a white 1 x 1
      * texture), and makes it again for another device; a pipeline whose shader was replaced in the ShaderLibrary is made anew at the next
      * Render(). Main thread, between BeginFrame() and EndFrame() of the renderer; call Reset() before the
@@ -38,8 +39,12 @@ namespace BECore {
      * Scene3D::environment and Scene3D::fog reach the instanced lit pipelines alone (the plain, surface and skinned ones; not a material's own
      * shader and not the single-draw ones): the environment texture is bound to the last slot of each, the white texture standing in when
      * the scene has none. Its sky (Environment3D::showSky) is the first draw of the lit pass, a full-screen triangle that every instance then
-     * covers or blends over; a scene with no instance has no pass, so its sky is the clear colour. The sky is never fogged, and does not need
+     * covers or blends over; a scene with nothing to draw has no pass, so its sky is the clear colour. The sky is never fogged, and does not need
      * the environment's light (an intensity of 0).
+     *
+     * Scene3D::billboardGroups are the last draws of the lit pass, after every instance, far to near across all groups (BillboardBatches):
+     * quads that face the camera, depth-tested but not written, blended by their group's mode. They are unlit, take no fog and neither cast nor
+     * receive a shadow.
      *
      * With Scene3D::post asking for a tonemap, and a device that has ColorFormat::Rgba16Float, the lit pass draws into a float target of the
      * output's size instead (its pipelines are made for that format) and the PostChain draws the tonemapped picture over the whole output after
@@ -51,8 +56,9 @@ namespace BECore {
         /**
          * @brief Draws @p scene on @p renderer's device.
          *
-         * A scene without an instance that has a mesh succeeds and asks nothing of the renderer: no pass (so `colorLoadOp` clears nothing either),
-         * no pipeline, no depth texture, so a 2D game pays nothing.
+         * A scene without an instance that has a mesh and without a billboard succeeds and asks nothing of the renderer: no pass (so `colorLoadOp`
+         * clears nothing either), no pipeline, no depth texture, so a 2D game pays nothing. One of billboards alone draws them, with no shadow
+         * pass.
          *
          * @p base says where the lit pass draws (its `target`, see PassDesc) and what the color attachment does on opening (`colorLoadOp`,
          * `clearColor`); its `depth` is ignored: the pass gets a depth attachment of the size of the target (the output size when it is null),
@@ -101,6 +107,10 @@ namespace BECore {
         /// The Frame block of the sky pass for a target of @p aspect: the camera's basis scaled to the view, and the environment's sky intensity
         /// and yaw (0 and 0 when @p scene has no environment)
         [[nodiscard]] static SkyConstants MakeSkyConstants(const Scene3D& scene, float aspect);
+
+        /// The description of the pipeline that draws the billboards of one blend mode into a target of @p format (the shader `Particle3D`: the
+        /// corners of MakeBillboardCornerLayout(), a BillboardInstance each, BillboardDrawConstants in `Draw`)
+        [[nodiscard]] static PipelineDesc MakeBillboardPipelineDesc(BlendMode blend, ColorFormat format);
 
         /// The description of the pipeline of the sky pass (the shader `Sky`, drawn into a target of @p format; no depth test or write, though
         /// the pass has a depth attachment)
@@ -170,6 +180,8 @@ namespace BECore {
         void ChooseLights(const Scene3D& scene, float aspect);
         std::expected<void, String> Prepare(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height);
         void FollowShaderReplacements(IGpuDevice& device);
+        /// Makes the billboard pipelines of the built draws, and the quad they share, where not made yet
+        std::expected<void, String> PrepareBillboards(IGpuDevice& device, ColorFormat format);
         /// Makes the pipelines the built batches need and have not been made, and says in _litBindings what each lit batch is drawn with
         std::expected<void, String> PreparePipelines(IGpuDevice& device, bool shadowed, ColorFormat format);
         /// The environment of @p scene that the lit pass uses, or null for none: the flat ambient serves when it has none or an intensity of 0, and
@@ -194,14 +206,19 @@ namespace BECore {
         void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection, uint32_t resolution);
 
         IntrusivePtr<IGpuDevice> _device;
-        static constexpr size_t kColorFormatCount = 2;                                                          ///< Output and Rgba16Float
+        static constexpr size_t kColorFormatCount = 2;  ///< Output and Rgba16Float
+        static constexpr size_t kBlendModeCount = EnumUtils<BlendMode>::Count();
         Array<Array<Array<IntrusivePtr<IGpuPipeline>, kLitVariantCount>, 2>, kColorFormatCount> _litPipelines;  ///< by colour format, shadowed, then variant
         Array<IntrusivePtr<IGpuPipeline>, kShadowVariantCount> _shadowDepthPipelines;
-        Array<IntrusivePtr<IGpuPipeline>, kColorFormatCount> _skyPipelines;  ///< by colour format
+        Array<IntrusivePtr<IGpuPipeline>, kColorFormatCount> _skyPipelines;                                ///< by colour format
+        Array<Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount>, kColorFormatCount> _billboardPipelines;  ///< by colour format, then blend mode
+        IntrusivePtr<IGpuBuffer> _billboardCorners;
+        IntrusivePtr<IGpuBuffer> _billboardIndices;
         IntrusivePtr<IGpuDepthTexture> _depth;
         IntrusivePtr<IGpuDepthTexture> _shadowMap;
         IntrusivePtr<ITexture> _white;
         InstanceBatches _batches;
+        BillboardBatches _billboards;
         MaterialPipelines _materialPipelines;
         PostChain _post;
         bool _postFailureReported = false;         ///< until the chain runs again

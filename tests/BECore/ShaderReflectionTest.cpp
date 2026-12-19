@@ -27,6 +27,7 @@ namespace BECore::Tests {
                     ShaderIds::lit3DSkinnedShadowed,
                     ShaderIds::shadowDepth3DSkinned,
                     ShaderIds::sky,
+                    ShaderIds::particle3D,
                     ShaderIds::tonemapAces,
                     ShaderIds::tonemapAgx,
                     ShaderIds::bloomThreshold,

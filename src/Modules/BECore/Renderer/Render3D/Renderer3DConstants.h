@@ -153,6 +153,42 @@ namespace BECore {
         return layout;
     }
 
+    /// ConstantsSlot::Draw of the billboard pipelines (the shader `Particle3D`): the camera's basis, along which every quad is laid out
+    struct BillboardDrawConstants {
+        Vec4 cameraRight;  ///< xyz: unit, world space; w is not read
+        Vec4 cameraUp;     ///< as `cameraRight`
+    };
+    static_assert(sizeof(BillboardDrawConstants) == 32 && std::is_standard_layout_v<BillboardDrawConstants> && std::is_trivially_copyable_v<BillboardDrawConstants>,
+                  "the bytes are copied to the device");
+
+    /// One element of the instance buffer of the billboard pipelines: a Billboard as the shader reads it
+    struct BillboardInstance {
+        Vec4 placement;                       ///< xyz: the centre, world space; w: the rotation, degrees, clockwise on the screen
+        Vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};  ///< in UV: xy where the part of the texture starts, zw its size
+        Vec2 size;                            ///< world units
+        Color color;                          ///< sRGB, straight alpha: the shader decodes it
+    };
+    static_assert(sizeof(BillboardInstance) == 44 && std::is_standard_layout_v<BillboardInstance> && std::is_trivially_copyable_v<BillboardInstance>, "BillboardInstance goes to the GPU as it is");
+
+    /// The vertices of the billboard pipelines: the corners of a quad of side 1 about its centre, x to the right and y down the screen
+    [[nodiscard]] inline VertexLayout MakeBillboardCornerLayout() {
+        VertexLayout layout;
+        layout.stride = sizeof(Vec2);
+        layout.AddAttribute(0, VertexFormat::Float2, 0);
+        return layout;
+    }
+
+    /// The instance buffer layout of BillboardInstance
+    [[nodiscard]] inline VertexLayout MakeBillboardInstanceLayout() {
+        VertexLayout layout;
+        layout.stride = sizeof(BillboardInstance);
+        layout.AddAttribute(1, VertexFormat::Float4, offsetof(BillboardInstance, placement));
+        layout.AddAttribute(2, VertexFormat::Float4, offsetof(BillboardInstance, uvRect));
+        layout.AddAttribute(3, VertexFormat::Float2, offsetof(BillboardInstance, size));
+        layout.AddAttribute(4, VertexFormat::Unorm8x4, offsetof(BillboardInstance, color));
+        return layout;
+    }
+
     /// The local lights of one picture, at most. The shaders' copy is in `config/shaders/LocalLights.slangh`
     constexpr uint32_t kMaxLocalLights = 32;
     /// The local lights one instance takes, at most

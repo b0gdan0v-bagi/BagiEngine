@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Aabb.h>
 #include <BECore/Math/Mat4.h>
+#include <BECore/Renderer/Render3D/Billboard.h>
 #include <BECore/Renderer/Render3D/Camera3D.h>
 #include <BECore/Renderer/Render3D/Environment3D.h>
 #include <BECore/Renderer/Render3D/Lighting.h>
@@ -50,7 +51,7 @@ namespace BECore {
     };
 
     /**
-     * @brief Everything one 3D pass draws: a camera, the lights and the instances.
+     * @brief Everything one 3D pass draws: a camera, the lights, the instances and the billboards.
      *
      * The list order is not the draw order: instances with an opaque tint or an alpha cutoff are drawn first, gathered by mesh and what their
      * material binds (InstanceBatches), then those with a tint alpha below 255 and no cutoff in list order. So an instance whose texels are
@@ -59,6 +60,8 @@ namespace BECore {
      *
      * Instances of a skinned mesh are grouped by the same rules, so a crowd of one character is one draw in as many poses. Those next to each
      * other in the list that name the same joints (the meshes of one character) send them to the GPU once.
+     *
+     * The billboards are drawn after every instance, far to near across all groups, hidden by what is drawn nearer and hiding nothing.
      */
     struct Scene3D {
         Camera3D camera;
@@ -73,6 +76,7 @@ namespace BECore {
         /// Point and spot lights; the renderer chooses which of them the picture and each instance take (LocalLightSelection)
         Vector<LocalLight> localLights;
         Vector<MeshInstance> instances;
+        Vector<BillboardGroup> billboardGroups;
         /// What follows the 3D pass; the default draws the pass straight into the output
         PostSettings post;
     };

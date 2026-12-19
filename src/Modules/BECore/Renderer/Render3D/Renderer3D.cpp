@@ -36,6 +36,8 @@ namespace BECore {
         constexpr size_t kDoubleSidedShadowVariant = 1;
         constexpr size_t kSkinnedShadowVariant = 2;
         constexpr size_t kSkinnedDoubleSidedShadowVariant = 3;
+        constexpr Array<Vec2, 4> kBillboardCorners{Vec2{-0.5f, -0.5f}, Vec2{0.5f, -0.5f}, Vec2{0.5f, 0.5f}, Vec2{-0.5f, 0.5f}};
+        constexpr Array<uint16_t, 6> kBillboardIndices{0, 1, 2, 0, 2, 3};
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
 
@@ -51,6 +53,19 @@ namespace BECore {
         template <typename T>
         Span<const std::byte> BytesOfAll(Span<const T> values) {
             return {reinterpret_cast<const std::byte*>(values.data()), values.size() * sizeof(T)};
+        }
+
+        /// The way the camera looks and the right and up of its picture, unit, as Mat4::LookAt takes them
+        struct CameraBasis {
+            Vec3 forward;
+            Vec3 right;
+            Vec3 up;
+        };
+
+        CameraBasis BasisOf(const Camera3D& camera) {
+            const Vec3 forward = (camera.target - camera.position).Normalized();
+            const Vec3 right = Cross(forward, camera.up).Normalized();
+            return {forward, right, Cross(right, forward)};
         }
 
         std::expected<void, String> MakePipeline(IGpuDevice& device, const PipelineDesc& desc, IntrusivePtr<IGpuPipeline>& pipeline) {
@@ -303,6 +318,25 @@ namespace BECore {
         return desc;
     }
 
+    PipelineDesc Renderer3D::MakeBillboardPipelineDesc(BlendMode blend, ColorFormat format) {
+        PipelineDesc desc;
+        desc.shader = ShaderIds::particle3D;
+        desc.vertexLayout = MakeBillboardCornerLayout();
+        desc.instanceLayout = MakeBillboardInstanceLayout();
+        desc.cullMode = CullMode::None;
+        // Hidden by what is nearer, and hiding nothing: the billboards behind one show through it
+        desc.depthTest = true;
+        desc.depthWrite = false;
+        desc.depthCompare = DepthCompare::Less;
+        desc.blend = blend;
+        desc.colorFormat = format;
+        desc.depthFormat = DepthFormat::Depth32Float;
+        desc.frameConstantsSize = sizeof(Mat4);
+        desc.drawConstantsSize = sizeof(BillboardDrawConstants);
+        desc.debugName = ShaderIds::particle3D;
+        return desc;
+    }
+
     Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {
         const Vec3 direction = light.direction.Normalized();
         const float radius = shadow.radius;
@@ -327,10 +361,7 @@ namespace BECore {
 
     SkyConstants Renderer3D::MakeSkyConstants(const Scene3D& scene, float aspect) {
         const Camera3D& camera = scene.camera;
-        // The basis of Mat4::LookAt
-        const Vec3 forward = (camera.target - camera.position).Normalized();
-        const Vec3 right = Cross(forward, camera.up).Normalized();
-        const Vec3 up = Cross(right, forward);
+        const auto [forward, right, up] = BasisOf(camera);
         const float halfHeight = std::tan(camera.fovYRadians * 0.5f);
         SkyConstants constants;
         constants.right = Vec4(right * (halfHeight * aspect), 0.0f);
@@ -369,6 +400,9 @@ namespace BECore {
         _depth = {};
         _shadowDepthPipelines = {};
         _skyPipelines = {};
+        _billboardPipelines = {};
+        _billboardCorners = {};
+        _billboardIndices = {};
         _litPipelines = {};
         _materialPipelines.Clear();
         _post.Reset();
@@ -632,9 +666,40 @@ namespace BECore {
         for (IntrusivePtr<IGpuPipeline>& pipeline : _skyPipelines) {
             RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
         }
+        for (Array<IntrusivePtr<IGpuPipeline>, kBlendModeCount>& byFormat : _billboardPipelines) {
+            for (IntrusivePtr<IGpuPipeline>& pipeline : byFormat) {
+                RemakeIfShaderReplaced(device, library, _shaderRevision, pipeline);
+            }
+        }
         _materialPipelines.FollowShaderReplacements(device, _shaderRevision);
         _post.FollowShaderReplacements(device, library, _shaderRevision);
         _shaderRevision = revision;
+    }
+
+    std::expected<void, String> Renderer3D::PrepareBillboards(IGpuDevice& device, ColorFormat format) {
+        if (_billboards.Draws().empty()) {
+            return {};
+        }
+        for (const BillboardDraw& draw : _billboards.Draws()) {
+            IntrusivePtr<IGpuPipeline>& pipeline = _billboardPipelines[FormatIndex(format)][static_cast<size_t>(draw.blend)];
+            if (!pipeline) {
+                if (std::expected<void, String> made = MakePipeline(device, MakeBillboardPipelineDesc(draw.blend, format), pipeline); !made) {
+                    return made;
+                }
+            }
+        }
+        if (!_billboardCorners) {
+            const Span<const std::byte> bytes = BytesOf(kBillboardCorners);
+            _billboardCorners = device.CreateBuffer({BufferUsage::Vertex, static_cast<uint32_t>(bytes.size()), ShaderIds::particle3D}, bytes);
+        }
+        if (!_billboardIndices) {
+            const Span<const std::byte> bytes = BytesOf(kBillboardIndices);
+            _billboardIndices = device.CreateBuffer({BufferUsage::Index, static_cast<uint32_t>(bytes.size()), ShaderIds::particle3D}, bytes);
+        }
+        if (!_billboardCorners || !_billboardIndices) {
+            return std::unexpected(String("Renderer3D: no buffer for the quad of the billboards"));
+        }
+        return {};
     }
 
     std::expected<void, String> Renderer3D::PreparePipelines(IGpuDevice& device, bool shadowed, ColorFormat format) {
@@ -749,10 +814,13 @@ namespace BECore {
     }
 
     std::expected<void, String> Renderer3D::Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base) {
-        if (std::none_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; })) {
+        const bool hasMeshes = std::any_of(scene.instances.begin(), scene.instances.end(), [](const MeshInstance& instance) { return instance.mesh != nullptr; });
+        const bool hasBillboards = std::any_of(scene.billboardGroups.begin(), scene.billboardGroups.end(), [](const BillboardGroup& group) { return !group.billboards.empty(); });
+        if (!hasMeshes && !hasBillboards) {
             return {};
         }
-        const Optional<DirectionalShadow>& shadow = scene.light.shadow;
+        // Without a mesh nothing casts a shadow or takes one
+        const Optional<DirectionalShadow> shadow = hasMeshes ? scene.light.shadow : Optional<DirectionalShadow>{};
         if (shadow) {
             if (std::expected<void, String> checked = CheckShadow(scene.light, *shadow, scene.camera); !checked) {
                 return checked;
@@ -784,23 +852,28 @@ namespace BECore {
         _cascades = cascaded ? FitCascades(scene, width / height) : ShadowCascades{};
         CulledCounts culled;
         Span<const uint8_t> visibility;
-        if (_cullingEnabled) {
+        if (_cullingEnabled && hasMeshes) {
             culled = Cull(scene, width / height);
             // Both counts 0 mean every instance has both bits (with no light the shadow-map bit copies the picture bit, see Cull), the case the build has a shorter path for
             if (culled.picture != 0 || culled.shadowMap != 0) {
                 visibility = {_visibility.data(), _visibility.size()};
             }
         }
-        const bool lit = !scene.localLights.empty();
+        const bool lit = hasMeshes && !scene.localLights.empty();
         _objectLights.clear();
         if (lit) {
             ChooseLights(scene, width / height);
         }
         _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()});
+        const CameraBasis camera = BasisOf(scene.camera);
+        _billboards.Build({scene.billboardGroups.data(), scene.billboardGroups.size()}, scene.camera.position, camera.forward);
         // Everything is made before anything is recorded, so that a failure records nothing
         const bool tonemapped = PrepareTonemap(renderer, gpu, static_cast<uint32_t>(width), static_cast<uint32_t>(height), scene.post);
         const ColorFormat format = tonemapped ? ColorFormat::Rgba16Float : ColorFormat::Output;
         if (std::expected<void, String> made = PreparePipelines(gpu, shadow.has_value(), format); !made) {
+            return made;
+        }
+        if (std::expected<void, String> made = PrepareBillboards(gpu, format); !made) {
             return made;
         }
         const Environment3D* const skyEnvironment = FindSkyEnvironment(scene);
@@ -818,6 +891,7 @@ namespace BECore {
         // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
         GpuFrameInstances instances;
         GpuFrameStorage joints;
+        GpuFrameInstances billboards;
         {
             BE_PROFILE_SCOPE("Renderer3D::Upload");
             if (const Span<const InstanceData> data = _batches.Instances(); !data.empty()) {
@@ -825,6 +899,9 @@ namespace BECore {
             }
             if (const Span<const Mat4> poses = _batches.Joints(); !poses.empty()) {
                 joints = gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
+            }
+            if (const Span<const BillboardInstance> data = _billboards.Instances(); !data.empty()) {
+                billboards = gpu.AddFrameInstances(BytesOfAll(data), sizeof(BillboardInstance));
             }
         }
 
@@ -894,6 +971,18 @@ namespace BECore {
             }
             gpu.SetTexture(draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot, environmentTexture);
         });
+        if (!billboards.Empty()) {
+            const BillboardDrawConstants basis{Vec4{camera.right, 0.0f}, Vec4{camera.up, 0.0f}};
+            for (const BillboardDraw& draw : _billboards.Draws()) {
+                pipeline.Use(*_billboardPipelines[FormatIndex(format)][static_cast<size_t>(draw.blend)]);
+                gpu.SetConstants(ConstantsSlot::Draw, BytesOf(basis));
+                gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
+                gpu.SetVertexBuffer(*_billboardCorners);
+                gpu.SetIndexBuffer(*_billboardIndices, IndexType::Uint16);
+                gpu.SetFrameInstances(billboards, draw.firstInstance);
+                gpu.DrawIndexedInstanced(static_cast<uint32_t>(kBillboardIndices.size()), 0, 0, draw.instanceCount);
+            }
+        }
         gpu.EndPass();
         if (tonemapped) {
             _post.Resolve(gpu, base);
