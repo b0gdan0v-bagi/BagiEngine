@@ -419,7 +419,8 @@ namespace BECore {
 
     Renderer3D::CulledCounts Renderer3D::Cull(const Scene3D& scene, float aspect) {
         BE_PROFILE_SCOPE("Renderer3D::Cull");
-        const Frustum camera = Frustum::FromViewProjection(ViewProjection(scene.camera, aspect));
+        const Mat4 viewProjection = ViewProjection(scene.camera, aspect);
+        const Frustum camera = Frustum::FromViewProjection(viewProjection);
         // What the shadow map looks through: a box, or one per cascade
         Array<Frustum, kMaxShadowCascades> light{};
         uint32_t lightCount = 0;
@@ -431,6 +432,9 @@ namespace BECore {
                 light[lightCount++] = Frustum::FromViewProjection(_cascades.viewProjections[i]);
             }
         }
+        // A light's box that holds the whole view reaches whatever the view reaches, so what is in the picture needs no test against it. Each
+        // cascade is around a part of the view and answers for none of the rest
+        const bool lightHoldsView = lightCount > 0 && _cascades.count == 0 && light[0].Contains(viewProjection);
         CulledCounts culled;
         const size_t count = scene.instances.size();
         _visibility.resize(count);
@@ -440,7 +444,7 @@ namespace BECore {
             const uint32_t listed = (1u << lanes) - 1u;  // the last block has lanes past the end of the list
             const uint32_t picture = camera.IntersectsEach(_bounds[block]) & listed;
             // Without a shadow one set serves, so that the two passes' instances are written once
-            uint32_t shadowMap = lightCount == 0 ? picture : 0;
+            uint32_t shadowMap = lightCount == 0 || lightHoldsView ? picture : 0;
             for (uint32_t i = 0; i < lightCount && shadowMap != listed; ++i) {
                 shadowMap |= light[i].IntersectsEach(_bounds[block]) & listed;
             }

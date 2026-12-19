@@ -12,14 +12,23 @@ namespace BECore::Tests {
         constexpr float kFar = 10.0f;
 
         /// At the origin, looking down -Z with a quarter turn of view both ways: at a depth d it sees from -d to d
-        Frustum Perspective() {
+        Mat4 PerspectiveViewProjection() {
             Camera3D camera;
             camera.position = {};
             camera.target = {0.0f, 0.0f, -1.0f};
             camera.fovYRadians = std::numbers::pi_v<float> * 0.5f;
             camera.nearPlane = kNear;
             camera.farPlane = kFar;
-            return Frustum::FromViewProjection(camera.ProjectionMatrix(1.0f) * camera.ViewMatrix());
+            return camera.ProjectionMatrix(1.0f) * camera.ViewMatrix();
+        }
+
+        Frustum Perspective() {
+            return Frustum::FromViewProjection(PerspectiveViewProjection());
+        }
+
+        /// A box looking down -Z from the origin, from depth 0 to @p depth
+        Frustum Box(float left, float right, float depth) {
+            return Frustum::FromViewProjection(Mat4::Orthographic(left, right, -11.0f, 11.0f, 0.0f, depth));
         }
 
         /// Looking down -Z: x from -2 to 2, y from -1 to 1, depth from kNear to kFar
@@ -105,6 +114,16 @@ namespace BECore::Tests {
             EXPECT_FALSE(frustum.Intersects(Cube({2.5f, 0.0f, -depth}))) << depth;
             EXPECT_FALSE(frustum.Intersects(Cube({0.0f, -1.5f, -depth}))) << depth;
         }
+    }
+
+    TEST(FrustumTest, AVolumeContainsAnotherOnlyWithEveryCornerOfItInside) {
+        // What Perspective() keeps reaches 10 to each side at its far plane, at a depth of kFar
+        const Mat4 view = PerspectiveViewProjection();
+        EXPECT_TRUE(Box(-11.0f, 11.0f, 11.0f).Contains(view));
+        EXPECT_FALSE(Box(-11.0f, 9.0f, 11.0f).Contains(view)) << "a corner is cut off";
+        EXPECT_FALSE(Box(-11.0f, 11.0f, 9.0f).Contains(view)) << "the far plane is past the box";
+        EXPECT_FALSE(Box(-11.0f, 11.0f, 11.0f).Contains(Mat4::Scale({1.0f, 0.0f, 1.0f}))) << "no inverse";
+        EXPECT_FALSE(Box(-11.0f, 11.0f, 11.0f).Contains(Mat4::Translation({std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f})));
     }
 
     TEST(FrustumTest, ABoxThatIsNotANumberIsKept) {

@@ -65,6 +65,35 @@ namespace BECore {
             return kept;
         }
 
+        /**
+         * @brief Whether the whole of what @p viewProjection keeps is inside this volume.
+         *
+         * False when the matrix has no inverse or a corner of what it keeps is not a number.
+         */
+        [[nodiscard]] bool Contains(const Mat4& viewProjection) const {
+            const Optional<Mat4> toWorld = viewProjection.Inverse();
+            if (!toWorld) {
+                return false;
+            }
+            // Both volumes are convex, so the corners answer for all of the inner one. The bits of a corner pick its end of each clip axis
+            constexpr uint32_t kCornerCount = 8;
+            for (uint32_t corner = 0; corner < kCornerCount; ++corner) {
+                const Vec4 point = *toWorld * Vec4((corner & 1u) != 0 ? 1.0f : -1.0f, (corner & 2u) != 0 ? 1.0f : -1.0f, (corner & 4u) != 0 ? 1.0f : 0.0f, 1.0f);
+                // A corner at infinity has no place to test
+                if (!(point.w > 0.0f)) {
+                    return false;
+                }
+                const Vec3 place = point.XYZ() / point.w;
+                for (const Vec4& plane : _planes) {
+                    // Not `< 0`: a NaN must answer no
+                    if (!(Dot(plane.XYZ(), place) + plane.w >= 0.0f)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
         /// The same for a sphere: false only when the whole of it is outside one of the planes; one with a NaN is kept
         [[nodiscard]] bool Intersects(const Vec3& center, float radius) const {
             for (const Vec4& plane : _planes) {

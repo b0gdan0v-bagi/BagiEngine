@@ -891,6 +891,32 @@ namespace BECore::Tests {
         EXPECT_EQ(counted.culledShadowInstances, 2u);
     }
 
+    TEST(Renderer3DCullingTest, AShadowBoxThatHoldsTheViewStillTakesWhatIsOutOfViewAndLeavesWhatItMisses) {
+        Renderer3DFixture f;
+        f.scene.camera.farPlane = 10.0f;
+        f.scene.light.shadow = DirectionalShadow{.radius = 50.0f};
+        constexpr float kAsideInTheBox = 30.0f;
+        f.scene.instances = {At(f.cube, Vec3{}), At(f.cube, Vec3{1.0f, 0.0f, 0.0f}), At(f.cube, Vec3{kAsideInTheBox, 0.0f, 0.0f}), At(f.cube, Vec3{1000.0f, 0.0f, 0.0f})};
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), (Vector<float>{0.0f, 1.0f, kAsideInTheBox}));
+        EXPECT_EQ(PlacesX(f.device->draws[1]), (Vector<float>{0.0f, 1.0f}));
+        RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, 2u);
+        EXPECT_EQ(counted.culledShadowInstances, 1u);
+
+        // All of them in the picture: the map has them all, though no box was tested against the light
+        f.scene.instances.resize(2);
+        f.device->draws.clear();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].instanceCount, 2u);
+        EXPECT_EQ(f.device->draws[1].instanceCount, 2u);
+        counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledShadowInstances, 0u);
+    }
+
     TEST(Renderer3DCullingTest, TranslucentInstancesKeepListOrderAroundACulledOne) {
         Renderer3DFixture f;
         const IntrusivePtr<Mesh> other = Mesh::Create(*f.device, MakeUnitCube());
