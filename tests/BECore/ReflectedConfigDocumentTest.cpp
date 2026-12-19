@@ -13,7 +13,6 @@
 #include <Common/ShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Generated/ReflectedConfigDocumentTypes.gen.hpp>
 #include <Widgets/ConfigEditor/ReflectedConfigDocument.h>
 #include <Widgets/ConfigEditor/ReflectedConfigDrawer.h>
 #include <imgui.h>
