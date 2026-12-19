@@ -5,6 +5,7 @@
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/PropertyAccess.h>
+#include <BECore/Reflection/ReaderLimits.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <BECore/Reflection/XmlSerializer.h>
@@ -681,6 +682,17 @@ namespace BECore::Tests {
 
         lists.maybeList.emplace();
         ExpectInserted(ref, "maybeList", {}, 0, 1);
+    }
+
+    TEST(PropertyAccessTest, AListTheReadersTakeNoMoreOfTakesNoInsert) {
+        PaLists lists;
+        lists.numbers.resize(ReaderLimits::kMaxArrayElements);
+        const TypedRef ref = Ref(lists);
+
+        ExpectInsertRefused(ref, "numbers", PropertyErrorCode::out_of_range);
+        ExpectInsertRefused(ref, "numbers", PropertyErrorCode::out_of_range, size_t{0});
+        ExpectRemoved(ref, "numbers", 0, ReaderLimits::kMaxArrayElements - 1);
+        ExpectInserted(ref, "numbers", {}, ReaderLimits::kMaxArrayElements - 1, ReaderLimits::kMaxArrayElements);
     }
 
     TEST(PropertyAccessTest, AStructElementComesWithItsDefaultsAndItsOwnListIsEditedByPath) {

@@ -49,7 +49,7 @@ A **row** is `{dirty, file, id, kind, name, open, path, scope}`: a row of `edito
 - **Edit groups** (`control-scene-api.md`, "Edit groups") cover the scene's history alone. While another client's group is open `doc_set`, `doc_put`, `doc_list_insert` and `doc_list_remove` of a `scene` document are `edit_open`, and `doc_save` of a `scene` or `nodeFile` document is `edit_open` for everyone, the group's owner too; the other kinds pass.
 - **Undo** (`control-scene-api.md`, "Undo, redo and history"): `undo`, `redo` and `history` take the id as `document`. A step of a `doc_set`, `doc_put` or a list method carries the client's name; one that changes nothing records none.
 - **Edits** stay in the document until `doc_save`. `file` is the real file a save writes (the copy under `--content-overlay`); `persistent` is false where saved files live only as long as the program (a web page). `notes` are the writer's lines about what it could not keep as it was.
-- **Names.** The documents are authored, so a name field (`PoolString`) takes a new text too, up to `ReaderLimits::kMaxPoolStringBytes` bytes (the rule of `SetClientProperty`, shared with `scene_set`; `control-scene-api.md`, "Authoring mode").
+- **Names.** The documents are authored, so a name field (`PoolString`) takes a new text too, up to `ReaderLimits::kMaxPoolStringBytes` bytes and with no control character (the rule of `SetClientProperty`, shared with `scene_set`; `control-scene-api.md`, "Authoring mode").
 - **Run mode.** Every method fails with `not_editor` outside the Editor mode: the documents are the editor's.
 - `doc_list`, `doc_get` and `doc_snapshot` are quiet (`control-activity.md`).
 

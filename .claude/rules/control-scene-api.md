@@ -46,7 +46,7 @@ The param `node` of every method that takes one, and `parent` of the node method
 While the program is authored, a client's new names may go into the `PoolString` pool, which never frees: new content needs names no file had yet.
 
 - It is the **editor run mode** (a headless `--editor` included), asked on every request, so a switch of the mode takes effect at once. A registration with no `SceneAuthoringProvider` never has it.
-- A new name is at most `ReaderLimits::kMaxPoolStringBytes` bytes (the readers refuse a longer one, so it would not load back); the size of a request bounds how many one call brings. A refused call interns nothing.
+- A new name is at most `ReaderLimits::kMaxPoolStringBytes` bytes (the readers refuse a longer one, so it would not load back) and holds no control character (below 0x20, or 0x7F: an XML file does not give all of them back); the size of a request bounds how many one call brings. A refused call interns nothing.
 - Outside it, and in the Game mode always, a scene method takes only a text the pool holds, else `interning`.
 - It does not reach the game roots of `set_property` / `call_method`: their state is a game's, not content, and each root keeps its own `allowInterning`.
 
@@ -130,6 +130,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 - The history, the event, the refusals that leave no trace, the editor's flags and `generated_node` are as in "Editing the node tree".
 - `component` and `index` name a component as in `scene_get`. `path` is a property path that **ends at** the list: a sequence of values or of objects (`elements`, `elements[0].children`, `elements[0].components`, `variants`); a map is `not_a_list`.
 - `at` is a position from 0. An insert takes one up to the size and the end without it; a removal requires it.
+- A list that holds `ReaderLimits::kMaxArrayElements` elements takes no insert (`out_of_range`): the readers refuse a longer one.
 - The new element has default values, which `scene_set` then fills where a path reaches them (no path reaches into a variant). A list of objects of several classes takes `type`, a class of its factory (a canvas: a UI element, or a UI component for `components`), looked up and never interned; every other list takes none. A UI element holds one component of each class.
 - Neither method interns, in any run mode.
 - An undo of a removal brings the element back with its fields and what is below it; an element that is an object comes back as a new one.

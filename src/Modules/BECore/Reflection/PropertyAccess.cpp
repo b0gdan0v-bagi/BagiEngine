@@ -3,6 +3,7 @@
 #include <BECore/PoolString/PoolStringEntry.h>
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Reflection/LeafConvert.h>
+#include <BECore/Reflection/ReaderLimits.h>
 
 namespace BECore {
 
@@ -395,6 +396,9 @@ namespace BECore {
                 const size_t at = _list->at.value_or(size);
                 if (_list->action == ListAction::Insert ? at > size : at >= size) {
                     return Fail(PropertyErrorCode::out_of_range, Format("position {} is outside a list of {} elements", at, size));
+                }
+                if (_list->action == ListAction::Insert && size >= ReaderLimits::kMaxArrayElements) {
+                    return Fail(PropertyErrorCode::out_of_range, Format("a list holds at most {} elements: a longer one would not load back", ReaderLimits::kMaxArrayElements));
                 }
                 _list->result = {at, _list->action == ListAction::Insert ? size + 1 : size - 1};
                 return true;
