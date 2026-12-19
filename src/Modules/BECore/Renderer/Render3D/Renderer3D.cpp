@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/ShadowCascades.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <cmath>
 
@@ -34,9 +35,6 @@ namespace BECore {
         constexpr size_t kDoubleSidedShadowVariant = 1;
         constexpr size_t kSkinnedShadowVariant = 2;
         constexpr size_t kSkinnedDoubleSidedShadowVariant = 3;
-        constexpr Vec3 kWorldUp{0.0f, 1.0f, 0.0f};
-        constexpr Vec3 kSteepLightUp{0.0f, 0.0f, 1.0f};
-        constexpr float kSteepLightY = 0.99f;  // a light nearer to the vertical than this has no use for the world's up
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
 
@@ -307,9 +305,8 @@ namespace BECore {
 
     Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {
         const Vec3 direction = light.direction.Normalized();
-        const Vec3 up = std::abs(direction.y) < kSteepLightY ? kWorldUp : kSteepLightUp;
         const float radius = shadow.radius;
-        const Mat4 view = Mat4::LookAt(shadow.center - direction * radius, shadow.center, up);
+        const Mat4 view = Mat4::LookAt(shadow.center - direction * radius, shadow.center, ShadowLightUp(direction));
         return Mat4::Orthographic(-radius, radius, -radius, radius, 0.0f, 2.0f * radius) * view;
     }
 
