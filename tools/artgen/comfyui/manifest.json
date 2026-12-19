@@ -131,6 +131,59 @@
       "sha256": "bf47cd757ceaf2572c53321329ef819ea38c09a6e3783588387913cd94dff47c",
       "licence": "Apache 2.0 (ControlNet canny for SDXL, xinsir)",
       "source": "https://huggingface.co/xinsir/controlnet-canny-sdxl-1.0"
+    },
+    {
+      "name": "trellis_2_int8_convrot.safetensors",
+      "folder": "diffusion_models",
+      "kind": "model",
+      "platforms": [
+        "windows-nvidia"
+      ],
+      "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/diffusion_models/trellis_2_int8_convrot.safetensors",
+      "size": 5253048192,
+      "sha256": "d01952ad137213f6a868f86b6b877026276f84af5eec23069217475a0bad3a31",
+      "licence": "MIT (TRELLIS.2, microsoft/TRELLIS.2-4B; repackaged by Comfy-Org)",
+      "source": "https://huggingface.co/Comfy-Org/TRELLIS.2"
+    },
+    {
+      "name": "trellis_2_shape_vae_bf16.safetensors",
+      "folder": "vae",
+      "kind": "model",
+      "platforms": [
+        "windows-nvidia"
+      ],
+      "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/vae/trellis_2_shape_vae_bf16.safetensors",
+      "size": 1095844024,
+      "sha256": "de0cb4949a76c59ee5c091a995a69bcc8c51d5aeda939f0c641a50d2a72341f4",
+      "licence": "MIT (TRELLIS.2, microsoft/TRELLIS.2-4B; repackaged by Comfy-Org)",
+      "source": "https://huggingface.co/Comfy-Org/TRELLIS.2"
+    },
+    {
+      "name": "trellis_2_texture_vae_bf16.safetensors",
+      "folder": "vae",
+      "kind": "model",
+      "platforms": [
+        "windows-nvidia"
+      ],
+      "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/vae/trellis_2_texture_vae_bf16.safetensors",
+      "size": 948461364,
+      "sha256": "714e5ebf094a610e12a8e3b5175c18a62f37f6ea4218acb6073644456b73ab0e",
+      "licence": "MIT (TRELLIS.2, microsoft/TRELLIS.2-4B; repackaged by Comfy-Org)",
+      "source": "https://huggingface.co/Comfy-Org/TRELLIS.2"
+    },
+    {
+      "name": "dino_v3_vit_l.safetensors",
+      "folder": "clip_vision",
+      "kind": "model",
+      "platforms": [
+        "windows-nvidia"
+      ],
+      "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/clip_vision/dino_v3_vit_l.safetensors",
+      "size": 1212559776,
+      "sha256": "5cb785e458de7c460579082418af81f5c62380c181599344bdc60898c63468ee",
+      "licence": "DINOv3 License (Meta; facebook/dinov3-vitl16-pretrain-lvd1689m, repackaged by Comfy-Org: commercial use allowed, nothing on outputs; its text travels with the weights; no use for weapons or end uses prohibited by trade controls, section 1.b.v)",
+      "source": "https://huggingface.co/Comfy-Org/TRELLIS.2",
+      "licenceText": "comfyui/licences/DINOv3-LICENSE.md"
     }
   ],
   "customNodes": [

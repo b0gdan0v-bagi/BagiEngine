@@ -366,9 +366,7 @@ class ComfyUISession(Session):
         if kinds is not None:
             kind = self.plan.job.kind
             if kind not in kinds:
-                # The setup installs nothing for a model yet
-                how = "" if kind == artgen_preset.KIND_MODEL else f" (artgen_setup.py install --{kind})"
-                raise RequestError(f"the generator makes no {kind}: its models are missing{how}")
+                raise RequestError(f"the generator makes no {kind}: its models are missing (artgen_setup.py install --{kind})")
             needed = artgen_reference.MODES[reference.mode].kind if reference else None
             if needed is not None and needed not in kinds:
                 raise RequestError(
