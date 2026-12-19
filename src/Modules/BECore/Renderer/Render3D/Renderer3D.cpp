@@ -387,6 +387,10 @@ namespace BECore {
         constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
         constexpr CenterExtents kNoBox{{kNan, kNan, kNan}, {}};
         constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        // The box of the last static mesh seen, as center and half size: a run of instances of one mesh looks it up once. A skinned mesh's box
+        // depends on the instance's joints, so it never takes part
+        const Mesh* runMesh = nullptr;
+        Optional<CenterExtents> runBox;
         for (size_t chunk = 0; chunk < chunks; ++chunk) {
             const size_t end = std::min(count, (chunk + 1) * kCullChunkInstances);
             // Aabb::Extend() keeps what it had when a coordinate is a NaN, so a box with one stays out of the union without a test
@@ -395,7 +399,22 @@ namespace BECore {
                 const MeshInstance& instance = scene.instances[i];
                 const size_t block = i / AabbBlock::kLanes;
                 const size_t lane = i % AabbBlock::kLanes;
-                if (const Optional<Aabb> local = LocalBounds(instance)) {
+                Optional<CenterExtents> local;
+                if (instance.bounds) {
+                    local = CenterExtentsOf(*instance.bounds);
+                } else if (instance.mesh != nullptr && instance.mesh == runMesh) {
+                    local = runBox;
+                } else if (instance.mesh != nullptr) {
+                    const Optional<Aabb> box = instance.mesh->GetBounds(instance.joints);
+                    if (box) {
+                        local = CenterExtentsOf(*box);
+                    }
+                    if (instance.mesh->JointCount() == 0) {
+                        runMesh = instance.mesh;
+                        runBox = local;
+                    }
+                }
+                if (local) {
                     const CenterExtents world = TransformCenterExtents(instance.model, *local);
                     _bounds[block].Set(lane, world);
                     _boxed[block] |= static_cast<uint8_t>(1u << lane);
