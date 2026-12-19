@@ -32,14 +32,22 @@ namespace BECore {
         Vec3 half;
     };
 
+    /// @p box as its center and half size
+    [[nodiscard]] inline CenterExtents CenterExtentsOf(const Aabb& box) {
+        return {(box.min + box.max) * 0.5f, (box.max - box.min) * 0.5f};
+    }
+
+    /// The axis-aligned box around the box @p local moved by the affine @p matrix, as its center and half size
+    [[nodiscard]] inline CenterExtents TransformCenterExtents(const Mat4& matrix, const CenterExtents& local) {
+        const auto moved = [&matrix, &local](size_t row) { return matrix(row, 0) * local.center.x + matrix(row, 1) * local.center.y + matrix(row, 2) * local.center.z + matrix(row, 3); };
+        // Along each axis the box reaches as far as its three half axes do together
+        const auto reach = [&matrix, &local](size_t row) { return std::abs(matrix(row, 0)) * local.half.x + std::abs(matrix(row, 1)) * local.half.y + std::abs(matrix(row, 2)) * local.half.z; };
+        return {{moved(0), moved(1), moved(2)}, {reach(0), reach(1), reach(2)}};
+    }
+
     /// The axis-aligned box around @p box moved by the affine @p matrix, as its center and half size
     [[nodiscard]] inline CenterExtents TransformCenterExtents(const Mat4& matrix, const Aabb& box) {
-        const Vec3 center = (box.min + box.max) * 0.5f;
-        const Vec3 half = (box.max - box.min) * 0.5f;
-        const auto moved = [&matrix, &center](size_t row) { return matrix(row, 0) * center.x + matrix(row, 1) * center.y + matrix(row, 2) * center.z + matrix(row, 3); };
-        // Along each axis the box reaches as far as its three half axes do together
-        const auto reach = [&matrix, &half](size_t row) { return std::abs(matrix(row, 0)) * half.x + std::abs(matrix(row, 1)) * half.y + std::abs(matrix(row, 2)) * half.z; };
-        return {{moved(0), moved(1), moved(2)}, {reach(0), reach(1), reach(2)}};
+        return TransformCenterExtents(matrix, CenterExtentsOf(box));
     }
 
     /// The axis-aligned box around @p box moved by the affine @p matrix

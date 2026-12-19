@@ -126,6 +126,59 @@ namespace BECore::Tests {
         EXPECT_FALSE(Box(-11.0f, 11.0f, 11.0f).Contains(Mat4::Translation({std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f})));
     }
 
+    TEST(FrustumTest, ABoxMovedAsCenterAndHalfSizeIsTheBoxAroundItsMovedCorners) {
+        const Mat4 turned = Mat4::Translation({1.0f, -2.0f, 3.0f}) * Mat4::RotationY(0.7f) * Mat4::Scale({2.0f, 0.5f, 1.5f});
+        for (const Aabb& box : SpreadOfCubes()) {
+            const Vec3 first = turned.TransformPoint(box.min);
+            Aabb around{first, first};
+            for (uint32_t corner = 0; corner < 8; ++corner) {
+                const Vec3 point = turned.TransformPoint({(corner & 1u) != 0 ? box.max.x : box.min.x, (corner & 2u) != 0 ? box.max.y : box.min.y, (corner & 4u) != 0 ? box.max.z : box.min.z});
+                around.Extend(point);
+            }
+            const CenterExtents byCenter = TransformCenterExtents(turned, CenterExtentsOf(box));
+            const Vec3 low = byCenter.center - byCenter.half;
+            const Vec3 high = byCenter.center + byCenter.half;
+            EXPECT_NEAR(low.x, around.min.x, 1e-3f);
+            EXPECT_NEAR(low.y, around.min.y, 1e-3f);
+            EXPECT_NEAR(low.z, around.min.z, 1e-3f);
+            EXPECT_NEAR(high.x, around.max.x, 1e-3f);
+            EXPECT_NEAR(high.y, around.max.y, 1e-3f);
+            EXPECT_NEAR(high.z, around.max.z, 1e-3f);
+        }
+    }
+
+    TEST(FrustumTest, ABoxIsContainedOnlyWhenEveryCornerOfItIsInsideEveryPlane) {
+        const Frustum frustum = Orthographic();
+        EXPECT_TRUE(frustum.Contains(Cube({0.0f, 0.0f, -5.0f})));
+        // The sides touch the planes of x and y from inside
+        EXPECT_TRUE(frustum.Contains({{-2.0f, -1.0f, -5.0f}, {2.0f, 1.0f, -2.0f}}));
+        EXPECT_FALSE(frustum.Contains({{-2.0f, -1.0f, -5.0f}, {2.01f, 1.0f, -2.0f}})) << "one corner is out";
+        EXPECT_FALSE(frustum.Contains({{-2.0f, -1.0f, -5.0f}, {2.0f, 1.0f, -0.5f}})) << "it reaches the camera side of the near plane";
+        EXPECT_FALSE(frustum.Contains(Cube({0.0f, 0.0f, -5.0f}, 100.0f))) << "a box around the volume is not inside it";
+        EXPECT_FALSE(frustum.Contains(Cube({0.0f, 0.0f, 5.0f})));
+
+        // What Contains() holds, Intersects() keeps
+        for (const Aabb& box : SpreadOfCubes()) {
+            for (const Frustum& volume : {Perspective(), frustum}) {
+                if (volume.Contains(box)) {
+                    EXPECT_TRUE(volume.Intersects(box));
+                }
+            }
+        }
+    }
+
+    TEST(FrustumTest, ABoxThatIsNotANumberOrNotFiniteIsNotContained) {
+        constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+        constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        const Aabb inside = Cube({0.0f, 0.0f, -5.0f});
+        for (const Frustum& frustum : {Perspective(), Orthographic()}) {
+            EXPECT_FALSE(frustum.Contains({{kNan, inside.min.y, inside.min.z}, inside.max}));
+            EXPECT_FALSE(frustum.Contains({inside.min, {inside.max.x, inside.max.y, kNan}}));
+            EXPECT_FALSE(frustum.Contains({inside.min, {kInfinity, inside.max.y, inside.max.z}}));
+            EXPECT_FALSE(frustum.Contains({{-kInfinity, -kInfinity, -kInfinity}, {kInfinity, kInfinity, kInfinity}}));
+        }
+    }
+
     TEST(FrustumTest, ABoxThatIsNotANumberIsKept) {
         const float nan = std::numeric_limits<float>::quiet_NaN();
         const Aabb far = Cube({100.0f, 0.0f, -5.0f});

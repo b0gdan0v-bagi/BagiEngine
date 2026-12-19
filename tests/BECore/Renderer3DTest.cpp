@@ -8,6 +8,7 @@
 #include <Common/Require.h>
 #include <cmath>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace BECore::Tests {
 
@@ -873,6 +874,20 @@ namespace BECore::Tests {
         EXPECT_EQ(f.renderer.TakeRenderCounters().culledInstances, 1u);
     }
 
+    TEST(Renderer3DCullingTest, AnInstanceWithoutAMeshIsNeverCountedWhateverBoxItNames) {
+        Renderer3DFixture f;
+        MeshInstance meshless{nullptr, Material{}, Mat4::Translation(kFarAside)};
+        meshless.bounds = Aabb{Vec3{-1.0f, -1.0f, -1.0f}, Vec3{1.0f, 1.0f, 1.0f}};
+        f.scene.instances = {At(f.cube, Vec3{}), meshless};
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 1u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), Vector<float>{0.0f});
+        const RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, 0u);
+        EXPECT_EQ(counted.culledShadowInstances, 0u);
+    }
+
     TEST(Renderer3DCullingTest, EachPassDrawsWhatItLooksThrough) {
         Renderer3DFixture f;
         // The light's box is behind the camera: the cube at the origin is in the picture alone, the one there in the shadow map alone
@@ -915,6 +930,132 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->draws[1].instanceCount, 2u);
         counted = f.renderer.TakeRenderCounters();
         EXPECT_EQ(counted.culledShadowInstances, 0u);
+    }
+
+    TEST(Renderer3DCullingTest, AListInViewIsDrawnWholeInBothPassesWhateverTheShadowBoxHolds) {
+        Renderer3DFixture f;
+        f.scene.camera.farPlane = 10.0f;
+        f.scene.instances = {At(f.cube, Vec3{}), At(f.cube, Vec3{1.0f, 0.0f, 0.0f}), MeshInstance{nullptr, Material{}, Mat4::Translation(kFarAside)}};
+
+        // No light; a box that holds the view; a box that holds the instances and not the view; a box that holds neither
+        struct Case {
+            Optional<DirectionalShadow> shadow;
+            uint32_t culledInShadowMap;
+        };
+        const Array<Case, 4> cases{{
+            {std::nullopt, 0},
+            {DirectionalShadow{.radius = 50.0f}, 0},
+            {DirectionalShadow{.radius = 3.0f}, 0},
+            {DirectionalShadow{.center = kBehindTheCamera, .radius = 2.0f}, 2},
+        }};
+        for (size_t i = 0; i < cases.size(); ++i) {
+            f.scene.light.shadow = cases[i].shadow;
+            f.device->draws.clear();
+            ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value()) << i;
+
+            ASSERT_FALSE(f.device->draws.empty()) << i;
+            EXPECT_EQ(PlacesX(f.device->draws.back()), (Vector<float>{0.0f, 1.0f})) << i << ": the picture";
+            if (cases[i].culledInShadowMap == 0 && cases[i].shadow) {
+                ASSERT_EQ(f.device->draws.size(), 2u) << i;
+                EXPECT_EQ(PlacesX(f.device->draws[0]), (Vector<float>{0.0f, 1.0f})) << i << ": the shadow map";
+            }
+            const RenderCounters counted = f.renderer.TakeRenderCounters();
+            EXPECT_EQ(counted.culledInstances, 0u) << i;
+            EXPECT_EQ(counted.culledShadowInstances, cases[i].culledInShadowMap) << i;
+        }
+    }
+
+    TEST(Renderer3DCullingTest, OneInstanceOutOfViewIsCulledAmongManyInViewWhereverItIs) {
+        Renderer3DFixture f;
+        // More instances than the renderer tests together, and the places around the borders of its blocks of 8 and groups of 64
+        constexpr size_t kCount = 150;
+        for (const size_t outOfView : {size_t{0}, size_t{7}, size_t{8}, size_t{63}, size_t{64}, size_t{127}, size_t{128}, kCount - 1}) {
+            f.scene.instances.clear();
+            Vector<float> inView;
+            for (size_t i = 0; i < kCount; ++i) {
+                const float shift = 0.02f * static_cast<float>(i);
+                f.scene.instances.push_back(At(f.cube, i == outOfView ? kFarAside : Vec3{shift, 0.0f, 0.0f}));
+                if (i != outOfView) {
+                    inView.push_back(shift);
+                }
+            }
+            f.device->draws.clear();
+            ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value()) << outOfView;
+
+            ASSERT_EQ(f.device->draws.size(), 1u) << outOfView;
+            const Vector<float> drawn = PlacesX(f.device->draws[0]);
+            ASSERT_EQ(drawn.size(), inView.size()) << outOfView;
+            for (size_t i = 0; i < drawn.size(); ++i) {
+                EXPECT_FLOAT_EQ(drawn[i], inView[i]) << outOfView;
+            }
+            EXPECT_EQ(f.renderer.TakeRenderCounters().culledInstances, 1u) << outOfView;
+        }
+    }
+
+    TEST(Renderer3DCullingTest, EachGroupOfAListKeepsWhatItsOwnPassesReach) {
+        Renderer3DFixture f;
+        // A box behind the camera: nothing is in both passes. The first group of 64 is all in the picture, the second all in the box, the rest by turns
+        f.scene.light.shadow = DirectionalShadow{.center = kBehindTheCamera, .radius = 2.0f};
+        constexpr size_t kCount = 150;
+        constexpr size_t kInPictureTo = 64;
+        constexpr size_t kInBoxTo = 128;
+        f.scene.instances.clear();
+        Vector<float> inPicture;
+        Vector<float> inShadowMap;
+        for (size_t i = 0; i < kCount; ++i) {
+            const float shift = 0.02f * static_cast<float>(i);
+            const bool picture = i < kInPictureTo || (i >= kInBoxTo && i % 2 == 0);
+            const Vec3 place = picture ? Vec3{shift, 0.0f, 0.0f} : kBehindTheCamera + Vec3{-shift * 0.5f, 0.0f, 0.0f};
+            f.scene.instances.push_back(At(f.cube, place));
+            (picture ? inPicture : inShadowMap).push_back(place.x);
+        }
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), inShadowMap);
+        EXPECT_EQ(PlacesX(f.device->draws[1]), inPicture);
+        const RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, kCount - inPicture.size());
+        EXPECT_EQ(counted.culledShadowInstances, kCount - inShadowMap.size());
+
+        // Then the same list all in view, under a box that holds it all
+        f.scene.light.shadow = DirectionalShadow{.radius = 4.0f};
+        for (size_t i = 0; i < kCount; ++i) {
+            f.scene.instances[i] = At(f.cube, Vec3{0.02f * static_cast<float>(i), 0.0f, 0.0f});
+        }
+        f.device->draws.clear();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].instanceCount, kCount);
+        EXPECT_EQ(f.device->draws[1].instanceCount, kCount);
+        const RenderCounters again = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(again.culledInstances, 0u);
+        EXPECT_EQ(again.culledShadowInstances, 0u);
+    }
+
+    TEST(Renderer3DCullingTest, AnInstanceWithoutAPlaceIsDrawnWhetherTheRestIsInViewOrNot) {
+        Renderer3DFixture f;
+        constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+        const MeshInstance nowhere = At(f.cube, Vec3{kNan, 0.0f, 0.0f});
+        const IntrusivePtr<Mesh> boxless = New<Mesh>(IntrusivePtr<IGpuBuffer>(&f.cube->GetVertexBuffer()), IntrusivePtr<IGpuBuffer>(&f.cube->GetIndexBuffer()), f.cube->IndexCount());
+        const MeshInstance unboxed = At(boxless, kFarAside);
+        for (const bool somethingOutOfView : {false, true}) {
+            f.scene.instances = {At(f.cube, Vec3{}), nowhere, unboxed, At(f.cube, Vec3{1.0f, 0.0f, 0.0f})};
+            if (somethingOutOfView) {
+                f.scene.instances.push_back(At(f.cube, kFarAside));
+            }
+            f.device->draws.clear();
+            ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value()) << somethingOutOfView;
+
+            // The boxless mesh is its own draw, so the cubes keep theirs
+            ASSERT_EQ(f.device->draws.size(), 2u) << somethingOutOfView;
+            uint32_t drawn = 0;
+            for (const RecordedDraw& draw : f.device->draws) {
+                drawn += draw.instanceCount;
+            }
+            EXPECT_EQ(drawn, 4u) << somethingOutOfView;
+            EXPECT_EQ(f.renderer.TakeRenderCounters().culledInstances, somethingOutOfView ? 1u : 0u) << somethingOutOfView;
+        }
     }
 
     TEST(Renderer3DCullingTest, TranslucentInstancesKeepListOrderAroundACulledOne) {

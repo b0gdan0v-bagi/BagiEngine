@@ -1,9 +1,11 @@
+#include <BECore/Math/Frustum.h>
 #include <BECore/Renderer/Render3D/InstanceBatches.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <Common/AllocCheck.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <algorithm>
 #include <cstring>
 #include <gtest/gtest.h>
 
@@ -274,6 +276,68 @@ namespace BECore::Tests {
         ExpectNoAllocations([&] { EXPECT_FALSE(build()); });
 
         EXPECT_EQ(MoveOf(At(batches.Joints(), 0)), moved);
+    }
+
+    TEST(Renderer3DSkinnedTest, AMixedListIsCulledAsTheBoxOfEachInstanceSays) {
+        SkinnedFixture f;
+        const IntrusivePtr<Mesh> other = Mesh::Create(*f.device, MakeUnitCube());
+        const IntrusivePtr<Mesh> boxless = New<Mesh>(IntrusivePtr<IGpuBuffer>(&f.cube->GetVertexBuffer()), IntrusivePtr<IGpuBuffer>(&f.cube->GetIndexBuffer()), f.cube->IndexCount());
+        // Runs of two, so that the box of a static mesh is met again and again, between a skinned instance, one with a box of its own, one
+        // with no box at all and another mesh
+        const Vector<Mat4> aside(kPoseJoints, Mat4::Translation(Vec3{100.0f, 0.0f, 0.0f}));
+        constexpr size_t kKinds = 6;
+        constexpr size_t kCount = 36;
+        Vector<float> expectedDrawn;
+        uint32_t expectedCulled = 0;
+        const Frustum camera = Frustum::FromViewProjection(f.scene.camera.ProjectionMatrix(1.0f) * f.scene.camera.ViewMatrix());
+        for (size_t i = 0; i < kCount; ++i) {
+            const float x = -9.0f + 0.5f * static_cast<float>(i);
+            switch ((i / 2) % kKinds) {
+                case 0:
+                    f.scene.instances.push_back(MeshInstance{f.cube.Get(), Material{}, Mat4::Identity()});
+                    break;
+                case 1:
+                    f.scene.instances.push_back(MeshInstance{other.Get(), Material{}, Mat4::Identity()});
+                    break;
+                case 2:
+                    // The same mesh, and a pose that sends every other instance out of view
+                    f.Add(f.body, 0);
+                    f.scene.instances.back().joints = i % 2 == 0 ? Span<const Mat4>{f.poses[0].data(), f.poses[0].size()} : Span<const Mat4>{aside.data(), aside.size()};
+                    break;
+                case 3:
+                    f.scene.instances.push_back(MeshInstance{f.cube.Get(), Material{}, Mat4::Identity()});
+                    f.scene.instances.back().bounds = Aabb{{-0.2f, -0.2f, -0.2f}, {1.5f, 0.2f, 0.2f}};
+                    break;
+                case 4:
+                    f.scene.instances.push_back(MeshInstance{boxless.Get(), Material{}, Mat4::Identity()});
+                    break;
+                default:
+                    f.scene.instances.push_back(MeshInstance{other.Get(), Material{}, Mat4::Identity()});
+                    break;
+            }
+            MeshInstance& instance = f.scene.instances.back();
+            instance.model = Mat4::Translation(Vec3{x, 0.0f, 0.0f}) * Mat4::Scale(Vec3{1.0f + 0.1f * static_cast<float>(i % 4), 1.0f, 1.0f});
+            const Optional<Aabb> box = WorldBounds(instance);
+            if (!box || camera.Intersects(*box)) {
+                expectedDrawn.push_back(x);
+            } else {
+                ++expectedCulled;
+            }
+        }
+        ASSERT_GT(expectedCulled, 0u);
+        ASSERT_GT(expectedDrawn.size(), 0u);
+        ASSERT_TRUE(f.Render().has_value());
+
+        Vector<float> drawn;
+        for (const RecordedDraw& draw : f.device->draws) {
+            for (uint32_t i = 0; i < draw.instanceCount; ++i) {
+                drawn.push_back((draw.InstanceAs<InstanceData>(i).model * Vec4{0.0f, 0.0f, 0.0f, 1.0f}).x);
+            }
+        }
+        std::sort(drawn.begin(), drawn.end());
+        std::sort(expectedDrawn.begin(), expectedDrawn.end());
+        EXPECT_EQ(drawn, expectedDrawn);
+        EXPECT_EQ(f.renderer.TakeRenderCounters().culledInstances, expectedCulled);
     }
 
 }  // namespace BECore::Tests
