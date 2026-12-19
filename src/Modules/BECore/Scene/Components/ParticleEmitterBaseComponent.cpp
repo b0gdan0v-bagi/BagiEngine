@@ -100,6 +100,10 @@ namespace BECore {
         _loadedPath = PoolString();
     }
 
+    Vec2 ParticleEmitterBaseComponent::GetTextureSize() const {
+        return _texture ? Vec2(_texture->GetWidth(), _texture->GetHeight()) : Vec2();
+    }
+
     void ParticleEmitterBaseComponent::BuildInRanges(size_t count, FunctionRef<void(size_t begin, size_t end)> build) const {
         if (_parallelMinParticles != 0 && count >= _parallelMinParticles) {
             CoreManager::GetTaskManager().ParallelFor(count, kMinChunkParticles, build);

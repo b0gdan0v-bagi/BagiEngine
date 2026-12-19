@@ -62,15 +62,13 @@ namespace BECore {
         if (!renderer) {
             return;
         }
-        ITexture* texture = GetTexture();
-        const Vec2 textureSize = texture ? Vec2(texture->GetWidth(), texture->GetHeight()) : Vec2();
-        const auto frame = _simulation.PrepareGeometry(_effect, GetSourceRect(), textureSize, _vertices, _indices);
+        const auto frame = _simulation.PrepareGeometry(_effect, GetSourceRect(), GetTextureSize(), _vertices, _indices);
         const size_t quads = _simulation.GetLiveCount();
         GeometryVertex* vertices = _vertices.data();
         // The ranges write disjoint vertices and the simulation is not touched until the call returns
         BuildInRanges(quads, [&](size_t begin, size_t end) { _simulation.BuildQuads(frame, begin, end, vertices); });
         const ScopedBlendMode blend(*renderer, _effect.blend);
-        renderer->DrawGeometry(texture, {_vertices.data(), quads * kVerticesPerQuad}, {_indices.data(), quads * kIndicesPerQuad}, 0.0f, 0.0f);
+        renderer->DrawGeometry(GetTexture(), {_vertices.data(), quads * kVerticesPerQuad}, {_indices.data(), quads * kIndicesPerQuad}, 0.0f, 0.0f);
     }
 
 }  // namespace BECore

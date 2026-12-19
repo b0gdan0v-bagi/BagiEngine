@@ -29,6 +29,7 @@ namespace BECore {
     class LocalLightComponent;
     class MeshRendererComponent;
     class ModelRendererComponent;
+    class ParticleEmitter3DComponent;
     class PointerTarget3DComponent;
     class Scene;
     class SceneNode;
@@ -44,7 +45,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The 3D of one scene: its mesh and model renderers, cameras, lights and pointer targets, and what they hold on the renderer
+     * @brief The 3D of one scene: its mesh and model renderers, particle emitters, cameras, lights and pointer targets, and what they hold on the renderer
      * (`Scene/Spatial/CLAUDE.md`)
      *
      * A spatial component makes it as it is attached, and Scene::Draw() runs it before the 2D draws. What it made on a renderer goes, after
@@ -71,7 +72,7 @@ namespace BECore {
         bool Fill(IRenderer& renderer);
 
         /// What the last Fill() left; emptied by a renderer that leaves or takes another model or material, whose joints and material the instances
-        /// point into
+        /// point into. The billboard groups point into the emitters and are good until the next update of the scene only
         [[nodiscard]] const Scene3D& GetFilledScene() const {
             return _scene3D;
         }
@@ -131,6 +132,8 @@ namespace BECore {
         void RemoveLocalLight(const LocalLightComponent& component, PassKey<LocalLightComponent>);
         void AddEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>);
         void RemoveEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>);
+        void AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
+        void RemoveEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>);
         void AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
         void RemoveTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>);
 
@@ -190,6 +193,7 @@ namespace BECore {
         Vector<const DirectionalLightComponent*> _lights;
         Vector<const LocalLightComponent*> _localLights;
         Vector<const EnvironmentComponent*> _environments;
+        Vector<ParticleEmitter3DComponent*> _emitters;  // not const: a Fill() builds their billboards
         Vector<const PointerTarget3DComponent*> _targets;
         Optional<TargetPick> _targetPick;
         Vector<SharedMesh> _meshes;

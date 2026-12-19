@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Rect.h>
+#include <BECore/Math/Vec2.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Particles/ParticleSimulation.h>
 #include <BECore/Renderer/ITexture.h>
@@ -121,6 +122,9 @@ namespace BECore {
         [[nodiscard]] ITexture* GetTexture() const {
             return _texture.Get();
         }
+
+        /// In pixels; zero without a texture
+        [[nodiscard]] Vec2 GetTextureSize() const;
 
         /// The part of `GetTexture()` in pixels; empty is the whole texture
         [[nodiscard]] const Rect& GetSourceRect() const {

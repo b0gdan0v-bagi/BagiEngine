@@ -24,3 +24,14 @@ The effect is the field `effect` of the emitter; describe_type("ParticleEffect")
 - Shape and look: `shape` (`Point`, `Rect`, `Circle` with `shapeRadius`), `size.from` and `size.to`, `color.from` and `color.to`, `blend` (`Alpha` or `Add` for glow). Without a sprite the particles are plain squares.
 - A **looping** effect is `playOnStart` true with `effect.looping` true: it emits `effect.rate` particles a second from the start, with no click.
 - `effect.maxParticles` (default 256) is the pool: more are dropped.
+
+## Particles in a 3D scene
+<!-- keywords: 3d particles, smoke, dust, ParticleEmitter3DComponent, billboards -->
+
+`ParticleEmitter3DComponent` plays the same `effect` in the 3D world: squares that face the camera, drawn with the meshes. It goes on a node with a `TransformComponent`, in a scene with a `Camera3DComponent`. `playOnStart` and `burstAction` are those of the 2D emitter; the click for it is a `Clickable3DComponent`.
+
+- Lengths are world units: `speedMin`, `speedMax`, `size`, `shapeRadius`, `gravityX`, `gravityY`, `gravityZ`. Its defaults are of that scale (size 0.2, speed 0.4 to 1.2); the numbers of a 2D effect are a hundred times too large.
+- `spread` is the cone around the node's +Y, so turn the node to aim it; `direction` is not read. A positive `gravityY` rises.
+- `Point` is the node, `Circle` a disc across the axis, `Rect` the square of the node's local XZ sized by its scale.
+- A faint smoke: `looping` true, `rate` 6, `lifetimeMin` 2, `lifetimeMax` 3, `speedMin` 0.1, `speedMax` 0.2, `spread` 20, `size.from` 0.1, `size.to` 0.4, `color.from.a` 80, `color.to.a` 0, `frameClass` `DecorativeLoop`.
+- The Particle Editor and its presets are for the 2D emitter; the viewport neither draws a gizmo for a 3D one nor picks it.

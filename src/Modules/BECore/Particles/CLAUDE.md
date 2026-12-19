@@ -8,6 +8,7 @@ A particle effect, 2D or 3D, in three layers; this folder holds the first two, t
 | `ParticleSimulation` | `Particles/` | plain C++ over an effect; no `CoreManager`, no scene, no renderer |
 | `ParticleEmitterBaseComponent` | `Scene/Components/` | glue of either dimension, abstract: the effect's fields, game time, the texture, the frames it asks for |
 | `ParticleEmitterComponent` | `Scene/Components/` | the 2D emitter: the node's box, `OnDraw()` |
+| `ParticleEmitter3DComponent` | `Scene/Spatial/` | the 3D emitter: the node's world matrix, billboards for `SceneSpatialSystem` |
 
 ## The effect (`ParticleEffect`)
 
@@ -70,7 +71,7 @@ Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, cent
 Tests: `tests/BECore/ParticleSimulation3DTest.cpp`.
 
 
-## The component (`ParticleEmitterComponent`)
+## The component
 
 `<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`, all three of `ParticleEmitterBaseComponent`. What the bullets below say of time, frames, the sprite and the preview is the base's too. Add it to a node that has a box (`TransformComponent`, `RectComponent`: `Scene/NodeBox.h`); its upright rect (scaled, not turned) is the emission area. Without a `TransformComponent` that area is (0, 0) of the scene, which `content_validate` warns about; only `Burst` with a point needs no box.
 
@@ -90,7 +91,17 @@ Tests: `tests/BECore/ParticleSimulation3DTest.cpp`.
 - **Frames** (`Time/CLAUDE.md`): after its update the emitter says `Need` of the class of `effect.frameClass` while `NeedsFrames()`. A need of one plan and no token, because an emitter of a scene that is not active gets no update and must not keep the loop awake. `Play`, `Burst` and being enabled again `Request` a frame: they may come after the update of this frame, or with no frame running. A `DecorativeLoop` emitter is not updated while `IsDecorativeHeld()`: its picture stays and it goes on from there; a one-shot of that class played meanwhile fires only then.
 - **Edits take effect at once:** the effect is read on every update and at draw time, so an inspector edit needs no restart; a larger `maxParticles` reserves the pool and the geometry vectors again at the next update (the only allocation after the first).
 - **Sprite:** `spriteId` resolves through `TextureLibrary` (the part of the texture is its `srcRect`), else `texturePath` is the whole texture. An unknown sprite is one `LOG_ERROR` and plain squares. A change of either field loads the texture again. `SetTexture()` hands it a texture made from pixels (it lasts until the sprite or path changes).
-- **Draw:** `OnDraw()` makes one `DrawGeometry` call for all live particles, none when there are none, under `ScopedBlendMode(effect.blend)`; it builds the vertices through `TaskManager::ParallelFor` (`TaskSystem/CLAUDE.md`, "ParallelFor") from `SetParallelMinParticles` live particles up (0 never; the default comes from the benchmark `particles-parallel` of `.claude/rules/perf-project.md`: below it a fork-join costs more than it saves) and inline below it, before `TaskManager` exists and in a single-thread build, with the same bytes as the serial path (a test compares them). **One fork-join per emitter at draw time**, not a scene-wide pass and not a build between update and draw: another handler can `Burst` / `Clear` the emitter between its `OnUpdate` and its `OnDraw`, which would race a build already running, and the texture size is settled only at draw. `Update` and the stable compaction stay serial: they are O(spawned + died) and order-bound. Many small emitters stay under the threshold, serial. The texture is a GPU object and is let go at `ApplicationCleanUp`, like `RenderProbeComponent`. Tests: `tests/BECore/ParticleEmitterComponentTest.cpp`.
+- **Draw (2D):** `OnDraw()` makes one `DrawGeometry` call for all live particles, none when there are none, under `ScopedBlendMode(effect.blend)`; it builds the vertices through `TaskManager::ParallelFor` (`TaskSystem/CLAUDE.md`, "ParallelFor") from `SetParallelMinParticles` live particles up (0 never; the default comes from the benchmark `particles-parallel` of `.claude/rules/perf-project.md`: below it a fork-join costs more than it saves) and inline below it, before `TaskManager` exists and in a single-thread build, with the same bytes as the serial path (a test compares them). **One fork-join per emitter at draw time**, not a scene-wide pass and not a build between update and draw: another handler can `Burst` / `Clear` the emitter between its `OnUpdate` and its `OnDraw`, which would race a build already running, and the texture size is settled only at draw. `Update` and the stable compaction stay serial: they are O(spawned + died) and order-bound. Many small emitters stay under the threshold, serial. The texture is a GPU object and is let go at `ApplicationCleanUp`, like `RenderProbeComponent`. Tests: `tests/BECore/ParticleEmitterComponentTest.cpp`.
+
+### The 3D emitter
+
+`<component type="ParticleEmitter3DComponent">`, the same fields and code but for the burst, `Burst(count, tint)`: there is no point to name, the shape at the node is where particles are born ("In 3D"). The node's world matrix is read at each update and burst; a node without a transform stands where the nearest one above does.
+
+- **Units:** its effect is in world units, so its constructor sets speeds and a size of that scale (the effect's own defaults are pixels). A partial `<effect>` keeps them, and a save writes what differs from them, not from `ParticleEffect`'s.
+- **Draw:** no `OnDraw()`; `SceneSpatialSystem::Fill()` asks for a `BillboardGroup` (`BuildGroup()`), built over the same threshold as the 2D quads (`Scene/Spatial/CLAUDE.md`, "The pass"). The camera orders the particles, not their age.
+- **Not there:** the Particle Editor and its presets (their lengths are pixels), viewport gizmos and picking are the 2D emitter's alone.
+
+Tests: `tests/BECore/ParticleEmitter3DComponentTest.cpp`.
 
 ### The example effect
 
