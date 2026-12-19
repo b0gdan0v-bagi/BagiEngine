@@ -1,7 +1,7 @@
 """
-Blender for the art pipeline (tools/artgen/model3d/CLAUDE.md, "Cleanup in Blender"): which Blender program to use and a run of the
-cleanup script in it, headless. Blender is a separate program on the person's machine, never linked or shipped. Standard library
-only; nothing here raises, a failure is the sentence of an answer.
+Blender for the art pipeline (tools/artgen/model3d/CLAUDE.md, "Cleanup in Blender"; model3d/rig/CLAUDE.md): which Blender
+program to use and a run of the cleanup or the rigging script in it, headless. Blender is a separate program on the person's
+machine, never linked or shipped. Standard library only; nothing here raises, a failure is the sentence of an answer.
 """
 
 import json
@@ -20,6 +20,11 @@ SCRIPT = Path(__file__).resolve().parent / "model3d" / "blender_clean.py"
 REPORT_PREFIX = "ARTGEN_CLEAN "
 # A decimate of a few hundred thousand triangles and an export take a minute or two
 CLEAN_TIMEOUT_S = 600.0
+RIG_SCRIPT = SCRIPT.parent / "rig" / "blender_rig.py"
+# The line that script prints its report on
+RIG_REPORT_PREFIX = "ARTGEN_RIG "
+# A remesh, a weight solve and two clips of a dense model take a few minutes
+RIG_TIMEOUT_S = 600.0
 ERROR_TAIL = 300
 # Blender's own name for a failed `--python` script; the script also prints the reason as a report
 EXIT_PYTHON_ERROR = 1
@@ -65,12 +70,12 @@ def find_blender(explicit=None):
     return None
 
 
-def _report_of(output):
+def _report_of(output, prefix):
     """The last report line of what the script printed as an object, None when there is none."""
     for line in reversed(output.decode("utf-8", "replace").splitlines()):
-        if line.startswith(REPORT_PREFIX):
+        if line.startswith(prefix):
             try:
-                report = json.loads(line[len(REPORT_PREFIX) :])
+                report = json.loads(line[len(prefix) :])
             except ValueError:
                 return None
             return report if isinstance(report, dict) else None
@@ -99,12 +104,24 @@ def clean_model(program, source, target, triangles=None, timeout=CLEAN_TIMEOUT_S
     `triangles` replaces the settings' budget, `settings` names another settings file. Blender writes beside `target` and the file is
     moved on success, so a failed run leaves no half file and a target of an earlier run is never taken for this one's. Nothing is
     raised."""
+    arguments = [] if triangles is None else ["--triangles", str(triangles)]
+    return _run_script(program, SCRIPT, REPORT_PREFIX, ("cleanup", "cleaned"), source, target, arguments, settings, timeout)
+
+
+def rig_model(program, source, target, timeout=RIG_TIMEOUT_S, settings=None):
+    """Rigs the static humanoid `.glb` at `source` into `target` with the script of model3d/rig/ in `program`, with the answer and
+    the file handling of clean_model; the report holds the joints, the clips and the landmarks, and a model the script refuses
+    has its sentence in `error`."""
+    return _run_script(program, RIG_SCRIPT, RIG_REPORT_PREFIX, ("rigging", "rigged"), source, target, [], settings, timeout)
+
+
+def _run_script(program, script, prefix, words, source, target, arguments, settings, timeout):
+    """A run of `script` that reports on a line starting with `prefix`; `words` are the step and what it makes, for the sentences."""
+    step, made = words
     target = Path(target)
     part = target.with_name(f".{target.stem}.{os.getpid()}.part{target.suffix}")
-    command = [str(program), "--background", "--factory-startup", "--python-exit-code", str(EXIT_PYTHON_ERROR), "--python", str(SCRIPT)]
-    command += ["--", "--input", str(Path(source).resolve()), "--output", str(part.resolve())]
-    if triangles is not None:
-        command += ["--triangles", str(triangles)]
+    command = [str(program), "--background", "--factory-startup", "--python-exit-code", str(EXIT_PYTHON_ERROR), "--python", str(script)]
+    command += ["--", "--input", str(Path(source).resolve()), "--output", str(part.resolve()), *arguments]
     if settings is not None:
         command += ["--settings", str(Path(settings).resolve())]
     try:
@@ -115,23 +132,23 @@ def clean_model(program, source, target, triangles=None, timeout=CLEAN_TIMEOUT_S
         run = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
         _discard(part)
-        return _failed(f"{program} did not finish the cleanup in {timeout:g} s")
+        return _failed(f"{program} did not finish the {step} in {timeout:g} s")
     except OSError as error:
         return _failed(f"{program} cannot be run: {error}")
-    report = _report_of(run.stdout)
+    report = _report_of(run.stdout, prefix)
     try:
         if report is not None and report.get("ok") is False:
-            return _failed(str(report.get("error") or "the cleanup failed"))
+            return _failed(str(report.get("error") or f"the {step} failed"))
         if run.returncode != 0:
             said = _tail(run)
             return _failed(f"{program} exited with {run.returncode}" + (f": {said}" if said else ""))
         if report is None or report.get("ok") is not True:
-            return _failed(f"{program} printed no cleanup report")
+            return _failed(f"{program} printed no {step} report")
         if not part.is_file():
-            return _failed(f"{program} reported a cleanup but wrote no file")
+            return _failed(f"{program} reported a {step} but wrote no file")
         os.replace(part, target)
     except OSError as error:
-        return _failed(f"the cleaned file cannot be moved to {target}: {error}")
+        return _failed(f"the {made} file cannot be moved to {target}: {error}")
     finally:
         _discard(part)
     return {"ok": True, "report": report}
