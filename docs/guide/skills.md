@@ -63,7 +63,7 @@ A game keeps no copy of the skills. It links the engine's by symlink, as [NEW_GA
 
 ## Reading a skill before you run it
 
-Open its `SKILL.md`. The first paragraph says what it is for and what it never does, and a skill that writes to the store or to git says so there. The steps below it are what the agent will do, in order.
+Open its `SKILL.md`. The first paragraph says what it is for and what it never does, and a skill that writes to the store or to git says so there. The steps below it are what the agent will do, in order. A long skill may keep part of its text in a file beside it (`todo-loop/SPEC.md`, `todo-merge/RARE.md`); its `SKILL.md` says when the agent reads that file.
 
 ## What you did
 
