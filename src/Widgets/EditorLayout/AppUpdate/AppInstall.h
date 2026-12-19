@@ -39,6 +39,9 @@ namespace BECore {
         bool oldAppStaged = false;
     };
 
+    /// Where SwapApp moves the installed app, inside @p staging
+    [[nodiscard]] Path MakeRetiredAppPath(const Path& staging);
+
     /**
      * Puts @p candidate where @p app is and moves @p app to `<staging>/old.app`, by two renames; when the second fails the old app goes back.
      * The running program loads files of its bundle as it goes, so call it only when nothing reads the bundle any more.

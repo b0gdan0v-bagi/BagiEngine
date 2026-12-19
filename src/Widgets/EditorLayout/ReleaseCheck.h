@@ -75,6 +75,11 @@ namespace BECore {
         /// Takes the answer once it is there, and tells the person of a newer release
         void Update();
 
+        /// The address Start asked; empty when there was nothing to ask
+        [[nodiscard]] const String& GetAddress() const {
+            return _address;
+        }
+
         /// Null until a newer release is known
         [[nodiscard]] const ReleaseOffer* GetOffer() const {
             return _offer ? &*_offer : nullptr;
@@ -86,6 +91,7 @@ namespace BECore {
     private:
         UniquePtr<IReleaseServices> _services;
         Optional<ReleaseOffer> _offer;
+        String _address;
         uint64_t _ownBuild = 0;
         bool _started = false;
         bool _waiting = false;

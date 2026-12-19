@@ -157,8 +157,12 @@ namespace BECore {
         return candidate;
     }
 
+    Path MakeRetiredAppPath(const Path& staging) {
+        return staging / kRetiredApp;
+    }
+
     std::expected<void, AppSwapFailure> SwapApp(const Path& app, const Path& candidate, const Path& staging) {
-        const Path retired = staging / kRetiredApp;
+        const Path retired = MakeRetiredAppPath(staging);
         if (const auto moved = RenameFile(app, retired); !moved) {
             return std::unexpected(AppSwapFailure{.message = moved.error()});
         }

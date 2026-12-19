@@ -180,6 +180,7 @@ namespace BECore {
             LogNoCheck("the url of ReleaseConfig.xml is neither https:// nor file://");
             return;
         }
+        _address = String(address.data(), address.size());
         if (!_services) {
             _services = MakeDesktopReleaseServices();
         }

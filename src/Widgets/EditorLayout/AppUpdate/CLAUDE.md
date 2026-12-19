@@ -47,3 +47,16 @@ The code with its verifier, and later the session cookie, are each enough to act
 - A transfer has a size limit and a stall limit, no limit of its whole time.
 - A failed or cancelled download leaves no file.
 
+
+## The updater of a run
+
+`AppUpdater` is one for the process and takes what `ReleaseCheck` found. It waits for the person at every step that changes something: the sign-in ends at "Update and restart", which downloads and then quits.
+
+- A copy is inspected only once there is an offer, so a developer's build runs no tool for it. A copy that never updates (no bundle, no certificate, a build without the loopback listener, a release that is not the site's) stays `Unavailable`; one that cannot be replaced where it lies still offers, and says why when the person takes the step.
+- **Threads.** Whatever runs a tool or waits for the network runs on the updater's own thread, one step at a time, and leaves a continuation for the main thread. The services are the seam: no test reaches the network or a browser.
+- **Cancel** is a flag the listener and curl watch. `ditto`, `codesign` and `shasum` are not stopped: their step ends first, and its result is thrown away. Quitting waits for the same.
+- **The restart is refused** while an editor document is unsaved (a quit of the desktop asks nothing) and while another process runs this program, whose files would change under it. The checked build stays in the staging folder, so the next try downloads nothing; a quit removes it.
+
+## The swap at the end
+
+`Application::Cleanup` takes the `PendingAppInstall`, destroys the updater and swaps only after `OnApplicationDeinit`: the worker threads are joined, so nothing reads the bundle, and the log still writes. A detached `/bin/sh` then waits for the process to end, removes the staging folder and opens the app, on the project that was open. Paths reach it as positional arguments. After a failed swap it opens the old app, and keeps the staging folder when that holds the only copy of it.

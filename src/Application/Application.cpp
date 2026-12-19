@@ -35,6 +35,7 @@
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/Utils/EngineVersion.h>
+#include <BECore/Utils/ToolProcess.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
@@ -50,6 +51,7 @@
 #include <RemoteControl/WebSocketServer.h>
 #endif
 #if BE_WITH_EDITOR
+#include <Widgets/EditorLayout/AppUpdate/AppUpdater.h>
 #include <Widgets/EditorLayout/EditorSettings.h>
 #include <Widgets/EditorLayout/ReleaseCheck.h>
 #include <Widgets/McpConnect/McpConnectHost.h>
@@ -606,13 +608,24 @@ namespace BECore {
         CoreManager::GetUIBoxTextureCache().Clear();
         CoreManager::GetWidgetManager().DestroyAll();
 #if BE_WITH_EDITOR
-        // After the widgets, whose menu drives it: a request still under way ends here, not in the statics at exit
+        // After the widgets, whose menu drives them: a request or a step still under way ends here, not in the statics at exit
+        Optional<PendingAppInstall> appInstall;
+        if (AppUpdater::IsInstanceCreated()) {
+            appInstall = AppUpdater::GetInstance().TakePendingInstall();
+            AppUpdater::DestroyInstance();
+        }
         ReleaseCheck::DestroyInstance();
         // After the widgets: the destructor of the editor's layout widget stores the workspace into that folder
         RemoveEditorRunDirectory();
 #endif
         ApplicationEvents::ApplicationCleanUpEvent::Emit();
         CoreManager::GetInstance().OnApplicationDeinit({});
+#if BE_WITH_EDITOR
+        // No thread reads the bundle any more, and the log still writes
+        if (appInstall) {
+            InstallAppUpdate(*appInstall, &StartDetachedProgram);
+        }
+#endif
         // After the deinit: the worker threads have been joined, so every zone is complete in the trace
         FinishProfilerAndLog();
     }
