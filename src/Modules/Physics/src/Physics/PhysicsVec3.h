@@ -10,6 +10,8 @@ namespace BECore {
      * An element that is read without a z gives 0 and not the value the field held, so what was written reads back whatever the default of the field is.
      */
     struct PhysicsVec3 : Vec3 {
+        using MathBase = Vec3;  ///< code working by name takes and gives it whole, as a Vec3 (`Reflection/MathTypes.h`)
+
         constexpr PhysicsVec3() = default;
         constexpr PhysicsVec3(float x_, float y_, float z_) : Vec3(x_, y_, z_) {}
         constexpr PhysicsVec3(const Vec3& value) : Vec3(value) {}

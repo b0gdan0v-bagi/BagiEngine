@@ -86,6 +86,9 @@ namespace BECore {
         uint64_t opaqueHash = 0;
         /// Opaque and Value: the name the hash was made of, for messages only (its address is not the same in every translation unit, so `SameType` never looks at it)
         StringView opaqueName{};
+        /// Opaque: the math type that a type derived from one asks to be taken as (`using MathBase = Vec3;`), so that `MathTypeOf` answers for it; null for every
+        /// other type. Deriving alone does not set it: a type with state of its own (`UIColor` and its token) would lose it in a whole write. Not part of `SameType`
+        const TypeDesc* mathBase = nullptr;
 
         /// The name of the class of an Object or a Pointer; empty when the type has none.
         [[nodiscard]] StringView ObjectName() const {
@@ -267,6 +270,12 @@ namespace BECore {
             typename T::ValueOf;
         };
 
+        /// A type that names the math type it is taken as (`TypeDesc::mathBase`)
+        template <typename T>
+        concept HasMathBase = requires {
+            typename T::MathBase;
+        };
+
         /// A `BE_CLASS` / `BE_EVENT` type: the macro declares `GetStaticTypeMeta`, whatever translation unit defines it
         template <typename T>
         concept HasStaticMeta = requires {
@@ -376,6 +385,11 @@ namespace BECore {
                     desc.opaqueSize = sizeof(T);
                     desc.opaqueName = CompilerTypeName<T>();
                     desc.opaqueHash = StringUtils::GetHash(desc.opaqueName);
+                    if constexpr (HasMathBase<T>) {
+                        // A reader and a writer by offset treat the object as its MathBase, and an inherited alias must not pass a larger type
+                        static_assert(std::is_base_of_v<typename T::MathBase, T> && sizeof(T) == sizeof(typename T::MathBase), "MathBase is a base of the type and holds all of its state");
+                        desc.mathBase = &DescHolder<typename T::MathBase>::kValue;
+                    }
                 }
             }
             return desc;
