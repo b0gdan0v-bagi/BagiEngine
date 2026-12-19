@@ -34,3 +34,14 @@ The check: when the answer has a `model` member (meshes, triangles, joints, `war
 Then the scene: `scene_add_node`, `scene_add_component(type="ModelRendererComponent")`, `scene_set` its `model` to the answered `path`. Place and scale it with the `TransformComponent` of the node (read its fields with `describe_type` or `scene_get` of a node that has one). glTF is Y up and in metres: size it from the `world_bounding_box` the Blender tools report and put it on the ground. Look with `viewport_screenshot()`, run `content_validate()`, and save only when the person asks.
 
 If a step fails, say which and stop; do not model another one.
+
+## Publish a linked model
+<!-- keywords: bagi_model, live link, linked, publish, update the model, reload -->
+
+A `.blend` the person linked to a model of the game needs no import: a publish replaces the game's `.glb`, and the editor reloads it by itself while it watches files (it does by default).
+
+- Before you export a model the game already has, run execute_blender_code that reads `bpy.context.scene.get("bagi_model")` and `bpy.context.scene.get("bagi_game")`. A value is the model this scene is linked to: check that it is the one the person means, in the game that is open. No value: the scene is not linked, so use the other recipes.
+- To publish, set a `log_mark`, then run execute_blender_code that calls `sys.modules["bagi_blender_live"].publish()` and shows its answer. It exports the linked collection, else what is visible, has the engine read the file and only then replaces the game's. Nothing is decimated or scaled.
+- `ok` false: tell the person the `error`; the game's model is as it was. `ok` true: tell them the `warnings`, read the log with `log_since` and look with `viewport_screenshot()`.
+- No `bagi_blender_live` in `sys.modules`: the live link is not installed in this Blender. Say so and let the person install it (the engine's guide tells how, on its page about an animated 3D model). Do not write over the game's file yourself.
+- Never link a scene and never turn on export on save (`bagi_live`) without the person's word.
