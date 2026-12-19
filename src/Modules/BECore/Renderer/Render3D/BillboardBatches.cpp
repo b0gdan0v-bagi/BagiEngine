@@ -1,5 +1,6 @@
 #include "BillboardBatches.h"
 
+#include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
 #include <cmath>
 
@@ -43,6 +44,11 @@ namespace BECore {
             _instances.push_back(BillboardInstance{Vec4{billboard.position, billboard.rotation}, Vec4{billboard.uvOffset.x, billboard.uvOffset.y, billboard.uvSize.x, billboard.uvSize.y},
                                                    billboard.size, billboard.color});
         }
+    }
+
+    uint32_t BillboardBatches::CountFartherThan(float depth) const {
+        const auto place = eastl::lower_bound(_order.begin(), _order.end(), depth, [](const Entry& entry, float limit) { return entry.depth > limit; });
+        return static_cast<uint32_t>(place - _order.begin());
     }
 
 }  // namespace BECore

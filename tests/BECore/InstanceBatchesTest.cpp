@@ -346,6 +346,27 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(InstanceBatchesTest, SaysWhereTheInstancesThatKeepTheListOrderAreAndWhichTheyAre) {
+        Add(_cube, _wood);
+        Add(_cube, _wood, kTranslucent);
+        Add(_cube, _wood);
+        Add(_cube, _wood, kTranslucent);
+        Build();
+        // One draw of all four: the translucent ones are no batch of their own
+        ASSERT_EQ(_batches.LitDraws().size(), 1u);
+        EXPECT_EQ(_batches.TranslucentBegin(), 2u);
+        ASSERT_EQ(_batches.TranslucentInstances().size(), 2u);
+        EXPECT_EQ(_batches.TranslucentInstances()[0], 1u);
+        EXPECT_EQ(_batches.TranslucentInstances()[1], 3u);
+
+        // One culled from the picture, and drawn in the shadow map alone, whose data follows the picture's
+        const Array<uint8_t, 4> visibility{kDrawnInPicture | kDrawnInShadowMap, kDrawnInShadowMap, kDrawnInPicture, kDrawnInPicture};
+        _batches.Build({_list.data(), _list.size()}, {visibility.data(), visibility.size()});
+        EXPECT_EQ(_batches.TranslucentBegin(), 2u);
+        ASSERT_EQ(_batches.TranslucentInstances().size(), 1u);
+        EXPECT_EQ(_batches.TranslucentInstances()[0], 3u);
+    }
+
     TEST_F(InstanceBatchesTest, ASteadyBuildAllocatesNothing) {
         for (int i = 0; i < 32; ++i) {
             Add(i % 2 == 0 ? _cube : _other, i % 3 == 0 ? _wood : _stone, i % 5 == 0 ? kTranslucent : kOpaque);

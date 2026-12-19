@@ -14,6 +14,8 @@ namespace BECore::Tests {
         constexpr uint32_t kOutputWidth = 320;
         constexpr uint32_t kOutputHeight = 200;
         constexpr float kTolerance = 1e-5f;
+        constexpr Color kOpaque{255, 255, 255, 255};
+        constexpr Color kTranslucent{255, 255, 255, 128};
 
         struct ParticleFixture {
             ParticleFixture() : device(New<RecordingGpuDevice>()) {
@@ -28,6 +30,32 @@ namespace BECore::Tests {
 
             void AddCube() {
                 scene.instances.push_back(MeshInstance{cube.Get(), Material{}, Mat4::Identity()});
+            }
+
+            /// A cube at @p z that keeps the list order, or an opaque one; the default camera looks from z = 5 toward -z
+            void AddCubeAt(float z, Color tint = kTranslucent, float x = 0.0f) {
+                scene.instances.push_back(MeshInstance{cube.Get(), Material{{}, tint}, Mat4::Translation(Vec3{x, 0.0f, z})});
+            }
+
+            /// One billboard a z, all in the billboards of one group
+            void SetBillboards(std::initializer_list<float> places) {
+                billboards.clear();
+                for (const float z : places) {
+                    billboards.push_back(Billboard{.position = Vec3{0.0f, 0.0f, z}});
+                }
+            }
+
+            /// What the lit pass drew, instance by instance, in order
+            Vector<String> Drawn() const {
+                Vector<String> drawn;
+                for (const RecordedDraw& draw : device->draws) {
+                    const bool billboard = draw.pipeline->GetDesc().shader == ShaderIds::particle3D;
+                    for (uint32_t i = 0; i < draw.instanceCount; ++i) {
+                        const float z = billboard ? draw.InstanceAs<BillboardInstance>(i).placement.z : (draw.InstanceAs<InstanceData>(i).model * Vec4{0.0f, 0.0f, 0.0f, 1.0f}).z;
+                        drawn.push_back(Format("{} {}", billboard ? "smoke" : "mesh", static_cast<int>(z)));
+                    }
+                }
+                return drawn;
             }
 
             void AddGroup(ITexture* texture = nullptr, BlendMode blend = BlendMode::Alpha) {
@@ -161,6 +189,91 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->pipelinesCreated, made);
         EXPECT_EQ(f.device->buffersCreated, buffers);
         EXPECT_EQ(f.BillboardDraws().size(), 2u);
+    }
+
+    TEST(Renderer3DParticleTest, BillboardsGoBehindBetweenAndInFrontOfTranslucentMeshes) {
+        ParticleFixture f;
+        f.AddCubeAt(0.0f);
+        f.AddCubeAt(2.0f);
+        f.SetBillboards({3.0f, -1.0f, 1.0f});
+        f.AddGroup(f.smoke.Get());
+        f.Render();
+
+        EXPECT_EQ(f.Drawn(), (Vector<String>{"smoke -1", "mesh 0", "smoke 1", "mesh 2", "smoke 3"}));
+        // A mesh cut off from its batch has its own state again, not what the billboards left
+        for (const RecordedDraw& draw : f.device->draws) {
+            if (draw.pipeline->GetDesc().shader != ShaderIds::particle3D) {
+                EXPECT_EQ(draw.pipeline->GetDesc().shader, ShaderIds::lit3DInstanced);
+                EXPECT_NE(draw.textures[0], f.smoke.Get());
+                EXPECT_EQ(draw.constants[static_cast<size_t>(ConstantsSlot::Draw)].size(), 0u);
+            }
+        }
+    }
+
+    TEST(Renderer3DParticleTest, TranslucentMeshesKeepTheirListOrderWhateverTheirDepths) {
+        ParticleFixture f;
+        f.AddCubeAt(2.0f);
+        f.AddCubeAt(0.0f);
+        // The one at z = 1 is nearer than the second mesh and farther than the first, which comes first in the list
+        f.SetBillboards({1.0f, 3.0f, -1.0f});
+        f.AddGroup();
+        f.Render();
+
+        EXPECT_EQ(f.Drawn(), (Vector<String>{"smoke -1", "smoke 1", "mesh 2", "mesh 0", "smoke 3"}));
+        EXPECT_EQ(f.device->draws.size(), 3u) << "the meshes are still one draw";
+    }
+
+    TEST(Renderer3DParticleTest, ABillboardFartherThanAnOpaqueAndATranslucentMeshOfOneBatchIsBetweenThem) {
+        ParticleFixture f;
+        f.AddCubeAt(-3.0f, kOpaque);
+        f.AddCubeAt(0.0f);
+        f.SetBillboards({-1.0f});
+        f.AddGroup();
+        f.Render();
+
+        EXPECT_EQ(f.Drawn(), (Vector<String>{"mesh -3", "smoke -1", "mesh 0"}));
+    }
+
+    TEST(Renderer3DParticleTest, ATranslucentMeshThatIsCulledCutsNothing) {
+        ParticleFixture f;
+        f.AddCubeAt(2.0f, kTranslucent, 100.0f);
+        f.AddCubeAt(0.0f);
+        f.SetBillboards({1.0f, -1.0f});
+        f.AddGroup();
+        f.Render();
+
+        EXPECT_EQ(f.Drawn(), (Vector<String>{"smoke -1", "mesh 0", "smoke 1"}));
+    }
+
+    TEST(Renderer3DParticleTest, WithoutCullingTheDepthOfAMeshIsStillThatOfItsBox) {
+        ParticleFixture f;
+        f.renderer3D.SetCullingEnabled(false);
+        f.AddCubeAt(0.0f);
+        f.SetBillboards({1.0f, -1.0f});
+        f.AddGroup();
+        f.Render();
+
+        EXPECT_EQ(f.Drawn(), (Vector<String>{"smoke -1", "mesh 0", "smoke 1"}));
+    }
+
+    TEST(Renderer3DParticleTest, BillboardsOfSeveralTexturesAreCutByAMeshToo) {
+        ParticleFixture f;
+        const Array<uint8_t, 4> pixel = {4, 3, 2, 1};
+        const IntrusivePtr<ITexture> spark = f.renderer.CreateTexture(pixel.data(), 1, 1);
+        f.AddCubeAt(0.0f);
+        f.SetBillboards({-3.0f, 1.0f});
+        f.AddGroup(f.smoke.Get());
+        const Array<Billboard, 2> sparks{Billboard{.position = Vec3{0.0f, 0.0f, -2.0f}}, Billboard{.position = Vec3{0.0f, 0.0f, 2.0f}}};
+        f.scene.billboardGroups.push_back(BillboardGroup{{sparks.data(), sparks.size()}, spark.Get()});
+        f.Render();
+
+        EXPECT_EQ(f.Drawn(), (Vector<String>{"smoke -3", "smoke -2", "mesh 0", "smoke 1", "smoke 2"}));
+        const Vector<const RecordedDraw*> draws = f.BillboardDraws();
+        ASSERT_EQ(draws.size(), 4u);
+        EXPECT_EQ(draws[0]->textures[0], f.smoke.Get());
+        EXPECT_EQ(draws[1]->textures[0], spark.Get());
+        EXPECT_EQ(draws[2]->textures[0], f.smoke.Get());
+        EXPECT_EQ(draws[3]->textures[0], spark.Get());
     }
 
 }  // namespace BECore::Tests

@@ -30,6 +30,9 @@ namespace BECore {
         /// The depth of a billboard is the distance of its centre from @p eye along @p forward, a unit vector
         void Build(Span<const BillboardGroup> groups, const Vec3& eye, const Vec3& forward);
 
+        /// How many of Instances() are deeper than @p depth: they are its first ones. 0 for a depth that is not a number
+        [[nodiscard]] uint32_t CountFartherThan(float depth) const;
+
         /// In draw order
         [[nodiscard]] Span<const BillboardInstance> Instances() const {
             return {_instances.data(), _instances.size()};

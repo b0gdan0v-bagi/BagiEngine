@@ -61,7 +61,10 @@ namespace BECore {
      * Instances of a skinned mesh are grouped by the same rules, so a crowd of one character is one draw in as many poses. Those next to each
      * other in the list that name the same joints (the meshes of one character) send them to the GPU once.
      *
-     * The billboards are drawn after every instance, far to near across all groups, hidden by what is drawn nearer and hiding nothing.
+     * The billboards are drawn far to near across all groups, hidden by what is nearer and hiding nothing. They come after every opaque instance;
+     * the translucent ones keep their list order among themselves, and a billboard is drawn before the first of them that is nearer to the camera
+     * than it (by the centre of its box along the view), else after the last one. So smoke behind glass shows through it and smoke in front
+     * covers it.
      */
     struct Scene3D {
         Camera3D camera;

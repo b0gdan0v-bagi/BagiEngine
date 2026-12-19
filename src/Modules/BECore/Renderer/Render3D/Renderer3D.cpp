@@ -196,10 +196,14 @@ namespace BECore {
             const IGpuPipeline* _bound = nullptr;
         };
 
+        /// The @p cut of DrawBatches() for a pass that draws nothing between its instances
+        constexpr auto kDrawUncut = [](const InstanceBatch&, const auto&) {};
+
         /// One instanced draw per batch of @p draws over @p instances and, for the skinned ones, @p joints; @p bind sets what a batch needs
-        /// besides its mesh and instances
-        template <typename Bind>
-        void DrawBatches(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceBatch> draws, Bind bind) {
+        /// besides its mesh and instances. @p cut may split a batch to draw something else inside it: it is given the batch and a function that
+        /// draws what is left of it up to an instance of @p instances, after which it may change the state of the pass
+        template <typename Bind, typename Cut>
+        void DrawBatches(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, Span<const InstanceBatch> draws, Bind bind, Cut cut) {
             if (instances.Empty()) {
                 return;
             }
@@ -211,11 +215,20 @@ namespace BECore {
                 if (draw.skinned && joints.Empty()) {
                     continue;
                 }
-                bind(draw);
-                device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
-                device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
-                device.SetFrameInstances(instances, draw.firstInstance);
-                device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, draw.instanceCount);
+                uint32_t first = draw.firstInstance;
+                const auto drawUpTo = [&](uint32_t end) {
+                    if (end == first) {
+                        return;
+                    }
+                    bind(draw);
+                    device.SetVertexBuffer(draw.mesh->GetVertexBuffer());
+                    device.SetIndexBuffer(draw.mesh->GetIndexBuffer(), Mesh::GetIndexType());
+                    device.SetFrameInstances(instances, first);
+                    device.DrawIndexedInstanced(draw.mesh->IndexCount(), 0, 0, end - first);
+                    first = end;
+                };
+                cut(draw, drawUpTo);
+                drawUpTo(draw.firstInstance + draw.instanceCount);
             }
         }
 
@@ -765,7 +778,8 @@ namespace BECore {
         const auto drawCasters = [&](const Mat4& viewProjection) {
             const ShadowPassConstants frame{viewProjection};
             PassPipeline pipeline(device, BytesOf(frame));
-            DrawBatches(device, instances, joints, _batches.ShadowDraws(), [this, &pipeline](const InstanceBatch& draw) { pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]); });
+            const auto bind = [this, &pipeline](const InstanceBatch& draw) { pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]); };
+            DrawBatches(device, instances, joints, _batches.ShadowDraws(), bind, kDrawUncut);
         };
         if (_cascades.count == 0) {
             drawCasters(lightViewProjection);
@@ -949,7 +963,7 @@ namespace BECore {
         const Span<const InstanceBatch> draws = _batches.LitDraws();
         PassPipeline pipeline(gpu, BytesOf(frame));
         bool shadowSlotTaken = false;  // a material's shader may put a texture of its own where the surface shaders read the shadow map
-        DrawBatches(gpu, instances, joints, draws, [&](const InstanceBatch& draw) {
+        const auto bindLit = [&](const InstanceBatch& draw) {
             const LitBinding& binding = _litBindings[static_cast<size_t>(&draw - draws.data())];
             pipeline.Use(*binding.pipeline);
             if (binding.ownShader) {
@@ -970,19 +984,52 @@ namespace BECore {
                 }
             }
             gpu.SetTexture(draw.surface ? firstMapSlot + kSurfaceEnvironmentOffset : firstMapSlot, environmentTexture);
-        });
-        if (!billboards.Empty()) {
-            const BillboardDrawConstants basis{Vec4{camera.right, 0.0f}, Vec4{camera.up, 0.0f}};
-            for (const BillboardDraw& draw : _billboards.Draws()) {
+        };
+
+        // The billboards are drawn far to near: those drawn so far, and the draw that holds the next one
+        const BillboardDrawConstants basis{Vec4{camera.right, 0.0f}, Vec4{camera.up, 0.0f}};
+        uint32_t billboardsDrawn = 0;
+        size_t billboardDraw = 0;
+        const auto drawBillboardsUpTo = [&](uint32_t end) {
+            while (billboardsDrawn < end) {
+                const BillboardDraw& draw = _billboards.Draws()[billboardDraw];
+                const uint32_t drawEnd = draw.firstInstance + draw.instanceCount;
+                const uint32_t last = std::min(drawEnd, end);
                 pipeline.Use(*_billboardPipelines[FormatIndex(format)][static_cast<size_t>(draw.blend)]);
                 gpu.SetConstants(ConstantsSlot::Draw, BytesOf(basis));
                 gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
                 gpu.SetVertexBuffer(*_billboardCorners);
                 gpu.SetIndexBuffer(*_billboardIndices, IndexType::Uint16);
-                gpu.SetFrameInstances(billboards, draw.firstInstance);
-                gpu.DrawIndexedInstanced(static_cast<uint32_t>(kBillboardIndices.size()), 0, 0, draw.instanceCount);
+                gpu.SetFrameInstances(billboards, billboardsDrawn);
+                gpu.DrawIndexedInstanced(static_cast<uint32_t>(kBillboardIndices.size()), 0, 0, last - billboardsDrawn);
+                billboardsDrawn = last;
+                if (last == drawEnd) {
+                    ++billboardDraw;
+                }
             }
-        }
+        };
+        // A translucent mesh writes depth, so what is behind it has to be on the picture before it is: its depth is that of its box's centre
+        const auto depthOf = [&](uint32_t listIndex) {
+            const MeshInstance& instance = scene.instances[listIndex];
+            const Optional<Aabb> box = _cullingEnabled ? MeasuredBounds(listIndex) : WorldBounds(instance);
+            const Vec3 center = box ? CenterExtentsOf(*box).center : instance.model.TransformPoint({});
+            return Dot(center - scene.camera.position, camera.forward);
+        };
+        const auto cutByBillboards = [&](const InstanceBatch& draw, const auto& drawMeshesUpTo) {
+            if (billboards.Empty()) {
+                return;
+            }
+            const uint32_t translucentBegin = _batches.TranslucentBegin();
+            for (uint32_t i = std::max(draw.firstInstance, translucentBegin); i < draw.firstInstance + draw.instanceCount; ++i) {
+                const uint32_t behind = _billboards.CountFartherThan(depthOf(_batches.TranslucentInstances()[i - translucentBegin]));
+                if (behind > billboardsDrawn) {
+                    drawMeshesUpTo(i);
+                    drawBillboardsUpTo(behind);
+                }
+            }
+        };
+        DrawBatches(gpu, instances, joints, draws, bindLit, cutByBillboards);
+        drawBillboardsUpTo(billboards.count);
         gpu.EndPass();
         if (tonemapped) {
             _post.Resolve(gpu, base);

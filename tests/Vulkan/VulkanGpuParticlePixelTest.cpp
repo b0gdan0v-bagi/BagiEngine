@@ -1,0 +1,27 @@
+#include <Common/GpuParticleCases.h>
+#include <CoreVulkan/VulkanRendererBackend.h>
+#include <Vulkan/VulkanTestSupport.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        void ForEachParticleBackend(FunctionRef<void(VulkanRendererBackend&)> body) {
+            ForEachOffscreenBackend(GpuParticle::kWidth, GpuParticle::kHeight, body);
+        }
+
+    }  // namespace
+
+    TEST(VulkanGpuParticlePixelTest, ABillboardBlendsItsColourOverTheBackgroundAndStandsUpright) {
+        ForEachParticleBackend([](VulkanRendererBackend& backend) { GpuParticle::ExpectABillboardToBlendItsColourOverTheBackgroundAndToStandUpright(backend); });
+    }
+
+    TEST(VulkanGpuParticlePixelTest, AnOpaqueMeshHidesTheBillboardsBehindItAndAddAddsLight) {
+        ForEachParticleBackend([](VulkanRendererBackend& backend) { GpuParticle::ExpectAnOpaqueMeshToHideTheBillboardsBehindItAndAddToAddLight(backend); });
+    }
+
+    TEST(VulkanGpuParticlePixelTest, ABillboardShowsThroughATranslucentMeshAndCoversItFromTheFront) {
+        ForEachParticleBackend([](VulkanRendererBackend& backend) { GpuParticle::ExpectABillboardToShowThroughATranslucentMeshAndToCoverItFromTheFront(backend); });
+    }
+
+}  // namespace BECore::Tests

@@ -45,6 +45,9 @@ namespace BECore {
      * in which only they, their values or the joint matrices changed allocates nothing. When both passes draw the same instances they share one
      * run of Instances(), else those of the shadow pass follow those of the lit one.
      *
+     * The instances that keep the list order are the last of the lit pass, and TranslucentInstances() says which each is, so that a caller can
+     * put draws of its own between two of them.
+     *
      * The joint matrices of the skinned instances some pass draws are copied into one array, a span once for those that follow each other in the
      * list with it, and InstanceData::params.x says where an instance's own begin. A skinned instance is always a surface one.
      */
@@ -61,6 +64,14 @@ namespace BECore {
         /// In draw order; both lists of draws are runs of this one array
         [[nodiscard]] Span<const InstanceData> Instances() const {
             return {_data.data(), _data.size()};
+        }
+        /// Where in Instances() those of the lit pass that keep the list order begin; they reach to the last instance of the lit draws
+        [[nodiscard]] uint32_t TranslucentBegin() const {
+            return _translucentBegin;
+        }
+        /// The list index of each of them: element i is that of Instances()[TranslucentBegin() + i]
+        [[nodiscard]] Span<const uint32_t> TranslucentInstances() const {
+            return {_translucent.data(), _translucent.size()};
         }
         /// Runs of one mesh, texture, maps, surface, material and sidedness
         [[nodiscard]] Span<const InstanceBatch> LitDraws() const {
@@ -121,13 +132,19 @@ namespace BECore {
         void WriteDraws(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights);
         /// Appends the data of @p instance, whose joint matrices begin at @p firstJoint
         void AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights);
+        /// Writes `_translucent`; @p kFiltered as for GatherJoints()
+        template <bool kFiltered>
+        void GatherTranslucent(Span<const uint8_t> visibility);
         /// Cuts `_order` into `_runs`
         void MakeRuns();
         /// Gives every element of `_gathered` the first indices of its groups
         void FindFirsts();
 
         Vector<Key> _keys;
-        Vector<uint32_t> _order;  ///< the list indices of the instances with a mesh, in draw order
+        Vector<uint32_t> _order;    ///< the list indices of the instances with a mesh, in draw order
+        uint32_t _opaqueCount = 0;  ///< where in `_order` those that keep the list order begin
+        Vector<uint32_t> _translucent;
+        uint32_t _translucentBegin = 0;
         Vector<Run> _runs;
         Vector<InstanceData> _data;
         Vector<InstanceBatch> _litDraws;
