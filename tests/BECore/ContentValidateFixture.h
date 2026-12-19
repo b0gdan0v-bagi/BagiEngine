@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Resource/TextureLibrary.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
@@ -50,7 +51,14 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _manager.Reset();
+            for (const PoolString name : SpriteNames()) {
+                CoreManager::GetTextureLibrary().Remove(name);
+            }
             RemoveDirectory(_folder);
+        }
+
+        static Array<PoolString, 2> SpriteNames() {
+            return {"ok"_intern, "lost"_intern};
         }
 
         Path Root() const {
@@ -82,6 +90,12 @@ namespace BECore::Tests {
             const UniquePtr<IDeserializer> library = _configs.CreateDeserializer("TextureLibrary");
             ASSERT_NE(library, nullptr);
             _library.Load(*library);
+            // The components ask the program's library which of their fields a file holds, so it has to know the same sprites
+            for (const PoolString name : SpriteNames()) {
+                const SpriteEntry* const entry = _library.GetSprite(name);
+                ASSERT_NE(entry, nullptr);
+                CoreManager::GetTextureLibrary().AddOrUpdate(*entry);
+            }
             _manager = LoadSceneManager(_configs.GetConfig(ConfigNames::scene), MakeFileSystemNodeLoader(_fileSystem));
             _manager->Initialize();
             _active = _manager->GetSceneByName("Main"_intern);

@@ -237,6 +237,20 @@ namespace BECore::Tests {
         EXPECT_EQ(Undo(), EditResult::NothingToDo);
     }
 
+    TEST_F(UIFileDocumentTest, AChannelOfAThemeTokenColourTakesNoWrite) {
+        ASSERT_NO_FATAL_FAILURE(Start());
+
+        EXPECT_EQ(Write("elements[0].color.r", Number(10)), "read_only");
+        EXPECT_EQ(Write("elements[0].color.a", Number(0)), "read_only");
+
+        EXPECT_FALSE(_document->HasUnsavedEdits());
+        EXPECT_EQ(Read("elements[0].color.r"), "0");
+        // A literal colour takes it
+        EXPECT_EQ(Write("elements[0].children[0].color.r", Number(10)), "");
+        ASSERT_EQ(Save().size(), 0u);
+        EXPECT_NE(ReadFile(File()).find(R"(color="@primary")"), String::npos);
+    }
+
     TEST_F(UIFileDocumentTest, ASaveChangesTheLineOfTheEditedFieldAlone) {
         ASSERT_NO_FATAL_FAILURE(Start());
 

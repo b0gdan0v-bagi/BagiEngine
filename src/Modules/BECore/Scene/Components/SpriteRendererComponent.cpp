@@ -57,6 +57,13 @@ namespace BECore {
         }
     }
 
+    bool SpriteRendererComponent::IsFieldSaved(StringView field) const {
+        if (field != "texturePath" && field != "srcRect") {
+            return true;
+        }
+        return _spriteId.Empty() || CoreManager::GetTextureLibrary().GetSprite(_spriteId) == nullptr;
+    }
+
     void SpriteRendererComponent::LoadTexture() {
         _pending.Reset();
         if (_loadInBackground) {

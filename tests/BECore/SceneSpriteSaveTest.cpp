@@ -35,6 +35,10 @@ namespace BECore::Tests {
   <component type="SpriteRendererComponent" spriteId="SpriteSaveProbe" texturePath="assets/old.png"><srcRect x="1" y="2" w="3" h="4"/></component>
 </components></node>)";
 
+        constexpr const char* kUnknownIdNode = R"(<node name="Icon"><components>
+  <component type="SpriteRendererComponent" spriteId="SpriteSaveMissing" texturePath="assets/own.png"><srcRect x="1" y="2" w="3" h="4"/></component>
+</components></node>)";
+
         // A child that holds an id and one that holds a path of its own
         constexpr const char* kHolderNode = R"(<node name="Holder"><children>
   <node name="Icon"><components><component type="SpriteRendererComponent" spriteId="SpriteSaveProbe"/></components></node>
@@ -183,6 +187,20 @@ namespace BECore::Tests {
         sprite.ReloadTexture();
 
         EXPECT_EQ(Reference(node), R"(<node ref="nodes/Holder"><patch-set at-path="children[Own].components[type=SpriteRendererComponent]" spriteId="SpriteSaveProbe"/></node>)");
+    }
+
+    TEST_F(SceneSpriteSaveTest, ADuplicateAndASaveKeepThePathAndTheRectOfAnIdTheLibraryLacks) {
+        const SceneNode& node = LoadNode(kUnknownIdNode);
+        Scene& scene = Require(_manager->GetSceneByName("Main"_intern));
+
+        const IntrusivePtr<SceneNode> copy = scene.DuplicateNode(node);
+        const SpriteRendererComponent& duplicate = SpriteOf(Require(copy));
+        EXPECT_EQ(duplicate._texturePath.ToStringView(), "assets/own.png");
+        EXPECT_EQ(duplicate._srcRect.w, 3.0f);
+
+        const SpriteRendererComponent& reloaded = SaveAndReload();
+        EXPECT_EQ(reloaded._texturePath.ToStringView(), "assets/own.png");
+        EXPECT_EQ(reloaded._srcRect.w, 3.0f);
     }
 
     TEST_F(SceneSpriteSaveTest, ADuplicateTakesWhatTheLibraryGivesForTheId) {
