@@ -42,6 +42,29 @@ namespace BECore {
             return true;
         }
 
+        /**
+         * @brief Intersects() of every lane of @p boxes at once: bit i of the answer is the answer for lane i.
+         *
+         * A lane with a NaN is kept, so that is what a lane without a box holds.
+         */
+        [[nodiscard]] uint32_t IntersectsEach(const AabbBlock& boxes) const {
+            Array<uint32_t, AabbBlock::kLanes> outside{};
+            for (const Vec4& plane : _planes) {
+                const Vec3 reachPerHalf{std::abs(plane.x), std::abs(plane.y), std::abs(plane.z)};
+                // No branch in here: that is what lets the compiler take several lanes at a time
+                for (size_t i = 0; i < AabbBlock::kLanes; ++i) {
+                    const float distance = plane.x * boxes.centerX[i] + plane.y * boxes.centerY[i] + plane.z * boxes.centerZ[i] + plane.w;
+                    const float reach = reachPerHalf.x * boxes.halfX[i] + reachPerHalf.y * boxes.halfY[i] + reachPerHalf.z * boxes.halfZ[i];
+                    outside[i] |= static_cast<uint32_t>(distance + reach < 0.0f);
+                }
+            }
+            uint32_t kept = 0;
+            for (size_t i = 0; i < AabbBlock::kLanes; ++i) {
+                kept |= (outside[i] ^ 1u) << i;
+            }
+            return kept;
+        }
+
         /// The same for a sphere: false only when the whole of it is outside one of the planes; one with a NaN is kept
         [[nodiscard]] bool Intersects(const Vec3& center, float radius) const {
             for (const Vec4& plane : _planes) {

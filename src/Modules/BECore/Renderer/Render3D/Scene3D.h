@@ -25,13 +25,18 @@ namespace BECore {
         Optional<Aabb> bounds{};
     };
 
-    /// The box of @p instance in the world, in its pose; none without a mesh, or when neither the instance nor the mesh has one
-    /// (Mesh::GetBounds()). Allocates nothing
-    [[nodiscard]] inline Optional<Aabb> WorldBounds(const MeshInstance& instance) {
+    /// The box of @p instance in the space of its `model`, in its pose: the one it names, else its mesh's; none without a mesh, or when neither
+    /// has one (Mesh::GetBounds()). Allocates nothing
+    [[nodiscard]] inline Optional<Aabb> LocalBounds(const MeshInstance& instance) {
         if (instance.mesh == nullptr) {
             return std::nullopt;
         }
-        const Optional<Aabb> bounds = instance.bounds ? instance.bounds : instance.mesh->GetBounds(instance.joints);
+        return instance.bounds ? instance.bounds : instance.mesh->GetBounds(instance.joints);
+    }
+
+    /// LocalBounds() in the world
+    [[nodiscard]] inline Optional<Aabb> WorldBounds(const MeshInstance& instance) {
+        const Optional<Aabb> bounds = LocalBounds(instance);
         if (!bounds) {
             return std::nullopt;
         }

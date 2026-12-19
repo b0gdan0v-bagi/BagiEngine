@@ -920,6 +920,59 @@ namespace BECore::Tests {
         EXPECT_EQ(f.device->CountCommands(GpuCommandKind::EndPass), 2u);
     }
 
+    TEST(Renderer3DCullingTest, ALongListIsCulledInstanceByInstanceAndAShorterOneAfterItKeepsNothing) {
+        Renderer3DFixture f;
+        // The light's box is behind the camera, so no place is in both passes
+        f.scene.light.shadow = DirectionalShadow{.center = kBehindTheCamera, .radius = 2.0f};
+        const IntrusivePtr<Mesh> boxless = New<Mesh>(IntrusivePtr<IGpuBuffer>(&f.cube->GetVertexBuffer()), IntrusivePtr<IGpuBuffer>(&f.cube->GetIndexBuffer()), f.cube->IndexCount());
+        constexpr size_t kCount = 19;
+        constexpr size_t kBoxless = 11;  // one of those nowhere
+        constexpr size_t kShorter = 3;
+        Vector<float> inPicture;
+        Vector<float> inShadowMap;
+        f.scene.instances.clear();
+        for (size_t i = 0; i < kCount; ++i) {
+            // By turns in view, in the light's box and nowhere, each at an x of its own
+            const float shift = 0.05f * static_cast<float>(i);
+            const Array<Vec3, 3> places{Vec3{shift, 0.0f, 0.0f}, kBehindTheCamera + Vec3{-shift, 0.0f, 0.0f}, kFarAside + Vec3{shift, 0.0f, 0.0f}};
+            const Vec3 place = places[i % places.size()];
+            f.scene.instances.push_back(At(f.cube, place));
+            if (i % places.size() == 0) {
+                inPicture.push_back(place.x);
+            } else if (i % places.size() == 1) {
+                inShadowMap.push_back(place.x);
+            }
+        }
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(PlacesX(f.device->draws[0]), inShadowMap);
+        EXPECT_EQ(PlacesX(f.device->draws[1]), inPicture);
+        RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, kCount - inPicture.size());
+        EXPECT_EQ(counted.culledShadowInstances, kCount - inShadowMap.size());
+
+        // One without a box, far from both volumes: drawn in both passes and counted in neither
+        f.scene.instances[kBoxless] = At(boxless, kFarAside);
+        f.device->draws.clear();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        ASSERT_EQ(f.device->draws.size(), 4u);
+        EXPECT_EQ(PlacesX(f.device->draws[1]), Vector<float>{kFarAside.x});
+        EXPECT_EQ(PlacesX(f.device->draws[3]), Vector<float>{kFarAside.x});
+        counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, kCount - inPicture.size() - 1);
+        EXPECT_EQ(counted.culledShadowInstances, kCount - inShadowMap.size() - 1);
+
+        f.scene.instances.resize(kShorter);
+        f.device->draws.clear();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        ASSERT_EQ(f.device->draws.size(), 2u);
+        EXPECT_EQ(f.device->draws[0].instanceCount, 1u);
+        EXPECT_EQ(f.device->draws[1].instanceCount, 1u);
+        counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, kShorter - 1);
+        EXPECT_EQ(counted.culledShadowInstances, kShorter - 1);
+    }
+
     TEST(Renderer3DCullingTest, SwitchedOffEveryInstanceIsDrawnAndNoneCounted) {
         Renderer3DFixture f;
         f.scene.light.shadow = DirectionalShadow{.radius = 2.0f};

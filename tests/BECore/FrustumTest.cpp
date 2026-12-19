@@ -31,6 +31,24 @@ namespace BECore::Tests {
             return {center - Vec3{half, half, half}, center + Vec3{half, half, half}};
         }
 
+        constexpr uint32_t kEveryLane = (1u << AabbBlock::kLanes) - 1u;
+
+        /// Cubes of several sizes inside, outside and across every plane of both volumes above
+        Vector<Aabb> SpreadOfCubes() {
+            const Array<float, 7> aside{-12.0f, -5.0f, -2.0f, 0.0f, 1.0f, 4.0f, 12.0f};
+            const Array<float, 7> along{-12.0f, -10.0f, -5.0f, -1.5f, -1.0f, -0.5f, 3.0f};
+            const Array<float, 3> halves{0.25f, 0.5f, 1.5f};
+            Vector<Aabb> cubes;
+            for (const float x : aside) {
+                for (const float y : aside) {
+                    for (const float z : along) {
+                        cubes.push_back(Cube({x, y, z}, halves[cubes.size() % halves.size()]));
+                    }
+                }
+            }
+            return cubes;
+        }
+
     }  // namespace
 
     TEST(FrustumTest, ABoxOutsideOneOfTheSixPlanesIsOutAndOneThatCrossesItIsNot) {
@@ -94,6 +112,42 @@ namespace BECore::Tests {
         const Aabb far = Cube({100.0f, 0.0f, -5.0f});
         for (Aabb box : {Aabb{{nan, far.min.y, far.min.z}, far.max}, Aabb{far.min, {far.max.x, nan, far.max.z}}}) {
             EXPECT_TRUE(Perspective().Intersects(box));
+        }
+    }
+
+    TEST(FrustumTest, ABlockAnswersEachLaneAsTheBoxAlone) {
+        const Vector<Aabb> cubes = SpreadOfCubes();
+        for (const Frustum& frustum : {Perspective(), Orthographic()}) {
+            size_t kept = 0;
+            for (size_t first = 0; first + AabbBlock::kLanes <= cubes.size(); first += AabbBlock::kLanes) {
+                AabbBlock block;
+                for (size_t lane = 0; lane < AabbBlock::kLanes; ++lane) {
+                    block.Set(lane, TransformCenterExtents(Mat4::Identity(), cubes[first + lane]));
+                }
+                const uint32_t answer = frustum.IntersectsEach(block);
+                EXPECT_EQ(answer & ~kEveryLane, 0u);
+                for (size_t lane = 0; lane < AabbBlock::kLanes; ++lane) {
+                    const bool alone = frustum.Intersects(cubes[first + lane]);
+                    EXPECT_EQ((answer >> lane) & 1u, alone ? 1u : 0u) << "cube " << first + lane;
+                    kept += alone ? 1 : 0;
+                }
+            }
+            EXPECT_GT(kept, 0u);
+            EXPECT_LT(kept, cubes.size());
+        }
+    }
+
+    TEST(FrustumTest, ALaneThatIsNotANumberIsKeptAndItsNeighboursAreNot) {
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+        const CenterExtents outside = TransformCenterExtents(Mat4::Identity(), Cube({100.0f, 0.0f, -5.0f}));
+        for (size_t unknown = 0; unknown < AabbBlock::kLanes; ++unknown) {
+            AabbBlock block;
+            for (size_t lane = 0; lane < AabbBlock::kLanes; ++lane) {
+                block.Set(lane, outside);
+            }
+            block.Set(unknown, {{nan, nan, nan}, {}});
+            EXPECT_EQ(Perspective().IntersectsEach(block), 1u << unknown);
+            EXPECT_EQ(Orthographic().IntersectsEach(block), 1u << unknown);
         }
     }
 

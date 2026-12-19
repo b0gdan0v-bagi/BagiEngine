@@ -2,6 +2,7 @@
 
 #include <BECore/Math/Mat4.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Types/Types.h>
 #include <algorithm>
 #include <cmath>
 
@@ -25,14 +26,55 @@ namespace BECore {
         }
     };
 
-    /// The axis-aligned box around @p box moved by the affine @p matrix
-    [[nodiscard]] inline Aabb TransformBounds(const Mat4& matrix, const Aabb& box) {
-        const Vec3 center = matrix.TransformPoint((box.min + box.max) * 0.5f);
+    /// A box by its middle and half its size along each axis, the form a plane is tested against
+    struct CenterExtents {
+        Vec3 center;
+        Vec3 half;
+    };
+
+    /// The axis-aligned box around @p box moved by the affine @p matrix, as its center and half size
+    [[nodiscard]] inline CenterExtents TransformCenterExtents(const Mat4& matrix, const Aabb& box) {
+        const Vec3 center = (box.min + box.max) * 0.5f;
         const Vec3 half = (box.max - box.min) * 0.5f;
+        const auto moved = [&matrix, &center](size_t row) { return matrix(row, 0) * center.x + matrix(row, 1) * center.y + matrix(row, 2) * center.z + matrix(row, 3); };
         // Along each axis the box reaches as far as its three half axes do together
         const auto reach = [&matrix, &half](size_t row) { return std::abs(matrix(row, 0)) * half.x + std::abs(matrix(row, 1)) * half.y + std::abs(matrix(row, 2)) * half.z; };
-        const Vec3 around{reach(0), reach(1), reach(2)};
-        return {center - around, center + around};
+        return {{moved(0), moved(1), moved(2)}, {reach(0), reach(1), reach(2)}};
     }
+
+    /// The axis-aligned box around @p box moved by the affine @p matrix
+    [[nodiscard]] inline Aabb TransformBounds(const Mat4& matrix, const Aabb& box) {
+        const CenterExtents moved = TransformCenterExtents(matrix, box);
+        return {moved.center - moved.half, moved.center + moved.half};
+    }
+
+    /// kLanes boxes side by side, each number of them in a row of its own, so that a loop over the lanes of one plane can be vectorized
+    struct AabbBlock {
+        static constexpr size_t kLanes = 8;
+        using Row = Array<float, kLanes>;
+
+        Row centerX{};
+        Row centerY{};
+        Row centerZ{};
+        Row halfX{};
+        Row halfY{};
+        Row halfZ{};
+
+        void Set(size_t lane, const CenterExtents& box) {
+            centerX[lane] = box.center.x;
+            centerY[lane] = box.center.y;
+            centerZ[lane] = box.center.z;
+            halfX[lane] = box.half.x;
+            halfY[lane] = box.half.y;
+            halfZ[lane] = box.half.z;
+        }
+
+        /// The box of @p lane; after Set() of TransformCenterExtents(), what TransformBounds() answers
+        [[nodiscard]] Aabb Get(size_t lane) const {
+            const Vec3 center{centerX[lane], centerY[lane], centerZ[lane]};
+            const Vec3 half{halfX[lane], halfY[lane], halfZ[lane]};
+            return {center - half, center + half};
+        }
+    };
 
 }  // namespace BECore

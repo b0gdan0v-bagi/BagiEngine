@@ -153,8 +153,10 @@ namespace BECore {
             uint32_t shadowMap = 0;
         };
 
-        /// Writes into _bounds the box of each instance of @p scene
+        /// Writes into _bounds and _boxed the box of each instance of @p scene
         void MeasureBounds(const Scene3D& scene);
+        /// The box MeasureBounds() found for instance @p index, the WorldBounds() of it
+        [[nodiscard]] Optional<Aabb> MeasuredBounds(size_t index) const;
         /// The cascades of the shadow of @p scene, which has them, for a target of @p aspect. After MeasureBounds()
         ShadowCascades FitCascades(const Scene3D& scene, float aspect);
         /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect. After MeasureBounds() and with
@@ -204,9 +206,12 @@ namespace BECore {
         bool _skyFailureReported = false;          ///< until the sky pipeline is made
         Vector<LitBinding> _litBindings;           ///< per InstanceBatches::LitDraws()
         Vector<uint8_t> _visibility;               ///< per instance of the scene, for InstanceBatches::Build()
-        Vector<Optional<Aabb>> _bounds;            ///< per instance of the scene, as MeasureBounds() did
-        ShadowCascades _cascades;                  ///< of this Render(); a count of 0 without them
-        Vector<Optional<Aabb>> _casterBounds;      ///< the boxes of the instances with a mesh, for the fit of the cascades
+        /// The world box of instance i in lane i % kLanes of block i / kLanes; a lane of an instance without one holds a NaN center, which every
+        /// frustum keeps
+        Vector<AabbBlock> _bounds;
+        Vector<uint8_t> _boxed;                ///< per block of _bounds, a bit for each lane whose instance has a box
+        ShadowCascades _cascades;              ///< of this Render(); a count of 0 without them
+        Vector<Optional<Aabb>> _casterBounds;  ///< the boxes of the instances with a mesh, for the fit of the cascades
         LocalLightSelection _lightSelection;
         Vector<ObjectLights> _objectLights;  ///< per instance of the scene, for InstanceBatches::Build()
         uint64_t _shaderRevision = 0;        ///< of the ShaderLibrary, as the pipelines were last held against it
