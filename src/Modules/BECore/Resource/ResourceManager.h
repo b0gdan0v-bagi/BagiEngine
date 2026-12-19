@@ -172,6 +172,13 @@ namespace BECore {
          */
         bool Evict(StringView path);
 
+        /**
+         * @brief Evict() and put @p resource under @p path, for a caller that has read the new file itself
+         *
+         * As with Evict(), a handle already given out keeps the old resource. Main thread only.
+         */
+        void Replace(PoolString path, IntrusivePtr<IResource> resource);
+
         const ResourceCache& GetCache() const;
 
     private:

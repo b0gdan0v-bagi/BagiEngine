@@ -187,6 +187,12 @@ namespace BECore {
         return _cache.Remove(key);
     }
 
+    void ResourceManager::Replace(PoolString path, IntrusivePtr<IResource> resource) {
+        ASSERT(TaskManager::GetInstance().IsMainThread(), "ResourceManager::Replace is main-thread only");
+        _loads.Detach(path);
+        _cache.Put(path, std::move(resource));
+    }
+
     const ResourceCache& ResourceManager::GetCache() const {
         return _cache;
     }

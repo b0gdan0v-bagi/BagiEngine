@@ -4,6 +4,8 @@
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
+#include <Events/ModelEvents.h>
+#include <Events/SubscriptionHolder.h>
 #include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/PhysicsContacts.h>
 #include <Physics/PhysicsQueries3D.h>
@@ -28,7 +30,7 @@ namespace BECore {
      * the first PhysicsWorld3DComponent of the scene; without one nothing is simulated, and a scene that has a PhysicsWorld2DComponent is simulated in 2D
      * only.
      */
-    class PhysicsWorld3D final : public SceneSystem {
+    class PhysicsWorld3D final : public SceneSystem, public SubscriptionHolder {
     public:
         explicit PhysicsWorld3D(Scene& scene);
         ~PhysicsWorld3D() override;
@@ -122,6 +124,8 @@ namespace BECore {
         void Build(const PhysicsWorld3DComponent& settings);
         /// Destroys the Jolt world; the components stay registered
         void Drop();
+        /// The shapes of the colliders of the reloaded model are made anew: a step and a preview compare the path, which a new file keeps
+        void OnModelReloaded(const ModelEvents::ModelReloadedEvent& event);
         /// True when the scene has a 2D world component, which wins; logs that once while it is so
         bool IsRunIn2D();
         void SortRecordsByTree();

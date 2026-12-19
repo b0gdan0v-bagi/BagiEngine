@@ -30,6 +30,7 @@ Reads a component of a node of the active scene: `{node, id, component, path, va
 
 - The answer has both the path and the id, and `node` is the node's path now when you gave the id.
 - `component` is a type name of the node's components ("TransformComponent"); `index` picks one of several of that type, from 0; `path` is one field ("x", "color.r").
+- A UI element shows its style in `fields` as flat values (`width`), but a path goes through `style`: `elements[0].style.width.value` and `elements[0].style.width.unit`. A `not_found` message names where a member lies.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`, `too_long`.
 
 ## scene_set
@@ -187,6 +188,7 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 
 - Answers `{checked, document, errors, findings: [{component, document, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.
 - `cook` adds what the cook finds (use it before a save).
+- A `Layout` finding does not depend on the window: a Screen canvas is measured at its reference size and a SceneView or World one at the scene's default view, at density 1, and the message names that target. `ui_tree` shows the live window, so its layout issues can differ.
 - `project` (not with `document`) checks every loaded scene and, in the editor, every node file, screen and material in one call: `document` is `project`, `checked` counts what was looked at, and the `document` of a finding is the scene (`scene:<name>`) or document it stands in (empty in a single check). A document it had to open is closed again, so `doc_list` says the same after; a document you opened and edited is checked with its edits. The sprite library and the configs are not checked. It runs on the main thread: a large project takes a moment. Use it before the last `scene_save`.
 - Findings: errors come first, the list is cut at a limit (`truncated`), `errors` and `warnings` count all. A field that names a file by an absolute path of this machine is an error: bring the file in with `asset_import`.
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`.

@@ -39,8 +39,38 @@ namespace BECore {
             {ImGuiKey_F12, TerminalKey::F12},
         };
 
+        struct CharacterKey {
+            ImGuiKey imguiKey;
+            char text;
+        };
+
+        /// The characters besides letters and digits that Ctrl turns into a stroke
+        constexpr CharacterKey kCtrlCharacters[] = {
+            {ImGuiKey_Space, ' '}, {ImGuiKey_Backslash, '\\'}, {ImGuiKey_LeftBracket, '['}, {ImGuiKey_RightBracket, ']'}, {ImGuiKey_Period, '.'},
+        };
+
         constexpr int kLetterCount = ImGuiKey_Z - ImGuiKey_A + 1;
         constexpr int kDigitCount = ImGuiKey_9 - ImGuiKey_0 + 1;
+
+        /// The byte of a legacy terminal for Ctrl + @p key where libvterm would send something else or has no key for it; 0 for none
+        char LegacyControlByte(ImGuiKey key, bool alt) {
+            switch (key) {
+                case ImGuiKey_I:
+                    return '\t';
+                case ImGuiKey_J:
+                    return '\n';
+                case ImGuiKey_M:
+                    return '\r';
+                case ImGuiKey_LeftBracket:
+                    // With Alt it would be ESC ESC, which no program tells from two presses of Escape
+                    return alt ? '\0' : '\x1b';
+                case ImGuiKey_Minus:
+                case ImGuiKey_Slash:
+                    return '\x1f';
+                default:
+                    return '\0';
+            }
+        }
 
         TerminalKeyStroke TextStroke(char text, uint8_t modifiers) {
             TerminalKeyStroke stroke;
@@ -88,24 +118,27 @@ namespace BECore {
             return std::nullopt;
         }
         const uint8_t prefix = alt ? kTerminalModAlt : 0;
+        if (ctrl) {
+            // libvterm would send CSI u or nothing, and a shell reads neither: the byte goes as a character with no Ctrl left on it
+            if (const char byte = LegacyControlByte(key, alt); byte != '\0') {
+                return TextStroke(byte, prefix);
+            }
+        }
         if (key >= ImGuiKey_A && key < ImGuiKey_A + kLetterCount) {
             const char lower = static_cast<char>('a' + (key - ImGuiKey_A));
             if (ctrl) {
-                // libvterm sends Ctrl + I, J and M as CSI u, which a shell does not read; Tab and Enter have keys of their own
-                const bool needsCsiU = lower == 'i' || lower == 'j' || lower == 'm';
-                return needsCsiU ? Optional<TerminalKeyStroke>{} : Optional<TerminalKeyStroke>{TextStroke(lower, kTerminalModCtrl | prefix)};
+                return TextStroke(lower, kTerminalModCtrl | prefix);
             }
             return TextStroke(shift ? static_cast<char>(lower - 'a' + 'A') : lower, kTerminalModAlt);
         }
         if (ctrl) {
-            if (key == ImGuiKey_Space) {
-                return TextStroke(' ', kTerminalModCtrl | prefix);
+            if (key >= ImGuiKey_0 && key < ImGuiKey_0 + kDigitCount) {
+                return TextStroke(static_cast<char>('0' + (key - ImGuiKey_0)), kTerminalModCtrl | prefix);
             }
-            if (key == ImGuiKey_Backslash) {
-                return TextStroke('\\', kTerminalModCtrl | prefix);
-            }
-            if (key == ImGuiKey_RightBracket) {
-                return TextStroke(']', kTerminalModCtrl | prefix);
+            for (const CharacterKey& character : kCtrlCharacters) {
+                if (character.imguiKey == key) {
+                    return TextStroke(character.text, kTerminalModCtrl | prefix);
+                }
             }
             return std::nullopt;
         }

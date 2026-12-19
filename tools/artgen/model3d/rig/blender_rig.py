@@ -33,12 +33,12 @@ import rig_fit  # noqa: E402
 from blender_clean import (  # noqa: E402
     CleanError,
     _bounds_of,
-    _images_of,
     _keeping_the_session,
     _limit_images,
     _limit_influences,
     _selected,
     _triangles_of,
+    images_of,
     load_settings,
 )
 
@@ -304,7 +304,7 @@ def _rig_imported(input, output, settings):
     _limit_influences(meshes, settings["influencesPerVertex"])
     # Weightless, but the exporter leaves out a bone that does not deform, and the engine takes the shallowest joint as the root.
     armature.data.bones[ROOT].use_deform = True
-    _limit_images(_images_of(meshes), settings["maxTextureSide"])
+    _limit_images(images_of(meshes), settings["maxTextureSide"])
     for obj in meshes:
         obj.data.update()
     bpy.context.view_layer.update()

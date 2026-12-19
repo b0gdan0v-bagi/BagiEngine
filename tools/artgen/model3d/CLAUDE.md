@@ -49,6 +49,18 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 
 **A skeleton** for a static humanoid, with the clips `idle` and `walk` (`artgen.py rig`): `rig/CLAUDE.md`.
 
+## Live link
+
+The other direction from a generator: a person edits a model of a game in their own `.blend` and publishes it over the game's `.glb`, which a running editor reloads (`src/Modules/BECore/Model/CLAUDE.md`, "Reload of a changed file"). `blender_live.py` runs inside Blender: `link(game_root, target, collection=None)` and `publish()`, which a Blender MCP session calls after loading the file by its path, like the cleanup script. `blender_publish.py` (no `bpy`) holds the paths and the replacement of the game's file.
+
+- **The link is in the `.blend`**, as custom properties of the scene: `bagi_game` (the name of the game's folder), `bagi_model` (the virtual path `assets/.../<name>.glb`) and `bagi_collection` (empty: what is visible). A `.blend` travels between machines, so it holds no path of one: `gameRoots` of the git-ignored `../local.json` maps the name to this machine's folder. A copy of the `.blend` keeps the link. The record of `model-blend-source` is the other direction, model to source.
+- **A publish exports with `gltf` of `export_settings.json`** and the influences of the cleanup, and runs nothing else of it: a publish never changes the shape of a model, so more than `triangleBudget` triangles or an image over `maxTextureSide` is a warning. The selection, the mode and the frame stay the person's.
+- **Refused, the old file kept:** a target that is not a `.glb` under `assets/` or leads out of the game through a link, an export with no triangle, a file the engine refuses, and no verdict at all (no `engineProgram`, or it cannot run): the game's file is never replaced by one nobody checked. A relative `engineProgram` is taken from the game's folder first.
+
+**Install.** `blender --background --python tools/artgen/model3d/blender_live.py -- --install` (`--uninstall` takes it out again) writes a startup script into the person's Blender that loads this file from the engine checkout by its path: one copy of the export settings, updated with the engine. A moved checkout is installed again. Blender's `--factory-startup` skips it, so a test of the installed script gives Blender user folders of its own (`BLENDER_USER_*`) and never touches the person's.
+
+**The panel** ("Bagi" in the sidebar of the 3D view) links through a file browser (a file under a game's `assets/`; the name may be new), unlinks, exports and shows the last result. **Export on save** is the scene's `bagi_live`, off until the person turns it on and kept in the `.blend`; it publishes the scene on screen after each save. The save itself is never stopped: a refusal is in the panel and a popup.
+
 ## Picks of a CI run
 
 A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.

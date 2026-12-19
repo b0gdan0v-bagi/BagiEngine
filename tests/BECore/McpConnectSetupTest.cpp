@@ -50,11 +50,12 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(openCode, "opencode.json"));
         EXPECT_TRUE(Contains(openCode, Commented(kOpenCodeJson)));
         EXPECT_TRUE(Contains(openCode, "export BAGI_MCP_TOKEN=abc123secret\n"));
+        EXPECT_TRUE(Contains(openCode, "\n# OpenCode 2: start it as opencode --standalone,"));
 
         const String gemini = MakeMcpConnectSetup(McpConnectAgent::GeminiCli, kPort, kToken);
         EXPECT_TRUE(Contains(gemini, ".gemini/settings.json"));
         EXPECT_TRUE(Contains(gemini, Commented(kGeminiSettingsJson)));
-        EXPECT_FALSE(Contains(gemini, "opencode.json"));
+        EXPECT_FALSE(Contains(gemini, "opencode"));
     }
 
     TEST(McpConnectSetupTest, ThePastedTextRunsOnlyExportsAndComments) {

@@ -7,8 +7,6 @@
 #include <BECore/UI/UILayoutContext.h>
 #include <BECore/UI/UIPreview.h>
 #include <BECore/UI/UIPreviewOverlay.h>
-#include <BECore/UI/UITransition.h>
-#include <BECore/UI/UITransitionComponent.h>
 #include <cstdint>
 
 namespace BECore {
@@ -21,22 +19,17 @@ namespace BECore {
 
     /// What Collect() needs to put the live canvas back, kept by the caller so a probe that repeats allocates nothing
     struct UIElementShapesScratch {
-        struct SavedTransition {
-            UITransitionComponent* component = nullptr;  ///< into the tree of the canvas: valid for the one call that fills and empties the list
-            UITransitionRun run;
-            bool held = false;
-        };
+        using SavedTransition [[deprecated("use UICanvasLayout::Probe::SavedTransition")]] = UICanvasLayout::Probe::SavedTransition;
 
-        Vector<SavedTransition> transitions;
+        Vector<UICanvasLayout::Probe::SavedTransition> transitions;  ///< valid for the one call that fills it
         Vector<ElementMark> marks;
     };
 
     /**
      * @brief The same canvas element laid out for other devices: the pure part of the viewport's "other shapes". No ImGui, no scene.
      *
-     * A canvas has one layout at a time, so the live canvas is laid out for each shape in turn and put back (Collect()). The probe is what `ValidateOnMatrix` of the tests does, with the
-     * state of the live canvas kept: the layout context (`GetContext()`), the rects and `active` of every element (laid out again for it), and the run of each `UITransitionComponent`
-     * (a shape that chooses another visibility must not start a transition of the live element).
+     * A canvas has one layout at a time, so the live canvas is laid out for each shape in turn and put back (Collect(), `UICanvasLayout::Probe`). The probe is what `ValidateOnMatrix` of the
+     * tests does, with the state of the live canvas kept.
      */
     class UIElementShapes {
     public:

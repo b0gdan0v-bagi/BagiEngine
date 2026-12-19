@@ -97,6 +97,7 @@ namespace BECore::PropertyAccessData {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly, hidden) int32_t _sealed = 13;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) PaCore _frozen;
         BE_REFLECT_FIELD PaCore open;
+        BE_REFLECT_FIELD BE_FIELD_ATTRS(hidden) PaCore _veiled;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 100)) Vector<int32_t> _percents;
         BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) Vector<int32_t> _lockedList;
     };

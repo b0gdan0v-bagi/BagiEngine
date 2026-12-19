@@ -42,8 +42,10 @@ namespace BECore {
      * @brief The stroke of a press of @p key with @p modifiers (`kTerminalMod*`), or none when the press is typed text or nothing.
      *
      * Named keys (Enter, Tab, Backspace, Escape, the arrows, Home, End, PageUp, PageDown, Insert, Delete, F1 to F12) always map and
-     * carry the modifiers. A letter maps with Ctrl (a control character, Shift ignored; not I, J and M) or Alt (an ESC prefix); Alt alone also
-     * maps the digits and Space; Ctrl also maps Space, `\` and `]`. Everything else a person types arrives as characters, not as a key.
+     * carry the modifiers. A letter maps with Ctrl (a control character, Shift ignored) or Alt (an ESC prefix); Alt alone also maps the
+     * digits and Space; Ctrl also maps Space, the digits and `- . / [ \ ]`. Where a legacy terminal has a byte for a Ctrl chord that
+     * libvterm would not send (Ctrl + I, J, M, `[`, `-`, `/`), the stroke is that byte without Ctrl; a chord with no byte (Ctrl + `.`, a
+     * digit, Ctrl + Alt + `[`) goes as CSI u. Everything else a person types arrives as characters, not as a key.
      */
     [[nodiscard]] Optional<TerminalKeyStroke> MapTerminalKey(ImGuiKey key, uint8_t modifiers);
 

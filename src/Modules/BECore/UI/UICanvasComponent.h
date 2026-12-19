@@ -15,6 +15,7 @@
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UITooltip.h>
 #include <BECore/UI/UITransition.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 
 namespace BECore {
@@ -142,6 +143,13 @@ namespace BECore {
 
         /// Lays the canvas out for an output of this size now, as the next draw would. Draw() does it itself; this is for a caller that needs the rects before one
         void UpdateLayout(float outputWidth, float outputHeight);
+
+        /**
+         * @brief Lays the canvas out for @p context, calls @p visit while it stands so, and gives the live layout back (`UICanvasLayout::Probe`): for a check that must not depend on the window.
+         *
+         * It is no draw: the window view and its version stay, and a canvas that never had a layout has none again. @p visit reads the layout (GetLayout(), ValidateLayout()) and edits nothing.
+         */
+        void ProbeLayout(const UILayoutContext& context, FunctionRef<void()> visit);
 
         /// The findings of UILayoutValidator for the layout the canvas has, with the options of the program (`UISettings::minTouchSize`, the density of
         /// the layout's context); none before the first layout

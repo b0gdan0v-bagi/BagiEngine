@@ -64,8 +64,7 @@ namespace BECore::Tests {
         RegisterSceneSaveControl(service, scene, []() -> ConfigManager* { return nullptr; });
         RegisterSceneUndoControl(service, scene, history, {&documents, &panels, editor});
         RegisterDocumentControl(service, documents, panels, editor);
-        RegisterContentValidateControl(service, {scene, []() -> ConfigManager* { return nullptr; }, []() -> const TextureLibrary* { return nullptr; }, []() -> Optional<Vec2> { return std::nullopt; },
-                                                 &documents, &panels, editor});
+        RegisterContentValidateControl(service, {scene, []() -> ConfigManager* { return nullptr; }, []() -> const TextureLibrary* { return nullptr; }, &documents, &panels, editor});
         RegisterEditorStateControl(service, panels);
         RegisterEditorSelectionControl(service);
         RegisterViewportControl(service, viewport);

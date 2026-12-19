@@ -14,8 +14,8 @@ namespace BECore {
      * of the save would not give back, broken references of its authored nodes and of the screens of their canvases, instances whose node file does not
      * load, and the layout of those canvases
      *
-     * Writes no file and leaves the cached SceneConfig as it is: the save runs on a copy. Of the scene it changes only what a draw and a save make
-     * again: the layout of its canvases and the list a save writes. What is checked: `.claude/rules/control-validate-api.md`.
+     * Writes no file and leaves the cached SceneConfig as it is: the save runs on a copy. Of the scene it changes only what a save makes again, the list
+     * it writes: a canvas is measured in a probe of its layout (`UICanvasComponent::ProbeLayout`). What is checked: `.claude/rules/control-validate-api.md`.
      */
     void ValidateSceneContent(Scene& scene, const ContentCheckSources& sources, ContentFindings& findings);
 

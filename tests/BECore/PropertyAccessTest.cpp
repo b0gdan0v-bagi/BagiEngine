@@ -570,6 +570,42 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(missing.error().message, "'middle' has no member 'nope'")) << missing.error().message.c_str();
     }
 
+    TEST(PropertyAccessTest, AnUnknownFieldNamesWhereAStructBelowHasThatName) {
+        PaTop top;
+        const auto leaf = GetProperty(Ref(top), "depth");
+        ASSERT_FALSE(leaf.has_value());
+        EXPECT_EQ(leaf.error().code, PropertyErrorCode::not_found);
+        EXPECT_TRUE(Contains(leaf.error().message, "the object has no member 'depth'; a member of that name is at 'middle.core.depth'")) << leaf.error().message.c_str();
+
+        const auto written = SetProperty(Ref(top), "middle.depth", Int(1));
+        ASSERT_FALSE(written.has_value());
+        EXPECT_TRUE(Contains(written.error().message, "'middle.core.depth'")) << written.error().message.c_str();
+
+        const auto group = GetProperty(Ref(top), "core.nothing");
+        ASSERT_FALSE(group.has_value());
+        EXPECT_TRUE(Contains(group.error().message, "'middle.core' (members: depth, label)")) << group.error().message.c_str();
+
+        PaGuarded guarded;
+        const auto several = GetProperty(Ref(guarded), "depth");
+        ASSERT_FALSE(several.has_value());
+        EXPECT_TRUE(Contains(several.error().message, "members of that name are at 'frozen.depth', 'open.depth'")) << several.error().message.c_str();
+        EXPECT_FALSE(Contains(several.error().message, "veiled")) << several.error().message.c_str();
+    }
+
+    TEST(PropertyAccessTest, AnUnknownFieldSuggestsNothingInAListAMapOrAPointerList) {
+        PaContainers containers;
+        containers.items.push_back(MakeItem(1, "one"));
+        containers.nodes.push_back(New<PaNode>());
+
+        // `id` and `name` are members of the elements only, or of nothing
+        for (const StringView path : {StringView("id"), StringView("name"), StringView("items.id"), StringView("nodes.id"), StringView("table.id"), StringView("items[0].nothing")}) {
+            const auto missing = GetProperty(Ref(containers), path);
+            ASSERT_FALSE(missing.has_value()) << String(path).c_str();
+            EXPECT_EQ(missing.error().code, PropertyErrorCode::not_found) << String(path).c_str();
+            EXPECT_FALSE(Contains(missing.error().message, "that name")) << missing.error().message.c_str();
+        }
+    }
+
     TEST(PropertyAccessTest, AnEmptyReferenceAndATypeWithoutAVisitorAreRefused) {
         const auto empty = GetProperty(TypedRef{}, "x");
         ASSERT_FALSE(empty.has_value());

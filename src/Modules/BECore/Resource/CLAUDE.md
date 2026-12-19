@@ -68,6 +68,7 @@ One asset file holds the data of several consumers, so a headless run does not l
 | `LoadSerializedPart<T>(path, part)` / `LoadSerializedPartAsync<T>` | one part of a `*.asset.xml` (or `*.asset.bin`) file, `Optional<T>` (empty when the file does not open or the part or the object is absent); see "Asset parts" |
 | `RegisterLoader(loader)` | rarely needed, see below |
 | `ClearCache()` | releases every cached resource |
+| `Replace(path, resource)` | `Evict` and store a resource the caller made from the new file |
 
 ```cpp
 Task<void> LoadAssets() {

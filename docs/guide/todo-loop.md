@@ -1,6 +1,6 @@
 # The todo loop
 
-You will see what the todo loop does with an entry you filed: who works on it, what each of them leaves behind, what you can see at each step, and the few things that are only yours. The agents' own rules are the source of truth and live in `.claude/skills/todo-loop/SKILL.md`; this page tells the same story for a person, and a page that the skill contradicts is a bug of the page.
+You will see what the todo loop does with an entry you filed: who works on it, what each of them leaves behind, what you can see at each step, and the few things that are only yours. The agents' own rules are the source of truth and live in `.claude/skills/todo-loop/SPEC.md`; this page tells the same story for a person, and a page that the rules contradict is a bug of the page.
 
 You need an entry in the store ([Ask for a change](ask-for-a-change.md)) and the owner's access to it.
 
@@ -66,7 +66,7 @@ python3 tools/todo/worker.py list          # branch, cleanliness, session of eac
 
 `create` makes the folders; `list` shows each worker's branch, whether its tree is clean and its session. The editor panel "Todo Workers" shows the same in VS Code.
 
-Two entries that would change the same file wait for each other: their branches would conflict at the merge, and the merge tool does not resolve conflicts (`.claude/skills/todo-loop/SKILL.md`, "Parallel workers"). The loop compares the files each taken entry touches before it picks the next one. Your **main checkout** is then for trying a branch and for the merge. Do not edit files in a checkout while a loop runs in it: the loop works in that folder and starts only on a clean tree.
+Two entries that would change the same file wait for each other: their branches would conflict at the merge, and the merge tool does not resolve conflicts (`.claude/skills/todo-loop/SPEC.md`, "Parallel workers"). The loop compares the files each taken entry touches before it picks the next one. Your **main checkout** is then for trying a branch and for the merge. Do not edit files in a checkout while a loop runs in it: the loop works in that folder and starts only on a clean tree.
 
 ## When it stops
 
@@ -94,7 +94,7 @@ python3 tools/todo/worker.py start           a loop in every worker folder, in t
 python3 tools/todo/worker.py stop            stop those sessions (the conversations are kept)
 ```
 
-A loop needs every repository clean and the store answering (`.claude/skills/todo-loop/SKILL.md`, "Preconditions"); it stops with a message when one fails.
+A loop needs every repository clean and the store answering (`.claude/skills/todo-loop/SPEC.md`, "Preconditions"); it stops with a message when one fails.
 
 When a branch in `review` is not right, write what is wrong in a file and send the branch back:
 

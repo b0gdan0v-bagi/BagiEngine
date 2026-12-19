@@ -55,7 +55,8 @@ namespace BECore {
      * by `[i]`, a map value by its key (`["text"]`, or `[3]` for an integer key), a pointer, a pair (`first`, `second`) and an
      * object by their members, an `Optional` by its value (`maybe`; an empty one is `not_found`), a `Variant` by `choice.value`
      * (the active alternative). A path ends at a leaf (a number, a text, an enum, a bool): a struct, a list or a map is
-     * `not_a_value`. A `hidden` field can be read. Never changes @p root, never interns.
+     * `not_a_value`. The `not_found` of a member name that lies in a struct further down says where, in a write and a list edit too.
+     * A `hidden` field can be read. Never changes @p root, never interns.
      */
     [[nodiscard]] std::expected<PropertyValue, PropertyError> GetProperty(TypedRef root, StringView path);
     [[nodiscard]] std::expected<PropertyValue, PropertyError> GetProperty(TypedRef root, const PropertyPath& path);

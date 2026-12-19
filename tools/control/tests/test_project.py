@@ -156,7 +156,8 @@ def test_the_agent_files_parse_and_hold_no_secret(tmp_path):
         assert written == text
         if not path.endswith(".json"):
             continue
-        servers = next(value for key, value in json.loads(written).items() if key in ("mcpServers", "mcp"))
+        config = json.loads(written)
+        servers = config["mcp"]["servers"] if path == "opencode.json" else config["mcpServers"]
         assert list(servers) == ["bagi-editor"]
         assert "BAGI_MCP_TOKEN" in text
         assert not re.search(r"[A-Za-z0-9_-]{16,}", text.replace("BAGI_MCP_TOKEN", "").replace("BAGI_MCP_URL", "")), path

@@ -49,11 +49,154 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(MapTerminalKey(ImGuiKey_Backslash, kTerminalModCtrl)).text, '\\');
     }
 
-    TEST(TerminalKeyMapTest, CtrlIJAndMStayWithTheirOwnKeys) {
-        // libvterm would send these three as CSI u
-        EXPECT_FALSE(MapTerminalKey(ImGuiKey_I, kTerminalModCtrl).has_value());
-        EXPECT_FALSE(MapTerminalKey(ImGuiKey_J, kTerminalModCtrl).has_value());
-        EXPECT_FALSE(MapTerminalKey(ImGuiKey_M, kTerminalModCtrl).has_value());
+    TEST(TerminalKeyMapTest, EveryCtrlAndAltChordOfOpenCodeReachesTheProgram) {
+        constexpr uint8_t kShift = kTerminalModShift;
+        constexpr uint8_t kAlt = kTerminalModAlt;
+        constexpr uint8_t kCtrl = kTerminalModCtrl;
+        struct Chord {
+            ImGuiKey key;
+            uint8_t modifiers;
+            StringView bytes;
+        };
+        // The explicit length keeps the NUL of Ctrl + Space
+        const Chord chords[] = {
+            {ImGuiKey_A, kCtrl, "\x01"},
+            {ImGuiKey_B, kCtrl, "\x02"},
+            {ImGuiKey_C, kCtrl, "\x03"},
+            {ImGuiKey_D, kCtrl, "\x04"},
+            {ImGuiKey_E, kCtrl, "\x05"},
+            {ImGuiKey_F, kCtrl, "\x06"},
+            {ImGuiKey_G, kCtrl, "\x07"},
+            {ImGuiKey_I, kCtrl, "\x09"},
+            {ImGuiKey_J, kCtrl, "\x0a"},
+            {ImGuiKey_K, kCtrl, "\x0b"},
+            {ImGuiKey_L, kCtrl, "\x0c"},
+            {ImGuiKey_M, kCtrl, "\x0d"},
+            {ImGuiKey_N, kCtrl, "\x0e"},
+            {ImGuiKey_O, kCtrl, "\x0f"},
+            {ImGuiKey_P, kCtrl, "\x10"},
+            {ImGuiKey_R, kCtrl, "\x12"},
+            {ImGuiKey_T, kCtrl, "\x14"},
+            {ImGuiKey_U, kCtrl, "\x15"},
+            {ImGuiKey_V, kCtrl, "\x16"},
+            {ImGuiKey_W, kCtrl, "\x17"},
+            {ImGuiKey_X, kCtrl, "\x18"},
+            {ImGuiKey_Z, kCtrl, "\x1a"},
+            {ImGuiKey_Space, kCtrl, StringView("\0", 1)},
+            {ImGuiKey_Minus, kCtrl, "\x1f"},
+            {ImGuiKey_Period, kCtrl, "\x1b[46;5u"},
+            {ImGuiKey_LeftBracket, kCtrl, "\x1b"},
+            {ImGuiKey_RightBracket, kCtrl, "\x1d"},
+            {ImGuiKey_Backslash, kCtrl, "\x1c"},
+            {ImGuiKey_Slash, kCtrl, "\x1f"},
+            {ImGuiKey_0, kCtrl, "\x1b[48;5u"},
+            {ImGuiKey_1, kCtrl, "\x1b[49;5u"},
+            {ImGuiKey_2, kCtrl, "\x1b[50;5u"},
+            {ImGuiKey_3, kCtrl, "\x1b[51;5u"},
+            {ImGuiKey_4, kCtrl, "\x1b[52;5u"},
+            {ImGuiKey_5, kCtrl, "\x1b[53;5u"},
+            {ImGuiKey_6, kCtrl, "\x1b[54;5u"},
+            {ImGuiKey_7, kCtrl, "\x1b[55;5u"},
+            {ImGuiKey_8, kCtrl, "\x1b[56;5u"},
+            {ImGuiKey_9, kCtrl, "\x1b[57;5u"},
+            {ImGuiKey_Tab, kCtrl, "\x1b[9;5u"},
+            {ImGuiKey_Enter, kCtrl, "\x1b[13;5u"},
+            {ImGuiKey_Backspace, kCtrl, "\x1b[127;5u"},
+            {ImGuiKey_Delete, kCtrl, "\x1b[3;5~"},
+            {ImGuiKey_LeftArrow, kCtrl, "\x1b[1;5D"},
+            {ImGuiKey_RightArrow, kCtrl, "\x1b[1;5C"},
+
+            // A legacy terminal cannot tell Ctrl + Shift + a letter from Ctrl + the letter
+            {ImGuiKey_A, kCtrl | kShift, "\x01"},
+            {ImGuiKey_D, kCtrl | kShift, "\x04"},
+            {ImGuiKey_E, kCtrl | kShift, "\x05"},
+            {ImGuiKey_P, kCtrl | kShift, "\x10"},
+            {ImGuiKey_T, kCtrl | kShift, "\x14"},
+            {ImGuiKey_Tab, kCtrl | kShift, "\x1b[1;6Z"},
+
+            {ImGuiKey_A, kAlt,
+             "\x1b"
+             "a"},
+            {ImGuiKey_B, kAlt,
+             "\x1b"
+             "b"},
+            {ImGuiKey_D, kAlt,
+             "\x1b"
+             "d"},
+            {ImGuiKey_E, kAlt,
+             "\x1b"
+             "e"},
+            {ImGuiKey_F, kAlt,
+             "\x1b"
+             "f"},
+            {ImGuiKey_A, kAlt | kShift,
+             "\x1b"
+             "A"},
+            {ImGuiKey_B, kAlt | kShift,
+             "\x1b"
+             "B"},
+            {ImGuiKey_E, kAlt | kShift,
+             "\x1b"
+             "E"},
+            {ImGuiKey_F, kAlt | kShift,
+             "\x1b"
+             "F"},
+            {ImGuiKey_LeftArrow, kAlt, "\x1b[1;3D"},
+            {ImGuiKey_RightArrow, kAlt, "\x1b[1;3C"},
+            {ImGuiKey_UpArrow, kAlt, "\x1b[1;3A"},
+            {ImGuiKey_DownArrow, kAlt, "\x1b[1;3B"},
+            {ImGuiKey_LeftArrow, kAlt | kShift, "\x1b[1;4D"},
+            {ImGuiKey_RightArrow, kAlt | kShift, "\x1b[1;4C"},
+            {ImGuiKey_UpArrow, kAlt | kShift, "\x1b[1;4A"},
+            {ImGuiKey_DownArrow, kAlt | kShift, "\x1b[1;4B"},
+            {ImGuiKey_Home, kAlt, "\x1b[1;3H"},
+            {ImGuiKey_End, kAlt, "\x1b[1;3F"},
+            {ImGuiKey_Enter, kAlt, "\x1b\r"},
+            {ImGuiKey_Backspace, kAlt, "\x1b\x7f"},
+            {ImGuiKey_Delete, kAlt, "\x1b[3;3~"},
+
+            {ImGuiKey_B, kCtrl | kAlt, "\x1b\x02"},
+            {ImGuiKey_D, kCtrl | kAlt, "\x1b\x04"},
+            {ImGuiKey_E, kCtrl | kAlt, "\x1b\x05"},
+            {ImGuiKey_F, kCtrl | kAlt, "\x1b\x06"},
+            {ImGuiKey_G, kCtrl | kAlt, "\x1b\x07"},
+            {ImGuiKey_K, kCtrl | kAlt, "\x1b\x0b"},
+            {ImGuiKey_N, kCtrl | kAlt, "\x1b\x0e"},
+            {ImGuiKey_P, kCtrl | kAlt, "\x1b\x10"},
+            {ImGuiKey_U, kCtrl | kAlt, "\x1b\x15"},
+            {ImGuiKey_Y, kCtrl | kAlt, "\x1b\x19"},
+            {ImGuiKey_LeftBracket, kCtrl | kAlt, "\x1b[91;7u"},
+            {ImGuiKey_RightBracket, kCtrl | kAlt, "\x1b\x1d"},
+            {ImGuiKey_UpArrow, kCtrl | kAlt, "\x1b[1;7A"},
+            {ImGuiKey_DownArrow, kCtrl | kAlt, "\x1b[1;7B"},
+            {ImGuiKey_LeftArrow, kCtrl | kAlt, "\x1b[1;7D"},
+            {ImGuiKey_RightArrow, kCtrl | kAlt, "\x1b[1;7C"},
+            {ImGuiKey_PageUp, kCtrl | kAlt, "\x1b[5;7~"},
+            {ImGuiKey_PageDown, kCtrl | kAlt, "\x1b[6;7~"},
+            {ImGuiKey_Home, kCtrl | kAlt, "\x1b[1;7H"},
+            {ImGuiKey_End, kCtrl | kAlt, "\x1b[1;7F"},
+
+            {ImGuiKey_Enter, kShift, "\x1b[13;2u"},
+            {ImGuiKey_Tab, kShift, "\x1b[Z"},
+            {ImGuiKey_F2, kNoMods, "\x1bOQ"},
+            {ImGuiKey_F2, kShift, "\x1b[1;2Q"},
+        };
+
+        TerminalScreen screen(4, 20, 0);
+        String sent;
+        screen.SetOutputHandler([&sent](StringView bytes) { sent.append(bytes.data(), bytes.size()); });
+        for (const Chord& chord : chords) {
+            SCOPED_TRACE(::testing::Message() << ImGui::GetKeyName(chord.key) << " with modifiers " << static_cast<int>(chord.modifiers));
+            const Optional<TerminalKeyStroke> stroke = MapTerminalKey(chord.key, chord.modifiers);
+            ASSERT_TRUE(stroke.has_value());
+            sent.clear();
+            if (stroke->isText) {
+                screen.SendText(StringView(&stroke->text, 1), stroke->modifiers);
+            } else {
+                screen.SendKey(stroke->key, stroke->modifiers);
+            }
+            EXPECT_EQ(StringView(sent), chord.bytes);
+        }
     }
 
     TEST(TerminalKeyMapTest, AltIsTheEscapePrefix) {

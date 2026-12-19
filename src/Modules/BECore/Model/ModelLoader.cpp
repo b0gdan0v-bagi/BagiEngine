@@ -10,8 +10,27 @@
 
 namespace BECore {
 
+    std::expected<IntrusivePtr<ModelResource>, String> ReadModelFile(const FileSystem& fileSystem, PoolString path) {
+        const Path realPath = fileSystem.ResolvePath(path.ToStringView());
+        if (realPath.Empty()) {
+            return std::unexpected(String("cannot open the file"));
+        }
+        const auto bytes = ReadFileBytes(realPath);
+        if (!bytes) {
+            return std::unexpected("cannot read the file: {}"_format(bytes.error()));
+        }
+        auto model = ImportGlb({bytes->data(), bytes->size()});
+        if (!model) {
+            return std::unexpected(std::move(model.error()));
+        }
+        for (const String& warning : model->warnings) {
+            LOG_WARNING("Model '{}': {}", path.ToStringView(), warning);
+        }
+        return ModelResource::Create(path, std::move(*model));
+    }
+
     bool ModelLoader::CanLoad(StringView extension) const {
-        return extension == ".glb";
+        return extension == kModelFileSuffix;
     }
 
     Task<IntrusivePtr<IResource>> ModelLoader::LoadAsync(PoolString path) {
@@ -25,26 +44,12 @@ namespace BECore {
 
     IntrusivePtr<ModelResource> ModelLoader::LoadInternal(PoolString path) {
         BE_PROFILE_SCOPE("ModelLoader::Load");
-        const auto realPath = CoreManager::GetFileSystem().ResolvePath(path.ToStringView());
-        if (realPath.Empty()) {
-            LOG_ERROR("ModelLoader: cannot open '{}'", path.ToStringView());
-            return ModelResource::CreateFailed(path);
-        }
-        const auto bytes = ReadFileBytes(realPath);
-        if (!bytes) {
-            LOG_ERROR("ModelLoader: cannot read '{}': {}", path.ToStringView(), bytes.error());
-            return ModelResource::CreateFailed(path);
-        }
-
-        auto model = ImportGlb({bytes->data(), bytes->size()});
+        auto model = ReadModelFile(CoreManager::GetFileSystem(), path);
         if (!model) {
             LOG_ERROR("ModelLoader: '{}': {}", path.ToStringView(), model.error());
             return ModelResource::CreateFailed(path);
         }
-        for (const String& warning : model->warnings) {
-            LOG_WARNING("ModelLoader: '{}': {}", path.ToStringView(), warning);
-        }
-        return ModelResource::Create(path, std::move(*model));
+        return std::move(*model);
     }
 
 }  // namespace BECore
