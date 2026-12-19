@@ -47,6 +47,14 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 
 **Which Blender.** `artgen_blender.find_blender(explicit)` takes the first existing executable file of: `explicit` (`--blender`), `blenderProgram` of the git-ignored `../local.json`, `blender` on `PATH`, the standard places (`/Applications/Blender.app/Contents/MacOS/Blender`, the newest `Program Files\Blender Foundation\Blender *\blender.exe`, `/usr/bin/blender`, `/snap/bin/blender`); a name that is no file falls through to the next. `clean_model` runs the script with a time limit and answers `{ok, report}` or `{ok: false, error}`, raising nothing; Blender writes a temporary name beside the target, moved on success, so a failure leaves no half file.
 
+## Live link
+
+The other direction from a generator: a person edits a model of a game in their own `.blend` and publishes it over the game's `.glb`, which a running editor reloads (`src/Modules/BECore/Model/CLAUDE.md`, "Reload of a changed file"). `blender_live.py` runs inside Blender: `link(game_root, target, collection=None)` and `publish()`, which a Blender MCP session calls after loading the file by its path, like the cleanup script. `blender_publish.py` (no `bpy`) holds the paths and the replacement of the game's file.
+
+- **The link is in the `.blend`**, as custom properties of the scene: `bagi_game` (the name of the game's folder), `bagi_model` (the virtual path `assets/.../<name>.glb`) and `bagi_collection` (empty: what is visible). A `.blend` travels between machines, so it holds no path of one: `gameRoots` of the git-ignored `../local.json` maps the name to this machine's folder. A copy of the `.blend` keeps the link. The record of `model-blend-source` is the other direction, model to source.
+- **A publish exports with `gltf` of `export_settings.json`** and the influences of the cleanup, and runs nothing else of it: a publish never changes the shape of a model, so more than `triangleBudget` triangles or an image over `maxTextureSide` is a warning. The selection, the mode and the frame stay the person's.
+- **Refused, the old file kept:** a target that is not a `.glb` under `assets/` or leads out of the game through a link, an export with no triangle, a file the engine refuses, and no verdict at all (no `engineProgram`, or it cannot run): the game's file is never replaced by one nobody checked. A relative `engineProgram` is taken from the game's folder first.
+
 ## Picks of a CI run
 
 A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.
