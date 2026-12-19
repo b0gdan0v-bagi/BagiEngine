@@ -376,6 +376,7 @@ namespace BECore {
     }
 
     void Renderer3D::MeasureBounds(const Scene3D& scene) {
+        BE_PROFILE_SCOPE("Renderer3D::MeasureBounds");
         _bounds.resize(scene.instances.size());
         for (size_t i = 0; i < scene.instances.size(); ++i) {
             _bounds[i] = WorldBounds(scene.instances[i]);
@@ -394,6 +395,7 @@ namespace BECore {
     }
 
     Renderer3D::CulledCounts Renderer3D::Cull(const Scene3D& scene, float aspect) {
+        BE_PROFILE_SCOPE("Renderer3D::Cull");
         const Frustum camera = Frustum::FromViewProjection(ViewProjection(scene.camera, aspect));
         // What the shadow map looks through: a box, or one per cascade
         Array<Frustum, kMaxShadowCascades> light{};
@@ -718,10 +720,17 @@ namespace BECore {
             renderer.CountLights(static_cast<uint32_t>(_lightSelection.PictureLights().size()), _lightSelection.DroppedLights(), _lightSelection.LimitedObjects());
         }
         // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
-        const Span<const InstanceData> data = _batches.Instances();
-        const GpuFrameInstances instances = data.empty() ? GpuFrameInstances{} : gpu.AddFrameInstances(BytesOfAll(data), sizeof(InstanceData));
-        const Span<const Mat4> poses = _batches.Joints();
-        const GpuFrameStorage joints = poses.empty() ? GpuFrameStorage{} : gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
+        GpuFrameInstances instances;
+        GpuFrameStorage joints;
+        {
+            BE_PROFILE_SCOPE("Renderer3D::Upload");
+            if (const Span<const InstanceData> data = _batches.Instances(); !data.empty()) {
+                instances = gpu.AddFrameInstances(BytesOfAll(data), sizeof(InstanceData));
+            }
+            if (const Span<const Mat4> poses = _batches.Joints(); !poses.empty()) {
+                joints = gpu.AddFrameStorage(BytesOfAll(poses), kJointStorageStride);
+            }
+        }
 
         LitFrameConstants frame;
         if (lit) {
