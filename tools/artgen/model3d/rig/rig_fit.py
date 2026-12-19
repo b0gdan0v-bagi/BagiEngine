@@ -1,6 +1,6 @@
 """
-Finds the joints of a standing humanoid in the triangles of a watertight proxy of the whole model, or says why it is not one.
-Standard library only, so it runs inside Blender and outside it.
+The part of the rig that needs no Blender: standard library only, so it runs inside Blender and outside it. Above all it finds
+the joints of a standing humanoid in the triangles of a watertight proxy of the whole model, or says why it is not one.
 
 Axes are Blender's: Z up, the model faces -Y (the glTF front +Z), its left is +X. `fit(vertices, triangles)` returns a dict of
 landmarks in the axes and units of the input: `hips`, `spine`, `chest`, `neck`, `head`, `head_top`, and for each side `.L` / `.R`
@@ -451,3 +451,15 @@ def fit(vertices, triangles):
     normalised = [tuple((v[i] - origin[i]) / height for i in range(3)) for v in vertices]
     landmarks = _fit_normalised(normalised, triangles)
     return {name: tuple(point[i] * height + origin[i] for i in range(3)) for name, point in landmarks.items()}
+
+
+def cut_weights(weights, count):
+    """The `count` largest of {bone: weight}, each less the largest one left out, so that a vertex's weights change smoothly where
+    two bones trade places at the cut (a plain cut creases the surface there). Not normalised."""
+    ranked = sorted(weights.items(), key=lambda item: -item[1])
+    if len(ranked) <= count:
+        return dict(ranked)
+    dropped = ranked[count][1]
+    kept = {name: weight - dropped for name, weight in ranked[:count] if weight > dropped}
+    # All equal: there is nothing to subtract from
+    return kept or dict(ranked[:count])

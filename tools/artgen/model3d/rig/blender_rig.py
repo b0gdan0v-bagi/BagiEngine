@@ -1,6 +1,6 @@
 """
 Gives a static humanoid `.glb` a skeleton in Blender: Rigify's basic human metarig fitted to the joints rig_fit.py finds, turned
-into a game skeleton, the mesh weighted to it, one `.glb` exported. Run headless,
+into a game skeleton, the mesh weighted to it, the clips of rig_clips.py added, one `.glb` exported. Run headless,
 
     blender --background --factory-startup --python-exit-code 1 --python blender_rig.py -- \
         --input A.glb --output B.glb [--settings F]
@@ -28,6 +28,7 @@ for folder in (str(FOLDER), str(FOLDER.parent)):
     if folder not in sys.path:
         sys.path.append(folder)
 
+import rig_clips  # noqa: E402
 import rig_fit  # noqa: E402
 from blender_clean import (  # noqa: E402
     CleanError,
@@ -241,9 +242,9 @@ def _nearest_bone(point, segments):
     return min(segments, key=distance)
 
 
-def _bind(meshes, armature, to_weigh, vertices, triangles, weights):
+def _bind(meshes, armature, to_weigh, vertices, triangles, weights, influences):
     """Gives every vertex of the meshes the weights of the nearest point of the proxy, or of the nearest bone where that point has
-    none. Returns how many vertices took a bone."""
+    none, `influences` of them at most. Returns how many vertices took a bone."""
     tree = BVHTree.FromPolygons(vertices, triangles, all_triangles=True)
     segments = {bone.name: (bone.head_local.copy(), bone.tail_local.copy()) for bone in armature.data.bones if bone.use_deform}
     fallback = 0
@@ -260,7 +261,7 @@ def _bind(meshes, armature, to_weigh, vertices, triangles, weights):
             if sum(total.values()) <= MIN_WEIGHT:
                 total = {_nearest_bone(point, segments): 1.0}
                 fallback += 1
-            for name, weight in total.items():
+            for name, weight in rig_fit.cut_weights(total, influences).items():
                 if weight > 0.0:
                     groups[name].add([vertex.index], weight, "REPLACE")
         obj.modifiers.new("Armature", "ARMATURE").object = armature
@@ -274,7 +275,15 @@ def _export(objects, output, settings):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         exported = Path(folder) / "rig.glb"
-        arguments = dict(settings["gltf"], export_influence_nb=settings["influencesPerVertex"], export_all_influences=False)
+        arguments = dict(
+            settings["gltf"],
+            export_influence_nb=settings["influencesPerVertex"],
+            export_all_influences=False,
+            # With it the exporter takes every action of a live session that names these bones.
+            export_anim_single_armature=False,
+            # Only what is keyed is written: a sampled clip gets a translation channel wherever rounding moved a bone.
+            export_force_sampling=False,
+        )
         if "FINISHED" not in bpy.ops.export_scene.gltf(filepath=str(exported), use_selection=True, **arguments):
             raise RigError("Blender could not export the model")
         output.write_bytes(exported.read_bytes())
@@ -289,7 +298,7 @@ def _rig_imported(input, output, settings):
     armature = _skeleton(landmarks)
     weights = _solve(proxy, armature)
     bpy.data.objects.remove(proxy)
-    fallback = _bind(meshes, armature, to_weigh, vertices, triangles, weights)
+    fallback = _bind(meshes, armature, to_weigh, vertices, triangles, weights, settings["influencesPerVertex"])
     back = to_weigh.inverted()
     armature.data.transform(back)
     _limit_influences(meshes, settings["influencesPerVertex"])
@@ -299,7 +308,8 @@ def _rig_imported(input, output, settings):
     for obj in meshes:
         obj.data.update()
     bpy.context.view_layer.update()
-    _export([armature, *meshes], output, settings)
+    with rig_clips.clips(armature, meshes) as clips:
+        _export([armature, *meshes], output, settings)
 
     def as_gltf(point):
         x, y, z = back @ Vector(point)
@@ -309,7 +319,7 @@ def _rig_imported(input, output, settings):
         "ok": True,
         "blender": bpy.app.version_string,
         "joints": len(armature.data.bones),
-        "clips": [],
+        "clips": clips,
         "landmarks": {name: as_gltf(point) for name, point in landmarks.items()},
         "fallbackVertices": fallback,
         "triangles": sum(_triangles_of(obj) for obj in meshes),
