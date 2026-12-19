@@ -130,12 +130,7 @@ namespace BECore {
          * `Path`'s constructor (a template, so no two conversions compete for a `const char*`).
          */
         Path& operator/=(const Path& other) {
-            if (&other == this) {
-                const Path copy = other;  // Append grows _text, which the right side views
-                Append(copy.View());
-            } else {
-                Append(other.View());
-            }
+            Append(other.View());
             return *this;
         }
         Path& operator/=(StringView other);

@@ -1,11 +1,15 @@
+#include "SceneNestedNodesTest.h"
+
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/Scene/SceneNodeInstance.h>
 #include <BECore/SceneEventsTest.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <Generated/SceneNestedNodesTest.gen.hpp>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -34,7 +38,33 @@ namespace BECore::Tests {
 
         constexpr int32_t kInnerLayer = 3;
 
+        constexpr const char* kProbedNode = R"(
+<node name="Holder"><components>
+  <component type="AttachProbe"/>
+</components><children>
+  <node name="One"><components><component type="AttachProbe"/></components></node>
+  <node name="Two"><components><component type="AttachProbe"/></components></node>
+  <node name="Three"><components><component type="AttachProbe"/></components></node>
+</children></node>)";
+
+        IntrusivePtr<SceneNode> LoadProbedNode() {
+            pugi::xml_document document;
+            EXPECT_TRUE(document.load_string(kProbedNode));
+            return DeserializeNode(document.document_element(), "probed node");
+        }
+
+        AttachProbe& ProbeOf(const SceneNode& node) {
+            return *node.GetComponent<AttachProbe>();
+        }
+
     }  // namespace
+
+    void AttachProbe::OnAttached() {
+        ++attaches;
+        if (onAttach) {
+            onAttach();
+        }
+    }
 
     /// Nested `<children>` in the scene file: loading and the wiring of the nested nodes (the save is in SceneEditorSaveTest)
     class SceneNestedNodesTest : public ::testing::Test {
@@ -99,6 +129,41 @@ namespace BECore::Tests {
 
         EXPECT_EQ(top->updateCount, 1);
         EXPECT_EQ(nested->updateCount, 1);
+    }
+
+    TEST_F(SceneNestedNodesTest, AChildInsertedAheadWhileAttachingLeavesEveryChildAttachedOnce) {
+        Scene& scene = Load();
+        const IntrusivePtr<SceneNode> holder = LoadProbedNode();
+        const IntrusivePtr<SceneNode> front = New<SceneNode>();
+        front->AppendLoadedComponent(New<AttachProbe>());
+        ProbeOf(*holder).onAttach = [&scene, &holder, &front] { EXPECT_TRUE(scene.InsertNode(front, holder.Get(), 0)); };
+
+        ASSERT_TRUE(scene.InsertNode(holder));
+
+        ASSERT_EQ(holder->GetChildren().size(), 4u);
+        for (const auto& child : holder->GetChildren()) {
+            EXPECT_EQ(ProbeOf(*child).attaches, 1) << child->GetName().CStr();
+        }
+    }
+
+    TEST_F(SceneNestedNodesTest, ChildrenRemovedAndPutBackWhileAttachingLeaveTheOthersAttachedOnce) {
+        Scene& scene = Load();
+        const IntrusivePtr<SceneNode> holder = LoadProbedNode();
+        const IntrusivePtr<SceneNode> one = holder->GetChildren()[0];
+        const IntrusivePtr<SceneNode> two = holder->GetChildren()[1];
+        const IntrusivePtr<SceneNode> three = holder->GetChildren()[2];
+        // The last child leaves before its turn and comes back wired; then the second takes the first, attached already, from in front of itself
+        ProbeOf(*holder).onAttach = [&scene, &holder, &three] {
+            holder->RemoveChild(three.Get());
+            EXPECT_TRUE(scene.InsertNode(three, holder.Get(), 0));
+        };
+        ProbeOf(*two).onAttach = [&holder, &one] { holder->RemoveChild(one.Get()); };
+
+        ASSERT_TRUE(scene.InsertNode(holder));
+
+        EXPECT_EQ(ProbeOf(*one).attaches, 1);
+        EXPECT_EQ(ProbeOf(*two).attaches, 1);
+        EXPECT_EQ(ProbeOf(*three).attaches, 1);
     }
 
     TEST_F(SceneNestedNodesTest, TheDrawOrderFollowsTheTree) {

@@ -265,6 +265,15 @@ namespace BECore::Tests {
         EXPECT_EQ(path.View(), "a/b/a/b");
     }
 
+    TEST(PathTest, JoinOfAPathWithAViewOfItselfDoublesItWhenTheTextMustMove) {
+        const StringView text = "a-directory-name/another-directory-name";
+        Path path(text);
+
+        path /= path.View();
+
+        EXPECT_EQ(path.View(), "a-directory-name/another-directory-name/a-directory-name/another-directory-name");
+    }
+
     namespace {
 
         struct RelativeRow {

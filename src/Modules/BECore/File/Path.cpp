@@ -287,6 +287,12 @@ namespace BECore {
     }
 
     void Path::Append(StringView other) {
+        // A right side that views this text: the separator may move the buffer, and a drive's resize cuts it, before the view is read
+        if (other.data() >= _text.data() && other.data() < _text.data() + _text.size()) {
+            const String copy(other.data(), other.size());
+            Append(StringView(copy.data(), copy.size()));
+            return;
+        }
         const Parts otherParts = Split(other);
         const Parts ownParts = Split(View());
         const StringView otherRoot = other.substr(0, otherParts.rootNameEnd);

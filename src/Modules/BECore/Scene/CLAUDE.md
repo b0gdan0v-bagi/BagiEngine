@@ -42,7 +42,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 ## Component lifecycle
 
 1. Deserialization creates the component and calls `Initialize()` (the reflection hook: runs even when there is no node yet).
-2. `Scene::Initialize()` sets the node and calls `OnAttached()`, as `AddComponent` does at runtime. A child made there is wired once.
+2. `Scene::Initialize()` sets the node and calls `OnAttached()`, as `AddComponent` does at runtime. A child made or inserted there is wired once, and adding or removing children there skips none of the others.
 3. Do node-dependent setup (subscriptions, lookups, sibling components) in `OnAttached()`. It runs for the components of **every** scene, so subscribe with `SubscribeInScene` ("Gotchas").
 
 **Detached** (before step 2, after removal or replacement, once the node died): `TryGetNode()` / `TryGetScene()` are null and `SubscribeInScene` joins no update list. What can run then asks the `Try` pair. A node `RemoveChild()` took out still names its scene: do not outlive it.
