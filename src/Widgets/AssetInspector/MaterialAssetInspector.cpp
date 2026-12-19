@@ -244,6 +244,7 @@ namespace BECore {
     void MaterialAssetInspector::DrawParameter(size_t row) {
         const MaterialEdits::ParameterRow& shown = _view.GetParameters()[row];
         const PoolString name = shown.values.name;
+        const bool set = shown.set;  // Hold() may make the rows again
         MaterialParameter& values = _view.EditParameter(row);
         Array<float, 4> numbers = {values.x, values.y, values.z, values.w};
         const RowId field(name, "value");
@@ -267,7 +268,7 @@ namespace BECore {
             values.w = numbers[3];
             Hold(row);
         }
-        if (shown.set) {
+        if (set) {
             ImGui::SameLine();
             if (IconButton(ICON_LC_ROTATE_CCW, "Back to the default of the shader", RowId(name, "reset").text)) {
                 ResetParameter(name);
@@ -356,10 +357,20 @@ namespace BECore {
     }
 
     void MaterialAssetInspector::Hold(size_t row) {
-        const MaterialParameter& values = _view.GetParameters()[row].values;
+        const MaterialParameter values = _view.GetParameters()[row].values;
+        String path = Format("parameters.{}", values.name.ToStringView());
+        // A press on another field takes over from this one with no frame of no active item between, so FinishGesture() wrote nothing
+        if (_held && _heldPath != path) {
+            WriteHeld();
+            // The next change builds on what was written, and the next Draw() would take a stale view for another writer's
+            _view.Sync(*GetDocument());
+            if (row < _view.GetParameters().size() && _view.GetParameters()[row].values.name == values.name) {
+                _view.EditParameter(row) = values;
+            }
+        }
         if (!_held) {
             _held = _view.GetAsset();
-            _heldPath = Format("parameters.{}", values.name.ToStringView());
+            _heldPath = eastl::move(path);
         }
         MaterialEdits::PutItem(*_held, values);
         SetEditLine({});

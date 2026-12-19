@@ -22,6 +22,8 @@ namespace BECore {
         size_t filesWritten = 0;
         size_t elementsPatched = 0;
         Vector<String> notes;
+        /// The notes about an edit that stays an override of the scene file, so a scene save loses nothing of it. Every other note is a failure
+        size_t overridesKept = 0;
     };
 
     /**

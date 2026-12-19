@@ -50,6 +50,11 @@ namespace BECore::Tests {
             R"("workflows":[{"inputs":{"height":{"default":768},"sampler":{"choices":["euler","ddim"],"default":"euler"},"width":{"default":1024}},)"
             R"("name":"sdxl_basic","source":"engine"}]})";
 
+        /// kCatalogPoll with a second workflow after the preset's
+        constexpr StringView kTwoWorkflowsPoll =
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"}],"state":"ready",)"
+            R"("workflows":[{"inputs":{},"name":"sdxl_basic","source":"engine"},{"inputs":{},"name":"sdxl_inpaint","source":"engine"}]})";
+
         /// The default provider and a cloud one with listed sizes, an input of its own, no negative and no reference weight; a starter of each
         constexpr StringView kProvidersPoll =
             R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","reference":{"image":"knight.png","mode":"style"},"title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
@@ -293,6 +298,23 @@ namespace BECore::Tests {
 
         EXPECT_EQ(View().preset.index, 0);
         EXPECT_EQ(View().preset.name, "wood");
+    }
+
+    TEST_F(ArtGenPanelAssetTest, APickOfAWorkflowThatAPollHasDroppedChangesNothing) {
+        _control.listening = true;
+        _control.port = kPort;
+        Call("artgen_poll", kTwoWorkflowsPoll);
+        Settle();
+        ASSERT_EQ(View().preset.workflows.size(), 2u);
+        ASSERT_EQ(View().preset.workflowIndex, 0);
+
+        // The combo's write of the second row, in the frame after a poll that no longer lists it
+        Call("artgen_poll", kCatalogPoll);
+        static_cast<ArtGenPanelView*>(ArtGenPanelTestModel::instance->GetObject().Address())->preset.workflowIndex = 1;
+        Settle();
+
+        ASSERT_EQ(View().preset.workflows.size(), 1u);
+        EXPECT_EQ(View().preset.workflowIndex, 0);
     }
 
     TEST_F(ArtGenPanelAssetTest, SaveAsFillsTheNameOnOpenAndClosesOnSave) {

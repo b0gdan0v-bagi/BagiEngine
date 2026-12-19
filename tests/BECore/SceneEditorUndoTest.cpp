@@ -583,6 +583,20 @@ namespace BECore::Tests {
         EXPECT_EQ(UnsavedNodeFiles(), 0u) << "the files hold this rect already";
     }
 
+    TEST_F(SceneEditorUndoTest, ASaveWarnsWhenANodeFileTakesNoWrite) {
+        const WarningRecorder warnings;
+        MovePanel();
+        Run(EditorCommandIds::kSceneSave);
+        ASSERT_EQ(warnings.count, 0u);
+
+        WriteFile(_dir / "nodes" / "UndoPanel.xml", "<node");
+        MovePanel();
+        Run(EditorCommandIds::kSceneSave);
+
+        EXPECT_EQ(warnings.count, 1u);
+        EXPECT_FALSE(IsDirty()) << "the scene itself is saved";
+    }
+
     TEST_F(SceneEditorUndoTest, InRemoteModeUndoLeavesTheLocalSceneAsItIs) {
         ASSERT_TRUE(History().RenameNode(ActiveScene(), Node("Board"), "Renamed"_intern));
         FakeControlEndpoint endpoint(R"(<node name="Board"/>)");

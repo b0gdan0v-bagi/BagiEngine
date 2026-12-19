@@ -214,9 +214,11 @@ namespace BECore {
             _form.Touch();
         }
         if (view.workflowIndex != _shownWorkflowIndex && view.workflowIndex >= 0 && static_cast<size_t>(view.workflowIndex) < _workflowOfRow.size()) {
-            const ArtGenWorkflow& workflow = status.workflows[_workflowOfRow[view.workflowIndex]];
-            if (workflow.error.empty()) {
-                _form.SetWorkflow(StringView(workflow.name), &workflow);
+            // By name: a poll since the rows were made may have dropped or moved workflows
+            const String& name = _workflowOfRow[view.workflowIndex];
+            const auto workflow = eastl::find_if(status.workflows.begin(), status.workflows.end(), [&name](const ArtGenWorkflow& candidate) { return candidate.name == name; });
+            if (workflow != status.workflows.end() && workflow->error.empty()) {
+                _form.SetWorkflow(StringView(workflow->name), &*workflow);
             }
         }
 
@@ -264,8 +266,7 @@ namespace BECore {
         view.workflows.clear();
         _workflowOfRow.clear();
         view.workflowIndex = -1;
-        for (size_t i = 0; i < workflows.size(); ++i) {
-            const ArtGenWorkflow& workflow = workflows[i];
+        for (const ArtGenWorkflow& workflow : workflows) {
             // A variant that a map of its base reaches is not picked by hand, unless the preset already names it
             if (workflow.IsReferenceVariant() && &workflow != current) {
                 continue;
@@ -277,7 +278,7 @@ namespace BECore {
             row.label = Format("{}{}  ({}, {})", workflow.error.empty() ? "" : ICON_LC_CIRCLE_ALERT " ", workflow.name, workflow.kind, workflow.source);
             row.enabled = workflow.error.empty();
             row.tooltip = workflow.error;
-            _workflowOfRow.push_back(static_cast<int32_t>(i));
+            _workflowOfRow.push_back(workflow.name);
         }
     }
 

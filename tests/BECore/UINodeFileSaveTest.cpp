@@ -338,6 +338,7 @@ namespace BECore::Tests {
         ASSERT_EQ(report.notes.size(), 1U);
         EXPECT_TRUE(Mentions(report.notes, kSeatRef));
         EXPECT_TRUE(Mentions(report.notes, "nested inside another instance"));
+        EXPECT_EQ(report.overridesKept, 1U);
         const String reference = BuiltReference(NodeAt(0));
         EXPECT_NE(reference.find(Format("ref=\"{}\"", kTableRef)), String::npos) << reference.c_str();
         EXPECT_NE(reference.find("x=\"50\""), String::npos) << reference.c_str();
@@ -369,6 +370,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_writes, 0);
         ASSERT_EQ(report.notes.size(), 1U);
         EXPECT_TRUE(Mentions(report.notes, "2 instances"));
+        EXPECT_EQ(report.overridesKept, 1U);
         EXPECT_EQ(FileText(kSeatRef), kSeatNode);
     }
 
