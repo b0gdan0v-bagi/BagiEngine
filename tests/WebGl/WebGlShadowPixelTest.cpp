@@ -49,4 +49,16 @@ namespace BECore::Tests {
         WithSceneBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectRendererThreeDToCastAShadowStraightDown(backend); });
     }
 
+    TEST(WebGlShadowPixelTest, CascadesShadowTheFloorAsOneMapDoesFromWhicheverTile) {
+        WithSceneBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectCascadesToShadowTheFloorAsOneMapDoes(backend); });
+    }
+
+    TEST(WebGlShadowPixelTest, AFarCascadeCastsAShadowUpToTheDistanceAndNoneIsSeenPastIt) {
+        WithSceneBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectAFarCascadeToShadowUpToTheDistanceAndNoFurther(backend); });
+    }
+
+    TEST(WebGlShadowPixelTest, ACasterHighAboveTheViewStillCastsIntoItsCascade) {
+        WithSceneBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectACasterHighAboveTheViewToCastIntoItsCascade(backend); });
+    }
+
 }  // namespace BECore::Tests

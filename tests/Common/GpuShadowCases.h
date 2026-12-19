@@ -8,6 +8,7 @@
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/Render3D/ShadowCascades.h>
 #include <BECore/Types/Types.h>
 #include <Common/FrameCapture.h>
 #include <Common/GpuLook.h>
@@ -500,6 +501,93 @@ namespace BECore::Tests::GpuShadow {
         EXPECT_GT(judged.inShadow, 100u);
         EXPECT_GT(judged.outside, 5000u);
         floor.ExpectLitFaces(image, 1);
+    }
+
+    /// The cascade, and so the tile of the atlas, that the picture reads at @p point: the nearest that holds it with the filter's reach to
+    /// spare; none: the point is past them all. A case asks it to know that it judges the tile it means to
+    inline Optional<uint32_t> CascadeOf(const Scene3D& scene, const Vec3& point) {
+        const DirectionalShadow& shadow = *scene.light.shadow;
+        const float aspect = static_cast<float>(kSceneWidth) / static_cast<float>(kSceneHeight);
+        const ShadowCascades fitted = FitShadowCascades(scene.camera, aspect, scene.light.direction, shadow, {});
+        const Vec3 base = fitted.base.TransformPoint(point);
+        const float margin = kShadowFilterReachTexels / static_cast<float>(shadow.resolution);
+        for (uint32_t i = 0; i < fitted.count; ++i) {
+            const Vec4& sampling = fitted.sampling[i];
+            const Vec2 uv = ShadowMapUv(Vec3{base.x * sampling.x + sampling.y, base.y * sampling.x + sampling.z, 0.0f});
+            if (std::min(uv.x, uv.y) >= margin && std::max(uv.x, uv.y) <= 1.0f - margin && base.z <= 1.0f) {
+                return i;
+            }
+        }
+        return {};
+    }
+
+    inline void ExpectCascadesToShadowTheFloorAsOneMapDoes(IRenderer& backend) {
+        struct Setting {
+            uint32_t cascades;
+            float distance;
+            uint32_t tile;  // the one that holds the middle of the shadow
+        };
+        // One, two and four tiles, and the shadow in each tile of the largest atlas
+        constexpr Array<Setting, 7> kSettings{{{1, 16.0f, 0}, {2, 16.0f, 0}, {2, 9.0f, 1}, {4, 30.0f, 0}, {4, 16.0f, 1}, {4, 10.0f, 2}, {4, 6.0f, 3}}};
+
+        FloorScene floor(backend);
+        floor.scene.light.direction = Vec3{1.2f, -1.0f, -0.4f};
+        const Vec3 middle = floor.OnFloor(kCubeCenter);
+        for (const Setting& setting : kSettings) {
+            SCOPED_TRACE(::testing::Message() << setting.cascades << " cascades up to " << setting.distance);
+            floor.scene.light.shadow->cascades = setting.cascades;
+            floor.scene.light.shadow->distance = setting.distance;
+            EXPECT_EQ(CascadeOf(floor.scene, middle).value_or(kMaxShadowCascades), setting.tile);
+
+            const PixelBuffer image = floor.Capture(backend);
+            floor.ExpectAt(image, middle, floor.FloorAt(middle, false));
+            const JudgedPixels judged = floor.ExpectFloor(image, true);
+            EXPECT_GT(judged.inShadow, 200u);
+            EXPECT_GT(judged.outside, 5000u);
+            floor.ExpectLitFaces(image, 3);
+        }
+    }
+
+    inline void ExpectAFarCascadeToShadowUpToTheDistanceAndNoFurther(IRenderer& backend) {
+        constexpr Vec3 kFarCube{0.0f, 2.0f, -30.0f};
+        constexpr float kFarCubeSide = 2.0f;
+        FloorScene floor(backend);
+        floor.scene.camera.position = Vec3{0.0f, 12.0f, 0.0f};
+        floor.scene.camera.target = Vec3{0.0f, 0.0f, -24.0f};
+        floor.scene.light.direction = Vec3{0.5f, -1.0f, 0.0f};
+        floor.scene.instances[0].model = Mat4::Translation(Vec3{0.0f, -0.5f * kFloorThickness, -30.0f}) * Mat4::Scale(Vec3{40.0f, kFloorThickness, 60.0f});
+        floor.scene.instances[1].model = Mat4::Translation(kFarCube) * Mat4::Scale(Vec3{kFarCubeSide, kFarCubeSide, kFarCubeSide});
+        floor.scene.light.shadow->cascades = kMaxShadowCascades;
+        floor.scene.light.shadow->distance = 36.0f;
+        const Vec3 middle = floor.OnFloor(kFarCube);
+        EXPECT_EQ(CascadeOf(floor.scene, middle).value_or(kMaxShadowCascades), kMaxShadowCascades - 1);
+
+        const PixelBuffer image = floor.Capture(backend);
+        floor.ExpectAt(image, middle, floor.FloorAt(middle, false));
+        // Not behind the cube, which hides that part of the floor
+        for (const Vec3& aside : {Vec3{-4.0f, 0.0f, 0.0f}, Vec3{4.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 4.0f}}) {
+            floor.ExpectAt(image, middle + aside, floor.FloorAt(middle + aside, true));
+        }
+
+        floor.scene.light.shadow->distance = 8.0f;
+        EXPECT_FALSE(CascadeOf(floor.scene, middle).has_value());
+        floor.ExpectAt(floor.Capture(backend), middle, floor.FloorAt(middle, true));
+    }
+
+    inline void ExpectACasterHighAboveTheViewToCastIntoItsCascade(IRenderer& backend) {
+        FloorScene floor(backend);
+        floor.scene.light.direction = Vec3{0.0f, -1.0f, 0.0f};
+        // Far past the sphere of any cascade, toward the light, and out of the picture
+        constexpr Vec3 kHigh{0.0f, 60.0f, 0.0f};
+        floor.scene.instances[1].model = Mat4::Translation(kHigh);
+        floor.scene.light.shadow->cascades = kMaxShadowCascades;
+        floor.scene.light.shadow->distance = 16.0f;
+
+        const PixelBuffer image = floor.Capture(backend);
+        const Vec3 under = floor.OnFloor(kHigh);
+        floor.ExpectAt(image, under, floor.FloorAt(under, false));
+        const Vec3 aside = under + Vec3{2.0f * kCubeHalf + kOutlineMargin, 0.0f, 0.0f};
+        floor.ExpectAt(image, aside, floor.FloorAt(aside, true));
     }
 
 }  // namespace BECore::Tests::GpuShadow
