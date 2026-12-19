@@ -114,8 +114,9 @@ The store holds only the todo entries, their plans and reviews. A game made from
    ```
    TODO_API_URL=
    TODO_API_TOKEN=
+   WORKER_TODO_API_TOKEN=
    ```
-   `.env` (git-ignored): the address of the service and the game's own token, limited to its areas (the game's and `engine`), both from the owner. Do not print the token or write it anywhere else.
+   `.env` (git-ignored): the address of the service and the game's own token, limited to its areas (the game's and `engine`), both from the owner. Do not print the token or write it anywhere else. `WORKER_TODO_API_TOKEN` is only for worker folders ([tools/todo/CLAUDE.md](tools/todo/CLAUDE.md), "Workers").
    A person the owner approved in BagiTodo needs no `.env`: `python3 engine/tools/todo/todo.py login https://<todo address>` (the address from the owner) saves a sign-in for the machine ([tools/todo/CLAUDE.md](tools/todo/CLAUDE.md), "A new contributor"); a `.env` with `TODO_API_URL` still comes first. `CI/setup_venv.*` offers this `login` at the end of its run.
 2. `python3 engine/tools/todo/todo.py ping` must answer.
 3. The area is the owner's step in the store (with the token that may reach it). Check it is there:
