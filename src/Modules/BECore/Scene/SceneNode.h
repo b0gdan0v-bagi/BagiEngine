@@ -16,6 +16,7 @@ namespace BECore {
     class NodeSnapshot;
     class RectComponent;
     class Scene;
+    class SceneIdIndex;
     class TransformComponent;
 
     /// Editor-only state of a node (a bit set, so a plain enum with operators, not CORE_ENUM): never serialized, never saved, never copied by Scene::DuplicateNode
@@ -174,6 +175,23 @@ namespace BECore {
         void SetSourceRef(PoolString sourceRef);
 
         /**
+         * @brief The id of this node in the text that wrote its element, which references name it by (Scene/CLAUDE.md, "Object references")
+         *
+         * Saved, left out of a file when empty. Non-empty ids hold no `/`. Written through the setter only once the node is in a scene: a write past it
+         * is not seen by the references of the scene.
+         */
+        [[nodiscard]] PoolString GetRefId() const {
+            return _refId;
+        }
+        void SetRefId(PoolString id);
+
+        /// The same for an instance only: its id in the text that wrote its `<node ref>`, which is how what stands outside names it
+        [[nodiscard]] PoolString GetInstanceId() const {
+            return _instanceId;
+        }
+        void SetInstanceId(PoolString id);
+
+        /**
          * @brief Editor-only flags of this node (hidden, locked)
          *
          * A plain member, not a reflected field: no file, no Serialize and no copy sees it, and the scene editor resets it when it
@@ -197,6 +215,7 @@ namespace BECore {
 
     private:
         friend class Scene;
+        friend class SceneIdIndex;
         friend class IComponent;
         friend class TransformComponent;
 
@@ -241,11 +260,14 @@ namespace BECore {
         bool _generated = false;
         bool _takenOut = false;  // set on the node RemoveChild() took out, for good: no scene takes it back
         bool _visible = true;
+        bool _indexedById = false;  // the id index of a scene has pointed here
         BE_REFLECT_FIELD PoolString _name;
         BE_REFLECT_FIELD int32_t _layer = 0;
         int32_t _drawRank = 0;  // index of the node in SceneDrawList::items, written by Scene::DrawRanksWritten(); read through Scene::GetDrawRank() only
         int32_t _drawKey = 0;
         BE_REFLECT_FIELD PoolString _sourceRef;
+        BE_REFLECT_FIELD PoolString _refId;
+        BE_REFLECT_FIELD PoolString _instanceId;
         Scene* _scene = nullptr;
         SceneNode* _parent = nullptr;
         TransformComponent* _transform = nullptr;  // FindTransform() and FindRect(); read only while the node has a scene

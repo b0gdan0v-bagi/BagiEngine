@@ -58,6 +58,10 @@ namespace BECore {
     /// SceneNode keeps it (`GetSourceRef`) so the scene editor can write the node back as a reference
     inline constexpr StringView kNodeSourceAttribute = "sourceRef";
 
+    /// The ids references name a node by (`SceneNode::GetRefId`, `GetInstanceId`)
+    inline constexpr StringView kNodeRefIdAttribute = "refId";
+    inline constexpr StringView kNodeInstanceIdAttribute = "instanceId";
+
     /// The element of a `<scene>` that holds its nodes
     inline constexpr StringView kNodesElementName = "nodes";
 

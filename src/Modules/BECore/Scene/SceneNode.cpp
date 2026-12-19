@@ -370,7 +370,25 @@ namespace BECore {
     }
 
     void SceneNode::SetSourceRef(PoolString sourceRef) {
+        // It moves the ids below to another scope
+        if (_scene && sourceRef != _sourceRef) {
+            _scene->NodeIdsChanged({});
+        }
         _sourceRef = sourceRef;
+    }
+
+    void SceneNode::SetRefId(PoolString id) {
+        if (_scene && id != _refId) {
+            _scene->NodeIdsChanged({});
+        }
+        _refId = id;
+    }
+
+    void SceneNode::SetInstanceId(PoolString id) {
+        if (_scene && id != _instanceId) {
+            _scene->NodeIdsChanged({});
+        }
+        _instanceId = id;
     }
 
     EditorFlags SceneNode::GetEditorFlags() const {

@@ -44,11 +44,18 @@ namespace BECore {
         _rootNode = BECore::New<SceneNode>();
         _rootNode->_name = "Root"_intern;
         _rootNode->_scene = this;
+        _ids.Invalidate();
 
         for (auto& node : _nodes) {
             node->WireToScene(this, _rootNode.Get());
             _rootNode->_children.push_back(node);
+            // After it is in the list: what the wiring looked up did not find it there
+            _ids.SubtreeChanged(*node);
         }
+    }
+
+    SceneNode* Scene::FindNodeByReferenceId(const SceneNode& scope, StringView id) const {
+        return _rootNode ? _ids.Find(*_rootNode, scope, id) : nullptr;
     }
 
     void Scene::Update() {
@@ -204,6 +211,10 @@ namespace BECore {
 
     uint32_t Scene::GetDrawPass() const {
         return _drawPass;
+    }
+
+    void Scene::NodeIdsChanged(PassKey<SceneNode>) {
+        _ids.Invalidate();
     }
 
     void Scene::NodeOrderChanged(PassKey<SceneNode>) {
@@ -437,6 +448,7 @@ namespace BECore {
         const size_t place = eastl::min(index, target->_children.size());
         SceneNode& inserted = *node;
         target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), eastl::move(node));
+        _ids.SubtreeChanged(inserted);
         // A write above it during the wiring did not find it among the children
         inserted.InvalidateWorlds();
         return true;
@@ -464,6 +476,7 @@ namespace BECore {
         target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), held);
         node._parent = target;
         node.InvalidateWorlds();
+        _ids.SubtreeChanged(node);
         ++_moveCount;
         return true;
     }
@@ -503,6 +516,7 @@ namespace BECore {
         copy->WireToScene(this, parent);
         const auto at = eastl::find_if(parent->_children.begin(), parent->_children.end(), [&node](const IntrusivePtr<SceneNode>& child) { return child.Get() == &node; });
         parent->_children.insert(at == parent->_children.end() ? at : at + 1, copy);
+        _ids.SubtreeChanged(*copy);
         copy->InvalidateWorlds();
         return copy;
     }
@@ -522,6 +536,7 @@ namespace BECore {
 
     void Scene::NodeRemoved(SceneNode& node, PassKey<SceneNode>) {
         InvalidateDrawOrder();
+        _ids.SubtreeChanged(node);
         ReleaseSubtree(node);
     }
 

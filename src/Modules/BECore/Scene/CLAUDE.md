@@ -84,6 +84,16 @@ It is **not** a pure ECS: most fields have no setter hooks, so a stored copy wou
 
 Nodes and the pooled component types are made and freed on the main thread only: their pools are single-thread (`Memory/CLAUDE.md`, "Pools").
 
+## Object references
+
+A field that names another object is a reference of `Reflection/ObjectRef.h`: a text, never a pointer. `Get(from)` looks the target up at every call (`from` is the node of the component that holds it), so a removed, restored or duplicated node needs no fix-up, and the answer is null when there is none.
+
+- **Ids** are two node fields, left out of a file when empty. `refId` is the id in the text that wrote the node element; `instanceId`, on an instance only, is its id in the text that wrote the `<node ref>`. An id is non-empty and holds no `/`.
+- **Text:** `id` or `id/id/...`; a component reference names its node the same way and takes the node's component of the field's exact class. An asset reference is the virtual path.
+- **Scopes** are lexical: an instance, or the top of the tree. In scope S an id names S itself by its `refId`, and below S, not inside a deeper instance, a plain node by `refId` and an instance by `instanceId` (its `refId` is inner). The first segment is looked up in the nearest scope at or above the owner, then outward; the nearest scope that has it wins, with no backtracking. Each further segment is looked up in the instance the one before found.
+- **The id index** (`SceneReferences.h`) is per scene, built at the first lookup after an id-bearing subtree joined, left or moved, or an id changed. Ids of a node in a scene are written through `SetRefId` / `SetInstanceId`; a tree in no scene is walked from its top.
+- **`MakeReferenceText`** is how an edit makes a text: it gives the missing ids (random, never from a game's seeded generator, so an edit does not move a replay) and answers nothing when the text would not resolve back.
+
 ## View size
 
 A scene says how big its picture is in scene units (`<scene viewWidth="840" viewHeight="800">`). `Scene::Draw()` fits that view to the render output (one uniform scale, centered, bars on the free sides) for the draw pass only; without a view size (the default) one unit is one output pixel. Mouse positions arrive in output pixels: a handler maps them with `GetScene().ScreenToSceneX/Y` (the last draw's transform) before comparing with scene geometry.

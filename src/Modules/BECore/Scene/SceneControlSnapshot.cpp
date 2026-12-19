@@ -107,7 +107,7 @@ namespace BECore {
                     if (key == kIdKey || key == kTypeKey || key == kComponentsElementName || key == kChildrenElementName) {
                         return NameTaken("node", typeName, key);
                     }
-                    if (key == kNodeSourceAttribute && member.value.TextEquals("")) {
+                    if ((key == kNodeSourceAttribute || key == kNodeRefIdAttribute || key == kNodeInstanceIdAttribute) && member.value.TextEquals("")) {
                         continue;
                     }
                     members.push_back(std::move(entry));

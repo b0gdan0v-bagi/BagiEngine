@@ -141,7 +141,7 @@ A node and what is below it as exact JSON: what a save would keep, with runtime 
 
 - `node` absent or `null` is the scene root, answered as `id: 0` and `node: ""`.
 - Every object has its keys in byte order; numbers and enums are written as the generated `WriteJson` writes them.
-- A node entry: `{children?, components, id, layer, name, sourceRef?, type?}` and the own fields of a `SceneNode` subclass. `type` only for a subclass, `sourceRef` only when it is not empty. The root's entry is `{children}` alone.
+- A node entry: `{children?, components, id, instanceId?, layer, name, refId?, sourceRef?, type?}` and the own fields of a `SceneNode` subclass. `type` only for a subclass, `sourceRef`, `refId` and `instanceId` only when not empty. The root's entry is `{children}` alone.
 - A component entry: the factory shape of `Reflection/CLAUDE.md`, "JSON shapes of the reflection pair": `type`, `enabled` and every field, without those the component does not save (`IComponent::IsFieldSaved`). A canvas is whole inside its component entry.
 - Generated descendants are left out, as a save leaves them out; the node asked for is written even when it is generated.
 - `depth` is the node levels below the named node (0: that node alone), all without it; canvas elements are no nodes. A node whose children were cut has no `children` member, one with none has `children: []`; `truncated` says some were cut.

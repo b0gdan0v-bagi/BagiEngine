@@ -10,6 +10,7 @@
 #include <BECore/Scene/SceneDrawList.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneReferences.h>
 #include <BECore/Scene/SceneSystem.h>
 #include <BECore/Scene/SceneUpdateList.h>
 #include <BECore/Scene/SceneView.h>
@@ -179,6 +180,9 @@ namespace BECore {
         SceneNode& GetRootNode();
         PoolString GetName() const;
 
+        /// The node the id @p id names in the scope @p scope, a node of this tree: the lookup under FindReferencedNode()
+        [[nodiscard]] SceneNode* FindNodeByReferenceId(const SceneNode& scope, StringView id) const;
+
         /// Makes a node under @p parent (the root when null). It is generated (SceneNode::IsGenerated()), so it is not saved unless SetGenerated(false) says an editor made it
         IntrusivePtr<SceneNode> CreateNode(PoolString name, SceneNode* parent = nullptr);
 
@@ -299,6 +303,9 @@ namespace BECore {
         /// Called by SceneNode only, when @p component joins or leaves a node: the draw list no longer holds, and with a draw group the ranks do not either
         void ComponentsChanged(const IComponent& component, PassKey<SceneNode>);
 
+        /// Called by SceneNode only, when an id or the node file of one of the tree's nodes changes
+        void NodeIdsChanged(PassKey<SceneNode>);
+
         /// Called by SceneNode::SetVisible() and SetEditorFlags() only, on a change: the draw list no longer holds, the ranks do
         void NodeVisibilityChanged(PassKey<SceneNode>);
 
@@ -376,6 +383,7 @@ namespace BECore {
         uint64_t _worldResolves = 0;
         SceneDrawList _drawList;
         mutable SceneDrawList _rankList;  // where GetDrawRank() orders a scene with a draw group while the ranks are stale
+        mutable SceneIdIndex _ids;        // built by the first reference looked up after a change
         SceneUpdateList _frameUpdaters;
         SceneUpdateList _fixedUpdaters;
         SceneUpdateList _simulationUpdaters;

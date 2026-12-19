@@ -10,6 +10,7 @@ namespace BECore {
 
     class AudioClip;
     class Font;
+    class IComponent;
     class ITexture;
     class MaterialResource;
     class ModelResource;
@@ -56,6 +57,17 @@ namespace BECore {
     };
 
     /**
+     * @brief The node @p text names, seen from @p from: the ids and the scopes of Scene/CLAUDE.md, "Object references". Null when it names none
+     *
+     * In a scene it reads the scene's index of ids, so it allocates nothing and walks the tree only after a change of it. A tree in no scene is walked from
+     * its top, and its parents must be linked (`SceneNode::LinkParents`).
+     */
+    [[nodiscard]] SceneNode* FindReferencedNode(const SceneNode& from, StringView text);
+
+    /// The component of exactly the class @p typeName of the node FindReferencedNode() answers
+    [[nodiscard]] IComponent* FindReferencedComponent(const SceneNode& from, StringView text, StringView typeName);
+
+    /**
      * @brief A reference of a reflected field to a node, a component of a node or an asset: a plain value, the text a file holds
      *
      * The text names the target and an empty text is no reference. A hard reference is checked after a load, a soft one (@p Soft) is not.
@@ -87,6 +99,19 @@ namespace BECore {
 
         [[nodiscard]] bool operator==(const ObjectReference& other) const {
             return _text == other._text;
+        }
+
+        /**
+         * @brief The live node or component the text names from @p from, the node whose component holds the reference; null when there is none
+         *
+         * Looked up at every call and never kept here, so a removed target answers null. Do not keep the pointer across scene edits.
+         */
+        [[nodiscard]] TObject* Get(const SceneNode& from) const requires(Target == ReferenceTarget::Node || Target == ReferenceTarget::Component) {
+            if constexpr (Target == ReferenceTarget::Node) {
+                return FindReferencedNode(from, _text.ToStringView());
+            } else {
+                return static_cast<TObject*>(FindReferencedComponent(from, _text.ToStringView(), TObject::GetStaticTypeName()));
+            }
         }
 
     private:
