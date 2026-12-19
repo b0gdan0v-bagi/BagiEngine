@@ -463,7 +463,7 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 Starts the game from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
 
 - A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ game shows its own scene.
-- It acts at once: `step` lets the game move. When `status` already says `Play` the person is playing: leave it.
+- It acts at once, and the game then runs on by itself, between your calls too: `editor_command("game.pause")` (a toggle, released by `stop`) holds it. When `status` already says `Play` the person is playing: leave it.
 - Refused with `not_editor` in the Game run mode.
 
 ## stop
@@ -478,7 +478,7 @@ Stops the game and brings the scenes back as they were at `play`, dropping what 
 
 Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them.
 
-- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The game also runs between calls; while `editor_command("game.pause")` holds it (the same command releases it, and so does `stop`), `step` runs exactly its frames. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
 
 ## status
 <!-- keywords: status, status, run mode, frame, game state -->
@@ -517,7 +517,8 @@ Presses the visible button, toggle or slider called `name` of the playing game, 
 
 Moves the pointer to a point of the playing game, presses and releases, and answers `{x, y, outputX, outputY, consumed}`: the way to click a scene object, which `ui_click` cannot name.
 
-- `x` and `y` are the output pixels of the Viewport, as the `outputRect` of `ui_tree()`: not those of `screenshot()` (the whole window) or `viewport_screenshot()` (shrunk to 1024 pixels unless `max_size` says more).
+- `space` "output" (default): `x` and `y` are the output pixels of the Viewport, as the `outputRect` of `ui_tree()`: not those of `screenshot()` (the whole window) or `viewport_screenshot()` (shrunk to 1024 pixels unless `max_size` says more).
+- `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params`, `no_active_game` while the scenes are edited.
 

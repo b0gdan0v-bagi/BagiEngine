@@ -16,7 +16,7 @@ MAX_NEXT = 120
 NODE = "path or id"
 INDEX = "of that type, from 0"
 DOCUMENT = "id from doc_list"
-CHILD_INDEX = "place among its children; none: the last"
+CHILD_INDEX = "child position; none: last"
 TREE_LIMIT = "1 to 5000, default 500"
 FIELD_PATH = "x, color.r, elements[0].text"
 LIST_PATH = "ends at the list: elements, elements[0].children"
@@ -99,11 +99,11 @@ TEXTS: dict[str, Text] = {
     ),
     "scene_snapshot": Text(
         "Reads a node and all below it as exact JSON, to edit and give to scene_put.",
-        {"node": "path or id; none: the scene root", "depth": "levels below the node; 0: that node alone; none: all"},
+        {"node": "path or id; none: the scene root", "depth": "0: the node alone; none: all"},
     ),
     "scene_put": Text(
         "Makes a node and all below it match an edited snapshot, all or nothing.",
-        {"node": "path or id; null is the scene root", "snapshot": "an entry of a scene_snapshot answer"},
+        {"node": "path or id; null is the scene root", "snapshot": "from scene_snapshot"},
     ),
     "undo": Text("Undoes steps of the scene's history, or of a document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
     "redo": Text("Redoes undone steps of the scene's history, or of a document's.", {"steps": "how many, default 1", "document": DOCUMENT + "; none: the scene"}),
@@ -111,7 +111,7 @@ TEXTS: dict[str, Text] = {
     "scene_save": Text("Writes the active scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the whole project; writes nothing.",
-        {"cook": "also cook; use before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document, not with document"},
+        {"cook": "also cook; use before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document"},
     ),
     "doc_list": Text(
         "Lists the content documents: id, kind, path, whether unsaved.",
@@ -199,21 +199,27 @@ TEXTS: dict[str, Text] = {
     "editor_panel_set": Text("Sets one field of an open panel, as typing does."),
     "job_status": Text(
         "Reads a job of editor_command: state, progress, lines, result.",
-        {"wait": "seconds to wait for the end; never loop without it"},
+        {"wait": "seconds to wait for the end, instead of looping"},
     ),
     "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
         "Starts the game on the open scene; no scene save until stop.",
-        next="step runs frames, status reads the clock, stop brings the scenes back.",
+        next="The game runs between calls too: editor_command game.pause (a toggle, stop releases) makes step exact; stop ends it.",
     ),
-    "stop": Text("Stops the game; the scenes are again as at play."),
-    "step": Text("Runs frames of the game; keep it to a few hundred.", {"frames": "1 to 36000", "dt": "the editor ignores it"}),
+    "stop": Text("Stops the game; scenes are as at play."),
+    "step": Text(
+        "Runs frames. The game runs between calls too unless editor_command game.pause (a toggle, stop releases) holds it.",
+        {"frames": "1 to 36000; keep to hundreds", "dt": "ignored here"},
+    ),
     "status": Text("The editor's clock, playState, runMode, window and log counts."),
-    "screenshot": Text("Picture of the whole editor window, panels included.", {"max_size": "longer side in pixels, default 1024"}),
+    "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side in pixels, default 1024"}),
     "ui_tree": Text("The game UI of the active scene, as last drawn."),
     "ui_click": Text("Presses a button, toggle or slider of the playing game.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
-    "click_at": Text("Clicks a point of the playing game, in ui_tree's outputRect pixels.", {"button": "left (default), right or middle"}),
+    "click_at": Text(
+        "Clicks a point of the playing game.",
+        {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
+    ),
     "log_mark": Text("A mark of the log now, for log_since."),
     "log_since": Text(
         "Warnings and errors logged since a mark.",
