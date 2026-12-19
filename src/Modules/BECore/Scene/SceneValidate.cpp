@@ -7,9 +7,11 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Cook/DocumentCook.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneDetachedRead.h>
@@ -19,6 +21,7 @@
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/SceneRoundTrip.h>
 #include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <BECore/UI/UIFileDocument.h>
 #include <BECore/Widgets/ContentFindings.h>
 
@@ -192,10 +195,35 @@ namespace BECore {
             CheckSave(scene, rootEl, configs.GetFileSystem(), cook, reported, findings);
         }
 
+        /// The context a canvas of @p scene is measured in, whatever the window: a Screen canvas at its reference size, a SceneView or World one at the scene's default view (the reference
+        /// size when there is none), at density and scales 1 with no safe area
+        UILayoutContext MakeTargetContext(const Scene& scene, const SceneNode& node, const UICanvasComponent& canvas) {
+            const UICanvasScaleParams defaults;
+            const bool hasReference = canvas._referenceWidth > 0.0f && canvas._referenceHeight > 0.0f;
+            const Vec2 reference = hasReference ? Vec2{canvas._referenceWidth, canvas._referenceHeight} : Vec2{defaults.referenceWidth, defaults.referenceHeight};
+            const Vec2 view = scene.GetDefaultViewSize();
+            const bool hasView = view.x > 0.0f && view.y > 0.0f;
+            const Vec2 output = canvas._space != CanvasSpace::Screen && hasView ? view : reference;
+
+            UILayoutContext context;
+            context.outputWidth = output.x;
+            context.outputHeight = output.y;
+            if (hasView) {
+                context.sceneViewWidth = view.x;
+                context.sceneViewHeight = view.y;
+            }
+            if (canvas._space == CanvasSpace::World) {
+                if (const Optional<NodeBox> box = FindNodeBox(node)) {
+                    context.worldBox = box->GetUprightRect();
+                }
+            }
+            return context;
+        }
+
         /// The walk of the authored nodes of a live scene, or of a node tree that is in no scene
         class NodeCheck {
         public:
-            /// @p scene holds the nodes and its canvases are laid out; null for a tree that is in none
+            /// @p scene holds the nodes; null for a tree that is in none, whose canvases are not laid out
             NodeCheck(const Scene* scene, const ContentCheckSources& sources, ContentFindings& findings) : _scene(scene), _sources(sources), _findings(findings) {
                 if (sources.references.files != nullptr) {
                     _loader = MakeFileSystemNodeLoader(*sources.references.files);
@@ -210,7 +238,7 @@ namespace BECore {
                 }
                 if (const auto canvas = node.GetComponent<UICanvasComponent>()) {
                     CheckScreen(place, *canvas);
-                    CheckLayout(place, *canvas);
+                    CheckLayout(node, place, *canvas);
                 }
             }
 
@@ -230,30 +258,24 @@ namespace BECore {
                 }
             }
 
-            /// Whether a canvas was left without a layout: it is in no scene, or there is no output size
+            /// Whether a canvas was left unchecked because it is in no scene
             [[nodiscard]] bool HasUnlaidCanvas() const {
                 return _hasUnlaidCanvas;
             }
 
         private:
-            /// The size of the canvas's last layout, else that of the scene's last draw, else the fallback
-            [[nodiscard]] Optional<Vec2> OutputSizeOf(const UICanvasComponent& canvas) const {
-                if (const UICanvasLayout& layout = canvas.GetLayout(); layout.HasLayout()) {
-                    return Vec2{layout.GetContext().outputWidth, layout.GetContext().outputHeight};
-                }
-                const Vec2 drawn = _scene->GetDrawOutputSize();
-                const Optional<Vec2> size = drawn.x > 0.0f && drawn.y > 0.0f ? Optional<Vec2>(drawn) : _sources.fallbackOutput;
-                return size && size->x > 0.0f && size->y > 0.0f ? size : Optional<Vec2>();
-            }
-
-            void CheckLayout(const NodePlace& place, UICanvasComponent& canvas) {
-                const Optional<Vec2> output = _scene != nullptr ? OutputSizeOf(canvas) : Optional<Vec2>();
-                if (!output) {
+            void CheckLayout(const SceneNode& node, const NodePlace& place, UICanvasComponent& canvas) {
+                if (_scene == nullptr) {
                     _hasUnlaidCanvas = true;
                     return;
                 }
-                // The edits made since the last frame count
-                canvas.UpdateLayout(output->x, output->y);
+                const UILayoutContext target = MakeTargetContext(*_scene, node, canvas);
+                canvas.ProbeLayout(target, [&] { AddLayoutFindings(place, canvas, target); });
+            }
+
+            /// The findings of the layout @p canvas has, made for @p target
+            void AddLayoutFindings(const NodePlace& place, const UICanvasComponent& canvas, const UILayoutContext& target) {
+                const float scale = canvas.GetLayout().GetResolved().scale;
                 for (const UILayoutIssue& issue : canvas.ValidateLayout()) {
                     // A region is published by the game while it runs, so its absence says nothing for sure about the content
                     const ContentSeverity severity = issue.kind == UILayoutIssueKind::MissingRegion ? ContentSeverity::Warning : ContentSeverity::Error;
@@ -262,6 +284,11 @@ namespace BECore {
                     if (!issue.other.Empty()) {
                         finding.message += Format(", with '{}'", ShownClientText(issue.other.ToStringView()));
                     }
+                    if (issue.kind == UILayoutIssueKind::TouchTargetTooSmall) {
+                        const float shorterSide = std::min(issue.rect.w, issue.rect.h) * scale / target.pixelDensity;
+                        finding.message += Format(": the shorter side is {} window units, under minTouchSize {}", shorterSide, CoreManager::GetUIEnvironment().GetSettings().minTouchSize);
+                    }
+                    finding.message += Format("; measured for a target of {} x {} at density {}", target.outputWidth, target.outputHeight, target.pixelDensity);
                     _findings.Add(eastl::move(finding));
                 }
             }
@@ -363,9 +390,6 @@ namespace BECore {
         }
         NodeCheck check(&scene, sources, findings);
         check.CheckChildren(scene.GetRootNode(), {});
-        if (check.HasUnlaidCanvas()) {
-            findings.AddUnchecked("there is no output size: the layout of the canvases that were never laid out was not checked");
-        }
     }
 
     void ValidateNodeFileContent(PoolString ref, StringView text, const ContentCheckSources& sources, ContentFindings& findings) {

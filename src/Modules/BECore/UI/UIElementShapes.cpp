@@ -20,30 +20,6 @@ namespace BECore {
             return {};
         }
 
-        void SaveTransitions(UIElement& element, Vector<UIElementShapesScratch::SavedTransition>& saved) {
-            if (UITransitionComponent* transition = element.GetComponent<UITransitionComponent>()) {
-                saved.push_back({transition, transition->run, transition->held});
-            }
-            for (const auto& child : element.children) {
-                SaveTransitions(*child, saved);
-            }
-        }
-
-        /// A shape shows the authored state: a run that starts from nothing snaps to its target at the first layout
-        void ForgetRuns(Span<const UIElementShapesScratch::SavedTransition> saved) {
-            for (const auto& entry : saved) {
-                entry.component->run = UITransitionRun{};
-                entry.component->held = false;
-            }
-        }
-
-        void RestoreRuns(Span<const UIElementShapesScratch::SavedTransition> saved) {
-            for (const auto& entry : saved) {
-                entry.component->run = entry.run;
-                entry.component->held = entry.held;
-            }
-        }
-
         bool SameContexts(Span<const UILayoutContext> contexts, const Vector<UILayoutContext>& kept) {
             if (contexts.size() != kept.size()) {
                 return false;
@@ -90,14 +66,9 @@ namespace BECore {
             return;
         }
 
-        const UILayoutContext live = canvas.GetContext();
-        scratch.transitions.clear();
-        SaveTransitions(*canvas.root, scratch.transitions);
-
+        UICanvasLayout::Probe probe(canvas, scratch.transitions);
         for (size_t i = 0; i < contexts.size(); ++i) {
-            ForgetRuns(scratch.transitions);
-            canvas.Invalidate();
-            canvas.Update(contexts[i]);
+            probe.Lay(contexts[i]);
             UIPreviewOverlay::ElementMarks(canvas, scratch.marks);
             for (const ElementMark& mark : scratch.marks) {
                 if (mark.element == &element) {
@@ -107,11 +78,6 @@ namespace BECore {
             }
             result.approximate = result.approximate || *UnderRegion(canvas.regions, *canvas.root, element, false);
         }
-
-        // The runs go back before the layout: the pass of the transitions reads them, and a run that a shape started would keep an element visible in the live shape
-        RestoreRuns(scratch.transitions);
-        canvas.Invalidate();
-        canvas.Update(live);
     }
 
     const UIElementShapesResult& UIElementShapesCache::Get(UICanvasLayout& canvas, const UIElement& element, Span<const UILayoutContext> contexts) {

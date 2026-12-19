@@ -157,8 +157,7 @@ namespace BECore::Fuzz {
         RegisterSceneSaveControl(service, activeScene, []() -> ConfigManager* { return nullptr; });
         RegisterDocumentControl(service, documents, panels, [] { return true; });
         RegisterSceneUndoControl(service, activeScene, history, {&documents, &panels, [] { return true; }});
-        RegisterContentValidateControl(service, {activeScene, []() -> ConfigManager* { return nullptr; }, [&library] { return &library; }, []() -> Optional<Vec2> { return Vec2{1280.0f, 720.0f}; },
-                                                 &documents, &panels, [] { return true; }});
+        RegisterContentValidateControl(service, {activeScene, []() -> ConfigManager* { return nullptr; }, [&library] { return &library; }, &documents, &panels, [] { return true; }});
         // The scene of the scene methods as a document: no config manager and never authoring, for the reasons above
         SceneDocumentSource sceneDocuments(activeScene, [] { return false; }, history, []() -> ConfigManager* { return nullptr; }, service);
         const ContentDocumentsHandle sceneHandle = documents.Add(sceneDocuments);

@@ -45,15 +45,9 @@ namespace BECore::Tests {
             void SetUp() override {
                 ContentValidateFixture::SetUp();
                 _text.families.push_back(FontFamily{"Known"_intern, {FontFace{400, "assets/ok.ttf"_intern}}});
-                RegisterContentValidateControl(_service, {[this] { return _active; },
-                                                          [this] { return _provided; },
-                                                          [this] { return &_library; },
-                                                          [this] { return _fallbackOutput; },
-                                                          &_documents,
-                                                          &_panels,
-                                                          [this] { return _isEditor; },
-                                                          {},
-                                                          [this] { return &_text; }});
+                RegisterContentValidateControl(
+                    _service,
+                    {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }, &_documents, &_panels, [this] { return _isEditor; }, {}, [this] { return &_text; }});
                 RegisterDocumentControl(_service, _documents, _panels, [this] { return _isEditor; });
             }
 

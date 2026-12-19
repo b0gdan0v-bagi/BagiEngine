@@ -65,8 +65,8 @@ namespace BECore::Tests {
                 _handles.push_back(_documents.Add(*_materials));
                 _handles.push_back(_documents.Add(*_nodes));
                 _handles.push_back(_documents.Add(*_screens));
-                RegisterContentValidateControl(_service, {activeScene, [this] { return _provided; }, [this] { return &_library; }, [this] { return _fallbackOutput; }, &_documents, &_panels,
-                                                          [this] { return _isEditor; }, [this] { return _manager->GetScenes(); }, [this] { return &_text; }});
+                RegisterContentValidateControl(_service, {activeScene, [this] { return _provided; }, [this] { return &_library; }, &_documents, &_panels, [this] { return _isEditor; },
+                                                          [this] { return _manager->GetScenes(); }, [this] { return &_text; }});
                 RegisterDocumentControl(_service, _documents, _panels, [this] { return _isEditor; });
             }
 

@@ -187,6 +187,7 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 
 - Answers `{checked, document, errors, findings: [{component, document, field, id, kind, message, node, severity}], ok, truncated, warnings}`; `ok` is errors == 0.
 - `cook` adds what the cook finds (use it before a save).
+- A `Layout` finding does not depend on the window: a Screen canvas is measured at its reference size and a SceneView or World one at the scene's default view, at density 1, and the message names that target. `ui_tree` shows the live window, so its layout issues can differ.
 - `project` (not with `document`) checks every loaded scene and, in the editor, every node file, screen and material in one call: `document` is `project`, `checked` counts what was looked at, and the `document` of a finding is the scene (`scene:<name>`) or document it stands in (empty in a single check). A document it had to open is closed again, so `doc_list` says the same after; a document you opened and edited is checked with its edits. The sprite library and the configs are not checked. It runs on the main thread: a large project takes a moment. Use it before the last `scene_save`.
 - Findings: errors come first, the list is cut at a limit (`truncated`), `errors` and `warnings` count all. A field that names a file by an absolute path of this machine is an error: bring the file in with `asset_import`.
 - Errors: `no_scene`, `invalid_params`, and for a document `not_editor`, `unknown_document`, `not_editable`, `unsupported_kind`.

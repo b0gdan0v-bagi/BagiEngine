@@ -81,6 +81,24 @@ namespace BECore {
             return nullptr;
         }
 
+        void SaveTransitions(UIElement& element, Vector<UICanvasLayout::Probe::SavedTransition>& saved) {
+            if (UITransitionComponent* transition = element.GetComponent<UITransitionComponent>()) {
+                saved.push_back({transition, transition->run, transition->held});
+            }
+            for (const auto& child : element.children) {
+                SaveTransitions(*child, saved);
+            }
+        }
+
+        void ClearResults(UIElement& element) {
+            element.active = {};
+            element.rect = {};
+            element.inputLocked = false;
+            for (const auto& child : element.children) {
+                ClearResults(*child);
+            }
+        }
+
         /// The pass of the transitions over the whole tree (a hidden element too: its children have their own flags). @p variantsChosen: `active` was just reset from `style`, so a `held` element
         /// is not visible by its own state any more or again; otherwise the pass of the last layout left `active.visible` true for it and gives the authored `false` back first
         void SyncTransitions(UIElement& element, double now, bool inheritedLock, bool variantsChosen, Vector<IntrusivePtr<UITransitionComponent>>& found) {
@@ -106,6 +124,45 @@ namespace BECore {
         }
 
     }  // namespace
+
+    UICanvasLayout::Probe::Probe(UICanvasLayout& canvas, Vector<SavedTransition>& saved) : _canvas(canvas), _saved(saved), _live(canvas._context), _hadLayout(canvas._hasContext) {
+        _saved.clear();
+        SaveTransitions(*_canvas.root, _saved);
+    }
+
+    UICanvasLayout::Probe::~Probe() {
+        // The runs go back before the layout: the pass of the transitions reads them, and a run that a probed context started would keep an element visible in the live layout
+        for (const SavedTransition& entry : _saved) {
+            entry.component->run = entry.run;
+            entry.component->held = entry.held;
+        }
+        if (_hadLayout) {
+            _canvas.Invalidate();
+            _canvas.Update(_live);
+        } else {
+            _canvas.ForgetLayout();
+        }
+    }
+
+    void UICanvasLayout::Probe::Lay(const UILayoutContext& context) {
+        // A run that starts from nothing snaps to its target at the first layout
+        for (const SavedTransition& entry : _saved) {
+            entry.component->run = UITransitionRun{};
+            entry.component->held = false;
+        }
+        _canvas.Invalidate();
+        _canvas.Update(context);
+    }
+
+    void UICanvasLayout::ForgetLayout() {
+        ClearResults(*root);
+        _transitions.clear();
+        _context = {};
+        _resolved = {};
+        _hasContext = false;
+        _variantsChosen = false;
+        _valid = false;
+    }
 
     bool UICanvasLayout::Update(const UILayoutContext& context) {
         BE_PROFILE_SCOPE("UICanvasLayout::Update");

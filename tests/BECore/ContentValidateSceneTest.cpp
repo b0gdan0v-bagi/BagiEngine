@@ -5,6 +5,8 @@
 #include <BECore/Scene/Components/RectComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <BECore/UI/UIEnvironment.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 
@@ -31,6 +33,23 @@ namespace BECore::Tests {
   <component type="UICanvasComponent" scaleMode="ConstantPixelSize"><elements>
     <element type="UIElement" name="Tiny" x="10" y="10" width="8" height="8"><components><component type="UIInputClicker" action="ContentValidateTiny"/></components></element>
     <element type="UIElement" name="Orphan" region="nowhere" width="80" height="80"/>
+  </elements></component>
+</components></node>
+)";
+
+        constexpr StringView kMeasuredCanvases = R"(
+<node name="Hud"><components>
+  <component type="UICanvasComponent" referenceWidth="1280" referenceHeight="720"><elements>
+    <element type="UIElement" name="Fits" anchor="Center" width="220" height="68"><components><component type="UIInputClicker" action="ContentValidateFits"/></components></element>
+    <element type="UIElement" name="Tiny" x="10" y="10" width="20" height="20"><components><component type="UIInputClicker" action="ContentValidateTiny"/></components></element>
+  </elements></component>
+</components></node>
+)";
+
+        constexpr StringView kSceneViewCanvas = R"(
+<node name="Board"><components>
+  <component type="UICanvasComponent" space="SceneView" referenceWidth="10" referenceHeight="10"><elements>
+    <element type="UIElement" name="Far" x="1200" y="10" width="200" height="60"/>
   </elements></component>
 </components></node>
 )";
@@ -158,11 +177,62 @@ namespace BECore::Tests {
         EXPECT_NE(MessageOf(answer, "Warning Layout Hud|UICanvasComponent|Orphan").find("'nowhere'"), String::npos);
     }
 
-    TEST_F(ContentValidateSceneTest, WithoutAnOutputSizeTheLayoutIsOneUncheckedWarning) {
-        ASSERT_NO_FATAL_FAILURE(Start(kCanvas));
-        _fallbackOutput.reset();
+    TEST_F(ContentValidateSceneTest, TheLayoutIsMeasuredAtTheReferenceSizeWhateverTheCanvasWasLaidOutFor) {
+        ASSERT_NO_FATAL_FAILURE(Start(kMeasuredCanvases));
+        UICanvasComponent& canvas = *Require(FindNodeBelow(_active->GetRootNode(), "Hud")).GetComponent<UICanvasComponent>();
+        const Vector<String> expected{"Error Layout Hud|UICanvasComponent|Tiny"};
 
-        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Warning Unchecked ||"});
+        const ContentValidateAnswer unlaid = Validate();
+
+        EXPECT_EQ(BriefsOf(unlaid), expected);
+        EXPECT_FALSE(canvas.GetLayout().HasLayout());
+        EXPECT_EQ(canvas.GetWindowVersion(), 0u);
+        EXPECT_TRUE(canvas.GetRoot().FindByName("Tiny"_intern)->rect.IsEmpty());
+        const String message = MessageOf(unlaid, "Error Layout Hud|UICanvasComponent|Tiny");
+        EXPECT_NE(message.find("the shorter side is 20 window units, under minTouchSize"), String::npos) << message.c_str();
+        EXPECT_NE(message.find("target of 1280 x 720 at density 1"), String::npos) << message.c_str();
+
+        // A window so small that the fitting button would be too small there
+        CoreManager::GetUIEnvironment().SetPixelDensityOverride(3.0f);
+        canvas.UpdateLayout(320.0f, 180.0f);
+        const UILayoutContext live = canvas.GetLayout().GetContext();
+        const uint64_t version = canvas.GetWindowVersion();
+        const Rect fits = canvas.GetRoot().FindByName("Fits"_intern)->rect;
+
+        const ContentValidateAnswer small = Validate();
+        CoreManager::GetUIEnvironment().SetPixelDensityOverride({});
+
+        EXPECT_EQ(BriefsOf(small), expected);
+        EXPECT_EQ(MessageOf(small, "Error Layout Hud|UICanvasComponent|Tiny"), message);
+        EXPECT_TRUE(canvas.GetLayout().GetContext() == live);
+        EXPECT_EQ(canvas.GetWindowVersion(), version);
+        EXPECT_EQ(canvas.GetRoot().FindByName("Fits"_intern)->rect, fits);
+    }
+
+    TEST_F(ContentValidateSceneTest, ACanvasThatOnlyTheCheckLaidOutNotesItsWindowAtItsFirstLayout) {
+        ASSERT_NO_FATAL_FAILURE(Start(kMeasuredCanvases));
+        UICanvasComponent& canvas = *Require(FindNodeBelow(_active->GetRootNode(), "Hud")).GetComponent<UICanvasComponent>();
+        static_cast<void>(Validate());
+
+        canvas.UpdateLayout(1280.0f, 720.0f);  // the size of the target
+
+        EXPECT_EQ(canvas.GetWindowVersion(), 1u);
+        EXPECT_EQ(canvas.GetWindowView().outputWidth, 1280.0f);
+    }
+
+    TEST_F(ContentValidateSceneTest, ASceneViewCanvasIsMeasuredAtTheDefaultViewWhateverViewIsActive) {
+        ASSERT_NO_FATAL_FAILURE(StartScenes(Format(
+            R"(<scene type="Scene" name="Main" viewWidth="1000" viewHeight="600"><viewVariants><view name="Wide" when="orientation:landscape" width="2000" height="600"/></viewVariants><nodes>{}</nodes></scene>)",
+            kSceneViewCanvas)));
+        _active->SetViewOverride(0);
+        _active->Draw();
+        ASSERT_EQ(_active->GetViewWidth(), 2000.0f);
+
+        const ContentValidateAnswer answer = Validate();
+
+        // The element lies inside the active view and outside the default one
+        ASSERT_EQ(BriefsOf(answer), Vector<String>{"Error Layout Board|UICanvasComponent|Far"});
+        EXPECT_NE(answer.findings.front().message.find("target of 1000 x 600"), String::npos) << answer.findings.front().message.c_str();
     }
 
     TEST_F(ContentValidateSceneTest, AnUnknownFontFamilyIsAReferenceErrorInEveryTextThatNamesOne) {
@@ -236,7 +306,7 @@ namespace BECore::Tests {
 
     TEST_F(ContentValidateSceneTest, WithoutTextSettingsTheFamiliesAreOneUncheckedWarning) {
         ASSERT_NO_FATAL_FAILURE(Start(kUnknownFamilies));
-        RegisterContentValidateControl(_service, {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }, [this] { return _fallbackOutput; }});
+        RegisterContentValidateControl(_service, {[this] { return _active; }, [this] { return _provided; }, [this] { return &_library; }});
 
         EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Warning Unchecked ||"});
     }

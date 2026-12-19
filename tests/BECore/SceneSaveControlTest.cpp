@@ -69,8 +69,6 @@ namespace BECore::Tests {
   </component>
 </components></node>)";
 
-        constexpr float kOutputWidth = 1280.0f;
-        constexpr float kOutputHeight = 720.0f;
         constexpr float kEditedX = 77.0f;
         constexpr int32_t kEditedLayer = 3;
         constexpr float kEditedTitleX = 33.0f;
@@ -88,9 +86,7 @@ namespace BECore::Tests {
                 WriteFile(PanelFile(), PanelText());
                 RegisterSceneControl(_service, [this] { return _active; });
                 RegisterSceneNodeControl(_service, [this] { return _active; });
-                RegisterSceneSaveControl(
-                    _service, [this] { return _active; }, [this] { return _provided; },
-                    [this](Scene& scene) { return CountSceneProblems(scene, _provided, &_library, &_text, Vec2{kOutputWidth, kOutputHeight}); });
+                RegisterSceneSaveControl(_service, [this] { return _active; }, [this] { return _provided; }, [this](Scene& scene) { return CountSceneProblems(scene, _provided, &_library, &_text); });
                 Subscribe<SceneEvents::SceneSavedEvent, &SceneSaveControlTest::OnSaved>(this);
             }
 
