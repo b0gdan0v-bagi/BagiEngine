@@ -5,12 +5,15 @@
 #include <BECore/Math/Vec4.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Reflection/DataAccessor.h>
+#include <BECore/Reflection/MathTypes.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Reflection/TypeDesc.h>
 #include <BECore/TypeRegistryTest.h>
+#include <BECore/UI/UIColor.h>
 #include <BECore/Values/Context.h>
 #include <BECore/Values/Value.h>
 #include <Common/Printers.h>
+#include <Physics/PhysicsVec3.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -264,6 +267,13 @@ namespace BECore::Tests {
         ExpectDifferentFromAll<Rect, Vec2, IVec2, Vec3, Vec4, Quat, Color, AccessorOnly>();
         ExpectDifferentFromAll<Color, Vec2, IVec2, Vec3, Vec4, Quat, Rect, AccessorOnly>();
         ExpectDifferentFromAll<AccessorOnly, Vec2, IVec2, Vec3, Vec4, Quat, Rect, Color>();
+    }
+
+    TEST(TypeDescTest, ADerivedTypeIsAMathValueOnlyWhenItSaysSo) {
+        EXPECT_EQ(MathTypeOf(DescribeType<PhysicsVec3>()), MathType::Vec3);
+        EXPECT_FALSE((SameAs<PhysicsVec3, Vec3>()));
+        // A whole write of a Color would leave the theme token to overwrite it
+        EXPECT_EQ(MathTypeOf(DescribeType<UIColor>()), std::nullopt);
     }
 
     TEST(TypeDescTest, AnOpaqueTypeKeepsItsNameForMessages) {

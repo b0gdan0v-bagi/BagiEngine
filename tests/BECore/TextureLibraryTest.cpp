@@ -5,6 +5,8 @@
 #include <BECore/Resource/TextureLibrary.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/ScopedShippedConfig.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <gtest/gtest.h>
@@ -789,11 +791,48 @@ namespace BECore::Tests {
         EXPECT_TRUE(library.GetAll().empty());
     }
 
-    TEST_F(TextureLibraryConfigTest, SaveWithoutTheConfigReturnsFalse) {
-        TextureLibrary library;
-        library.AddOrUpdate(MakeEntry("Solo", "assets/solo.png", Rect(1, 2, 3, 4)));
-        EXPECT_FALSE(library.Save());
-        EXPECT_EQ(library.GetAll().size(), 1u);
+    TEST_F(TextureLibraryConfigTest, TheFirstSaveMakesTheFileAndTheNextOneWritesIntoIt) {
+        const TestTempFolder folder("bagi_texture_library");
+        const Path config(folder.PathOf("config"));
+        MakeDirectory(config);
+        const Path file(folder.PathOf("config/TextureLibrary.xml"));
+        {
+            const ScopedShippedConfig product(config);
+            TextureLibrary library;
+            library.AddOrUpdate(MakeEntry("Solo", "assets/solo.png", Rect(1, 2, 3, 4)));
+            ASSERT_TRUE(library.Save());
+            ASSERT_TRUE(PathExists(file));
+
+            library.AddOrUpdate(MakeEntry("Second", "assets/second.png", Rect(5, 6, 7, 8)));
+            ASSERT_TRUE(library.Save());
+        }
+
+        const ScopedShippedConfig restarted(config);
+        TextureLibrary read;
+        read.Initialize();
+        ASSERT_EQ(read.GetAll().size(), 2u);
+        EXPECT_EQ(Require(read.GetSprite("Solo"_intern)).texturePath.ToStringView(), "assets/solo.png");
+        EXPECT_FLOAT_EQ(Require(read.GetSprite("Second"_intern)).srcRect.h, 8.0f);
+    }
+
+    TEST_F(TextureLibraryConfigTest, AFileThatDidNotLoadIsNeverOverwritten) {
+        const TestTempFolder folder("bagi_texture_library");
+        const Path config(folder.PathOf("config"));
+        MakeDirectory(config);
+        const Path xml(folder.PathOf("config/TextureLibrary.xml"));
+        for (const char* name : {"config/TextureLibrary.xml", "config/TextureLibrary.bin"}) {
+            const Path file(folder.Write(name, "<root><sprites><sprite name=\"Hand\">"));
+            {
+                const ScopedShippedConfig product(config);
+                TextureLibrary library;
+                library.AddOrUpdate(MakeEntry("Solo", "assets/solo.png", Rect(1, 2, 3, 4)));
+                EXPECT_FALSE(library.Save()) << name;
+            }
+            EXPECT_EQ(ReadFile(file), "<root><sprites><sprite name=\"Hand\">") << name;
+            // Beside the unreadable `.bin` an `.xml` would put both out of use
+            EXPECT_EQ(PathExists(xml), file.View() == xml.View()) << name;
+            RemoveFileIfPresent(file);
+        }
     }
 
     TEST(TextureLibraryTest, CommentsInSpritesAreSkippedAndTheIndexCountsElements) {

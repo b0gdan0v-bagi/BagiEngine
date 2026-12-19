@@ -359,7 +359,7 @@ namespace BECore {
         }
 
         /// Why no element of this name can be clicked, kept while the canvases are searched so that the answer names the closest miss
-        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, Covered, CanvasCannotTakeInput, NotLaidOut)
+        CORE_ENUM(ClickMiss, uint8_t, None, NotInteractive, Hidden, NoArea, Covered, CanvasCannotTakeInput, NotLaidOut)
 
         struct ClickTarget {
             IntrusivePtr<UICanvasComponent> canvas;
@@ -408,6 +408,19 @@ namespace BECore {
             return anyOpen && !owned;
         }
 
+        /// Whether @p searched lies below @p parent with no hidden element and no closed popup on the way: each of the two empties the rect
+        bool IsShownBelow(const UIElement& parent, const UIElement& searched) {
+            if (parent.HasPopupChildren() && !parent.IsPopupOpen()) {
+                return false;
+            }
+            for (const auto& child : parent.children) {
+                if (child->active.visible && (child.Get() == &searched || IsShownBelow(*child, searched))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         constexpr float kHalf = 0.5f;
 
         /// The press never lands on the very edge of a rect: the right and bottom edges are outside it for the hit test, and the round trip through output pixels may move a point by a
@@ -444,7 +457,7 @@ namespace BECore {
                     } else if (!element->IsInteractive()) {
                         miss = ClickMiss::NotInteractive;
                     } else if (element->rect.IsEmpty()) {
-                        miss = ClickMiss::Hidden;
+                        miss = IsShownBelow(*entry.canvas->GetLayout().root, *element) ? ClickMiss::NoArea : ClickMiss::Hidden;
                     } else {
                         const auto [x, y] = PointAt(element->rect, at);
                         const UIElement* top = entry.canvas->GetLayout().HitTest(x, y);
@@ -472,6 +485,8 @@ namespace BECore {
                     return Format("'{}' is not interactive (not a button)", text);
                 case ClickMiss::Hidden:
                     return Format("'{}' is hidden", text);
+                case ClickMiss::NoArea:
+                    return Format("'{}' has no area: set its width and height", text);
                 case ClickMiss::Covered:
                     return Format("'{}' is covered by '{}' in its canvas", text, target.coveredBy.ToStringView());
                 case ClickMiss::CanvasCannotTakeInput:

@@ -148,8 +148,8 @@ namespace BECore {
         bool WriteInto(pugi::xml_node root) const;
 
         /**
-         * @brief Writes the library back into the config file, leaving the rest of the file as it is.
-         * @return false when the config is not loaded or the file cannot be written.
+         * @brief Writes the library back into the config file, leaving the rest of the file as it is; a product with no file gets one.
+         * @return false when the file cannot be written, is a cooked `.bin`, or is there and did not load: it is never overwritten.
          */
         bool Save();
 

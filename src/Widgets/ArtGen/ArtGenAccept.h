@@ -177,7 +177,7 @@ namespace BECore {
      * Copies it into the game's assets (CopyVariantIntoAssets with @p plan), adds or replaces the TextureLibrary entry (the whole written image; a
      * sprite of an atlas group keeps its link, and a packed one has its atlas repacked, see AcceptIntoLibrary) and saves the library, drops the old
      * textures of the paths from the resource cache and reloads every sprite of the active scene that uses them, so the new picture shows at once. Fails without changing the library when the game has
-     * no assets folder or no TextureLibrary.xml. While an accept batch is open (BeginAcceptBatch) the library is changed in memory only and
+     * no assets folder or the library cannot be saved (TextureLibrary::Save). While an accept batch is open (BeginAcceptBatch) the library is changed in memory only and
      * EndAcceptBatch saves it.
      *
      * With `plan.atlas` the sprite joins that group and the group is packed (`AcceptIntoGroup`; not packed with `plan.deferPack`, the caller

@@ -1688,6 +1688,26 @@ namespace BECore::Tests {
         EXPECT_EQ(again.ErrorCode(), "not_clickable") << "the list is closed again";
     }
 
+    TEST_F(UIControlApiTest, AShownElementWithoutAnAreaIsToldApartFromAHiddenOne) {
+        const auto hud = Canvas("Main", "Hud");
+        UIElement& ok = Require(hud->GetLayout().root->FindByName("Ok"_intern));
+        ok.style.rect.width = UILength{0.0f};
+        ok.style.rect.height = UILength{0.0f};
+        hud->Invalidate();
+        Show("Main");
+
+        const ControlReply flat = Call("ui_click", Click("Ok", R"("canvas":"Hud")"));
+        EXPECT_EQ(flat.ErrorCode(), "not_clickable");
+        EXPECT_NE(flat.ErrorMessage().find("no area"), String::npos) << flat.ErrorMessage();
+
+        // The same element under a hidden parent is hidden, whatever its size
+        ASSERT_TRUE(hud->SetElementVisible("Plate"_intern, false));
+        Show("Main");
+        const ControlReply hidden = Call("ui_click", Click("Ok", R"("canvas":"Hud")"));
+        EXPECT_EQ(hidden.ErrorCode(), "not_clickable");
+        EXPECT_NE(hidden.ErrorMessage().find("hidden"), String::npos) << hidden.ErrorMessage();
+    }
+
     TEST_F(UIControlApiTest, AnOptionIsNotClickableWhileTheListIsClosed) {
         Show("Pick");
 

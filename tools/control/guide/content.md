@@ -19,7 +19,7 @@
 
 - Nodes: scene_add_node, scene_rename_node, scene_move_node, scene_remove_node. scene_duplicate_node copies a node with its components and children as one step (and names the copy): use it instead of add_node, add_component and a scene_set per field. scene_set_node sets the draw layer: a higher one is drawn above.
 - Components: scene_add_component adds one with default values, scene_set writes a field, scene_remove_component takes one away.
-- Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size.
+- Where a node is drawn: `x`, `y` of its `TransformComponent` are the top left corner of its box, not the middle, and `width`, `height` of its `RectComponent` the size. `pivotX`, `pivotY` of that component (0 to 1 of the box, 0.5 the middle) are the point a rotation and a scale turn about: they do not move the box.
 - A colour is four integers 0 to 255: scene_set takes one leaf, `path="color.r"` with `value=200` (then `g`, `b`, `a`), and refuses the whole `color`. scene_put takes it whole, `"color": {"r": 200, "g": 40, "b": 40, "a": 255}`. A UI element's `color` string "r,g,b,a" is another thing (below).
 - List elements: scene_list_insert (with `type` for a list that holds several classes) and scene_list_remove.
 - A whole subtree at once: read scene_snapshot(node), change the JSON, give it to scene_put(node, snapshot). Keep the JSON type every member has in a snapshot (a length is a string, a font size a number). A member left out of a node entry stays as it is; a component or UI element entry is taken as a whole object, so a field left out of it gets its default.

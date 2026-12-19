@@ -2,8 +2,10 @@
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Widgets/EditorDocuments.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/GlbBuilder.h>
@@ -12,6 +14,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/AssetBrowser/AssetEvents.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetInspector/AssetFilesControl.h>
 #include <Widgets/AssetInspector/AssetInspectorControl.h>
@@ -54,6 +57,19 @@ namespace BECore::Tests {
             int rescans = 0;
         };
 
+        struct MoveRecorder : SubscriptionHolder {
+            MoveRecorder() {
+                Subscribe<AssetMovedEvent, &MoveRecorder::OnMoved>(this);
+            }
+
+            void OnMoved(const AssetMovedEvent& event) {
+                gone.push_back(String(event.oldPath.ToStringView()));
+                EXPECT_TRUE(event.newPath.Empty());
+            }
+
+            Vector<String> gone;
+        };
+
         /// A model of one mesh with one triangle; @p pointPrimitive adds a primitive of points, which the import skips with a warning
         String ModelBytes(bool pointPrimitive = false) {
             GlbBuilder glb;
@@ -74,7 +90,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// `asset_list`, `asset_import` and `model_check` of a widget over a game folder of its own, a sprite library over a temporary file and a folder of sources outside the content
+    /// `asset_list`, `asset_import`, `asset_delete` and `model_check` of a widget over a game folder of its own, a sprite library over a temporary file and a folder of sources outside the content
     class AssetFilesControlTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -86,8 +102,11 @@ namespace BECore::Tests {
             MakeEmptyDirectory(_dir);
             MakeDirectory(_dir / "game" / "assets");
             MakeDirectory(_dir / "game" / "config");
+            MakeDirectory(_dir / "engine" / "assets");
             MakeDirectory(_dir / "src");
             WriteFile(_dir / "game" / "assets/old.ttf", "x");
+            // As a game on the engine: the game's root is the top layer and the only one a delete touches
+            _fileSystem.AddContentRoot(_dir / "engine");
             _fileSystem.AddContentRoot(_dir / "game");
             _fileSystem.Initialize();
             _file.library = &_library;
@@ -336,10 +355,106 @@ namespace BECore::Tests {
         EXPECT_NE(unknownImport.ErrorMessage().find("sprites"), String::npos);
     }
 
-    TEST_F(AssetFilesControlTest, BothMethodsAreDescribedAndGoWithTheWidget) {
+    TEST_F(AssetFilesControlTest, AFileNothingNamesIsDeletedAndTheViewsAreTold) {
+        ASSERT_TRUE(Call("asset_import", Params(PictureSource("hero.png"))).IsOk());
+        MakeDirectory(_dir / "game" / "assets" / "scripts");
+        WriteFile(_dir / "game" / "assets/scripts/dead.luau", "return {}");
+        _evicted.clear();
+        MoveRecorder moves;
+        RescanRecorder recorder;
+
+        const ControlReply picture = Call("asset_delete", R"({"path":"assets/textures/hero.png"})");
+        const ControlReply script = Call("asset_delete", R"({"path":"assets/scripts/dead.luau"})");
+
+        ASSERT_TRUE(picture.IsOk()) << picture.ErrorMessage().c_str();
+        EXPECT_EQ(picture.Result().Raw(), R"({"lowerLayerShows":false,"path":"assets/textures/hero.png"})");
+        ASSERT_TRUE(script.IsOk()) << script.ErrorMessage().c_str();
+        EXPECT_FALSE(IsFile(_dir / "game" / "assets/textures/hero.png"));
+        EXPECT_FALSE(IsFile(_dir / "game" / "assets/scripts/dead.luau"));
+        const Vector<String> deleted = {"assets/textures/hero.png", "assets/scripts/dead.luau"};
+        EXPECT_EQ(_evicted, deleted);
+        EXPECT_EQ(moves.gone, deleted);
+        EXPECT_EQ(recorder.rescans, 2);
+    }
+
+    TEST_F(AssetFilesControlTest, AFileThatContentOrAScriptNamesStaysAndTheRefusalListsTheUsers) {
+        ASSERT_TRUE(Call("asset_import", Params(PictureSource("hero.png"))).IsOk());
+        MakeDirectory(_dir / "game" / "assets" / "scripts");
+        WriteFile(_dir / "game" / "assets/scripts/hit.wav.luau", "return {}");
+        WriteFile(_dir / "game" / "assets/scripts/play.luau", "local font = \"assets/OLD.ttf\"");
+        WriteFile(_dir / "game" / "config/Deck.xml", "<config><card back=\"assets/textures/hero.png\"/></config>");
+
+        const ControlReply byContent = Call("asset_delete", R"({"path":"assets/textures/hero.png"})");
+        const ControlReply byScript = Call("asset_delete", R"({"path":"assets/old.ttf"})");
+
+        EXPECT_EQ(byContent.ErrorCode(), AssetFilesControlErrors::kAssetInUse);
+        EXPECT_NE(byContent.ErrorMessage().find("config/Deck.xml line 1"), String::npos) << byContent.ErrorMessage().c_str();
+        EXPECT_EQ(byScript.ErrorCode(), AssetFilesControlErrors::kAssetInUse);
+        EXPECT_NE(byScript.ErrorMessage().find("assets/scripts/play.luau line 1"), String::npos) << byScript.ErrorMessage().c_str();
+        EXPECT_TRUE(IsFile(_dir / "game" / "assets/textures/hero.png"));
+        EXPECT_TRUE(IsFile(_dir / "game" / "assets/old.ttf"));
+    }
+
+    TEST_F(AssetFilesControlTest, ASourceThatCannotBeReadKeepsTheFile) {
+        WriteFile(_dir / "game" / "config/Wide.xml", String("<\0c\0", 4));
+
+        const ControlReply reply = Call("asset_delete", R"({"path":"assets/old.ttf"})");
+
+        EXPECT_EQ(reply.ErrorCode(), AssetFilesControlErrors::kCheckIncomplete);
+        EXPECT_NE(reply.ErrorMessage().find("config/Wide.xml"), String::npos) << reply.ErrorMessage().c_str();
+        EXPECT_TRUE(IsFile(_dir / "game" / "assets/old.ttf"));
+    }
+
+    TEST_F(AssetFilesControlTest, AnUnsavedDocumentKeepsEveryFile) {
+        const EditorDocumentsHandle dirty = CoreManager::GetEditorDocuments().Add([](Vector<EditorDocumentState>& out) {
+            EditorDocumentState state;
+            state.id = "scene:Main";
+            state.dirty = true;
+            out.push_back(std::move(state));
+        });
+
+        const ControlReply reply = Call("asset_delete", R"({"path":"assets/old.ttf"})");
+
+        EXPECT_EQ(reply.ErrorCode(), AssetFilesControlErrors::kUnsavedChanges);
+        EXPECT_NE(reply.ErrorMessage().find("scene:Main"), String::npos) << reply.ErrorMessage().c_str();
+        EXPECT_TRUE(IsFile(_dir / "game" / "assets/old.ttf"));
+    }
+
+    TEST_F(AssetFilesControlTest, WhatIsNoFileOfTheGamesAssetsIsNotDeleted) {
+        WriteFile(_dir / "engine" / "assets/base.ttf", "x");
+        WriteFile(_dir / "game" / "config/UIStrings.xml", "<strings/>");
+        WriteFile(_dir / "game" / "assets/notes.txt", "x");
+        _fileSystem.Initialize();
+
+        struct Case {
+            String path;
+            StringView code;
+        };
+        const Vector<Case> cases = {
+            {"assets/base.ttf", AssetFilesControlErrors::kAssetProtected},
+            {"assets/notes.txt", AssetFilesControlErrors::kAssetProtected},
+            {"assets/OLD.ttf", AssetInspectorControlErrors::kAssetNotFound},
+            {"assets/missing.ttf", AssetInspectorControlErrors::kAssetNotFound},
+            {"assets/../config/UIStrings.xml", AssetInspectorControlErrors::kAssetNotFound},
+            {"config/UIStrings.xml", "invalid_params"},
+        };
+        for (const Case& item : cases) {
+            const ControlReply reply = Call("asset_delete", Format("{{\"path\":\"{}\"}}", item.path));
+            EXPECT_EQ(reply.ErrorCode(), item.code) << item.path.c_str() << ": " << reply.ErrorMessage().c_str();
+            EXPECT_FALSE(reply.ErrorMessage().empty());
+        }
+        EXPECT_EQ(Call("asset_delete", R"({"path":"assets/old.ttf","force":true})").ErrorCode(), "invalid_params");
+        EXPECT_TRUE(IsFile(_dir / "engine" / "assets/base.ttf"));
+        EXPECT_TRUE(IsFile(_dir / "game" / "assets/notes.txt"));
+        EXPECT_TRUE(IsFile(_dir / "game" / "assets/old.ttf"));
+        EXPECT_TRUE(IsFile(_dir / "game" / "config/UIStrings.xml"));
+        EXPECT_TRUE(_evicted.empty());
+    }
+
+    TEST_F(AssetFilesControlTest, TheMethodsAreDescribedAndGoWithTheWidget) {
         const ControlReply methods = Call("list_methods");
         ASSERT_TRUE(methods.IsOk());
-        for (const StringView name : {"asset_list", "asset_import", "model_check"}) {
+        for (const StringView name : {"asset_list", "asset_import", "asset_delete", "model_check"}) {
             const String needle = Format("\"name\":\"{}\"", name);
             EXPECT_NE(methods.Text().find(needle), StringView::npos) << name.data();
         }
@@ -349,6 +464,7 @@ namespace BECore::Tests {
 
         EXPECT_EQ(Call("asset_list").ErrorCode(), "unknown_method");
         EXPECT_EQ(Call("asset_import", Params("/x.png")).ErrorCode(), "unknown_method");
+        EXPECT_EQ(Call("asset_delete", R"({"path":"assets/old.ttf"})").ErrorCode(), "unknown_method");
         EXPECT_EQ(Call("model_check", Params("/x.glb")).ErrorCode(), "unknown_method");
     }
 

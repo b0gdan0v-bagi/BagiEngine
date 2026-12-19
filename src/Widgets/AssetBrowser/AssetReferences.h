@@ -27,6 +27,13 @@ namespace BECore {
      */
     [[nodiscard]] AssetReferences FindAssetReferences(const FileSystem& fileSystem, StringView assetPath);
 
+    /**
+     * @brief Looks through the script files of `assets` for the asset of the virtual path @p assetPath, which `FindAssetReferences` does not read
+     *
+     * A use is the path written whole, ASCII case ignored, comments too: a path a script builds is never seen.
+     */
+    [[nodiscard]] AssetReferences FindScriptReferences(const FileSystem& fileSystem, StringView assetPath);
+
     /// A name in the content that leads to no file
     struct MissingAsset {
         String name;  ///< the path or the node reference as the file writes it, escapes decoded and `\` as `/`

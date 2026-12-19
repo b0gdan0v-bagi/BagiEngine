@@ -8,7 +8,7 @@
 
 - A physics component registers with the world **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).
 - Lifetime, settings and units: the headers.
-- Every vector field of a component is 3D (`PhysicsVec3`), so both worlds read one content; the 2D world reads x and y of a vector, z of an angular velocity, the sign of z of a hinge's axis and the heading of a rotation.
+- Every vector field of a component is 3D (`PhysicsVec3`, which scripts and the schema take as a `Vec3` by its `MathBase`), so both worlds read one content; the 2D world reads x and y of a vector, z of an angular velocity, the sign of z of a hinge's axis and the heading of a rotation.
 - A world built anew is built **from the components**: the transforms as they are, the velocity fields and not what the bodies had reached.
 
 ## Bodies and shapes

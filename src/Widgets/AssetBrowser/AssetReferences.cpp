@@ -28,6 +28,9 @@ namespace BECore {
             {".css", SourceSyntax::Style, true},   {".rcss", SourceSyntax::Style, true},  {".json", SourceSyntax::Json, false},
         };
 
+        /// A script names a file in a string literal, so it is read as markup with no links of its own folder
+        constexpr SourceExtension kScriptSource = {".luau", SourceSyntax::Markup, false};
+
         /// The Generate panel's presets and sets, below the content root and in no mount point
         constexpr StringView kArtGenFolder = "artgen";
 
@@ -777,6 +780,28 @@ namespace BECore {
 
         // A folder of a mount point is walked once per layer
         SortUnique(references.unchecked);
+        return references;
+    }
+
+    AssetReferences FindScriptReferences(const FileSystem& fileSystem, StringView assetPath) {
+        AssetReferences references;
+        const Target target = MakeTarget(assetPath);
+        if (target.fileName.empty()) {
+            return references;
+        }
+        const auto search = [&references, &target](StringView name, const SourceExtension&, String text) {
+            Vector<uint32_t> lines;
+            CollectLines(ToLowerAscii(StringView(text)), {}, target, lines);
+            for (const uint32_t line : lines) {
+                references.uses.push_back({String(name), line});
+            }
+        };
+        for (const PoolString file : fileSystem.EnumerateFiles(MountPoints::assets, Span<const StringView>(&kScriptSource.extension, 1))) {
+            const StringView name = file.ToStringView();
+            if (name != assetPath) {
+                ReadSource(fileSystem.ResolvePath(name), name, kScriptSource, references.unchecked, search);
+            }
+        }
         return references;
     }
 

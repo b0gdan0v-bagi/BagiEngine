@@ -22,10 +22,13 @@ namespace BECore {
     concept MathValue =
         std::is_same_v<T, Vec2> || std::is_same_v<T, Vec3> || std::is_same_v<T, Vec4> || std::is_same_v<T, IVec2> || std::is_same_v<T, Quat> || std::is_same_v<T, Rect> || std::is_same_v<T, Color>;
 
-    /// Which math type @p type describes, or none
+    /// Which math type @p type describes, or none. A type with a `TypeDesc::mathBase` is that math type here, though not to `SameType`
     [[nodiscard]] inline Optional<MathType> MathTypeOf(const TypeDesc& type) {
         if (type.kind != TypeKind::Opaque) {
             return std::nullopt;
+        }
+        if (type.mathBase != nullptr) {
+            return MathTypeOf(*type.mathBase);
         }
         if (SameType(type, DescribeType<Vec2>())) {
             return MathType::Vec2;

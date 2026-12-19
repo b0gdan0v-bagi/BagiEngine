@@ -3,7 +3,8 @@
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
 into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script included, with
-the script guide of that program), a new project of every game template played and one made through the editor's "New game" dialog. No session leaves
+the script guide of that program), an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused file
+deleted), a new project of every game template played and one made through the editor's "New game" dialog. No session leaves
 a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
@@ -27,7 +28,7 @@ import bagi_scripts  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
 from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version, template_ids  # noqa: E402
 from game_process import preset_executable  # noqa: E402
-from smoke import EXIT_FAILED, SmokeFailure, check, find_ui_element, run_smoke  # noqa: E402
+from smoke import EXIT_FAILED, SmokeFailure, check, expect_error, find_ui_element, run_smoke  # noqa: E402
 
 PLAYER_DIR = ENGINE_DIR / "tools" / "player"
 SAMPLE_DIR = PLAYER_DIR / "projects" / "sample"
@@ -37,6 +38,17 @@ NODE_FILE = Path("config") / "nodes" / "Crate.xml"
 BINDINGS = Path("config") / "SampleBindings.xml"
 RECIPE_BINDINGS = ENGINE_DIR / "tools" / "control" / "guide" / "project-bindings.xml"
 EDITED_WIDTH = 1000  # a referenceWidth that neither scene file holds
+SPRITE_LIBRARY = Path("config") / "TextureLibrary.xml"
+PICTURE = ENGINE_DIR / "tools" / "demo" / "assets" / "textures" / "demo_grade_lut.png"  # any picture outside the new project
+PUSH_SCRIPT = "assets/scripts/push.luau"
+PUSH_SOURCE = """local Push = {}
+
+function Push:start()
+    self:component("RigidBodyComponent").linearVelocity = vector.create(120, 0, 0)
+end
+
+return Push
+"""
 SCRIPT = "assets/scripts/level.luau"
 SCRIPT_STARTED = "level.luau: started"  # what its `start` prints
 FLAG_STEP = 60  # the script's `step`: how far a press of Score lifts the flag
@@ -300,6 +312,44 @@ def check_recipe(client: BagiControlClient, project: Path, calls: list[tuple[str
     check_script_guide(client)
 
 
+def check_new_project(client: BagiControlClient, project: Path) -> None:
+    """What an agent does to make a 2D game in a project that has nothing yet, with no file written by hand."""
+    before = checkout_files()
+    library = project / SPRITE_LIBRARY
+    check(not library.exists(), f"{library} is there before the first import")
+    imported = client.call("asset_import", {"source": str(PICTURE), "name": "hero", "sprite": "hero"})
+    check(imported["savedLibrary"] is True and library.is_file(), f"asset_import answered {imported} and left {library} unmade")
+    spare = client.call("asset_import", {"source": str(PICTURE), "name": "spare"})["path"]
+
+    client.call("scene_add_node", {"name": "World"})
+    client.call("scene_add_component", {"node": "World", "type": "PhysicsWorld2DComponent"})
+    client.call("scene_add_node", {"name": "Hero"})
+    for component in ("TransformComponent", "RectComponent", "SpriteRendererComponent", "RigidBodyComponent", "BoxColliderComponent", "ScriptComponent"):
+        client.call("scene_add_component", {"node": "Hero", "type": component})
+    client.call("scene_set", {"node": "Hero", "component": "SpriteRendererComponent", "path": "spriteId", "value": "hero"})
+    written = client.call("script_write", {"path": PUSH_SCRIPT, "text": PUSH_SOURCE})
+    check("error" not in written, f"script_write answered {written}")
+    client.call("scene_set", {"node": "Hero", "component": "ScriptComponent", "path": "script", "value": PUSH_SCRIPT})
+    checked = client.call("content_validate")
+    check(not checked["errors"], f"content_validate of the new game: {checked}")
+    client.call("scene_save")
+
+    home = node_value(client, "Hero", "TransformComponent", "x")
+    client.call("play")
+    client.call("step", {"frames": 30, "dt": 1 / 60})
+    moved = node_value(client, "Hero", "TransformComponent", "x")
+    error = node_value(client, "Hero", "ScriptComponent", "error")
+    check(moved > home and error == "", f"the script did not push the body: x went from {home} to {moved}, its error is '{error}'")
+    client.call("stop")
+
+    expect_error("asset_in_use", lambda: client.call("asset_delete", {"path": imported["path"]}), "a delete of the picture the sprite shows")
+    deleted = client.call("asset_delete", {"path": spare})
+    check(deleted == {"path": spare, "lowerLayerShows": False} and not (project / spare).exists(), f"asset_delete answered {deleted}")
+    check((project / imported["path"]).is_file(), f"{imported['path']} is gone")
+    check_checkout_unchanged(before, "a new project")
+    check_clean_log(client)
+
+
 def check_status(client: BagiControlClient, expected: str) -> None:
     status = find_ui_element(client.call("ui_tree"), "Status")
     check(status is not None and status.get("text") == expected, f"Status does not say {expected!r}: {status}")
@@ -467,6 +517,9 @@ def main() -> int:
         recipe = work / "recipe"
         calls = make_recipe_project(recipe, recipe_calls())
 
+        fresh = work / "new-2d"
+        create_project(fresh, "New 2D")
+
         editor = ["--manual-clock", "--editor"]
         games = [template for template in template_ids() if template != "empty"]
         if set(games) != set(TEMPLATE_GAMES):
@@ -484,6 +537,7 @@ def main() -> int:
             ("save", [*editor, f"--project={saved}"], lambda client, headless: check_save(client, saved, "Screen")),
             ("first save", [*editor, f"--project={bare}"], lambda client, headless: check_save(client, bare, "Message")),
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
+            ("new 2D project", [*editor, f"--project={fresh}"], lambda client, headless: check_new_project(client, fresh)),
             ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
             ("new game dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_game(client, work / "from-dialog")),
             *template_sessions,

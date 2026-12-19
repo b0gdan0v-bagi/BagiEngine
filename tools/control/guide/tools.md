@@ -331,10 +331,10 @@ Reads the changed script files again and replaces the running code: `{scripts: [
 ## script_log
 <!-- keywords: script_log, script log, script errors, print -->
 
-What scripts printed and their errors (with file and line): `{lines: [{sequence, level, message}], next, dropped}`.
+What scripts printed and their errors (with file and line): `{lines: [{sequence, level, message}], next, dropped, truncated?}`.
 
 - The lines of `print`, which the program's log of warnings and errors leaves out, are here.
-- `mark` is the `next` of an earlier answer, for the lines since then; without it every kept line. `dropped`: how many lines since the mark are no longer kept.
+- `mark` is the `next` of an earlier answer, for the lines since then; without it the newest 200 at most, with `truncated: true` when older ones were left out (`mark: 0` is every kept line). `dropped`: how many lines since the mark are no longer kept.
 - Errors: `invalid_params`.
 
 ## script_guide
@@ -437,6 +437,17 @@ Copies a picture, sound, font or model of this machine into the game's `assets/`
 - It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
 - Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
+## asset_delete
+<!-- keywords: asset_delete, delete a file, remove texture, remove sound, remove script, unused file -->
+
+Deletes a file of the game's `assets/` for good, with no undo: `{path, lowerLayerShows}`. Delete only a file you made or the person asked you to remove.
+
+- `path`: virtual, as `asset_list` or `script_list` gives it, in the same letters.
+- It takes a picture, sound, font, model, material, screen, script or another listed file of the game's own `assets/`. A file of the engine or reached through a link, a config, a scene file and a run with a content overlay are `asset_protected`.
+- There is no force: any unsaved document is `unsaved_changes`; a file that saved content, a sprite entry or a script names is `asset_in_use`, which lists them (take the use out and save first); a file that could not be read is `check_incomplete`. A path that a script builds from parts is not seen: read the scripts that may.
+- `lowerLayerShows`: the path still leads to a file of the engine.
+- Errors: `invalid_params` (a path outside `assets/`), `asset_not_found`, `asset_protected`, `unsaved_changes`, `asset_in_use`, `check_incomplete`, `delete_failed`.
+
 ## model_check
 <!-- keywords: model_check, glb, model, check model, meshes, skins, blender export, warnings -->
 
@@ -452,7 +463,7 @@ Reads a `.glb` with the engine's own import, as `asset_import` does, and imports
 Starts the game from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
 
 - A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ game shows its own scene.
-- It acts at once: `step` lets the game move. When `status` already says `Play` the person is playing: leave it.
+- It acts at once, and the game then runs on by itself, between your calls too: `editor_command("game.pause")` (a toggle, released by `stop`) holds it. When `status` already says `Play` the person is playing: leave it.
 - Refused with `not_editor` in the Game run mode.
 
 ## stop
@@ -467,7 +478,7 @@ Stops the game and brings the scenes back as they were at `play`, dropping what 
 
 Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them.
 
-- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The game also runs between calls; while `editor_command("game.pause")` holds it (the same command releases it, and so does `stop`), `step` runs exactly its frames. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
 
 ## status
 <!-- keywords: status, status, run mode, frame, game state -->
@@ -499,14 +510,15 @@ Presses the visible button, toggle or slider called `name` of the playing game, 
 - `play()` first and `step()` a frame, so the elements have rects. While the scenes are edited it is refused with `no_active_game`: nothing is pressed.
 - `canvas`: the node of the canvas, when the name repeats. `at`: 0 to 1 across the element's width (default the middle); 0 and 1 ask a slider for its minimum and maximum.
 - `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the game sets its variable: `step()`, then `ui_tree()`.
-- Errors: `invalid_params`, `no_active_game`, `no_scene`, `not_found`, `not_clickable` (hidden, covered, not a button; the message says which).
+- Errors: `invalid_params`, `no_active_game`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
 
 ## click_at
 <!-- keywords: click_at, click a point, scene object, board cell, right click -->
 
 Moves the pointer to a point of the playing game, presses and releases, and answers `{x, y, outputX, outputY, consumed}`: the way to click a scene object, which `ui_click` cannot name.
 
-- `x` and `y` are the output pixels of the Viewport, as the `outputRect` of `ui_tree()`: not those of `screenshot()` (the whole window) or `viewport_screenshot()` (shrunk to 1024 pixels unless `max_size` says more).
+- `space` "output" (default): `x` and `y` are the output pixels of the Viewport, as the `outputRect` of `ui_tree()`: not those of `screenshot()` (the whole window) or `viewport_screenshot()` (shrunk to 1024 pixels unless `max_size` says more).
+- `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
 - Errors: `invalid_params`, `no_active_game` while the scenes are edited.
 

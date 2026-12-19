@@ -4,10 +4,18 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Utils/AsciiText.h>
+#include <BECore/Widgets/EditorDocuments.h>
+#include <EASTL/algorithm.h>
 #include <Generated/AssetFilesControl.gen.hpp>
+#include <Widgets/AssetBrowser/AssetEvents.h>
+#include <Widgets/AssetBrowser/AssetFileOps.h>
 #include <Widgets/AssetBrowser/AssetImport.h>
 #include <Widgets/AssetBrowser/AssetListing.h>
+#include <Widgets/AssetBrowser/AssetReferences.h>
+#include <Widgets/AssetInspector/AssetInspectorControl.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 
 namespace BECore {
@@ -16,6 +24,7 @@ namespace BECore {
 
         constexpr StringView kListMethod = "asset_list";
         constexpr StringView kImportMethod = "asset_import";
+        constexpr StringView kDeleteMethod = "asset_delete";
         constexpr StringView kModelCheckMethod = "model_check";
 
         constexpr StringView kKindKey = "kind";
@@ -24,6 +33,10 @@ namespace BECore {
         constexpr StringView kLimitKey = "limit";
         constexpr StringView kSourceKey = "source";
         constexpr StringView kSpriteKey = "sprite";
+        constexpr StringView kPathKey = "path";
+
+        /// The users a refusal lists; the rest are counted
+        constexpr size_t kMaxListedUsers = 8;
 
         constexpr StringView kAssetsRoot = "assets/";
         constexpr StringView kModelExtension = ".glb";
@@ -168,7 +181,7 @@ namespace BECore {
                 call.Fail(ErrorCodeOf(imported.error().code), imported.error().message);
                 return;
             }
-            widget.AssetsAdded();
+            widget.AssetFilesChanged();
 
             AssetImportAnswer answer;
             answer.bytes = imported->bytes;
@@ -183,6 +196,102 @@ namespace BECore {
                 answer.sprite = TextView(StringView(*imported->sprite));
             }
             answer.width = imported->width;
+            call.ReplyObject(answer);
+        }
+
+        /// Whether @p path is a file under `assets/` in the very letters its listing has: a delete takes no other spelling of it
+        [[nodiscard]] bool IsListedAsset(const FileSystem& files, StringView path) {
+            const StringView extension = PathExtension(path);
+            if (extension.empty()) {
+                return false;
+            }
+            const Vector<PoolString> listed = files.EnumerateFiles(MountPoints::assets, Span<const StringView>(&extension, 1));
+            return eastl::any_of(listed.begin(), listed.end(), [path](PoolString file) { return file.ToStringView() == path; });
+        }
+
+        /// The first of @p names with the count of the rest
+        [[nodiscard]] String ListSome(const Vector<String>& names) {
+            String list;
+            const size_t shown = eastl::min(names.size(), kMaxListedUsers);
+            for (size_t i = 0; i < shown; ++i) {
+                list.append(i == 0 ? "" : ", ");
+                list.append(names[i]);
+            }
+            if (names.size() > shown) {
+                list.append(Format(" and {} more", names.size() - shown));
+            }
+            return list;
+        }
+
+        /// Why the content does not let go of the asset @p path: saved files and scripts that name it, or that could not be read
+        [[nodiscard]] Optional<ControlError> CheckUnused(const FileSystem& files, StringView path) {
+            const AssetReferences content = FindAssetReferences(files, path);
+            const AssetReferences scripts = FindScriptReferences(files, path);
+            Vector<String> users;
+            Vector<String> unchecked = content.unchecked;
+            for (const AssetReferences* references : {&content, &scripts}) {
+                for (const AssetUse& use : references->uses) {
+                    users.push_back(Format("{} line {}", use.file, use.line));
+                }
+            }
+            unchecked.insert(unchecked.end(), scripts.unchecked.begin(), scripts.unchecked.end());
+            if (!users.empty()) {
+                return MakeControlError(AssetFilesControlErrors::kAssetInUse, Format("'{}' is used by {}: take the use out and save, or leave the file", path, ListSome(users)));
+            }
+            if (!unchecked.empty()) {
+                return MakeControlError(AssetFilesControlErrors::kCheckIncomplete, Format("'{}' may be in use: {} could not be read", path, ListSome(unchecked)));
+            }
+            return std::nullopt;
+        }
+
+        void HandleDelete(ControlCall& call, AssetInspectorWidget& widget) {
+            constexpr StringView keys[] = {kPathKey};
+            if (const Optional<ControlError> refused = CheckKeys(call.Params(), kDeleteMethod, keys)) {
+                call.Fail(*refused);
+                return;
+            }
+            const std::expected<String, ControlError> path = RequireParamString(call.Params(), kPathKey);
+            if (!path) {
+                call.Fail(path.error());
+                return;
+            }
+            if (!StringView(*path).starts_with(kAssetsRoot)) {
+                call.Fail(kInvalidParams, Format("'{}' is not under assets/: asset_delete removes files of the game's assets only", ShownClientText(*path)));
+                return;
+            }
+            const FileSystem& files = widget.GetHost().Files();
+            if (!IsListedAsset(files, *path)) {
+                call.Fail(AssetInspectorControlErrors::kAssetNotFound, Format("There is no file '{}': write the path as asset_list or script_list gives it", ShownClientText(*path)));
+                return;
+            }
+            if (const auto target = CheckAssetChange(files, *path); !target) {
+                call.Fail(AssetFilesControlErrors::kAssetProtected, target.error());
+                return;
+            }
+            // The reference check reads the saved files, and a later Save would write the path back
+            for (const EditorDocumentState& document : CoreManager::GetEditorDocuments().Collect()) {
+                if (document.dirty) {
+                    call.Fail(AssetFilesControlErrors::kUnsavedChanges, Format("Save or revert the unsaved changes first ({})", document.id));
+                    return;
+                }
+            }
+            if (const Optional<ControlError> refused = CheckUnused(files, *path)) {
+                call.Fail(*refused);
+                return;
+            }
+
+            const std::expected<AssetFileChange, String> done = DeleteAsset(files, *path);
+            if (!done) {
+                call.Fail(AssetFilesControlErrors::kDeleteFailed, done.error());
+                return;
+            }
+            widget.GetHost().Evict(*path);
+            AssetMovedEvent::Emit(PoolString::Intern(*path), PoolString());
+            widget.AssetFilesChanged();
+
+            AssetDeleteAnswer answer;
+            answer.lowerLayerShows = done->lowerLayerShows;
+            answer.path = TextView(StringView(*path));
             call.ReplyObject(answer);
         }
 
@@ -233,6 +342,7 @@ namespace BECore {
     void RegisterAssetFilesControl(ControlService& service, AssetInspectorWidget& widget) {
         service.RegisterHandler(kListMethod, [&widget](ControlCall& call) { HandleList(call, widget); });
         service.RegisterHandler(kImportMethod, [&widget](ControlCall& call) { HandleImport(call, widget); });
+        service.RegisterHandler(kDeleteMethod, [&widget](ControlCall& call) { HandleDelete(call, widget); });
         service.RegisterHandler(kModelCheckMethod, [&widget](ControlCall& call) { HandleModelCheck(call, widget); });
         service.DescribeMethod(kListMethod, {"The content files by kind, sorted by path, with the sprites of a picture's library entries; reads nothing but the file system",
                                              {{"kind", "string", false, "An AssetKind name, case ignored: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config or Other"},
@@ -246,6 +356,9 @@ namespace BECore {
                                                 {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures, fonts, sounds or models by the kind"},
                                                 {"name", "string", false, "The new file's name without the extension; default the source's"},
                                                 {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"}}});
+        service.DescribeMethod(kDeleteMethod, {"Deletes a file of the game's assets for good, with no undo; refused while saved content or a script names it, while a document is unsaved, "
+                                               "or for a file that is not the game's own",
+                                               {{"path", "string", true, "The virtual path under assets/, as asset_list or script_list gives it"}}});
         service.DescribeMethod(kModelCheckMethod, {"What the engine's own import makes of a .glb: its counts and warnings, or the sentence that refuses it; imports and writes nothing",
                                                    {{"source", "string", true, "The absolute path of a .glb on this machine, or a virtual path of the game such as assets/models/rock.glb"}},
                                                    /*quiet=*/true});
@@ -254,6 +367,7 @@ namespace BECore {
     void UnregisterAssetFilesControl(ControlService& service) {
         service.UnregisterHandler(kListMethod);
         service.UnregisterHandler(kImportMethod);
+        service.UnregisterHandler(kDeleteMethod);
         service.UnregisterHandler(kModelCheckMethod);
     }
 

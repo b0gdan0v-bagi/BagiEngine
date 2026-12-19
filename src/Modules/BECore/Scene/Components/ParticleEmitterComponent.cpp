@@ -4,6 +4,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/ComponentProblems.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Time/FrameDemand.h>
@@ -115,6 +116,13 @@ namespace BECore {
     void ParticleEmitterComponent::SetTexture(IntrusivePtr<ITexture> texture) {
         _texture = ResourceHandle<ITexture>(std::move(texture));
         _loadedPath = PoolString();
+    }
+
+    void ParticleEmitterComponent::ReportProblems(const SceneNode& node, ComponentProblems& problems) const {
+        // A warning: `Burst` with a point of its own needs no box
+        if (node.FindTransform() == nullptr) {
+            problems.Add(ContentSeverity::Warning, {}, "the node has no TransformComponent, so the emitter is at (0, 0) of the scene");
+        }
     }
 
     Rect ParticleEmitterComponent::NodeRect() const {

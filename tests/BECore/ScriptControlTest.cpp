@@ -1,5 +1,6 @@
 // The script files and the script log over the control API (LuauHost/ScriptControl); `script_reload` is in ScriptReloadTest.cpp
 
+#include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
@@ -368,14 +369,24 @@ namespace BECore::Tests {
         LogEvent::Flush();
         constexpr size_t kLost = 2;
         for (size_t i = 0; i < ScriptLog::kCapacity + kLost; ++i) {
-            LogEvent::Emit(LogLevel::Debug, "flood", LogSite{"src/Modules/LuauHost/Flood.cpp", 1});
+            LogEvent::Emit(LogLevel::Debug, Format("flood {}", i), LogSite{"src/Modules/LuauHost/Flood.cpp", 1});
             LogEvent::Flush();
         }
 
-        const ControlReply reply = Call("script_log");
+        const ControlReply reply = Call("script_log", R"({"mark":0})");
 
         EXPECT_EQ(IntOf(reply.Result(), "dropped"), Optional<int64_t>(kLost));
         EXPECT_EQ(LinesOf(reply).size(), ScriptLog::kCapacity);
+        EXPECT_EQ(BoolOf(reply.Result(), "truncated"), Optional<bool>());
+
+        const ControlReply newest = Call("script_log");
+
+        const Vector<String> lines = LinesOf(newest);
+        ASSERT_EQ(lines.size(), ControlLog::kMaxLogSinceLines);
+        EXPECT_EQ(lines.back(), Format("debug flood {}", ScriptLog::kCapacity + kLost - 1));
+        EXPECT_EQ(IntOf(newest.Result(), "next"), IntOf(reply.Result(), "next"));
+        EXPECT_EQ(IntOf(newest.Result(), "dropped"), Optional<int64_t>(kLost));
+        EXPECT_EQ(BoolOf(newest.Result(), "truncated"), Optional<bool>(true));
     }
 
     TEST_F(ScriptControlTest, TheProfileHoldsWhatRanWhileItWasOnUntilAReset) {

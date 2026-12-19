@@ -382,6 +382,36 @@ namespace BECore {
         return true;
     }
 
+    bool ConfigManager::CreateConfig(PoolString name, StringView text) {
+        BE_PROFILE_SCOPE("ConfigManager::CreateConfig");
+        ASSERT(_initialized.load(std::memory_order_acquire));
+        const IntrusivePtr<XmlDocument> doc = ParseConfigText(text);
+        if (!doc) {
+            LOG_ERROR("[ConfigManager] CreateConfig: the text of config '{}' does not parse, nothing is written", name.ToStringView());
+            return false;
+        }
+        const FileSystem& fileSystem = GetFileSystem();
+        const String stem = Format("{}/{}", PoolString(MountPoints::config).ToStringView(), name.ToStringView());
+        const String xmlPath = Format("{}{}", stem, kXmlExtension);
+        {
+            LockGuard lock(_writeMutex);
+            if (_configs.find(name) != _configs.end() || fileSystem.Exists(xmlPath) || fileSystem.Exists(Format("{}{}", stem, kBinaryExtension))) {
+                LOG_ERROR("[ConfigManager] CreateConfig: config '{}' is loaded or has a file already, nothing is written", name.ToStringView());
+                return false;
+            }
+            const Path target = fileSystem.WriteTarget(fileSystem.PathInTopLayer(xmlPath));
+            if (const auto written = WriteFileAtomically(target.View(), text); !written) {
+                LOG_ERROR("[ConfigManager] Failed to create config '{}' at '{}': {}", name.ToStringView(), target.View(), written.error());
+                return false;
+            }
+            _configs[name] = ConfigEntry{doc, target, HashFileText(text), {}, false};
+            LOG_INFO("[ConfigManager] Created config '{}' at {}", name.ToStringView(), target.View());
+            NoteProjectFileWritten(fileSystem, target);
+        }
+        ConfigEvents::ConfigChangedEvent::Emit(name, ConfigEvents::ConfigChangeCause::Saved);  // the lock is released: a subscriber may call the manager
+        return true;
+    }
+
     bool ConfigManager::ReloadConfig(PoolString name) {
         BE_PROFILE_SCOPE("ConfigManager::ReloadConfig");
         ASSERT(_initialized.load(std::memory_order_acquire));

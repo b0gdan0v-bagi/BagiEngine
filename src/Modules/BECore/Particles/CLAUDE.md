@@ -60,7 +60,7 @@ Plain C++ over `ParticleEffect`: `Update(effect, area, dt)`, `Burst(effect, cent
 
 ## The component (`ParticleEmitterComponent`)
 
-`<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`. Add it to a node that has a box (`TransformComponent`, `RectComponent`: `Scene/NodeBox.h`); its upright rect (scaled, not turned) is the emission area.
+`<component type="ParticleEmitterComponent">` with the reflected `effect` (a child element, the file shape above), `playOnStart` (default true) and `burstAction`. Add it to a node that has a box (`TransformComponent`, `RectComponent`: `Scene/NodeBox.h`); its upright rect (scaled, not turned) is the emission area. Without a `TransformComponent` that area is (0, 0) of the scene, which `content_validate` warns about; only `Burst` with a point needs no box.
 
 ```xml
 <node name="Sparks"><components>

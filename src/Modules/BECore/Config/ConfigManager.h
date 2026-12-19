@@ -145,6 +145,14 @@ namespace BECore {
          */
         bool SaveConfigText(PoolString name, StringView text);
 
+        /**
+         * @brief Makes the config @p name, which has none yet: `config/<name>.xml` of the top layer gets @p text byte for byte
+         *
+         * For the first save of a file a product does not ship. Emits ConfigEvents::ConfigChangedEvent with the cause `Saved`. False, one `LOG_ERROR` and nothing written for a
+         * loaded name, a `.xml` or `.bin` of the name in a layer (one that did not load is never overwritten), a text that does not parse and a failed write.
+         */
+        bool CreateConfig(PoolString name, StringView text);
+
         /// Replaces the cached document with the file's current content and emits ConfigEvents::ConfigChangedEvent; an XmlNode taken before is stale after it. A `.bin` config is not reloaded: false,
         /// one `LOG_ERROR`
         bool ReloadConfig(PoolString name);

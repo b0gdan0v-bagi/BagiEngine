@@ -2,6 +2,7 @@
 
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
+#include <BECore/Config/XmlDocument.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Memory/MemTag.h>
 #include <BECore/Reflection/IDeserializer.h>
@@ -18,6 +19,8 @@ namespace BECore {
         struct Ids {
             static constexpr const char* sprites = "sprites";
         };
+
+        constexpr StringView kEmptyLibraryFile = "<?xml version=\"1.0\"?>\n<root />\n";
 
         /// The levels whose texels are no wider than the gap of @p padding pixels between two sprites of an atlas: past them one texel
         /// of a level covers both
@@ -197,9 +200,14 @@ namespace BECore {
 
     bool TextureLibrary::Save() {
         auto& configManager = CoreManager::GetConfigManager();
+        if (!configManager.HasConfig(ConfigNames::textureLibrary)) {
+            XmlDocument fresh;
+            return fresh.LoadFromString(kEmptyLibraryFile) && WriteInto(fresh.GetRoot().GetPugiNode()) && configManager.CreateConfig(ConfigNames::textureLibrary, fresh.ToText());
+        }
+
         auto xmlRoot = configManager.GetConfig(ConfigNames::textureLibrary);
         if (!xmlRoot) {
-            LOG_ERROR("TextureLibrary::Save: config not loaded");
+            LOG_ERROR("TextureLibrary::Save: the library is a cooked file, which is read-only");
             return false;
         }
 
