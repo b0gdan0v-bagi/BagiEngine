@@ -25,6 +25,7 @@ namespace BECore {
     class PhysicsWorld2DComponent;
     class PhysicsWorld3DComponent;
     class RigidBodyComponent;
+    class RopeComponent;
     class Scene;
     class SceneNode;
     class ThreadPool;
@@ -80,6 +81,13 @@ namespace BECore {
         inline constexpr float kDefaultCharacterMass = 70.0f;
         inline constexpr float kMaxCharacterMass = 1.0e6f;
         inline constexpr float kDefaultPushForce = 100.0f;
+        inline constexpr int32_t kMinRopeSegments = 2;
+        /// The equations of the lengths lose their accuracy as a chain grows
+        inline constexpr int32_t kMaxRopeSegments = 128;
+        /// A shorter rope is not laid: its segments would be specks
+        inline constexpr float kMinRopeMetres = 1.0e-2f;
+        inline constexpr float kMaxRopeMetres = 1.0e3f;
+        inline constexpr float kMaxRopeRadiusMetres = 10.0f;
         /// Box2D holds a hinge within 0.99 of half a turn
         inline constexpr float kMaxLimitDegrees = 178.0f;
         inline constexpr float kMaxTargetDegrees = 180.0f;
@@ -128,6 +136,16 @@ namespace BECore {
         float gravityScale = 1.0f;
         float mass = PhysicsLimits::kDefaultCharacterMass;
         float maxPushForce = PhysicsLimits::kDefaultPushForce;
+    };
+
+    /// The numbers of a rope as a step takes them, lengths in metres
+    struct PhysicsRopeValues3D {
+        uint32_t segments = 0;
+        float length = 0.0f;  // 0: the distance between the pins
+        float radius = 0.0f;
+        float stiffness = 0.0f;
+        float damping = 0.0f;
+        float friction = 0.0f;
     };
 
     /// The numbers of the surface and the matter of a shape as Box2D takes them
@@ -179,6 +197,8 @@ namespace BECore {
     [[nodiscard]] float CheckGravityScale(float scale, ComponentProblems& problems);
     /// @p settings in scene units, the answer as Jolt takes them
     [[nodiscard]] PhysicsCharacterValues3D CheckCharacterValues3D(const CharacterSettings& settings, float unitsPerMeter, ComponentProblems& problems);
+    /// @p component in scene units
+    [[nodiscard]] PhysicsRopeValues3D CheckRopeValues3D(const RopeComponent& component, float unitsPerMeter, ComponentProblems& problems);
     [[nodiscard]] PhysicsMaterial CheckMaterial(const ColliderComponent& component, ComponentProblems& problems);
     /// True for an offset that is a place
     [[nodiscard]] bool IsUsableOffset(const Vec3& offset);

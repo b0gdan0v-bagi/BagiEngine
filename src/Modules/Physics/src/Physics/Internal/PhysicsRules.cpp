@@ -12,6 +12,7 @@
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Physics/Internal/PhysicsPose.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
@@ -182,6 +183,23 @@ namespace BECore {
         values.gravityScale = CheckGravityScale(settings.gravityScale, problems);
         values.mass = CheckPhysicsValue(settings.mass, 0.0f, PhysicsLimits::kMaxCharacterMass, PhysicsLimits::kDefaultCharacterMass, "mass", problems);
         values.maxPushForce = CheckPhysicsValue(settings.maxPushForce, 0.0f, PhysicsLimits::kMaxJointEffort, PhysicsLimits::kDefaultPushForce, "maxPushForce", problems);
+        return values;
+    }
+
+    PhysicsRopeValues3D CheckRopeValues3D(const RopeComponent& component, float unitsPerMeter, ComponentProblems& problems) {
+        PhysicsRopeValues3D values;
+        const int32_t segments = component.GetSegments();
+        values.segments = static_cast<uint32_t>(eastl::clamp(segments, PhysicsLimits::kMinRopeSegments, PhysicsLimits::kMaxRopeSegments));
+        if (static_cast<int32_t>(values.segments) != segments) {
+            problems.Add(
+                ContentSeverity::Error, "segments",
+                Format("'segments' is {}, outside what a rope takes ({} to {}): it is taken as {}", segments, PhysicsLimits::kMinRopeSegments, PhysicsLimits::kMaxRopeSegments, values.segments));
+        }
+        values.length = CheckPhysicsValue(component.GetLength(), 0.0f, PhysicsLimits::kMaxRopeMetres * unitsPerMeter, 0.0f, "length", problems) / unitsPerMeter;
+        values.radius = CheckPhysicsValue(component.GetRadius(), 0.0f, PhysicsLimits::kMaxRopeRadiusMetres * unitsPerMeter, 0.0f, "radius", problems) / unitsPerMeter;
+        values.stiffness = CheckPhysicsValue(component.GetStiffness(), 0.0f, 1.0f, 0.0f, "stiffness", problems);
+        values.damping = CheckPhysicsValue(component.GetDamping(), 0.0f, PhysicsLimits::kMaxDamping, 0.0f, "damping", problems);
+        values.friction = CheckPhysicsValue(component.GetFriction(), 0.0f, PhysicsLimits::kMaxFriction, 0.0f, "friction", problems);
         return values;
     }
 

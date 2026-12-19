@@ -19,6 +19,7 @@ namespace BECore {
     class PhysicsWorld2D;
     class PhysicsWorld3DComponent;
     class RigidBodyComponent;
+    class RopeComponent;
     class Scene;
     struct PhysicsWorld3DState;
 
@@ -113,6 +114,17 @@ namespace BECore {
         [[nodiscard]] SceneNode* FindGroundNode(const CharacterControllerComponent& component, PassKey<CharacterControllerComponent>) const;
         /// For a scene that is simulated in 2D, which makes no character: an error for each that has not had one
         void ReportCharactersIn2D(PassKey<PhysicsWorld2D>);
+
+        void AddRope(RopeComponent& component, PassKey<RopeComponent>);
+        void RemoveRope(RopeComponent& component, PassKey<RopeComponent>);
+        /// After the rope was switched on or off: off, it is gone at once, and the next step lays it again
+        void ApplyEnabled(const RopeComponent& component, PassKey<RopeComponent>);
+        /// After a field of the rope was written: the next step takes it
+        void ApplyChange(const RopeComponent& component, PassKey<RopeComponent>);
+        /// The particles of the rope in scene units, empty while it has none
+        [[nodiscard]] Span<const Vec3> FindParticles(const RopeComponent& component, PassKey<RopeComponent>) const;
+        /// For a scene that is simulated in 2D, which lays no rope: an error for each that has not had one
+        void ReportRopesIn2D(PassKey<PhysicsWorld2D>);
 
         void AddJoint(JointComponent& component, PassKey<JointComponent>);
         void RemoveJoint(JointComponent& component, PassKey<JointComponent>);

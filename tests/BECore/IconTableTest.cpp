@@ -31,6 +31,7 @@
 #include <Physics/Components/PrismaticJointComponent.h>
 #include <Physics/Components/RevoluteJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Physics/Components/SphereColliderComponent.h>
 #include <Physics/Components/WeldJointComponent.h>
 #include <Widgets/EditorLayout/IconTable.h>
@@ -268,6 +269,7 @@ namespace BECore::Tests {
             ConvexHullColliderComponent::GetStaticTypeMeta(),
             MeshColliderComponent::GetStaticTypeMeta(),
             CharacterControllerComponent::GetStaticTypeMeta(),
+            RopeComponent::GetStaticTypeMeta(),
         };
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();

@@ -22,6 +22,7 @@
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/Query/PhysicsQueryHits3D.h>
+#include <Physics/Jolt/Rope/PhysicsRopes3D.h>
 #include <cstdint>
 
 namespace BECore {
@@ -102,8 +103,9 @@ namespace BECore {
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
         PhysicsRecords<PhysicsJointRecord3D, true> joints;
         PhysicsRecords<PhysicsCharacterRecord3D, true> characters;
+        PhysicsRecords<PhysicsRopeRecord3D, true> ropes;
         uint32_t nextCharacterId = 1;       // Jolt's id of the next character the world makes
-        String pathSegment;                 // scratch of the paths of the joints
+        String pathSegment;                 // scratch of the paths of the joints and of the pins of ropes
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
         ModelShapeCache3D previewShapes;    // of the shapes made without a world, so that they leave the cooks of the steps alone
         PhysicsWireframe3D debugWireframe;  // kept for its storage

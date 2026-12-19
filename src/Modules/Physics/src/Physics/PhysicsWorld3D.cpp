@@ -9,6 +9,7 @@
 #include <Physics/Components/PhysicsWorld2DComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Physics/Internal/PhysicsWorld2DState.h>
 #include <Physics/Jolt/Character/PhysicsCharacters3D.h>
 #include <Physics/Jolt/PhysicsBodySync3D.h>
@@ -19,6 +20,7 @@
 #include <Physics/Jolt/PhysicsJointSync3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
+#include <Physics/Jolt/Rope/PhysicsRopes3D.h>
 #include <Physics/PhysicsDebugDraw.h>
 #include <Physics/PhysicsWorld2D.h>
 #include <TaskSystem/TaskManager.h>
@@ -122,6 +124,7 @@ namespace BECore {
         state.colliders.Compact();
         state.joints.Compact();
         state.characters.Compact();
+        state.ropes.Compact();
         if (!IsBuilt()) {
             Build(component);
         }
@@ -151,6 +154,8 @@ namespace BECore {
         }
         SettlePhysicsBodies3D(state);
         WritePhysicsBodies3D(state);
+        // After the write-back: a pin on a body holds where the body is now
+        StepPhysicsRopes3D(state, _scene, deltaTime);
         ReadPhysicsContacts3D(state);
         UpdatePhysicsSensors3D(state);
         ++state.stepCount;
@@ -202,6 +207,9 @@ namespace BECore {
         }
         for (PhysicsJointRecord3D& record : state.joints.GetAll()) {
             record = PhysicsJointRecord3D{record.component};
+        }
+        for (PhysicsRopeRecord3D& record : state.ropes.GetAll()) {
+            record = PhysicsRopeRecord3D{record.component};
         }
         state.retiredTags.clear();
         state.emptyShape = nullptr;
@@ -395,6 +403,39 @@ namespace BECore {
         }
     }
 
+    void PhysicsWorld3D::AddRope(RopeComponent& component, PassKey<RopeComponent>) {
+        _state->ropes.Add(component);
+    }
+
+    void PhysicsWorld3D::RemoveRope(RopeComponent& component, PassKey<RopeComponent>) {
+        _state->ropes.Remove(component);
+    }
+
+    void PhysicsWorld3D::ApplyEnabled(const RopeComponent& component, PassKey<RopeComponent>) {
+        if (!component.IsEnabled()) {
+            UnlayPhysicsRope3D(_state->ropes.Get(component));
+        }
+    }
+
+    void PhysicsWorld3D::ApplyChange(const RopeComponent& component, PassKey<RopeComponent>) {
+        _state->ropes.Get(component).stale = true;
+    }
+
+    Span<const Vec3> PhysicsWorld3D::FindParticles(const RopeComponent& component, PassKey<RopeComponent>) const {
+        const Vector<Vec3>& particles = _state->ropes.Get(component).particles;
+        return {particles.data(), particles.size()};
+    }
+
+    void PhysicsWorld3D::ReportRopesIn2D(PassKey<PhysicsWorld2D>) {
+        for (PhysicsRopeRecord3D& record : _state->ropes.GetAll()) {
+            if (record.component == nullptr || !record.component->IsEnabled() || record.refused == PhysicsRopeRefusal::TwoDimensional) {
+                continue;
+            }
+            record.refused = PhysicsRopeRefusal::TwoDimensional;
+            LOG_ERROR("Physics: the rope of the node '{}': {}", PhysicsNodePath(record.component->GetNode()), DescribeRopeRefusal3D(record.refused));
+        }
+    }
+
     void PhysicsWorld3D::AddJoint(JointComponent& component, PassKey<JointComponent>) {
         _state->joints.Add(component);
         _state->structureStale = true;
@@ -423,6 +464,7 @@ namespace BECore {
         _state->colliders.Sort(order);
         _state->joints.Sort(order);
         _state->characters.Sort(order);
+        _state->ropes.Sort(order);
     }
 
     void PhysicsWorld3D::ReadStructure() {

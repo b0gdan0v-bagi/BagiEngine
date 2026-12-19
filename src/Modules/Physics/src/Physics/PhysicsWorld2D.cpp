@@ -101,6 +101,7 @@ namespace BECore {
         }
         if (PhysicsWorld3D* const world3D = _scene.FindSystem<PhysicsWorld3D>()) {
             world3D->ReportCharactersIn2D({});
+            world3D->ReportRopesIn2D({});
         }
         BE_PROFILE_SCOPE("PhysicsWorld2D::Step");
         _state->bodies.Compact();
