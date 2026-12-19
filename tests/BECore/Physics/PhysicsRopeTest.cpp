@@ -1,6 +1,7 @@
 // A RopeComponent in a scene with a 3D world: where it hangs, what moves it, when it is laid anew and what it says it cannot do.
 
 #include <BECore/Physics/PhysicsRopeTestSupport.h>
+#include <BECore/Reflection/XmlSerializer.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
@@ -169,6 +170,29 @@ namespace BECore::Tests {
         EXPECT_TRUE(Particles().empty());
         EXPECT_EQ(log.Count(LogLevel::Error, {"simulated in 2D", "rope"}), 1u);
         EXPECT_EQ(CountFindings(Validate(), ContentSeverity::Error, "Rope", "", "simulated in 2D"), 1u);
+    }
+
+    TEST_F(PhysicsRopeTest, ASavedSceneHoldsTheFieldsOfARopeAndNotWhereItHangs) {
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}", kWorld3D, Peg("Hook", 0, 2), Rope("Hook", "", R"(length="1" segments="8")"))));
+        Step();
+        const Vector<Vec3> laid(Particles().begin(), Particles().end());
+
+        // A shove of the pin leaves the rope swinging when the scene is saved with the pin back in its place
+        MoveTo("Hook", {0.5f, 2, 0});
+        Step();
+        MoveTo("Hook", {0, 2, 0});
+        Step(kStepsPerSecond / 4);
+        ASSERT_GT(Distance(Particles().back(), laid.back()), 0.05f);
+        XmlSerializer saved;
+        _manager->Serialize(saved);
+
+        ASSERT_NO_FATAL_FAILURE(LoadXml(saved.SaveToString()));
+        Step();
+
+        ASSERT_EQ(Particles().size(), laid.size());
+        for (size_t i = 0; i < laid.size(); ++i) {
+            ExpectAt(Particles()[i], laid[i]);
+        }
     }
 
 }  // namespace BECore::Tests

@@ -24,6 +24,12 @@ A rope meets the colliders of **static and kinematic** bodies, characters includ
 - A rope **laid** through an obstacle comes out on the nearest side of each sphere, so it may hang under a table it was meant to lie on. A mesh is one-sided: what is behind a triangle stays there.
 - Friction is against the world standing still: what lies on a moving body is not carried along.
 
+## Determinism and saves
+
+- A scene whose ropes hang from node pins over static and kinematic colliders gives the same particle bits on every thread count and platform, read from XML or from the binary form, and with its world built anew. What a pin reads is what bounds it: a pin composed from a pose that is not the same everywhere takes the rope with it.
+- A rope moves no body, so the bodies of a scene step as without it.
+- A saved scene holds the fields of a rope and nothing of where it hangs: it is laid from its pins again.
+
 ## The solver (`RopeSolver3D`)
 
 Particles of one mass in **metres** and seconds, stepped by XPBD in `kSubsteps` substeps; no scene, component or service. A substep: integrate (the damping takes speed, gravity adds it), the pinned particles go a share of the way to their targets, bending, lengths, the collider.
@@ -35,4 +41,4 @@ Particles of one mass in **metres** and seconds, stepped by XPBD in `kSubsteps` 
 - **Determinism:** a fixed order of the constraints, no libm trigonometry, and the float rule of the module (`../CLAUDE.md`, "Determinism"): the same calls give the same bits.
 - **Allocation:** `Lay()` allocates, pinning and stepping do not.
 
-Tests: `tests/BECore/Physics/PhysicsRopeSolverTest.cpp` (the solver), `PhysicsRopeTest.cpp` (the component), `PhysicsRopeCollisionTest.cpp` (what it meets).
+Tests: `tests/BECore/Physics/PhysicsRopeSolverTest.cpp` (the solver), `PhysicsRopeTest.cpp` (the component), `PhysicsRopeCollisionTest.cpp` (what it meets), `PhysicsRopeDeterminismTest.cpp` (the reference bits).
