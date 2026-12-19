@@ -9,7 +9,7 @@
 // frame has one (else the flat ambient colour) and the fog of the frame is applied last; without INSTANCED the light is Lambert's alone.
 
 #include "ShaderBindings.slangh"
-#ifdef SHADOWED
+#if defined(SHADOWED) || defined(INSTANCED)
 #include "Shadows.slangh"
 #endif
 #ifdef INSTANCED
@@ -34,12 +34,12 @@ struct DrawConstants {
 #endif
 
 // The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
-// camera, the environment and the fog last
+// camera, the environment, the fog and the shadow's cascades last
 struct FrameBlock {
     FrameConstants lit;
 #if defined(SHADOWED) || defined(INSTANCED)
     float4x4 lightViewProjection;
-    float4 shadowParams;  // x: one texel of the map in UV, y: the depth bias in map depth units
+    float4 shadowParams;  // x: one texel of the map in UV, y: the depth bias in map depth units, z: the number of cascades
 #endif
 #ifdef INSTANCED
     LocalLightData localLights[kMaxLocalLights];
@@ -48,6 +48,7 @@ struct FrameBlock {
     float4 environment;     // x: intensity, 0 for no environment; y: the top level of the specular texture; z, w: cosine and sine of the yaw
     float4 fogColor;        // rgb: linear; w: the density, 0 for no fog
     float4 fogParams;       // x: the height falloff, y: the base height, z: the start distance
+    float4 cascades[kMaxShadowCascades];  // x: the scale, yz: the offset, w: the bias of each
 #endif
 };
 
@@ -244,7 +245,12 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #endif
 #ifdef SHADOWED
     // The bias follows the surface as the map holds it, not the normal of the normal map
-    const float shadow = ShadowShare(shadowMap, input.lightPosition, max(0.0, dot(surface, frame.lit.lightDirection.xyz)), frame.shadowParams);
+    const float surfaceLambert = max(0.0, dot(surface, frame.lit.lightDirection.xyz));
+#ifdef INSTANCED
+    const float shadow = ShadowShare(shadowMap, input.lightPosition, surfaceLambert, frame.shadowParams, frame.cascades);
+#else
+    const float shadow = ShadowShare(shadowMap, input.lightPosition, surfaceLambert, frame.shadowParams);
+#endif
 #else
     const float shadow = 1.0;
 #endif
