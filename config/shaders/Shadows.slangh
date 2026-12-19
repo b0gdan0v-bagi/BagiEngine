@@ -1,0 +1,42 @@
+// How a shadowed shader reads the shadow map of the directional light
+
+static const int kShadowFilterRadius = 1;  // the box of the filter, in texels to each side of the point
+static const float kMaxShadowSlope = 4.0;  // the bias grows no further on surfaces the light only grazes
+static const float kMinLambert = 0.0001;
+
+// The weight of a row or a column of the block the filter reads: its two ends share one texel as the point moves across it
+float ShadowFilterWeight(int offset, float fraction) {
+    return offset == -kShadowFilterRadius ? 1.0 - fraction : (offset == kShadowFilterRadius + 1 ? fraction : 1.0);
+}
+
+// The share of the light that reaches a point: of the box of texels around it, those that hold nothing nearer to the light than the point,
+// bilinear between the four nearest, so the share changes continuously across the edge of a shadow. `lambert` is the cosine of the surface
+// against the light, `shadowParams` that of the Frame block. The map holds the depth in r and is sampled unfiltered
+float ShadowShare(Sampler2D map, float4 lightPosition, float lambert, float4 shadowParams) {
+    const float3 ndc = lightPosition.xyz / lightPosition.w;
+    // ShadowMapUv() of Renderer3DConstants.h
+    const float2 uv = float2(0.5 + ndc.x * 0.5, 0.5 - ndc.y * 0.5);
+    float share = 1.0;  // the map says nothing about a point outside it, which is lit
+    if (all(uv >= 0.0) && all(uv <= 1.0) && ndc.z <= 1.0) {
+        // The depth under one texel varies with the tangent of the angle between the surface and the light, so the bias does
+        const float tangent = sqrt(max(0.0, 1.0 - lambert * lambert)) / max(lambert, kMinLambert);
+        const float reference = ndc.z - shadowParams.y * clamp(tangent, 1.0, kMaxShadowSlope);
+        const float texel = shadowParams.x;
+        const float2 grid = uv / texel - 0.5;  // in texels, whole at the centre of one
+        const float2 corner = floor(grid);
+        const float2 fraction = grid - corner;
+        float lit = 0.0;
+        for (int y = -kShadowFilterRadius; y <= kShadowFilterRadius + 1; ++y) {
+            const float rowWeight = ShadowFilterWeight(y, fraction.y);
+            for (int x = -kShadowFilterRadius; x <= kShadowFilterRadius + 1; ++x) {
+                // At the centre of a texel, where the nearest one is not in doubt, and level 0 by name: the sample sits behind a branch,
+                // where there are no derivatives to rely on
+                const float stored = map.SampleLevel((corner + float2(x, y) + 0.5) * texel, 0.0).r;
+                lit += reference <= stored ? rowWeight * ShadowFilterWeight(x, fraction.x) : 0.0;
+            }
+        }
+        const int side = 2 * kShadowFilterRadius + 1;
+        share = lit / float(side * side);
+    }
+    return share;
+}

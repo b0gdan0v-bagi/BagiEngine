@@ -15,6 +15,10 @@ namespace BECore::Tests {
         ForEachShadowBackend(GpuShadow::kSize, GpuShadow::kSize, [](SdlGpuRendererBackend& backend) { GpuShadow::ExpectTheMapOfADepthOnlyPassToDarkenWhatItCovers(backend); });
     }
 
+    TEST(SdlGpuShadowPixelTest, AShadowEdgeMovedByAPartOfATexelGivesTheShareInBetween) {
+        ForEachShadowBackend(GpuShadow::kSize, GpuShadow::kSize, [](SdlGpuRendererBackend& backend) { GpuShadow::ExpectAShadowEdgeToSoftenByThePartOfATexelItCrosses(backend); });
+    }
+
     TEST(SdlGpuShadowPixelTest, TheBiasGrowsWhereTheLightMeetsTheSurfaceAtASlant) {
         ForEachShadowBackend(GpuShadow::kSize, GpuShadow::kSize, [](SdlGpuRendererBackend& backend) { GpuShadow::ExpectTheBiasToGrowWithTheSlant(backend); });
     }

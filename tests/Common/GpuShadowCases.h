@@ -313,6 +313,35 @@ namespace BECore::Tests::GpuShadow {
         ExpectPixel(beyond, 40, 40, Shade(kLit));
     }
 
+    inline void ExpectAShadowEdgeToSoftenByThePartOfATexelItCrosses(IRenderer& backend) {
+        IGpuDevice* device = backend.GetGpuDevice();
+        ASSERT_NE(device, nullptr);
+        const DepthPainter depthPainter(*device);
+        Receiver receiver(backend, *device);
+        const IntrusivePtr<IGpuDepthTexture> map = device->CreateDepthTexture(kMapSize, kMapSize);
+        const IntrusivePtr<Mesh> occluder = TopLeftOccluder(*device);
+        // Every pixel of the Receiver looks up the centre of a texel: moving its light's matrix moves the point off it by a part of a texel
+        constexpr float kTexel = 2.0f / static_cast<float>(kMapSize);  // in the clip space of the light
+        const Mat4 onTexels = receiver.constants.lightViewProjection;
+        const auto moved = [&](float right, float down) {
+            receiver.constants.lightViewProjection = Mat4::Translation(Vec3{right * kTexel, -down * kTexel, 0.0f}) * onTexels;
+            return CaptureFrame(backend, kBackground, [&] {
+                depthPainter.Paint(*map, *occluder);
+                receiver.Paint(*map);
+            });
+        };
+
+        // The last pixel of the occluder along x, where one of the three columns of the filter is open at the centre
+        for (const float part : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
+            SCOPED_TRACE(::testing::Message() << "moved by " << part << " of a texel");
+            ExpectPixel(moved(part, 0.0f), 31, 24, Shade((1.0f + part) / 3.0f));
+        }
+        // Its corner, moved along both axes: of the nine texels of the filter the occluder keeps a part of the columns times a part of the rows
+        const float columns = (3.0f - 1.25f) / 3.0f;
+        const float rows = (3.0f - 1.5f) / 3.0f;
+        ExpectPixel(moved(0.25f, 0.5f), 31, 31, Shade(1.0f - columns * rows));
+    }
+
     inline void ExpectTheBiasToGrowWithTheSlant(IRenderer& backend) {
         IGpuDevice* device = backend.GetGpuDevice();
         ASSERT_NE(device, nullptr);

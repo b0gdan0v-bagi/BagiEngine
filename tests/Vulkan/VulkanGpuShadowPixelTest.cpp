@@ -8,6 +8,10 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuShadow::kSize, GpuShadow::kSize, [](VulkanRendererBackend& backend) { GpuShadow::ExpectTheMapOfADepthOnlyPassToDarkenWhatItCovers(backend); });
     }
 
+    TEST(VulkanGpuShadowPixelTest, AShadowEdgeMovedByAPartOfATexelGivesTheShareInBetween) {
+        ForEachOffscreenBackend(GpuShadow::kSize, GpuShadow::kSize, [](VulkanRendererBackend& backend) { GpuShadow::ExpectAShadowEdgeToSoftenByThePartOfATexelItCrosses(backend); });
+    }
+
     TEST(VulkanGpuShadowPixelTest, TheBiasGrowsWhereTheLightMeetsTheSurfaceAtASlant) {
         ForEachOffscreenBackend(GpuShadow::kSize, GpuShadow::kSize, [](VulkanRendererBackend& backend) { GpuShadow::ExpectTheBiasToGrowWithTheSlant(backend); });
     }

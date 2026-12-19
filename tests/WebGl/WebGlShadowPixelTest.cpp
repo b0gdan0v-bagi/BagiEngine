@@ -21,6 +21,10 @@ namespace BECore::Tests {
         WithShadowBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectTheMapOfADepthOnlyPassToDarkenWhatItCovers(backend); });
     }
 
+    TEST(WebGlShadowPixelTest, AShadowEdgeMovedByAPartOfATexelGivesTheShareInBetween) {
+        WithShadowBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectAShadowEdgeToSoftenByThePartOfATexelItCrosses(backend); });
+    }
+
     TEST(WebGlShadowPixelTest, TheBiasGrowsWhereTheLightMeetsTheSurfaceAtASlant) {
         WithShadowBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectTheBiasToGrowWithTheSlant(backend); });
     }

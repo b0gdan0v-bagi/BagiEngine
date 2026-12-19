@@ -21,7 +21,8 @@ namespace BECore {
         float radius = kDefaultRadius;             ///< world units, above 0; the larger, the coarser the shadow's edge
         uint32_t resolution = kDefaultResolution;  ///< texels along a side of the shadow map, above 0
         /// World units along the light that a surface may lie behind what the map holds and still be lit; grows as the surface slants away from
-        /// the light. Too small stripes lit surfaces, too large lifts a shadow off the foot of its caster, so it follows `radius / resolution`.
+        /// the light. Too small stripes lit surfaces, too large lifts a shadow off the foot of its caster, so it follows `radius / resolution`: the
+        /// filter reaches two texels from a point, and a bias under their width stripes.
         float bias = kDefaultBias;
     };
 
