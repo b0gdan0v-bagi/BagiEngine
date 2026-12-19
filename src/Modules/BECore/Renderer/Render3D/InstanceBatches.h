@@ -51,8 +51,8 @@ namespace BECore {
     class InstanceBatches {
     public:
         /**
-         * @param visibility empty, so that both passes draw every instance, or per instance of the list the passes that draw it
-         * (kDrawnInPicture, kDrawnInShadowMap)
+         * @param visibility empty, so that both passes draw every instance (and the build takes its shorter path, with no test per instance),
+         * or per instance of the list the passes that draw it (kDrawnInPicture, kDrawnInShadowMap)
          * @param lights empty, so that no instance takes a local light, or per instance of the list those it takes
          * @return whether the order was made again
          */
@@ -112,8 +112,13 @@ namespace BECore {
         [[nodiscard]] static Key KeyOf(const MeshInstance& instance);
         [[nodiscard]] bool HasSameKeys(Span<const MeshInstance> instances) const;
         void MakeOrder(Span<const MeshInstance> instances);
-        /// Fills `_joints` and says in `_firstJoints` where those of each instance of the list begin
+        /// Fills `_joints` and says in `_firstJoints` where those of each instance of the list begin. @p kFiltered: leaves out the instances no
+        /// pass draws, which @p visibility says; unfiltered, it is not read
+        template <bool kFiltered>
         void GatherJoints(Span<const MeshInstance> instances, Span<const uint8_t> visibility);
+        /// Writes `_data` and both lists of draws; @p kFiltered as for GatherJoints()
+        template <bool kFiltered>
+        void WriteDraws(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights);
         /// Appends the data of @p instance, whose joint matrices begin at @p firstJoint
         void AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights);
         /// Cuts `_order` into `_runs`
@@ -130,6 +135,7 @@ namespace BECore {
         Vector<Gathered> _gathered;
         Vector<Mat4> _joints;
         Vector<uint32_t> _firstJoints;  ///< by list index; 0 for a static instance
+        uint32_t _skinnedCount = 0;     ///< the instances of the list with a skinned mesh, from the order; 0 skips the walk over the joints
         /// SrgbToLinear() of every byte, since a tint is converted for every instance of every frame and the function takes a power
         Array<float, kSrgbByteValues> _srgbToLinear = MakeSrgbToLinearTable();
     };

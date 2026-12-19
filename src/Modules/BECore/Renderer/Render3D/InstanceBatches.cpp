@@ -88,9 +88,11 @@ namespace BECore {
     void InstanceBatches::MakeOrder(Span<const MeshInstance> instances) {
         _keys.clear();
         _gathered.clear();
+        _skinnedCount = 0;
         for (uint32_t i = 0; i < instances.size(); ++i) {
             const Key key = KeyOf(instances[i]);
             _keys.push_back(key);
+            _skinnedCount += key.skinned ? 1 : 0;
             if (key.mesh != nullptr && key.opaque) {
                 _gathered.push_back(Gathered{key, i});
             }
@@ -196,6 +198,7 @@ namespace BECore {
         }
     }
 
+    template <bool kFiltered>
     void InstanceBatches::GatherJoints(Span<const MeshInstance> instances, Span<const uint8_t> visibility) {
         _joints.clear();
         _firstJoints.assign(instances.size(), 0);
@@ -203,8 +206,13 @@ namespace BECore {
         uint32_t copiedAt = 0;
         for (size_t i = 0; i < instances.size(); ++i) {
             const MeshInstance& instance = instances[i];
-            if (instance.mesh == nullptr || instance.mesh->JointCount() == 0 || (!visibility.empty() && visibility[i] == 0)) {
+            if (instance.mesh == nullptr || instance.mesh->JointCount() == 0) {
                 continue;
+            }
+            if constexpr (kFiltered) {
+                if (visibility[i] == 0) {
+                    continue;
+                }
             }
             if (instance.joints.data() != copied.data() || instance.joints.size() != copied.size()) {
                 copied = instance.joints;
@@ -226,38 +234,28 @@ namespace BECore {
         _data.push_back(InstanceData{instance.model, linearTint, Vec4{uv.x, uv.y, uv.w, uv.h}, params, lights.indices, pbr, Vec4{material.emissive, 0.0f}});
     }
 
-    bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights) {
-        BE_PROFILE_SCOPE("InstanceBatches::Build");
-        ASSERT(visibility.empty() || visibility.size() == instances.size(), "InstanceBatches: the visibility is per instance");
-        ASSERT(lights.empty() || lights.size() == instances.size(), "InstanceBatches: the lights are per instance");
-        const bool reorder = !HasSameKeys(instances);
-        if (reorder) {
-            MakeOrder(instances);
-            // Room for every instance apart in both passes and for every pose, so that no later view of the same list asks for more
-            _data.reserve(2 * _order.size());
-            _litDraws.reserve(_order.size());
-            _shadowDraws.reserve(_order.size());
-            GatherJoints(instances, {});
-        }
-        GatherJoints(instances, visibility);
-        _data.clear();
-        _litDraws.clear();
-        _shadowDraws.clear();
-
+    template <bool kFiltered>
+    void InstanceBatches::WriteDraws(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights) {
         const ObjectLights none;
-        const auto passesOf = [visibility](uint32_t index) { return visibility.empty() ? kDrawnInBoth : visibility[index]; };
-        const bool sameSet = eastl::all_of(_order.begin(), _order.end(), [&passesOf](uint32_t index) { return passesOf(index) == 0 || passesOf(index) == kDrawnInBoth; });
         // Adds the instances of @p run that @p pass draws and returns how many
         const auto addRun = [&](const Run& run, uint8_t pass) {
             const size_t first = _data.size();
             for (uint32_t position = run.begin; position < run.end; ++position) {
                 const uint32_t index = _order[position];
-                if ((passesOf(index) & pass) != 0) {
-                    AddData(instances[index], _firstJoints[index], lights.empty() ? none : lights[index]);
+                if constexpr (kFiltered) {
+                    if ((visibility[index] & pass) == 0) {
+                        continue;
+                    }
                 }
+                AddData(instances[index], _firstJoints[index], lights.empty() ? none : lights[index]);
             }
             return static_cast<uint32_t>(_data.size() - first);
         };
+        // Both passes draw the same instances when nothing is filtered, or when each is drawn in both or in none
+        bool sameSet = true;
+        if constexpr (kFiltered) {
+            sameSet = eastl::all_of(_order.begin(), _order.end(), [visibility](uint32_t index) { return visibility[index] == 0 || visibility[index] == kDrawnInBoth; });
+        }
         for (const Run& run : _runs) {
             const auto first = static_cast<uint32_t>(_data.size());
             const uint32_t count = addRun(run, kDrawnInPicture);
@@ -277,6 +275,37 @@ namespace BECore {
                     Append(_shadowDraws, ShadowDrawOf(run.draw), first, count);
                 }
             }
+        }
+    }
+
+    bool InstanceBatches::Build(Span<const MeshInstance> instances, Span<const uint8_t> visibility, Span<const ObjectLights> lights) {
+        BE_PROFILE_SCOPE("InstanceBatches::Build");
+        ASSERT(visibility.empty() || visibility.size() == instances.size(), "InstanceBatches: the visibility is per instance");
+        ASSERT(lights.empty() || lights.size() == instances.size(), "InstanceBatches: the lights are per instance");
+        const bool reorder = !HasSameKeys(instances);
+        if (reorder) {
+            MakeOrder(instances);
+            // Room for every instance apart in both passes and for every pose, so that no later view of the same list asks for more
+            _data.reserve(2 * _order.size());
+            _litDraws.reserve(_order.size());
+            _shadowDraws.reserve(_order.size());
+            GatherJoints<false>(instances, {});
+        }
+        // Without a skinned instance the order's pass left `_joints` empty and `_firstJoints` zero for the list's length
+        if (_skinnedCount != 0) {
+            if (visibility.empty()) {
+                GatherJoints<false>(instances, {});
+            } else {
+                GatherJoints<true>(instances, visibility);
+            }
+        }
+        _data.clear();
+        _litDraws.clear();
+        _shadowDraws.clear();
+        if (visibility.empty()) {
+            WriteDraws<false>(instances, {}, lights);
+        } else {
+            WriteDraws<true>(instances, visibility, lights);
         }
         return reorder;
     }

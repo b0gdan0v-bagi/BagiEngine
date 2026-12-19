@@ -3,6 +3,7 @@
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
+#include <cstring>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -37,6 +38,27 @@ namespace BECore::Tests {
                     places.push_back(static_cast<int>((data.model * Vec4{0.0f, 0.0f, 0.0f, 1.0f}).x));
                 }
                 return places;
+            }
+
+            /// A one-joint mesh, so that its instances carry a pose
+            IntrusivePtr<Mesh> MakeSkinnedMesh() {
+                const Array<SkinnedVertex3D, 3> vertices{SkinnedVertex3D{{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f}, {0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f}},
+                                                         SkinnedVertex3D{{1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 0.0f}, {0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f}},
+                                                         SkinnedVertex3D{{0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 1.0f}, {0, 0, 0, 0}, {1.0f, 0.0f, 0.0f, 0.0f}}};
+                const Array<uint32_t, 3> indices{0, 1, 2};
+                return Mesh::CreateSkinned(*_device, {vertices.data(), vertices.size()}, {indices.data(), indices.size()});
+            }
+
+            /// What the build wrote, equal to that of @p other, bit by bit for the data
+            static void ExpectSameBuild(const InstanceBatches& actual, const InstanceBatches& other) {
+                ASSERT_EQ(actual.Instances().size(), other.Instances().size());
+                EXPECT_EQ(std::memcmp(actual.Instances().data(), other.Instances().data(), actual.Instances().size() * sizeof(InstanceData)), 0);
+                ExpectDraws(actual.LitDraws(), Vector<InstanceBatch>(other.LitDraws().begin(), other.LitDraws().end()));
+                ExpectDraws(actual.ShadowDraws(), Vector<InstanceBatch>(other.ShadowDraws().begin(), other.ShadowDraws().end()));
+                ASSERT_EQ(actual.Joints().size(), other.Joints().size());
+                for (size_t i = 0; i < actual.Joints().size(); ++i) {
+                    EXPECT_EQ(actual.Joints()[i], other.Joints()[i]);
+                }
             }
 
             static void ExpectDraws(Span<const InstanceBatch> actual, const Vector<InstanceBatch>& expected) {
@@ -359,6 +381,89 @@ namespace BECore::Tests {
             EXPECT_FALSE(build());
         });
         EXPECT_EQ(_batches.Instances().size(), _list.size());
+    }
+
+    TEST_F(InstanceBatchesTest, AnEmptyVisibilityBuildsWhatEveryInstanceInBothPassesDoes) {
+        const IntrusivePtr<Mesh> skinned = MakeSkinnedMesh();
+        ASSERT_TRUE(skinned);
+        const Array<Mat4, 1> poseA{Mat4::Translation(Vec3{0.0f, 5.0f, 0.0f})};
+        const Array<Mat4, 1> poseB{Mat4::Translation(Vec3{0.0f, 7.0f, 0.0f})};
+        for (int i = 0; i < 24; ++i) {
+            Add(i % 2 == 0 ? _cube : _other, i % 3 == 0 ? _wood : _stone, i % 5 == 0 ? kTranslucent : kOpaque);
+            _list.back().material.doubleSided = i % 7 == 0;
+        }
+        Add({});
+        Add(skinned, _wood);
+        _list.back().joints = {poseA.data(), poseA.size()};
+        Add(skinned, _wood);
+        _list.back().joints = {poseB.data(), poseB.size()};
+        Add(skinned, _wood, kTranslucent);
+        _list.back().joints = {poseA.data(), poseA.size()};
+
+        const Vector<uint8_t> everywhere(_list.size(), kDrawnInPicture | kDrawnInShadowMap);
+        InstanceBatches filtered;
+        filtered.Build({_list.data(), _list.size()}, {everywhere.data(), everywhere.size()});
+        Build();
+        ExpectSameBuild(_batches, filtered);
+        EXPECT_EQ(_batches.Joints().size(), 3u);
+
+        // The second build of each, which reuses the order
+        _list[2].model = Mat4::Identity();
+        filtered.Build({_list.data(), _list.size()}, {everywhere.data(), everywhere.size()});
+        Build();
+        ExpectSameBuild(_batches, filtered);
+    }
+
+    TEST_F(InstanceBatchesTest, AListThatGainsAndLosesASkinnedInstanceFindsItsJointsEveryTime) {
+        const IntrusivePtr<Mesh> skinned = MakeSkinnedMesh();
+        ASSERT_TRUE(skinned);
+        const Array<Mat4, 1> pose{Mat4::Translation(Vec3{0.0f, 3.0f, 0.0f})};
+        Add(_cube, _wood);
+        Add(_other, _wood);
+        Build();
+        EXPECT_TRUE(_batches.Joints().empty());
+
+        Add(skinned, _wood);
+        _list.back().joints = {pose.data(), pose.size()};
+        EXPECT_TRUE(Build());
+        ASSERT_EQ(_batches.Joints().size(), 1u);
+        EXPECT_EQ(_batches.Joints()[0], pose[0]);
+        EXPECT_EQ(At(_batches.Instances(), 2).params.x, 0.0f);
+
+        // Only the pose changes: no regrouping, and it is read again
+        const Array<Mat4, 1> moved{Mat4::Translation(Vec3{0.0f, 9.0f, 0.0f})};
+        _list.back().joints = {moved.data(), moved.size()};
+        EXPECT_FALSE(Build());
+        ASSERT_EQ(_batches.Joints().size(), 1u);
+        EXPECT_EQ(_batches.Joints()[0], moved[0]);
+
+        _list.pop_back();
+        EXPECT_TRUE(Build());
+        EXPECT_TRUE(_batches.Joints().empty());
+        EXPECT_EQ(_batches.Instances().size(), 2u);
+    }
+
+    TEST_F(InstanceBatchesTest, ABuildWithoutVisibilityAllocatesNothingWithOrWithoutASkinnedInstance) {
+        const IntrusivePtr<Mesh> skinned = MakeSkinnedMesh();
+        ASSERT_TRUE(skinned);
+        const Array<Mat4, 1> pose{Mat4::Identity()};
+        for (int i = 0; i < 32; ++i) {
+            Add(i % 2 == 0 ? _cube : _other, i % 3 == 0 ? _wood : _stone, i % 5 == 0 ? kTranslucent : kOpaque);
+        }
+        Build();
+        ExpectNoAllocations([this] {
+            _list[3].model = Mat4::Identity();
+            Build();
+        });
+
+        Add(skinned, _wood);
+        _list.back().joints = {pose.data(), pose.size()};
+        Build();
+        ExpectNoAllocations([this] {
+            _list[3].model = Mat4::Identity();
+            EXPECT_FALSE(Build());
+        });
+        EXPECT_EQ(_batches.Joints().size(), 1u);
     }
 
 }  // namespace BECore::Tests

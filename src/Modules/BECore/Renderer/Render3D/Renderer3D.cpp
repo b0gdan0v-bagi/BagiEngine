@@ -784,7 +784,10 @@ namespace BECore {
         Span<const uint8_t> visibility;
         if (_cullingEnabled) {
             culled = Cull(scene, width / height);
-            visibility = {_visibility.data(), _visibility.size()};
+            // No instance culled from the picture means every one has both bits (see Cull), the case the build has a shorter path for
+            if (culled.picture != 0 || culled.shadowMap != 0) {
+                visibility = {_visibility.data(), _visibility.size()};
+            }
         }
         const bool lit = !scene.localLights.empty();
         _objectLights.clear();
