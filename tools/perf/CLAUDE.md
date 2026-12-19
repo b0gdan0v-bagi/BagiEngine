@@ -4,7 +4,7 @@ The benchmark runner of the skills `perf`, `perf-investigate` and `perf-render` 
 
 | File | Purpose |
 |------|---------|
-| `perf.py` | the runner: builds, runs the set N times, compares with the baseline, `--update-baseline`, `--trace NAME` |
+| `perf.py` | the runner: builds (configuring again first when a source under the `Source paths` of `build-project.md` was added, removed or carries reflection newer than the configure: sources are globbed and reflection is generated only at configure time), runs the set N times, compares with the baseline, `--update-baseline`, `--trace NAME` |
 | `perf_stats.py` | mean, t interval, Welch comparison, the verdicts |
 | `perf_baseline.py` | the machine fingerprint, the baseline plan (read, merge, append), the todo store through `tools/todo/todo.py` |
 | `headless_frames.py` | a game's benchmark command (the engine's own set uses `stress_frames.py`): a game `--headless --manual-clock`, N frames stepped over the control API, one JSON line of `frame_stats` means (`gpuMs` over the frames that have a value: headless there is none); `--backend sdl-gpu|sdl-gpu-api|vulkan` runs in a hidden window, with the skip of `stress_frames.py` |

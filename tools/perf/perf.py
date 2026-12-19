@@ -230,9 +230,56 @@ def commit_of(root: Path) -> str:
     return commit
 
 
+DEFAULT_SOURCE_PATHS = ["src", "tests"]
+SOURCE_SUFFIXES = {".h", ".hpp", ".c", ".cpp", ".mm"}
+REFLECTION_MARK = re.compile(rb"\b(BE_CLASS|BE_EVENT|BE_REFLECT_FIELD)\b")
+SOURCES_STAMP = "perf-configured-sources.txt"
+
+
+def source_paths(root: Path) -> list[str]:
+    """The row `Source paths` of the repository's build rules (the folders the build globs), else src and tests."""
+    rules = root / ".claude" / "rules" / "build-project.md"
+    if rules.is_file():
+        found = re.search(r"^\| Source paths \|[^|]*\| `([^`]+)` \|", rules.read_text(encoding="utf-8"), re.MULTILINE)
+        if found:
+            return found.group(1).split()
+    return DEFAULT_SOURCE_PATHS
+
+
+def list_sources(root: Path, paths: list[str]) -> list[Path]:
+    files = []
+    for name in paths:
+        folder = root / name
+        if folder.is_dir():
+            files.extend(path for path in folder.rglob("*") if path.suffix in SOURCE_SUFFIXES and path.is_file())
+    return sorted(files)
+
+
+def needs_configure(root: Path, preset: str, sources: list[Path]) -> bool:
+    """Sources are globbed without CONFIGURE_DEPENDS and reflection code is generated only at configure time, so a build folder whose
+    configure predates a new, removed or reflected source fails to build (a missing `Generated/*.gen.hpp`) instead of configuring again."""
+    folder = root / "build" / preset
+    cache = folder / "CMakeCache.txt"
+    stamp = folder / SOURCES_STAMP
+    if not cache.is_file() or not stamp.is_file():
+        return True
+    listed = "\n".join(path.relative_to(root).as_posix() for path in sources)
+    if stamp.read_text(encoding="utf-8") != listed:
+        return True
+    configured = cache.stat().st_mtime
+    cmake_inputs = [root / "CMakePresets.json", root / "CMakeUserPresets.json", *root.glob("cmake/**/*.cmake")]
+    if any(path.is_file() and path.stat().st_mtime > configured for path in cmake_inputs):
+        return True
+    return any(path.stat().st_mtime > configured and REFLECTION_MARK.search(path.read_bytes()) for path in sources)
+
+
 def build(root: Path, preset: str, targets: list[str]) -> None:
-    if not (root / "build" / preset / "CMakeCache.txt").is_file():
-        subprocess.run(["cmake", "--preset", preset], cwd=root, check=True)
+    sources = list_sources(root, source_paths(root))
+    if needs_configure(root, preset, sources):
+        done = subprocess.run(["cmake", "--preset", preset], cwd=root, capture_output=True, text=True)
+        if done.returncode != 0:
+            raise PerfError(f"the configure failed:\n{done.stdout[-3000:]}{done.stderr[-2000:]}")
+        (root / "build" / preset / SOURCES_STAMP).write_text("\n".join(path.relative_to(root).as_posix() for path in sources), encoding="utf-8")
     command = ["cmake", "--build", "--preset", preset] + (["--target", *targets] if targets else [])
     done = subprocess.run(command, cwd=root, capture_output=True, text=True)
     if done.returncode != 0:

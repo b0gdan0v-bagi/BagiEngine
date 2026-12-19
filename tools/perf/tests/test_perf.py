@@ -927,3 +927,41 @@ def test_a_cwd_that_is_not_a_string_is_a_set_error(tmp_path):
     broken = {"area": "x", "preset": "p", "benchmarks": [{"name": "a", "command": ["c"], "metrics": {"m": {"source": "wall"}}, "cwd": ["build"]}]}
     with pytest.raises(perf.PerfError, match="benchmark 'a': 'cwd' must be a string"):
         perf.load_set(write_rules(tmp_path / "r.md", broken))
+
+
+def test_a_build_folder_configures_again_after_a_new_removed_or_reflected_source(tmp_path):
+    rules = tmp_path / ".claude" / "rules" / "build-project.md"
+    rules.parent.mkdir(parents=True)
+    rules.write_text("| Source paths | the paths | `src tools/stress` |\n", encoding="utf-8")
+    assert perf.source_paths(tmp_path) == ["src", "tools/stress"]
+    (tmp_path / "src").mkdir()
+    plain = tmp_path / "src" / "Plain.cpp"
+    plain.write_text("int a;\n", encoding="utf-8")
+    folder = tmp_path / "build" / "p"
+    folder.mkdir(parents=True)
+
+    def configure():
+        (folder / "CMakeCache.txt").write_text("", encoding="utf-8")
+        listed = perf.list_sources(tmp_path, ["src"])
+        (folder / perf.SOURCES_STAMP).write_text("\n".join(path.relative_to(tmp_path).as_posix() for path in listed), encoding="utf-8")
+        past = time.time() - 100
+        os.utime(folder / "CMakeCache.txt", (past, past))
+        for path in listed:
+            os.utime(path, (past - 1, past - 1))
+
+    def needs():
+        return perf.needs_configure(tmp_path, "p", perf.list_sources(tmp_path, ["src"]))
+
+    assert needs()  # no configure yet
+    configure()
+    assert not needs()
+    plain.write_text("int b;\n", encoding="utf-8")
+    assert not needs()  # an edit without reflection is the build's own business
+    (tmp_path / "src" / "Reflected.h").write_text("BE_CLASS(Reflected)\n", encoding="utf-8")
+    assert needs()  # a new file
+    configure()
+    (tmp_path / "src" / "Reflected.h").write_text("BE_CLASS(Reflected)\nBE_REFLECT_FIELD(x)\n", encoding="utf-8")
+    assert needs()  # a reflected file changed
+    configure()
+    plain.unlink()
+    assert needs()  # a removed file
