@@ -7,7 +7,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 | `MeshRendererComponent` | A `Box`, a `RoundedBox` or a `Plane` built at `size`, centered on the origin, placed by the world matrix. The face is the +Y side of a box and has its own material when `faceMaterial` is set; a plane lies in XZ, faces +Y and takes `material` |
 | `ModelRendererComponent` | The model of a `.glb` (`model`; `Model/CLAUDE.md`) in the pose it holds ("The pose of a model"), placed by the world matrix. `exactBounds` culls its skinned meshes by the box of the pose they have, not by the box of every pose of the model (`Model/CLAUDE.md`, "Boxes for picking") |
 | `Camera3DComponent` | Stands at the node and looks along its -Z with its +Y up. The size of a scale does not matter, a negative one mirrors the axis |
-| `DirectionalLightComponent` | The light travels along the node's -Z; the shadow box is centered on the node. The ambient light is a field of it too |
+| `DirectionalLightComponent` | The light travels along the node's -Z; the shadow box is centered on the node. With `shadowCascades` above 0 the shadow instead follows the camera up to `shadowDistance`, and the node's place is not read (`rendering-module.md`, "Shadow of the directional light"). The ambient light is a field of it too |
 | `PointLightComponent` | A lamp at the node that shines to every side. `range` is in world units, whatever the node's scale |
 | `SpotLightComponent` | As the point light, in a cone along the node's -Z; its angles are of the whole cone, in degrees |
 | `EnvironmentComponent` | Nothing: it is not placed. It is the sky, the light from it and the fog of the scene ("The pass") |

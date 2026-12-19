@@ -42,12 +42,14 @@
     <item component="ClickableComponent" field="shape" text="The clickable area inside the node's rect: the rect itself, or the ellipse inscribed in it." />
     <item component="DirectionalLightComponent" field="ambientColor" text="The colour of the light every surface gets from all sides." />
     <item component="DirectionalLightComponent" field="ambientIntensity" text="The strength of the ambient light." />
-    <item component="DirectionalLightComponent" field="castShadow" text="The meshes cast shadows on each other within the shadow box." />
+    <item component="DirectionalLightComponent" field="castShadow" text="The meshes cast shadows on each other: within the shadow box, or with Shadow Cascades up to Shadow Distance from the camera." />
     <item component="DirectionalLightComponent" field="color" text="The colour of the light that travels along the node's -Z." />
     <item component="DirectionalLightComponent" field="intensity" text="The strength of the light." />
-    <item component="DirectionalLightComponent" field="shadowBias" text="How far behind the shadow map a surface is still lit, in world units: too small stripes lit surfaces, too large lifts a shadow off its caster." />
-    <item component="DirectionalLightComponent" field="shadowRadius" text="The radius of the part of the world around the node that has shadows; a larger one gives a coarser edge." />
-    <item component="DirectionalLightComponent" field="shadowResolution" text="The side of the shadow map in texels." />
+    <item component="DirectionalLightComponent" field="shadowBias" text="How far behind the shadow map a surface is still lit, in world units: too small stripes lit surfaces, too large lifts a shadow off its caster. With Shadow Cascades it is that of the nearest one, never under two of its texels, and each further one&apos;s grows as its texel does." />
+    <item component="DirectionalLightComponent" field="shadowCascades" text="0 is one fixed shadow box around the node. 1 to 4 cuts what the camera sees, up to Shadow Distance, into that many parts by depth, each with a shadow map of its own that is finer near the camera; more counts as 4." />
+    <item component="DirectionalLightComponent" field="shadowDistance" text="With Shadow Cascades only: how far from the camera shadows reach, in world units of view depth; above the camera&apos;s near plane, cut to its far plane. A shorter one gives finer shadows." />
+    <item component="DirectionalLightComponent" field="shadowRadius" text="Without Shadow Cascades: the radius of the part of the world around the node that has shadows; a larger one gives a coarser edge." />
+    <item component="DirectionalLightComponent" field="shadowResolution" text="The side of the shadow map in texels; with Shadow Cascades, of the map of each." />
     <item component="EnvironmentComponent" field="environment" text="The image of the sky: the path of a .hdr or a .skybox.xml, not of the .env. The cook (BagiTextureCook on the content roots) makes the .env beside it and the scene reads that; an image that is not cooked is an error and the scene is lit by the flat ambient light. Empty is no image: the fog below still works." />
     <item component="EnvironmentComponent" field="fogBaseHeight" text="The world height at which the fog has its full density, in world units. Used with Fog Height Falloff." />
     <item component="EnvironmentComponent" field="fogColor" text="The colour of the fog: what far surfaces fade into. Pick the colour of the sky at the horizon." />

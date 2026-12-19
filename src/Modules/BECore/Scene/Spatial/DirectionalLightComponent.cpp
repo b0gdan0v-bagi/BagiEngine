@@ -34,7 +34,7 @@ namespace BECore {
         light.color = _color;
         light.intensity = _intensity;
         if (_castShadow) {
-            light.shadow = DirectionalShadow{world.TransformPoint({}), _shadowRadius, _shadowResolution, _shadowBias};
+            light.shadow = DirectionalShadow{world.TransformPoint({}), _shadowRadius, _shadowResolution, _shadowBias, _shadowCascades, _shadowDistance};
         }
         return light;
     }

@@ -26,7 +26,7 @@ namespace BECore {
         void OnAttached() override;
         void OnDetached() override;
 
-        /// Travels along the node's -Z; the shadow box is centered on the node's place in the world. Needs a node
+        /// Travels along the node's -Z; the fixed shadow box is centered on the node's place in the world. Needs a node
         [[nodiscard]] DirectionalLight MakeLight() const;
         [[nodiscard]] Ambient MakeAmbient() const;
 
@@ -38,6 +38,8 @@ namespace BECore {
         BE_REFLECT_FIELD float _shadowRadius = DirectionalShadow::kDefaultRadius;             ///< DirectionalShadow::radius
         BE_REFLECT_FIELD uint32_t _shadowResolution = DirectionalShadow::kDefaultResolution;  ///< DirectionalShadow::resolution
         BE_REFLECT_FIELD float _shadowBias = DirectionalShadow::kDefaultBias;                 ///< DirectionalShadow::bias
+        BE_REFLECT_FIELD uint32_t _shadowCascades = 0;                                        ///< DirectionalShadow::cascades
+        BE_REFLECT_FIELD float _shadowDistance = DirectionalShadow::kDefaultDistance;         ///< DirectionalShadow::distance
 
     private:
         SceneSpatialSystem* _system = nullptr;  // set while registered
