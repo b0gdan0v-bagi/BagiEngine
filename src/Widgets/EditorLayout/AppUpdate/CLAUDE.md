@@ -22,3 +22,18 @@ A refusal removes the staging folder.
 - `.<name>.update-<random>/` beside the app: on its volume, so the swap is two renames and never a copy that can stop half way. The system temp folder may be another volume.
 - `SwapApp` moves the app to `old.app` in it and the candidate to the app's path. A failed second rename puts the old app back; when that fails too (`oldAppStaged`), the folder holds the only copy and must not be removed.
 - A running program still loads files of its bundle by path, so the swap waits until nothing reads it.
+
+## Signing in
+
+Only a release of the site can be downloaded (`ParseUpdateSite`): a hand-hosted `latest.json` names a page, not a file and no way to sign in. No host name is in the code.
+
+The site signs the program in through the system's browser (PKCE): the program listens on the loopback (`SignInListener`), the browser opens the start address and comes back with a code, and the program asks the site for the session with the code and its verifier. A refusal in the browser never comes back, so the wait has a limit and a cancel. The claim goes to the site the program opened, never to the `host` of the return, which whoever sent that request chose.
+
+## Secrets
+
+The code with its verifier, and later the session cookie, are each enough to act as the person.
+
+- Never on a command line, which every process sees: `CurlRequest` puts the address and the cookie into a `--config` file of mode 0600.
+- Never in a file with the default mode: curl writes the response headers, which carry the cookie, to its pipe.
+- No redirect is followed, so nothing is sent to a second address.
+- The session file (`AppSessionFile`) is in the editor's person folder, names its origin and gives its cookie to no other; a file others can read is refused.
