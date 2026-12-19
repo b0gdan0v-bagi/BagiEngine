@@ -143,7 +143,7 @@ namespace BECore {
     /**
      * @brief Why a CharacterControllerComponent has no character in the world; ColliderDisabled is a state the game chose and is logged by nothing
      */
-    CORE_ENUM(PhysicsCharacterRefusal, uint8_t, None, TwoDimensional, BodyOnNode, NoTransform, MovingBodyAbove, UnevenScale, OutOfReach, NoCollider, ColliderDisabled, MeshCollider)
+    CORE_ENUM(PhysicsCharacterRefusal, uint8_t, None, TwoDimensional, BodyOnNode, NoTransform, MovingBodyAbove, UnevenScale, OutOfReach, NoCollider, ColliderDisabled, MeshCollider, SecondController)
 
     /// Which kind of world simulates a scene: the one whose world component the scene has, and 2D where it has both
     CORE_ENUM(PhysicsWorldKind, uint8_t, None, TwoD, ThreeD)

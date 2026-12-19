@@ -34,10 +34,10 @@ namespace BECore {
      * @brief Makes its node a character of the 3D physics world of the scene: a shape that the game walks, which stops at what is solid, climbs
      * slopes and steps and pushes dynamic bodies, and which no force turns or throws (`Physics/Jolt/Character/CLAUDE.md`)
      *
-     * It takes the place of a RigidBodyComponent. Its shape, offset, layer and mask are those of the first enabled collider of its own node that is
-     * no sensor: a sphere, box, capsule or convex hull. The place of the character is the position of its node, which the step writes; its turn is
-     * the rotation of the node, which the step only reads. +Y is up. A write of the transform from outside teleports it. The flag of
-     * IComponent::IsEnabled() takes the character out of the world.
+     * It takes the place of a RigidBodyComponent, and a node holds one: a further one is refused. Its shape, offset, layer and mask are those of the
+     * first enabled collider of its own node that is no sensor: a sphere, box, capsule or convex hull. The place of the character is the position
+     * of its node, which the step writes; its turn is the rotation of the node, which the step only reads. +Y is up. A write of the transform from
+     * outside teleports it. The flag of IComponent::IsEnabled() takes the character out of the world.
      *
      * `moveVelocity` is what the character walks with, in scene units per second; its y is not used. `maxSlope` is in degrees, `stepHeight` in scene
      * units (how high it walks up, and how far it sticks to the floor going down), `mass` in kg (what it weighs on what it stands on) and

@@ -20,11 +20,11 @@ namespace BECore::Tests {
         constexpr float kPlace = 1.0e-2f;
         constexpr int kSettle3D = 5 * kStepsPerSecond;
 
-        /// A box of 1 by 1 by 1 metres at (@p x, @p y, 0)
-        String Crate(StringView name, float x, float y) {
-            return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}"/><component type="RigidBodyComponent"/>
+        /// A box of 1 by 1 by 1 metres at (@p x, @p y, @p z)
+        String Crate(StringView name, float x, float y, float z = 0.0f) {
+            return Format(R"(<node name="{}"><components><component type="TransformComponent" x="{}" y="{}" z="{}"/><component type="RigidBodyComponent"/>
                 <component type="BoxColliderComponent"><size x="1" y="1" z="1"/></component></components></node>)",
-                          name, x, y);
+                          name, x, y, z);
         }
 
         class PhysicsContact3DTest : public PhysicsContactScene3DTest {
@@ -221,6 +221,42 @@ namespace BECore::Tests {
         const String again = run(1);
         EXPECT_EQ(again, single);
         const String pooled = run(4);
+        EXPECT_GT(Physics3D().GetThreadCount(), 1u);
+        EXPECT_EQ(pooled, single);
+#endif
+    }
+
+    TEST_F(PhysicsContact3DTest, AHitOfAWorldStepCutInTwoIsThatOfItsFirstCollisionStepWithAnyNumberOfThreads) {
+        // Enough pairs that a sort which reorders equal records would show it
+        constexpr int kCrates = 40;
+        constexpr int kRow = 8;
+        constexpr float kSpeed = 6.0f;
+        String nodes = Format(R"(<node name="World3D"><components><component type="PhysicsWorld3DComponent" collisionSteps="2" hitSpeedThreshold="0"/></components></node>{})", ContactFloor3D());
+        for (int i = 0; i < kCrates; ++i) {
+            nodes += Crate(Format("Crate{}", i), 2.0f * static_cast<float>(i % kRow) - 8.0f, 0.5f, 2.0f * static_cast<float>(i / kRow) - 4.0f);
+        }
+        const auto run = [&](uint32_t threads) {
+            Load(nodes);
+            Physics3D().SetThreadCount(threads);
+            Step(2);
+            HashMap<String, float> before;
+            for (int i = 0; i < kCrates; ++i) {
+                const String name = Format("Crate{}", i);
+                Component<RigidBodyComponent>(name).SetLinearVelocity({kSpeed, 0.0f, 0.0f});
+                before[name] = Require(Node(name).FindTransform()).GetPosition().x;
+            }
+            Step();
+            EXPECT_EQ(Contacts(PhysicsContactKind::Hit).size(), static_cast<size_t>(kCrates)) << "the case needs every crate pressed on the floor";
+            for (const PhysicsContact& contact : Contacts(PhysicsContactKind::Hit)) {
+                const String crate = NameOf(contact.a) == "Floor" ? NameOf(contact.b) : NameOf(contact.a);
+                // In the second collision step the crate is half a world step farther
+                EXPECT_NEAR(contact.point.x, before[crate], kPlace) << crate.c_str();
+            }
+            return DumpContacts();
+        };
+        const String single = run(1);
+#if !BE_SINGLE_THREAD
+        const String pooled = run(8);
         EXPECT_GT(Physics3D().GetThreadCount(), 1u);
         EXPECT_EQ(pooled, single);
 #endif

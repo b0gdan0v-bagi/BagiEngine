@@ -173,9 +173,17 @@ namespace BECore {
         state.pendingEnds.clear();
 
         state.listener.Take(state.noted, state.places);
-        // One order whatever thread said what first, so the arrays are the same with any number of workers
-        eastl::sort(state.noted.begin(), state.noted.end(),
-                    [](const PhysicsRawContact3D& left, const PhysicsRawContact3D& right) { return left.key != right.key ? left.key < right.key : left.kind < right.kind; });
+        // One order whatever thread said what first, so the arrays are the same with any number of workers. Records of one key and kind come from the
+        // collision steps, which Jolt runs one after another, so their arrival is their order; a stable sort would allocate
+        for (size_t i = 0; i < state.noted.size(); ++i) {
+            state.noted[i].order = static_cast<uint32_t>(i);
+        }
+        eastl::sort(state.noted.begin(), state.noted.end(), [](const PhysicsRawContact3D& left, const PhysicsRawContact3D& right) {
+            if (left.key != right.key) {
+                return left.key < right.key;
+            }
+            return left.kind != right.kind ? left.kind < right.kind : left.order < right.order;
+        });
         ReadEnds(state);
         ReadBegins(state);
         ReadPlaces(state);

@@ -5,7 +5,7 @@
 ## What it is made of
 
 - **Shape, offset, layer and mask are a collider's:** the first enabled one of the node that is no sensor. It has a collider record as any other, whose `character` is set in place of an `owner`, so its shape is made, remade and scaled as a body's and placed in the space of the node. Every other collider of the node, and every collider below it down to the next body, takes no part and says so: none of them may join a body above.
-- **No character** is one error and the same `content_validate` finding (`CheckCharacter3D()`): no transform, no collider that is no sensor, a mesh, a `RigidBodyComponent` on the node, a body above that is not static, an uneven or non-positive scale, a place too far, a 2D scene (logged by the step of the 2D world, the only one that runs there). A size the shape cannot take is the collider's error. A disabled controller or collider takes the character out in silence.
+- **No character** is one error and the same `content_validate` finding (`CheckCharacter3D()`): a further controller of a node that has one, no transform, no collider that is no sensor, a mesh, a `RigidBodyComponent` on the node, a body above that is not static, an uneven or non-positive scale, a place too far, a 2D scene (logged by the step of the 2D world, the only one that runs there). A size the shape cannot take is the collider's error. A disabled controller or collider takes the character out in silence.
 - A `CharacterVirtual` holds its system, so it goes before the system, and at once when its component or its collider leaves. Its id is from the world's own counter (`CharacterID::sNextCharacterID()` is the process's and would order contacts by history).
 
 ## The step
