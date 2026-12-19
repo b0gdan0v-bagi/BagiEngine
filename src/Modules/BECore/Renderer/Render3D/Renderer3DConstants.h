@@ -7,6 +7,7 @@
 #include <BECore/Math/Vec4.h>
 #include <BECore/Renderer/Gpu/GpuTypes.h>
 #include <BECore/Renderer/Render3D/EnvironmentShading.h>
+#include <BECore/Renderer/Render3D/Lighting.h>
 #include <BECore/Types/Types.h>
 #include <algorithm>
 #include <cmath>
@@ -38,8 +39,10 @@ namespace BECore {
     /// ConstantsSlot::Frame of the shadowed lit pipeline (the shader `Lit3DShadowed`); its Draw block is DrawConstants
     struct ShadowedFrameConstants {
         FrameConstants lit;
-        Mat4 lightViewProjection;  ///< the one the shadow map was drawn with
-        Vec4 shadowParams;         ///< x: one texel of the map in UV; y: the depth bias in map depth units, which the shader grows with the slope; z, w: not read
+        Mat4 lightViewProjection;  ///< the one the shadow map was drawn with; with cascades ShadowCascades::base
+        /// x: one texel of the map in UV, with cascades of the map of one of them; y: the depth bias in map depth units, which the shader grows
+        /// with the slope (0 with cascades, which have their own); z: how many cascades, 0 for the one map of the fixed box; w: not read
+        Vec4 shadowParams;
     };
 
     /// ConstantsSlot::Frame of the tonemap pipelines (the shaders `TonemapAces`, `TonemapAgx`): one row, as a Frame block is a multiple of 16 bytes
@@ -210,10 +213,10 @@ namespace BECore {
     }
 
     /// ConstantsSlot::Frame of the instanced lit pipelines: what the pass shares, the shadow's part not read without one, the picture's local
-    /// lights, the camera, and behind it the environment and the fog. A surface shader may declare the front of it alone, FrameConstants or
+    /// lights, the camera, behind it the environment and the fog, and last the shadow's cascades. A surface shader may declare the front of it alone, FrameConstants or
     /// in a shadowed member ShadowedFrameConstants, and then draws without local lights; one that declares only the part before the camera
     /// (`kLitFrameBytesWithoutCamera`) draws without the camera, and one that stops after it (`kLitFrameBytesWithoutEnvironment`) without the
-    /// environment and the fog
+    /// environment and the fog. One that stops before the cascades (`kLitFrameBytesWithoutCascades`) cannot read a shadow that has them
     struct LitFrameConstants {
         ShadowedFrameConstants shadowed;
         Array<LocalLightData, kMaxLocalLights> localLights{};
@@ -226,12 +229,16 @@ namespace BECore {
         Vec4 environment{};
         Vec4 fogColor{};   ///< rgb: linear light; w: the density, 0 for no fog
         Vec4 fogParams{};  ///< x: the height falloff, y: the base height, z: the start distance; w is not read
+        /// ShadowCascades::sampling, the first `shadowed.shadowParams.z` of which are meant
+        Array<Vec4, kMaxShadowCascades> cascades{};
     };
     /// The size of LitFrameConstants before `cameraPosition`, which the front of the block still has
     constexpr uint32_t kLitFrameBytesWithoutCamera = static_cast<uint32_t>(offsetof(LitFrameConstants, cameraPosition));
     /// The size of LitFrameConstants before `irradiance`
     constexpr uint32_t kLitFrameBytesWithoutEnvironment = static_cast<uint32_t>(offsetof(LitFrameConstants, irradiance));
-    static_assert(sizeof(LitFrameConstants) == 1936 && kLitFrameBytesWithoutCamera == 1728 && kLitFrameBytesWithoutEnvironment == 1744 &&
+    /// The size of LitFrameConstants before `cascades`
+    constexpr uint32_t kLitFrameBytesWithoutCascades = static_cast<uint32_t>(offsetof(LitFrameConstants, cascades));
+    static_assert(sizeof(LitFrameConstants) == 2000 && kLitFrameBytesWithoutCascades == 1936 && kLitFrameBytesWithoutCamera == 1728 && kLitFrameBytesWithoutEnvironment == 1744 &&
                       offsetof(LitFrameConstants, localLights) == sizeof(ShadowedFrameConstants) && offsetof(LitFrameConstants, environment) == 1744 + kShCoefficients * sizeof(Vec4) &&
                       offsetof(LitFrameConstants, fogColor) == offsetof(LitFrameConstants, environment) + sizeof(Vec4) && offsetof(LitFrameConstants, fogParams) == 1920,
                   "the layout of the lit shaders' constants");

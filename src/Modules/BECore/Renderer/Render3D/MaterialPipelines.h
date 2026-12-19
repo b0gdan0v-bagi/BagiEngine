@@ -11,6 +11,11 @@ namespace BECore {
 
     class MaterialResource;
 
+    /// The textures of a material's shader that are not the material's to fill
+    struct ShadowTextureNames {
+        static constexpr auto shadowMap = "shadowMap"_intern;
+    };
+
     /// What the lit pass binds for one batch besides its mesh and instances
     struct LitBinding {
         IGpuPipeline* pipeline = nullptr;
@@ -31,9 +36,11 @@ namespace BECore {
         /**
          * @brief The pipeline of the material's shader for a static or a skinned mesh
          *
-         * Without a `pipeline` the surface shaders draw the batch: the family has no member for such a mesh, or the member does not fit.
+         * Without a `pipeline` the surface shaders draw the batch: the family has no member for such a mesh, or the member does not fit. In a
+         * @p shadowed pass whose shadow is @p cascaded, a member that reads `shadowMap` but does not declare the whole LitFrameConstants is
+         * passed over, so the unshadowed one draws.
          */
-        [[nodiscard]] LitBinding FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool doubleSided, ColorFormat format);
+        [[nodiscard]] LitBinding FindOwnShader(IGpuDevice& device, const MaterialResource& material, bool skinned, bool shadowed, bool cascaded, bool doubleSided, ColorFormat format);
 
         /**
          * @brief The surface pipeline @p desc (the lit variant @p variant) in the state of @p material
@@ -66,6 +73,7 @@ namespace BECore {
             PoolString shader;
             size_t variant = 0;  ///< of a surface pipeline the lit variant, of a material's shader whether the mesh is skinned
             bool shadowed = false;
+            bool cascaded = false;                     ///< of a material's shader in a shadowed pass: the shadow has cascades
             ColorFormat format = ColorFormat::Output;  ///< of the pass the pipeline is bound in
             CullMode cull = CullMode::Back;
             BlendMode blend = BlendMode::Alpha;

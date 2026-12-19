@@ -11,6 +11,7 @@
 #include <BECore/Renderer/Render3D/PostChain.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/Render3D/ShadowCascades.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <expected>
@@ -68,13 +69,14 @@ namespace BECore {
          * has no memory for them (it logs why) the skinned meshes are left out and the rest is drawn.
          *
          * A pass draws only the instances whose box (WorldBounds()) reaches what it looks through: the camera's frustum in the lit pass, the
-         * light's box in the shadow map; one whose mesh has no box is drawn in both. So the picture is that of the whole list, and what was left
+         * light's box in the shadow map (with cascades: the box of any of them); one whose mesh has no box is drawn in both. So the picture is that of the whole list, and what was left
          * out is counted (IRenderer::CountCulled()). The passes open even when everything is left out.
          *
          * With a shadow, every instance with a mesh whose box reaches the light's box casts it (whatever the alpha of its tint or texture, a
-         * cutout as a solid), and every one drawn receives it.
-         * @return why nothing was drawn (no device, no size, a shadow of no radius or resolution or of a light without a direction, a skinned
-         * mesh with fewer joint matrices than Mesh::JointCount(), a pipeline or a resource that could not be made)
+         * cutout as a solid), and every one drawn receives it. With cascades (DirectionalShadow::cascades) the one depth pass draws the map of
+         * each into its tile of an atlas, with the same instances.
+         * @return why nothing was drawn (no device, no size, a shadow of no resolution or of a light without a direction, of no radius when it
+         * has no cascades or with a distance not above the near plane when it has, a skinned mesh with fewer joint matrices than Mesh::JointCount(), a pipeline or a resource that could not be made)
          */
         [[nodiscard]] std::expected<void, String> Render(IRenderer& renderer, const Scene3D& scene, const PassDesc& base);
 
@@ -86,7 +88,7 @@ namespace BECore {
             _cullingEnabled = enabled;
         }
 
-        /// `projection * view` of the shadow map of @p light: from the side the light comes from, an orthographic box of side `2 * radius` and as
+        /// `projection * view` of the shadow map of @p light without cascades: from the side the light comes from, an orthographic box of side `2 * radius` and as
         /// deep, with `center` in its middle. @p light must have a direction and @p shadow a radius.
         [[nodiscard]] static Mat4 LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow);
 
@@ -151,7 +153,12 @@ namespace BECore {
             uint32_t shadowMap = 0;
         };
 
-        /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect, and into _bounds its box
+        /// Writes into _bounds the box of each instance of @p scene
+        void MeasureBounds(const Scene3D& scene);
+        /// The cascades of the shadow of @p scene, which has them, for a target of @p aspect. After MeasureBounds()
+        ShadowCascades FitCascades(const Scene3D& scene, float aspect);
+        /// Writes into _visibility the passes that draw each instance of @p scene on a target of @p aspect. After MeasureBounds() and with
+        /// _cascades of this scene
         CulledCounts Cull(const Scene3D& scene, float aspect);
         /// Chooses the local lights of the picture and, into _objectLights, those of each instance the lit pass draws. _objectLights is left
         /// empty when the picture gets none. After Cull() where culling is on
@@ -173,11 +180,13 @@ namespace BECore {
         IGpuPipeline* PrepareSky(IGpuDevice& device, ColorFormat format);
         /// Whether the lit pass draws into the HDR target: asks the chain to make it, and says once why it cannot
         bool PrepareTonemap(IRenderer& renderer, IGpuDevice& device, uint32_t width, uint32_t height, const PostSettings& settings);
+        /// The depth texture of the shadow: of one map, or of the atlas of _cascades
         std::expected<void, String> PrepareShadowMap(IGpuDevice& device, uint32_t resolution);
         /// Binds the parameter block and the textures of a batch drawn by a material's own shader
         void BindMaterial(IGpuDevice& device, const InstanceBatch& draw, const LitBinding& binding, bool shadowed);
-        /// The depth-only pass that draws @p instances of the built batches as the light sees them into the shadow map
-        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection);
+        /// The depth-only pass that draws @p instances of the built batches as the light sees them: through @p lightViewProjection into the whole
+        /// shadow map, or with _cascades through the matrix of each into its tile of @p resolution texels a side
+        void DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection, uint32_t resolution);
 
         IntrusivePtr<IGpuDevice> _device;
         static constexpr size_t kColorFormatCount = 2;                                                          ///< Output and Rgba16Float
@@ -195,7 +204,9 @@ namespace BECore {
         bool _skyFailureReported = false;          ///< until the sky pipeline is made
         Vector<LitBinding> _litBindings;           ///< per InstanceBatches::LitDraws()
         Vector<uint8_t> _visibility;               ///< per instance of the scene, for InstanceBatches::Build()
-        Vector<Optional<Aabb>> _bounds;            ///< per instance of the scene, as Cull() measured them
+        Vector<Optional<Aabb>> _bounds;            ///< per instance of the scene, as MeasureBounds() did
+        ShadowCascades _cascades;                  ///< of this Render(); a count of 0 without them
+        Vector<Optional<Aabb>> _casterBounds;      ///< the boxes of the instances with a mesh, for the fit of the cascades
         LocalLightSelection _lightSelection;
         Vector<ObjectLights> _objectLights;  ///< per instance of the scene, for InstanceBatches::Build()
         uint64_t _shaderRevision = 0;        ///< of the ShaderLibrary, as the pipelines were last held against it

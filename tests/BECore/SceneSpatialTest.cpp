@@ -64,6 +64,11 @@ namespace BECore::Tests {
       <component type="TransformComponent"/><component type="RectComponent" width="10" height="10"/><component type="QuadRendererComponent"/>
     </components></node>
   </nodes></scene>
+  <scene type="Scene" name="Cascaded"><nodes>
+    <node name="Sun"><components>
+      <component type="DirectionalLightComponent" castShadow="true" shadowCascades="3" shadowDistance="40"/>
+    </components></node>
+  </nodes></scene>
   <scene type="Scene" name="Blind"><nodes>
     <node name="Box"><components><component type="MeshRendererComponent"/></components></node>
   </nodes></scene>
@@ -484,6 +489,16 @@ namespace BECore::Tests {
         EXPECT_FALSE(scene.light.shadow.has_value()) << "without a light the defaults of Scene3D";
         EXPECT_EQ(scene.light.direction, DirectionalLight{}.direction);
         EXPECT_EQ(scene.ambient.intensity, Ambient{}.intensity);
+    }
+
+    TEST_F(SceneSpatialTest, AShadowFollowsTheCameraOnlyWhereTheSunAsksForCascades) {
+        SceneSpatialSystem* const system = GetScene("Cascaded").FindSystem<SceneSpatialSystem>();
+        ASSERT_NE(system, nullptr);
+        const DirectionalShadow cascaded = Require(system->FindLights().light.shadow);
+
+        EXPECT_EQ(cascaded.cascades, 3u);
+        EXPECT_EQ(cascaded.distance, 40.0f);
+        EXPECT_EQ(Require(System().FindLights().light.shadow).cascades, 0u) << "a file that says nothing keeps the fixed box";
     }
 
     TEST_F(SceneSpatialTest, TheLightsAreAnsweredWithNoPictureDrawn) {

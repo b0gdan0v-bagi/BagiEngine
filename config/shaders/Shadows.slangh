@@ -1,0 +1,89 @@
+// How a shadowed shader reads the shadow map of the directional light. A shader whose Frame block is the whole LitFrameConstants passes its
+// cascades and reads either kind of shadow; one whose block ends before them reads the fixed box alone, and MaterialPipelines does not use it
+// while the light has cascades
+
+static const int kShadowFilterRadius = 1;  // the box of the filter, in texels to each side of the point
+static const float kMaxShadowSlope = 4.0;  // the bias grows no further on surfaces the light only grazes
+static const float kMinLambert = 0.0001;
+static const uint kMaxShadowCascades = 4;
+
+// The weight of a row or a column of the block the filter reads: its two ends share one texel as the point moves across it
+float ShadowFilterWeight(int offset, float fraction) {
+    return offset == -kShadowFilterRadius ? 1.0 - fraction : (offset == kShadowFilterRadius + 1 ? fraction : 1.0);
+}
+
+// ShadowMapUv() of Renderer3DConstants.h, of a point already divided by w
+float2 ShadowUv(float2 ndc) {
+    return float2(0.5 + ndc.x * 0.5, 0.5 - ndc.y * 0.5);
+}
+
+// The depth a point is compared as: the depth under one texel varies with the tangent of the angle between the surface and the light, so the
+// bias does
+float ShadowReference(float depth, float bias, float lambert) {
+    const float tangent = sqrt(max(0.0, 1.0 - lambert * lambert)) / max(lambert, kMinLambert);
+    return depth - bias * clamp(tangent, 1.0, kMaxShadowSlope);
+}
+
+// The share of the light that reaches a point: of the box of texels around `uv`, those that hold nothing nearer to the light than `reference`,
+// bilinear between the four nearest, so the share changes continuously across the edge of a shadow. `texel` is one texel of the map in UV. The
+// map holds the depth in r and is sampled unfiltered
+float ShadowFilter(Sampler2D map, float2 uv, float2 texel, float reference) {
+    const float2 grid = uv / texel - 0.5;  // in texels, whole at the centre of one
+    const float2 corner = floor(grid);
+    const float2 fraction = grid - corner;
+    float lit = 0.0;
+    for (int y = -kShadowFilterRadius; y <= kShadowFilterRadius + 1; ++y) {
+        const float rowWeight = ShadowFilterWeight(y, fraction.y);
+        for (int x = -kShadowFilterRadius; x <= kShadowFilterRadius + 1; ++x) {
+            // At the centre of a texel, where the nearest one is not in doubt, and level 0 by name: the sample sits behind a branch,
+            // where there are no derivatives to rely on
+            const float stored = map.SampleLevel((corner + float2(x, y) + 0.5) * texel, 0.0).r;
+            lit += reference <= stored ? rowWeight * ShadowFilterWeight(x, fraction.x) : 0.0;
+        }
+    }
+    const int side = 2 * kShadowFilterRadius + 1;
+    return lit / float(side * side);
+}
+
+// The fixed box: one square map. `lambert` is the cosine of the surface against the light, `shadowParams` that of the Frame block
+float ShadowShare(Sampler2D map, float4 lightPosition, float lambert, float4 shadowParams) {
+    const float3 ndc = lightPosition.xyz / lightPosition.w;
+    const float2 uv = ShadowUv(ndc.xy);
+    float share = 1.0;  // the map says nothing about a point outside it, which is lit
+    if (all(uv >= 0.0) && all(uv <= 1.0) && ndc.z <= 1.0) {
+        share = ShadowFilter(map, uv, float2(shadowParams.x, shadowParams.x), ShadowReference(ndc.z, shadowParams.y, lambert));
+    }
+    return share;
+}
+
+// Either kind, as `shadowParams.z` says. `cascades` is the array of that name of the Frame block, and `lightPosition` the point through
+// lightViewProjection. A cascade is a tile of the atlas (ShadowCascades.h): the nearest that holds the point with the filter's reach to spare,
+// so the filter never reads a neighbour; past the last the point is lit
+float ShadowShare(Sampler2D map, float4 lightPosition, float lambert, float4 shadowParams, float4 cascades[kMaxShadowCascades]) {
+    const int count = int(shadowParams.z);
+    float share = 1.0;
+    if (count == 0) {
+        share = ShadowShare(map, lightPosition, lambert, shadowParams);
+    } else {
+        const float3 base = lightPosition.xyz / lightPosition.w;
+        const int columns = count > 1 ? 2 : 1;
+        const int rows = count > 2 ? 2 : 1;
+        const float margin = float(kShadowFilterRadius + 1) * shadowParams.x;  // shadowParams.x is one texel of a tile
+        float2 uv = float2(0.0, 0.0);  // in the atlas
+        float bias = 0.0;
+        bool covered = false;
+        // From the far one to the near one, so that the nearest that holds the point is the one left
+        for (int i = count - 1; i >= 0; --i) {
+            const float2 tileUv = ShadowUv(base.xy * cascades[i].x + cascades[i].yz);
+            if (all(tileUv >= margin) && all(tileUv <= 1.0 - margin)) {
+                uv = (tileUv + float2(i % columns, i / columns)) / float2(columns, rows);
+                bias = cascades[i].w;
+                covered = true;
+            }
+        }
+        if (covered && base.z <= 1.0) {
+            share = ShadowFilter(map, uv, float2(shadowParams.x, shadowParams.x) / float2(columns, rows), ShadowReference(base.z, bias, lambert));
+        }
+    }
+    return share;
+}

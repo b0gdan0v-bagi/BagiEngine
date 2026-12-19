@@ -300,7 +300,8 @@ namespace BECore::Tests::GpuPass {
         Scene3D scene;
         scene.light.direction = Vec3{0.0f, -1.0f, -1.0f};
         scene.light.intensity = kSurfaceLight;
-        scene.light.shadow = DirectionalShadow{.radius = 5.0f, .resolution = 256};
+        // The squares are at a slant to the light and lit: the bias has to cover what the filter reaches, two texels of this map
+        scene.light.shadow = DirectionalShadow{.radius = 5.0f, .resolution = 256, .bias = 0.1f};
         scene.ambient.intensity = kSurfaceAmbient;
         scene.instances.push_back(MeshInstance{bar.Get(), Material{.doubleSided = true}, Mat4::Translation(Vec3{0.0f, 1.5f, 2.0f}) * Mat4::RotationY(std::numbers::pi_v<float>)});
         scene.instances.push_back(MeshInstance{left.Get(), Material{.texture = plainBase}, Mat4::Identity()});

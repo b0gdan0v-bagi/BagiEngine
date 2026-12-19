@@ -7,6 +7,7 @@
 #include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/FullScreenPass.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
+#include <BECore/Renderer/Render3D/ShadowCascades.h>
 #include <BECore/Renderer/Shader/ShaderLibrary.h>
 #include <cmath>
 
@@ -34,20 +35,12 @@ namespace BECore {
         constexpr size_t kDoubleSidedShadowVariant = 1;
         constexpr size_t kSkinnedShadowVariant = 2;
         constexpr size_t kSkinnedDoubleSidedShadowVariant = 3;
-        constexpr Vec3 kWorldUp{0.0f, 1.0f, 0.0f};
-        constexpr Vec3 kSteepLightUp{0.0f, 0.0f, 1.0f};
-        constexpr float kSteepLightY = 0.99f;  // a light nearer to the vertical than this has no use for the world's up
         constexpr uint8_t kWhiteByte = 255;
         constexpr uint32_t kWhitePixelBytes = 4;
 
         size_t FormatIndex(ColorFormat format) {
             return static_cast<size_t>(format);
         }
-
-        /// The textures of a material's shader that are not the material's to fill
-        struct TextureNames {
-            static constexpr auto shadowMap = "shadowMap"_intern;
-        };
 
         template <typename T>
         Span<const std::byte> BytesOf(const T& value) {
@@ -104,9 +97,13 @@ namespace BECore {
             return fog.density > 0.0f && std::isfinite(fog.density) && std::isfinite(fog.heightFalloff) && std::isfinite(fog.baseHeight) && std::isfinite(fog.startDistance);
         }
 
-        std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow) {
-            if (!(shadow.radius > 0.0f)) {
-                return std::unexpected(Format("Renderer3D: a shadow needs a radius above 0, not {}", shadow.radius));
+        std::expected<void, String> CheckShadow(const DirectionalLight& light, const DirectionalShadow& shadow, const Camera3D& camera) {
+            if (shadow.cascades == 0) {
+                if (!(shadow.radius > 0.0f)) {
+                    return std::unexpected(Format("Renderer3D: a shadow needs a radius above 0, not {}", shadow.radius));
+                }
+            } else if (!(std::isfinite(shadow.distance) && shadow.distance > camera.nearPlane)) {
+                return std::unexpected(Format("Renderer3D: a shadow with cascades needs a distance above the near plane {}, not {}", camera.nearPlane, shadow.distance));
             }
             if (shadow.resolution == 0) {
                 return std::unexpected(String("Renderer3D: a shadow needs a resolution above 0"));
@@ -307,9 +304,8 @@ namespace BECore {
 
     Mat4 Renderer3D::LightViewProjection(const DirectionalLight& light, const DirectionalShadow& shadow) {
         const Vec3 direction = light.direction.Normalized();
-        const Vec3 up = std::abs(direction.y) < kSteepLightY ? kWorldUp : kSteepLightUp;
         const float radius = shadow.radius;
-        const Mat4 view = Mat4::LookAt(shadow.center - direction * radius, shadow.center, up);
+        const Mat4 view = Mat4::LookAt(shadow.center - direction * radius, shadow.center, ShadowLightUp(direction));
         return Mat4::Orthographic(-radius, radius, -radius, radius, 0.0f, 2.0f * radius) * view;
     }
 
@@ -379,23 +375,48 @@ namespace BECore {
         _device = {};
     }
 
+    void Renderer3D::MeasureBounds(const Scene3D& scene) {
+        _bounds.resize(scene.instances.size());
+        for (size_t i = 0; i < scene.instances.size(); ++i) {
+            _bounds[i] = WorldBounds(scene.instances[i]);
+        }
+    }
+
+    ShadowCascades Renderer3D::FitCascades(const Scene3D& scene, float aspect) {
+        _casterBounds.clear();
+        for (size_t i = 0; i < scene.instances.size(); ++i) {
+            // An instance without a mesh casts nothing; the fit would take it for a caster whose place is unknown
+            if (scene.instances[i].mesh != nullptr) {
+                _casterBounds.push_back(_bounds[i]);
+            }
+        }
+        return FitShadowCascades(scene.camera, aspect, scene.light.direction, *scene.light.shadow, {_casterBounds.data(), _casterBounds.size()});
+    }
+
     Renderer3D::CulledCounts Renderer3D::Cull(const Scene3D& scene, float aspect) {
         const Frustum camera = Frustum::FromViewProjection(ViewProjection(scene.camera, aspect));
-        Optional<Frustum> light;
+        // What the shadow map looks through: a box, or one per cascade
+        Array<Frustum, kMaxShadowCascades> light{};
+        uint32_t lightCount = 0;
         if (const Optional<DirectionalShadow>& shadow = scene.light.shadow) {
-            light = Frustum::FromViewProjection(LightViewProjection(scene.light, *shadow));
+            if (_cascades.count == 0) {
+                light[lightCount++] = Frustum::FromViewProjection(LightViewProjection(scene.light, *shadow));
+            }
+            for (uint32_t i = 0; i < _cascades.count; ++i) {
+                light[lightCount++] = Frustum::FromViewProjection(_cascades.viewProjections[i]);
+            }
         }
         CulledCounts culled;
         _visibility.resize(scene.instances.size());
-        _bounds.resize(scene.instances.size());
         for (size_t i = 0; i < scene.instances.size(); ++i) {
-            const Optional<Aabb>& bounds = _bounds[i] = WorldBounds(scene.instances[i]);
+            const Optional<Aabb>& bounds = _bounds[i];
             const bool inPicture = !bounds || camera.Intersects(*bounds);
             // Without a shadow one set serves, so that the two passes' instances are written once
-            const bool inShadowMap = light ? !bounds || light->Intersects(*bounds) : inPicture;
+            const bool inShadowMap =
+                lightCount == 0 ? inPicture : !bounds || std::any_of(light.begin(), light.begin() + lightCount, [&](const Frustum& frustum) { return frustum.Intersects(*bounds); });
             _visibility[i] = static_cast<uint8_t>((inPicture ? kDrawnInPicture : 0) | (inShadowMap ? kDrawnInShadowMap : 0));
             culled.picture += inPicture ? 0 : 1;
-            culled.shadowMap += light && !inShadowMap ? 1 : 0;
+            culled.shadowMap += lightCount > 0 && !inShadowMap ? 1 : 0;
         }
         return culled;
     }
@@ -543,7 +564,7 @@ namespace BECore {
             LitBinding binding;
             if (const MaterialResource* const material = draw.material) {
                 if (!material->GetShader().Empty()) {
-                    binding = _materialPipelines.FindOwnShader(device, *material, draw.skinned, shadowed, draw.doubleSided, format);
+                    binding = _materialPipelines.FindOwnShader(device, *material, draw.skinned, shadowed, _cascades.count > 0, draw.doubleSided, format);
                 }
                 if (binding.pipeline == nullptr) {
                     binding.pipeline = _materialPipelines.FindSurface(device, *material, MakeLitVariantDesc(shadowed, variant, format), variant, shadowed, draw.doubleSided);
@@ -564,24 +585,40 @@ namespace BECore {
     }
 
     std::expected<void, String> Renderer3D::PrepareShadowMap(IGpuDevice& device, uint32_t resolution) {
-        if (!_shadowMap || _shadowMap->GetWidth() != resolution) {
-            _shadowMap = device.CreateDepthTexture(resolution, resolution);
+        const uint32_t width = resolution * ShadowAtlasColumns(_cascades.count);
+        const uint32_t height = resolution * ShadowAtlasRows(_cascades.count);
+        if (!_shadowMap || _shadowMap->GetWidth() != width || _shadowMap->GetHeight() != height) {
+            _shadowMap = device.CreateDepthTexture(width, height);
             if (!_shadowMap) {
-                return std::unexpected(Format("Renderer3D: no shadow map of {} x {}", resolution, resolution));
+                return std::unexpected(Format("Renderer3D: no shadow map of {} x {}", width, height));
             }
         }
         return {};
     }
 
-    void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection) {
+    void Renderer3D::DrawShadowMap(IGpuDevice& device, const GpuFrameInstances& instances, const GpuFrameStorage& joints, const Mat4& lightViewProjection, uint32_t resolution) {
         PassDesc pass;
         pass.colorAttachment = false;
         pass.depth = PassDepth{_shadowMap.Get(), PassLoadOp::Clear, 1.0f};
         pass.debugName = ShaderIds::shadowDepth3D;
         device.BeginPass(pass);
-        const ShadowPassConstants frame{lightViewProjection};
-        PassPipeline pipeline(device, BytesOf(frame));
-        DrawBatches(device, instances, joints, _batches.ShadowDraws(), [this, &pipeline](const InstanceBatch& draw) { pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]); });
+        const auto drawCasters = [&](const Mat4& viewProjection) {
+            const ShadowPassConstants frame{viewProjection};
+            PassPipeline pipeline(device, BytesOf(frame));
+            DrawBatches(device, instances, joints, _batches.ShadowDraws(), [this, &pipeline](const InstanceBatch& draw) { pipeline.Use(*_shadowDepthPipelines[ShadowVariantOf(draw)]); });
+        };
+        if (_cascades.count == 0) {
+            drawCasters(lightViewProjection);
+        }
+        const uint32_t columns = ShadowAtlasColumns(_cascades.count);
+        const float side = static_cast<float>(resolution);
+        for (uint32_t i = 0; i < _cascades.count; ++i) {
+            const Rect tile{static_cast<float>(i % columns) * side, static_cast<float>(i / columns) * side, side, side};
+            device.SetViewport(tile);
+            // A device may rasterize past its viewport, into the neighbour
+            device.SetScissor(tile);
+            drawCasters(_cascades.viewProjections[i]);
+        }
         device.EndPass();
     }
 
@@ -592,7 +629,7 @@ namespace BECore {
         }
         for (uint32_t slot = 0; slot < binding.textureCount; ++slot) {
             const PoolString name = binding.textureNames[slot];
-            if (shadowed && name == TextureNames::shadowMap) {
+            if (shadowed && name == ShadowTextureNames::shadowMap) {
                 device.SetDepthTexture(slot, *_shadowMap);
                 continue;
             }
@@ -622,7 +659,7 @@ namespace BECore {
         }
         const Optional<DirectionalShadow>& shadow = scene.light.shadow;
         if (shadow) {
-            if (std::expected<void, String> checked = CheckShadow(scene.light, *shadow); !checked) {
+            if (std::expected<void, String> checked = CheckShadow(scene.light, *shadow, scene.camera); !checked) {
                 return checked;
             }
         }
@@ -644,6 +681,12 @@ namespace BECore {
             return prepared;
         }
         FollowShaderReplacements(gpu);
+        // The fit of the cascades and the culling both take the boxes of the instances
+        const bool cascaded = shadow && shadow->cascades > 0;
+        if (_cullingEnabled || cascaded) {
+            MeasureBounds(scene);
+        }
+        _cascades = cascaded ? FitCascades(scene, width / height) : ShadowCascades{};
         CulledCounts culled;
         Span<const uint8_t> visibility;
         if (_cullingEnabled) {
@@ -692,9 +735,16 @@ namespace BECore {
         FillEnvironmentConstants(environment, scene.fog, frame);
         ITexture& environmentTexture = environment != nullptr ? *environment->specular : *_white;
         if (shadow) {
-            shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
-            shadowed.shadowParams = Vec4(1.0f / static_cast<float>(shadow->resolution), shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
-            DrawShadowMap(gpu, instances, joints, shadowed.lightViewProjection);
+            const float texel = 1.0f / static_cast<float>(shadow->resolution);
+            if (cascaded) {
+                shadowed.lightViewProjection = _cascades.base;
+                shadowed.shadowParams = Vec4(texel, 0.0f, static_cast<float>(_cascades.count), 0.0f);
+                frame.cascades = _cascades.sampling;
+            } else {
+                shadowed.lightViewProjection = LightViewProjection(scene.light, *shadow);
+                shadowed.shadowParams = Vec4(texel, shadow->bias / (2.0f * shadow->radius), 0.0f, 0.0f);
+            }
+            DrawShadowMap(gpu, instances, joints, shadowed.lightViewProjection, shadow->resolution);
         }
 
         PassDesc pass = base;

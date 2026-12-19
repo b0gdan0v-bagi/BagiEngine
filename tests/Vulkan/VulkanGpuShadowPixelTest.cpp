@@ -8,6 +8,10 @@ namespace BECore::Tests {
         ForEachOffscreenBackend(GpuShadow::kSize, GpuShadow::kSize, [](VulkanRendererBackend& backend) { GpuShadow::ExpectTheMapOfADepthOnlyPassToDarkenWhatItCovers(backend); });
     }
 
+    TEST(VulkanGpuShadowPixelTest, AShadowEdgeMovedByAPartOfATexelGivesTheShareInBetween) {
+        ForEachOffscreenBackend(GpuShadow::kSize, GpuShadow::kSize, [](VulkanRendererBackend& backend) { GpuShadow::ExpectAShadowEdgeToSoftenByThePartOfATexelItCrosses(backend); });
+    }
+
     TEST(VulkanGpuShadowPixelTest, TheBiasGrowsWhereTheLightMeetsTheSurfaceAtASlant) {
         ForEachOffscreenBackend(GpuShadow::kSize, GpuShadow::kSize, [](VulkanRendererBackend& backend) { GpuShadow::ExpectTheBiasToGrowWithTheSlant(backend); });
     }
@@ -32,6 +36,18 @@ namespace BECore::Tests {
 
     TEST(VulkanGpuShadowPixelTest, RendererThreeDCastsAShadowUnderALightStraightDown) {
         ForEachOffscreenBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](VulkanRendererBackend& backend) { GpuShadow::ExpectRendererThreeDToCastAShadowStraightDown(backend); });
+    }
+
+    TEST(VulkanGpuShadowPixelTest, CascadesShadowTheFloorAsOneMapDoesFromWhicheverTile) {
+        ForEachOffscreenBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](VulkanRendererBackend& backend) { GpuShadow::ExpectCascadesToShadowTheFloorAsOneMapDoes(backend); });
+    }
+
+    TEST(VulkanGpuShadowPixelTest, AFarCascadeCastsAShadowUpToTheDistanceAndNoneIsSeenPastIt) {
+        ForEachOffscreenBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](VulkanRendererBackend& backend) { GpuShadow::ExpectAFarCascadeToShadowUpToTheDistanceAndNoFurther(backend); });
+    }
+
+    TEST(VulkanGpuShadowPixelTest, ACasterHighAboveTheViewStillCastsIntoItsCascade) {
+        ForEachOffscreenBackend(GpuShadow::kSceneWidth, GpuShadow::kSceneHeight, [](VulkanRendererBackend& backend) { GpuShadow::ExpectACasterHighAboveTheViewToCastIntoItsCascade(backend); });
     }
 
 }  // namespace BECore::Tests

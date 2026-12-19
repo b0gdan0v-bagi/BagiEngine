@@ -9,6 +9,9 @@
 // frame has one (else the flat ambient colour) and the fog of the frame is applied last; without INSTANCED the light is Lambert's alone.
 
 #include "ShaderBindings.slangh"
+#if defined(SHADOWED) || defined(INSTANCED)
+#include "Shadows.slangh"
+#endif
 #ifdef INSTANCED
 #include "Pbr.slangh"
 #include "Environment.slangh"
@@ -31,12 +34,12 @@ struct DrawConstants {
 #endif
 
 // The Frame block: FrameConstants, with SHADOWED the rest of ShadowedFrameConstants behind it, with INSTANCED the whole LitFrameConstants, the
-// camera, the environment and the fog last
+// camera, the environment, the fog and the shadow's cascades last
 struct FrameBlock {
     FrameConstants lit;
 #if defined(SHADOWED) || defined(INSTANCED)
     float4x4 lightViewProjection;
-    float4 shadowParams;  // x: one texel of the map in UV, y: the depth bias in map depth units
+    float4 shadowParams;  // x: one texel of the map in UV, y: the depth bias in map depth units, z: the number of cascades
 #endif
 #ifdef INSTANCED
     LocalLightData localLights[kMaxLocalLights];
@@ -45,6 +48,7 @@ struct FrameBlock {
     float4 environment;     // x: intensity, 0 for no environment; y: the top level of the specular texture; z, w: cosine and sine of the yaw
     float4 fogColor;        // rgb: linear; w: the density, 0 for no fog
     float4 fogParams;       // x: the height falloff, y: the base height, z: the start distance
+    float4 cascades[kMaxShadowCascades];  // x: the scale, yz: the offset, w: the bias of each
 #endif
 };
 
@@ -178,35 +182,6 @@ VertexOutput vsMain(VertexInput input) {
     return output;
 }
 
-#ifdef SHADOWED
-static const int kShadowFilterRadius = 1;  // texels to each side of the one the point falls in
-static const float kMaxShadowSlope = 4.0;  // the bias grows no further on surfaces the light only grazes
-static const float kMinLambert = 0.0001;
-
-// The share of the light that reaches a point: of the texels around it, those that hold nothing nearer to the light than the point
-float ShadowShare(float4 lightPosition, float lambert) {
-    const float3 ndc = lightPosition.xyz / lightPosition.w;
-    // ShadowMapUv() of Renderer3DConstants.h
-    const float2 uv = float2(0.5 + ndc.x * 0.5, 0.5 - ndc.y * 0.5);
-    if (any(uv < 0.0) || any(uv > 1.0) || ndc.z > 1.0) {
-        return 1.0;  // the map says nothing about this point
-    }
-    // The depth under one texel varies with the tangent of the angle between the surface and the light, so the bias does
-    const float tangent = sqrt(max(0.0, 1.0 - lambert * lambert)) / max(lambert, kMinLambert);
-    const float reference = ndc.z - frame.shadowParams.y * clamp(tangent, 1.0, kMaxShadowSlope);
-    float lit = 0.0;
-    for (int y = -kShadowFilterRadius; y <= kShadowFilterRadius; ++y) {
-        for (int x = -kShadowFilterRadius; x <= kShadowFilterRadius; ++x) {
-            // Level 0 by name: the sample sits behind a branch, where there are no derivatives to rely on
-            const float stored = shadowMap.SampleLevel(uv + float2(x, y) * frame.shadowParams.x, 0.0).r;
-            lit += reference <= stored ? 1.0 : 0.0;
-        }
-    }
-    const int side = 2 * kShadowFilterRadius + 1;
-    return lit / float(side * side);
-}
-#endif
-
 #ifdef SURFACE
 // The normal a texel of the normal map gives, in world space. A mesh has no tangents: how the world position and the UV change from pixel to
 // pixel says which way u and v grow on the surface. Green points to decreasing v, as in glTF.
@@ -270,7 +245,12 @@ float4 fsMain(VertexOutput input) : SV_Target {
 #endif
 #ifdef SHADOWED
     // The bias follows the surface as the map holds it, not the normal of the normal map
-    const float shadow = ShadowShare(input.lightPosition, max(0.0, dot(surface, frame.lit.lightDirection.xyz)));
+    const float surfaceLambert = max(0.0, dot(surface, frame.lit.lightDirection.xyz));
+#ifdef INSTANCED
+    const float shadow = ShadowShare(shadowMap, input.lightPosition, surfaceLambert, frame.shadowParams, frame.cascades);
+#else
+    const float shadow = ShadowShare(shadowMap, input.lightPosition, surfaceLambert, frame.shadowParams);
+#endif
 #else
     const float shadow = 1.0;
 #endif

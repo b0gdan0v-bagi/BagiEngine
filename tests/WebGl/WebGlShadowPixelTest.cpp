@@ -21,6 +21,10 @@ namespace BECore::Tests {
         WithShadowBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectTheMapOfADepthOnlyPassToDarkenWhatItCovers(backend); });
     }
 
+    TEST(WebGlShadowPixelTest, AShadowEdgeMovedByAPartOfATexelGivesTheShareInBetween) {
+        WithShadowBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectAShadowEdgeToSoftenByThePartOfATexelItCrosses(backend); });
+    }
+
     TEST(WebGlShadowPixelTest, TheBiasGrowsWhereTheLightMeetsTheSurfaceAtASlant) {
         WithShadowBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectTheBiasToGrowWithTheSlant(backend); });
     }
@@ -43,6 +47,18 @@ namespace BECore::Tests {
 
     TEST(WebGlShadowPixelTest, RendererThreeDCastsAShadowUnderALightStraightDown) {
         WithSceneBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectRendererThreeDToCastAShadowStraightDown(backend); });
+    }
+
+    TEST(WebGlShadowPixelTest, CascadesShadowTheFloorAsOneMapDoesFromWhicheverTile) {
+        WithSceneBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectCascadesToShadowTheFloorAsOneMapDoes(backend); });
+    }
+
+    TEST(WebGlShadowPixelTest, AFarCascadeCastsAShadowUpToTheDistanceAndNoneIsSeenPastIt) {
+        WithSceneBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectAFarCascadeToShadowUpToTheDistanceAndNoFurther(backend); });
+    }
+
+    TEST(WebGlShadowPixelTest, ACasterHighAboveTheViewStillCastsIntoItsCascade) {
+        WithSceneBackend([](WebGlRendererBackend& backend) { GpuShadow::ExpectACasterHighAboveTheViewToCastIntoItsCascade(backend); });
     }
 
 }  // namespace BECore::Tests

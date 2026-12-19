@@ -21,13 +21,16 @@ namespace BECore::Tests {
         constexpr uint32_t kBlockBytes = 32;
         constexpr size_t kSpeedOffset = 16;
 
-        // The families: every member; the shader alone; one that reads the local lights; one whose Frame block is not the engine's
+        // The families: every member; the shader alone; one that reads the local lights; one whose Frame block is not the engine's; one whose
+        // shadowed member declares the block with the cascades; one that declares it as it was before them
         constexpr StringView kWater = "R3dWater";
         constexpr StringView kPlain = "R3dPlain";
         constexpr StringView kOdd = "R3dOdd";
         constexpr StringView kLamps = "R3dLamps";
         constexpr StringView kLampsNoCamera = "R3dLampsNoCamera";
         constexpr StringView kLampsNoEnvironment = "R3dLampsNoEnvironment";
+        constexpr StringView kLampsNoCascades = "R3dLampsNoCascades";
+        constexpr StringView kCascaded = "R3dCascaded";
 
         /// The interface a surface shader declares, as its reflection would say it: a colour and a float in the material's block
         void AddShader(StringView name, bool shadowed, bool skinned, Vector<String> textures, uint32_t frameBytes = 0) {
@@ -59,6 +62,9 @@ namespace BECore::Tests {
             AddShader(kLamps, false, false, {"baseColor"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
             AddShader(kLampsNoCamera, false, false, {"baseColor"}, kLitFrameBytesWithoutCamera);
             AddShader(kLampsNoEnvironment, false, false, {"baseColor"}, kLitFrameBytesWithoutEnvironment);
+            AddShader(kLampsNoCascades, false, false, {"baseColor"}, kLitFrameBytesWithoutCascades);
+            AddShader(kCascaded, false, false, {"baseColor"});
+            AddShader("R3dCascadedShadowed", true, false, {"baseColor", "shadowMap"}, static_cast<uint32_t>(sizeof(LitFrameConstants)));
         }
 
         IntrusivePtr<MaterialResource> MakeMaterial(StringView shader, float speed = 1.0f) {
@@ -238,6 +244,46 @@ namespace BECore::Tests {
         ASSERT_EQ(f.Lit().size(), 1u);
         EXPECT_EQ(ShaderOf(*f.Lit()[0]), kLampsNoEnvironment);
         EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutEnvironment);
+    }
+
+    TEST(Renderer3DMaterialTest, AShaderThatDeclaresTheBlockAsItWasBeforeTheCascadesStillDrawsWithTheFog) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kLampsNoCascades)));
+        f.Render();
+
+        ASSERT_EQ(f.Lit().size(), 1u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kLampsNoCascades);
+        EXPECT_EQ(f.Lit()[0]->constants[0].size(), kLitFrameBytesWithoutCascades);
+    }
+
+    TEST(Renderer3DMaterialTest, AShadowedMemberWithoutTheCascadesGivesWayToTheUnshadowedOneWhileTheLightHasThem) {
+        MaterialFixture f;
+        f.Add(f.SurfaceOf(MakeMaterial(kWater)));
+        f.Add(f.SurfaceOf(MakeMaterial(kCascaded)));
+        f.CastShadows();
+        f.scene.light.shadow->cascades = 2;
+        LogRecorder log;
+        f.Render();
+        f.Render();
+        LogEvent::Flush();
+
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kWater);
+        EXPECT_EQ(ShaderOf(*f.Lit()[1]), "R3dCascadedShadowed");
+        EXPECT_TRUE(f.Lit()[1]->depthTextures[1] != nullptr);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"R3dWaterShadowed"}), 1u);
+
+        // The fixed box is one map again, which the member reads
+        f.scene.light.shadow->cascades = 0;
+        f.Render();
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), "R3dWaterShadowed");
+        EXPECT_EQ(ShaderOf(*f.Lit()[1]), "R3dCascadedShadowed");
+
+        f.scene.light.shadow->cascades = 2;
+        f.Render();
+        ASSERT_EQ(f.Lit().size(), 2u);
+        EXPECT_EQ(ShaderOf(*f.Lit()[0]), kWater);
     }
 
     TEST(Renderer3DMaterialTest, AShadowedSceneTakesTheShadowedMemberAndGivesItTheShadowMapByName) {

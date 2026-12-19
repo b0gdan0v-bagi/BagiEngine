@@ -2,6 +2,7 @@
 #include <BECore/Renderer/Render3D/Mesh.h>
 #include <BECore/Renderer/Render3D/Renderer3D.h>
 #include <BECore/Renderer/Render3D/Scene3D.h>
+#include <BECore/Renderer/Render3D/ShadowCascades.h>
 #include <Common/RecordingGpuDevice.h>
 #include <Common/RecordingRenderer.h>
 #include <Common/Require.h>
@@ -933,6 +934,149 @@ namespace BECore::Tests {
         const RenderCounters counted = f.renderer.TakeRenderCounters();
         EXPECT_EQ(counted.culledInstances, 0u);
         EXPECT_EQ(counted.culledShadowInstances, 0u);
+    }
+
+    namespace {
+
+        constexpr float kCascadeDistance = 20.0f;
+
+        DirectionalShadow CascadedShadow(uint32_t cascades) {
+            return DirectionalShadow{.resolution = kShadowResolution, .cascades = cascades, .distance = kCascadeDistance};
+        }
+
+        /// The cascades the renderer of @p f is to fit to its scene
+        ShadowCascades FitOf(const Renderer3DFixture& f) {
+            Vector<Optional<Aabb>> casters;
+            for (const MeshInstance& instance : f.scene.instances) {
+                casters.push_back(WorldBounds(instance));
+            }
+            return FitShadowCascades(f.scene.camera, kOutputAspect, f.scene.light.direction, *f.scene.light.shadow, {casters.data(), casters.size()});
+        }
+
+        void ExpectRect(const Rect& actual, float x, float y, float side) {
+            EXPECT_EQ(actual.x, x);
+            EXPECT_EQ(actual.y, y);
+            EXPECT_EQ(actual.w, side);
+            EXPECT_EQ(actual.h, side);
+        }
+
+    }  // namespace
+
+    TEST(Renderer3DShadowTest, CascadesAreOnePassIntoAnAtlasWithATileAndAMatrixEach) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = CascadedShadow(3);
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        EXPECT_TRUE(f.device->errors.empty()) << f.device->errors.front().c_str();
+        const auto passes = f.device->CommandsOf(GpuCommandKind::BeginPass);
+        ASSERT_EQ(passes.size(), 2u);
+        const PassDesc& shadowPass = passes[0]->pass;
+        ASSERT_TRUE(shadowPass.depth.has_value());
+        EXPECT_EQ(shadowPass.depth->loadOp, PassLoadOp::Clear);
+        EXPECT_EQ(shadowPass.depth->texture->GetWidth(), 2 * kShadowResolution);
+        EXPECT_EQ(shadowPass.depth->texture->GetHeight(), 2 * kShadowResolution);
+
+        const ShadowCascades fit = FitOf(f);
+        ASSERT_EQ(f.device->draws.size(), 4u);
+        const float side = static_cast<float>(kShadowResolution);
+        const Array<Vec2, 3> tiles{Vec2{0.0f, 0.0f}, Vec2{side, 0.0f}, Vec2{0.0f, side}};
+        for (size_t i = 0; i < tiles.size(); ++i) {
+            SCOPED_TRACE(i);
+            const RecordedDraw& caster = f.device->draws[i];
+            ExpectRect(caster.viewport, tiles[i].x, tiles[i].y, side);
+            ExpectRect(caster.scissor, tiles[i].x, tiles[i].y, side);
+            ExpectNear(caster.ConstantsAs<ShadowPassConstants>(ConstantsSlot::Frame).lightViewProjection, fit.viewProjections[i]);
+        }
+
+        const RecordedDraw& receiver = f.device->draws[3];
+        EXPECT_EQ(receiver.pipeline->GetDesc().shader, ShaderIds::lit3DShadowedInstanced);
+        EXPECT_EQ(receiver.depthTextures[1], shadowPass.depth->texture);
+        const LitFrameConstants frame = receiver.ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame);
+        ExpectNear(frame.shadowed.lightViewProjection, fit.base);
+        ExpectNear(frame.shadowed.shadowParams, Vec4(1.0f / side, 0.0f, 3.0f, 0.0f));
+        for (size_t i = 0; i < tiles.size(); ++i) {
+            ExpectNear(frame.cascades[i], fit.sampling[i]);
+        }
+    }
+
+    TEST(Renderer3DShadowTest, ACasterOutOfViewTowardTheLightIsInTheCascadesAndWhatMissesThemIsCounted) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = CascadedShadow(2);
+        // High toward the light over what the camera sees, and behind the camera: its shadow is in the picture, it is not
+        const Vec3 tall = -f.scene.light.direction.Normalized() * 30.0f;
+        f.scene.instances.push_back(At(f.cube, tall));
+        f.scene.instances.push_back(At(f.cube, Vec3{1000.0f, 0.0f, 0.0f}));
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+
+        ASSERT_EQ(f.device->draws.size(), 3u);
+        EXPECT_EQ(f.device->draws[0].instanceCount, 2u);
+        EXPECT_EQ(f.device->draws[1].instanceCount, 2u);
+        EXPECT_EQ(f.device->draws[2].instanceCount, 1u);
+        const Mat4 culled = f.device->draws[2].ConstantsAs<ShadowedFrameConstants>(ConstantsSlot::Frame).lightViewProjection;
+        const float depth = culled.TransformPoint(tall).z;
+        EXPECT_GT(depth, 0.0f);
+        EXPECT_LT(depth, 1.0f);
+        const RenderCounters counted = f.renderer.TakeRenderCounters();
+        EXPECT_EQ(counted.culledInstances, 2u);
+        EXPECT_EQ(counted.culledShadowInstances, 1u);
+
+        // The fit takes the boxes whether or not the passes are culled by them
+        f.renderer3D.SetCullingEnabled(false);
+        f.device->draws.clear();
+        ASSERT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+        ASSERT_EQ(f.device->draws.size(), 3u);
+        ExpectNear(f.device->draws[2].ConstantsAs<ShadowedFrameConstants>(ConstantsSlot::Frame).lightViewProjection, culled);
+    }
+
+    TEST(Renderer3DShadowTest, SwitchingCascadesRemakesTheMapWhenItsSizeChangesAndNoPipeline) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = TestShadow();
+        const auto render = [&f](uint32_t cascades) {
+            f.scene.light.shadow->cascades = cascades;
+            const size_t first = f.device->commands.size();
+            EXPECT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+            EXPECT_TRUE(f.device->errors.empty());
+            return KindsFrom(*f.device, first);
+        };
+        render(0);
+        const Vector<GpuCommandKind> fixedBox = render(0);
+        const uint32_t pipelines = f.device->pipelinesCreated;
+        const uint32_t textures = f.device->depthTexturesCreated;
+
+        render(1);  // one cascade is a map of the size of the fixed box's
+        EXPECT_EQ(f.device->depthTexturesCreated, textures);
+        render(2);
+        EXPECT_EQ(f.device->depthTexturesCreated, textures + 1);
+        EXPECT_EQ(Back(f.device->draws).depthTextures[1]->GetWidth(), 2 * kShadowResolution);
+        EXPECT_EQ(Back(f.device->draws).depthTextures[1]->GetHeight(), kShadowResolution);
+        render(3);
+        EXPECT_EQ(f.device->depthTexturesCreated, textures + 2);
+        render(4);
+        EXPECT_EQ(f.device->depthTexturesCreated, textures + 2);
+        EXPECT_EQ(render(0), fixedBox);
+        EXPECT_EQ(f.device->depthTexturesCreated, textures + 3);
+        EXPECT_EQ(f.device->pipelinesCreated, pipelines);
+    }
+
+    TEST(Renderer3DShadowTest, CascadesNeedADistancePastTheNearPlaneAndNoRadius) {
+        Renderer3DFixture f;
+        f.scene.light.shadow = CascadedShadow(2);
+        const auto expectRefused = [&f](const char* what) {
+            SCOPED_TRACE(what);
+            EXPECT_FALSE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
+            EXPECT_TRUE(f.device->commands.empty());
+        };
+        f.scene.light.shadow->distance = f.scene.camera.nearPlane;
+        expectRefused("a distance at the near plane");
+        f.scene.light.shadow->distance = std::numeric_limits<float>::infinity();
+        expectRefused("a distance without an end");
+        f.scene.light.shadow = CascadedShadow(2);
+        f.scene.light.shadow->resolution = 0;
+        expectRefused("no resolution");
+
+        f.scene.light.shadow = CascadedShadow(2);
+        f.scene.light.shadow->radius = 0.0f;
+        EXPECT_TRUE(f.renderer3D.Render(f.renderer, f.scene, PassDesc{}).has_value());
     }
 
     namespace {
