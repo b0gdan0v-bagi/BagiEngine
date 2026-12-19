@@ -52,6 +52,8 @@ namespace BECore {
     public:
         /// Drops the resource of a virtual path from whatever caches it
         using Eviction = MoveOnlyFunction<void(StringView)>;
+        /// Takes a changed model in, keeping the cached one when the file is refused
+        using ModelReload = MoveOnlyFunction<void(PoolString)>;
 
         AssetInspectorHost() = default;
         AssetInspectorHost(const AssetInspectorHost&) = delete;
@@ -67,6 +69,8 @@ namespace BECore {
         void SetWatcher(FileWatcher& watcher);
         /// Evicts through @p eviction instead of CoreManager's resource cache
         void SetEviction(Eviction eviction);
+        /// Reloads a changed `.glb` through @p reload instead of CoreManager's ModelHotReload
+        void SetModelReload(ModelReload reload);
 
         /// Starts to watch the asset mounts: a notice marks the windows it concerns
         void Watch();
@@ -129,12 +133,14 @@ namespace BECore {
         void ReadCommonPart(AssetInspectorWindow& window) const;
         void OnFileNotice(StringView virtualPath);
         void ApplyChange(AssetInspectorWindow& window);
+        void ReloadModel(PoolString path);
 
         const FileSystem* _fileSystem = nullptr;
         ContentDocuments* _documents = nullptr;
         AssetInspectorRegistry* _registry = nullptr;
         FileWatcher* _watcher = nullptr;
         Eviction _eviction;
+        ModelReload _modelReload;
         Vector<UniquePtr<AssetInspectorWindow>> _windows;
         Vector<FileWatchHandle> _watches;
         uint32_t _made = 0;

@@ -60,10 +60,10 @@ namespace BECore::Tests {
             _widget->GetHost().SetRegistry(_registry);
             _widget->GetHost().SetEviction([this](StringView path) {
                 CoreManager::GetResourceManager().Evict(path);
-                if (_replacement) {
-                    Cache(path, std::move(_replacement));
-                }
+                CacheReplacement(path);
             });
+            // A model is not evicted when its file changes: the reload replaces it
+            _widget->GetHost().SetModelReload([this](PoolString path) { CacheReplacement(path.ToStringView()); });
             _widget->SetControlService(_service);
             XmlDeserializer deserializer;
             ASSERT_TRUE(deserializer.LoadFromString("<widget/>"));
@@ -85,9 +85,15 @@ namespace BECore::Tests {
         /// Makes the resource cache hold @p resource under @p path, so a load of the path answers it
         void Cache(StringView path, IntrusivePtr<IResource> resource) {
             const PoolString key = PoolString::Intern(path);
-            // The manager has no way to hand it a resource, and the object behind the const view is not const
-            const_cast<ResourceCache&>(CoreManager::GetResourceManager().GetCache()).Put(key, std::move(resource));
+            CoreManager::GetResourceManager().Replace(key, std::move(resource));
             _cached.push_back(key);
+        }
+
+        /// What a changed file reads as, when the case has set `_replacement`
+        void CacheReplacement(StringView path) {
+            if (_replacement) {
+                Cache(path, std::move(_replacement));
+            }
         }
 
         /// A frame of the editor as far as the widget sees it; with @p text what the frame wrote goes there

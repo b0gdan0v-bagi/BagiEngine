@@ -3,6 +3,8 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <BECore/Model/ModelHotReload.h>
+#include <BECore/Model/ModelLoader.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Resource/ResourceManager.h>
 #include <EASTL/algorithm.h>
@@ -40,6 +42,10 @@ namespace BECore {
 
     void AssetInspectorHost::SetEviction(Eviction eviction) {
         _eviction = std::move(eviction);
+    }
+
+    void AssetInspectorHost::SetModelReload(ModelReload reload) {
+        _modelReload = std::move(reload);
     }
 
     FileWatcher& AssetInspectorHost::Watcher() const {
@@ -165,8 +171,11 @@ namespace BECore {
     }
 
     void AssetInspectorHost::ApplyChange(AssetInspectorWindow& window) {
-        // A material's resource is updated in place (MaterialDocumentSource): an eviction would leave the components on the old object
-        if (!window.path.ToStringView().ends_with(kMaterialFileSuffix)) {
+        // A material's resource is updated in place (MaterialDocumentSource): an eviction would leave the components on the old object. A model is
+        // replaced only by a file that imports, and an evicted one would be left out of that
+        if (window.path.ToStringView().ends_with(kModelFileSuffix)) {
+            ReloadModel(window.path);
+        } else if (!window.path.ToStringView().ends_with(kMaterialFileSuffix)) {
             Evict(window.path.ToStringView());
         }
         window.missing = !Files().Exists(window.path.ToStringView());
@@ -185,6 +194,15 @@ namespace BECore {
             _eviction(virtualPath);
         } else {
             CoreManager::GetResourceManager().Evict(virtualPath);
+        }
+    }
+
+    void AssetInspectorHost::ReloadModel(PoolString path) {
+        if (_modelReload) {
+            _modelReload(path);
+        } else {
+            // A refusal is logged there, and the inspector goes on showing the last model
+            CoreManager::GetModelHotReload().Reload(path);
         }
     }
 

@@ -35,6 +35,7 @@ namespace BECore::Tests {
             _host.SetRegistry(_registry);
             _host.SetWatcher(_watcher);
             _host.SetEviction([this](StringView path) { _evicted.push_back(String(path)); });
+            _host.SetModelReload([this](PoolString path) { _reloaded.push_back(String(path.ToStringView())); });
             _host.Watch();
         }
 
@@ -73,6 +74,7 @@ namespace BECore::Tests {
         FileWatcher _watcher{_fileSystem};
         IntrusivePtr<FakeFileWatchBackend> _backend;
         Vector<String> _evicted;
+        Vector<String> _reloaded;
         double _now = 1.0;
         AssetInspectorHost _host;
     };
@@ -247,6 +249,18 @@ namespace BECore::Tests {
         _host.ApplyPending();
 
         EXPECT_EQ(_evicted, (Vector<String>{"assets/board.png"}));
+    }
+
+    TEST_F(AssetInspectorHostTest, AChangedModelFileIsReloadedAndNotEvicted) {
+        Write("assets/crate.glb");
+        Opened("assets/crate.glb");
+
+        Write("assets/crate.glb", "another model");
+        Notify({"assets/crate.glb"});
+        _host.ApplyPending();
+
+        EXPECT_EQ(_reloaded, (Vector<String>{"assets/crate.glb"}));
+        EXPECT_TRUE(_evicted.empty());
     }
 
     TEST_F(AssetInspectorHostTest, AFileThatIsGoneClosesItsWindow) {
