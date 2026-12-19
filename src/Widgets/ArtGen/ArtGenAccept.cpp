@@ -545,7 +545,7 @@ namespace BECore {
         } else {
             library.Remove(entry.name);
         }
-        return std::unexpected(String("TextureLibrary.xml could not be saved (does the game have one?)"));
+        return std::unexpected(String("TextureLibrary.xml could not be saved (the log says why)"));
     }
 
     ArtGenLibraryBatch::ArtGenLibraryBatch(TextureLibrary& library) : _library(library), _snapshot(library.GetAll()) {}
@@ -574,9 +574,9 @@ namespace BECore {
             }
         }
         if (_repacked) {
-            return std::unexpected(String("TextureLibrary.xml could not be saved (does the game have one?); an atlas file was already rewritten, so press Pack in the Sprite Library"));
+            return std::unexpected(String("TextureLibrary.xml could not be saved (the log says why); an atlas file was already rewritten, so press Pack in the Sprite Library"));
         }
-        return std::unexpected(String("TextureLibrary.xml could not be saved (does the game have one?)"));
+        return std::unexpected(String("TextureLibrary.xml could not be saved (the log says why)"));
     }
 
     ArtGenAtlasAnswer MakeArtGenAtlasAnswer(const AtlasWritten& repacked) {

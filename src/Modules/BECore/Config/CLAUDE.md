@@ -21,7 +21,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 - A node file (under `nodes/` of its layer, `Scene/CLAUDE.md`, "Node files") loads as a config too but **yields its stem** to any file outside `nodes/`, since a looked-up name means a config. One that yields is not in `GetAllConfigNames()`, so prefix node files with the game name.
 - `SaveConfig` writes to the file the config was read from, the layer that won; with a content overlay into `FileSystem::WriteTarget` of it (`FileSystem/CLAUDE.md`), the original copied there first to keep the layout.
 - `GetConfig` returns an invalid `XmlNode` for an unknown name: check it.
-- Editor calls: `SaveConfig`, `SaveConfigText` (writes the caller's bytes, for text already patched) and `ReloadConfig`. After any reload, a file changed on disk included, an `XmlNode` held from before is fetched again.
+- Editor calls: `SaveConfig`, `SaveConfigText` (writes the caller's bytes, for text already patched), `ReloadConfig` and `CreateConfig`. The last one is for the first save of a file a product does not ship, into the top layer; a file that is there but did not load is never written over. After any reload, a file changed on disk included, an `XmlNode` held from before is fetched again.
 
 ## Binary configs
 
@@ -41,7 +41,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 `StartWatching(FileWatcher&)` (only when `fileWatch` says so, `FileSystem/CLAUDE.md`, "FileWatcher") watches the `config` mount point. The manager keeps a **hash of the file text each document reflects** and reloads only when the text differs, which stops the echo of its own `SaveConfig` and the duplicate posts of one save.
 
 - **Failure is an event, not a change:** a file that does not parse, or is gone, leaves the old document and emits `ConfigReloadFailedEvent{name, reason}` with no `ConfigChangedEvent`. The hash stays, so restoring the old text changes nothing. `ReloadConfig` called by hand returns `false` and emits nothing. A new file, or one no loaded config owns (a lower layer's), is ignored.
-- `ConfigChangedEvent` also follows `SaveConfig`, `SaveConfigText`, `ReloadConfig` and `NotifyConfigChanged(name)` (for an in-place change of the cached document). Its `cause` (`Saved`, `Reloaded`, `Edited`) lets a listener answer a save and not every edit. It comes on the main thread after `_writeMutex` is released, so a subscriber may call the manager, and reads its nodes and deserializers again.
+- `ConfigChangedEvent` also follows `SaveConfig`, `SaveConfigText`, `CreateConfig`, `ReloadConfig` and `NotifyConfigChanged(name)` (for an in-place change of the cached document). Its `cause` (`Saved`, `Reloaded`, `Edited`) lets a listener answer a save and not every edit. It comes on the main thread after `_writeMutex` is released, so a subscriber may call the manager, and reads its nodes and deserializers again.
 
 ## Reading values
 
