@@ -25,6 +25,8 @@ namespace BECore {
         static_assert(sizeof(kAgents) / sizeof(kAgents[0]) == EnumUtils<McpConnectAgent>::Count(), "an agent needs its row");
 
         constexpr StringView kCommentPrefix = "# ";
+        // Pasted into a zsh that takes no comments, the line is still a command: it holds no quote, backtick or other shell syntax
+        constexpr StringView kOpenCodeStartNote = "\n# OpenCode 2: start it as opencode --standalone, the shared background service does not see these variables.\n";
         constexpr int64_t kSecondsPerMinute = 60;
         constexpr int64_t kSecondsPerHour = 3600;
         constexpr int64_t kSecondsPerDay = 86400;
@@ -54,8 +56,9 @@ namespace BECore {
             }
         }
 
-        String MakeFileSetup(uint16_t port, StringView token, StringView fileName, StringView block) {
+        String MakeFileSetup(uint16_t port, StringView token, StringView startNote, StringView fileName, StringView block) {
             String text = MakeExportLines(port, token);
+            text.append(startNote.data(), startNote.size());
             const String heading = Format("\n# {} of the project folder, without the marks (a project made by the editor has it):\n", fileName);
             text.append(heading.data(), heading.size());
             AppendCommented(text, block);
@@ -90,9 +93,9 @@ namespace BECore {
                 return String();  // no server in this build, so no panel asks
 #endif
             case McpConnectAgent::OpenCode:
-                return MakeFileSetup(port, token, "opencode.json", kOpenCodeJson);
+                return MakeFileSetup(port, token, kOpenCodeStartNote, "opencode.json", kOpenCodeJson);
             case McpConnectAgent::GeminiCli:
-                return MakeFileSetup(port, token, ".gemini/settings.json", kGeminiSettingsJson);
+                return MakeFileSetup(port, token, StringView(), ".gemini/settings.json", kGeminiSettingsJson);
             case McpConnectAgent::Other:
                 break;
         }

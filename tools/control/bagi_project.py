@@ -43,12 +43,16 @@ AGENT_FILES = {
 }
 """,
     "opencode.json": r"""{
+  "$schema": "https://opencode.ai/config.json",
   "mcp": {
-    "bagi-editor": {
-      "type": "remote",
-      "url": "{env:BAGI_MCP_URL}",
-      "headers": {
-        "Authorization": "Bearer {env:BAGI_MCP_TOKEN}"
+    "servers": {
+      "bagi-editor": {
+        "type": "remote",
+        "oauth": false,
+        "url": "{env:BAGI_MCP_URL}",
+        "headers": {
+          "Authorization": "Bearer {env:BAGI_MCP_TOKEN}"
+        }
       }
     }
   }
