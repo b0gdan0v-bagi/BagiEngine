@@ -11,6 +11,7 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--engine <a game executable>] [--blender <Blender>]
     python3 tools/artgen/artgen.py clean    <in.glb> --out <out.glb> [--triangles N] [--blender <Blender>] [--engine <a game executable>]
                                             [--json]
+    python3 tools/artgen/artgen.py rig      <in.glb> --out <out.glb> [--blender <Blender>] [--engine <a game executable>] [--json]
     python3 tools/artgen/artgen.py check    <png|glb>... [--preset <name or file> [--game-root <game repository>]] [--json]
                                             [--engine <a game executable>]
     python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
@@ -29,6 +30,10 @@ program instead (tools/artgen/model3d/CLAUDE.md): `--engine`, else `engineProgra
 says the triangles and joints before and after and the engine's verdict on the result (`not checked` without `--engine` or
 `engineProgram`). Exit 0, 1 (the cleanup failed, or the engine refuses the result or gives no verdict), 2 (a refusal: no such file, not a `.glb`, no
 Blender, `--out` the input, a bad `--triangles`). A preset's `cleanup` makes `generate` do the same to each model, with `--blender`.
+
+`rig` gives a static humanoid `.glb` in a T or A pose a skeleton and the clips `idle` and `walk` in headless Blender
+(tools/artgen/model3d/rig/CLAUDE.md): it says the joints, the clips and the engine's verdict, and warns of vertices the automatic
+weights missed. Exit codes as `clean`; 1 also for a model that is refused as no such humanoid.
 
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
 `--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
@@ -219,39 +224,66 @@ def cmd_generate(args):
     return EXIT_OK
 
 
-def cmd_clean(args):
-    """A given `.glb` through the cleanup of artgen_blender; the refusals (exit 2) are found before Blender starts."""
+def model_refusal(args, verb):
+    """What `clean` and `rig` can see is wrong before Blender starts, else None; `verb` is what is done to the file."""
     source, target = Path(args.file), Path(args.out)
-    refusal = None
     if not source.is_file():
-        refusal = f"there is no file at {source}"
-    elif not is_model(source):
-        refusal = f"{source.name} is not a {artgen_model.MODEL_SUFFIX}: only a binary glTF is cleaned"
-    elif not is_model(target):
-        refusal = f"--out must name a {artgen_model.MODEL_SUFFIX} file, not {target.name}"
-    elif target.resolve() == source.resolve():
-        refusal = "--out is the input file: the original is never overwritten"
-    elif args.triangles is not None and not 1 <= args.triangles <= artgen_preset.MAX_CLEANUP_TRIANGLES:
-        refusal = f"--triangles must be 1 to {artgen_preset.MAX_CLEANUP_TRIANGLES}"
+        return f"there is no file at {source}"
+    if not is_model(source):
+        return f"{source.name} is not a {artgen_model.MODEL_SUFFIX}: only a binary glTF is {verb}"
+    if not is_model(target):
+        return f"--out must name a {artgen_model.MODEL_SUFFIX} file, not {target.name}"
+    if target.resolve() == source.resolve():
+        return "--out is the input file: the original is never overwritten"
+    return None
+
+
+def run_in_blender(args, refusal, step, run, lines):
+    """The frame of `clean` and `rig`: `refusal` (else no Blender) is exit 2; `run(blender, source, target)` answers like
+    artgen_blender.clean_model, the engine judges what was made and `lines(report)` says it."""
+    source, target = Path(args.file), Path(args.out)
     blender = artgen_blender.find_blender(args.blender)
     if refusal is None and blender is None:
         refusal = f"no Blender found: pass --blender or set \"{artgen_blender.BLENDER_SETTING}\" in local.json"
     if refusal:
         print(f"error: {refusal}", file=sys.stderr)
         return EXIT_USAGE
-    answer = artgen_blender.clean_model(blender, source, target, triangles=args.triangles)
+    answer = run(blender, source, target)
     engine = artgen_model.engine_program(args.engine)
     verdict = artgen_model.check_model(engine, target) if answer["ok"] and engine else None
     if args.json:
         print(json.dumps({"ok": answer["ok"], "out": str(target), **{k: v for k, v in answer.items() if k != "ok"}, "checks": verdict}, indent=2))
     elif not answer["ok"]:
-        print(f"error: the cleanup failed: {answer['error']}", file=sys.stderr)
+        print(f"error: the {step} failed: {answer['error']}", file=sys.stderr)
     else:
-        print(f"{target}: {artgen_blender.summary(answer['report'])}", flush=True)
+        for line in lines(answer["report"]):
+            print(f"{target}: {line}", flush=True)
         print(check_line(target, verdict) if verdict else f"{target}: not checked (no engine program: pass --engine)", flush=True)
     if not answer["ok"] or (verdict is not None and not verdict["passed"]):
         return EXIT_FAILED
     return EXIT_OK
+
+
+def cmd_clean(args):
+    """A given `.glb` through the cleanup of artgen_blender; the refusals (exit 2) are found before Blender starts."""
+    refusal = model_refusal(args, "cleaned")
+    if refusal is None and args.triangles is not None and not 1 <= args.triangles <= artgen_preset.MAX_CLEANUP_TRIANGLES:
+        refusal = f"--triangles must be 1 to {artgen_preset.MAX_CLEANUP_TRIANGLES}"
+    return run_in_blender(args, refusal, "cleanup",
+                          lambda blender, source, target: artgen_blender.clean_model(blender, source, target, triangles=args.triangles),
+                          lambda report: [artgen_blender.summary(report)])
+
+
+def rig_lines(report):
+    lines = [f"joints {report.get('joints')}, clips {', '.join(report.get('clips') or [])}"]
+    if report.get("fallbackVertices"):
+        lines.append(f"warning: {report['fallbackVertices']} vertices got no automatic weight and follow the nearest bone")
+    return lines
+
+
+def cmd_rig(args):
+    """A static humanoid `.glb` through the rigging of artgen_blender, with the refusals of `clean`."""
+    return run_in_blender(args, model_refusal(args, "rigged"), "rigging", artgen_blender.rig_model, rig_lines)
 
 
 def cmd_pipeline(args):
@@ -451,6 +483,12 @@ def main(argv=None):
     clean.add_argument("--blender", help="the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
     clean.add_argument("--engine", help="the game executable that judges the result (default: engineProgram of local.json)")
     clean.add_argument("--json", action="store_true")
+    rig = sub.add_parser("rig", help="give a static humanoid .glb a skeleton and the clips idle and walk, in headless Blender")
+    rig.add_argument("file", help="the .glb to rig: a humanoid in a T or A pose, its front +Z")
+    rig.add_argument("--out", required=True, help="where the rigged .glb is written")
+    rig.add_argument("--blender", help="the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
+    rig.add_argument("--engine", help="the game executable that judges the result (default: engineProgram of local.json)")
+    rig.add_argument("--json", action="store_true")
     check = sub.add_parser("check", help="run the checks of a cut-out on PNG files, or the engine's on .glb files")
     check.add_argument("files", nargs="+", metavar="file")
     check.add_argument("--engine", help="the game executable that judges a .glb (default: engineProgram of local.json)")
@@ -489,7 +527,8 @@ def main(argv=None):
     stock.add_argument("--blender", metavar="PROGRAM", help="with --clean: the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
     args = parser.parse_args(argv)
     try:
-        commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "clean": cmd_clean, "pipeline": cmd_pipeline,
+        commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "clean": cmd_clean, "rig": cmd_rig,
+                    "pipeline": cmd_pipeline,
                     "accept": cmd_accept, "stock": cmd_stock}
         return commands[args.command](args)
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError, artgen_ci.PipelineError) as error:

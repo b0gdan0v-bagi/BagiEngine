@@ -47,6 +47,8 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 
 **Which Blender.** `artgen_blender.find_blender(explicit)` takes the first existing executable file of: `explicit` (`--blender`), `blenderProgram` of the git-ignored `../local.json`, `blender` on `PATH`, the standard places (`/Applications/Blender.app/Contents/MacOS/Blender`, the newest `Program Files\Blender Foundation\Blender *\blender.exe`, `/usr/bin/blender`, `/snap/bin/blender`); a name that is no file falls through to the next. `clean_model` runs the script with a time limit and answers `{ok, report}` or `{ok: false, error}`, raising nothing; Blender writes a temporary name beside the target, moved on success, so a failure leaves no half file.
 
+**A skeleton** for a static humanoid, with the clips `idle` and `walk` (`artgen.py rig`): `rig/CLAUDE.md`.
+
 ## Live link
 
 The other direction from a generator: a person edits a model of a game in their own `.blend` and publishes it over the game's `.glb`, which a running editor reloads (`src/Modules/BECore/Model/CLAUDE.md`, "Reload of a changed file"). `blender_live.py` runs inside Blender: `link(game_root, target, collection=None)` and `publish()`, which a Blender MCP session calls after loading the file by its path, like the cleanup script. `blender_publish.py` (no `bpy`) holds the paths and the replacement of the game's file.

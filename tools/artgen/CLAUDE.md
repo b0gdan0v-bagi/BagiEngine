@@ -7,6 +7,7 @@ The image generator of the games' art is **ComfyUI**, today on the owner's Windo
 - `comfyui/CLAUDE.md`: the setup, models, what may enter the manifest, the health check and the panel's setup actions.
 - `gemini/CLAUDE.md`: the paid provider, its limits of a run and of a day, the JPEG decoder and the cut-out of a generator that paints no alpha.
 - `model3d/CLAUDE.md`: 3D models, the engine's verdict on a `.glb`, the cleanup in Blender, a stock model, the live link of a `.blend`.
+- `model3d/rig/CLAUDE.md`: a skeleton and the clips `idle` and `walk` for a static humanoid (`artgen.py rig`).
 - `workflows/CLAUDE.md`: the engine's ComfyUI workflows and their input maps.
 - `ci/CLAUDE.md`: a game's batch from its CI page and the Accept of its picks.
 
