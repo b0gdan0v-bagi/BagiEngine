@@ -79,7 +79,7 @@ namespace BECore {
         return _saveLibrary ? _saveLibrary() : GetTextureLibrary().Save();
     }
 
-    void AssetInspectorWidget::AssetsAdded() const {
+    void AssetInspectorWidget::AssetFilesChanged() const {
         if (!_host.IsWatching()) {
             EditorCommandEvent::Emit(EditorCommandIds::kAssetBrowserRescan);
         }

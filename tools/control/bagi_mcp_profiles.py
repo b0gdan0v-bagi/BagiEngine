@@ -328,6 +328,15 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         return call("asset_import", bagi_mcp.given(source=source, folder=folder, name=name, sprite=sprite))
 
     @reports_refusals
+    def asset_delete(path: str) -> dict[str, Any]:
+        """Deletes a file of the game's assets/ for good, with no undo: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
+
+        path: virtual, as asset_list or script_list gives it. Refused, the disk untouched: a file that saved content or a script names (asset_in_use lists the users), any unsaved
+        document (unsaved_changes), a file that is not the game's own (asset_protected), a check that could not read something (check_incomplete).
+        """
+        return call("asset_delete", {"path": path})
+
+    @reports_refusals
     def model_check(source: str) -> dict[str, Any]:
         """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}}; imports nothing.
 
@@ -335,7 +344,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
         """
         return call("model_check", {"source": source})
 
-    return {"asset_list": asset_list, "asset_import": asset_import, "model_check": model_check}
+    return {"asset_list": asset_list, "asset_import": asset_import, "asset_delete": asset_delete, "model_check": model_check}
 
 
 def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:

@@ -2,6 +2,7 @@
 
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Renderer/Material/MaterialAsset.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <EASTL/algorithm.h>
@@ -13,6 +14,8 @@ namespace BECore {
 
         /// The extensions of two parts: a rename that kept only the last one would make another kind of file
         constexpr Array<StringView, 3> kDoubleExtensions = {".ui.xml", ".ui.html", kMaterialFileSuffix};
+
+        constexpr StringView kScriptExtension = ".luau";
 
         /// The mount point of a content path and the path below it
         struct ContentPath {
@@ -144,7 +147,11 @@ namespace BECore {
         if (!file) {
             return std::unexpected(std::move(file.error()));
         }
-        const AssetKind kind = AssetKindOfFile(fileSystem, path);
+        AssetKind kind = AssetKindOfFile(fileSystem, path);
+        // A script is no kind the browser lists, yet it is a file of the game as another is
+        if (kind == AssetKind::None && content->mount == MountPoints::assets.ToPoolString() && EqualsIgnoreAsciiCase(PathExtension(path), kScriptExtension)) {
+            kind = AssetKind::Other;
+        }
         if (!IsChangeableAssetKind(kind)) {
             return std::unexpected(kind == AssetKind::None ? Format("'{}' is not an asset", path) : String("A config and a scene file stay as they are: code reads them by name"));
         }

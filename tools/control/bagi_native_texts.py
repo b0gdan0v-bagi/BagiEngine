@@ -80,7 +80,7 @@ TEXTS: dict[str, Text] = {
     "scene_rename_node": Text("Renames a node; a path through the old name may then mean another node.", {"node": NODE}),
     "scene_duplicate_node": Text(
         "Copies a node with all below it and answers the copy.",
-        {"node": NODE, "name": "name of the copy; none: 'Name (copy)'"},
+        {"node": NODE, "name": "none: 'Name (copy)'"},
         next="scene_set or scene_rename_node changes the copy.",
     ),
     "scene_add_component": Text(
@@ -111,7 +111,7 @@ TEXTS: dict[str, Text] = {
     "scene_save": Text("Writes the active scene to its file."),
     "content_validate": Text(
         "Checks the scene, a document or the whole project; writes nothing.",
-        {"cook": "also run the cook; use it before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document, not with document"},
+        {"cook": "also cook; use before a save", "document": DOCUMENT + "; none: the scene", "project": "every scene and document, not with document"},
     ),
     "doc_list": Text(
         "Lists the content documents: id, kind, path, whether unsaved.",
@@ -152,10 +152,10 @@ TEXTS: dict[str, Text] = {
             "base": "only types derived from this one",
             "query": "substring of a type, field or help text",
             "limit": "rows, 1 to 200",
-            "fields": "extra members: parent, purpose, icon, abstract, creatable, fields, methods",
+            "fields": "extra: parent, purpose, icon, abstract, creatable, fields, methods",
         },
     ),
-    "describe_type": Text("Describes a type: bases, fields and their ranges.", {"fields": "extra members: methods, allEvents, derived, help"}),
+    "describe_type": Text("Describes a type: bases, fields and their ranges.", {"fields": "extra: methods, allEvents, derived, help"}),
     "editor_state": Text("Lists the editor's documents and their unsaved changes."),
     "script_list": Text("Lists the Luau script files."),
     "script_read": Text("Reads a Luau script file.", {"path": "assets/...luau"}),
@@ -165,17 +165,21 @@ TEXTS: dict[str, Text] = {
     ),
     "script_reload": Text("Reloads changed script files into the running code."),
     "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
-    "script_guide": Text("The Luau script API and UI element paths; read it before writing a script.", {"type": "one type; none: the overview"}),
+    "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the overview"}),
     "editor_selection": Text("What the person selected; `primary` is the node they mean by \"this\"."),
-    "viewport_screenshot": Text("Picture of the Viewport: what the game draws, without gizmos or panels."),
+    "viewport_screenshot": Text("Picture of the Viewport: the game without gizmos or panels."),
     "asset_list": Text(
         "Lists the game's content files, sorted by path.",
-        {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "folder": "a virtual folder", "limit": "1 to 500, default 200"},
+        {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
         "Copies a picture, sound, font or model into assets/; never replaces a file.",
         {"source": "absolute path", "folder": "under assets/", "name": "without extension", "sprite": "picture only: a sprite of this name"},
         next="`path` is what scene_set or doc_set writes into a field.",
+    ),
+    "asset_delete": Text(
+        "Deletes a file of assets/ for good: only one you made or were told to remove.",
+        {"path": "assets/..."},
     ),
     "model_check": Text("Checks a .glb with the engine's import; imports nothing.", {"source": "absolute path, or assets/..."}),
     "editor_commands": Text(
@@ -195,7 +199,7 @@ TEXTS: dict[str, Text] = {
     "editor_panel_set": Text("Sets one field of an open panel, as typing does."),
     "job_status": Text(
         "Reads a job of editor_command: state, progress, lines, result.",
-        {"id": "the `job` of editor_command", "wait": "seconds to wait for the end; never loop without it"},
+        {"wait": "seconds to wait for the end; never loop without it"},
     ),
     "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
@@ -219,7 +223,7 @@ TEXTS: dict[str, Text] = {
         "How to use these tools; read it first.",
         {"topic": "content, tools, commands, ...", "recipe": "a section, by the name howto gives"},
     ),
-    "howto": Text("Searches the recipes, editor commands and types for what to do.", {"query": "words of what you want to do"}),
+    "howto": Text("Searches the recipes, editor commands and types for what to do."),
 }
 
 

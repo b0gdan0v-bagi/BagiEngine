@@ -437,6 +437,17 @@ Copies a picture, sound, font or model of this machine into the game's `assets/`
 - It never replaces a file, and a failed call leaves the disk and the library as they were. The answer's `path` is what a field takes (`scene_set`, `doc_set`); a field never takes a path of this machine, and `content_validate` calls one an error.
 - Errors: `invalid_params` (a relative `source`, a bad `folder`, `name` or `sprite`, a `sprite` for a file that is no picture, a file over the limit), `source_not_found`, `unsupported_asset`, `asset_exists`, `sprite_exists`, `import_failed`.
 
+## asset_delete
+<!-- keywords: asset_delete, delete a file, remove texture, remove sound, remove script, unused file -->
+
+Deletes a file of the game's `assets/` for good, with no undo: `{path, lowerLayerShows}`. Delete only a file you made or the person asked you to remove.
+
+- `path`: virtual, as `asset_list` or `script_list` gives it, in the same letters.
+- It takes a picture, sound, font, model, material, screen, script or another listed file of the game's own `assets/`. A file of the engine or reached through a link, a config, a scene file and a run with a content overlay are `asset_protected`.
+- There is no force: any unsaved document is `unsaved_changes`; a file that saved content, a sprite entry or a script names is `asset_in_use`, which lists them (take the use out and save first); a file that could not be read is `check_incomplete`. A path that a script builds from parts is not seen: read the scripts that may.
+- `lowerLayerShows`: the path still leads to a file of the engine.
+- Errors: `invalid_params` (a path outside `assets/`), `asset_not_found`, `asset_protected`, `unsaved_changes`, `asset_in_use`, `check_incomplete`, `delete_failed`.
+
 ## model_check
 <!-- keywords: model_check, glb, model, check model, meshes, skins, blender export, warnings -->
 

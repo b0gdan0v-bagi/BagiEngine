@@ -23,6 +23,16 @@ namespace BECore {
         inline constexpr StringView kSpriteExists = "sprite_exists";
         /// `asset_import`: nothing was imported for a reason of the disk or the library file; `model_check`: the file cannot be read
         inline constexpr StringView kImportFailed = "import_failed";
+        /// `asset_delete`: a file the game does not delete (another layer's, a config, a scene file, a link, a content overlay)
+        inline constexpr StringView kAssetProtected = "asset_protected";
+        /// `asset_delete`: an editor document holds edits that a saved file does not show
+        inline constexpr StringView kUnsavedChanges = "unsaved_changes";
+        /// `asset_delete`: saved content or a script names the file
+        inline constexpr StringView kAssetInUse = "asset_in_use";
+        /// `asset_delete`: something that may name the file could not be read
+        inline constexpr StringView kCheckIncomplete = "check_incomplete";
+        /// `asset_delete`: the disk did not remove the file
+        inline constexpr StringView kDeleteFailed = "delete_failed";
     }  // namespace AssetFilesControlErrors
 
     /// What the engine's own import makes of a model: the members of `--check-model`, `warnings` an array of the importer's sentences. The texts are those of the handler's own locals
@@ -63,14 +73,22 @@ namespace BECore {
         BE_REFLECT_FIELD Optional<uint32_t> width;
     };
 
+    /// `asset_delete`. The text is that of the handler's own local
+    struct AssetDeleteAnswer {
+        BE_CLASS(AssetDeleteAnswer)
+
+        BE_REFLECT_FIELD bool lowerLayerShows = false;
+        BE_REFLECT_FIELD TextView path;
+    };
+
     /**
-     * @brief Registers `asset_list`, `asset_import` and `model_check` on @p service (`.claude/rules/control-editor-api.md`, "asset_list, asset_import, model_check")
+     * @brief Registers `asset_list`, `asset_import`, `asset_delete` and `model_check` on @p service (`.claude/rules/control-editor-api.md`, "asset_list, asset_import, asset_delete, model_check")
      *
      * Called by `RegisterAssetInspectorControl`: the methods live as long as the widget does. @p widget must outlive the registration.
      */
     void RegisterAssetFilesControl(ControlService& service, AssetInspectorWidget& widget);
 
-    /// Takes the three methods away from @p service
+    /// Takes the methods away from @p service
     void UnregisterAssetFilesControl(ControlService& service);
 
 }  // namespace BECore
