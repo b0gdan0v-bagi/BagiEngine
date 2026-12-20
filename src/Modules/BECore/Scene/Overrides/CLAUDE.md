@@ -19,7 +19,7 @@ What a `<node ref>` of a scene file, or of `Scene::InstantiateNode`, changes of 
 </node>
 ```
 
-- `name` and `layer` replace the node's. A `<component type>` replaces fields of the file's component of that type; a type the file lacks drops the reference (adding a component is a `patch-add`).
+- `name`, `layer` and `instanceId` replace the node's; `instanceId` is what references call the instance (`../CLAUDE.md`, "Object references"), its identity and not a change of the file's content. A `<component type>` replaces fields of the file's component of that type; a type the file lacks drops the reference (adding a component is a `patch-add`).
 - **A field is replaced whole, in either spelling** (`color="1,2,3,4"` or `<color .../>`), by a `<component>` and by a `patch-set` alike: no deep merge, and an empty child element stands for a field back at its default (over one the target writes as an attribute, the attribute just goes: the strict readers of a cook report an element nothing asks for).
 - The patch elements have a `-` in their names, which no C++ field has, so neither they nor `at-path` collide with a field.
 - **Where a path starts:** inside a `<component>` at that component element; in a patch element that is a child of `<node>` at the node element.

@@ -69,6 +69,14 @@ namespace BECore {
      */
     [[nodiscard]] Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target);
 
+    /**
+     * @brief Gives every id that @p copy has in the scope it shares with @p original a free one derived from it (`<id>-2`, then `-3`), and points the
+     * references of the copy that name a node of the original at the copy of that node
+     *
+     * @p copy is a detached copy of @p original, a node with a parent, without its generated nodes. Ids below an instance stay, being in its own scope.
+     */
+    void RenameCopiedIds(const SceneNode& original, SceneNode& copy);
+
     /// What FindReferenceProblems() looks at
     CORE_ENUM(ReferenceCheck, uint8_t,
               Load,    ///< the hard references: a node or a component must be there, an asset is loaded and held

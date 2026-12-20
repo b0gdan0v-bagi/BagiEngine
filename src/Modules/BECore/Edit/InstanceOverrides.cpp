@@ -325,11 +325,15 @@ namespace BECore {
             }
             const TypedRef base = TypedRef::Of(prefab);
             for (const FieldRef& field : _owner._nodeFields.Of(*live.type)) {
+                const StringView name = field.field->name;
+                // The identity of an instance is no override: a revert would take it, and Apply would put it into the node file
+                if (name == kNodeInstanceIdAttribute) {
+                    continue;
+                }
                 String prefabText = SaveReflectedField(base, field);
                 if (SaveReflectedField(live, field) == prefabText) {
                     continue;
                 }
-                const StringView name = field.field->name;
                 InstanceOverride item;
                 item.kind = InstanceOverrideKind::NodeField;
                 item.node = node.GetRuntimeId();

@@ -63,7 +63,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 
 ## What an instance overrides
 
-`InstanceOverrides` lists what a node and everything below it differ in from their node files, with the authored values (a drawn one is no item). An instance has none exactly when a save writes its reference bare.
+`InstanceOverrides` lists what a node and everything below it differ in from their node files, with the authored values (a drawn one is no item). An instance has none exactly when a save writes its reference bare but for `instanceId`, which is its identity and never an item.
 
 - **Base and prefab.** A node is read against the file of the outermost instance at or above it, expanded without overrides from the images: what a file overrides in an instance it nests is no item, what the scene writes there is. A child pairs with the prefab's by the n-th of a name, its class and its node file; an unpaired one is added, an added instance being a base of its own.
 - **A whole component** is one item where a canvas's element lists cannot be read item by item (reordered, or names that do not tell items apart).

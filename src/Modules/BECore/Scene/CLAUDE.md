@@ -94,6 +94,7 @@ A field that names another object is a reference of `Reflection/ObjectRef.h`: a 
 - **The id index** (`SceneReferences.h`) is per scene, built at the first lookup after an id-bearing subtree joined, left or moved, or an id changed. Ids of a node in a scene are written through `SetRefId` / `SetInstanceId`; a tree in no scene is walked from its top.
 - **A load and an insert** (`Scene::Initialize`, `InsertNode`, so `InstantiateNode` and `DuplicateNode` too) link all the new nodes, check their references (`FindReferenceProblems`) and only then attach, so every id is found from the first `OnAttached`. A target may not be attached yet (no scene, components with no node): read it, add nothing to it and take nothing out of it.
 - **Hard and soft.** A hard reference that names nothing is one `LOG_ERROR` with the node, the field path and the text, and so is an id written twice in one scope. A hard asset is loaded then and held (`AssetRef::Get()`). A soft reference is not looked at; `SoftAssetRef::Request()` loads in the background.
+- **A copy** (`DuplicateNode`) gets free ids derived from those of the original (`<id>-2`) in the scope the two share, and its references into the original point into the copy. Ids below an instance stay: the copy of the instance is their scope.
 - **`MakeReferenceText`** is how an edit makes a text: it gives the missing ids (random, never from a game's seeded generator, so an edit does not move a replay) and answers nothing when the text would not resolve back.
 
 ## View size

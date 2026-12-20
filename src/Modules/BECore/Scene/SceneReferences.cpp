@@ -150,34 +150,9 @@ namespace BECore {
         constexpr StringView kChildrenField = "children";
         constexpr size_t kPlaceCapacity = 128;  // a longer property path goes to the heap
 
-        /// Walks a subtree and notes the references that name nothing; changes nothing but the assets a hard reference takes in
-        class ReferenceCheckVisitor final : public IPropertyVisitor {
+        /// Visits the fields of a node and of its components for the references among them, and leaves all else alone
+        class NodeReferenceVisitor : public IPropertyVisitor {
         public:
-            ReferenceCheckVisitor(ReferenceCheck check, Vector<ReferenceProblem>& problems) : _check(check), _problems(problems) {}
-
-            void Walk(SceneNode& node) {
-                _hasIds = _hasIds || !node.GetRefId().Empty() || !node.GetInstanceId().Empty();
-                _node = &node;
-                // The own fields of a subclass: a plain node has no reference, and its lists are walked below
-                if (node.GetTypeMeta() != SceneNode::GetStaticTypeMeta()) {
-                    _component = {};
-                    node.AcceptPropertyVisitor(*this);
-                }
-                for (const auto& component : node.GetComponents()) {
-                    _node = &node;
-                    _component = component->GetTypeMeta().typeName;
-                    component->AcceptPropertyVisitor(*this);
-                }
-                for (const auto& child : node.GetChildren()) {
-                    Walk(*child);
-                }
-            }
-
-            /// Whether a node of the walk has an id
-            [[nodiscard]] bool HasIds() const {
-                return _hasIds;
-            }
-
             bool Visit(StringView /*name*/, bool& /*value*/) override {
                 return false;
             }
@@ -218,6 +193,73 @@ namespace BECore {
                 return false;
             }
 
+            bool BeginCompound(StringView name) override {
+                // The walk of a tree visits the components and the children itself
+                if (_component.empty() && _places.empty() && (name == kComponentsField || name == kChildrenField)) {
+                    return false;
+                }
+                _places.push_back(_place.size());
+                Append(_place, name);
+                return true;
+            }
+
+            void EndCompound() override {
+                _place.resize(_places.back());
+                _places.pop_back();
+            }
+
+            // A hidden field is saved and read like any other
+            bool ShowsHidden() const override {
+                return true;
+            }
+
+        protected:
+            /// The own fields of a subclass of SceneNode, then the fields of each component
+            void VisitNode(SceneNode& node) {
+                // A plain node has no reference of its own
+                if (node.GetTypeMeta() != SceneNode::GetStaticTypeMeta()) {
+                    _component = {};
+                    node.AcceptPropertyVisitor(*this);
+                }
+                for (const auto& component : node.GetComponents()) {
+                    _component = component->GetTypeMeta().typeName;
+                    component->AcceptPropertyVisitor(*this);
+                }
+            }
+
+            /// A list element is labelled `[i]` and takes no dot
+            template <typename Text>
+            static void Append(Text& path, StringView name) {
+                if (!path.empty() && !name.starts_with('[')) {
+                    path.push_back('.');
+                }
+                path.append(name.data(), name.size());
+            }
+
+            StringView _component;           // empty while the fields of the node are visited
+            SmallVector<size_t, 8> _places;  // the length of _place before each open compound
+            FixedString<kPlaceCapacity> _place;
+        };
+
+        /// Walks a subtree and notes the references that name nothing; changes nothing but the assets a hard reference takes in
+        class ReferenceCheckVisitor final : public NodeReferenceVisitor {
+        public:
+            ReferenceCheckVisitor(ReferenceCheck check, Vector<ReferenceProblem>& problems) : _check(check), _problems(problems) {}
+
+            void Walk(SceneNode& node) {
+                _hasIds = _hasIds || !node.GetRefId().Empty() || !node.GetInstanceId().Empty();
+                _node = &node;
+                VisitNode(node);
+                for (const auto& child : node.GetChildren()) {
+                    Walk(*child);
+                }
+            }
+
+            /// Whether a node of the walk has an id
+            [[nodiscard]] bool HasIds() const {
+                return _hasIds;
+            }
+
             bool VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) override {
                 if (text.Empty() || (info.soft && _check == ReferenceCheck::Load)) {
                     return false;
@@ -245,35 +287,7 @@ namespace BECore {
                 return false;
             }
 
-            bool BeginCompound(StringView name) override {
-                if (_component.empty() && _places.empty() && (name == kComponentsField || name == kChildrenField)) {
-                    return false;
-                }
-                _places.push_back(_place.size());
-                Append(_place, name);
-                return true;
-            }
-
-            void EndCompound() override {
-                _place.resize(_places.back());
-                _places.pop_back();
-            }
-
-            // A hidden field is saved and read like any other
-            bool ShowsHidden() const override {
-                return true;
-            }
-
         private:
-            /// A list element is labelled `[i]` and takes no dot
-            template <typename Text>
-            static void Append(Text& path, StringView name) {
-                if (!path.empty() && !name.starts_with('[')) {
-                    path.push_back('.');
-                }
-                path.append(name.data(), name.size());
-            }
-
             void Report(StringView name, PoolString text, String message) {
                 ReferenceProblem problem{_node};
                 AppendSceneNodePath(problem.nodePath, *_node);
@@ -288,10 +302,108 @@ namespace BECore {
             ReferenceCheck _check;
             Vector<ReferenceProblem>& _problems;
             SceneNode* _node = nullptr;
-            StringView _component;
-            SmallVector<size_t, 8> _places;  // the length of _place before each open compound
-            FixedString<kPlaceCapacity> _place;
             bool _hasIds = false;
+        };
+
+        /// A node of an original whose copy has another id in the scope the two share
+        struct IdRename {
+            const SceneNode* original = nullptr;
+            PoolString id;  // of the copy
+        };
+
+        /// Calls @p visit for every child of @p original that a copy of it has, with that child of @p copy
+        void ForEachCopiedChild(const SceneNode& original, SceneNode& copy, FunctionRef<void(const SceneNode&, SceneNode&)> visit) {
+            size_t place = 0;
+            for (const auto& child : original.GetChildren()) {
+                if (!child->IsGenerated() && place < copy.GetChildren().size()) {
+                    visit(*child, *copy.GetChildren()[place++]);
+                }
+            }
+        }
+
+        /// `<id>-<n>` with the first @p n from 2 that neither @p scope nor @p renames has
+        PoolString MakeDerivedId(const SceneNode& from, const SceneNode& scope, PoolString id, const Vector<IdRename>& renames) {
+            String derived;
+            for (uint32_t number = 2;; ++number) {
+                derived = Format("{}-{}", id.ToStringView(), number);
+                const StringView text(derived.data(), derived.size());
+                const bool renamed = eastl::any_of(renames.begin(), renames.end(), [text](const IdRename& rename) { return rename.id.ToStringView() == text; });
+                if (!renamed && FindInScope(from, scope, text) == nullptr) {
+                    return PoolString::Intern(text);
+                }
+            }
+        }
+
+        void RenameIds(const SceneNode& original, SceneNode& copy, const SceneNode& scope, Vector<IdRename>& renames) {
+            const bool isInstance = !original.GetSourceRef().Empty();
+            if (const PoolString id = OuterId(original); !id.Empty()) {
+                const PoolString derived = MakeDerivedId(original, scope, id, renames);
+                if (isInstance) {
+                    copy.SetInstanceId(derived);
+                } else {
+                    copy.SetRefId(derived);
+                }
+                renames.push_back({&original, derived});
+            }
+            // What is below an instance is in the instance's own scope, and its copy is a scope of its own
+            if (!isInstance) {
+                ForEachCopiedChild(original, copy, [&](const SceneNode& child, SceneNode& childCopy) { RenameIds(child, childCopy, scope, renames); });
+            }
+        }
+
+        /// Points the references of a copy that name a renamed node of the original at the copy of that node
+        class ReferenceRepointVisitor final : public NodeReferenceVisitor {
+        public:
+            explicit ReferenceRepointVisitor(const Vector<IdRename>& renames) : _renames(renames) {}
+
+            void Walk(const SceneNode& original, SceneNode& copy) {
+                _owner = &original;
+                VisitNode(copy);
+                ForEachCopiedChild(original, copy, [this](const SceneNode& child, SceneNode& childCopy) { Walk(child, childCopy); });
+            }
+
+            // The texts are still those of the original, so they are read from the original, whose ids are untouched
+            bool VisitReference(StringView /*name*/, const ReferenceInfo& info, PoolString& text) override {
+                if (text.Empty() || (info.target != ReferenceTarget::Node && info.target != ReferenceTarget::Component)) {
+                    return false;
+                }
+                const StringView old = text.ToStringView();
+                String repointed;
+                bool changed = false;
+                const SceneNode* previous = nullptr;
+                for (size_t begin = 0; begin <= old.size();) {
+                    const size_t end = eastl::min(old.find(kSegmentSeparator, begin), old.size());
+                    StringView segment = old.substr(begin, end - begin);
+                    const SceneNode* const node = FindReferencedNode(*_owner, old.substr(0, end));
+                    const auto rename = eastl::find_if(_renames.begin(), _renames.end(), [node](const IdRename& entry) { return entry.original == node; });
+                    if (rename != _renames.end() && OuterId(*node).ToStringView() == segment && !IsNamedAsScope(*node, previous, segment)) {
+                        segment = rename->id.ToStringView();
+                        changed = true;
+                    }
+                    if (begin != 0) {
+                        repointed.push_back(kSegmentSeparator);
+                    }
+                    repointed.append(segment.data(), segment.size());
+                    previous = node;
+                    begin = end + 1;
+                }
+                if (changed) {
+                    text = PoolString::Intern(StringView(repointed.data(), repointed.size()));
+                }
+                return changed;
+            }
+
+        private:
+            /// Whether @p segment named @p node as the scope it is read in, by the `refId` of an instance, which a copy keeps
+            bool IsNamedAsScope(const SceneNode& node, const SceneNode* previous, StringView segment) const {
+                if (previous != nullptr) {
+                    return previous == &node;
+                }
+                return !node.GetSourceRef().Empty() && node.GetRefId().ToStringView() == segment && (_owner == &node || _owner->IsDescendantOf(node));
+            }
+
+            const Vector<IdRename>& _renames;
+            const SceneNode* _owner = nullptr;
         };
 
         void AddDuplicateIds(SceneNode& subtree, Vector<ReferenceProblem>& problems) {
@@ -448,6 +560,15 @@ namespace BECore {
         visitor.Walk(subtree);
         if (visitor.HasIds()) {
             AddDuplicateIds(subtree, problems);
+        }
+    }
+
+    void RenameCopiedIds(const SceneNode& original, SceneNode& copy) {
+        ASSERT(original.GetParent() != nullptr);
+        Vector<IdRename> renames;
+        RenameIds(original, copy, ScopeOf(*original.GetParent()), renames);
+        if (!renames.empty()) {
+            ReferenceRepointVisitor(renames).Walk(original, copy);
         }
     }
 
