@@ -51,7 +51,7 @@ namespace BECore {
                                                   "editor's preferences, hotkeys and layouts stay.";
 
         /// The registry of the active game's editor tools; null when there is no game manager
-        GameEditorTools* ActiveGameTools() {
+        AppEditorTools* ActiveAppTools() {
             return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
         }
 
@@ -336,7 +336,7 @@ namespace BECore {
             CloseItemGap();
         }
         DispatchEditorHotkeys(_settings->GetHotkeys());
-        GameEditorTools* const gameTools = ActiveGameTools();
+        AppEditorTools* const gameTools = ActiveAppTools();
         _gameCommands.Sync(gameTools);
         _gameRunner.SetTools(gameTools);
         if (const PoolString chosen = _palette.Draw(_settings->GetHotkeys(), _gameCommands.GetCommands(), _gameCommands.GetVersion()); !chosen.Empty()) {

@@ -3,8 +3,8 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
-#include <Games/GameEditorTools.h>
 
 namespace BECore {
 
@@ -52,7 +52,7 @@ namespace BECore {
             }
         }
         if (AppManager::IsInstanceCreated()) {
-            if (const GameToolCategory* category = AppManager::GetInstance().GetEditorTools().FindCategory(meta.category)) {
+            if (const AppToolCategory* category = AppManager::GetInstance().GetEditorTools().FindCategory(meta.category)) {
                 return category->color;
             }
         }

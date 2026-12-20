@@ -4,8 +4,8 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
+#include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
-#include <Games/GameEditorTools.h>
 #include <Generated/AssetPanelWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -75,12 +75,12 @@ namespace BECore {
         return _configs != nullptr ? *_configs : CoreManager::GetConfigManager();
     }
 
-    const GameEditorTools* AssetPanelWidget::GameTools() const {
+    const AppEditorTools* AssetPanelWidget::AppTools() const {
         return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
     }
 
     uint64_t AssetPanelWidget::RegistryVersion() const {
-        const GameEditorTools* tools = GameTools();
+        const AppEditorTools* tools = AppTools();
         return tools != nullptr ? tools->GetVersion() : 0;
     }
 
@@ -89,7 +89,7 @@ namespace BECore {
             return true;
         }
         _namesGameCommand = true;
-        const GameEditorTools* tools = GameTools();
+        const AppEditorTools* tools = AppTools();
         return tools != nullptr && tools->FindCommand(name);
     }
 
@@ -413,9 +413,9 @@ namespace BECore {
             const StringView name(_result.command);
             if (const EditorCommand* command = FindEditorCommand(name)) {
                 EditorCommandEvent::Emit(command->id, _result.argument);
-            } else if (const GameEditorTools* tools = GameTools()) {
+            } else if (const AppEditorTools* tools = AppTools()) {
                 // `GameCommandRunner` answers a game's method id; the name came from the registry, not from the file's text
-                if (const IntrusivePtr<GameToolCommandEntry> entry = tools->FindCommand(name)) {
+                if (const IntrusivePtr<AppToolCommandEntry> entry = tools->FindCommand(name)) {
                     EditorCommandEvent::Emit(PoolString::Intern(StringView(entry->method)), _result.argument);
                 }
             }

@@ -6,7 +6,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/Singleton.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
-#include <Games/GameEditorTools.h>
+#include <Games/AppEditorTools.h>
 #include <Games/IApp.h>
 
 namespace BECore {
@@ -21,7 +21,7 @@ namespace BECore {
      *   1. Stop() the previously active game.
      *   2. Tell SceneManager to make the new game's scene active.
      *   3. Start() the new game.
-     * With the editor its tools (GameEditorTools) are cleared before 1 and registered after 3.
+     * With the editor its tools (AppEditorTools) are cleared before 1 and registered after 3.
      */
     class AppManager : public Singleton<AppManager>, public IPlayHost {
         friend class Singleton<AppManager>;
@@ -58,7 +58,7 @@ namespace BECore {
 
 #if BE_WITH_EDITOR
         /// The editor commands and panels of the active game; empty without one
-        [[nodiscard]] GameEditorTools& GetEditorTools() {
+        [[nodiscard]] AppEditorTools& GetEditorTools() {
             return _editorTools;
         }
 #endif
@@ -79,7 +79,7 @@ namespace BECore {
         /// The binding source `game`
         PanelSourceHandle _gameSource;
 #if BE_WITH_EDITOR
-        GameEditorTools _editorTools;
+        AppEditorTools _editorTools;
 #endif
     };
 

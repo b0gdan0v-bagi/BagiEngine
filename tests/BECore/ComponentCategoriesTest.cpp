@@ -16,8 +16,8 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
-#include <Games/GameEditorTools.h>
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <gtest/gtest.h>
 
@@ -100,7 +100,7 @@ namespace BECore::Tests {
         games.SwitchTo("FakePlain"_intern);
         for (const IntrusivePtr<IApp>& game : games.GetAll()) {
             if (auto* fake = game->Cast<FakeControllableGame>()) {
-                fake->editorTools = [](GameEditorTools& tools) { tools.AddCategory({"combat", Color(200, 40, 40, 255)}); };
+                fake->editorTools = [](AppEditorTools& tools) { tools.AddCategory({"combat", Color(200, 40, 40, 255)}); };
             }
         }
         const ClassMeta combat = MetaOfCategory("combat");

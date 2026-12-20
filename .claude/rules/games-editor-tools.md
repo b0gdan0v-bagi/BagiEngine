@@ -1,23 +1,23 @@
 ---
 paths:
-  - "src/Modules/Games/src/Games/GameEditorTools*"
+  - "src/Modules/Games/src/Games/AppEditorTools*"
   - "src/Widgets/GamePanel/**/*"
-  - "tests/BECore/GameEditorTools*"
+  - "tests/BECore/AppEditorTools*"
   - "tests/BECore/GameCommandForm*"
-  - "tests/BECore/GameEditorCommands*"
-  - "tests/BECore/GameEditorPanels*"
+  - "tests/BECore/AppEditorCommands*"
+  - "tests/BECore/AppEditorPanels*"
   - "src/Widgets/EditorLayout/ComponentCategories*"
 ---
 
 # A game's editor commands, debug panels and component categories
 
-A game adds cheat commands, debug panels and component categories to the editor without the engine knowing it: it overrides `IApp::RegisterEditorTools` and fills the `GameEditorTools` it is given (`Games/GameEditorTools.h`). `AppManager` owns that registry (`GetEditorTools()`), and the editor reads it. All of it, the hook included, exists only with `BE_WITH_EDITOR`.
+A game adds cheat commands, debug panels and component categories to the editor without the engine knowing it: it overrides `IApp::RegisterEditorTools` and fills the `AppEditorTools` it is given (`Games/AppEditorTools.h`). `AppManager` owns that registry (`GetEditorTools()`), and the editor reads it. All of it, the hook included, exists only with `BE_WITH_EDITOR`.
 
 ## What a game registers
 
-- **A command** (`GameToolCommand`): `name`, `title` (empty: the name), `summary`, parameters (`name`, `type`: `String`, `Integer`, `Number`, `Boolean` or `Json`, `required`, `description`) and the callback. The callback has the contract of `IControllableApp::PerformAction`: it writes exactly one value (`Null()` for nothing to say) and returns success, or returns an error and what it wrote is dropped.
-- **A panel** (`GameToolPanel`): `id`, `title` (empty: the id) and the draw callback. The registered entry adds `open`, true at first.
-- **A category** (`GameToolCategory`): `name` (`[a-z0-9-]+`, what its components write in `BE_CLASS(..., CATEGORY=<name>)`) and `color` (give the alpha too: a default `Color` is fully transparent). The editor tints the hierarchy icon and the selection outline of a node with it (`.claude/rules/widgets-module.md`, "Editor look"). A built-in name (`kBuiltInComponentCategories`) cannot be taken.
+- **A command** (`AppToolCommand`): `name`, `title` (empty: the name), `summary`, parameters (`name`, `type`: `String`, `Integer`, `Number`, `Boolean` or `Json`, `required`, `description`) and the callback. The callback has the contract of `IControllableApp::PerformAction`: it writes exactly one value (`Null()` for nothing to say) and returns success, or returns an error and what it wrote is dropped.
+- **A panel** (`AppToolPanel`): `id`, `title` (empty: the id) and the draw callback. The registered entry adds `open`, true at first.
+- **A category** (`AppToolCategory`): `name` (`[a-z0-9-]+`, what its components write in `BE_CLASS(..., CATEGORY=<name>)`) and `color` (give the alpha too: a default `Color` is fully transparent). The editor tints the hierarchy icon and the selection outline of a node with it (`.claude/rules/widgets-module.md`, "Editor look"). A built-in name (`kBuiltInComponentCategories`) cannot be taken.
 
 ## The editor
 
@@ -31,7 +31,7 @@ A command is the control method `<prefix>.<name>`, listed by `list_methods` with
 
 ## Arguments
 
-The engine checks the declared parameters before the callback, for a control request and for `GameEditorTools::Invoke` alike: a missing required one or a wrong type (`null` too, a number that is not finite too) is `invalid_params` naming it; `Json` takes any value; an undeclared key is ignored. So a callback reads a declared required parameter without a second check, with the readers of `ControlParams.h`. A client still decides the values: check their range. `Invoke` leaves one check to its caller, that the callback wrote a complete value.
+The engine checks the declared parameters before the callback, for a control request and for `AppEditorTools::Invoke` alike: a missing required one or a wrong type (`null` too, a number that is not finite too) is `invalid_params` naming it; `Json` takes any value; an undeclared key is ignored. So a callback reads a declared required parameter without a second check, with the readers of `ControlParams.h`. A client still decides the values: check their range. `Invoke` leaves one check to its caller, that the callback wrote a complete value.
 
 ## Lifetime
 
@@ -51,13 +51,13 @@ The override is guarded as the declaration is, or a build without the editor doe
 ```cpp
 // MyGame.h
 #if BE_WITH_EDITOR
-    void RegisterEditorTools(GameEditorTools& tools) override;
+    void RegisterEditorTools(AppEditorTools& tools) override;
 #endif
 
-// MyGame.cpp, with <Games/GameEditorTools.h> and <Games/AppControl.h>
+// MyGame.cpp, with <Games/AppEditorTools.h> and <Games/AppControl.h>
 #if BE_WITH_EDITOR
-    void MyGame::RegisterEditorTools(GameEditorTools& tools) {
-        GameToolCommand deal;
+    void MyGame::RegisterEditorTools(AppEditorTools& tools) {
+        AppToolCommand deal;
         deal.name = "deal";
         deal.title = "Deal a seed";
         deal.params = {{"seed", GameCommandParamType::Integer, true, "The seed of the deal"}};
@@ -70,7 +70,7 @@ The override is guarded as the declaration is, or a build without the editor doe
         };
         tools.AddCommand(std::move(deal));
 
-        GameToolPanel hands;
+        AppToolPanel hands;
         hands.id = "hands";
         hands.draw = [this] { DrawHandsPanel(); };
         tools.AddPanel(std::move(hands));
@@ -96,4 +96,4 @@ A panel asset of a game (`config/panels/DealPanel.xml`), the model `DealPanelMod
 
 The button's `command` is checked against the registry while the game is active and is run by `GameCommandRunner`. The asset's own `command` (the toggle) must be a row of the editor's table, so this one has none.
 
-Tests: `GameEditorToolsTest`, and for the editor `ComponentCategoriesTest`, `GameEditorCommandsTest`, `GameCommandFormTest` and `GameEditorPanelsTest` (all in `tests/BECore/`, over the hook of `FakeControllableGame`).
+Tests: `AppEditorToolsTest`, and for the editor `ComponentCategoriesTest`, `AppEditorCommandsTest`, `GameCommandFormTest` and `AppEditorPanelsTest` (all in `tests/BECore/`, over the hook of `FakeControllableGame`).

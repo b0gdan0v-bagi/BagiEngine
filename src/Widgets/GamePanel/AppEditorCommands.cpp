@@ -1,6 +1,6 @@
-#include "GameEditorCommands.h"
+#include "AppEditorCommands.h"
 
-#include <Games/GameEditorTools.h>
+#include <Games/AppEditorTools.h>
 
 namespace BECore {
 
@@ -12,9 +12,9 @@ namespace BECore {
 
     }  // namespace
 
-    IntrusivePtr<GameToolPanelEntry> FindPanelOfViewCommand(const GameEditorTools& tools, StringView id) {
+    IntrusivePtr<AppToolPanelEntry> FindPanelOfViewCommand(const AppEditorTools& tools, StringView id) {
         const String& prefix = tools.GetPrefix();
-        for (const IntrusivePtr<GameToolPanelEntry>& entry : tools.GetPanels()) {
+        for (const IntrusivePtr<AppToolPanelEntry>& entry : tools.GetPanels()) {
             const String view = PanelViewCommand(StringView(prefix.data(), prefix.size()), StringView(entry->panel.id.data(), entry->panel.id.size()));
             if (StringView(view.data(), view.size()) == id) {
                 return entry;
@@ -23,7 +23,7 @@ namespace BECore {
         return {};
     }
 
-    void GameEditorCommands::Sync(const GameEditorTools* tools) {
+    void AppEditorCommands::Sync(const AppEditorTools* tools) {
         const uint64_t toolsVersion = tools != nullptr ? tools->GetVersion() : 0;
         if (tools == _tools && toolsVersion == _toolsVersion) {
             return;
@@ -41,18 +41,18 @@ namespace BECore {
         const auto add = [this, &ids](const String& id, String title) {
             const StringView text(id.data(), id.size());
             if (FindEditorCommand(text) != nullptr) {
-                LOG_WARNING("[GameEditorCommands] '{}' is a command of the editor, so the palette does not list the game's", id);
+                LOG_WARNING("[AppEditorCommands] '{}' is a command of the editor, so the palette does not list the game's", id);
                 return;
             }
             ids.push_back(PoolString::Intern(text));
             _titles.push_back(std::move(title));
         };
         const StringView game = tools->GetGameName().ToStringView();
-        for (const IntrusivePtr<GameToolCommandEntry>& entry : tools->GetCommands()) {
+        for (const IntrusivePtr<AppToolCommandEntry>& entry : tools->GetCommands()) {
             add(entry->method, Format("{}: {}", game, entry->command.title));
         }
         const StringView prefix(tools->GetPrefix().data(), tools->GetPrefix().size());
-        for (const IntrusivePtr<GameToolPanelEntry>& entry : tools->GetPanels()) {
+        for (const IntrusivePtr<AppToolPanelEntry>& entry : tools->GetPanels()) {
             add(PanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", game, entry->panel.title));
         }
         if (ids.empty()) {
@@ -68,7 +68,7 @@ namespace BECore {
         }
     }
 
-    Span<const EditorCommand> GameEditorCommands::GetCommands() const {
+    Span<const EditorCommand> AppEditorCommands::GetCommands() const {
         if (_rows.empty()) {
             return GetEditorCommands();
         }

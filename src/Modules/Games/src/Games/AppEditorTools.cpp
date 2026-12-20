@@ -1,4 +1,4 @@
-#include "GameEditorTools.h"
+#include "AppEditorTools.h"
 
 #if BE_WITH_EDITOR
 
@@ -72,7 +72,7 @@ namespace BECore {
         }
 
         /// The one way into a callback, for a control request and for Invoke()
-        std::expected<void, ControlError> RunCommand(GameToolCommandEntry& entry, JsonView arguments, JsonWriter& result) {
+        std::expected<void, ControlError> RunCommand(AppToolCommandEntry& entry, JsonView arguments, JsonWriter& result) {
             for (const GameCommandParam& param : entry.command.params) {
                 if (!FindParam(arguments, param.name)) {
                     if (param.required) {
@@ -89,7 +89,7 @@ namespace BECore {
         }
 
         /// Why @p command cannot be registered, whatever else is; empty when nothing is wrong with it
-        StringView FindCommandFault(const GameToolCommand& command) {
+        StringView FindCommandFault(const AppToolCommand& command) {
             if (!IsToolName(command.name)) {
                 return "its name is not [A-Za-z0-9_]+";
             }
@@ -109,7 +109,7 @@ namespace BECore {
 
     }  // namespace
 
-    void GameEditorTools::Activate(IApp& game, ControlService& control) {
+    void AppEditorTools::Activate(IApp& game, ControlService& control) {
         Clear();
         _control = &control;
         _gameName = game.GetName();
@@ -119,24 +119,24 @@ namespace BECore {
         game.RegisterEditorTools(*this);
     }
 
-    void GameEditorTools::Clear() {
+    void AppEditorTools::Clear() {
         if (_control == nullptr) {
             return;
         }
         ControlService& control = *std::exchange(_control, nullptr);
         // Out of the registry before anything dies: the destructor of a callback's capture may reach back here
-        const Vector<IntrusivePtr<GameToolCommandEntry>> commands = std::move(_commands);
-        const Vector<IntrusivePtr<GameToolPanelEntry>> panels = std::move(_panels);
+        const Vector<IntrusivePtr<AppToolCommandEntry>> commands = std::move(_commands);
+        const Vector<IntrusivePtr<AppToolPanelEntry>> panels = std::move(_panels);
         _categories.clear();
         _prefix.clear();
         _gameName = PoolString();
         ++_version;
-        for (const IntrusivePtr<GameToolCommandEntry>& entry : commands) {
+        for (const IntrusivePtr<AppToolCommandEntry>& entry : commands) {
             control.UnregisterHandler(entry->method);
         }
     }
 
-    void GameEditorTools::AddCommand(GameToolCommand command) {
+    void AppEditorTools::AddCommand(AppToolCommand command) {
         StringView fault = FindCommandFault(command);
         String method = Format("{}.{}", _prefix, command.name);
         if (_control == nullptr) {
@@ -147,7 +147,7 @@ namespace BECore {
             fault = "the command is registered already";
         }
         if (!fault.empty()) {
-            LOG_ERROR("[GameEditorTools] the command '{}' is refused: {}", command.name, fault);
+            LOG_ERROR("[AppEditorTools] the command '{}' is refused: {}", command.name, fault);
             return;
         }
 
@@ -161,7 +161,7 @@ namespace BECore {
             info.params.push_back(ControlParamInfo{param.name, String(ControlTypeName(param.type)), param.required, param.description});
         }
 
-        IntrusivePtr<GameToolCommandEntry> entry = New<GameToolCommandEntry>();
+        IntrusivePtr<AppToolCommandEntry> entry = New<AppToolCommandEntry>();
         entry->method = std::move(method);
         entry->command = std::move(command);
         _commands.push_back(entry);
@@ -173,7 +173,7 @@ namespace BECore {
         ++_version;
     }
 
-    void GameEditorTools::AddPanel(GameToolPanel panel) {
+    void AppEditorTools::AddPanel(AppToolPanel panel) {
         StringView fault;
         if (_control == nullptr) {
             fault = "no game is activated";
@@ -183,24 +183,24 @@ namespace BECore {
             fault = "its id is not [A-Za-z0-9_]+";
         } else if (!panel.draw) {
             fault = "it has no draw callback";
-        } else if (eastl::any_of(_panels.begin(), _panels.end(), [&panel](const IntrusivePtr<GameToolPanelEntry>& entry) { return entry->panel.id == panel.id; })) {
+        } else if (eastl::any_of(_panels.begin(), _panels.end(), [&panel](const IntrusivePtr<AppToolPanelEntry>& entry) { return entry->panel.id == panel.id; })) {
             fault = "the panel is registered already";
         }
         if (!fault.empty()) {
-            LOG_ERROR("[GameEditorTools] the panel '{}' is refused: {}", panel.id, fault);
+            LOG_ERROR("[AppEditorTools] the panel '{}' is refused: {}", panel.id, fault);
             return;
         }
 
         if (panel.title.empty()) {
             panel.title = panel.id;
         }
-        IntrusivePtr<GameToolPanelEntry> entry = New<GameToolPanelEntry>();
+        IntrusivePtr<AppToolPanelEntry> entry = New<AppToolPanelEntry>();
         entry->panel = std::move(panel);
         _panels.push_back(std::move(entry));
         ++_version;
     }
 
-    void GameEditorTools::AddCategory(GameToolCategory category) {
+    void AppEditorTools::AddCategory(AppToolCategory category) {
         StringView fault;
         if (_control == nullptr) {
             fault = "no game is activated";
@@ -212,7 +212,7 @@ namespace BECore {
             fault = "the category is registered already";
         }
         if (!fault.empty()) {
-            LOG_ERROR("[GameEditorTools] the category '{}' is refused: {}", category.name, fault);
+            LOG_ERROR("[AppEditorTools] the category '{}' is refused: {}", category.name, fault);
             return;
         }
 
@@ -220,8 +220,8 @@ namespace BECore {
         ++_version;
     }
 
-    const GameToolCategory* GameEditorTools::FindCategory(StringView name) const {
-        for (const GameToolCategory& category : _categories) {
+    const AppToolCategory* AppEditorTools::FindCategory(StringView name) const {
+        for (const AppToolCategory& category : _categories) {
             if (category.name == name) {
                 return &category;
             }
@@ -229,16 +229,16 @@ namespace BECore {
         return nullptr;
     }
 
-    std::expected<void, ControlError> GameEditorTools::Invoke(StringView method, JsonView arguments, JsonWriter& result) {
-        const IntrusivePtr<GameToolCommandEntry> entry = FindCommand(method);
+    std::expected<void, ControlError> AppEditorTools::Invoke(StringView method, JsonView arguments, JsonWriter& result) {
+        const IntrusivePtr<AppToolCommandEntry> entry = FindCommand(method);
         if (!entry) {
             return std::unexpected(MakeControlError(ControlErrors::kUnknownMethod, Format("unknown method '{}'", ShownClientText(method))));
         }
         return RunCommand(*entry, arguments, result);
     }
 
-    IntrusivePtr<GameToolCommandEntry> GameEditorTools::FindCommand(StringView method) const {
-        for (const IntrusivePtr<GameToolCommandEntry>& entry : _commands) {
+    IntrusivePtr<AppToolCommandEntry> AppEditorTools::FindCommand(StringView method) const {
+        for (const IntrusivePtr<AppToolCommandEntry>& entry : _commands) {
             if (entry->method == method) {
                 return entry;
             }

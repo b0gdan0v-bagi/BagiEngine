@@ -20,7 +20,7 @@
 namespace BECore {
 
     class ConfigManager;
-    class GameEditorTools;
+    class AppEditorTools;
 
     /**
      * @brief The editor panel of one panel asset (`<widget type="AssetPanelWidget" asset="FileChangesPanel"/>`): reads the file, hosts its models, draws it
@@ -52,7 +52,7 @@ namespace BECore {
      * The widget must be listed before the window that draws it in `WidgetsConfig.xml`, so the models update before the draw.
      *
      * **Game commands.** A command a button, a menu item or a field names may be a row of the editor's table or, while a game is active, a command that game registered
-     * (`GameEditorTools::AddCommand`, `<prefix>.<name>`); the load checks it against the registry of that moment, so the asset is loaded again when the registry's version moves.
+     * (`AppEditorTools::AddCommand`, `<prefix>.<name>`); the load checks it against the registry of that moment, so the asset is loaded again when the registry's version moves.
      * With no game active (the registry is empty while the scenes are edited) such a name is an `unknown command` issue, and the asset turns valid when a game that registers it starts. The asset's
      * own `command` stays an editor row.
      *
@@ -168,7 +168,7 @@ namespace BECore {
         void EndBarFrame();
         void SyncTitle();
         [[nodiscard]] const ConfigManager& Configs() const;
-        [[nodiscard]] const GameEditorTools* GameTools() const;
+        [[nodiscard]] const AppEditorTools* AppTools() const;
         /// 0 without a registry
         [[nodiscard]] uint64_t RegistryVersion() const;
         /// The load's predicate: an editor command, or, while a game is active, one of its registered commands

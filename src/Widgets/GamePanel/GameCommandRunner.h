@@ -8,7 +8,7 @@
 
 namespace BECore {
 
-    class GameEditorTools;
+    class AppEditorTools;
 
     /**
      * @brief Runs the game commands the editor asks for (EditorCommandEvent with a control method of the registry) and toggles a game panel for the id
@@ -23,7 +23,7 @@ namespace BECore {
         void Connect();
 
         /// The registry whose commands are run; null: there is none and every event is ignored
-        void SetTools(GameEditorTools* tools) {
+        void SetTools(AppEditorTools* tools) {
             _tools = tools;
         }
 
@@ -46,7 +46,7 @@ namespace BECore {
         /// Runs the command of @p method with @p arguments (the text of a JSON object) and tells how it ended
         void Run(StringView method, StringView arguments);
 
-        GameEditorTools* _tools = nullptr;
+        AppEditorTools* _tools = nullptr;
         Optional<PendingForm> _form;
     };
 

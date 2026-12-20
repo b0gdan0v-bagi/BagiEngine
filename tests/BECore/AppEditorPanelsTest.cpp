@@ -5,13 +5,13 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
-#include <Games/GameEditorTools.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
+#include <Widgets/GamePanel/AppEditorCommands.h>
+#include <Widgets/GamePanel/AppEditorPanels.h>
 #include <Widgets/GamePanel/GameCommandRunner.h>
-#include <Widgets/GamePanel/GameEditorCommands.h>
-#include <Widgets/GamePanel/GameEditorPanels.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -35,7 +35,7 @@ namespace BECore::Tests {
         constexpr const char* kHandsWindow = "hands###GamePanel/fakecontrollable/hands";
 
         /// The panels of the fake game in an ImGui context with no backend, over a dock space as the editor's
-        class GameEditorPanelsTest : public ::testing::Test {
+        class AppEditorPanelsTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -49,8 +49,8 @@ namespace BECore::Tests {
                 _runner.Connect();
                 for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
-                        fake->editorTools = [this](GameEditorTools& tools) {
-                            GameToolPanel state;
+                        fake->editorTools = [this](AppEditorTools& tools) {
+                            AppToolPanel state;
                             state.id = "state";
                             state.title = "State";
                             state.draw = [this] {
@@ -61,7 +61,7 @@ namespace BECore::Tests {
                                 }
                             };
                             tools.AddPanel(std::move(state));
-                            GameToolPanel hands;
+                            AppToolPanel hands;
                             hands.id = "hands";
                             hands.draw = [this] { ++_handsDraws; };
                             tools.AddPanel(std::move(hands));
@@ -95,7 +95,7 @@ namespace BECore::Tests {
                 AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
             }
 
-            static GameEditorTools& Tools() {
+            static AppEditorTools& Tools() {
                 return AppManager::GetInstance().GetEditorTools();
             }
 
@@ -148,7 +148,7 @@ namespace BECore::Tests {
                 return window != nullptr && window->DockIsActive && window->DockId == node;
             }
 
-            GameEditorPanels _panels;
+            AppEditorPanels _panels;
             GameCommandRunner _runner;
             int _stateDraws = 0;
             int _handsDraws = 0;
@@ -157,7 +157,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(GameEditorPanelsTest, AnOpenPanelIsDrawnOnceAFrameAndAClosedOneIsNot) {
+    TEST_F(AppEditorPanelsTest, AnOpenPanelIsDrawnOnceAFrameAndAClosedOneIsNot) {
         Settle();
         const int state = _stateDraws;
         const int hands = _handsDraws;
@@ -172,7 +172,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_handsDraws, hands + 2);
     }
 
-    TEST_F(GameEditorPanelsTest, NoPanelIsDrawnAfterASwitchOrAShutdown) {
+    TEST_F(AppEditorPanelsTest, NoPanelIsDrawnAfterASwitchOrAShutdown) {
         Settle();
         SwitchToPlain();
         const int state = _stateDraws;
@@ -189,7 +189,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_stateDraws, last);
     }
 
-    TEST_F(GameEditorPanelsTest, APanelThatSwitchesTheGameEndsTheWalk) {
+    TEST_F(AppEditorPanelsTest, APanelThatSwitchesTheGameEndsTheWalk) {
         Settle();
         const int state = _stateDraws;
         const int hands = _handsDraws;
@@ -202,10 +202,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(Tools().GetPanels().empty());
     }
 
-    TEST_F(GameEditorPanelsTest, ThePaletteRowOfAPanelClosesItAndBringsItBackToTheFront) {
+    TEST_F(AppEditorPanelsTest, ThePaletteRowOfAPanelClosesItAndBringsItBackToTheFront) {
         const ImGuiID node = DockPanelsAtTheRight();
         Settle();
-        GameEditorCommands commands;
+        AppEditorCommands commands;
         commands.Sync(&Tools());
         ASSERT_EQ(commands.GetCommands().size(), GetEditorCommands().size() + 2);
         const EditorCommand& row = commands.GetCommands()[GetEditorCommands().size()];
@@ -232,7 +232,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_handsDraws, hands);
     }
 
-    TEST_F(GameEditorPanelsTest, InDesktopAPanelHasTheSizeItAlwaysHad) {
+    TEST_F(AppEditorPanelsTest, InDesktopAPanelHasTheSizeItAlwaysHad) {
         Settle();
 
         const ImGuiWindow* const state = ImGui::FindWindowByName(kStateWindow);
@@ -241,7 +241,7 @@ namespace BECore::Tests {
         EXPECT_EQ(state->Size.y, kFirstUseHeight);
     }
 
-    TEST_F(GameEditorPanelsTest, InPhoneEveryOpenPanelFillsTheAreaUnderTheBarAndItsCloseButtonClosesIt) {
+    TEST_F(AppEditorPanelsTest, InPhoneEveryOpenPanelFillsTheAreaUnderTheBarAndItsCloseButtonClosesIt) {
         SetActiveEditorLayout(EditorLayoutKind::Phone);
         SetPhonePageArea({}, kBarHeight);
         Settle();
@@ -275,7 +275,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(Tools().GetPanels()[1]->open);
     }
 
-    TEST_F(GameEditorPanelsTest, ADockedPanelKeepsItsDockWhileAnotherGameIsActive) {
+    TEST_F(AppEditorPanelsTest, ADockedPanelKeepsItsDockWhileAnotherGameIsActive) {
         const ImGuiID node = DockPanelsAtTheRight();
         Settle();
         ASSERT_TRUE(IsDockedIn(kStateWindow, node));
@@ -289,7 +289,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(IsDockedIn(kHandsWindow, node));
     }
 
-    TEST_F(GameEditorPanelsTest, ADockedPanelKeepsItsDockInASavedLayout) {
+    TEST_F(AppEditorPanelsTest, ADockedPanelKeepsItsDockInASavedLayout) {
         const ImGuiID node = DockPanelsAtTheRight();
         Settle();
         ASSERT_TRUE(IsDockedIn(kStateWindow, node));

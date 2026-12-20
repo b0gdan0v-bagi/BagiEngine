@@ -35,7 +35,7 @@ namespace BECore::Tests {
         void Reset() override;
         IControllableApp* AsControllable() override;
 #if BE_WITH_EDITOR
-        void RegisterEditorTools(GameEditorTools& tools) override;
+        void RegisterEditorTools(AppEditorTools& tools) override;
 #endif
 
         std::expected<void, ControlError> WriteState(JsonWriter& writer) const override;
@@ -69,7 +69,7 @@ namespace BECore::Tests {
         mutable int writeActionsCalls = 0;
 #if BE_WITH_EDITOR
         /// What RegisterEditorTools() does; a test sets it before the game becomes active
-        MoveOnlyFunction<void(GameEditorTools&)> editorTools;
+        MoveOnlyFunction<void(AppEditorTools&)> editorTools;
 #endif
     };
 

@@ -9,14 +9,14 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Events/SubscriptionHolder.h>
+#include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
-#include <Games/GameEditorTools.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
+#include <Widgets/GamePanel/AppEditorCommands.h>
 #include <Widgets/GamePanel/GameCommandRunner.h>
-#include <Widgets/GamePanel/GameEditorCommands.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -31,8 +31,8 @@ namespace BECore::Tests {
         constexpr const char* kHostName = "##Host";
         constexpr StringView kDeal = "fakecontrollable.deal";
 
-        GameToolCommand CommandSaying(StringView name, StringView said, int& runs) {
-            GameToolCommand command;
+        AppToolCommand CommandSaying(StringView name, StringView said, int& runs) {
+            AppToolCommand command;
             command.name = name;
             command.run = [text = String(said), &runs](JsonView, JsonWriter& result) -> std::expected<void, ControlError> {
                 ++runs;
@@ -53,7 +53,7 @@ namespace BECore::Tests {
                 return PoolString();
             }
 
-            void RegisterEditorTools(GameEditorTools& tools) override {
+            void RegisterEditorTools(AppEditorTools& tools) override {
                 tools.AddCommand(CommandSaying("pause", "paused", runs));
             }
 
@@ -74,7 +74,7 @@ namespace BECore::Tests {
             }
         };
 
-        class GameEditorCommandsTest : public ::testing::Test {
+        class AppEditorCommandsTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -95,12 +95,12 @@ namespace BECore::Tests {
                 AppManager::GetInstance().SwitchTo(game);
             }
 
-            static GameEditorTools& Tools() {
+            static AppEditorTools& Tools() {
                 return AppManager::GetInstance().GetEditorTools();
             }
 
             /// Makes the fake game active with @p hook as its RegisterEditorTools()
-            static void ActivateFake(MoveOnlyFunction<void(GameEditorTools&)> hook) {
+            static void ActivateFake(MoveOnlyFunction<void(AppEditorTools&)> hook) {
                 SwitchTo("FakePlain"_intern);
                 for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
@@ -119,16 +119,16 @@ namespace BECore::Tests {
                 return nullptr;
             }
 
-            GameEditorCommands _commands;
+            AppEditorCommands _commands;
             GameCommandRunner _runner;
             ToastRecorder _toasts;
         };
 
         /// The runner's form in an ImGui context with no backend
-        class GameCommandRunnerFormTest : public GameEditorCommandsTest {
+        class GameCommandRunnerFormTest : public AppEditorCommandsTest {
         protected:
             void SetUp() override {
-                GameEditorCommandsTest::SetUp();
+                AppEditorCommandsTest::SetUp();
                 ImGui::CreateContext();
                 ImGuiIO& io = ImGui::GetIO();
                 io.DisplaySize = kDisplaySize;
@@ -141,7 +141,7 @@ namespace BECore::Tests {
                 SetActiveEditorLayout(EditorLayoutKind::Desktop);
                 _index.Disarm();
                 ImGui::DestroyContext();
-                GameEditorCommandsTest::TearDown();
+                AppEditorCommandsTest::TearDown();
             }
 
             void Frame() {
@@ -184,8 +184,8 @@ namespace BECore::Tests {
 
             /// A command with one optional switch; _arguments is what its last run got
             void ActivateShout() {
-                ActivateFake([this](GameEditorTools& tools) {
-                    GameToolCommand shout;
+                ActivateFake([this](AppEditorTools& tools) {
+                    AppToolCommand shout;
                     shout.name = "shout";
                     shout.params = {{"loud", GameCommandParamType::Boolean, false, ""}};
                     shout.run = [this](JsonView arguments, JsonWriter& result) -> std::expected<void, ControlError> {
@@ -205,7 +205,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(GameEditorCommandsTest, WithNoGameCommandTheListIsTheEditorsTable) {
+    TEST_F(AppEditorCommandsTest, WithNoGameCommandTheListIsTheEditorsTable) {
         _commands.Sync(&Tools());
 
         EXPECT_EQ(_commands.GetCommands().data(), GetEditorCommands().data());
@@ -215,10 +215,10 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.GetCommands().data(), GetEditorCommands().data());
     }
 
-    TEST_F(GameEditorCommandsTest, AGameCommandIsARowAfterTheTableThatThePaletteFinds) {
+    TEST_F(AppEditorCommandsTest, AGameCommandIsARowAfterTheTableThatThePaletteFinds) {
         int runs = 0;
-        ActivateFake([&runs](GameEditorTools& tools) {
-            GameToolCommand deal = CommandSaying("deal", "dealt", runs);
+        ActivateFake([&runs](AppEditorTools& tools) {
+            AppToolCommand deal = CommandSaying("deal", "dealt", runs);
             deal.title = "Deal a wall";
             tools.AddCommand(std::move(deal));
         });
@@ -238,9 +238,9 @@ namespace BECore::Tests {
         EXPECT_EQ(matches.front(), &row);
     }
 
-    TEST_F(GameEditorCommandsTest, ASwitchOfTheGameTakesItsRowsAwayAndMovesTheVersion) {
+    TEST_F(AppEditorCommandsTest, ASwitchOfTheGameTakesItsRowsAwayAndMovesTheVersion) {
         int runs = 0;
-        ActivateFake([&runs](GameEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
         _commands.Sync(&Tools());
         const uint64_t withGame = _commands.GetVersion();
         _commands.Sync(&Tools());
@@ -253,10 +253,10 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.GetCommands().data(), GetEditorCommands().data());
     }
 
-    TEST_F(GameEditorCommandsTest, EveryRowKeepsItsTitleWhenThereAreMany) {
+    TEST_F(AppEditorCommandsTest, EveryRowKeepsItsTitleWhenThereAreMany) {
         constexpr int kMany = 64;
         int runs = 0;
-        ActivateFake([&runs](GameEditorTools& tools) {
+        ActivateFake([&runs](AppEditorTools& tools) {
             for (int i = 0; i < kMany; ++i) {
                 const String name = Format("c{}", i);
                 tools.AddCommand(CommandSaying(StringView(name.data(), name.size()), "", runs));
@@ -272,9 +272,9 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(GameEditorCommandsTest, AMethodThatReadsLikeAnEditorCommandGetsNoRowAndIsNotRun) {
+    TEST_F(AppEditorCommandsTest, AMethodThatReadsLikeAnEditorCommandGetsNoRowAndIsNotRun) {
         ControlService service;
-        GameEditorTools tools;
+        AppEditorTools tools;
         EditorNamedGame game;
         tools.Activate(game, service);
         _runner.SetTools(&tools);
@@ -287,9 +287,9 @@ namespace BECore::Tests {
         tools.Clear();
     }
 
-    TEST_F(GameEditorCommandsTest, ACommandWithNoParametersRunsFromItsEventAndTellsTheResult) {
+    TEST_F(AppEditorCommandsTest, ACommandWithNoParametersRunsFromItsEventAndTellsTheResult) {
         int runs = 0;
-        ActivateFake([&runs](GameEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("deal", "dealt", runs)); });
 
         EditorCommandEvent::Emit(PoolString::Intern(kDeal));
         EditorCommandEvent::Emit(EditorCommandIds::kViewResetLayout);
@@ -298,13 +298,13 @@ namespace BECore::Tests {
         EXPECT_EQ(_toasts.toasts, (Vector<String>{"success: deal: \"dealt\""}));
     }
 
-    TEST_F(GameEditorCommandsTest, AFailureAndAMissingResultAreErrorToasts) {
-        ActivateFake([](GameEditorTools& tools) {
-            GameToolCommand failing;
+    TEST_F(AppEditorCommandsTest, AFailureAndAMissingResultAreErrorToasts) {
+        ActivateFake([](AppEditorTools& tools) {
+            AppToolCommand failing;
             failing.name = "failing";
             failing.run = [](JsonView, JsonWriter&) -> std::expected<void, ControlError> { return std::unexpected(MakeControlError("no_wall", "there is no wall")); };
             tools.AddCommand(std::move(failing));
-            GameToolCommand silent;
+            AppToolCommand silent;
             silent.name = "silent";
             silent.run = [](JsonView, JsonWriter&) -> std::expected<void, ControlError> { return {}; };
             tools.AddCommand(std::move(silent));
@@ -316,9 +316,9 @@ namespace BECore::Tests {
         EXPECT_EQ(_toasts.toasts, (Vector<String>{"error: failing: there is no wall", "error: silent: the command did not write exactly one value"}));
     }
 
-    TEST_F(GameEditorCommandsTest, ACommandMaySwitchTheGameInsideItsCall) {
-        ActivateFake([](GameEditorTools& tools) {
-            GameToolCommand leave;
+    TEST_F(AppEditorCommandsTest, ACommandMaySwitchTheGameInsideItsCall) {
+        ActivateFake([](AppEditorTools& tools) {
+            AppToolCommand leave;
             leave.name = "leave";
             leave.run = [](JsonView, JsonWriter& result) -> std::expected<void, ControlError> {
                 AppManager::GetInstance().SwitchTo("FakePlain"_intern);

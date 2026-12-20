@@ -8,7 +8,7 @@ namespace BECore {
 
     class IControllableApp;
 #if BE_WITH_EDITOR
-    class GameEditorTools;
+    class AppEditorTools;
 #endif
 
     /**
@@ -56,7 +56,7 @@ namespace BECore {
         /// Where the game adds its editor commands, debug panels and component categories (`.claude/rules/games-editor-tools.md`), called each time it has become active, after Start().
         /// It exists only in a build with the editor, so a game guards its override with `#if BE_WITH_EDITOR` too. A command that changes the state goes through
         /// ControlledReset / ControlledAction / ControlledSetState, or a recording does not replay
-        virtual void RegisterEditorTools(GameEditorTools& /*tools*/) {}
+        virtual void RegisterEditorTools(AppEditorTools& /*tools*/) {}
 
         /// An agent in the editor's chat is asked to change this game's content through the editor's tools, never its code (a content showcase: the demo). A game repository says yes for itself;
         /// the engine names no game. Editor builds only, so an override is guarded with `#if BE_WITH_EDITOR` too

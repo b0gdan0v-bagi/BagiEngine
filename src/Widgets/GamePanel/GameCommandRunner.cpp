@@ -3,11 +3,11 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/GameEditorTools.h>
+#include <Games/AppEditorTools.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/GamePanel/GameEditorCommands.h>
+#include <Widgets/GamePanel/AppEditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -41,15 +41,15 @@ namespace BECore {
             return;
         }
         const StringView id = event.commandId.ToStringView();
-        if (const IntrusivePtr<GameToolPanelEntry> panel = FindPanelOfViewCommand(*_tools, id)) {
+        if (const IntrusivePtr<AppToolPanelEntry> panel = FindPanelOfViewCommand(*_tools, id)) {
             panel->open = !panel->open;
             return;
         }
-        const IntrusivePtr<GameToolCommandEntry> entry = _tools->FindCommand(id);
+        const IntrusivePtr<AppToolCommandEntry> entry = _tools->FindCommand(id);
         if (!entry) {
             return;
         }
-        const GameToolCommand& command = entry->command;
+        const AppToolCommand& command = entry->command;
         if (command.params.empty()) {
             Run(id, "{}");
             return;
@@ -64,7 +64,7 @@ namespace BECore {
     }
 
     void GameCommandRunner::Run(StringView method, StringView arguments) {
-        const IntrusivePtr<GameToolCommandEntry> entry = _tools != nullptr ? _tools->FindCommand(method) : IntrusivePtr<GameToolCommandEntry>();
+        const IntrusivePtr<AppToolCommandEntry> entry = _tools != nullptr ? _tools->FindCommand(method) : IntrusivePtr<AppToolCommandEntry>();
         if (!entry) {
             return;
         }

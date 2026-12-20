@@ -46,7 +46,7 @@ namespace BECore::Tests {
     }
 
 #if BE_WITH_EDITOR
-    void FakeControllableGame::RegisterEditorTools(GameEditorTools& tools) {
+    void FakeControllableGame::RegisterEditorTools(AppEditorTools& tools) {
         if (editorTools) {
             editorTools(tools);
         }

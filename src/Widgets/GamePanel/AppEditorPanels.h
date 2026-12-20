@@ -6,19 +6,19 @@
 
 namespace BECore {
 
-    class GameEditorTools;
+    class AppEditorTools;
 
     /**
-     * @brief Draws the debug panels of the active game (`GameEditorTools`) as editor windows.
+     * @brief Draws the debug panels of the active game (`AppEditorTools`) as editor windows.
      *
      * A window's ImGui id is made of the game's prefix and the panel's id, so its place and dock stay in the ImGui settings while another game is active
      * and in a saved layout. It keeps no entry between frames: a callback dies with the registry's own entry, while its game is alive.
      */
-    class GameEditorPanels {
+    class AppEditorPanels {
     public:
         /// Draws every open panel; a reopened one comes to the front. Once per frame, after the window that hosts the dock space has ended. Null: there
         /// is no registry. A panel's callback may switch the game, which ends the walk
-        void Draw(GameEditorTools* tools);
+        void Draw(AppEditorTools* tools);
 
     private:
         struct Window {
@@ -28,9 +28,9 @@ namespace BECore {
         };
 
         /// Makes the windows again when the registry is another one or its version moved
-        void Sync(const GameEditorTools& tools);
+        void Sync(const AppEditorTools& tools);
 
-        const GameEditorTools* _tools = nullptr;
+        const AppEditorTools* _tools = nullptr;
         uint64_t _version = 0;
         Vector<Window> _windows;  // parallel to the registry's panels
     };

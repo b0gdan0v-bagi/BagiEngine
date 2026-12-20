@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
-#include <Games/GameEditorTools.h>
+#include <Games/AppEditorTools.h>
 #include <cstddef>
 #include <expected>
 

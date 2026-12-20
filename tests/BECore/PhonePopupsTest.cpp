@@ -1,5 +1,5 @@
 // The popups of the Phone layout stay inside the work area: the helpers of PhoneWindowPlacement, and the real command palette (the modals of the editor have their
-// cases next to their own code: PanelInterpreterTest, GameEditorCommandsTest, ToastOverlayTest).
+// cases next to their own code: PanelInterpreterTest, AppEditorCommandsTest, ToastOverlayTest).
 
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>

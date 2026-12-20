@@ -1,7 +1,7 @@
-#include "GameEditorPanels.h"
+#include "AppEditorPanels.h"
 
 #include <BECore/Memory/MemTag.h>
-#include <Games/GameEditorTools.h>
+#include <Games/AppEditorTools.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <imgui.h>
 
@@ -14,7 +14,7 @@ namespace BECore {
 
     }  // namespace
 
-    void GameEditorPanels::Sync(const GameEditorTools& tools) {
+    void AppEditorPanels::Sync(const AppEditorTools& tools) {
         if (&tools == _tools && tools.GetVersion() == _version) {
             return;
         }
@@ -22,19 +22,19 @@ namespace BECore {
         _version = tools.GetVersion();
         _windows.clear();
         _windows.reserve(tools.GetPanels().size());
-        for (const IntrusivePtr<GameToolPanelEntry>& entry : tools.GetPanels()) {
+        for (const IntrusivePtr<AppToolPanelEntry>& entry : tools.GetPanels()) {
             _windows.push_back(Window{Format("{}###GamePanel/{}/{}", entry->panel.title, tools.GetPrefix(), entry->panel.id), PoolString::Intern(entry->panel.id), entry->open});
         }
     }
 
-    void GameEditorPanels::Draw(GameEditorTools* tools) {
+    void AppEditorPanels::Draw(AppEditorTools* tools) {
         if (tools == nullptr) {
             return;
         }
         Sync(*tools);
         for (size_t i = 0; i < _windows.size(); ++i) {
             // Held for the call: the callback may take its own entry out of the registry
-            const IntrusivePtr<GameToolPanelEntry> entry = tools->GetPanels()[i];
+            const IntrusivePtr<AppToolPanelEntry> entry = tools->GetPanels()[i];
             Window& window = _windows[i];
             if (!entry->open) {
                 window.shown = false;

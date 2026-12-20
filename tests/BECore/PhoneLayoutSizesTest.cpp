@@ -16,8 +16,8 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
+#include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
-#include <Games/GameEditorTools.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -128,13 +128,13 @@ namespace BECore::Tests {
             AppManager::GetInstance().SwitchTo("FakePlain"_intern);
             for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 if (auto* fake = game->Cast<FakeControllableGame>()) {
-                    fake->editorTools = [](GameEditorTools& tools) {
-                        GameToolPanel state;
+                    fake->editorTools = [](AppEditorTools& tools) {
+                        AppToolPanel state;
                         state.id = "state";
                         state.title = "State";
                         state.draw = [] { ImGui::TextUnformatted("state"); };
                         tools.AddPanel(std::move(state));
-                        GameToolPanel hands;
+                        AppToolPanel hands;
                         hands.id = "hands";
                         hands.draw = [] { ImGui::TextUnformatted("hands"); };
                         tools.AddPanel(std::move(hands));

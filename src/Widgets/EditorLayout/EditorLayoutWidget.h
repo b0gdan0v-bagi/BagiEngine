@@ -18,9 +18,9 @@
 #include <Widgets/EditorLayout/StatusBar.h>
 #include <Widgets/EditorLayout/WorkspaceSwitcher.h>
 #include <Widgets/Feedback/ToastOverlay.h>
+#include <Widgets/GamePanel/AppEditorCommands.h>
+#include <Widgets/GamePanel/AppEditorPanels.h>
 #include <Widgets/GamePanel/GameCommandRunner.h>
-#include <Widgets/GamePanel/GameEditorCommands.h>
-#include <Widgets/GamePanel/GameEditorPanels.h>
 #include <Widgets/Todo/TodoOpenUrl.h>
 #include <expected>
 #include <imgui.h>
@@ -127,10 +127,10 @@ namespace BECore {
 
         CommandPalette _palette;
         Optional<EditorBrowserInput> _browserInput;  // only in the browser host
-        GameEditorCommands _gameCommands;            // the rows of the palette: the table and the active game's
+        AppEditorCommands _gameCommands;             // the rows of the palette: the table and the active game's
         bool _commandControlRegistered = false;      // `editor_commands` and `editor_command` are on the control service until the destructor
         GameCommandRunner _gameRunner;
-        GameEditorPanels _gamePanels;
+        AppEditorPanels _gamePanels;
 
         Optional<WorkspaceSwitcher> _workspaces;
         PhoneLayoutModel _phonePages;

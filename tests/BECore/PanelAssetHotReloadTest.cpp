@@ -13,8 +13,8 @@
 #include <Common/TestFiles.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
+#include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
-#include <Games/GameEditorTools.h>
 #include <Generated/PanelHotReloadProbe.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
@@ -756,11 +756,11 @@ namespace BECore::Tests {
             SwitchTo("FakePlain"_intern);
             for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 if (auto* fake = game->Cast<FakeControllableGame>()) {
-                    fake->editorTools = [withDeal](GameEditorTools& tools) {
+                    fake->editorTools = [withDeal](AppEditorTools& tools) {
                         if (!withDeal) {
                             return;
                         }
-                        GameToolCommand deal;
+                        AppToolCommand deal;
                         deal.name = "deal";
                         deal.run = [](JsonView, JsonWriter& result) -> std::expected<void, ControlError> {
                             result.Null();
