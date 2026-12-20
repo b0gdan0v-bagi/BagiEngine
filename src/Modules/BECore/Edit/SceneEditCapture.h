@@ -1,6 +1,7 @@
 #pragma once
 
 #include <BECore/Edit/ComponentEditState.h>
+#include <BECore/PoolString/PoolString.h>
 #include <BECore/RefCounted/IntrusivePtr.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
@@ -17,9 +18,10 @@ namespace BECore {
      */
     class SceneEditCapture {
     public:
-        /// Ends the edit without a step and lets go of what was held
+        /// Ends the edit without a step and lets go of what was held. A node id SceneEditHistory::MakeReference() gave stays on its node
         void Release() {
             _targets.clear();
+            _ids.clear();
             _scene = 0;
         }
 
@@ -31,7 +33,15 @@ namespace BECore {
             ComponentEditState state;
         };
 
+        /// A node id given while the edit was open (SceneEditHistory::MakeReference)
+        struct GivenId {
+            uint64_t node = 0;
+            PoolString id;
+            bool isInstanceId = false;
+        };
+
         Vector<Target> _targets;
+        Vector<GivenId> _ids;
         uint64_t _scene = 0;  // the runtime id of the root of the scene of the open edit; 0 while none is open
     };
 

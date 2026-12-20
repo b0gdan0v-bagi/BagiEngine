@@ -8,6 +8,7 @@ namespace BECore {
     class ComponentBaseline;
     struct ComponentTouches;
     class FieldTooltips;
+    struct ReferenceHost;
 
     /**
      * @brief Inspector function type: renders ImGui widgets for a component
@@ -57,13 +58,17 @@ namespace BECore {
      * With @p tooltips a top-level field of the generic inspector shows its help tooltip in place of the attribute's one, and a custom inspector gets the same
      * tooltips through ShowFieldHelp.
      *
+     * With @p references the generic inspector shows a node or component reference with a picker; without it such a field is its text.
+     *
      * @param component The component to inspect and edit (must not be null)
      * @param touches What TouchHighlights knows of this component; null draws it unmarked
      * @param baseline What the component is compared with and reset by; null marks no difference
      * @param tooltips The help of the fields; null draws no more than the attributes say
+     * @param references The node of the component and how a picked node is named; null for a component that stands in no scene
      * @return True if any field was changed
      */
-    bool RenderComponentInspector(IComponent* component, const ComponentTouches* touches = nullptr, ComponentBaseline* baseline = nullptr, FieldTooltips* tooltips = nullptr);
+    bool RenderComponentInspector(IComponent* component, const ComponentTouches* touches = nullptr, ComponentBaseline* baseline = nullptr, FieldTooltips* tooltips = nullptr,
+                                  const ReferenceHost* references = nullptr);
 
     /**
      * @brief For a custom inspector: shows the help of the field of this serialized name while the item drawn last is hovered

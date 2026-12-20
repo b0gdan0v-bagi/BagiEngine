@@ -214,12 +214,6 @@ namespace BECore {
         _rect = SearchComponent<RectComponent>();
     }
 
-    void SceneNode::WireToScene(Scene* scene, SceneNode* parent) {
-        _parent = parent;
-        LinkSubtree();
-        AttachSubtree(scene, parent);
-    }
-
     void SceneNode::LinkSubtree() {
         // A load wrote the list directly, and the first OnAttached() may ask for a sibling listed after its component
         RefreshGeometry();
@@ -370,7 +364,25 @@ namespace BECore {
     }
 
     void SceneNode::SetSourceRef(PoolString sourceRef) {
+        // It moves the ids below to another scope
+        if (_scene && sourceRef != _sourceRef) {
+            _scene->NodeIdsChanged({});
+        }
         _sourceRef = sourceRef;
+    }
+
+    void SceneNode::SetRefId(PoolString id) {
+        if (_scene && id != _refId) {
+            _scene->NodeIdsChanged({});
+        }
+        _refId = id;
+    }
+
+    void SceneNode::SetInstanceId(PoolString id) {
+        if (_scene && id != _instanceId) {
+            _scene->NodeIdsChanged({});
+        }
+        _instanceId = id;
     }
 
     EditorFlags SceneNode::GetEditorFlags() const {

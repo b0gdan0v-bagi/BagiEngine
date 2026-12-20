@@ -120,8 +120,11 @@ namespace BECore {
 
         if (!record._instances.empty()) {
             ScenesWillRestoreEvent::Emit();
-            for (const PrefabApplyUndo::Instance& instance : record._instances) {
-                result.restored += PutBack(scene, instance.id, instance.snapshot, result.notes) ? 1u : 0u;
+            {
+                const Scene::ReferenceCheckHold hold(scene);
+                for (const PrefabApplyUndo::Instance& instance : record._instances) {
+                    result.restored += PutBack(scene, instance.id, instance.snapshot, result.notes) ? 1u : 0u;
+                }
             }
             // The steps of a list address by index, which may name another element now
             CoreManager::GetSceneEditHistory().DropSteps();

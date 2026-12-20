@@ -44,10 +44,93 @@ namespace BECore {
         _rootNode = BECore::New<SceneNode>();
         _rootNode->_name = "Root"_intern;
         _rootNode->_scene = this;
+        _ids.Invalidate();
 
+        // The whole tree stands while it is checked, so a reference reaches a node that stands after its owner
         for (auto& node : _nodes) {
-            node->WireToScene(this, _rootNode.Get());
+            node->_parent = _rootNode.Get();
+            node->LinkSubtree();
             _rootNode->_children.push_back(node);
+        }
+        CheckReferences(*_rootNode);
+        // Then the nodes join one at a time, which is how their components see the children of the root; references find all of them
+        _rootNode->_children.clear();
+        for (auto& node : _nodes) {
+            _ids.Join(*node);
+        }
+        for (auto& node : _nodes) {
+            node->AttachSubtree(this, _rootNode.Get());
+            _rootNode->_children.push_back(node);
+            _ids.Joined(*node);
+        }
+    }
+
+    void Scene::AttachChild(const IntrusivePtr<SceneNode>& node, SceneNode& parent, size_t index) {
+        InvalidateDrawOrder();
+        node->_parent = &parent;
+        node->LinkSubtree();
+        if (_referenceCheckHolds != 0) {
+            _uncheckedNodes.push_back(node);
+        } else {
+            // Among the children for the check, so the paths it reports are those the nodes are about to have
+            const auto at = parent._children.begin() + static_cast<ptrdiff_t>(eastl::min(index, parent._children.size()));
+            const auto checked = parent._children.insert(at, node);
+            _ids.SubtreeChanged(*node);
+            CheckReferences(*node);
+            parent._children.erase(checked);
+        }
+
+        _ids.Join(*node);
+        node->AttachSubtree(this, &parent);
+        // Counted after the wiring: a component may have made children of the parent meanwhile
+        const size_t place = eastl::min(index, parent._children.size());
+        parent._children.insert(parent._children.begin() + static_cast<ptrdiff_t>(place), node);
+        _ids.Joined(*node);
+        _ids.SubtreeChanged(*node);
+        // A write above it during the wiring did not find it among the children
+        node->InvalidateWorlds();
+    }
+
+    Scene::ReferenceCheckHold::ReferenceCheckHold(Scene& scene) : _scene(&scene) {
+        ++scene._referenceCheckHolds;
+    }
+
+    Scene::ReferenceCheckHold::ReferenceCheckHold(ReferenceCheckHold&& other) noexcept : _scene(eastl::exchange(other._scene, nullptr)) {}
+
+    Scene::ReferenceCheckHold::~ReferenceCheckHold() {
+        if (_scene != nullptr && --_scene->_referenceCheckHolds == 0) {
+            _scene->CheckHeldReferences();
+        }
+    }
+
+    void Scene::CheckHeldReferences() {
+        // Taken first: loading an asset may run code that inserts
+        const Vector<IntrusivePtr<SceneNode>> unchecked = eastl::move(_uncheckedNodes);
+        _uncheckedNodes.clear();
+        for (const IntrusivePtr<SceneNode>& node : unchecked) {
+            // One below another of them is checked with that one
+            const bool covered = eastl::any_of(unchecked.begin(), unchecked.end(), [&node](const IntrusivePtr<SceneNode>& other) { return node->IsDescendantOf(*other); });
+            if (!covered && IsInTree(*node)) {
+                CheckReferences(*node);
+            }
+        }
+    }
+
+    void Scene::CheckReferences(SceneNode& subtree) const {
+        Vector<ReferenceProblem> problems;
+        FindReferenceProblems(subtree, ReferenceCheck::Load, problems);
+        for (const ReferenceProblem& problem : problems) {
+            LOG_ERROR("Scene '{}': node '{}', {}{}{}: {}", _name.CStr(), problem.nodePath, problem.component, problem.component.empty() ? "" : ".", problem.field, problem.message);
+        }
+    }
+
+    SceneNode* Scene::FindNodeByReferenceId(const SceneNode& scope, StringView id) const {
+        return _rootNode ? _ids.Find(*_rootNode, scope, id) : nullptr;
+    }
+
+    void Scene::ForEachDuplicateReferenceId(FunctionRef<void(SceneNode& first, SceneNode& later, PoolString id)> report) const {
+        if (_rootNode) {
+            _ids.ForEachDuplicate(*_rootNode, report);
         }
     }
 
@@ -204,6 +287,10 @@ namespace BECore {
 
     uint32_t Scene::GetDrawPass() const {
         return _drawPass;
+    }
+
+    void Scene::NodeIdsChanged(PassKey<SceneNode>) {
+        _ids.Invalidate();
     }
 
     void Scene::NodeOrderChanged(PassKey<SceneNode>) {
@@ -431,14 +518,7 @@ namespace BECore {
             return false;
         }
 
-        InvalidateDrawOrder();
-        node->WireToScene(this, target);
-        // Counted after the wiring: a component may have made children of the target meanwhile
-        const size_t place = eastl::min(index, target->_children.size());
-        SceneNode& inserted = *node;
-        target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), eastl::move(node));
-        // A write above it during the wiring did not find it among the children
-        inserted.InvalidateWorlds();
+        AttachChild(node, *target, index);
         return true;
     }
 
@@ -464,6 +544,7 @@ namespace BECore {
         target->_children.insert(target->_children.begin() + static_cast<ptrdiff_t>(place), held);
         node._parent = target;
         node.InvalidateWorlds();
+        _ids.SubtreeChanged(node);
         ++_moveCount;
         return true;
     }
@@ -498,12 +579,10 @@ namespace BECore {
         AppendNodeElement(document, node, NodeWriteOptions{.skipGenerated = true, .keepSourceRefs = true});
         auto copy = DeserializeNode(document.document_element(), Format("{} copy of {}", _name.CStr(), node.GetName().CStr()));
         copy->SetName(FreeSiblingName(*parent, Format("{} (copy", node.GetName().CStr()), ")"));
+        RenameCopiedIds(node, *copy);
 
-        InvalidateDrawOrder();
-        copy->WireToScene(this, parent);
         const auto at = eastl::find_if(parent->_children.begin(), parent->_children.end(), [&node](const IntrusivePtr<SceneNode>& child) { return child.Get() == &node; });
-        parent->_children.insert(at == parent->_children.end() ? at : at + 1, copy);
-        copy->InvalidateWorlds();
+        AttachChild(copy, *parent, at == parent->_children.end() ? kAppend : static_cast<size_t>(at - parent->_children.begin()) + 1);
         return copy;
     }
 
@@ -522,6 +601,7 @@ namespace BECore {
 
     void Scene::NodeRemoved(SceneNode& node, PassKey<SceneNode>) {
         InvalidateDrawOrder();
+        _ids.SubtreeChanged(node);
         ReleaseSubtree(node);
     }
 

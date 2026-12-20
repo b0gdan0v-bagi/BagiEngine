@@ -114,6 +114,7 @@ namespace BECore {
     bool SceneStateSnapshot::RestoreNodes(Scene& scene, const Vector<KeptNode>& nodes) {
         bool complete = true;
         IntrusivePtr<SceneNode> previous;
+        const Scene::ReferenceCheckHold hold(scene);
         for (const KeptNode& kept : nodes) {
             SceneNode* const node = kept.snapshot.Restore(scene);
             if (node == nullptr) {

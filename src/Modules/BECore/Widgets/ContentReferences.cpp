@@ -108,13 +108,21 @@ namespace BECore {
                 } else if (drawer == kConfigDrawerName) {
                     CheckConfig(name, value);
                 } else {
-                    CheckAsset(name, value.ToStringView());
+                    CheckAsset(name, value.ToStringView(), _fields.back()->asset);
                 }
                 return false;
             }
             bool Visit(StringView name, String& value) override {
                 if (!value.empty() && !_fields.empty()) {
-                    CheckAsset(name, StringView(value));
+                    CheckAsset(name, StringView(value), _fields.back()->asset);
+                }
+                return false;
+            }
+
+            // A node or component reference is judged against the tree it stands in (FindReferenceProblems), not here
+            bool VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) override {
+                if (info.target == ReferenceTarget::Asset && !text.Empty()) {
+                    CheckAsset(name, text.ToStringView(), info.assetKind);
                 }
                 return false;
             }
@@ -188,8 +196,7 @@ namespace BECore {
                 }
             }
 
-            void CheckAsset(StringView name, StringView value) {
-                const AssetKind kind = _fields.back()->asset;
+            void CheckAsset(StringView name, StringView value, AssetKind kind) {
                 if (kind == AssetKind::None || _sources.files == nullptr) {
                     return;
                 }
@@ -197,7 +204,9 @@ namespace BECore {
                 if (!outside && (ContentFileExists(*_sources.files, value) || (kind == AssetKind::Node && IsNodeFileOfRef(*_sources.files, value)))) {
                     return;
                 }
-                Report(name, Format("the {} file '{}' {}", EnumUtils<AssetKind>::ToString(kind), ShownClientText(value), outside ? kOutsideContent : kDoesNotExist));
+                // `Other` is the kind of a resource class of no kind of its own, which says nothing to a reader
+                const StringView kindName = kind == AssetKind::Other ? StringView("asset") : EnumUtils<AssetKind>::ToString(kind);
+                Report(name, Format("the {} file '{}' {}", kindName, ShownClientText(value), outside ? kOutsideContent : kDoesNotExist));
             }
 
             const ContentReferenceSources& _sources;

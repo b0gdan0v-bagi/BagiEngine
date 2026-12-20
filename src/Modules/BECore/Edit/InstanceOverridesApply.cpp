@@ -15,6 +15,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/SceneReferences.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/Widgets/ContentDocuments.h>
 #include <EASTL/algorithm.h>
@@ -144,6 +145,57 @@ namespace BECore {
                 list = &element->children;
             }
             return element;
+        }
+
+        /// The node and component references that name nothing inside the node file as @p document holds it now. Their `node` is gone with the view
+        Vector<ReferenceProblem> DanglingIn(const NodeFileDocument& document) {
+            Vector<ReferenceProblem> problems;
+            if (const IntrusivePtr<SceneNode> view = document.MakeView()) {
+                view->LinkParents();
+                FindReferenceProblems(*view, ReferenceCheck::Content, problems);
+            }
+            problems.erase(eastl::remove_if(problems.begin(), problems.end(), [](const ReferenceProblem& problem) { return problem.duplicateId; }), problems.end());
+            return problems;
+        }
+
+        /**
+         * @brief Makes @p write, one step of @p document, and takes it back when it put a reference into the file that names nothing there: the id a pick in an
+         * instance needs may be an override of that instance, so the text would dangle in every other one
+         *
+         * A write that @p removes is not held to this, since what it takes away is gone from the instance too.
+         *
+         * @return The references that had the write taken back, none when it stands; or why it failed
+         */
+        std::expected<Vector<ReferenceProblem>, String> WriteResolved(NodeFileDocument& document, bool removes, FunctionRef<std::expected<void, ControlError>()> write) {
+            Vector<ReferenceProblem> before = removes ? Vector<ReferenceProblem>() : DanglingIn(document);
+            const size_t position = document.PeekHistory().GetPosition();
+            if (const std::expected<void, ControlError> written = write(); !written) {
+                return std::unexpected(String(written.error().message));
+            }
+            Vector<ReferenceProblem> added;
+            if (removes) {
+                return added;
+            }
+            for (ReferenceProblem& problem : DanglingIn(document)) {
+                const auto same = eastl::find_if(before.begin(), before.end(), [&problem](const ReferenceProblem& other) {
+                    return other.component == problem.component && other.field == problem.field && other.text == problem.text;
+                });
+                if (same != before.end()) {
+                    before.erase(same);
+                } else {
+                    added.push_back(eastl::move(problem));
+                }
+            }
+            if (!added.empty()) {
+                if (const auto back = document.JumpTo(position); !back) {
+                    return std::unexpected(String(back.error().message));
+                }
+            }
+            return added;
+        }
+
+        String NamesNothing(PoolString text) {
+            return Format("the reference '{}' names nothing inside the node file: its target, or the id that names it, is not there", text.ToStringView());
         }
 
         ContentAddress AddressOf(const String& path, StringView componentType, uint32_t ordinal) {
@@ -454,9 +506,14 @@ namespace BECore {
                     continue;
                 }
                 const auto splice = [this, &item, node](NodeFormEdit& edit) { return Splice(item, *node, edit); };
-                const auto written = document.ChangeForm(AddressOf(target.path, {}, 0), splice, Format("Apply {}", item.label));
+                const auto change = [&] { return document.ChangeForm(AddressOf(target.path, {}, 0), splice, Format("Apply {}", item.label)); };
+                const auto written = WriteResolved(document, IsRemoval(item.kind), change);
                 if (!written) {
-                    Skip(item, written.error().message);
+                    Skip(item, written.error());
+                    continue;
+                }
+                if (!written->empty()) {
+                    Skip(item, NamesNothing(written->front().text));
                     continue;
                 }
                 target.done = true;
@@ -586,15 +643,43 @@ namespace BECore {
             }
             if (!writes->empty()) {
                 const ContentAddress address = AddressOf(group.path, group.componentType, group.ordinal);
-                if (const auto written = document.SetMany(address, Span<const ContentWrite>(writes->data(), writes->size())); !written) {
-                    SkipGroup(group, written.error().message);
+                const auto set = [&] { return document.SetMany(address, Span<const ContentWrite>(writes->data(), writes->size())); };
+                const auto written = WriteResolved(document, false, set);
+                if (!written) {
+                    SkipGroup(group, written.error());
                     return false;
+                }
+                if (!written->empty()) {
+                    return WriteWithout(document, group, *written);
                 }
             }
             for (const size_t at : group.targets) {
                 _targets[at].done = true;
             }
             return !writes->empty();
+        }
+
+        /// Skips the fields of @p group that hold one of @p unresolved and writes the rest; the whole group when none can be told (a field of a canvas element)
+        bool WriteWithout(NodeFileDocument& document, const Group& group, const Vector<ReferenceProblem>& unresolved) {
+            Group rest = group;
+            rest.targets.clear();
+            for (const size_t at : group.targets) {
+                const InstanceOverride& item = _targets[at].item;
+                const auto held = eastl::find_if(unresolved.begin(), unresolved.end(), [&item](const ReferenceProblem& problem) {
+                    const StringView path(problem.field.data(), problem.field.size());
+                    return item.kind == InstanceOverrideKind::ComponentField && path.substr(0, path.find_first_of(".[")) == item.field->name;
+                });
+                if (held == unresolved.end()) {
+                    rest.targets.push_back(at);
+                } else {
+                    Skip(item, NamesNothing(held->text));
+                }
+            }
+            if (rest.targets.size() == group.targets.size()) {
+                SkipGroup(group, NamesNothing(unresolved.front().text));
+                return false;
+            }
+            return !rest.targets.empty() && WriteGroup(document, rest);
         }
 
         std::expected<Vector<ContentWrite>, String> CollectComponent(const Group& group, IComponent& file, IComponent& live) {

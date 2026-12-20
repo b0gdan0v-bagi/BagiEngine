@@ -34,6 +34,9 @@ namespace BECore {
         /// Takes the state of @p component, shown by the card @p card, ahead of whatever the card may write
         void BeginCard(Scene& scene, size_t card, IComponent& component);
 
+        /// SceneEditHistory::MakeReference for a reference that the component of the card @p card holds; between its BeginCard and CommitCard
+        [[nodiscard]] Optional<PoolString> MakeReference(Scene& scene, size_t card, const SceneNode& from, SceneNode& target);
+
         /// Records what the card changed since its BeginCard
         void CommitCard(Scene& scene, size_t card, const IComponent& component);
 

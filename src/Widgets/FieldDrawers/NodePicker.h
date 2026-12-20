@@ -16,4 +16,14 @@ namespace BECore {
      */
     [[nodiscard]] Optional<PoolString> DrawNodePicker(const char* id, const SceneNode& root, StringView current);
 
+    /**
+     * @brief The picker of the node a reference names: the tree of the nodes below @p root, with a search box and "(none)" first
+     *
+     * With @p componentType only a node that has a component of that class is offered. A generated node and what is below it are not, since a file holds no
+     * such node, and a locked node's row is disabled. @p current is the node named now, null for none.
+     *
+     * @return The node clicked, null for "(none)"; empty while nothing was clicked
+     */
+    [[nodiscard]] Optional<SceneNode*> DrawNodeReferencePicker(const char* id, const SceneNode& root, const SceneNode* current, StringView componentType);
+
 }  // namespace BECore

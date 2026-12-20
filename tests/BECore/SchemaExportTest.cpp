@@ -5,7 +5,10 @@
 #include <BECore/Control/SchemaExport.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/MathTypes.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/TypeRegistry.h>
+#include <BECore/Renderer/ITexture.h>
+#include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/SchemaExportReference.h>
 #include <BECore/Widgets/IWidget.h>
 #include <Common/ControlTestSupport.h>
@@ -315,6 +318,21 @@ namespace BECore::Tests {
 
         const JsonDoc list = DocOf(*MakeTypeSchemaDesc(DescribeType<Vector<Color>>()));
         EXPECT_EQ(StringOf(Member(list, "element"), "object"), "Color");
+    }
+
+    TEST_F(SchemaExportPayloadTest, AReferenceIsAStringThatSaysWhatItNames) {
+        const JsonDoc node = DocOf(*MakeTypeSchemaDesc(DescribeType<NodeRef>()));
+        EXPECT_EQ(String(node.Root().Raw()), R"({"kind":"string","reference":"node","soft":false})");
+
+        const JsonDoc component = DocOf(*MakeTypeSchemaDesc(DescribeType<SoftComponentRef<TransformComponent>>()));
+        EXPECT_EQ(String(component.Root().Raw()), R"({"kind":"string","object":"TransformComponent","reference":"component","soft":true})");
+
+        const JsonDoc assets = DocOf(*MakeTypeSchemaDesc(DescribeType<Vector<AssetRef<ITexture>>>()));
+        const JsonView element = Member(assets, "element");
+        EXPECT_EQ(StringOf(element, "reference"), "asset");
+        EXPECT_EQ(StringOf(element, "object"), "ITexture");
+
+        EXPECT_FALSE(MemberOf(DocOf(*MakeTypeSchemaDesc(DescribeType<PoolString>())), "reference").IsValid());
     }
 
     TEST_F(SchemaExportTest, MembersThatDoNotApplyAreAbsent) {

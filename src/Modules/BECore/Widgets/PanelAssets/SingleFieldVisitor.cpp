@@ -103,6 +103,10 @@ namespace BECore {
         return Admits(name) && _inner.Visit(name, value);
     }
 
+    bool SingleFieldVisitor::VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) {
+        return Admits(name) && _inner.VisitReference(name, info, text);
+    }
+
     bool SingleFieldVisitor::VisitEnum(StringView name, const StringView* enumNames, size_t enumCount, size_t& selectedIndex) {
         return Admits(name) && _inner.VisitEnum(name, enumNames, enumCount, selectedIndex);
     }

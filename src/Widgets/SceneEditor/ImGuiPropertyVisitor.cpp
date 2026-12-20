@@ -1,15 +1,20 @@
 #include "ImGuiPropertyVisitor.h"
 
+#include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneNode.h>
 #include <BECore/Values/Explain/ValueContextRegistry.h>
 #include <BECore/Values/Explain/ValueExplain.h>
 #include <Widgets/AssetBrowser/AssetDrag.h>
 #include <Widgets/EditorLayout/EditorControls.h>
+#include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/Feedback/TouchFlashDraw.h>
 #include <Widgets/Feedback/TouchHighlights.h>
 #include <Widgets/FieldDrawers/AssetPicker.h>
 #include <Widgets/FieldDrawers/FieldDrawers.h>
+#include <Widgets/FieldDrawers/NodePicker.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTextInput.h>
+#include <Widgets/ImGuiTheme.h>
 #include <Widgets/SceneEditor/ComponentBaseline.h>
 #include <Widgets/SceneEditor/DefaultMarkDraw.h>
 #include <Widgets/SceneEditor/FieldTooltips.h>
@@ -306,7 +311,10 @@ namespace BECore {
         if (bool changed = false; VisitNamed(name, value, changed)) {
             return changed;
         }
-        const FieldAttributes& attributes = CurrentField();
+        return EditText(name, value, CurrentField());
+    }
+
+    bool ImGuiPropertyVisitor::EditText(StringView name, PoolString& value, const FieldAttributes& attributes) {
         const DisabledScope disabled(attributes);
         const int id = NextId(name);
         char label[128];
@@ -327,6 +335,87 @@ namespace BECore {
         }
         if (typed) {
             value = PoolString::Intern(*typed);
+        }
+        return Edited(typed.has_value());
+    }
+
+    bool ImGuiPropertyVisitor::VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) {
+        if (bool changed = false; VisitNamed(name, text, changed)) {
+            return changed;
+        }
+        if (info.target == ReferenceTarget::Asset) {
+            FieldAttributes attributes = CurrentField();
+            // `Other` is no kind of file a picker can list
+            if (info.assetKind != AssetKind::Other) {
+                attributes.asset = info.assetKind;
+            }
+            return EditText(name, text, attributes);
+        }
+        return _references != nullptr ? EditNodeReference(name, info, text) : EditText(name, text, CurrentField());
+    }
+
+    bool ImGuiPropertyVisitor::EditNodeReference(StringView name, const ReferenceInfo& info, PoolString& text) {
+        const FieldAttributes& attributes = CurrentField();
+        const DisabledScope disabled(attributes);
+        const int id = NextId(name);
+        char label[128];
+        MakeLabel(label, sizeof(label), name, id);
+        const bool wantsComponent = info.target == ReferenceTarget::Component;
+        const StringView componentType = wantsComponent ? info.typeName : StringView{};
+        const SceneNode* const target = text.Empty() ? nullptr : FindReferencedNode(_references->owner, text.ToStringView());
+
+        Optional<SceneNode*> picked;
+        if (!attributes.readOnly) {
+            const SceneNode* root = &_references->owner;
+            while (root->GetParent() != nullptr) {
+                root = root->GetParent();
+            }
+            char button[128];
+            snprintf(button, sizeof(button), "%.*s_pick%d", static_cast<int>(name.size()), name.data(), id);
+            const float width = ImGui::CalcItemWidth();
+            picked = DrawNodeReferencePicker(button, *root, target, componentType);
+            WrappedItemTooltip(TooltipText(attributes));
+            ContinueFieldAfterPicker(width);
+        }
+        const Optional<StringView> typed = InputCommittedText(label, &text, text.ToStringView());
+        FieldTooltip(attributes);
+
+        bool cleared = false;
+        if (!text.Empty()) {
+            const ImVec4& warning = GetImGuiPalette().warning;
+            ImGui::AlignTextToFramePadding();
+            if (target == nullptr) {
+                ImGui::TextColored(warning, "Missing: no node has this id");
+            } else if (wantsComponent && !target->GetComponent(componentType)) {
+                ImGui::TextColored(warning, "Missing: '%s' has no %.*s", target->GetName().CStr(), static_cast<int>(componentType.size()), componentType.data());
+            } else {
+                ImGui::TextDisabled("-> %s", target->GetName().Empty() ? "(unnamed)" : target->GetName().CStr());
+            }
+            if (!attributes.readOnly) {
+                ImGui::SameLine();
+                char clear[kIdSize];
+                snprintf(clear, sizeof(clear), "clear_reference%d", id);
+                cleared = IconButton(ICON_LC_UNLINK, "Clear the reference", clear);
+            }
+        }
+
+        if (picked && *picked != nullptr) {
+            const Optional<PoolString> made = _references->makeText(**picked);
+            if (made) {
+                text = *made;
+            } else {
+                const String why = "No reference from here can name '{}': it or its instance is locked or generated, or a nearer id hides it"_format((*picked)->GetName().CStr());
+                LOG_WARNING("Inspector: {}", why);
+                EditorToastEvent::Emit(ToastLevel::Warning, why);
+            }
+            return Edited(made.has_value());
+        }
+        if (picked || cleared) {
+            text = PoolString{};
+            return Edited(true);
+        }
+        if (typed) {
+            text = PoolString::Intern(*typed);
         }
         return Edited(typed.has_value());
     }

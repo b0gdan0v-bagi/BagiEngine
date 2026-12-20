@@ -5,6 +5,7 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/FieldTypeId.h>
+#include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Reflection/TextView.h>
 #include <BECore/Types/Types.h>
@@ -63,6 +64,10 @@ namespace BECore {
         /// String: the value is a `String` (the engine's own string), so code that holds only this descriptor may read it in place as one. A `FixedString` is told
         /// from it by nothing else (same kind, same capacity when it can overflow), which is why `SameType` does not look at this member
         bool isEngineString = false;
+        /// String: the value is a reference (`ObjectRef.h`, also `interns`) and this is what it refers to; `None` for a plain text
+        ReferenceTarget referenceTarget = ReferenceTarget::None;
+        /// A reference that a load does not check
+        bool softReference = false;
         /// List: the element. Optional: the value. Map: the value. Pair: the second member. Value: the `T` of `Value<T>`.
         const TypeDesc* element = nullptr;
         /// Map: the key. Pair: the first member.
@@ -75,6 +80,7 @@ namespace BECore {
         /// names and different underlying types are two types, and a reader of the field by offset needs the width.
         size_t enumBytes = 0;
         /// Object and Pointer: the `ClassMeta` of the (pointee) type, null for an Opaque type or a pointee that is no `BE_CLASS`.
+        /// A component or asset reference: that of the class it names.
         /// A function, not a value: the type's own `.gen.hpp` may be in another translation unit than the field's, so a value
         /// read here could differ between translation units. For the same reason a Pointer does not say whether its pointee has an
         /// `AbstractFactory`: the type registry knows the factory bases.
@@ -369,6 +375,13 @@ namespace BECore {
                 if constexpr (HasStaticMeta<Pointee>) {
                     desc.objectMeta = &Pointee::GetStaticTypeMeta;
                 }
+            } else if constexpr (IsObjectReference<T>) {
+                static_assert(std::is_standard_layout_v<T>, "A String-kind field is read by offset as its PoolString");
+                desc.kind = TypeKind::String;
+                desc.interns = true;
+                desc.referenceTarget = T::kTarget;
+                desc.softReference = T::kSoft;
+                desc.objectMeta = ReferenceObjectMeta<T>();
             } else if constexpr (std::is_same_v<T, std::monostate>) {
                 desc.kind = TypeKind::Void;
             } else {

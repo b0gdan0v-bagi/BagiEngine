@@ -19,6 +19,7 @@
 #include <BECore/Scene/SceneNode.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
+#include <BECore/Scene/SceneReferences.h>
 #include <BECore/Scene/SceneRoundTrip.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIEnvironment.h>
@@ -258,12 +259,47 @@ namespace BECore {
                 }
             }
 
+            /// The node and component references of @p top and below it, hard and soft, and the ids written twice; @p unresolved is the weight of a reference
+            /// that names nothing
+            void CheckReferences(SceneNode& top, ContentSeverity unresolved) {
+                Vector<ReferenceProblem> problems;
+                FindReferenceProblems(top, ReferenceCheck::Content, problems);
+                for (ReferenceProblem& problem : problems) {
+                    if (IsNotSaved(problem)) {
+                        continue;
+                    }
+                    ContentFinding finding;
+                    finding.node = eastl::move(problem.nodePath);
+                    finding.id = _scene != nullptr ? problem.node->GetRuntimeId() : 0;
+                    finding.component = String(problem.component);
+                    finding.field = eastl::move(problem.field);
+                    finding.kind = ContentFindingKind::Reference;
+                    finding.severity = problem.duplicateId ? ContentSeverity::Error : unresolved;
+                    finding.message = eastl::move(problem.message);
+                    _findings.Add(eastl::move(finding));
+                }
+            }
+
             /// Whether a canvas was left unchecked because it is in no scene
             [[nodiscard]] bool HasUnlaidCanvas() const {
                 return _hasUnlaidCanvas;
             }
 
         private:
+            /// Whether @p problem is about what no file holds: a generated node and all below it, or a field its component makes again
+            static bool IsNotSaved(const ReferenceProblem& problem) {
+                for (const SceneNode* node = problem.node; node != nullptr; node = node->GetParent()) {
+                    if (node->IsGenerated()) {
+                        return true;
+                    }
+                }
+                if (problem.component.empty()) {
+                    return false;
+                }
+                const auto component = problem.node->GetComponent(problem.component);
+                return component && !component->IsFieldSaved(StringView(problem.field).substr(0, problem.field.find_first_of(".[")));
+            }
+
             void CheckLayout(const SceneNode& node, const NodePlace& place, UICanvasComponent& canvas) {
                 if (_scene == nullptr) {
                     _hasUnlaidCanvas = true;
@@ -390,6 +426,7 @@ namespace BECore {
         }
         NodeCheck check(&scene, sources, findings);
         check.CheckChildren(scene.GetRootNode(), {});
+        check.CheckReferences(scene.GetRootNode(), ContentSeverity::Error);
     }
 
     void ValidateNodeFileContent(PoolString ref, StringView text, const ContentCheckSources& sources, ContentFindings& findings) {
@@ -419,6 +456,8 @@ namespace BECore {
             NodeCheck check(nullptr, sources, findings);
             check.CheckNode(*read.node, {});
             check.CheckChildren(*read.node, {});
+            // A scene that holds an instance may have what the file alone does not
+            check.CheckReferences(*read.node, ContentSeverity::Warning);
             if (check.HasUnlaidCanvas()) {
                 findings.AddUnchecked("a node file is in no scene, so its canvases were not laid out: validate a scene that holds an instance");
             }

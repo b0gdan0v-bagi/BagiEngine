@@ -73,6 +73,20 @@ namespace BECore {
         NodePlace _after;
     };
 
+    /// An id references name a node by, given to a node that had none
+    class SceneNodeIdCommand : public SceneEditCommand {
+    public:
+        SceneNodeIdCommand(uint64_t node, PoolString id, bool isInstanceId) : _node(node), _id(id), _isInstanceId(isInstanceId) {}
+
+        /// Leaves @p effect alone: the field edit of the same step says what to select, not the node it names
+        [[nodiscard]] bool Apply(Scene& scene, EditSide side, SceneEditEffect& effect) override;
+
+    private:
+        uint64_t _node;
+        PoolString _id;
+        bool _isInstanceId;
+    };
+
     /// A value of a node that is written through @p Set
     template <typename TValue, void (SceneNode::*Set)(TValue)>
     class SceneNodeValueCommand : public SceneEditCommand {

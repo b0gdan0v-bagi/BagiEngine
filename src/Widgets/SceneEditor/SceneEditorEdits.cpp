@@ -38,6 +38,10 @@ namespace BECore {
         _textCommits = GetTextCommitCount();
     }
 
+    Optional<PoolString> SceneEditorEdits::MakeReference(Scene& scene, size_t card, const SceneNode& from, SceneNode& target) {
+        return History().MakeReference(scene, _cards[card], from, target);
+    }
+
     void SceneEditorEdits::CommitCard(Scene& scene, size_t card, const IComponent& component) {
         const SceneNode* const node = component.TryGetNode();
         if (node == nullptr) {

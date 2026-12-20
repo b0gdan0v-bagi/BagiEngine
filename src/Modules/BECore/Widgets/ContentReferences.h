@@ -29,7 +29,8 @@ namespace BECore {
 
     /**
      * @brief Calls @p report for every broken reference of one reflected object: a sprite name of a `drawer(sprite)` field, a family of a
-     * `drawer(fontFamily)` field, a config of a `drawer(config)` field and a file of an `asset(<Kind>)` field, at any depth (`.claude/rules/control-validate-api.md`)
+     * `drawer(fontFamily)` field, a config of a `drawer(config)` field and a file of an `asset(<Kind>)` field or of an asset reference, at any depth
+     * (`.claude/rules/control-validate-api.md`)
      *
      * @param visit Gives the visitor to the `AcceptPropertyVisitor` of the object, which is only read
      */

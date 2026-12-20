@@ -291,7 +291,7 @@ namespace BECore {
         }
     }
 
-    bool RenderComponentInspector(IComponent* component, const ComponentTouches* touches, ComponentBaseline* baseline, FieldTooltips* tooltips) {
+    bool RenderComponentInspector(IComponent* component, const ComponentTouches* touches, ComponentBaseline* baseline, FieldTooltips* tooltips, const ReferenceHost* references) {
         if (!component) {
             return false;
         }
@@ -323,7 +323,7 @@ namespace BECore {
                 }
             }
             if (!custom.ownedFields.empty()) {
-                ImGuiPropertyVisitor visitor(touches, differences, helpOfComponent);
+                ImGuiPropertyVisitor visitor(touches, differences, helpOfComponent, references);
                 SingleFieldVisitor rest(visitor, SingleFieldVisitor::AllBut{custom.ownedFields});
                 changed |= DrawReflectedFields(*component, rest);
                 if (reset.empty()) {
@@ -331,7 +331,7 @@ namespace BECore {
                 }
             }
         } else {
-            ImGuiPropertyVisitor visitor(touches, differences, helpOfComponent);
+            ImGuiPropertyVisitor visitor(touches, differences, helpOfComponent, references);
             if (const Span<const InspectorNumber> numbers = ChooseNumbers(*component); !numbers.empty()) {
                 if (touches) {
                     DrawMarkLines(*touches,

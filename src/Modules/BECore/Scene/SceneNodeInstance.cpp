@@ -239,6 +239,9 @@ namespace BECore {
             const String ref(source.ref);
             pugi::xml_node refEl = out.append_child(kNodeElementName.data());
             refEl.append_attribute(kNodeRefAttribute.data()).set_value(ref.c_str());
+            if (source.live.GetInstanceId() != source.baseline.GetInstanceId()) {
+                refEl.append_attribute(kNodeInstanceIdAttribute.data()).set_value(source.live.GetInstanceId().CStr());
+            }
             if (source.live.GetName() != source.baseline.GetName()) {
                 refEl.append_attribute(kNodeNameAttribute.data()).set_value(source.live.GetName().CStr());
             }
