@@ -4,6 +4,7 @@
 // hand only after the cause of a miss is shown (a build, a fused multiply-add, a libm call, the order of creation, Jolt's math): never to make the test pass.
 
 #include <BECore/Edit/SceneStateSnapshot.h>
+#include <BECore/Physics/PhysicsReferenceFile.h>
 #include <BECore/Physics/PhysicsSceneTestSupport3D.h>
 #include <BECore/Reflection/BinaryDeserializer.h>
 #include <BECore/Reflection/BinarySerializer.h>
@@ -24,27 +25,6 @@ namespace BECore::Tests {
             "The numbers differ from tests/BECore/Physics/data/Determinism3DReference.txt. A build or a piece of math changed (a fused multiply-add, a libm call, the order of creation, "
             "Jolt's math) until shown otherwise; replace the file by hand only after that, with the lines below.";
 
-        Path DataFile(StringView name) {
-            return Path(__FILE__).Parent() / "data" / name;
-        }
-
-        /// The lines of the reference file without its comments
-        String ReferenceLines() {
-            const String text = ReadFile(DataFile("Determinism3DReference.txt"));
-            String lines;
-            StringView rest = text;
-            while (!rest.empty()) {
-                const size_t end = rest.find('\n');
-                const StringView line = rest.substr(0, end);
-                rest.remove_prefix(end == StringView::npos ? rest.size() : end + 1);
-                if (!line.empty() && line.front() != '#') {
-                    lines.append(line.data(), line.size());
-                    lines.push_back('\n');
-                }
-            }
-            return lines;
-        }
-
         /// The bits of the position and of the rotation that the steps wrote, a line per body in tree order
         void AppendBodies(const SceneNode& node, String& lines) {
             if (node.GetComponent<RigidBodyComponent>() != nullptr) {
@@ -63,7 +43,7 @@ namespace BECore::Tests {
         class PhysicsDeterminism3DTest : public PhysicsModelScene3DTest {
         protected:
             void LoadReferenceScene() {
-                ASSERT_NO_FATAL_FAILURE(LoadXml(ReadFile(DataFile("Determinism3DScene.xml"))));
+                ASSERT_NO_FATAL_FAILURE(LoadXml(ReadFile(PhysicsDataFile("Determinism3DScene.xml"))));
             }
 
             /// The scene from its file stepped on @p threads
@@ -119,7 +99,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(PhysicsDeterminism3DTest, TheSceneGivesTheReferenceAtOneThreadAndAtEight) {
-        const String reference = ReferenceLines();
+        const String reference = ReadReferenceLines("Determinism3DReference.txt");
         ASSERT_FALSE(reference.empty());
 
         const String one = RunWith(1);
@@ -153,7 +133,7 @@ namespace BECore::Tests {
         Step(kDeterminismSteps);
 
         const String restored = Bodies();
-        EXPECT_EQ(restored, ReferenceLines()) << kMissAdvice.data() << "\n" << restored.c_str();
+        EXPECT_EQ(restored, ReadReferenceLines("Determinism3DReference.txt")) << kMissAdvice.data() << "\n" << restored.c_str();
     }
 
     TEST_F(PhysicsDeterminism3DTest, ASceneReadFromItsBinaryFormGivesTheReference) {
@@ -171,7 +151,7 @@ namespace BECore::Tests {
         Step(kDeterminismSteps);
 
         const String read = Bodies();
-        EXPECT_EQ(read, ReferenceLines()) << kMissAdvice.data() << "\n" << read.c_str();
+        EXPECT_EQ(read, ReadReferenceLines("Determinism3DReference.txt")) << kMissAdvice.data() << "\n" << read.c_str();
     }
 
     TEST_F(PhysicsDeterminism3DTest, AStartOneUlpApartLeavesTheReference) {
@@ -182,7 +162,7 @@ namespace BECore::Tests {
 
         Step(kDeterminismSteps);
 
-        EXPECT_NE(Bodies(), ReferenceLines());
+        EXPECT_NE(Bodies(), ReadReferenceLines("Determinism3DReference.txt"));
     }
 
 }  // namespace BECore::Tests

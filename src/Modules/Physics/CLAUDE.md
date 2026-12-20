@@ -4,6 +4,8 @@
 
 2D physics over Box2D and 3D over Jolt (`src/Physics/Jolt/CLAUDE.md`) through the same components. **Only this module and its tests include Box2D and Jolt** (`PRIVATE` links): the headers a game uses include neither, those that do are in `Internal/`. BECore knows nothing of this module.
 
+Ropes (`RopeComponent`) are of the 3D world only: `src/Physics/Jolt/Rope/CLAUDE.md`.
+
 ## World (`PhysicsWorld2D`)
 
 - A physics component registers with the world **only from a node of the live tree** (`SceneNode::TryGetScene()`; the component's own stays set in a removed subtree, which never gets `OnDetached`).
@@ -89,6 +91,8 @@ The pause and the single step: `PhysicsSimulation.h`. Besides it:
 ## Editor handles
 
 `ColliderHandles.h` (box, sphere and capsule, not their subclasses). An editor asks every frame, so a refusal formats no message and allocates nothing. A box stays symmetric and `offset` is never written.
+
+`RopeHandles.h`: a handle per pinned end of a rope, seen through the camera of the 3D pass, so none without one or before the first draw. A drag writes that pin's `offset`, keeping the held point in the plane that faces the camera.
 
 ## Hooks (`Box2dRuntime`)
 

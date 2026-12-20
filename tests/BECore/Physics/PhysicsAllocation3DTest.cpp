@@ -8,6 +8,7 @@
 #include <Events/InputEvents.h>
 #include <Physics/Components/RevoluteJointComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Physics/Jolt/JoltRuntime.h>
 
 namespace BECore::Tests {
@@ -95,8 +96,8 @@ namespace BECore::Tests {
         protected:
             /// Every kind of work of a step on a floor of 20 by 20 metres and a hill of the mesh `bumps.glb` beside it: bodies awake and asleep, a kinematic body, a body under a
             /// parent, a hull and a mesh, a ball dragged in and out of a sensor, a ball that hits as it bounces, reporting contacts and sending actions. @p extra stacks of two balls
-            /// stand on a floor of their own, every other stack kept awake, the rest asleep
-            void LoadSteadyScene(uint32_t extra) {
+            /// stand on a floor of their own, every other stack kept awake, the rest asleep. @p more is nodes of a case's own
+            void LoadSteadyScene(uint32_t extra, StringView more = {}) {
                 constexpr StringView kTurner = R"(<node name="Turner"><components><component type="TransformComponent" x="6" y="3"/><component type="RigidBodyComponent" bodyType="Kinematic">
                     <angularVelocity x="0" y="1" z="0"/></component><component type="BoxColliderComponent"><size x="3" y="0.2" z="1"/></component></components></node>)";
                 const String group =
@@ -128,6 +129,7 @@ namespace BECore::Tests {
                     }
                 }
                 nodes += JointedNodes();
+                nodes.append(more.data(), more.size());
                 ASSERT_NO_FATAL_FAILURE(Load(nodes));
                 // Blocks that a worker's thread asks for are not on the counter of this one
                 Physics3D().SetThreadCount(1);
@@ -182,6 +184,31 @@ namespace BECore::Tests {
         EXPECT_GT(actions.entered, 0);
         EXPECT_GT(actions.left, 0);
         EXPECT_GT(actions.hit, 0);
+        if constexpr (AllocTracker::kEnabled) {
+            EXPECT_EQ(seen.total, seen.joltBlocks) << "a block of the engine's own in a step";
+            EXPECT_LE(seen.most, kJoltStepAllocationBound);
+        } else {
+            GTEST_SKIP() << kNoAllocTracker;
+        }
+    }
+
+    TEST_F(PhysicsAllocation3DTest, ASteadyStepOfRopesAllocatesNothingOfTheEngines) {
+        // Laid through the floor, the turning box and the mesh of the hill, so that every step has contacts
+        constexpr StringView kRopes = R"(<node name="HookFloor"><components><component type="TransformComponent" x="-2" y="1"/></components></node>
+            <node name="HookTurner"><components><component type="TransformComponent" x="6.5" y="4"/></components></node>
+            <node name="HookHill"><components><component type="TransformComponent" x="22" y="2.5" z="3"/></components></node>
+            <node name="OnFloor"><components><component type="RopeComponent" length="2"><start node="HookFloor"/></component></components></node>
+            <node name="OnTurner"><components><component type="RopeComponent" length="2" stiffness="0.5"><start node="HookTurner"/></component></components></node>
+            <node name="OnHill"><components><component type="RopeComponent" length="4" segments="32"><start node="HookHill"/></component></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(LoadSteadyScene(0, kRopes));
+        for (int step = 0; step < kSettle3D; ++step) {
+            Drag(step);
+            Step();
+        }
+        ASSERT_EQ(Component<RopeComponent>("OnHill").GetParticles().size(), 33u);
+
+        const StepAllocations seen = MeasureSteps(kSteadySteps, kSettle3D);
+
         if constexpr (AllocTracker::kEnabled) {
             EXPECT_EQ(seen.total, seen.joltBlocks) << "a block of the engine's own in a step";
             EXPECT_LE(seen.most, kJoltStepAllocationBound);

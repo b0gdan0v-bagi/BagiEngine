@@ -5,8 +5,10 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
 #include <Events/ModelEvents.h>
+#include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/Components/CharacterControllerComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Physics/PhysicsContacts.h>
 #include <Physics/PhysicsQueries3D.h>
 #include <cstdint>
@@ -114,6 +116,19 @@ namespace BECore {
         /// For a scene that is simulated in 2D, which makes no character: an error for each that has not had one
         void ReportCharactersIn2D(PassKey<PhysicsWorld2D>);
 
+        void AddRope(RopeComponent& component, PassKey<RopeComponent>);
+        void RemoveRope(RopeComponent& component, PassKey<RopeComponent>);
+        /// After the rope was switched on or off: off, it is gone at once, and the next step lays it again
+        void ApplyEnabled(const RopeComponent& component, PassKey<RopeComponent>);
+        /// After a field of the rope was written: the next step takes it
+        void ApplyChange(const RopeComponent& component, PassKey<RopeComponent>);
+        /// After the pin of @p end was written with a blend of its own, which the next step takes it with
+        void SwitchPin(const RopeComponent& component, RopeEnd end, float blendSeconds, PassKey<RopeComponent>);
+        /// The particles of the rope in scene units, empty while it has none
+        [[nodiscard]] Span<const Vec3> FindParticles(const RopeComponent& component, PassKey<RopeComponent>) const;
+        /// For a scene that is simulated in 2D, which lays no rope: an error for each that has not had one
+        void ReportRopesIn2D(PassKey<PhysicsWorld2D>);
+
         void AddJoint(JointComponent& component, PassKey<JointComponent>);
         void RemoveJoint(JointComponent& component, PassKey<JointComponent>);
         /// After a field of the joint was written, @p field its name, empty when the writer does not say which
@@ -126,6 +141,8 @@ namespace BECore {
         void Drop();
         /// The shapes of the colliders of the reloaded model are made anew: a step and a preview compare the path, which a new file keeps
         void OnModelReloaded(const ModelEvents::ModelReloadedEvent& event);
+        /// The joints that ropes drive are written here: the global event of a frame comes after every animator of the scene
+        void OnSceneUpdate(const SceneEvents::SceneUpdateEvent& event);
         /// True when the scene has a 2D world component, which wins; logs that once while it is so
         bool IsRunIn2D();
         void SortRecordsByTree();

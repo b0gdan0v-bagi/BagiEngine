@@ -23,6 +23,7 @@
 #include <Physics/Jolt/ColliderTag3D.h>
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
+#include <Physics/Jolt/Query/QueriedColliders3D.h>
 #include <Physics/PhysicsWorld3D.h>
 #include <cfloat>
 #include <cmath>
@@ -30,28 +31,6 @@
 namespace BECore {
 
     namespace {
-
-        /// Which shapes a query reports: those of a collider that is still there, switched on and in a wanted layer
-        class QueriedColliders {
-        public:
-            QueriedColliders(const PhysicsWorld3DState& state, const PhysicsQueryFilter& filter)
-                : _bodies(state.world.GetSystem().GetBodyLockInterfaceNoLock()), _layers(state.layers.FindMask(filter.layers)), _anyLayer(filter.layers.empty()) {}
-
-            /// Null for a shape the query does not report
-            [[nodiscard]] ColliderComponent* Find(const JPH::BodyID& body, const JPH::SubShapeID& sub) const {
-                const JPH::Body* const found = _bodies.TryGetBody(body);
-                const ColliderTag3D* const tag = found != nullptr ? FindColliderTag3D(*found, sub) : nullptr;
-                if (tag == nullptr || tag->collider == nullptr || !tag->collider->IsEnabled() || (!_anyLayer && (tag->category & _layers) == 0)) {
-                    return nullptr;
-                }
-                return tag->collider;
-            }
-
-        private:
-            const JPH::BodyLockInterface& _bodies;
-            uint64_t _layers = 0;
-            bool _anyLayer = false;
-        };
 
         /// Leaves out the body of the node a query names
         class IgnoredBodyFilter final : public JPH::BodyFilter {
@@ -86,7 +65,7 @@ namespace BECore {
 
         class NearestRayCollector final : public JPH::CastRayCollector {
         public:
-            explicit NearestRayCollector(const QueriedColliders& colliders) : _colliders(colliders) {}
+            explicit NearestRayCollector(const QueriedColliders3D& colliders) : _colliders(colliders) {}
 
             void AddHit(const JPH::RayCastResult& result) override {
                 if (ColliderComponent* const collider = _colliders.Find(result.mBodyID, result.mSubShapeID2)) {
@@ -97,12 +76,12 @@ namespace BECore {
             Optional<PhysicsQueryRawHit3D> nearest;
 
         private:
-            const QueriedColliders& _colliders;
+            const QueriedColliders3D& _colliders;
         };
 
         class AllRayCollector final : public JPH::CastRayCollector {
         public:
-            AllRayCollector(const QueriedColliders& colliders, Vector<PhysicsQueryRawHit3D>& hits) : _colliders(colliders), _hits(hits) {}
+            AllRayCollector(const QueriedColliders3D& colliders, Vector<PhysicsQueryRawHit3D>& hits) : _colliders(colliders), _hits(hits) {}
 
             void AddHit(const JPH::RayCastResult& result) override {
                 if (ColliderComponent* const collider = _colliders.Find(result.mBodyID, result.mSubShapeID2)) {
@@ -111,14 +90,14 @@ namespace BECore {
             }
 
         private:
-            const QueriedColliders& _colliders;
+            const QueriedColliders3D& _colliders;
             Vector<PhysicsQueryRawHit3D>& _hits;
         };
 
         class NearestShapeCollector final : public JPH::CastShapeCollector {
         public:
             /// @p against is the normal of a hit that Jolt finds no axis for: that against the cast
-            NearestShapeCollector(const QueriedColliders& colliders, const JPH::Vec3& against) : _colliders(colliders), _against(against) {}
+            NearestShapeCollector(const QueriedColliders3D& colliders, const JPH::Vec3& against) : _colliders(colliders), _against(against) {}
 
             void AddHit(const JPH::ShapeCastResult& result) override {
                 if (ColliderComponent* const collider = _colliders.Find(result.mBodyID2, result.mSubShapeID2)) {
@@ -131,13 +110,13 @@ namespace BECore {
             Optional<PhysicsQueryRawHit3D> nearest;
 
         private:
-            const QueriedColliders& _colliders;
+            const QueriedColliders3D& _colliders;
             JPH::Vec3 _against;
         };
 
         class AllOverlapCollector final : public JPH::CollideShapeCollector {
         public:
-            AllOverlapCollector(const QueriedColliders& colliders, Vector<PhysicsQueryRawHit3D>& hits) : _colliders(colliders), _hits(hits) {}
+            AllOverlapCollector(const QueriedColliders3D& colliders, Vector<PhysicsQueryRawHit3D>& hits) : _colliders(colliders), _hits(hits) {}
 
             void AddHit(const JPH::CollideShapeResult& result) override {
                 if (ColliderComponent* const collider = _colliders.Find(result.mBodyID2, result.mSubShapeID2)) {
@@ -147,7 +126,7 @@ namespace BECore {
             }
 
         private:
-            const QueriedColliders& _colliders;
+            const QueriedColliders3D& _colliders;
             Vector<PhysicsQueryRawHit3D>& _hits;
         };
 
@@ -287,7 +266,7 @@ namespace BECore {
         if (!segment) {
             return {};
         }
-        const QueriedColliders colliders(state, filter);
+        const QueriedColliders3D colliders(state, filter.layers);
         NearestRayCollector collector(colliders);
         CastRay(state, *segment, filter, collector);
         if (!collector.nearest) {
@@ -304,7 +283,7 @@ namespace BECore {
             return;
         }
         state.queryHits.clear();
-        const QueriedColliders colliders(state, filter);
+        const QueriedColliders3D colliders(state, filter.layers);
         AllRayCollector collector(colliders, state.queryHits);
         CastRay(state, *segment, filter, collector);
         KeepNearestPerCollider(state.queryHits);
@@ -319,7 +298,7 @@ namespace BECore {
         if (!segment) {
             return {};
         }
-        const QueriedColliders colliders(state, filter);
+        const QueriedColliders3D colliders(state, filter.layers);
         NearestShapeCollector collector(colliders, -segment->step.Normalized());
         WithJoltShape(shape, state.built.unitsPerMeter, [&](const JPH::Shape& jolt) {
             const JPH::RShapeCast cast(&jolt, JPH::Vec3::sReplicate(1.0f), JPH::RMat44::sRotationTranslation(ToJoltRotation(shape.rotation), JPH::RVec3(segment->start)), segment->step);
@@ -349,7 +328,7 @@ namespace BECore {
             return;
         }
         state.queryHits.clear();
-        const QueriedColliders colliders(state, filter);
+        const QueriedColliders3D colliders(state, filter.layers);
         AllOverlapCollector collector(colliders, state.queryHits);
         WithJoltShape(shape, state.built.unitsPerMeter, [&](const JPH::Shape& jolt) {
             const IgnoredBodyFilter ignored(filter.ignoreBody);

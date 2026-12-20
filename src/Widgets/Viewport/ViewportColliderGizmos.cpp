@@ -3,6 +3,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
 #include <Physics/Components/ColliderComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <cmath>
 #include <numbers>
 
@@ -59,6 +60,18 @@ namespace BECore {
             drawList->PopClipRect();
         }
 
+        /// The handles of the pins; @p highlighted is the end under the pointer or being dragged, of the rope @p of
+        void DrawRopePins(const ViewportGizmoContext& context, Span<const ShownRopePin> shown, const RopeComponent* of, RopeEnd highlighted) {
+            const ViewportFrame& frame = *context.frame;
+            const ViewTransform& view = context.scene->GetViewTransform();
+            ImDrawList* const drawList = ImGui::GetWindowDrawList();
+            drawList->PushClipRect(frame.imageMin, frame.imageMax, true);
+            for (const ShownRopePin& pin : shown) {
+                DrawGizmoHandle(*drawList, SceneToScreen(frame, view, pin.handle.position), pin.rope == of && pin.handle.end == highlighted);
+            }
+            drawList->PopClipRect();
+        }
+
     }  // namespace
 
     void CollectColliderOutlines(const SceneNode& node, Vector<ShownCollider>& shown) {
@@ -89,10 +102,42 @@ namespace BECore {
         return nearest;
     }
 
+    void CollectRopePins(const SceneNode& node, Vector<ShownRopePin>& shown, String& pathBuffer) {
+        shown.clear();
+        for (const auto& component : node.GetComponents()) {
+            if (auto* const rope = dynamic_cast<RopeComponent*>(component.Get())) {
+                for (const RopeHandle& handle : FindRopeHandles(*rope, pathBuffer)) {
+                    shown.push_back({rope, handle});
+                }
+            }
+        }
+    }
+
+    Optional<ShownRopePin> PickRopePin(Span<const ShownRopePin> shown, Vec2 point, float radius) {
+        Optional<ShownRopePin> nearest;
+        float best = radius * radius;
+        for (const ShownRopePin& pin : shown) {
+            const Vec2 away = pin.handle.position - point;
+            const float distance = away.x * away.x + away.y * away.y;
+            if (distance <= best) {
+                nearest = pin;
+                best = distance;
+            }
+        }
+        return nearest;
+    }
+
+    void ViewportColliderGizmos::Draw(const ViewportGizmoContext& context, const SceneNode& node, const ColliderComponent* collider, ColliderHandleId handle, const RopeComponent* rope, RopeEnd end) {
+        CollectColliderOutlines(node, _shown);
+        DrawColliders(context, {_shown.data(), _shown.size()}, collider, handle);
+        CollectRopePins(node, _pins, _pathBuffer);
+        DrawRopePins(context, {_pins.data(), _pins.size()}, rope, end);
+    }
+
     bool ViewportColliderGizmos::Update(const ViewportGizmoContext& context) {
         const bool chosen = context.settings.tool == Gizmo::Tool::Collider;
         if (!context.scene || !context.frame) {
-            _session.Abort(context.scene);
+            AbortDrag(context.scene);
             return false;
         }
         const ImGuiIO& io = ImGui::GetIO();
@@ -107,8 +152,22 @@ namespace BECore {
                 _session.Finish(*context.scene);
             }
             if (_session.IsActive()) {
-                CollectColliderOutlines(*_dragNode, _shown);
-                DrawColliders(context, {_shown.data(), _shown.size()}, _session.GetCollider(), _session.GetHandle());
+                Draw(context, *_dragNode, _session.GetCollider(), _session.GetHandle(), nullptr, RopeEnd::Start);
+            }
+            return false;
+        }
+
+        if (_ropeSession.IsActive()) {
+            if (!chosen || !context.editMode || !_ropeSession.CanContinue(context.scene) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+                _ropeSession.Abort(context.scene);
+                return false;
+            }
+            _ropeSession.Update(*context.scene, ScenePointOf(context, io.MousePos));
+            if (!io.MouseDown[kLeftButton]) {
+                _ropeSession.Finish(*context.scene);
+            }
+            if (_ropeSession.IsActive()) {
+                Draw(context, *_dragNode, nullptr, ColliderHandleId{}, _ropeSession.GetRope(), _ropeSession.GetEnd());
             }
             return false;
         }
@@ -118,21 +177,28 @@ namespace BECore {
         }
         SceneNode* const node = context.selection.back();
         CollectColliderOutlines(*node, _shown);
+        CollectRopePins(*node, _pins, _pathBuffer);
         const Vec2 point = ScenePointOf(context, io.MousePos);
-        const Optional<ColliderHandlePick> hover =
-            context.hovered ? PickColliderHandle({_shown.data(), _shown.size()}, point, Gizmo::kHandleHitRadius * UnitsPerScreenPixel(context)) : Optional<ColliderHandlePick>{};
+        const float reach = Gizmo::kHandleHitRadius * UnitsPerScreenPixel(context);
+        const Optional<ShownRopePin> pin = context.hovered ? PickRopePin({_pins.data(), _pins.size()}, point, reach) : Optional<ShownRopePin>{};
+        const Optional<ColliderHandlePick> hover = context.hovered && !pin ? PickColliderHandle({_shown.data(), _shown.size()}, point, reach) : Optional<ColliderHandlePick>{};
         DrawColliders(context, {_shown.data(), _shown.size()}, hover ? hover->collider : nullptr, hover ? hover->handle : ColliderHandleId{});
+        DrawRopePins(context, {_pins.data(), _pins.size()}, pin ? pin->rope : nullptr, pin ? pin->handle.end : RopeEnd::Start);
 
-        if (!hover || !ImGui::IsMouseClicked(kLeftButton)) {
+        if ((!hover && !pin) || !ImGui::IsMouseClicked(kLeftButton)) {
             return false;
         }
-        const Gizmo::SnapSettings snap = Gizmo::WithSnapModifier(context.settings.snap, io.KeyCtrl);
         _dragNode = node;
+        if (pin) {
+            return _ropeSession.Begin(*context.scene, *pin->rope, pin->handle.end, point);
+        }
+        const Gizmo::SnapSettings snap = Gizmo::WithSnapModifier(context.settings.snap, io.KeyCtrl);
         return _session.Begin(*context.scene, *hover->collider, hover->handle, point, snap.position ? snap.positionStep : 0.0f);
     }
 
     void ViewportColliderGizmos::AbortDrag(Scene* activeScene) {
         _session.Abort(activeScene);
+        _ropeSession.Abort(activeScene);
     }
 
 }  // namespace BECore

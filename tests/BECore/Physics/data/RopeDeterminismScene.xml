@@ -1,0 +1,34 @@
+<!-- The scene of PhysicsRopeDeterminismTest, in metres: ropes on node pins (plain, clamped, under a turned and scaled parent, on a kinematic body that turns, a free end) over static shapes of every kind (a mesh terrain, a box, a capsule, a hull, a sphere of a layer of its own) and a kinematic box that rises into one. Every rope meets something. A change of this file changes RopeDeterminismReference.txt -->
+<SceneManager>
+    <scenes>
+        <scene type="Scene" name="Main">
+            <nodes>
+                <node name="World3D"><components><component type="PhysicsWorld3DComponent"/></components></node>
+                <node name="Terrain"><components><component type="TransformComponent"/><component type="RigidBodyComponent" bodyType="Static"/><component type="MeshColliderComponent" model="physics_models/bumps.glb"/></components></node>
+
+                <node name="Lift"><components><component type="TransformComponent" x="-4" y="0.9"/><component type="RigidBodyComponent" bodyType="Kinematic"><linearVelocity x="0" y="0.15" z="0"/></component><component type="BoxColliderComponent"><size x="1" y="0.2" z="1"/></component></components></node>
+                <node name="LiftLeft"><components><component type="TransformComponent" x="-5.5" y="2.4"/></components></node>
+                <node name="LiftRight"><components><component type="TransformComponent" x="-2.5" y="2.4" z="0.2"/></components></node>
+                <node name="Lifted"><components><component type="RopeComponent" length="3.6" segments="24" stiffness="0.2" friction="0.6"><start node="LiftLeft"/><end node="LiftRight"/></component></components></node>
+
+                <node name="Beam"><components><component type="TransformComponent" x="0" y="1.2"/><component type="RigidBodyComponent" bodyType="Static"/><component type="CapsuleColliderComponent" radius="0.25" height="2" axis="Z"/></components></node>
+                <node name="Stand"><components><component type="TransformComponent" x="0" y="2" scaleX="1.5" scaleY="1.5" scaleZ="1.5"><rotation x="0" y="0.258819" z="0" w="0.965926"/></component></components><children>
+                <node name="Arm"><components><component type="TransformComponent" x="-0.45" y="0"/></components></node>
+</children></node>
+                <node name="Draped"><components><component type="RopeComponent" length="2" radius="0.03"><start node="Stand/Arm" clamp="true"><rotation x="0" y="0" z="0.38268343" w="0.92387953"/></start></component></components></node>
+
+                <node name="Turner"><components><component type="TransformComponent" x="3" y="1.4"/><component type="RigidBodyComponent" bodyType="Kinematic"><angularVelocity x="0" y="1.2" z="0"/></component><component type="BoxColliderComponent"><size x="1.2" y="0.1" z="0.3"/></component></components></node>
+                <node name="Dragged"><components><component type="RopeComponent" length="2.4" segments="20" damping="0.5"><start node="Turner"><offset x="0.55"/></start></component></components></node>
+
+                <node name="Totem"><components><component type="TransformComponent" x="6" y="1" z="-1.5" scaleX="1.6" scaleY="1.6" scaleZ="1.6"/><component type="RigidBodyComponent" bodyType="Static"/><component type="ConvexHullColliderComponent" model="physics_models/gem.glb"/></components></node>
+                <node name="TotemLeft"><components><component type="TransformComponent" x="5" y="2.3" z="-1.5"/></components></node>
+                <node name="TotemRight"><components><component type="TransformComponent" x="7" y="2.1" z="-1.4"/></components></node>
+                <node name="Slung"><components><component type="RopeComponent" length="2.5" stiffness="0.8"><start node="TotemLeft"/><end node="TotemRight"/></component></components></node>
+
+                <node name="Pearl"><components><component type="TransformComponent" x="0.05" y="1.2" z="4"/><component type="RigidBodyComponent" bodyType="Static"/><component type="SphereColliderComponent" radius="0.3" collisionLayer="Rope"/></components></node>
+                <node name="PearlHook"><components><component type="TransformComponent" x="0" y="2.2" z="4"/></components></node>
+                <node name="Picky"><components><component type="RopeComponent" length="1.6"><start node="PearlHook"/><collidesWith><item value="Rope"/></collidesWith></component></components></node>
+            </nodes>
+        </scene>
+    </scenes>
+</SceneManager>

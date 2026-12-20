@@ -245,6 +245,8 @@ namespace BECore {
         void OnTransformEdit(const NodeTransformEditEvent& event);
         /// The same for a drag of a collider handle
         void OnColliderEdit(const ColliderEditEvent& event);
+        /// The same for a drag of the handle of a rope's pin
+        void OnRopeEdit(const RopeEditEvent& event);
         void OnSceneEdited(const SceneEditedEvent& event);
         /// A field a control client wrote is unsaved like one the inspector edits, unless Save leaves its node out
         void OnNodeEdited(const SceneEvents::SceneNodeEditedEvent& event);
@@ -316,6 +318,7 @@ namespace BECore {
         SceneEditCapture _gizmoCapture;               // open between the Begin and the end of a gizmo drag
         SceneEditCapture _rectCapture;                // the same for a drag of a canvas element
         SceneEditCapture _colliderCapture;            // the same for a drag of a collider handle
+        SceneEditCapture _ropeCapture;                // the same for a drag of the handle of a rope's pin
         Optional<Vector<uint64_t>> _selectionAtPlay;  // noted when the scenes were captured; none for a widget made during a Play
         Vector<uint64_t> _selectionToRestore;         // between the two events of a Stop
         ComponentDefaults _componentDefaults;

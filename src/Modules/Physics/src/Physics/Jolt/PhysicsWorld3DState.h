@@ -22,6 +22,8 @@
 #include <Physics/Jolt/PhysicsPose3D.h>
 #include <Physics/Jolt/PhysicsSensors3D.h>
 #include <Physics/Jolt/Query/PhysicsQueryHits3D.h>
+#include <Physics/Jolt/Rope/PhysicsRopes3D.h>
+#include <Physics/Jolt/Rope/RopeCollision3D.h>
 #include <cstdint>
 
 namespace BECore {
@@ -102,8 +104,9 @@ namespace BECore {
         PhysicsRecords<PhysicsColliderRecord3D, true> colliders;
         PhysicsRecords<PhysicsJointRecord3D, true> joints;
         PhysicsRecords<PhysicsCharacterRecord3D, true> characters;
+        PhysicsRecords<PhysicsRopeRecord3D, true> ropes;
         uint32_t nextCharacterId = 1;       // Jolt's id of the next character the world makes
-        String pathSegment;                 // scratch of the paths of the joints
+        String pathSegment;                 // scratch of the paths of the joints and of the pins of ropes
         ModelShapeCache3D modelShapes;      // a restored shape never refers to it, so the order is free
         ModelShapeCache3D previewShapes;    // of the shapes made without a world, so that they leave the cooks of the steps alone
         PhysicsWireframe3D debugWireframe;  // kept for its storage
@@ -119,6 +122,9 @@ namespace BECore {
         Vector<PhysicsVisitor3D> keptVisitors;         // scratch of the update of the sensors
         Vector<PhysicsSensorHit3D> sensorHits;         // scratch of the update of the sensors
         Vector<PhysicsQueryRawHit3D> queryHits;        // scratch of the queries
+        RopeObstacles3D ropeObstacles;                 // scratch of the step of a rope
+        PhysicsRopeSkinScratch3D ropeSkinScratch;      // of the joints a rope drives
+        PhysicsRopePreview3D ropePreview;              // of the debug draw without a world
         Vector<PhysicsTouch3D> touching;               // the pairs of solid shapes in touch, sorted by key; changed only outside a step
         Vector<PhysicsTouch3D> pendingEnds;            // pairs whose body was taken away or reshaped: ended by the next read of the contacts
         Vector<PhysicsRawContact3D> noted;             // scratch of the read of the contacts

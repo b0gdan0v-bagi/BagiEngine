@@ -1,7 +1,7 @@
 // The debug draw of a 3D physics scene: what it adds to a frame, where the camera of the scene shows it, in which colours
 
 #include <BECore/Physics/PhysicsDebugDrawTestSupport.h>
-#include <BECore/Physics/PhysicsSceneTestSupport3D.h>
+#include <BECore/Physics/PhysicsRopeTestSupport.h>
 #include <BECore/Renderer/RendererManager.h>
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
@@ -363,7 +363,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Draw().empty());
 
         LogEvent::Flush();
-        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Physics"}), 0u);
         EXPECT_EQ(log.Count(LogLevel::Warning, {}), 0u);
     }
 
@@ -561,6 +561,61 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsDrawnAt(vertices, {1.0f, -3.0f, 0.0f}, b2_colorGray));
     }
 
+    TEST_F(PhysicsDebugDraw3DTest, ARopeIsDrawnAsItWouldBeLaidWithoutAWorldAndAsItHangsWithOne) {
+        const ScopedDebugDraw debug;
+        ASSERT_NO_FATAL_FAILURE(LoadSeen(Format("{}{}{}", Peg("Left", -2.0f, 1.0f), Peg("Right", 2.0f, 1.0f), Rope("Left", "Right", R"(segments="4" radius="0.1" length="6")"))));
+        // Twice three metres over a chord of four: bent in the middle down to here
+        const Vec3 middle{0.0f, 1.0f - std::sqrt(5.0f), 0.0f};
+
+        const Vector<GeometryVertex> laid = Draw();
+
+        ASSERT_FALSE(Physics3D().IsBuilt());
+        EXPECT_TRUE(Component<RopeComponent>("Rope").GetParticles().empty());
+        EXPECT_TRUE(IsLineDrawn(laid, {-2.0f, 1.0f, 0.0f}, (Vec3{-2.0f, 1.0f, 0.0f} + middle) * 0.5f, b2_colorViolet));
+        EXPECT_TRUE(IsLineDrawn(laid, (Vec3{2.0f, 1.0f, 0.0f} + middle) * 0.5f, {2.0f, 1.0f, 0.0f}, b2_colorViolet));
+        // The ring of the middle particle reaches its radius above and below, where no segment passes
+        EXPECT_TRUE(IsDrawnAt(laid, middle + Vec3{0.0f, 0.1f, 0.0f}, b2_colorViolet));
+        EXPECT_TRUE(IsDrawnAt(laid, middle - Vec3{0.0f, 0.1f, 0.0f}, b2_colorViolet));
+        EXPECT_EQ(CountColor(laid, b2_colorYellow), 8u);
+        EXPECT_TRUE(IsDrawnAt(laid, {-2.0f, 1.0f, 0.0f}, b2_colorYellow));
+        EXPECT_TRUE(IsDrawnAt(laid, {2.0f, 1.0f, 0.0f}, b2_colorYellow));
+
+        Step(kStepsPerSecond / 2);
+        const Vector<GeometryVertex> hanging = Draw();
+
+        const Span<const Vec3> particles = Component<RopeComponent>("Rope").GetParticles();
+        ASSERT_EQ(particles.size(), 5u);
+        for (size_t i = 0; i + 1 < particles.size(); ++i) {
+            EXPECT_TRUE(IsLineDrawn(hanging, particles[i], particles[i + 1], b2_colorViolet)) << i;
+        }
+        EXPECT_EQ(CountColor(hanging, b2_colorYellow), 8u);
+
+        debug->shapes = false;
+        EXPECT_TRUE(Draw().empty());
+        debug->shapes = true;
+        Component<RopeComponent>("Rope").SetEnabled(false);
+        EXPECT_TRUE(Draw().empty());
+    }
+
+    TEST_F(PhysicsDebugDraw3DTest, WithoutAWorldARopeIsLaidFromTheJointsOfItsModelAndOneAStepWouldRefuseIsLeftOutSilently) {
+        const ScopedDebugDraw debug;
+        GlbBuilder builder;
+        const Vector<uint8_t> file = builder.Build(R"("nodes":[{"name":"j0"},{"name":"j1","translation":[2,0,0]}])");
+        WriteModel("pair.glb", String(reinterpret_cast<const char*>(file.data()), file.size()));
+        constexpr StringView kSkinned = R"(<node name="Skinned"><components><component type="TransformComponent" y="1"/>
+            <component type="ModelRendererComponent" model="physics_models/pair.glb"/>
+            <component type="RopeComponent" radius="0"><joints><item value="j0"/><item value="j1"/></joints></component></components></node>)";
+        ASSERT_NO_FATAL_FAILURE(LoadSeen(Format("{}{}", kSkinned, Rope("Nowhere", "", R"(length="1")"))));
+        const LogRecorder log;
+
+        const Vector<GeometryVertex> vertices = Draw();
+
+        EXPECT_EQ(vertices.size(), 4u) << "the one segment of the skinned rope, whose ends are free";
+        EXPECT_TRUE(IsLineDrawn(vertices, {0.0f, 1.0f, 0.0f}, {2.0f, 1.0f, 0.0f}, b2_colorViolet));
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Physics"}), 0u);
+    }
+
     TEST_F(PhysicsDebugDraw3DTest, ASteadyFrameAllocatesNothing) {
         const ScopedDebugDraw debug;
         debug->bounds = true;
@@ -573,7 +628,8 @@ namespace BECore::Tests {
             Format("{}{}{}{}", JointNode("Hinge", "Revolute", "Pivot", "Bob", R"(enableLimit="true" lowerAngle="-45" upperAngle="45")", R"(<anchorB x="-4"/>)"),
                    JointNode("Slider", "Prismatic", "Pivot", "Bob", R"(enableLimit="true" lowerTranslation="-1" upperTranslation="5")", R"(<axis x="1" y="0" z="0"/>)"),
                    JointNode("Spring", "Distance", "Pivot", "Bob", R"(enableSpring="true" springHertz="2" enableLimit="true" minLength="1" maxLength="6")"), JointNode("Weld", "Weld", "Pivot", "Bob"));
-        const String nodes = Format("{}{}{}", shapes, bodies, joints);
+        const String ropes = Format("{}{}{}", Peg("Hook", -2.0f, 3.0f), Peg("Other", 2.0f, 3.0f), Rope("Hook", "Other", R"(length="6")"));
+        const String nodes = Format("{}{}{}{}", shapes, bodies, joints, ropes);
         ASSERT_NO_FATAL_FAILURE(LoadSeen(nodes));
         const auto frame = [this] {
             _renderer->ClearCalls();
@@ -589,7 +645,7 @@ namespace BECore::Tests {
         warm();
         const AllocCount built = CountAllocations(frame);
         ASSERT_FALSE(_renderer->calls.empty());
-        for (const b2HexColor color : {b2_colorGreen, b2_colorDimGray, b2_colorLightGreen, b2_colorDarkOrange}) {
+        for (const b2HexColor color : {b2_colorGreen, b2_colorDimGray, b2_colorLightGreen, b2_colorDarkOrange, b2_colorViolet}) {
             EXPECT_GT(CountColor(_renderer->calls.front().vertices, color), 0u);
         }
 

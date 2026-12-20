@@ -2,6 +2,7 @@
 #include <BECore/Math/Vec3.h>
 #include <BECore/Model/GltfImport.h>
 #include <BECore/Model/ModelAnimator.h>
+#include <BECore/Model/ModelPose.h>
 #include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/Components/SkeletonComponent.h>
@@ -22,6 +23,8 @@
 #include <Demo/Components/DemoOrbitComponent.h>
 #include <Demo/Components/DemoSceneSwitcherComponent.h>
 #include <Demo/DemoGame.h>
+#include <Physics/Components/BoxColliderComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <cmath>
 #include <gtest/gtest.h>
 #include <tests/DemoSceneFixture.h>
@@ -47,6 +50,50 @@ namespace BECore::Demo::Tests {
         constexpr int kOrbitFrames = 96;
         constexpr float kSizeTolerance = 0.02f;
         constexpr float kUnitLengthTolerance = 1e-3f;
+        /// How far from where the holding hand has it the drawn mouthpiece may be
+        constexpr float kHandTolerance = 0.03f;
+        /// The farthest a particle of the hose may go in one frame: the hands move under 0.9 m a second, and a hose that is thrown goes much faster
+        constexpr float kMaxParticleStep = 0.06f;
+        /// How deep inside the table's box a particle may be: the collider's edges are rounded, the box of the check is not
+        constexpr float kTableSkin = 0.02f;
+        /// Seconds the hose takes to fall from the shape it is laid in, the rest one of the model
+        constexpr float kSettleSeconds = 0.5f;
+
+        /// A smoker who holds the mouthpiece, and when the baked clip `Hose` of the hookah's model shows that hand holding it at rest
+        struct Smoker {
+            StringView node;
+            StringView hand;
+            float bakedAt;
+        };
+
+        /// East has the hose when the scene starts
+        constexpr Smoker kSmokers[] = {{"PlayerEast", "hand.R", 0.0f}, {"PlayerSouth", "hand.L", 12.0f}};
+
+        /// The seconds of its clip at which @p animator takes the hose; none when it names no such moment
+        Optional<float> TakeHoseTime(const AnimatorComponent& animator) {
+            for (const AnimatorEvent& event : animator._events) {
+                if (event.event == DemoShowcaseNames::takeHoseEvent && event.clip == animator._clip) {
+                    return event.time;
+                }
+            }
+            return {};
+        }
+
+        /// The matrix of the node @p name of @p model at @p time of its clip @p clip, in the model's space
+        Mat4 NodeAt(const ModelData& model, StringView clip, StringView name, float time) {
+            const Optional<uint32_t> clipIndex = FindClip(model, PoolString::Intern(clip));
+            const Optional<uint32_t> node = FindNode(model, PoolString::Intern(name));
+            if (!clipIndex || !node) {
+                ADD_FAILURE() << String(clip).c_str() << " / " << String(name).c_str() << " is not in the model";
+                return Mat4::Identity();
+            }
+            ModelPose pose;
+            ResetToRest(model, pose);
+            SampleClip(model.clips[*clipIndex], time, pose);
+            Vector<Mat4> world;
+            ComputeWorldMatrices(model, pose, world);
+            return world[*node];
+        }
 
         /// What the scene counts on of a model: the size of its box in metres, and the height of the lowest point
         struct ModelSize {
@@ -358,30 +405,108 @@ namespace BECore::Demo::Tests {
         EXPECT_NE(Node("PlayerSouth").GetComponent<AnimatorComponent>()->_speed, Node("PlayerNorth").GetComponent<AnimatorComponent>()->_speed);
     }
 
-    /// South and East hand the hookah's hose to each other: their clips and the hookah's have one length and one speed, so the hand-overs meet
-    TEST_F(DemoShowcaseTest, TheHookahAndItsTwoSmokersPlayOneCycle) {
-        constexpr StringView kSharing[] = {"Hookah", "PlayerSouth", "PlayerEast"};
+    /// South and East hand the hookah's hose to each other: their clips have one length and one speed, so the hand-overs stay where the two were
+    /// animated to meet
+    TEST_F(DemoShowcaseTest, TheTwoSmokersPlayOneCycleAndEachNamesWhenItTakesTheHose) {
         constexpr float kDurationTolerance = 1e-3f;
+        EXPECT_EQ(Node("Hookah").GetComponent<AnimatorComponent>(), nullptr) << "the baked clip of the hose would write over the rope";
         Optional<float> duration;
-        for (const StringView name : kSharing) {
-            const auto animator = Node(name).GetComponent<AnimatorComponent>();
-            const auto renderer = Node(name).GetComponent<ModelRendererComponent>();
-            ASSERT_NE(animator, nullptr) << String(name).c_str();
-            ASSERT_NE(renderer, nullptr) << String(name).c_str();
-            EXPECT_FLOAT_EQ(animator->_speed, 1.0f) << String(name).c_str();
-            const Optional<Path> file = FindAsset(renderer->_model.ToStringView());
-            ASSERT_TRUE(file.has_value()) << renderer->_model.CStr();
-            const Vector<uint8_t> bytes = BECore::Tests::ReadFileBytes(*file);
-            const auto model = ImportModel(bytes);
-            ASSERT_TRUE(model.has_value()) << renderer->_model.CStr();
-            const Optional<uint32_t> clip = FindClip(*model, animator->_clip);
-            ASSERT_TRUE(clip.has_value()) << renderer->_model.CStr() << " has no clip " << animator->_clip.CStr();
-            const float length = model->clips[*clip].duration;
+        for (const Smoker& smoker : kSmokers) {
+            const auto animator = Node(smoker.node).GetComponent<AnimatorComponent>();
+            const auto renderer = Node(smoker.node).GetComponent<ModelRendererComponent>();
+            ASSERT_NE(animator, nullptr) << String(smoker.node).c_str();
+            ASSERT_NE(renderer, nullptr) << String(smoker.node).c_str();
+            EXPECT_FLOAT_EQ(animator->_speed, 1.0f) << String(smoker.node).c_str();
+            ASSERT_NE(renderer->GetModel(), nullptr) << String(smoker.node).c_str();
+            const ModelData& model = renderer->GetModel()->GetData();
+            const Optional<uint32_t> clip = FindClip(model, animator->_clip);
+            ASSERT_TRUE(clip.has_value()) << animator->_clip.CStr();
+            const float length = model.clips[*clip].duration;
             if (!duration) {
                 duration = length;
             }
-            EXPECT_NEAR(length, *duration, kDurationTolerance) << renderer->_model.CStr();
+            EXPECT_NEAR(length, *duration, kDurationTolerance) << String(smoker.node).c_str();
+            const Optional<float> takes = TakeHoseTime(*animator);
+            ASSERT_TRUE(takes.has_value()) << String(smoker.node).c_str();
+            EXPECT_LT(*takes, length) << String(smoker.node).c_str();
         }
+    }
+
+    /// A whole cycle of the live hose: the mouthpiece sits in the hand that has it as the baked clip had it, the hose stays out of the table and is never thrown
+    TEST_F(DemoShowcaseTest, TheHoseGoesFromHandToHandThroughAWholeCycleWithoutPassingThroughTheTable) {
+        SceneNode& hookah = Node("Hookah");
+        const RopeComponent& rope = BECore::Tests::Require(hookah.GetComponent<RopeComponent>());
+        const ModelRendererComponent& hose = BECore::Tests::Require(hookah.GetComponent<ModelRendererComponent>());
+        ASSERT_NE(hose.GetModel(), nullptr);
+        const Optional<uint32_t> mouthpiece = FindNode(hose.GetModel()->GetData(), "mouthpiece"_intern);
+        ASSERT_TRUE(mouthpiece.has_value());
+        const Mat4 hookahWorld = BECore::Tests::Require(hookah.GetComponent<TransformComponent>()).GetWorldMatrix();
+
+        // Where each smoker has the mouthpiece, in the space of the hand, as the baked clip says
+        Vector<Vec3> offsets;
+        Vector<float> takes;
+        for (const Smoker& smoker : kSmokers) {
+            SceneNode& player = Node(smoker.node);
+            const ModelRendererComponent& renderer = BECore::Tests::Require(player.GetComponent<ModelRendererComponent>());
+            const AnimatorComponent& animator = BECore::Tests::Require(player.GetComponent<AnimatorComponent>());
+            ASSERT_NE(renderer.GetModel(), nullptr);
+            const Mat4 hand =
+                BECore::Tests::Require(player.GetComponent<TransformComponent>()).GetWorldMatrix() * NodeAt(renderer.GetModel()->GetData(), animator._clip.ToStringView(), smoker.hand, smoker.bakedAt);
+            const Vec3 baked = (hookahWorld * NodeAt(hose.GetModel()->GetData(), "Hose", "mouthpiece", smoker.bakedAt)).Column(3).XYZ();
+            const Optional<Mat4> inverse = hand.Inverse();
+            ASSERT_TRUE(inverse.has_value());
+            offsets.push_back(inverse->TransformPoint(baked));
+            const Optional<float> time = TakeHoseTime(animator);
+            ASSERT_TRUE(time.has_value()) << String(smoker.node).c_str();
+            takes.push_back(*time);
+        }
+
+        const BoxColliderComponent& top = BECore::Tests::Require(Node("MahjongTable").GetComponent<BoxColliderComponent>());
+        const Vec3 center = top.GetOffset();  // the node has no transform of its own
+        const Vec3 half = top.GetSize() * 0.5f - Vec3{kTableSkin, kTableSkin, kTableSkin};
+
+        const AnimatorComponent& clock = BECore::Tests::Require(Node("PlayerEast").GetComponent<AnimatorComponent>());
+        const ModelData& east = BECore::Tests::Require(Node("PlayerEast").GetComponent<ModelRendererComponent>()).GetModel()->GetData();
+        const float cycle = east.clips[BECore::Tests::Require(FindClip(east, clock._clip))].duration;
+        const float blend = rope.GetSwitchSeconds() + 2.0f * static_cast<float>(kFrame);
+        const int settled = static_cast<int>(kSettleSeconds / kFrame);
+        const int frames = static_cast<int>((cycle + kSettleSeconds) / kFrame) + settled;
+
+        Vector<Vec3> previous;
+        Array<size_t, 2> held{};
+        for (int frame = 0; frame < frames; ++frame) {
+            Update();
+            const Span<const Vec3> particles = rope.GetParticles();
+            ASSERT_FALSE(particles.empty()) << "frame " << frame;
+            const float time = clock.GetTime();
+            if (frame >= settled) {
+                for (size_t i = 0; i < particles.size(); ++i) {
+                    const Vec3 from = particles[i] - center;
+                    ASSERT_FALSE(std::abs(from.x) < half.x && std::abs(from.y) < half.y && std::abs(from.z) < half.z) << "particle " << i << " is in the table at " << time << " s";
+                    ASSERT_LE((particles[i] - previous[i]).Length(), kMaxParticleStep) << "particle " << i << " at " << time << " s, frame " << frame;
+                }
+            }
+            previous.assign(particles.begin(), particles.end());
+
+            // South from its moment until East's, East before and after; while the rope goes over, neither
+            const size_t holding = time >= takes[1] && time < takes[0] ? 1 : 0;
+            const bool switching = (time >= takes[1] && time < takes[1] + blend) || (time >= takes[0] && time < takes[0] + blend);
+            if (switching) {
+                continue;
+            }
+            const Smoker& smoker = kSmokers[holding];
+            SceneNode& player = Node(smoker.node);
+            const ModelRendererComponent& renderer = BECore::Tests::Require(player.GetComponent<ModelRendererComponent>());
+            const Optional<uint32_t> hand = FindNode(renderer.GetModel()->GetData(), PoolString::Intern(smoker.hand));
+            ASSERT_TRUE(hand.has_value());
+            const Vec3 expected = (BECore::Tests::Require(player.GetComponent<TransformComponent>()).GetWorldMatrix() * renderer.GetNodeMatrices()[*hand]).TransformPoint(offsets[holding]);
+            const Vec3 drawn = (hookahWorld * hose.GetNodeMatrices()[*mouthpiece]).Column(3).XYZ();
+            ASSERT_LE((drawn - expected).Length(), kHandTolerance) << String(smoker.node).c_str() << " at " << time << " s, frame " << frame;
+            ++held[holding];
+        }
+        // Both had it for a good part of the cycle
+        EXPECT_GT(static_cast<double>(held[0]) * kFrame, 0.25 * cycle);
+        EXPECT_GT(static_cast<double>(held[1]) * kFrame, 0.25 * cycle);
     }
 
     /// No words, no 2D character and no 2D effects over the room: the switcher's canvas is the only 2D of the scene
