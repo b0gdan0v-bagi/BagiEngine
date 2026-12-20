@@ -1,5 +1,10 @@
 #include "RopeSkinOutput3D.h"
 
+// Jolt.h comes first: every other Jolt header relies on what it defines
+// clang-format off
+#include <Jolt/Jolt.h>
+#include <Jolt/Math/Trigonometry.h>
+// clang-format on
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
@@ -41,6 +46,34 @@ namespace BECore {
             return ends;
         }
 
+        /// The way of the chain at joint @p i: of the segment it starts, for the last one of that which reaches it
+        JPH::Vec3 ChainWay(const PhysicsRopeSkinScratch3D& scratch, size_t i) {
+            const size_t from = eastl::min(i, scratch.places.size() - 2);
+            return (scratch.places[from + 1] - scratch.places[from]).NormalizedOr(JPH::Vec3::sZero());
+        }
+
+        /**
+         * The twist that turns the chain carried to its last joint into @p target, shared out along the chain: left to the last segment it would
+         * pinch the skin there. Each joint turns about its own way, so it keeps the direction the chain gave it.
+         */
+        void ShareTwist(PhysicsRopeSkinScratch3D& scratch, const JPH::Quat& target) {
+            const size_t count = scratch.turns.size();
+            JPH::Quat difference = target * scratch.turns.back().Conjugated();
+            // The short way round
+            if (difference.GetW() < 0.0f) {
+                difference = -difference;
+            }
+            const float twist = 2.0f * JPH::ATan2(difference.GetXYZ().Dot(ChainWay(scratch, count - 1)), difference.GetW());
+            for (size_t i = 0; i < count; ++i) {
+                const JPH::Vec3 way = ChainWay(scratch, i);
+                // Two joints in one place give no way to turn about
+                if (!way.IsNearZero()) {
+                    const float share = static_cast<float>(i) / static_cast<float>(count - 1);
+                    scratch.turns[i] = (JPH::Quat::sRotation(way, twist * share) * scratch.turns[i]).Normalized();
+                }
+            }
+        }
+
         /// The places and turns of the joints in the space of the model, into the scratch
         void PoseChain(PhysicsWorld3DState& state, const PhysicsRopeRecord3D& record, const PhysicsFrame3D& frame, const RopeDrawnEnds& ends) {
             const PhysicsRopeSkin3D& skin = record.skin;
@@ -70,7 +103,9 @@ namespace BECore {
                 scratch.turns.front() = (fromScene * *ends.turn[0]).Normalized();
             }
             if (ends.turn[1]) {
-                scratch.turns.back() = (fromScene * *ends.turn[1]).Normalized();
+                const JPH::Quat target = (fromScene * *ends.turn[1]).Normalized();
+                ShareTwist(scratch, target);
+                scratch.turns.back() = target;
             }
         }
 

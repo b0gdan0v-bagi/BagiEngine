@@ -33,6 +33,8 @@ namespace BECore::Demo {
     /// The names of the showcase scene (config/SceneConfig.xml), the one the demo is made to look good with
     struct DemoShowcaseNames {
         static constexpr auto scene = "DemoShowcase"_intern;
+        /// The event of an AnimatorComponent at which its player takes the hookah's hose (DemoHoseHandOverComponent)
+        static constexpr auto takeHoseEvent = "takeHose"_intern;
     };
 
     /// The names of the board scene: shared by the command line, its content, its component and the tests

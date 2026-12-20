@@ -7,6 +7,8 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Events/SceneEvents.h>
+#include <cmath>
+#include <numbers>
 
 namespace BECore::Tests {
 
@@ -110,6 +112,21 @@ namespace BECore::Tests {
 
         EXPECT_LT(Distance(JointPlace("j1"), {0.25f, 2, 0}), kPlaceTolerance);
         EXPECT_LT(Distance(JointMatrix("Rope", "j0").TransformDirection({1, 0, 0}), {1, 0, 0}), kPlaceTolerance);
+    }
+
+    TEST_F(PhysicsRopeSkinTest, TheTwistOfAClampedEndIsSharedAlongTheChain) {
+        // A quarter turn about the line of the rope, which hangs straight between the two
+        constexpr StringView kTurned = R"(<node name="Turned"><components><component type="TransformComponent" x="1" y="2">
+            <rotation x="0.707107" y="0" z="0" w="0.707107"/></component></components></node>)";
+        const String rope = SkinnedRope("flat.glb", R"(<start node="Hook" clamp="true"/><end node="Turned" clamp="true"/>)");
+        ASSERT_NO_FATAL_FAILURE(Load(Format("{}{}{}{}", kWorld3D, Peg("Hook", 0, 2), kTurned, rope)));
+        Step(kStepsPerSecond);
+
+        for (int i = 0; i < kJoints; ++i) {
+            const float angle = 0.5f * std::numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(kJoints - 1);
+            const Vec3 side = JointMatrix("Rope", Format("j{}", i)).TransformDirection({0, 0, 1}).Normalized();
+            EXPECT_LT(Distance(side, {0, -std::sin(angle), std::cos(angle)}), 0.05f) << i;
+        }
     }
 
     TEST_F(PhysicsRopeSkinTest, AnEndStaysOnAMovingJointWhileTheAnimatorOfTheModelPlaysOn) {

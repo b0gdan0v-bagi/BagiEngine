@@ -24,7 +24,7 @@ A rope is seen through the skinned mesh of the model on its own node: a particle
 - **The write comes after the animators**, by the global `SceneUpdateEvent`, for the active scene and a built world only. It moves the drawn ends onto the places their pins name in this frame and spreads the difference along the chain, so a hand does not slip from a hose by the frame the simulation is behind; the simulation and `GetParticles()` are not touched.
 - **Attachments** (`BoneAttachmentComponent`) follow just before the write and again after it: a pin to a node one carries reads this frame's place, and one on a driven joint does not lag.
 - **A joint** takes the place of its particle and its rest turn carried along the chain by the shortest arcs, so it gets no twist; its scale and every other node stay as the pose had them, so an animator of the same model goes on playing them. Joints under one parent and joints in a chain both do.
-- **A clamped end** turns its joint exactly as the pin is turned, and the chain leaves it as it does at rest; a twist that turn brings is taken by the last segment alone.
+- **A clamped end** turns its joint exactly as the pin is turned, and the chain leaves it as it does at rest. A twist the turn of `end` brings is shared out along the joints, the short way round, so no one segment pinches the skin; past half a turn it goes the other way round.
 - **The model needs `exactBounds`**: the box of every pose made at the first draw does not see a pose set by code, so the mesh is else culled when it swings out.
 - **One rope per set of joints**: two would write over each other, and a pin to a joint the rope itself drives follows itself.
 

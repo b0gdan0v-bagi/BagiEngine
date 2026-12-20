@@ -6,6 +6,12 @@
          "The showcase scene"); a chair and a player share the transform of their seat, the table's middle is the origin and the floor is y = 0 -->
     <scene type="Scene" name="DemoShowcase" viewWidth="1280" viewHeight="720">
       <nodes>
+        <!-- The world the hookah's hose is simulated in. Its only colliders keep the hose out of the table, the floor and the two smokers -->
+        <node name="PhysicsWorld3D">
+          <components>
+            <component type="PhysicsWorld3DComponent" />
+          </components>
+        </node>
         <!-- 2.2 m from the table and 0.95 m over its felt, about the eyes of a standing onlooker. The post chain of DemoPhysics3D's camera with a faint bloom, only the coal and the bulb bloom -->
         <node name="Camera3D">
           <components>
@@ -50,12 +56,24 @@
           <components>
             <component type="TransformComponent" />
             <component type="ModelRendererComponent" model="assets/models/showcase_room.glb" />
+            <component type="RigidBodyComponent" bodyType="Static" />
+            <!-- The floor -->
+            <component type="BoxColliderComponent">
+              <offset x="0" y="-0.05" z="0" />
+              <size x="6" y="0.1" z="6" />
+            </component>
           </components>
         </node>
         <node name="MahjongTable">
           <components>
             <component type="TransformComponent" />
             <component type="ModelRendererComponent" model="assets/models/showcase_table.glb" />
+            <component type="RigidBodyComponent" bodyType="Static" />
+            <!-- The top and its apron, to just under the felt: the hand that holds the hose rests on the rim, and the mouthpiece is not to be pushed off it -->
+            <component type="BoxColliderComponent">
+              <offset x="0" y="0.685" z="0" />
+              <size x="0.91" y="0.13" z="0.91" />
+            </component>
           </components>
         </node>
         <node name="ChairSouth">
@@ -74,7 +92,11 @@
               <rotation x="0" y="0.000000" z="0" w="1.000000" />
             </component>
             <component type="ModelRendererComponent" model="assets/models/showcase_player_discard.glb" />
-            <component type="AnimatorComponent" clip="Share" />
+            <component type="AnimatorComponent" clip="Share">
+              <events>
+                <item clip="Share" time="6.958" event="takeHose" />
+              </events>
+            </component>
           </components>
         </node>
         <node name="ChairWest">
@@ -128,16 +150,169 @@
               <rotation x="0" y="-0.707107" z="0" w="0.707107" />
             </component>
             <component type="ModelRendererComponent" model="assets/models/showcase_player_hookah.glb" />
-            <component type="AnimatorComponent" clip="Smoke" />
+            <component type="AnimatorComponent" clip="Smoke">
+              <events>
+                <item clip="Smoke" time="14.875" event="takeHose" />
+              </events>
+            </component>
           </components>
         </node>
-        <!-- The hookah between East and South: its hose is a bone chain whose clip is a rope simulated and baked in Blender (todo physics3d-rope) -->
+        <!-- The hookah between East and South. Its hose is a rope over the bone chain of the model, from the bowl to the hand that holds the mouthpiece, which
+             East has when the scene starts. A hand's offset and rotation are those of the mouthpiece in the space of the joint, taken from the baked
+             clip `Hose` of the model, which nothing plays -->
         <node name="Hookah">
           <components>
             <component type="TransformComponent" x="0.55" z="-0.42" />
-            <component type="ModelRendererComponent" model="assets/models/showcase_hookah.glb" />
-            <component type="AnimatorComponent" clip="Hose" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_hookah.glb" exactBounds="true" />
+            <component type="RopeComponent" radius="0.012" damping="8" stiffness="0" friction="0.2" switchSeconds="0.375">
+              <start node="Hookah" clamp="true">
+                <offset x="-0.0267" y="0.34" z="0.0138" />
+                <rotation x="0.780612" y="-0.441564" z="-0.441564" w="0.026209" />
+              </start>
+              <end node="PlayerEast" joint="hand.R" clamp="true">
+                <offset x="0.010266" y="0.007499" z="-0.090471" />
+                <rotation x="-0.505008" y="0.037234" z="-0.063406" w="-0.859977" />
+              </end>
+              <joints>
+                <item value="hose.00" />
+                <item value="hose.01" />
+                <item value="hose.02" />
+                <item value="hose.03" />
+                <item value="hose.04" />
+                <item value="hose.05" />
+                <item value="hose.06" />
+                <item value="hose.07" />
+                <item value="hose.08" />
+                <item value="hose.09" />
+                <item value="hose.10" />
+                <item value="hose.11" />
+                <item value="hose.12" />
+                <item value="hose.13" />
+                <item value="hose.14" />
+                <item value="hose.15" />
+                <item value="mouthpiece" />
+              </joints>
+            </component>
+            <component type="DemoHoseHandOverComponent">
+              <hands>
+                <item node="PlayerEast" joint="hand.R" clamp="true">
+                  <offset x="0.010266" y="0.007499" z="-0.090471" />
+                  <rotation x="-0.505008" y="0.037234" z="-0.063406" w="-0.859977" />
+                </item>
+                <item node="PlayerSouth" joint="hand.L" clamp="true">
+                  <offset x="-0.010266" y="0.007499" z="-0.090471" />
+                  <rotation x="0.505008" y="0.037234" z="-0.063406" w="0.859976" />
+                </item>
+              </hands>
+            </component>
           </components>
+        </node>
+        <!-- What the hose meets of the two smokers, at their joints: a kinematic body on a child of the attached node, so that it is driven and not teleported -->
+        <node name="HoseColliders">
+          <children>
+            <node name="EastTorso">
+              <components>
+                <component type="TransformComponent" />
+                <component type="BoneAttachmentComponent" node="PlayerEast" joint="spine" />
+              </components>
+              <children>
+                <node name="Capsule">
+                  <components>
+                    <component type="TransformComponent" />
+                    <component type="RigidBodyComponent" bodyType="Kinematic" />
+                    <component type="CapsuleColliderComponent" axis="Y" radius="0.11" height="0.5">
+                      <offset x="0" y="0.2" z="0" />
+                    </component>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="EastThigh">
+              <components>
+                <component type="TransformComponent" />
+                <component type="BoneAttachmentComponent" node="PlayerEast" joint="thigh.R" />
+              </components>
+              <children>
+                <node name="Capsule">
+                  <components>
+                    <component type="TransformComponent" />
+                    <component type="RigidBodyComponent" bodyType="Kinematic" />
+                    <component type="CapsuleColliderComponent" axis="Y" radius="0.065" height="0.5">
+                      <offset x="0" y="0.21" z="0" />
+                    </component>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="EastForearm">
+              <components>
+                <component type="TransformComponent" />
+                <component type="BoneAttachmentComponent" node="PlayerEast" joint="forearm.R" />
+              </components>
+              <children>
+                <node name="Capsule">
+                  <components>
+                    <component type="TransformComponent" />
+                    <component type="RigidBodyComponent" bodyType="Kinematic" />
+                    <component type="CapsuleColliderComponent" axis="Y" radius="0.03" height="0.26">
+                      <offset x="0" y="0.11" z="0" />
+                    </component>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="SouthTorso">
+              <components>
+                <component type="TransformComponent" />
+                <component type="BoneAttachmentComponent" node="PlayerSouth" joint="spine" />
+              </components>
+              <children>
+                <node name="Capsule">
+                  <components>
+                    <component type="TransformComponent" />
+                    <component type="RigidBodyComponent" bodyType="Kinematic" />
+                    <component type="CapsuleColliderComponent" axis="Y" radius="0.11" height="0.5">
+                      <offset x="0" y="0.2" z="0" />
+                    </component>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="SouthThigh">
+              <components>
+                <component type="TransformComponent" />
+                <component type="BoneAttachmentComponent" node="PlayerSouth" joint="thigh.L" />
+              </components>
+              <children>
+                <node name="Capsule">
+                  <components>
+                    <component type="TransformComponent" />
+                    <component type="RigidBodyComponent" bodyType="Kinematic" />
+                    <component type="CapsuleColliderComponent" axis="Y" radius="0.065" height="0.5">
+                      <offset x="0" y="0.21" z="0" />
+                    </component>
+                  </components>
+                </node>
+              </children>
+            </node>
+            <node name="SouthForearm">
+              <components>
+                <component type="TransformComponent" />
+                <component type="BoneAttachmentComponent" node="PlayerSouth" joint="forearm.L" />
+              </components>
+              <children>
+                <node name="Capsule">
+                  <components>
+                    <component type="TransformComponent" />
+                    <component type="RigidBodyComponent" bodyType="Kinematic" />
+                    <component type="CapsuleColliderComponent" axis="Y" radius="0.03" height="0.26">
+                      <offset x="0" y="0.11" z="0" />
+                    </component>
+                  </components>
+                </node>
+              </children>
+            </node>
+          </children>
         </node>
         <!-- The glow of the hookah's coal, flickering -->
         <node name="CoalGlow">
