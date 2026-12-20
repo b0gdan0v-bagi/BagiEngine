@@ -3,7 +3,7 @@
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Types/Types.h>
-#include <Games/GameControl.h>
+#include <Games/AppControl.h>
 #include <expected>
 
 namespace BECore::Tests {

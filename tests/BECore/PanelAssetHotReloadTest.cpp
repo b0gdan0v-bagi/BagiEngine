@@ -1,8 +1,8 @@
+#include <BECore/AppControlTest.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/PanelHotReloadProbe.h>
 #include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>

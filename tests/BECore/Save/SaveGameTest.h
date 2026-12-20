@@ -51,8 +51,8 @@ namespace BECore {
         };
 
         /// The same state in a later version of the game: one more field, which an old file does not have
-        struct GameStateWithExtra {
-            BE_CLASS(GameStateWithExtra)
+        struct AppStateWithExtra {
+            BE_CLASS(AppStateWithExtra)
 
             BE_REFLECT_FIELD int32_t score = 0;
             BE_REFLECT_FIELD uint32_t seed = 1;

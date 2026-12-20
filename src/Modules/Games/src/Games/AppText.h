@@ -11,7 +11,7 @@ namespace BECore {
     /**
      * @brief The interface of a game as JSON text, for code that has no `JsonWriter` or `JsonView` at hand: the Game panel, tests, the tests of a game.
      *
-     * Each function calls the interface directly and never records (a recording is made by `ControlledX`, GameControl.h). A text that is not
+     * Each function calls the interface directly and never records (a recording is made by `ControlledX`, AppControl.h). A text that is not
      * JSON is `invalid_params` with the tape's message; a writer that returns success with an incomplete value is `internal_error`; an error of the game
      * is returned as it is.
      */

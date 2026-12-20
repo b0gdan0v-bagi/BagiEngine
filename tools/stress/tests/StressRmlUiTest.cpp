@@ -16,7 +16,7 @@
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
-#include <Games/GameText.h>
+#include <Games/AppText.h>
 #include <Stress/RmlUi/RmlUiField.h>
 #include <Stress/RmlUi/StressRmlUiComponent.h>
 #include <Stress/StressContext.h>

@@ -1,5 +1,5 @@
+#include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlService.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <Common/EngineEnvironment.h>

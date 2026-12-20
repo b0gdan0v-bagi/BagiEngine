@@ -66,7 +66,7 @@ namespace BECore::Tests {
                     return std::unexpected(ControlError{String(SeatedGameErrors::kNotYourTurn), "nothing is owed"});
                 }
                 if (action.Size() != 0) {
-                    return std::unexpected(ControlError{String(GameControlErrors::kIllegalAction), "only the empty object"});
+                    return std::unexpected(ControlError{String(AppControlErrors::kIllegalAction), "only the empty object"});
                 }
                 --_owed[static_cast<size_t>(seat)];
                 ++_version;

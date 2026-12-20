@@ -11,8 +11,8 @@
 namespace BECore {
 
     /// One game of `list_games`
-    struct GameListedGame {
-        BE_CLASS(GameListedGame)
+    struct AppListedApp {
+        BE_CLASS(AppListedApp)
 
         BE_REFLECT_FIELD bool controllable = false;
         BE_REFLECT_FIELD PoolString name;
@@ -20,31 +20,31 @@ namespace BECore {
     };
 
     /// `list_games`: no `active` member while no game is active
-    struct GameListAnswer {
-        BE_CLASS(GameListAnswer)
+    struct AppListAnswer {
+        BE_CLASS(AppListAnswer)
 
         BE_REFLECT_FIELD Optional<PoolString> active;
-        BE_REFLECT_FIELD ArenaVector<GameListedGame> games;
+        BE_REFLECT_FIELD ArenaVector<AppListedApp> games;
     };
 
     /// `switch_game`
-    struct GameSwitchAnswer {
-        BE_CLASS(GameSwitchAnswer)
+    struct AppSwitchAnswer {
+        BE_CLASS(AppSwitchAnswer)
 
         BE_REFLECT_FIELD PoolString active;
     };
 
     /// `reset` and `set_state`: the game and its state version. `reset` of a game that cannot be controlled has no state version, hence no `version` member
-    struct GameVersionAnswer {
-        BE_CLASS(GameVersionAnswer)
+    struct AppVersionAnswer {
+        BE_CLASS(AppVersionAnswer)
 
         BE_REFLECT_FIELD PoolString game;
         BE_REFLECT_FIELD Optional<uint64_t> version;
     };
 
     /// `run_until`: the clock of `step` and how the wait ended. `game` and `version` are left out when no game can be read (an `event` wait needs none)
-    struct GameRunUntilAnswer : ControlClock {
-        BE_CLASS(GameRunUntilAnswer)
+    struct AppRunUntilAnswer : ControlClock {
+        BE_CLASS(AppRunUntilAnswer)
 
         BE_REFLECT_FIELD uint32_t frames = 0;
         BE_REFLECT_FIELD bool met = false;
@@ -54,8 +54,8 @@ namespace BECore {
     };
 
     /// `get_state` and the `state_changed` push. `state` is the game's own document, written by its `WriteState` (the push: the text of it, left out when the state failed)
-    struct GameStateAnswer {
-        BE_CLASS(GameStateAnswer)
+    struct AppStateAnswer {
+        BE_CLASS(AppStateAnswer)
 
         BE_REFLECT_FIELD PoolString game;
         BE_REFLECT_FIELD Optional<JsonPayload> state;
@@ -63,8 +63,8 @@ namespace BECore {
     };
 
     /// `list_actions`: `actions` is the game's own array, written by its `WriteActions`
-    struct GameActionsAnswer {
-        BE_CLASS(GameActionsAnswer)
+    struct AppActionsAnswer {
+        BE_CLASS(AppActionsAnswer)
 
         BE_REFLECT_FIELD JsonPayload actions;
         BE_REFLECT_FIELD PoolString game;
@@ -72,8 +72,8 @@ namespace BECore {
     };
 
     /// `perform_action`: `outcome` is what the game's `PerformAction` answered, `version` the state version after the action
-    struct GameActionAnswer {
-        BE_CLASS(GameActionAnswer)
+    struct AppActionAnswer {
+        BE_CLASS(AppActionAnswer)
 
         BE_REFLECT_FIELD PoolString game;
         BE_REFLECT_FIELD JsonPayload outcome;

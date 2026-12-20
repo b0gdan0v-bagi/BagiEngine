@@ -11,8 +11,8 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
 #include <Games/ReplayFile.h>
 #include <Games/SessionRecorder.h>
 #include <gtest/gtest.h>
@@ -259,7 +259,7 @@ namespace BECore::Tests {
             }
             const auto started = SessionRecorder::GetInstance().Start(PathText(), *game);
             ASSERT_FALSE(started.has_value()) << String(game->GetName().ToStringView()).c_str();
-            EXPECT_EQ(started.error().code, game->AsControllable() != nullptr ? String(GameControlErrors::kUnsupported) : String(GameControlErrors::kNotControllable));
+            EXPECT_EQ(started.error().code, game->AsControllable() != nullptr ? String(AppControlErrors::kUnsupported) : String(AppControlErrors::kNotControllable));
             EXPECT_FALSE(SessionRecorder::GetInstance().IsRecording());
         }
         EXPECT_FALSE(PathExists(_path));

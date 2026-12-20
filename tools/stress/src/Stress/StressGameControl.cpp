@@ -163,7 +163,7 @@ namespace BECore::Stress {
             }
             _state.SetLanguage(*language);
         } else {
-            return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, Format("unknown action type '{}'", *type)));
+            return std::unexpected(MakeControlError(AppControlErrors::kIllegalAction, Format("unknown action type '{}'", *type)));
         }
         WriteShown(outcome, _state);
         return {};

@@ -14,10 +14,10 @@ namespace BECore {
         }
         const IControllableApp* control = game.AsControllable();
         if (control == nullptr) {
-            return std::unexpected(MakeControlError(GameControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game.GetName().ToStringView())));
+            return std::unexpected(MakeControlError(AppControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game.GetName().ToStringView())));
         }
         if (!control->IsReplayable()) {
-            return std::unexpected(MakeControlError(GameControlErrors::kUnsupported, Format("the game '{}' is not replayable", game.GetName().ToStringView())));
+            return std::unexpected(MakeControlError(AppControlErrors::kUnsupported, Format("the game '{}' is not replayable", game.GetName().ToStringView())));
         }
         if (path.empty()) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'path' is empty"));

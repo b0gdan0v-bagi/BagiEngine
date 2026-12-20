@@ -11,9 +11,9 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
-#include <Games/GameText.h>
+#include <Games/AppText.h>
 #include <Games/ReplayFile.h>
 #include <Games/ReplayPlayer.h>
 #include <Games/SessionRecorder.h>
@@ -146,7 +146,7 @@ namespace BECore::Tests {
         EXPECT_EQ(mismatch.entry.line, 5u);  // line 1 is the header
         EXPECT_EQ(mismatch.entry.op, ReplayOp::Action);
         ASSERT_TRUE(mismatch.error.has_value());
-        EXPECT_EQ(mismatch.error->code, String(GameControlErrors::kIllegalAction));
+        EXPECT_EQ(mismatch.error->code, String(AppControlErrors::kIllegalAction));
         EXPECT_TRUE(player.IsDone());
     }
 

@@ -4,8 +4,8 @@
 #include <BECore/Control/JsonWriter.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
-#include <Games/GameControl.h>
-#include <Games/GameText.h>
+#include <Games/AppControl.h>
+#include <Games/AppText.h>
 #include <Stress/StressGameControl.h>
 #include <gtest/gtest.h>
 #include <tests/StressSceneFixture.h>
@@ -403,7 +403,7 @@ namespace BECore::Stress::Tests {
         protected:
             void SetUp() override {
                 StartGame();
-                RegisterGameControl(service);
+                RegisterAppControl(service);
             }
 
             void TearDown() override {

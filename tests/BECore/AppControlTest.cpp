@@ -1,4 +1,4 @@
-#include "GameControlTest.h"
+#include "AppControlTest.h"
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlRoots.h>
@@ -9,10 +9,10 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
-#include <Games/GameText.h>
-#include <Generated/GameControlTest.gen.hpp>
+#include <Games/AppText.h>
+#include <Generated/AppControlTest.gen.hpp>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -90,7 +90,7 @@ namespace BECore::Tests {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'type' has to be a string"));
         }
         if (*type != "inc") {
-            return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, "only \"inc\" is legal"));
+            return std::unexpected(MakeControlError(AppControlErrors::kIllegalAction, "only \"inc\" is legal"));
         }
         ++counter;
         ++version;
@@ -186,7 +186,7 @@ namespace BECore::Tests {
             }
         };
 
-        class GameControlTest : public ::testing::Test {
+        class AppControlTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -234,49 +234,49 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(GameControlTest, TheGameRootResolvesTheActiveGameToItsMostDerivedType) {
+    TEST_F(AppControlTest, TheGameRootResolvesTheActiveGameToItsMostDerivedType) {
         const ControlRoots& roots = CoreManager::GetControlService().Roots();
-        ASSERT_NE(roots.Find(kGameRootName), nullptr);
-        EXPECT_FALSE(Require(roots.Find(kGameRootName)).allowInterning);
+        ASSERT_NE(roots.Find(kAppRootName), nullptr);
+        EXPECT_FALSE(Require(roots.Find(kAppRootName)).allowInterning);
 
-        const TypedRef ref = roots.Resolve(kGameRootName);
+        const TypedRef ref = roots.Resolve(kAppRootName);
         ASSERT_TRUE(ref);
         ASSERT_NE(Find<FakeControllableGame>(), nullptr);
         EXPECT_EQ(ref.type->Name(), "FakeControllableGame");
         EXPECT_EQ(ref.Address(), static_cast<void*>(Find<FakeControllableGame>()));
     }
 
-    TEST_F(GameControlTest, TheGameRootFollowsTheActiveGame) {
+    TEST_F(AppControlTest, TheGameRootFollowsTheActiveGame) {
         AppManager::GetInstance().SwitchTo("FakePlain"_intern);
-        const TypedRef ref = CoreManager::GetControlService().Roots().Resolve(kGameRootName);
+        const TypedRef ref = CoreManager::GetControlService().Roots().Resolve(kAppRootName);
         ASSERT_TRUE(ref);
         EXPECT_EQ(ref.type->Name(), "FakePlainGame");
     }
 
-    TEST_F(GameControlTest, TheGameRootIsEmptyWithoutAnActiveGame) {
+    TEST_F(AppControlTest, TheGameRootIsEmptyWithoutAnActiveGame) {
         AppManager::GetInstance().Shutdown();
-        EXPECT_FALSE(CoreManager::GetControlService().Roots().Resolve(kGameRootName));
+        EXPECT_FALSE(CoreManager::GetControlService().Roots().Resolve(kAppRootName));
     }
 
-    TEST_F(GameControlTest, RegisteringGameControlAgainReplacesTheGameRoot) {
+    TEST_F(AppControlTest, RegisteringAppControlAgainReplacesTheAppRoot) {
         ControlService service;
-        RegisterGameControl(service);
-        RegisterGameControl(service);
+        RegisterAppControl(service);
+        RegisterAppControl(service);
 
         EXPECT_EQ(service.Roots().Names().size(), 1U);
-        EXPECT_TRUE(service.Roots().Resolve(kGameRootName));
+        EXPECT_TRUE(service.Roots().Resolve(kAppRootName));
     }
 
-    TEST(GameControlDefaultsTest, SetStateIsUnsupportedUnlessTheGameOverridesIt) {
+    TEST(AppControlDefaultsTest, SetStateIsUnsupportedUnlessTheGameOverridesIt) {
         MinimalControl control;
 
         const auto result = SetStateText(control, "{}");
 
         ASSERT_FALSE(result.has_value());
-        EXPECT_EQ(result.error().code, String(GameControlErrors::kUnsupported));
+        EXPECT_EQ(result.error().code, String(AppControlErrors::kUnsupported));
     }
 
-    TEST(GameControlDefaultsTest, TheReplayStartIsAnEmptyObjectUnlessTheGameOverridesIt) {
+    TEST(AppControlDefaultsTest, TheReplayStartIsAnEmptyObjectUnlessTheGameOverridesIt) {
         MinimalControl control;
 
         const auto start = ReplayStartText(control);
@@ -285,7 +285,7 @@ namespace BECore::Tests {
         EXPECT_EQ(*start, String("{}"));
     }
 
-    TEST(GameControlTextTest, TextThatIsNotJsonIsInvalidParamsWithTheMessageOfTheTape) {
+    TEST(AppControlTextTest, TextThatIsNotJsonIsInvalidParamsWithTheMessageOfTheTape) {
         FakeControllableGame game;
 
         const auto action = PerformActionText(game, "{\"type\":");
@@ -299,7 +299,7 @@ namespace BECore::Tests {
         EXPECT_EQ(game.counter, 0);
     }
 
-    TEST(GameControlTextTest, TheOutcomeAndTheStateAreTheTextTheGameWrote) {
+    TEST(AppControlTextTest, TheOutcomeAndTheStateAreTheTextTheGameWrote) {
         FakeControllableGame game;
 
         const auto outcome = PerformActionText(game, R"({"type":"inc"})");
@@ -311,13 +311,13 @@ namespace BECore::Tests {
         EXPECT_EQ(*state, String(R"({"counter":1})"));
     }
 
-    TEST(GameControlDefaultsTest, AGameIsNotControllableByDefault) {
+    TEST(AppControlDefaultsTest, AGameIsNotControllableByDefault) {
         FakePlainGame plain;
 
         EXPECT_EQ(plain.AsControllable(), nullptr);
     }
 
-    TEST_F(GameControlTest, ListGamesShowsEveryRegisteredGameAndTheActiveOne) {
+    TEST_F(AppControlTest, ListGamesShowsEveryRegisteredGameAndTheActiveOne) {
         const ControlReply response = Call("list_games");
 
         ASSERT_TRUE(Succeeded(response));
@@ -345,7 +345,7 @@ namespace BECore::Tests {
         EXPECT_EQ(plain, 1);
     }
 
-    TEST_F(GameControlTest, ListGamesWithoutAnActiveGameLeavesActiveOut) {
+    TEST_F(AppControlTest, ListGamesWithoutAnActiveGameLeavesActiveOut) {
         AppManager::GetInstance().Shutdown();
 
         const ControlReply response = Call("list_games");
@@ -354,7 +354,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(MemberOf(Result(response), "active").IsValid());
     }
 
-    TEST_F(GameControlTest, SwitchGameActivatesTheNamedGame) {
+    TEST_F(AppControlTest, SwitchGameActivatesTheNamedGame) {
         const ControlReply response = Call("switch_game", R"({"name":"FakePlain"})");
 
         ASSERT_TRUE(Succeeded(response));
@@ -363,19 +363,19 @@ namespace BECore::Tests {
         EXPECT_EQ(AppManager::GetInstance().GetActive()->GetName(), "FakePlain"_intern);
     }
 
-    TEST_F(GameControlTest, SwitchGameRefusesAnUnknownOrMissingName) {
+    TEST_F(AppControlTest, SwitchGameRefusesAnUnknownOrMissingName) {
         EXPECT_EQ(Call("switch_game", R"({"name":"NoSuchGame"})").ErrorCode(), "unknown_game");
         EXPECT_EQ(Call("switch_game").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("switch_game", R"({"name":7})").ErrorCode(), "invalid_params");
         EXPECT_EQ(AppManager::GetInstance().GetActive()->GetName(), "FakeControllable"_intern);
     }
 
-    TEST_F(GameControlTest, SwitchGameDoesNotInternTheNameOfAClient) {
+    TEST_F(AppControlTest, SwitchGameDoesNotInternTheNameOfAClient) {
         EXPECT_EQ(Call("switch_game", R"({"name":"client_only_game_7f3a91"})").ErrorCode(), "unknown_game");
         EXPECT_FALSE(PoolString::Find(StringView{"client_only_game_7f3a91"}).has_value());
     }
 
-    TEST_F(GameControlTest, GetStateWrapsTheStateOfTheGame) {
+    TEST_F(AppControlTest, GetStateWrapsTheStateOfTheGame) {
         Find<FakeControllableGame>()->counter = 5;
         Find<FakeControllableGame>()->version = 9;
 
@@ -391,7 +391,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(state, "counter"), 5);
     }
 
-    TEST_F(GameControlTest, ListActionsWrapsTheActionsOfTheGame) {
+    TEST_F(AppControlTest, ListActionsWrapsTheActionsOfTheGame) {
         const ControlReply response = Call("list_actions");
 
         ASSERT_TRUE(Succeeded(response));
@@ -401,7 +401,7 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(ItemAt(actions, 0), "type"), String("inc"));
     }
 
-    TEST_F(GameControlTest, PerformActionTakesTheActionAsTheParamsAndAnswersWithTheNewVersion) {
+    TEST_F(AppControlTest, PerformActionTakesTheActionAsTheParamsAndAnswersWithTheNewVersion) {
         const ControlReply before = Call("get_state");
         ASSERT_TRUE(Succeeded(before));
         const int64_t versionBefore = IntOf(Result(before), "version").value_or(-1);
@@ -418,7 +418,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(outcome, "counter"), 1);
     }
 
-    TEST_F(GameControlTest, PerformActionPassesTheErrorOfTheGameOn) {
+    TEST_F(AppControlTest, PerformActionPassesTheErrorOfTheGameOn) {
         const ControlReply illegalResponse = Call("perform_action", R"({"type":"dec"})");
         const ControlReply emptyResponse = Call("perform_action");
 
@@ -428,7 +428,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Find<FakeControllableGame>()->counter, 0);
     }
 
-    TEST_F(GameControlTest, AnActionAcceptedWithoutAnOutcomeIsAnInternalError) {
+    TEST_F(AppControlTest, AnActionAcceptedWithoutAnOutcomeIsAnInternalError) {
         Find<FakeControllableGame>()->silentAction = true;
         const ControlReply response = Call("perform_action", R"({"type":"inc"})");
 
@@ -436,7 +436,7 @@ namespace BECore::Tests {
         EXPECT_EQ(response.ErrorCode(), "internal_error");
     }
 
-    TEST_F(GameControlTest, TheParamsOfAGameAreReadDecodedAndCheckedWhateverTheTextSays) {
+    TEST_F(AppControlTest, TheParamsOfAGameAreReadDecodedAndCheckedWhateverTheTextSays) {
         const auto callText = [&](StringView method, StringView paramsText) { return Call(method, paramsText); };
 
         // An escape stands for its character, so the action below is "inc"
@@ -450,7 +450,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Find<FakeControllableGame>()->counter, 1);
     }
 
-    TEST_F(GameControlTest, PipelinedActionsRunInOrderBeforeTheStateIsRead) {
+    TEST_F(AppControlTest, PipelinedActionsRunInOrderBeforeTheStateIsRead) {
         ControlService& service = CoreManager::GetControlService();
         Vector<ControlReply> responses;
         auto collect = [&responses](const String& text) { responses.push_back(ControlReply(StringView(text.c_str(), text.size()))); };
@@ -468,7 +468,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(state, "counter"), 3);
     }
 
-    TEST_F(GameControlTest, ResetPassesTheOptionsToTheGame) {
+    TEST_F(AppControlTest, ResetPassesTheOptionsToTheGame) {
         Find<FakeControllableGame>()->counter = 8;
 
         const ControlReply response = Call("reset", R"({"start":4})");
@@ -479,7 +479,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(MemberOf(Result(response), "version").IsValid());
     }
 
-    TEST_F(GameControlTest, ResetRefusesBadOptionsAndChangesNothing) {
+    TEST_F(AppControlTest, ResetRefusesBadOptionsAndChangesNothing) {
         Find<FakeControllableGame>()->counter = 8;
 
         const ControlReply response = Call("reset", R"({"start":"four"})");
@@ -488,7 +488,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Find<FakeControllableGame>()->counter, 8);
     }
 
-    TEST_F(GameControlTest, ResetOfAGameThatCannotBeControlledCallsIGameReset) {
+    TEST_F(AppControlTest, ResetOfAGameThatCannotBeControlledCallsIGameReset) {
         AppManager::GetInstance().SwitchTo("FakePlain"_intern);
 
         const ControlReply response = Call("reset");
@@ -499,7 +499,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(MemberOf(Result(response), "version").IsValid());  // it has no version to report
     }
 
-    TEST_F(GameControlTest, SetStateLoadsTheStateOfTheGame) {
+    TEST_F(AppControlTest, SetStateLoadsTheStateOfTheGame) {
         const ControlReply response = Call("set_state", R"({"counter":41})");
 
         ASSERT_TRUE(Succeeded(response));
@@ -508,7 +508,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Find<FakeControllableGame>()->counter, 41);
     }
 
-    TEST_F(GameControlTest, GameMethodsOfAGameThatCannotBeControlledSayNotControllable) {
+    TEST_F(AppControlTest, GameMethodsOfAGameThatCannotBeControlledSayNotControllable) {
         AppManager::GetInstance().SwitchTo("FakePlain"_intern);
 
         for (const char* method : {"get_state", "list_actions", "perform_action", "set_state"}) {
@@ -516,7 +516,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(GameControlTest, GameMethodsWithoutAnActiveGameSayNoActiveGame) {
+    TEST_F(AppControlTest, GameMethodsWithoutAnActiveGameSayNoActiveGame) {
         AppManager::GetInstance().Shutdown();
 
         for (const char* method : {"get_state", "list_actions", "perform_action", "set_state", "reset"}) {
@@ -553,7 +553,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(GameControlTest, StateChangeIsPushedAtTheEndOfTheFrame) {
+    TEST_F(AppControlTest, StateChangeIsPushedAtTheEndOfTheFrame) {
         ControlService& service = CoreManager::GetControlService();
         EventCollector collector;
         service.EndFrame();  // the first look only records the version
@@ -574,7 +574,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(state, "counter").value_or(-1), 1);
     }
 
-    TEST_F(GameControlTest, NothingIsPushedWhenTheStateDidNotMove) {
+    TEST_F(AppControlTest, NothingIsPushedWhenTheStateDidNotMove) {
         ControlService& service = CoreManager::GetControlService();
         EventCollector collector;
 
@@ -587,7 +587,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(collector.events.empty());
     }
 
-    TEST_F(GameControlTest, TheFirstLookOnlyRecordsTheVersion) {
+    TEST_F(AppControlTest, TheFirstLookOnlyRecordsTheVersion) {
         ControlService& service = CoreManager::GetControlService();
         Find<FakeControllableGame>()->version = 7;  // moved before anybody looked
         EventCollector collector;
@@ -597,7 +597,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(collector.events.empty());
     }
 
-    TEST_F(GameControlTest, OneChangeIsPushedOnce) {
+    TEST_F(AppControlTest, OneChangeIsPushedOnce) {
         ControlService& service = CoreManager::GetControlService();
         EventCollector collector;
         service.EndFrame();
@@ -610,7 +610,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(EventData(collector.events[0]), "version").value_or(-1), 5);
     }
 
-    TEST_F(GameControlTest, AChangeThatNoClientMadeIsPushedToo) {
+    TEST_F(AppControlTest, AChangeThatNoClientMadeIsPushedToo) {
         // A click of a person moves the version without a request
         ControlService& service = CoreManager::GetControlService();
         EventCollector collector;
@@ -626,7 +626,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(state, "counter").value_or(-1), 41);
     }
 
-    TEST_F(GameControlTest, ResetAndSetStateArePushedToo) {
+    TEST_F(AppControlTest, ResetAndSetStateArePushedToo) {
         ControlService& service = CoreManager::GetControlService();
         EventCollector collector;
         service.EndFrame();
@@ -641,7 +641,7 @@ namespace BECore::Tests {
         EXPECT_EQ(IntOf(MemberOf(EventData(collector.events[1]), "state"), "counter").value_or(-1), 20);
     }
 
-    TEST_F(GameControlTest, AGameThatCannotBeControlledPushesNothing) {
+    TEST_F(AppControlTest, AGameThatCannotBeControlledPushesNothing) {
         ControlService& service = CoreManager::GetControlService();
         EventCollector collector;
         service.EndFrame();
@@ -653,11 +653,11 @@ namespace BECore::Tests {
         EXPECT_TRUE(collector.events.empty());
     }
 
-    TEST_F(GameControlTest, RegisteringTheGameMethodsAgainDoesNotDoublePushes) {
+    TEST_F(AppControlTest, RegisteringTheGameMethodsAgainDoesNotDoublePushes) {
         // AppManager::Initialize() registers them again for every test; a run of the game does it once
         ControlService& service = CoreManager::GetControlService();
-        RegisterGameControl(service);
-        RegisterGameControl(service);
+        RegisterAppControl(service);
+        RegisterAppControl(service);
         EventCollector collector;
         service.EndFrame();
 

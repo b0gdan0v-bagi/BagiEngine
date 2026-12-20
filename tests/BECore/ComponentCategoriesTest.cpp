@@ -1,7 +1,7 @@
+#include <BECore/AppControlTest.h>
 #include <BECore/File/File.h>
 #include <BECore/File/TextReader.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/ClassMeta.h>

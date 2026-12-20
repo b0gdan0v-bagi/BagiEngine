@@ -1,14 +1,14 @@
+#include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -64,7 +64,7 @@ namespace BECore::Tests {
                         run();
                     }
                 });
-                RegisterGameControl(service);
+                RegisterAppControl(service);
                 service.SetPause(&pause);
                 service.SetManualClock(GetParam() == RunUntilClock::Manual);
                 pause.SetPaused(GetParam() != RunUntilClock::Real);
@@ -401,7 +401,7 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, StateChangedOfTheFrameThatEndsTheWaitCounts) {
-        AtFrame(2, [] { ++Fake()->version; });  // the state_changed hook of GameControl runs after this one, in the same frame
+        AtFrame(2, [] { ++Fake()->version; });  // the state_changed hook of AppControl runs after this one, in the same frame
 
         const JsonView result = RunUntil(RunUntilParams(ConditionEvent("state_changed", R"({"version":1})")));
 
@@ -502,7 +502,7 @@ namespace BECore::Tests {
 
     TEST_P(RunUntilTest, ADroppedServiceGivesTheObserverBackToo) {
         auto owner = MakeUnique<ControlService>();
-        RegisterGameControl(*owner);
+        RegisterAppControl(*owner);
         owner->Post(MakeRequestText(1, "run_until", RunUntilParams(ConditionEvent("never"))), [](String) {});
         owner->Drain();
         ASSERT_EQ(owner->GetPublishObserverCount(), 1u);

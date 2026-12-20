@@ -8,7 +8,7 @@
 #include <BECore/Reflection/TypeInfo.h>
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
-#include <Games/GameText.h>
+#include <Games/AppText.h>
 #include <Games/IApp.h>
 #include <Games/IControllableApp.h>
 #include <Widgets/Console/ConsoleCommandLine.h>

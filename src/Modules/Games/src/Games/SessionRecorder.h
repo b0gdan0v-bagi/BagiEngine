@@ -20,7 +20,7 @@ namespace BECore {
      * Each line is flushed to the OS as it is written and never synced (File::Flush): the file survives a crash of the game, not a power loss.
      *
      * Main thread only, no lock: every report comes from a control handler or from the game's own input, which run there.
-     * The calls are reported by ControlledReset / ControlledAction / ControlledSetState (GameControl.h) and, for a person's input
+     * The calls are reported by ControlledReset / ControlledAction / ControlledSetState (AppControl.h) and, for a person's input
      * that does not pass them, by a game directly. A call the game refused is never reported.
      *
      * The file starts at a `reset`: what comes before the first one acts on a state the file does not hold and is dropped.

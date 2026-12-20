@@ -1,16 +1,16 @@
 // get_state, list_actions and the state_changed push write through the writing forms of IControllableApp (WriteState, WriteActions): the bytes are
 // pinned as literals (keys in byte order).
 
+#include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -19,7 +19,7 @@ namespace BECore::Tests {
 
         constexpr int64_t kRequestId = 5;
 
-        class GameControlWriterTest : public ::testing::Test {
+        class AppControlWriterTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -28,7 +28,7 @@ namespace BECore::Tests {
             void SetUp() override {
                 AppManager::GetInstance().Initialize();
                 AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
-                RegisterGameControl(service);
+                RegisterAppControl(service);
             }
 
             void TearDown() override {
@@ -77,7 +77,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(GameControlWriterTest, GetStateAndListActionsAreTheBytesTheDocumentsHadAsAJson) {
+    TEST_F(AppControlWriterTest, GetStateAndListActionsAreTheBytesTheDocumentsHadAsAJson) {
         Fake().counter = 9;
         ++Fake().version;
 
@@ -85,7 +85,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Ask("list_actions"), ActionsReply());
     }
 
-    TEST_F(GameControlWriterTest, EachRequestCallsTheWritingFormOnce) {
+    TEST_F(AppControlWriterTest, EachRequestCallsTheWritingFormOnce) {
         Ask("get_state");
         Ask("list_actions");
         Ask("list_actions");
@@ -94,7 +94,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Fake().writeActionsCalls, 2);
     }
 
-    TEST_F(GameControlWriterTest, AnErrorFromTheWritingFormIsTheErrorReplyWithNothingOfWhatWasWritten) {
+    TEST_F(AppControlWriterTest, AnErrorFromTheWritingFormIsTheErrorReplyWithNothingOfWhatWasWritten) {
         Fake().failWrites = true;
 
         EXPECT_EQ(Ask("get_state"), MakeErrorResponse(ToString(kRequestId), MakeControlError("write_failed", "the state cannot be written")));
@@ -104,7 +104,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Ask("get_state"), StateReply(0));
     }
 
-    TEST_F(GameControlWriterTest, ThePushIsTheBytesTheEventHadAsAJson) {
+    TEST_F(AppControlWriterTest, ThePushIsTheBytesTheEventHadAsAJson) {
         CollectPushes();
         service.EndFrame();  // the first look only records the version
 
@@ -115,7 +115,7 @@ namespace BECore::Tests {
         EXPECT_EQ(pushes[0], Format(R"({{"data":{{"game":"FakeControllable","state":{{"counter":3}},"version":{}}},"event":"state_changed"}})", Fake().version));
     }
 
-    TEST_F(GameControlWriterTest, AStateThatFailsLeavesStateOutOfThePushAndThePushStillGoes) {
+    TEST_F(AppControlWriterTest, AStateThatFailsLeavesStateOutOfThePushAndThePushStillGoes) {
         CollectPushes();
         service.EndFrame();
         Fake().failWrites = true;
@@ -127,7 +127,7 @@ namespace BECore::Tests {
         EXPECT_EQ(pushes[0], String(R"({"data":{"game":"FakeControllable","version":1},"event":"state_changed"})"));
     }
 
-    TEST_F(GameControlWriterTest, AnObserverOfRunUntilSeesStateChangedWithTheState) {
+    TEST_F(AppControlWriterTest, AnObserverOfRunUntilSeesStateChangedWithTheState) {
         service.EndFrame();  // records the version
         service.Post(MakeRequestText(1, "run_until", R"({"condition":{"event":{"equal":{"game":"FakeControllable"},"name":"state_changed"}},"maxFrames":3})"),
                      [this](const String& text) { answers.emplace_back(text.c_str(), text.size()); });
@@ -144,10 +144,10 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(answer.Result(), "reason"), String("event"));
     }
 
-    TEST_F(GameControlWriterTest, AnObserverGetsTheStateAsAView) {
+    TEST_F(AppControlWriterTest, AnObserverGetsTheStateAsAView) {
         Vector<ControlReply> seen;  // the data of each event, kept as a document of its own: the view is valid for the call only
         const auto id = service.AddPublishObserver([&seen](StringView event, JsonView data) {
-            if (event == GameControlEvents::kStateChanged) {
+            if (event == AppControlEvents::kStateChanged) {
                 seen.emplace_back(data.Raw());
             }
         });
@@ -164,7 +164,7 @@ namespace BECore::Tests {
         EXPECT_EQ(StringOf(seen[0].View(), "game"), String("FakeControllable"));
     }
 
-    TEST_F(GameControlWriterTest, AGameThatCannotBeControlledPushesNothing) {
+    TEST_F(AppControlWriterTest, AGameThatCannotBeControlledPushesNothing) {
         CollectPushes();
         AppManager::GetInstance().SwitchTo("FakePlain"_intern);
 
@@ -174,7 +174,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(pushes.empty());
     }
 
-    TEST_F(GameControlWriterTest, ASecondPushOfAnOverridingFormIntoTheKeptScratchAllocatesNothing) {
+    TEST_F(AppControlWriterTest, ASecondPushOfAnOverridingFormIntoTheKeptScratchAllocatesNothing) {
         size_t sent = 0;
         service.SetEventSink([&sent](const String& text) { sent += text.size(); });
         service.EndFrame();
@@ -188,7 +188,7 @@ namespace BECore::Tests {
         EXPECT_GT(sent, before);
     }
 
-    TEST_F(GameControlWriterTest, ASecondGetStateIntoTheKeptScratchAllocatesNothing) {
+    TEST_F(AppControlWriterTest, ASecondGetStateIntoTheKeptScratchAllocatesNothing) {
         size_t sent = 0;
         const auto count = [&sent](const String& text) { sent += text.size(); };
         const String request = MakeRequestText(kRequestId, "get_state");

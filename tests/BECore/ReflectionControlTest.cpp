@@ -19,7 +19,7 @@
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <Games/GameControl.h>
+#include <Games/AppControl.h>
 #include <Generated/ReflectionControlTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -884,7 +884,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReflectionControlTest, EveryMethodAnswersNoObjectForTheGameRootWithoutAnActiveGame) {
-        RegisterGameControl(service);
+        RegisterAppControl(service);
         EXPECT_EQ(Get("game", "x").ErrorCode(), "no_object");
         EXPECT_EQ(Set("game", "x", "1").ErrorCode(), "no_object");
         EXPECT_EQ(Ask("call_method", R"({"root":"game","method":"Anything"})").ErrorCode(), "no_object");

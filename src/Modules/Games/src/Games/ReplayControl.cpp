@@ -8,8 +8,8 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
 #include <Games/IControllableApp.h>
 #include <Games/ReplayAnswers.h>
 #include <Games/ReplayPlayer.h>
@@ -40,7 +40,7 @@ namespace BECore {
 
             IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
-                call.Fail(MakeNoActiveGameError());
+                call.Fail(MakeNoActiveAppError());
                 return;
             }
             if (auto started = SessionRecorder::GetInstance().Start(*path, *game, title); !started) {
@@ -96,11 +96,11 @@ namespace BECore {
         std::expected<IControllableApp*, ControlError> FindReplayGame(const ReplayRunState& state) {
             IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
-                return std::unexpected(MakeControlError(GameControlErrors::kNoActiveGame, "no game is active"));
+                return std::unexpected(MakeControlError(AppControlErrors::kNoActiveApp, "no game is active"));
             }
             IControllableApp* control = game->AsControllable();
             if (control == nullptr || StringView(state.game) != game->GetName().ToStringView()) {
-                return std::unexpected(MakeControlError(GameControlErrors::kNoActiveGame, Format("the game '{}' is no longer the active one", state.game)));
+                return std::unexpected(MakeControlError(AppControlErrors::kNoActiveApp, Format("the game '{}' is no longer the active one", state.game)));
             }
             return control;
         }
@@ -169,20 +169,20 @@ namespace BECore {
             }
             IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
-                call.Fail(MakeNoActiveGameError());
+                call.Fail(MakeNoActiveAppError());
                 return;
             }
             const IControllableApp* control = game->AsControllable();
             if (control == nullptr) {
-                call.Fail(GameControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView()));
+                call.Fail(AppControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView()));
                 return;
             }
             if (!control->IsReplayable()) {
-                call.Fail(GameControlErrors::kUnsupported, Format("the game '{}' is not replayable", game->GetName().ToStringView()));
+                call.Fail(AppControlErrors::kUnsupported, Format("the game '{}' is not replayable", game->GetName().ToStringView()));
                 return;
             }
             if (!service.IsManualClock()) {
-                call.Fail(GameControlErrors::kReplayNeedsManualClock, "a replay passes the game time of the file on the manual clock: start with --control --manual-clock");
+                call.Fail(AppControlErrors::kReplayNeedsManualClock, "a replay passes the game time of the file on the manual clock: start with --control --manual-clock");
                 return;
             }
 

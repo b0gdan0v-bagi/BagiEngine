@@ -15,9 +15,9 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/ApplicationEvents.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
-#include <Games/GameText.h>
+#include <Games/AppText.h>
 #include <Games/ReplayControl.h>
 #include <Games/ReplayFile.h>
 #include <Games/SessionRecorder.h>
@@ -278,7 +278,7 @@ namespace BECore::Tests {
             void SetUp() override {
                 ReplayControlTest::SetUp();
                 RegisterControlBuiltins(_service);
-                RegisterGameControl(_service);
+                RegisterAppControl(_service);
                 _service.SetPause(&_pause);
                 _service.SetManualClock(true);
                 _pause.SetPaused(true);

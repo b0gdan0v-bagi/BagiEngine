@@ -42,7 +42,7 @@ The engine checks the declared parameters before the callback, for a control req
 
 ## Recording
 
-A command is not written into a session recording: the engine cannot know whether it changes the state. A command that does goes through `ControlledReset`, `ControlledAction` or `ControlledSetState` (`Games/GameControl.h`), or a recording does not replay (`games-replay.md`).
+A command is not written into a session recording: the engine cannot know whether it changes the state. A command that does goes through `ControlledReset`, `ControlledAction` or `ControlledSetState` (`Games/AppControl.h`), or a recording does not replay (`games-replay.md`).
 
 ## How a game follows
 
@@ -54,7 +54,7 @@ The override is guarded as the declaration is, or a build without the editor doe
     void RegisterEditorTools(GameEditorTools& tools) override;
 #endif
 
-// MyGame.cpp, with <Games/GameEditorTools.h> and <Games/GameControl.h>
+// MyGame.cpp, with <Games/GameEditorTools.h> and <Games/AppControl.h>
 #if BE_WITH_EDITOR
     void MyGame::RegisterEditorTools(GameEditorTools& tools) {
         GameToolCommand deal;

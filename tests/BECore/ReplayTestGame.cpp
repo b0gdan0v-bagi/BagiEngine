@@ -66,7 +66,7 @@ namespace BECore::Tests {
         }
         if (*type == "roll") {
             if (IsLocked()) {
-                return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, "the dice are locked"));
+                return std::unexpected(MakeControlError(AppControlErrors::kIllegalAction, "the dice are locked"));
             }
             const int value = _rng.UniformInt(1, kDieFaces);
             _rolls.push_back(value);
@@ -75,14 +75,14 @@ namespace BECore::Tests {
             outcome.EndObject();
         } else if (*type == "arm") {
             if (IsLocked()) {
-                return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, "the dice are already locked"));
+                return std::unexpected(MakeControlError(AppControlErrors::kIllegalAction, "the dice are already locked"));
             }
             _lockSeconds = kArmSeconds;
             outcome.BeginObject();
             outcome.Member("locked", true);
             outcome.EndObject();
         } else {
-            return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, "only \"roll\" and \"arm\" are legal"));
+            return std::unexpected(MakeControlError(AppControlErrors::kIllegalAction, "only \"roll\" and \"arm\" are legal"));
         }
         ++_version;
         return {};

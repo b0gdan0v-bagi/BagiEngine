@@ -1,6 +1,6 @@
 #include <Common/Printers.h>
 #include <Events/InputEvents.h>
-#include <Games/GameText.h>
+#include <Games/AppText.h>
 #include <Games/IControllableApp.h>
 #include <tests/DemoSceneFixture.h>
 
@@ -90,7 +90,7 @@ namespace BECore::Demo::Tests {
         expectRefused(R"({"scene":"NoSuchScene","type":"switch_scene"})", ControlErrors::kInvalidParams);
         expectRefused(R"({"type":"switch_scene"})", ControlErrors::kInvalidParams);
         expectRefused(R"({"scene":"BoardScene"})", ControlErrors::kInvalidParams);
-        expectRefused(R"({"scene":"BoardScene","type":"jump"})", GameControlErrors::kIllegalAction);
+        expectRefused(R"({"scene":"BoardScene","type":"jump"})", AppControlErrors::kIllegalAction);
         EXPECT_TRUE(PerformActionText(Control(), kToDemo).has_value()) << "the scene that shows is accepted";
 
         EXPECT_EQ(State(), StateOn("DemoScene"));

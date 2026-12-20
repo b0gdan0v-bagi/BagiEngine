@@ -10,26 +10,26 @@
 namespace BECore {
 
     /// Error codes of the game methods of the control API (see Games/CLAUDE.md). A game adds its own where it needs them.
-    namespace GameControlErrors {
-        inline constexpr StringView kNoActiveGame = ControlErrors::kNoActiveGame;
+    namespace AppControlErrors {
+        inline constexpr StringView kNoActiveApp = ControlErrors::kNoActiveApp;
         inline constexpr StringView kNotControllable = "not_controllable";
         inline constexpr StringView kUnknownGame = "unknown_game";
         inline constexpr StringView kNoActiveModel = "no_active_model";
         inline constexpr StringView kIllegalAction = "illegal_action";
         inline constexpr StringView kUnsupported = "unsupported";
         inline constexpr StringView kReplayNeedsManualClock = "replay_needs_manual_clock";
-    }  // namespace GameControlErrors
+    }  // namespace AppControlErrors
 
     /// Events that the game layer pushes to the clients of the control API
-    namespace GameControlEvents {
+    namespace AppControlEvents {
         /// {"game", "version", "state"}: the state version of the active game moved (published at the end of a frame)
         inline constexpr StringView kStateChanged = "state_changed";
-    }  // namespace GameControlEvents
+    }  // namespace AppControlEvents
 
     /**
      * @brief What a game offers to an external controller (a program or a model): its state, its legal actions and a way to act.
      *
-     * IApp::AsControllable() hands it out. The methods of GameControl (get_state, list_actions, perform_action, ...) call it on
+     * IApp::AsControllable() hands it out. The methods of AppControl (get_state, list_actions, perform_action, ...) call it on
      * the main thread, in frame stage 1b, so a call never races with the game's logic.
      *
      * Everything that comes from the client (the parameters of PerformAction, Reset and SetState) is untrusted: read the `JsonView` with

@@ -9,8 +9,8 @@
 #include <Common/ReplayCheck.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
 #include <Games/ReplayFile.h>
 #include <Games/SessionRecorder.h>
 #include <gtest/gtest-spi.h>

@@ -1,4 +1,4 @@
-#include <BECore/GameControlTest.h>
+#include <BECore/AppControlTest.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/TestText.h>

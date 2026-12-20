@@ -2,13 +2,13 @@
 // means for the frame, the control API, the recording and the save of the scene.
 
 #include <BECore/Animation/TweenManager.h>
+#include <BECore/AppControlTest.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/GamePlayTest.h>
 #include <BECore/Scene/Scene.h>

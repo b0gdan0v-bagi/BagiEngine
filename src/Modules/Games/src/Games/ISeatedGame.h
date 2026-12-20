@@ -7,7 +7,7 @@
 
 namespace BECore {
 
-    /// Error codes of a seated game, beside GameControlErrors (a game uses kIllegalAction of that one for a move the rules refuse)
+    /// Error codes of a seated game, beside AppControlErrors (a game uses kIllegalAction of that one for a move the rules refuse)
     namespace SeatedGameErrors {
         /// The seat is well-formed but it is not the seat's turn to act
         inline constexpr StringView kNotYourTurn = "not_your_turn";

@@ -158,12 +158,12 @@ namespace BECore {
             return Fail(SeatedGameErrors::kNotYourTurn, Format("it is not the turn of seat {}", seat));
         }
         if (*type != "play") {
-            return Fail(GameControlErrors::kIllegalAction, "only \"play\" is legal");
+            return Fail(AppControlErrors::kIllegalAction, "only \"play\" is legal");
         }
         auto& hand = _hands[seat];
         const auto it = eastl::find(hand.begin(), hand.end(), *card);
         if (it == hand.end()) {
-            return Fail(GameControlErrors::kIllegalAction, Format("seat {} does not hold '{}'", seat, card->c_str()));
+            return Fail(AppControlErrors::kIllegalAction, Format("seat {} does not hold '{}'", seat, card->c_str()));
         }
         hand.erase(it);
         _table.push_back(Play{seat, *card});

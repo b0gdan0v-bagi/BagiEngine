@@ -8,9 +8,9 @@ The contract between the engine and a game. `Games` provides `IApp` and `AppMana
 
 `IApp.h` is the contract. `AppManager::GetEditorTools()` holds the active game's editor tools: cleared before its `Stop()` (and in `Shutdown()`), registered after the next `Start()` (`.claude/rules/games-editor-tools.md`).
 
-## Control API (`IControllableApp`, `GameControl`)
+## Control API (`IControllableApp`, `AppControl`)
 
-A program or a model plays a game through `IControllableApp` (`Games/IControllableApp.h`), from `IApp::AsControllable()`. `RegisterGameControl()` (from `AppManager::Initialize()`) registers the methods below in `CoreManager::GetControlService()` (`BECore/Control/CLAUDE.md`). They act on the active game, looked up on every call, and write their answer in place with a `JsonWriter` (the structs of `GameControlAnswers.h`, a game's documents as `JsonPayload`). A frame end hook pushes `state_changed` when the state version of the active game moved since the previous frame, whatever moved it; the first frame only records the version.
+A program or a model plays a game through `IControllableApp` (`Games/IControllableApp.h`), from `IApp::AsControllable()`. `RegisterAppControl()` (from `AppManager::Initialize()`) registers the methods below in `CoreManager::GetControlService()` (`BECore/Control/CLAUDE.md`). They act on the active game, looked up on every call, and write their answer in place with a `JsonWriter` (the structs of `AppControlAnswers.h`, a game's documents as `JsonPayload`). A frame end hook pushes `state_changed` when the state version of the active game moved since the previous frame, whatever moved it; the first frame only records the version.
 
 | Method | Params | Result |
 |--------|--------|--------|
@@ -23,7 +23,7 @@ A program or a model plays a game through `IControllableApp` (`Games/IControllab
 | `set_state` | the game's state (Chess: `{"fen"}`) | `{"game", "version"}` |
 | `run_until` | `{condition, maxFrames?, dt?}`: a state pointer equals a value, the version moved, or an event arrived | `{met, frames, reason?, game?, version?}` and the clock of `step`; the limit is `met: false` (`.claude/rules/control-qa-api.md`) |
 
-- Error codes of the methods and of a game: `GameControlErrors` in `IControllableApp.h`; a bad parameter is `ControlErrors::kInvalidParams`.
+- Error codes of the methods and of a game: `AppControlErrors` in `IControllableApp.h`; a bad parameter is `ControlErrors::kInvalidParams`.
 - The control root `game` (`Control/CLAUDE.md`, `ControlRoots`) is the active game by its most derived type, empty when none is active. It keeps `allowInterning` off, so a client cannot grow the `PoolString` pool. A game adds what a client may do beyond the table by marking a method of its `IApp` `BE_FUNCTION` (`call_method`) and a field `BE_REFLECT_FIELD` (`get_property` / `set_property`; `BECore/Reflection/CLAUDE.md`, "Reflection methods"); `BagiStress` is the example. The binding source `game` is the same object (`BECore/Bindings/CLAUDE.md`, "Sources").
 - A game's own control methods write a `BE_CLASS` answer with `call.ReplyObject(answer)` and read `call.Params()`.
 
@@ -34,7 +34,7 @@ Writing the adapter of a game (the interface contract is in the header):
 - The parameters of `PerformAction`, `Reset` and `SetState` come from a client, untrusted: read them with the checked helpers of `BECore/Control/ControlParams.h`; a bad value is an error, not an assert, and a view is valid for the call only. `illegal_action` means the action is well-formed but not legal now.
 - The state and the actions are for a model to read: short, self-explanatory names, a board as strings, no internal ids.
 - `switch_game` looks the name up among the games; do not intern a client's string into `PoolString`.
-- `Games/GameText.h` gives the text forms for the Game panel and tests; they never record. The engine-level methods are tested with fake games (`tests/BECore/GameControlTest.*`), a game's adapter in the game's own tests.
+- `Games/AppText.h` gives the text forms for the Game panel and tests; they never record. The engine-level methods are tested with fake games (`tests/BECore/AppControlTest.*`), a game's adapter in the game's own tests.
 
 ## Record and replay
 

@@ -1,4 +1,4 @@
-#include <BECore/GameControlTest.h>
+#include <BECore/AppControlTest.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <Common/AllocCheck.h>
 #include <Common/Printers.h>

@@ -10,7 +10,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/Printers.h>
-#include <Games/GameText.h>
+#include <Games/AppText.h>
 #include <Games/IApp.h>
 #include <Games/IControllableApp.h>
 #include <Games/ReplayPlayer.h>

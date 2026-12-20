@@ -1,17 +1,17 @@
 // The answers of the game methods are pinned as text: the bytes a client has always got (keys alphabetical, the version of the state after the call).
 
+#include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Games/AppControl.h>
 #include <Games/AppManager.h>
-#include <Games/GameControl.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -20,7 +20,7 @@ namespace BECore::Tests {
 
         constexpr double kFrameSeconds = 1.0 / 64;  // a power of two keeps the sums exact
 
-        class GameControlReplyTest : public ::testing::Test {
+        class AppControlReplyTest : public ::testing::Test {
         protected:
             static void SetUpTestSuite() {
                 EngineEnvironment::EnsureCoreServices();
@@ -30,7 +30,7 @@ namespace BECore::Tests {
                 CoreManager::GetTime().Reset();
                 AppManager::GetInstance().Initialize();
                 AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
-                RegisterGameControl(service);
+                RegisterAppControl(service);
             }
 
             void TearDown() override {
@@ -86,7 +86,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST_F(GameControlReplyTest, ListGamesAnswersTheGamesAndTheActiveOne) {
+    TEST_F(AppControlReplyTest, ListGamesAnswersTheGamesAndTheActiveOne) {
         const String text = Ask("list_games");
 
         EXPECT_TRUE(Same(
@@ -95,7 +95,7 @@ namespace BECore::Tests {
             << text.c_str();
     }
 
-    TEST_F(GameControlReplyTest, ListGamesWithoutAnActiveGameLeavesActiveOut) {
+    TEST_F(AppControlReplyTest, ListGamesWithoutAnActiveGameLeavesActiveOut) {
         AppManager::GetInstance().Shutdown();
 
         const String text = Ask("list_games");
@@ -103,13 +103,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(Same(text, R"json({"id":1,"ok":true,"result":{"games":[]}})json")) << text.c_str();
     }
 
-    TEST_F(GameControlReplyTest, SwitchGameAnswersTheNewActiveGame) {
+    TEST_F(AppControlReplyTest, SwitchGameAnswersTheNewActiveGame) {
         const String text = Ask("switch_game", R"({"name":"FakePlain"})");
 
         EXPECT_TRUE(Same(text, R"json({"id":1,"ok":true,"result":{"active":"FakePlain"}})json")) << text.c_str();
     }
 
-    TEST_F(GameControlReplyTest, ResetAnswersTheGameAndTheNewVersion) {
+    TEST_F(AppControlReplyTest, ResetAnswersTheGameAndTheNewVersion) {
         const String controllable = Ask("reset", R"({"start":4})");
         AppManager::GetInstance().SwitchTo("FakePlain"_intern);
         const String plain = Ask("reset");
@@ -118,13 +118,13 @@ namespace BECore::Tests {
         EXPECT_TRUE(Same(plain, R"json({"id":2,"ok":true,"result":{"game":"FakePlain"}})json")) << plain.c_str();
     }
 
-    TEST_F(GameControlReplyTest, SetStateAnswersTheGameAndTheNewVersion) {
+    TEST_F(AppControlReplyTest, SetStateAnswersTheGameAndTheNewVersion) {
         const String text = Ask("set_state", R"({"counter":41})");
 
         EXPECT_TRUE(Same(text, R"json({"id":1,"ok":true,"result":{"game":"FakeControllable","version":1}})json")) << text.c_str();
     }
 
-    TEST_F(GameControlReplyTest, PerformActionAnswersTheOutcomeAndTheVersionAfterTheAction) {
+    TEST_F(AppControlReplyTest, PerformActionAnswersTheOutcomeAndTheVersionAfterTheAction) {
         const String first = Ask("perform_action", R"({"type":"inc"})");
         const String second = Ask("perform_action", R"({"type":"inc"})");
 
@@ -132,7 +132,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Same(second, R"json({"id":2,"ok":true,"result":{"game":"FakeControllable","outcome":{"counter":2},"version":2}})json")) << second.c_str();
     }
 
-    TEST_F(GameControlReplyTest, RunUntilAnswersTheClockAndTheGameWhenAPointerIsMet) {
+    TEST_F(AppControlReplyTest, RunUntilAnswersTheClockAndTheGameWhenAPointerIsMet) {
         Fake().counter = 7;
 
         const String text = Ask("run_until", RunUntilParams(R"({"equals":7,"pointer":"/state/counter"})", 5));
@@ -143,7 +143,7 @@ namespace BECore::Tests {
             << text.c_str();
     }
 
-    TEST_F(GameControlReplyTest, RunUntilAnswersWhenTheVersionMoved) {
+    TEST_F(AppControlReplyTest, RunUntilAnswersWhenTheVersionMoved) {
         CoreManager::GetTime().Advance(kFrameSeconds);
         service.SetFrameEndHook("test", [this] { ++Fake().version; });
 
@@ -155,7 +155,7 @@ namespace BECore::Tests {
             << text.c_str();
     }
 
-    TEST_F(GameControlReplyTest, RunUntilAtTheFrameLimitAnswersMetFalse) {
+    TEST_F(AppControlReplyTest, RunUntilAtTheFrameLimitAnswersMetFalse) {
         const String text = AskAndWait("run_until", RunUntilParams(R"({"equals":99,"pointer":"/state/counter"})", 2));
 
         EXPECT_TRUE(Same(
@@ -164,7 +164,7 @@ namespace BECore::Tests {
             << text.c_str();
     }
 
-    TEST_F(GameControlReplyTest, RunUntilWithoutAnActiveGameLeavesTheGameOut) {
+    TEST_F(AppControlReplyTest, RunUntilWithoutAnActiveGameLeavesTheGameOut) {
         AppManager::GetInstance().Shutdown();
 
         const String text = AskAndWait("run_until", RunUntilParams(R"({"event":{"name":"never_pushed"}})", 2));
@@ -173,7 +173,7 @@ namespace BECore::Tests {
             << text.c_str();
     }
 
-    TEST_F(GameControlReplyTest, TheEnvelopeOfPerformActionAllocatesNothingBeyondTheActionItself) {
+    TEST_F(AppControlReplyTest, TheEnvelopeOfPerformActionAllocatesNothingBeyondTheActionItself) {
         service.RegisterHandler("action_only", [](ControlCall& call) {
             String outcome;
             if (const auto performed = ControlledAction(Fake(), call.Params(), outcome); !performed) {

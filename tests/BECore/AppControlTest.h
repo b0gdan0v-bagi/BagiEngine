@@ -20,7 +20,7 @@ namespace BECore::Tests {
      *
      * State {"counter"}, actions [{"type": "inc"}], the outcome of "inc" {"counter"}, Reset takes {"start"}, SetState takes {"counter"}. It derives
      * from IApp first and from IControllableApp second, which the reflection generator allows (it reads the first base).
-     * Reflected so AppManager::Initialize() creates it through AbstractFactory<IApp> (see GameControlTest.cpp).
+     * Reflected so AppManager::Initialize() creates it through AbstractFactory<IApp> (see AppControlTest.cpp).
      */
     class FakeControllableGame : public IApp, public IControllableApp {
         BE_CLASS(FakeControllableGame)
@@ -60,7 +60,7 @@ namespace BECore::Tests {
         PoolString sceneName;  // what GetSceneName() answers; empty for a test without a scene manager
         bool replayable = false;
 
-        /// With `failWrites` the writing forms write half a value and fail (GameControlWriterTest.cpp); with `rawState` not empty `WriteState` writes
+        /// With `failWrites` the writing forms write half a value and fail (AppControlWriterTest.cpp); with `rawState` not empty `WriteState` writes
         /// that text as the state (one JSON value), for a state with numbers and escapes the counter cannot make
         bool failWrites = false;
         bool silentAction = false;  // `PerformAction` accepts and writes no outcome: a game that breaks the contract

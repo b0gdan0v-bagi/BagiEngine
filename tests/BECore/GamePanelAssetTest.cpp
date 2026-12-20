@@ -1,4 +1,4 @@
-#include <BECore/GameControlTest.h>
+#include <BECore/AppControlTest.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>

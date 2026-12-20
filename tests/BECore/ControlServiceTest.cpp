@@ -14,7 +14,7 @@
 #include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <Events/ApplicationEvents.h>
-#include <Games/GameControl.h>
+#include <Games/AppControl.h>
 #include <gtest/gtest.h>
 #include <thread>
 
@@ -1416,7 +1416,7 @@ namespace BECore::Tests {
             RegisterUIControl(service);
             RegisterProfilerControl(service);
             RegisterClipboardControl(service);
-            RegisterGameControl(service);
+            RegisterAppControl(service);
             RegisterScreenshotControl(service);
         }
 

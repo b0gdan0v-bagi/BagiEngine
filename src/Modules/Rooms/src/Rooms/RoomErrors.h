@@ -27,7 +27,7 @@ namespace BECore {
         inline constexpr StringView kInvalidSeat = SeatedGameErrors::kInvalidSeat;
         /// `action.version` is not the version of the game now; the current `view` is sent again
         inline constexpr StringView kStaleAction = "stale_action";
-        inline constexpr StringView kIllegalAction = GameControlErrors::kIllegalAction;
+        inline constexpr StringView kIllegalAction = AppControlErrors::kIllegalAction;
         inline constexpr StringView kNotYourTurn = SeatedGameErrors::kNotYourTurn;
         inline constexpr StringView kBadName = "bad_name";
         /// The token is not one a room hands out, or no member of the room has it

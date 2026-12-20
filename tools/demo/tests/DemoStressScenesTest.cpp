@@ -9,7 +9,7 @@
 #include <Common/Printers.h>
 #include <Demo/DemoGame.h>
 #include <Events/InputEvents.h>
-#include <Games/GameText.h>
+#include <Games/AppText.h>
 #include <Games/IControllableApp.h>
 #include <Physics/PhysicsSimulation.h>
 #include <Stress/Components/StressCrowdComponent.h>
@@ -365,7 +365,7 @@ namespace BECore::Demo::Tests {
             ASSERT_FALSE(outcome.has_value()) << action;
             EXPECT_EQ(StringView(outcome.error().code), code) << action;
         };
-        expectRefused(R"({"count":5,"type":"set_count"})", GameControlErrors::kIllegalAction);  // the demo's own scene shows
+        expectRefused(R"({"count":5,"type":"set_count"})", AppControlErrors::kIllegalAction);  // the demo's own scene shows
 
         ASSERT_NO_FATAL_FAILURE(Show(Stress::StressNames::physics));
         const uint64_t before = Control().GetStateVersion();
@@ -408,7 +408,7 @@ namespace BECore::Demo::Tests {
         EXPECT_EQ(BECore::Tests::Require(ActionsText(Control())).find("set_count"), String::npos);
         const auto refused = PerformActionText(Control(), R"({"count":1,"type":"set_count"})");
         ASSERT_FALSE(refused.has_value());
-        EXPECT_EQ(StringView(refused.error().code), GameControlErrors::kIllegalAction);
+        EXPECT_EQ(StringView(refused.error().code), AppControlErrors::kIllegalAction);
 
         const uint64_t version = Control().GetStateVersion();
         EXPECT_FALSE(Game().SetStressCount(50));

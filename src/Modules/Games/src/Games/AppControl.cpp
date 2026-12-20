@@ -1,4 +1,4 @@
-#include "GameControl.h"
+#include "AppControl.h"
 
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
@@ -9,17 +9,17 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/Time.h>
+#include <Games/AppControlAnswers.h>
 #include <Games/AppManager.h>
-#include <Games/GameControlAnswers.h>
-#include <Games/GameText.h>
+#include <Games/AppText.h>
 #include <Games/IControllableApp.h>
 #include <Games/ReplayControl.h>
 #include <Games/SessionRecorder.h>
 
 namespace BECore {
 
-    ControlError MakeNoActiveGameError() {
-        return MakeControlError(GameControlErrors::kNoActiveGame, CoreManager::GetPlaySession().IsEditing() ? "no game is active while the scenes are edited: call 'play' first" : "no game is active");
+    ControlError MakeNoActiveAppError() {
+        return MakeControlError(AppControlErrors::kNoActiveApp, CoreManager::GetPlaySession().IsEditing() ? "no game is active while the scenes are edited: call 'play' first" : "no game is active");
     }
 
     namespace {
@@ -33,18 +33,18 @@ namespace BECore {
         std::expected<ActiveGame, ControlError> FindActiveControllable() {
             IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
-                return std::unexpected(MakeNoActiveGameError());
+                return std::unexpected(MakeNoActiveAppError());
             }
             IControllableApp* control = game->AsControllable();
             if (control == nullptr) {
-                return std::unexpected(MakeControlError(GameControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView())));
+                return std::unexpected(MakeControlError(AppControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView())));
             }
             return ActiveGame{game, control};
         }
 
         /// The answer of a call that changed the active game and says nothing else
-        GameVersionAnswer MakeVersionAnswer(const ActiveGame& active) {
-            GameVersionAnswer answer;
+        AppVersionAnswer MakeVersionAnswer(const ActiveGame& active) {
+            AppVersionAnswer answer;
             answer.game = active.game->GetName();
             answer.version = active.control->GetStateVersion();
             return answer;
@@ -86,13 +86,13 @@ namespace BECore {
                 _state.clear();
                 JsonWriter stateWriter(_state);
                 const bool hasState = active->control->WriteState(stateWriter).has_value() && stateWriter.IsComplete();
-                GameStateAnswer answer;
+                AppStateAnswer answer;
                 answer.game = active->game->GetName();
                 if (hasState) {
                     answer.state = JsonPayload::Text(_state);
                 }
                 answer.version = version;
-                _service.Publish(GameControlEvents::kStateChanged, [&answer](JsonWriter& writer) { answer.WriteJson(writer); });
+                _service.Publish(AppControlEvents::kStateChanged, [&answer](JsonWriter& writer) { answer.WriteJson(writer); });
             }
 
         private:
@@ -127,13 +127,13 @@ namespace BECore {
         void HandleListGames(ControlCall& call) {
             const AppManager& manager = AppManager::GetInstance();
             const IApp* active = manager.GetActive();
-            GameListAnswer answer;
+            AppListAnswer answer;
             if (active != nullptr) {
                 answer.active = active->GetName();
             }
             answer.games.reserve(manager.GetAll().size());
             for (const IntrusivePtr<IApp>& game : manager.GetAll()) {
-                GameListedGame& listed = answer.games.emplace_back();
+                AppListedApp& listed = answer.games.emplace_back();
                 listed.controllable = game->AsControllable() != nullptr;
                 listed.name = game->GetName();
                 listed.scene = game->GetSceneName();
@@ -158,26 +158,26 @@ namespace BECore {
                         SessionRecorder::GetInstance().Stop();
                     }
                     manager.SwitchTo(game->GetName());
-                    GameSwitchAnswer answer;
+                    AppSwitchAnswer answer;
                     answer.active = game->GetName();
                     call.ReplyObject(answer);
                     return;
                 }
             }
-            call.Fail(GameControlErrors::kUnknownGame, Format("no game is named '{}'", *name));
+            call.Fail(AppControlErrors::kUnknownGame, Format("no game is named '{}'", *name));
         }
 
         void HandleReset(ControlCall& call) {
             IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
-                call.Fail(MakeNoActiveGameError());
+                call.Fail(MakeNoActiveAppError());
                 return;
             }
 
             IControllableApp* control = game->AsControllable();
             if (control == nullptr) {
                 AppManager::GetInstance().ResetActive();
-                GameVersionAnswer answer;
+                AppVersionAnswer answer;
                 answer.game = game->GetName();
                 call.ReplyObject(answer);
                 return;
@@ -197,7 +197,7 @@ namespace BECore {
                 return;
             }
             const auto writeState = [&](JsonWriter& writer) { return active->control->WriteState(writer); };
-            GameStateAnswer answer;
+            AppStateAnswer answer;
             answer.game = active->game->GetName();
             answer.state = JsonPayload::Streamed(writeState);
             answer.version = active->control->GetStateVersion();
@@ -211,7 +211,7 @@ namespace BECore {
                 return;
             }
             const auto writeActions = [&](JsonWriter& writer) { return active->control->WriteActions(writer); };
-            GameActionsAnswer answer;
+            AppActionsAnswer answer;
             answer.actions = JsonPayload::Streamed(writeActions);
             answer.game = active->game->GetName();
             answer.version = active->control->GetStateVersion();
@@ -229,7 +229,7 @@ namespace BECore {
                 call.Fail(performed.error());
                 return;
             }
-            GameActionAnswer answer;
+            AppActionAnswer answer;
             answer.game = active->game->GetName();
             answer.outcome = JsonPayload::Text(outcome);
             answer.version = active->control->GetStateVersion();  // the one after the action
@@ -445,8 +445,8 @@ namespace BECore {
         }
 
         /// The answer of a `run_until` that ended: the clock of `step`; the game is left out when none can be read (an `event` wait needs none)
-        GameRunUntilAnswer MakeRunUntilAnswer(const RunUntilState& state, Optional<PoolString> reason) {
-            GameRunUntilAnswer answer;
+        AppRunUntilAnswer MakeRunUntilAnswer(const RunUntilState& state, Optional<PoolString> reason) {
+            AppRunUntilAnswer answer;
             static_cast<ControlClock&>(answer) = ControlClock::Read();
             answer.frames = state.frames;
             answer.met = reason.has_value();
@@ -554,7 +554,7 @@ namespace BECore {
         return loaded;
     }
 
-    void RegisterGameControl(ControlService& service) {
+    void RegisterAppControl(ControlService& service) {
         service.RegisterHandler("list_games", HandleListGames);
         service.RegisterHandler("switch_game", HandleSwitchGame);
         service.RegisterHandler("reset", HandleReset);
@@ -565,7 +565,7 @@ namespace BECore {
         service.RegisterHandler("run_until", [&service](ControlCall& call) { HandleRunUntil(call, service); });
 
         // Resolved on every request: the game that is active now, by its most derived type
-        service.Roots().Register(kGameRootName, ControlRoot{[] {
+        service.Roots().Register(kAppRootName, ControlRoot{[] {
                                      IApp* game = AppManager::GetInstance().GetActive();
                                      return game == nullptr ? TypedRef{} : TypedRef::Of(*game);
                                  }});
@@ -590,7 +590,7 @@ namespace BECore {
 
         RegisterReplayControl(service);
 
-        service.SetFrameEndHook(GameControlEvents::kStateChanged, [watcher = MakeUnique<StateChangeWatcher>(service)] { watcher->OnFrameEnd(); });
+        service.SetFrameEndHook(AppControlEvents::kStateChanged, [watcher = MakeUnique<StateChangeWatcher>(service)] { watcher->OnFrameEnd(); });
     }
 
 }  // namespace BECore

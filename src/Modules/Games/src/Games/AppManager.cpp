@@ -9,7 +9,7 @@
 #include <BECore/Reflection/OpenDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Widgets/WidgetManager.h>
-#include <Games/GameControl.h>
+#include <Games/AppControl.h>
 #include <Games/GamesConfig.h>
 #include <Games/ReplayControl.h>
 #include <Games/SessionRecorder.h>
@@ -25,7 +25,7 @@ namespace BECore {
 
     void AppManager::Initialize() {
         BE_PROFILE_SCOPE("AppManager::Initialize");
-        RegisterGameControl(CoreManager::GetControlService());
+        RegisterAppControl(CoreManager::GetControlService());
         CoreManager::GetPlaySession().SetHost(this);
         _gameSource = GetBindingSources().Register(kGameSourceName, [this] { return _active ? TypedRef::Of(*_active) : TypedRef{}; });
 

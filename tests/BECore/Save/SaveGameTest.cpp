@@ -467,7 +467,7 @@ namespace BECore::Tests {
         const GameState original = MakeState();
         ASSERT_TRUE(Service().Save("old", SaveSchema{kGame, 1, 1}, original).has_value());
 
-        GameStateWithExtra loaded;
+        AppStateWithExtra loaded;
         loaded.lives = 3;
         const auto info = Service().Load("old", kSchema, loaded);
         ASSERT_TRUE(info.has_value()) << info.error().detail.c_str();

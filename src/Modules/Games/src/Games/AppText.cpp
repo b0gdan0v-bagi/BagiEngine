@@ -1,4 +1,4 @@
-#include "GameText.h"
+#include "AppText.h"
 
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
