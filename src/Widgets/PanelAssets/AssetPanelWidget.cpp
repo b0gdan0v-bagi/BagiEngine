@@ -4,8 +4,8 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
+#include <Games/AppManager.h>
 #include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
 #include <Generated/AssetPanelWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -76,7 +76,7 @@ namespace BECore {
     }
 
     const GameEditorTools* AssetPanelWidget::GameTools() const {
-        return GameManager::IsInstanceCreated() ? &GameManager::GetInstance().GetEditorTools() : nullptr;
+        return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
     }
 
     uint64_t AssetPanelWidget::RegistryVersion() const {

@@ -41,7 +41,7 @@ namespace BECore::Stress {
         BE_REFLECT_FIELD BE_FIELD_ATTRS(tooltip("The language of the texts of the scene `StressUi`")) StressLanguage _language = StressLanguage::En;
 
         /// Writes `count` as the inspector does, in 1..kMaxCount: the field and the state agree. For a game that is active (a field the scene file holds is not written otherwise: Games/CLAUDE.md,
-        /// "GameManager")
+        /// "AppManager")
         void SetCount(uint32_t count);
 
         /// The context this scene registered; null while there is none (a scene that is not a stress one, or a second component)

@@ -8,7 +8,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/ExportPanelModel.gen.hpp>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
@@ -38,7 +38,7 @@ namespace BECore {
         }
 
         void ReadRegisteredGameScenes(Vector<PoolString>& names) {
-            for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+            for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 names.push_back(game->GetSceneName());
             }
         }

@@ -426,7 +426,7 @@ namespace BECore::Stress::Tests {
     TEST_F(StressGameControlServiceTest, GetStateAndListActionsWriteTheDocumentsOfTheAdapter) {
         StressGame& game = *StressGame::GetActive();
         game.GetState().SetCount(40);
-        IControllableGame& control = *game.AsControllable();
+        IControllableApp& control = *game.AsControllable();
 
         // The answer is the document of the adapter inside `result`, with the game and the version; the members of the answer are in byte order
         const String name(game.GetName().ToStringView());

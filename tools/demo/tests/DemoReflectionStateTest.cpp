@@ -70,7 +70,7 @@ namespace BECore::Demo::Tests {
     class DemoReflectionStateTest : public DemoSceneFixture {
     protected:
         void ShowScene(PoolString scene) {
-            BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
+            BECore::Tests::Require(AppManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
             ASSERT_EQ(GetScene().GetName(), scene);
         }
 

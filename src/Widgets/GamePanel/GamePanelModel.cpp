@@ -9,8 +9,8 @@
 #include <BECore/Reflection/TypeRegistry.h>
 #include <BECore/Reflection/TypedRef.h>
 #include <Games/GameText.h>
-#include <Games/IControllableGame.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
+#include <Games/IControllableApp.h>
 #include <Widgets/Console/ConsoleCommandLine.h>
 
 namespace BECore {
@@ -100,8 +100,8 @@ namespace BECore {
         return label;
     }
 
-    bool GamePanelModel::Sync(IGame* game) {
-        IControllableGame* controllable = game != nullptr ? game->AsControllable() : nullptr;
+    bool GamePanelModel::Sync(IApp* game) {
+        IControllableApp* controllable = game != nullptr ? game->AsControllable() : nullptr;
         const uint64_t stateVersion = controllable != nullptr ? controllable->GetStateVersion() : 0;
         if (_synced && game == _game && controllable == _controllable && stateVersion == _stateVersion) {
             return false;

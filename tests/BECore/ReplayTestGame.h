@@ -1,8 +1,8 @@
 #pragma once
 
 #include <BECore/Random/Rng.h>
-#include <Games/IControllableGame.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore::Tests {
 
@@ -11,10 +11,10 @@ namespace BECore::Tests {
      *
      * State {"seed", "rolls": [..], "locked"}. Actions {"type": "roll"} (the number comes from Rng(seed)) and {"type": "arm"}
      * (after it `roll` is illegal_action until Update() has let kArmSeconds of game time pass). Reset takes {"seed"?} and draws
-     * the seed from a counter when none is given; SetState takes {"rolls"}. Reflected so GameManager::Initialize() creates it
+     * the seed from a counter when none is given; SetState takes {"rolls"}. Reflected so AppManager::Initialize() creates it
      * (a test that counts the registered games counts it).
      */
-    class ReplayTestGame : public IGame, public IControllableGame {
+    class ReplayTestGame : public IApp, public IControllableApp {
         BE_CLASS(ReplayTestGame)
     public:
         static constexpr double kArmSeconds = 0.5;
@@ -24,7 +24,7 @@ namespace BECore::Tests {
 
         PoolString GetName() const override;
         PoolString GetSceneName() const override;
-        IControllableGame* AsControllable() override;
+        IControllableApp* AsControllable() override;
 
         std::expected<void, ControlError> WriteState(JsonWriter& writer) const override;
         std::expected<void, ControlError> WriteActions(JsonWriter& writer) const override;

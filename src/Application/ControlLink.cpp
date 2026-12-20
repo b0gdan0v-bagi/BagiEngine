@@ -3,7 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/JsonWriter.h>
 #include <EASTL/algorithm.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore {
 

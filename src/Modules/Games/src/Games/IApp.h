@@ -6,7 +6,7 @@
 
 namespace BECore {
 
-    class IControllableGame;
+    class IControllableApp;
 #if BE_WITH_EDITOR
     class GameEditorTools;
 #endif
@@ -14,8 +14,8 @@ namespace BECore {
     /**
      * @brief Base interface for a self-contained game.
      *
-     * Each concrete game lives outside the engine, in its own module, derives from IGame
-     * and is auto-registered into AbstractFactory<IGame> via BE_CLASS reflection.
+     * Each concrete game lives outside the engine, in its own module, derives from IApp
+     * and is auto-registered into AbstractFactory<IApp> via BE_CLASS reflection.
      *
      * Lifecycle:
      *   - Start()  — called when the game becomes active. The corresponding scene
@@ -24,11 +24,11 @@ namespace BECore {
      *   - Stop()   — called before another game becomes active.
      *   - Reset()  — restart a session without changing the active scene.
      */
-    class IGame : public RefCounted {
-        BE_CLASS(IGame, FACTORY_BASE)
+    class IApp : public RefCounted {
+        BE_CLASS(IApp, FACTORY_BASE)
     public:
-        IGame() = default;
-        ~IGame() override = default;
+        IApp() = default;
+        ~IApp() override = default;
 
         /// Unique identifier — also used as the display label and config key.
         virtual PoolString GetName() const = 0;
@@ -48,7 +48,7 @@ namespace BECore {
 
         /// The interface of the external control API (state, actions, perform), or nullptr when the game cannot be driven
         /// from outside. The engine asks through this call instead of casting, so it never names a concrete game.
-        virtual IControllableGame* AsControllable() {
+        virtual IControllableApp* AsControllable() {
             return nullptr;
         }
 

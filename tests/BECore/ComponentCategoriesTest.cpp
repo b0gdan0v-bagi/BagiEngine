@@ -16,8 +16,8 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Games/AppManager.h>
 #include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <gtest/gtest.h>
 
@@ -95,10 +95,10 @@ namespace BECore::Tests {
     }
 
     TEST_F(ComponentCategoriesTest, AGamesCategoryHasItsColourWhileTheGameIsActive) {
-        GameManager& games = GameManager::GetInstance();
+        AppManager& games = AppManager::GetInstance();
         games.Initialize();
         games.SwitchTo("FakePlain"_intern);
-        for (const IntrusivePtr<IGame>& game : games.GetAll()) {
+        for (const IntrusivePtr<IApp>& game : games.GetAll()) {
             if (auto* fake = game->Cast<FakeControllableGame>()) {
                 fake->editorTools = [](GameEditorTools& tools) { tools.AddCategory({"combat", Color(200, 40, 40, 255)}); };
             }

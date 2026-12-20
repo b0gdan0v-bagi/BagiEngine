@@ -40,7 +40,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Events/SDLEvents.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Games/ReplayControl.h>
 #include <LuauHost/ScriptControl.h>
 #include <Physics/PhysicsDebugControl.h>
@@ -278,7 +278,7 @@ namespace BECore {
         RegisterScriptControl(CoreManager::GetControlService());
 
         // After OnApplicationInit: the game reads its configs and registers control methods.
-        GameManager::GetInstance().Initialize();
+        AppManager::GetInstance().Initialize();
         UpdateWindowTitle();
 
         // Last, so that the methods of the game layer are registered before the first client can ask for them
@@ -443,7 +443,7 @@ namespace BECore {
         if (!window) {
             return;
         }
-        const IGame* game = GameManager::GetInstance().GetSelected();
+        const IApp* game = AppManager::GetInstance().GetSelected();
         const PoolString gameName = game != nullptr ? game->GetName() : PoolString();
         const bool editorMode = CoreManager::GetWidgetManager().GetMode() == RunMode::Editor;
         if (_titleApplied && gameName == _titleGame && editorMode == _titleEditor) {
@@ -600,7 +600,7 @@ namespace BECore {
 #if BE_CONTROL_LINK
         _controlLink.reset();  // as the server, before ControlService::Shutdown
 #endif
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         // The glyph pages, the box textures and the widgets own GPU objects (a texture, the viewport's target, ImGui's descriptors): they go before
         // the renderer's own cleanup destroys the device. Direct calls, not handlers of ApplicationCleanUpEvent: the event channel
         // calls the handlers in the reverse order of the subscription, so the renderer's Destroy would run first

@@ -1,7 +1,7 @@
 #include "GamePanelAssetModel.h"
 
-#include <Games/GameManager.h>
-#include <Games/IGame.h>
+#include <Games/AppManager.h>
+#include <Games/IApp.h>
 #include <Generated/GamePanelAssetModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -18,11 +18,11 @@ namespace BECore {
 
     }  // namespace
 
-    IGame* GameChoice::Get() const {
-        return _fixed ? _game : GameManager::GetInstance().GetActive();
+    IApp* GameChoice::Get() const {
+        return _fixed ? _game : AppManager::GetInstance().GetActive();
     }
 
-    void GameChoice::Fix(IGame* game) {
+    void GameChoice::Fix(IApp* game) {
         _game = game;
         _fixed = true;
     }
@@ -31,7 +31,7 @@ namespace BECore {
         return TypedRef::Of(_view);
     }
 
-    void GamePanelAssetModel::SetGame(IGame* game) {
+    void GamePanelAssetModel::SetGame(IApp* game) {
         _choice.Fix(game);
         Refresh();
     }
@@ -76,7 +76,7 @@ namespace BECore {
     }
 
     void GamePanelAssetModel::RebuildView() {
-        const IGame* game = _model.GetGame();
+        const IApp* game = _model.GetGame();
         const bool controllable = _model.IsControllable();
         const Vector<GamePanelAction>& actions = _model.GetActions();
         const Vector<size_t>& visible = _model.GetVisibleActions();
@@ -132,7 +132,7 @@ namespace BECore {
     }
 
     TypedRef ActiveGameSourceModel::GetObject() {
-        IGame* game = _choice.Get();
+        IApp* game = _choice.Get();
         return game != nullptr ? TypedRef::Of(*game) : TypedRef{};
     }
 
@@ -140,7 +140,7 @@ namespace BECore {
         return false;
     }
 
-    void ActiveGameSourceModel::SetGame(IGame* game) {
+    void ActiveGameSourceModel::SetGame(IApp* game) {
         _choice.Fix(game);
     }
 

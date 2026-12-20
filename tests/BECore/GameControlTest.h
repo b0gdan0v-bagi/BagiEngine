@@ -1,8 +1,8 @@
 #pragma once
 
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Games/IControllableGame.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
+#include <Games/IControllableApp.h>
 #include <cstdint>
 
 namespace BECore::Tests {
@@ -19,10 +19,10 @@ namespace BECore::Tests {
      * @brief A game that a controller can drive: a counter with one action, "inc".
      *
      * State {"counter"}, actions [{"type": "inc"}], the outcome of "inc" {"counter"}, Reset takes {"start"}, SetState takes {"counter"}. It derives
-     * from IGame first and from IControllableGame second, which the reflection generator allows (it reads the first base).
-     * Reflected so GameManager::Initialize() creates it through AbstractFactory<IGame> (see GameControlTest.cpp).
+     * from IApp first and from IControllableApp second, which the reflection generator allows (it reads the first base).
+     * Reflected so AppManager::Initialize() creates it through AbstractFactory<IApp> (see GameControlTest.cpp).
      */
-    class FakeControllableGame : public IGame, public IControllableGame {
+    class FakeControllableGame : public IApp, public IControllableApp {
         BE_CLASS(FakeControllableGame)
     public:
         FakeControllableGame() = default;
@@ -33,7 +33,7 @@ namespace BECore::Tests {
         void Start() override;
         void Stop() override;
         void Reset() override;
-        IControllableGame* AsControllable() override;
+        IControllableApp* AsControllable() override;
 #if BE_WITH_EDITOR
         void RegisterEditorTools(GameEditorTools& tools) override;
 #endif
@@ -54,7 +54,7 @@ namespace BECore::Tests {
 
         int counter = 0;
         uint64_t version = 0;
-        int plainResetCalls = 0;  // IGame::Reset() calls
+        int plainResetCalls = 0;  // IApp::Reset() calls
         int startCalls = 0;
         int stopCalls = 0;
         PoolString sceneName;  // what GetSceneName() answers; empty for a test without a scene manager
@@ -73,8 +73,8 @@ namespace BECore::Tests {
 #endif
     };
 
-    /// A game that cannot be controlled from outside: it counts the IGame::Reset() calls
-    class FakePlainGame : public IGame {
+    /// A game that cannot be controlled from outside: it counts the IApp::Reset() calls
+    class FakePlainGame : public IApp {
         BE_CLASS(FakePlainGame)
     public:
         FakePlainGame() = default;

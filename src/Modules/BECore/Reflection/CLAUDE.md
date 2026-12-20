@@ -29,7 +29,7 @@ How the serializers and the generator work: `.claude/rules/reflection-module.md`
 
 ## Reflection methods
 
-The control API over this module (`Control/ReflectionControl`) reaches only objects under a **root** (`ControlRoots`; `game` is the active `IGame`, resolved per call), never a service, a widget or the renderer; `root`, `path` and `method` are never interned.
+The control API over this module (`Control/ReflectionControl`) reaches only objects under a **root** (`ControlRoots`; `game` is the active `IApp`, resolved per call), never a service, a widget or the renderer; `root`, `path` and `method` are never interned.
 
 - `get_property` / `set_property` take a leaf; a write answers with the value read back and uses the root's `allowInterning`.
 - `call_method` reads `arguments` strictly; an object `result` is written by `JsonStreamSerializer`, so its members come in declaration order, not sorted.

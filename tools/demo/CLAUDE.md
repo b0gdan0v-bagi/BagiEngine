@@ -1,6 +1,6 @@
 # BagiDemo: the engine's demo scene
 
-`BagiDemo` is an executable of the engine repository with an `IGame` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoShowcase`; `--catalog` (and `--tutorial`) starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, `--board` on `BoardScene`, `--physics` on `DemoPhysics`, `--physics3d` on `DemoPhysics3D`; a dropdown in every scene switches between them, and so does the control API. It also shows the stress app's scenes. It is **not a benchmark** (`BagiStress` is, `tools/stress/CLAUDE.md`). `DemoGame::AgentsEditContent()` is true: a chat of its editor gets the content hint.
+`BagiDemo` is an executable of the engine repository with an `IApp` of its own (`DemoGame`, name `Demo`, namespace `BECore::Demo`), no rules and no game state of its own. It starts on `DemoShowcase`; `--catalog` (and `--tutorial`) starts on `DemoScene`, the engine's components, made to be browsed and changed in the editor, `--board` on `BoardScene`, `--physics` on `DemoPhysics`, `--physics3d` on `DemoPhysics3D`; a dropdown in every scene switches between them, and so does the control API. It also shows the stress app's scenes. It is **not a benchmark** (`BagiStress` is, `tools/stress/CLAUDE.md`). `DemoGame::AgentsEditContent()` is true: a chat of its editor gets the content hint.
 
 ## Running it
 

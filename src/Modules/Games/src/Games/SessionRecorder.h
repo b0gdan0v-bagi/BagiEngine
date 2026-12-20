@@ -12,7 +12,7 @@
 
 namespace BECore {
 
-    class IGame;
+    class IApp;
 
     /**
      * @brief Writes the accepted calls of the control API on the active game to a replay file, one line each.
@@ -37,7 +37,7 @@ namespace BECore {
          *
          * Errors: not_controllable, unsupported (the game is not replayable), invalid_params (a recording runs, or the file cannot be written).
          */
-        std::expected<void, ControlError> Start(StringView path, IGame& game, StringView title = {});
+        std::expected<void, ControlError> Start(StringView path, IApp& game, StringView title = {});
 
         /// Ends the recording and answers how many entries it wrote; 0 when none ran. A recording that stopped by itself has been closed already
         size_t Stop();
@@ -47,7 +47,7 @@ namespace BECore {
         /// Entries written by the running recording, or by the last one after it has ended
         [[nodiscard]] size_t GetEntryCount() const;
 
-        /// @p startParamsText is the JSON text IControllableGame::WriteReplayStart() gives after the reset, not what the caller asked for. It is read
+        /// @p startParamsText is the JSON text IControllableApp::WriteReplayStart() gives after the reset, not what the caller asked for. It is read
         /// for the call only; nothing of it is kept
         void ReportReset(StringView startParamsText);
 

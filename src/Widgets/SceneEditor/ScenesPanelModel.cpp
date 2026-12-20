@@ -14,7 +14,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <EASTL/algorithm.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/ScenesPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -112,11 +112,11 @@ namespace BECore {
             }
         }
         // No manifest says it: a registered game shows its own scene when it starts
-        const GameManager& games = GameManager::GetInstance();
-        if (const IGame* const selected = games.GetSelected()) {
+        const AppManager& games = AppManager::GetInstance();
+        if (const IApp* const selected = games.GetSelected()) {
             _startScenes.push_back(selected->GetSceneName());
         }
-        for (const IntrusivePtr<IGame>& game : games.GetAll()) {
+        for (const IntrusivePtr<IApp>& game : games.GetAll()) {
             _startScenes.push_back(game->GetSceneName());
         }
     }

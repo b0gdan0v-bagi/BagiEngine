@@ -29,7 +29,7 @@ Paths are from the engine root (`engine/` in a game).
 | Locks and threads | `src/Modules/BECore/Threading/CLAUDE.md` | `src/Modules/BECore/PoolString/PoolString.cpp` (`SharedMutex` + `BE_LOCK_SITE`) |
 | Text out of numbers | `src/Modules/BECore/Format/CLAUDE.md` | `src/Widgets/EditorLayout/StatusBar.cpp` (a fixed buffer, formatted on a change) |
 | A recoverable error | `CLAUDE.md` DO (`std::expected`) | `src/Modules/BECore/Save/SaveGame.cpp` (`Load`) |
-| Access control, a global service | `CLAUDE.md` DO (`PassKey`, `Singleton`) | `src/Modules/BECore/Time/Time.h` (`Tick(PassKey<Application>)`), `src/Modules/Games/src/Games/GameManager.h` |
+| Access control, a global service | `CLAUDE.md` DO (`PassKey`, `Singleton`) | `src/Modules/BECore/Time/Time.h` (`Tick(PassKey<Application>)`), `src/Modules/Games/src/Games/AppManager.h` |
 | Steady-frame allocations, zones | `src/Modules/BECore/Profiler/CLAUDE.md` | `tests/BECore/EditorBarsTest.cpp` (`AllocTracker::GetThreadCounters()`) |
 | UI (canvases, controls, layout) | `src/Modules/BECore/UI/CLAUDE.md` "Where to read", `.claude/rules/ui-*.md` | the files that doc names |
 | An editor panel | `.claude/rules/widgets-module.md` | `src/Widgets/Console/ConsoleSlots.cpp` |

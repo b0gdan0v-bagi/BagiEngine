@@ -13,7 +13,7 @@
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
@@ -52,7 +52,7 @@ namespace BECore {
 
         /// The registry of the active game's editor tools; null when there is no game manager
         GameEditorTools* ActiveGameTools() {
-            return GameManager::IsInstanceCreated() ? &GameManager::GetInstance().GetEditorTools() : nullptr;
+            return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
         }
 
         /// The workspace a `workspace.*` command shows; nothing for another command

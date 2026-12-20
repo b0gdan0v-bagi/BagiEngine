@@ -29,7 +29,7 @@ namespace BECore {
      * @brief Starts the recording that `--record=FILE` asks for, on the active game; does nothing without the flag.
      *
      * A value that is missing or empty, and a game that cannot record, are one log error and no recording: a person who started
-     * the game for something else does not lose the session over a flag. GameManager::Initialize() calls this once the default
+     * the game for something else does not lose the session over a flag. AppManager::Initialize() calls this once the default
      * game is active.
      */
     void StartRecordingFromCommandLine();

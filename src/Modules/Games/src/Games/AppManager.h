@@ -7,12 +7,12 @@
 #include <BECore/Utils/Singleton.h>
 #include <BECore/Widgets/PanelAssets/PanelDataSources.h>
 #include <Games/GameEditorTools.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
 
 namespace BECore {
 
     /**
-     * @brief Owns one instance of every registered IGame and tracks the selected one and the active one.
+     * @brief Owns one instance of every registered IApp and tracks the selected one and the active one.
      *
      * The selected game is the one the program is on. It is active while it runs: always, except while the scenes are edited (`PlaySession`, whose host this
      * is), where its scene is the active one, it has not been started and no game is active.
@@ -23,8 +23,8 @@ namespace BECore {
      *   3. Start() the new game.
      * With the editor its tools (GameEditorTools) are cleared before 1 and registered after 3.
      */
-    class GameManager : public Singleton<GameManager>, public IPlayHost {
-        friend class Singleton<GameManager>;
+    class AppManager : public Singleton<AppManager>, public IPlayHost {
+        friend class Singleton<AppManager>;
 
     public:
         void Initialize();
@@ -33,16 +33,16 @@ namespace BECore {
         /// Select a game by GetName() and, unless the scenes are edited, activate it. No-op if name is unknown or already selected.
         void SwitchTo(PoolString name);
 
-        /// Restart the currently active game (calls IGame::Reset()).
+        /// Restart the currently active game (calls IApp::Reset()).
         void ResetActive();
 
         /// The game that runs; null without one, as while the scenes are edited
-        IGame* GetActive() const {
+        IApp* GetActive() const {
             return _active.Get();
         }
 
         /// The game the program is on, running or not
-        IGame* GetSelected() const {
+        IApp* GetSelected() const {
             return _selected.Get();
         }
 
@@ -52,7 +52,7 @@ namespace BECore {
         /// Stops the active game, which stays selected, and ends a recording of it
         void StopPlay() override;
 
-        const Vector<IntrusivePtr<IGame>>& GetAll() const {
+        const Vector<IntrusivePtr<IApp>>& GetAll() const {
             return _games;
         }
 
@@ -64,18 +64,18 @@ namespace BECore {
 #endif
 
     private:
-        GameManager() = default;
-        ~GameManager() override = default;
+        AppManager() = default;
+        ~AppManager() override = default;
 
-        IntrusivePtr<IGame> FindGame(PoolString name) const;
+        IntrusivePtr<IApp> FindGame(PoolString name) const;
         void ShowSelectedScene() const;
         void ActivateSelected();
         /// Clears the editor tools and calls Stop() of the active game, which GetActive() answers until the caller replaces it
         void StopActive();
 
-        Vector<IntrusivePtr<IGame>> _games;
-        IntrusivePtr<IGame> _selected;
-        IntrusivePtr<IGame> _active;
+        Vector<IntrusivePtr<IApp>> _games;
+        IntrusivePtr<IApp> _selected;
+        IntrusivePtr<IApp> _active;
         /// The binding source `game`
         PanelSourceHandle _gameSource;
 #if BE_WITH_EDITOR

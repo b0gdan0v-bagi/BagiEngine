@@ -5,7 +5,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/Hardware/HardwarePlatform.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -183,7 +183,7 @@ namespace BECore {
             FormatControlStatus(_controlStatus.listening, _controlStatus.port, _controlStatus.clients, _controlText);
         }
 
-        const IGame* game = GameManager::GetInstance().GetSelected();
+        const IApp* game = AppManager::GetInstance().GetSelected();
         CopyIfChanged(game ? game->GetName() : PoolString(), _seenGame, _game);
         const Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
         CopyIfChanged(scene ? scene->GetName() : PoolString(), _seenScene, _scene);

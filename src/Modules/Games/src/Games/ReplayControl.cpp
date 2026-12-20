@@ -8,9 +8,9 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
+#include <Games/AppManager.h>
 #include <Games/GameControl.h>
-#include <Games/GameManager.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 #include <Games/ReplayAnswers.h>
 #include <Games/ReplayPlayer.h>
 #include <Games/SessionRecorder.h>
@@ -38,7 +38,7 @@ namespace BECore {
                 title = *requested;
             }
 
-            IGame* game = GameManager::GetInstance().GetActive();
+            IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
                 call.Fail(MakeNoActiveGameError());
                 return;
@@ -93,12 +93,12 @@ namespace BECore {
         }
 
         /// The active game when it is still the one the replay started on
-        std::expected<IControllableGame*, ControlError> FindReplayGame(const ReplayRunState& state) {
-            IGame* game = GameManager::GetInstance().GetActive();
+        std::expected<IControllableApp*, ControlError> FindReplayGame(const ReplayRunState& state) {
+            IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
                 return std::unexpected(MakeControlError(GameControlErrors::kNoActiveGame, "no game is active"));
             }
-            IControllableGame* control = game->AsControllable();
+            IControllableApp* control = game->AsControllable();
             if (control == nullptr || StringView(state.game) != game->GetName().ToStringView()) {
                 return std::unexpected(MakeControlError(GameControlErrors::kNoActiveGame, Format("the game '{}' is no longer the active one", state.game)));
             }
@@ -167,12 +167,12 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "a recording is running: stop it before a replay");
                 return;
             }
-            IGame* game = GameManager::GetInstance().GetActive();
+            IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
                 call.Fail(MakeNoActiveGameError());
                 return;
             }
-            const IControllableGame* control = game->AsControllable();
+            const IControllableApp* control = game->AsControllable();
             if (control == nullptr) {
                 call.Fail(GameControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView()));
                 return;
@@ -229,7 +229,7 @@ namespace BECore {
             return;
         }
 
-        IGame* game = GameManager::GetInstance().GetActive();
+        IApp* game = AppManager::GetInstance().GetActive();
         if (game == nullptr) {
             LOG_ERROR("The flag '--record' needs an active game; the game starts without recording");
             return;

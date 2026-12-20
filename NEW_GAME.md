@@ -1,6 +1,6 @@
 # A new game in a repository of its own
 
-Adding a game is making a repository like **BagiEngine-Chess**: it lives in its own git repository and carries this engine as the git submodule `engine/`. The files to copy from Chess are named below. This guide is written for an agent that does the setup with the owner. What a game is (the `IGame`, the CMake functions, the scene, the config) is in [src/Modules/Games/CLAUDE.md](src/Modules/Games/CLAUDE.md), "Adding a game". This file covers the repository around it: git, the identity of the commits, the submodule, the shared skills and the todo store.
+Adding a game is making a repository like **BagiEngine-Chess**: it lives in its own git repository and carries this engine as the git submodule `engine/`. The files to copy from Chess are named below. This guide is written for an agent that does the setup with the owner. What a game is (the `IApp`, the CMake functions, the scene, the config) is in [src/Modules/Games/CLAUDE.md](src/Modules/Games/CLAUDE.md), "Adding a game". This file covers the repository around it: git, the identity of the commits, the submodule, the shared skills and the todo store.
 
 Names used below: `<Name>` is the game in CamelCase (`Chess`). The executable is `Bagi<Name>`, the module `<Name>Module` and the tests `<Name>Tests`. `<area>` is the id of the game in the todo store, in lower case (`chess`). `<repo>` is the repository name (`BagiEngine-<Name>`).
 

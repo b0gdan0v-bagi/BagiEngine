@@ -6,7 +6,7 @@
 #include <BECore/Logger/LoggerManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/GitBranch.h>
 #include <Widgets/SceneEditor/ISceneEditorHost.h>
 #include <Widgets/Viewport/ViewportCapture.h>
@@ -14,7 +14,7 @@
 namespace BECore {
 
     PoolString CurrentTodoGame() {
-        const IGame* game = GameManager::GetInstance().GetSelected();
+        const IApp* game = AppManager::GetInstance().GetSelected();
         return game != nullptr ? game->GetName() : PoolString();
     }
 

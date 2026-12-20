@@ -467,16 +467,16 @@ def named(items: list[dict], name: str, what: str) -> dict:
 
 
 def check_stress_game_description(client: BagiControlClient) -> None:
-    listed = client.call("list_types", {"base": "IGame"})["types"]
-    check([entry["name"] for entry in listed] == ["StressGame"], f"list_types IGame: {[entry['name'] for entry in listed]}")
+    listed = client.call("list_types", {"base": "IApp"})["types"]
+    check([entry["name"] for entry in listed] == ["StressGame"], f"list_types IApp: {[entry['name'] for entry in listed]}")
     expect_error("unknown_type", lambda: client.call("list_types", {"base": "NoSuchType"}), "list_types of an unknown base")
     expect_error("unknown_type", lambda: client.call("describe_type", {"name": "NoSuchType"}), "describe_type of an unknown type")
     expect_error("invalid_params", lambda: client.call("describe_type", {"name": 7}), "describe_type with a number as the name")
     expect_error("invalid_params", lambda: client.call("describe_type", {"name": "StressGame", "extras": ["methods"]}), "describe_type with an argument it does not take")
-    expect_error("invalid_params", lambda: client.call("list_types", {"base": "IGame", "limit": 0}), "list_types with a limit of 0")
+    expect_error("invalid_params", lambda: client.call("list_types", {"base": "IApp", "limit": 0}), "list_types with a limit of 0")
 
     described = client.call("describe_type", {"name": "StressGame"})
-    check(described["parent"] == "IGame" and described["bases"] == ["IGame"], f"describe_type StressGame: parent {described['parent']}, bases {described['bases']}")
+    check(described["parent"] == "IApp" and described["bases"] == ["IApp"], f"describe_type StressGame: parent {described['parent']}, bases {described['bases']}")
     check("methods" not in described and "fields" not in described, "the default describe_type carries the extras")
     own_fields = [field for field in described["allFields"] if field["owner"] == "StressGame"]
     run_number = named(own_fields, "runNumber", "the own fields of StressGame")
@@ -547,10 +547,10 @@ def check_schema(client: BagiControlClient) -> dict:
     schema = client.call("schema")
     check(schema["version"] == 1, f"schema version {schema['version']}")
     stress_game = named(schema["types"], "StressGame", "the types of the schema")
-    check(stress_game["parent"] == "IGame" and stress_game["creatable"] is True, f"StressGame in the schema: parent {stress_game['parent']}, creatable {stress_game['creatable']}")
-    named(schema["types"], "IGame", "the types of the schema")
-    games = [entry for entry in schema["factories"] if entry["base"] == "IGame"]
-    check(len(games) == 1 and "StressGame" in games[0]["derived"], f"IGame as a factory base: {games}")
+    check(stress_game["parent"] == "IApp" and stress_game["creatable"] is True, f"StressGame in the schema: parent {stress_game['parent']}, creatable {stress_game['creatable']}")
+    named(schema["types"], "IApp", "the types of the schema")
+    games = [entry for entry in schema["factories"] if entry["base"] == "IApp"]
+    check(len(games) == 1 and "StressGame" in games[0]["derived"], f"IApp as a factory base: {games}")
     game_root = named(schema["roots"], "game", "the roots of the schema")
     check(game_root.get("type") == "StressGame", f"the root game is of the type {game_root.get('type')}")
     names = [entry["name"] for entry in schema["types"]]
@@ -562,7 +562,7 @@ def check_schema(client: BagiControlClient) -> dict:
 def check_script_stubs(schema: dict) -> None:
     """The script stubs made from the live schema (`tools/schema`) type the game's root and name its methods."""
     lines = [line.strip() for line in build_stubs(schema).splitlines()]
-    expected = ("---@class StressGame : IGame", "---@field runNumber integer", "function StressGame:SetObjectCount(count) end", '---@overload fun(name: "game"): StressGame')
+    expected = ("---@class StressGame : IApp", "---@field runNumber integer", "function StressGame:SetObjectCount(count) end", '---@overload fun(name: "game"): StressGame')
     for text in expected:
         check(any(line.startswith(text) for line in lines), f"the script stubs have no line '{text}'")
 

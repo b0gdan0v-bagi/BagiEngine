@@ -4,17 +4,17 @@
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Strings.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
 
 namespace BECore::Player {
 
     /**
-     * @brief The one IGame of BagiPlayer: it stands for the project the file system has open and has no rules of its own
+     * @brief The one IApp of BagiPlayer: it stands for the project the file system has open and has no rules of its own
      *
      * What a project does is its data. Its bindings reach this object as the level `game` to switch scenes, and a control client as the
      * root of the same name (`tools/player/CLAUDE.md`).
      */
-    class ProjectGame : public IGame {
+    class ProjectGame : public IApp {
         BE_CLASS(ProjectGame)
     public:
         /// Takes the manifest of the open project; without one the game is `Player` and shows the scene `NoProject`

@@ -11,7 +11,7 @@ namespace BECore {
     /// Edit: the scenes are edited and the game does not run. Play: it runs
     CORE_ENUM(PlayState, uint8_t, Edit, Play)
 
-    /// What starts and stops the game for a PlaySession: GameManager, which BECore cannot know
+    /// What starts and stops the game for a PlaySession: AppManager, which BECore cannot know
     class IPlayHost {
     public:
         IPlayHost() = default;

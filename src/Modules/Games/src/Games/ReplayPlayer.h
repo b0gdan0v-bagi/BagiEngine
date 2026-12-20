@@ -9,7 +9,7 @@
 
 namespace BECore {
 
-    class IControllableGame;
+    class IControllableApp;
 
     /// How an entry of a replay differs from what the game did
     CORE_ENUM(ReplayMismatchKind, uint8_t,
@@ -57,12 +57,12 @@ namespace BECore {
         [[nodiscard]] ReplayGap PeekGap() const;
 
         /// Applies the next entry to @p game; the caller has let PeekGap() pass first and checked !IsDone()
-        ReplayStep Apply(IControllableGame& game);
+        ReplayStep Apply(IControllableApp& game);
 
     private:
-        ReplayStep ApplyReset(IControllableGame& game, size_t index, const ReplayEntry& entry);
-        ReplayStep ApplyAction(IControllableGame& game, size_t index, const ReplayEntry& entry);
-        ReplayStep ApplyState(IControllableGame& game, size_t index, const ReplayEntry& entry);
+        ReplayStep ApplyReset(IControllableApp& game, size_t index, const ReplayEntry& entry);
+        ReplayStep ApplyAction(IControllableApp& game, size_t index, const ReplayEntry& entry);
+        ReplayStep ApplyState(IControllableApp& game, size_t index, const ReplayEntry& entry);
 
         ParsedReplay _replay;
         size_t _next = 0;

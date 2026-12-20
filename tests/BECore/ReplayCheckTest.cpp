@@ -9,8 +9,8 @@
 #include <Common/ReplayCheck.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Games/AppManager.h>
 #include <Games/GameControl.h>
-#include <Games/GameManager.h>
 #include <Games/ReplayFile.h>
 #include <Games/SessionRecorder.h>
 #include <gtest/gtest-spi.h>
@@ -45,19 +45,19 @@ namespace BECore::Tests {
                 _path = TestTempPath(Format("replay_check_{}", ::testing::UnitTest::GetInstance()->current_test_info()->name()));
                 CoreManager::GetTime().Reset();
                 ReplayTestGame::RestartSeedCounter();
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("ReplayTest"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("ReplayTest"_intern);
             }
 
             void TearDown() override {
                 SessionRecorder::DestroyInstance();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 CoreManager::GetTime().Reset();
                 RemoveFileIfPresent(_path);
             }
 
             static ReplayTestGame& Game() {
-                return *GameManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
+                return *AppManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
             }
 
             static void Frame() {
@@ -71,7 +71,7 @@ namespace BECore::Tests {
 
             /// The session of the committed file: reset, roll, arm, a wait of the lock, roll, set_state, roll
             String RecordSession() {
-                EXPECT_TRUE(SessionRecorder::GetInstance().Start(_path.View(), *GameManager::GetInstance().GetActive(), "replay test game").has_value());
+                EXPECT_TRUE(SessionRecorder::GetInstance().Start(_path.View(), *AppManager::GetInstance().GetActive(), "replay test game").has_value());
                 EXPECT_TRUE(ControlledReset(Game(), JsonDoc(Format("{{\"seed\":{}}}", kSeed))).has_value());
                 Frame();
                 EXPECT_TRUE(ControlledAction(Game(), JsonDoc(R"({"type":"roll"})")).has_value());
@@ -171,7 +171,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReplayCheckTest, AGameThatIsNotControllableFailsTheMacro) {
-        class Uncontrollable : public IGame {
+        class Uncontrollable : public IApp {
         public:
             PoolString GetName() const override {
                 return "ReplayTest"_intern;

@@ -1,7 +1,7 @@
 #include <Common/Printers.h>
 #include <Events/InputEvents.h>
 #include <Games/GameText.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {
@@ -33,13 +33,13 @@ namespace BECore::Demo::Tests {
     protected:
         void SetUp() override {
             LoadScene();
-            const auto game = GameManager::GetInstance().GetActive();
+            const auto game = AppManager::GetInstance().GetActive();
             ASSERT_NE(game, nullptr);
             _control = game->AsControllable();
             ASSERT_NE(_control, nullptr);
         }
 
-        IControllableGame& Control() const {
+        IControllableApp& Control() const {
             return *_control;
         }
 
@@ -52,7 +52,7 @@ namespace BECore::Demo::Tests {
             return BECore::Tests::Require(StateText(Control()));
         }
 
-        IControllableGame* _control = nullptr;
+        IControllableApp* _control = nullptr;
     };
 
     TEST_F(DemoGameControlTest, TheListedActionSwitchesAwayAndBack) {
@@ -140,7 +140,7 @@ namespace BECore::Demo::Tests {
 
 #if BE_WITH_EDITOR
     TEST_F(DemoGameControlTest, TheDemoAsksAgentsToEditItsContent) {
-        EXPECT_TRUE(GameManager::GetInstance().GetActive()->AgentsEditContent());
+        EXPECT_TRUE(AppManager::GetInstance().GetActive()->AgentsEditContent());
     }
 #endif
 

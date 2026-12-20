@@ -10,8 +10,8 @@
       <elements>
         <element type="PanelText" id="gameName" bind="panel.gameName"/>
         <element type="PanelText" id="version" bind="panel.versionText" style="Disabled" mono="true" visible="panel.isControllable" tooltip="The state version: it grows with every change a controller has to see"/>
-        <element type="PanelText" id="notControllable" text="(not controllable)" style="Disabled" visible="panel.notControllable" tooltip="The game hands out no IControllableGame: it has no state or actions, only its reflected fields and methods"/>
-        <element type="PanelButton" id="gameReset" icon="rotate-ccw" text="Reset" command="gamePanel.reset" tooltip="Start the game over (IControllableGame::Reset with no options, or IGame::Reset)"/>
+        <element type="PanelText" id="notControllable" text="(not controllable)" style="Disabled" visible="panel.notControllable" tooltip="The game hands out no IControllableApp: it has no state or actions, only its reflected fields and methods"/>
+        <element type="PanelButton" id="gameReset" icon="rotate-ccw" text="Reset" command="gamePanel.reset" tooltip="Start the game over (IControllableApp::Reset with no options, or IApp::Reset)"/>
       </elements>
     </element>
     <element type="PanelText" id="resultOk" bind="panel.lastResult" style="Success" wrap="true" visible="panel.resultOk"/>

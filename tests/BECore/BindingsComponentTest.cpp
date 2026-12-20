@@ -29,7 +29,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/InputEvents.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/BindingsComponentTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -332,12 +332,12 @@ namespace BECore::Tests {
     }
 
     TEST_F(BindingsComponentTest, TheActiveGameIsTheSourceGame) {
-        GameManager& games = GameManager::GetInstance();
+        AppManager& games = AppManager::GetInstance();
         games.Initialize();
         games.SwitchTo("FakePlain"_intern);
 
         const TypedRef shown = GetBindingSources().Find("game");
-        const IGame* active = games.GetActive();
+        const IApp* active = games.GetActive();
         const bool matches = shown && active != nullptr && shown.type->Name() == active->GetTypeMeta().typeName;
         games.Shutdown();
 

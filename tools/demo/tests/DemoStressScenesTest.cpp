@@ -10,7 +10,7 @@
 #include <Demo/DemoGame.h>
 #include <Events/InputEvents.h>
 #include <Games/GameText.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 #include <Physics/PhysicsSimulation.h>
 #include <Stress/Components/StressCrowdComponent.h>
 #include <Stress/Components/StressEntitiesComponent.h>
@@ -73,7 +73,7 @@ namespace BECore::Demo::Tests {
         }
 
         DemoGame& Game() const {
-            return BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>());
+            return BECore::Tests::Require(AppManager::GetInstance().GetActive()->Cast<DemoGame>());
         }
 
         Scene& SceneNamed(PoolString name) const {
@@ -138,8 +138,8 @@ namespace BECore::Demo::Tests {
             return String(CoreManager::GetUIVars().Get(name));
         }
 
-        IControllableGame& Control() const {
-            IControllableGame* const control = GameManager::GetInstance().GetActive()->AsControllable();
+        IControllableApp& Control() const {
+            IControllableApp* const control = AppManager::GetInstance().GetActive()->AsControllable();
             EXPECT_NE(control, nullptr);
             return *control;
         }

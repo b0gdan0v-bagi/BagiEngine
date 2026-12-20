@@ -6,7 +6,7 @@
 
 namespace BECore {
 
-    class IControllableGame;
+    class IControllableApp;
 
     /**
      * @brief The interface of a game as JSON text, for code that has no `JsonWriter` or `JsonView` at hand: the Game panel, tests, the tests of a game.
@@ -17,21 +17,21 @@ namespace BECore {
      */
 
     /// WriteState() as compact text
-    [[nodiscard]] std::expected<String, ControlError> StateText(const IControllableGame& game);
+    [[nodiscard]] std::expected<String, ControlError> StateText(const IControllableApp& game);
 
     /// WriteActions() as compact text, a JSON array
-    [[nodiscard]] std::expected<String, ControlError> ActionsText(const IControllableGame& game);
+    [[nodiscard]] std::expected<String, ControlError> ActionsText(const IControllableApp& game);
 
     /// WriteReplayStart() as compact text, a JSON object
-    [[nodiscard]] std::expected<String, ControlError> ReplayStartText(const IControllableGame& game);
+    [[nodiscard]] std::expected<String, ControlError> ReplayStartText(const IControllableApp& game);
 
     /// PerformAction() with @p actionJson (one JSON value); the text the game wrote as its outcome
-    [[nodiscard]] std::expected<String, ControlError> PerformActionText(IControllableGame& game, StringView actionJson);
+    [[nodiscard]] std::expected<String, ControlError> PerformActionText(IControllableApp& game, StringView actionJson);
 
     /// Reset() with @p optionsJson, an object
-    std::expected<void, ControlError> ResetText(IControllableGame& game, StringView optionsJson = "{}");
+    std::expected<void, ControlError> ResetText(IControllableApp& game, StringView optionsJson = "{}");
 
     /// SetState() with @p stateJson
-    std::expected<void, ControlError> SetStateText(IControllableGame& game, StringView stateJson);
+    std::expected<void, ControlError> SetStateText(IControllableApp& game, StringView stateJson);
 
 }  // namespace BECore

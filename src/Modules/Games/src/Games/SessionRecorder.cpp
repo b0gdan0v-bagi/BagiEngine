@@ -3,16 +3,16 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/EngineVersion.h>
-#include <Games/IControllableGame.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore {
 
-    std::expected<void, ControlError> SessionRecorder::Start(StringView path, IGame& game, StringView title) {
+    std::expected<void, ControlError> SessionRecorder::Start(StringView path, IApp& game, StringView title) {
         if (_recording) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "a recording is already running"));
         }
-        const IControllableGame* control = game.AsControllable();
+        const IControllableApp* control = game.AsControllable();
         if (control == nullptr) {
             return std::unexpected(MakeControlError(GameControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game.GetName().ToStringView())));
         }

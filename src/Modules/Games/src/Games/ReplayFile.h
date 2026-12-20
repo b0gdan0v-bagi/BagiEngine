@@ -22,7 +22,7 @@ namespace BECore {
 
     /// Line 1 of a replay file
     struct ReplayHeader {
-        String game;    ///< IGame::GetName() of the recorded game
+        String game;    ///< IApp::GetName() of the recorded game
         String engine;  ///< The engine version that wrote the file (informational)
         String title;   ///< Free text; empty is left out of the file
     };
@@ -38,7 +38,7 @@ namespace BECore {
     /// One accepted call of the control API
     struct ReplayEntry {
         ReplayOp op = ReplayOp::Reset;
-        /// Compact JSON text of one object: `reset`: IControllableGame::WriteReplayStart(); `action`, `state`: what the caller sent
+        /// Compact JSON text of one object: `reset`: IControllableApp::WriteReplayStart(); `action`, `state`: what the caller sent
         String params = "{}";
         /// Compact JSON text of one value: what PerformAction answered; only `action` has one
         Optional<String> outcome;

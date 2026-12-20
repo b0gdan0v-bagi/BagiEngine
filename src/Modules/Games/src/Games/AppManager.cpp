@@ -1,4 +1,4 @@
-#include "GameManager.h"
+#include "AppManager.h"
 
 #include <BECore/Bindings/BindingSources.h>
 #include <BECore/Config/ConfigManager.h>
@@ -23,27 +23,27 @@ namespace BECore {
 
     }  // namespace
 
-    void GameManager::Initialize() {
-        BE_PROFILE_SCOPE("GameManager::Initialize");
+    void AppManager::Initialize() {
+        BE_PROFILE_SCOPE("AppManager::Initialize");
         RegisterGameControl(CoreManager::GetControlService());
         CoreManager::GetPlaySession().SetHost(this);
         _gameSource = GetBindingSources().Register(kGameSourceName, [this] { return _active ? TypedRef::Of(*_active) : TypedRef{}; });
 
-        const auto& metas = AbstractFactory<IGame>::GetInstance().GetRegisteredTypes();
+        const auto& metas = AbstractFactory<IApp>::GetInstance().GetRegisteredTypes();
         _games.reserve(metas.size());
         for (const auto& meta : metas) {
-            auto game = AbstractFactory<IGame>::GetInstance().Create(meta);
+            auto game = AbstractFactory<IApp>::GetInstance().Create(meta);
             if (!game) {
-                LOG_ERROR("GameManager: failed to create IGame of type '{}'", meta.typeName);
+                LOG_ERROR("AppManager: failed to create IApp of type '{}'", meta.typeName);
                 continue;
             }
             _games.push_back(std::move(game));
         }
 
-        LOG_INFO("GameManager: registered {} game(s)", _games.size());
+        LOG_INFO("AppManager: registered {} game(s)", _games.size());
 
         if (_games.empty()) {
-            LOG_INFO("GameManager: no games registered, nothing to activate");
+            LOG_INFO("AppManager: no games registered, nothing to activate");
             return;
         }
 
@@ -58,7 +58,7 @@ namespace BECore {
 
         if (defaultName.Empty()) {
             defaultName = _games.front()->GetName();
-            LOG_INFO("GameManager: defaultGame not set, falling back to '{}'", defaultName.ToStringView());
+            LOG_INFO("AppManager: defaultGame not set, falling back to '{}'", defaultName.ToStringView());
         }
 
         SwitchTo(defaultName);
@@ -67,7 +67,7 @@ namespace BECore {
         StartRecordingFromCommandLine();
     }
 
-    void GameManager::Shutdown() {
+    void AppManager::Shutdown() {
         CoreManager::GetPlaySession().SetHost(nullptr);
         _gameSource.Reset();
         if (SessionRecorder::IsInstanceCreated()) {
@@ -79,15 +79,15 @@ namespace BECore {
         _games.clear();
     }
 
-    void GameManager::SwitchTo(PoolString name) {
-        BE_PROFILE_SCOPE("GameManager::SwitchTo");
+    void AppManager::SwitchTo(PoolString name) {
+        BE_PROFILE_SCOPE("AppManager::SwitchTo");
         if (_selected && _selected->GetName() == name) {
             return;
         }
 
         auto next = FindGame(name);
         if (!next) {
-            LOG_ERROR("GameManager: no registered game named '{}'", name.ToStringView());
+            LOG_ERROR("AppManager: no registered game named '{}'", name.ToStringView());
             return;
         }
 
@@ -96,14 +96,14 @@ namespace BECore {
         if (CoreManager::GetPlaySession().IsEditing()) {
             _active.Reset();
             ShowSelectedScene();
-            LOG_INFO("GameManager: selected '{}'", _selected->GetName().ToStringView());
+            LOG_INFO("AppManager: selected '{}'", _selected->GetName().ToStringView());
         } else {
             ShowSelectedScene();
             ActivateSelected();
         }
     }
 
-    void GameManager::StartPlay() {
+    void AppManager::StartPlay() {
         if (!_selected) {
             return;
         }
@@ -113,7 +113,7 @@ namespace BECore {
         ActivateSelected();
     }
 
-    void GameManager::StopPlay() {
+    void AppManager::StopPlay() {
         if (_active && SessionRecorder::GetInstance().IsRecording()) {
             // A file is of one run of a game
             LOG_INFO("The recording ended: the game '{}' stops", _active->GetName().ToStringView());
@@ -123,14 +123,14 @@ namespace BECore {
         _active.Reset();
     }
 
-    void GameManager::ShowSelectedScene() const {
+    void AppManager::ShowSelectedScene() const {
         const PoolString sceneName = _selected->GetSceneName();
         if (!sceneName.Empty()) {
             CoreManager::GetSceneManager().SetActiveScene(sceneName);
         }
     }
 
-    void GameManager::ActivateSelected() {
+    void AppManager::ActivateSelected() {
         _active = _selected;
         {
             BE_MEM_TAG(Game);
@@ -144,10 +144,10 @@ namespace BECore {
         }
 #endif
 
-        LOG_INFO("GameManager: switched to '{}'", _active->GetName().ToStringView());
+        LOG_INFO("AppManager: switched to '{}'", _active->GetName().ToStringView());
     }
 
-    void GameManager::StopActive() {
+    void AppManager::StopActive() {
 #if BE_WITH_EDITOR
         _editorTools.Clear();  // before Stop(): no command may run in a game that is stopping
 #endif
@@ -157,14 +157,14 @@ namespace BECore {
         }
     }
 
-    void GameManager::ResetActive() {
+    void AppManager::ResetActive() {
         if (_active) {
             BE_MEM_TAG(Game);
             _active->Reset();
         }
     }
 
-    IntrusivePtr<IGame> GameManager::FindGame(PoolString name) const {
+    IntrusivePtr<IApp> AppManager::FindGame(PoolString name) const {
         for (const auto& game : _games) {
             if (game && game->GetName() == name) {
                 return game;

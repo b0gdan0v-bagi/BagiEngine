@@ -16,8 +16,8 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
+#include <Games/AppManager.h>
 #include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -124,9 +124,9 @@ namespace BECore::Tests {
             ScopedEditorVariable::Set(_directory.CStr());
             EngineEnvironment::UseSceneManager(New<SceneManager>());
 
-            GameManager::GetInstance().Initialize();
-            GameManager::GetInstance().SwitchTo("FakePlain"_intern);
-            for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+            AppManager::GetInstance().Initialize();
+            AppManager::GetInstance().SwitchTo("FakePlain"_intern);
+            for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 if (auto* fake = game->Cast<FakeControllableGame>()) {
                     fake->editorTools = [](GameEditorTools& tools) {
                         GameToolPanel state;
@@ -179,7 +179,7 @@ namespace BECore::Tests {
             XmlDeserializer inspectorDeserializer;
             ASSERT_TRUE(inspectorDeserializer.LoadFromString("<widget/>"));
             ASSERT_TRUE(_inspectors->Initialize(inspectorDeserializer));
-            GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+            AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
             Settle();
         }
 
@@ -193,7 +193,7 @@ namespace BECore::Tests {
             EngineEnvironment::UseSceneManager({});
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
-            GameManager::GetInstance().Shutdown();
+            AppManager::GetInstance().Shutdown();
             SetDefaultEditorLayout(_defaultLayout);
             SetActiveEditorLayout(_defaultLayout);
             ClearPhonePageArea();

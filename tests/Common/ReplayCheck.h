@@ -11,8 +11,8 @@
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/Printers.h>
 #include <Games/GameText.h>
-#include <Games/IControllableGame.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
+#include <Games/IControllableApp.h>
 #include <Games/ReplayPlayer.h>
 #include <expected>
 #include <gtest/gtest.h>
@@ -47,7 +47,7 @@ namespace BECore::Tests {
      * read, does not parse, or is of another game than @p gameName). The file is read-only data of the repository, found by the caller from
      * `__FILE__`. @p game has to be in the state a fresh start has: the file begins with a `reset`.
      */
-    inline std::expected<void, ReplayCheckFailure> PlayReplayFile(IControllableGame& game, StringView gameName, const Path& path, ReplayStepFn step = StepReplayFrame) {
+    inline std::expected<void, ReplayCheckFailure> PlayReplayFile(IControllableApp& game, StringView gameName, const Path& path, ReplayStepFn step = StepReplayFrame) {
         const auto text = ReadTextFile(path);
         if (!text) {
             return std::unexpected(ReplayCheckFailure{Format("cannot read the replay file '{}': {}", path.View(), text.error()), std::nullopt});
@@ -79,8 +79,8 @@ namespace BECore::Tests {
      * the state `WriteState()` writes and it are equal as values, whatever the key order). A failure names the entry, its line in the file and what differed.
      * Use through EXPECT_REPLAY_FINAL_STATE.
      */
-    inline void ExpectReplayFinalState(IGame& game, const Path& path, StringView expectedStateJson, ReplayStepFn step = StepReplayFrame) {
-        IControllableGame* control = game.AsControllable();
+    inline void ExpectReplayFinalState(IApp& game, const Path& path, StringView expectedStateJson, ReplayStepFn step = StepReplayFrame) {
+        IControllableApp* control = game.AsControllable();
         if (control == nullptr) {
             ADD_FAILURE() << Format("the game '{}' cannot be controlled from outside", game.GetName().ToStringView()).c_str();
             return;
@@ -107,6 +107,6 @@ namespace BECore::Tests {
 
 }  // namespace BECore::Tests
 
-/// Plays the replay file @p path into the `IGame` @p game and compares the state of the game with the JSON text @p expectedState; an optional fourth
+/// Plays the replay file @p path into the `IApp` @p game and compares the state of the game with the JSON text @p expectedState; an optional fourth
 /// argument is the `ReplayStepFn` of a game that has more to advance than the clock and the scene.
 #define EXPECT_REPLAY_FINAL_STATE(game, path, expectedState, ...) ::BECore::Tests::ExpectReplayFinalState(game, path, expectedState __VA_OPT__(, ) __VA_ARGS__)

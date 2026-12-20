@@ -29,7 +29,7 @@ namespace BECore {
     /**
      * @brief What a game offers to an external controller (a program or a model): its state, its legal actions and a way to act.
      *
-     * IGame::AsControllable() hands it out. The methods of GameControl (get_state, list_actions, perform_action, ...) call it on
+     * IApp::AsControllable() hands it out. The methods of GameControl (get_state, list_actions, perform_action, ...) call it on
      * the main thread, in frame stage 1b, so a call never races with the game's logic.
      *
      * Everything that comes from the client (the parameters of PerformAction, Reset and SetState) is untrusted: read the `JsonView` with
@@ -40,11 +40,11 @@ namespace BECore {
      * (`Null()` for "nothing to say") and returns success, or returns an error, and whatever it wrote is then dropped. A method that returns success
      * and leaves the value incomplete is an `internal_error` of the call, and nothing of it is recorded or sent.
      *
-     * Not a BE_CLASS: a game derives from IGame first and owns an adapter that implements this interface.
+     * Not a BE_CLASS: a game derives from IApp first and owns an adapter that implements this interface.
      */
-    class IControllableGame {
+    class IControllableApp {
     public:
-        virtual ~IControllableGame() = default;
+        virtual ~IControllableApp() = default;
 
         /// Writes the whole state a controller needs to choose an action (the board, the score, whose turn it is, ...): what `get_state`, the `state_changed` push and
         /// replay read

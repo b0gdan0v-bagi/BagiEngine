@@ -11,11 +11,11 @@ paths:
 
 # A game's editor commands, debug panels and component categories
 
-A game adds cheat commands, debug panels and component categories to the editor without the engine knowing it: it overrides `IGame::RegisterEditorTools` and fills the `GameEditorTools` it is given (`Games/GameEditorTools.h`). `GameManager` owns that registry (`GetEditorTools()`), and the editor reads it. All of it, the hook included, exists only with `BE_WITH_EDITOR`.
+A game adds cheat commands, debug panels and component categories to the editor without the engine knowing it: it overrides `IApp::RegisterEditorTools` and fills the `GameEditorTools` it is given (`Games/GameEditorTools.h`). `AppManager` owns that registry (`GetEditorTools()`), and the editor reads it. All of it, the hook included, exists only with `BE_WITH_EDITOR`.
 
 ## What a game registers
 
-- **A command** (`GameToolCommand`): `name`, `title` (empty: the name), `summary`, parameters (`name`, `type`: `String`, `Integer`, `Number`, `Boolean` or `Json`, `required`, `description`) and the callback. The callback has the contract of `IControllableGame::PerformAction`: it writes exactly one value (`Null()` for nothing to say) and returns success, or returns an error and what it wrote is dropped.
+- **A command** (`GameToolCommand`): `name`, `title` (empty: the name), `summary`, parameters (`name`, `type`: `String`, `Integer`, `Number`, `Boolean` or `Json`, `required`, `description`) and the callback. The callback has the contract of `IControllableApp::PerformAction`: it writes exactly one value (`Null()` for nothing to say) and returns success, or returns an error and what it wrote is dropped.
 - **A panel** (`GameToolPanel`): `id`, `title` (empty: the id) and the draw callback. The registered entry adds `open`, true at first.
 - **A category** (`GameToolCategory`): `name` (`[a-z0-9-]+`, what its components write in `BE_CLASS(..., CATEGORY=<name>)`) and `color` (give the alpha too: a default `Color` is fully transparent). The editor tints the hierarchy icon and the selection outline of a node with it (`.claude/rules/widgets-module.md`, "Editor look"). A built-in name (`kBuiltInComponentCategories`) cannot be taken.
 

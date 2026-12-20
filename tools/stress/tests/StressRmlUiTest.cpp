@@ -289,7 +289,7 @@ namespace BECore::Stress::Tests {
         EXPECT_LT(Textures(), kMany * kRmlUiSizes) << "the contexts share the pages";
         EXPECT_GE(Textures(), one);
 
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         BECore::Tests::EngineEnvironment::UseSceneManager({});
         _manager.Reset();
         EXPECT_EQ(RmlUiRuntime::GetInstance().GetHolderCount(), 0);

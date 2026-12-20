@@ -315,7 +315,7 @@ namespace BECore::Stress::Tests {
 
     TEST_F(StressUiTest, AGameThatIsNotActiveBuildsNothing) {
         StartUi();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         Update();
 
         EXPECT_TRUE(Root().children.empty());

@@ -181,7 +181,7 @@ namespace BECore {
             _folderOpener = std::move(opener);
         }
 
-        /// Asks @p scenes for the scenes of the games instead of GameManager
+        /// Asks @p scenes for the scenes of the games instead of AppManager
         void SetGameScenes(GameScenes scenes) {
             _gameScenes = std::move(scenes);
             _editorStale = true;

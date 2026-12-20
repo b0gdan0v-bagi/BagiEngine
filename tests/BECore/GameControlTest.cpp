@@ -9,8 +9,8 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Games/AppManager.h>
 #include <Games/GameControl.h>
-#include <Games/GameManager.h>
 #include <Games/GameText.h>
 #include <Generated/GameControlTest.gen.hpp>
 #include <gtest/gtest.h>
@@ -41,7 +41,7 @@ namespace BECore::Tests {
         ++plainResetCalls;
     }
 
-    IControllableGame* FakeControllableGame::AsControllable() {
+    IControllableApp* FakeControllableGame::AsControllable() {
         return this;
     }
 
@@ -162,7 +162,7 @@ namespace BECore::Tests {
     namespace {
 
         /// Implements only what is pure: SetState keeps its default
-        class MinimalControl : public IControllableGame {
+        class MinimalControl : public IControllableApp {
         public:
             std::expected<void, ControlError> WriteState(JsonWriter& writer) const override {
                 writer.BeginObject();
@@ -193,12 +193,12 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
             }
 
             void TearDown() override {
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
             }
 
             /// Posts one request, runs the queue and returns the response ({} when nothing was answered)
@@ -217,7 +217,7 @@ namespace BECore::Tests {
             /// The registered game of type @p T; nullptr when there is none
             template <typename T>
             static T* Find() {
-                for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+                for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<T>()) {
                         return fake;
                     }
@@ -230,7 +230,7 @@ namespace BECore::Tests {
 
         static_assert(!std::is_abstract_v<FakeControllableGame>);
         static_assert(!std::is_abstract_v<FakePlainGame>);
-        static_assert(std::is_base_of_v<IControllableGame, FakeControllableGame>);
+        static_assert(std::is_base_of_v<IControllableApp, FakeControllableGame>);
 
     }  // namespace
 
@@ -247,14 +247,14 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameControlTest, TheGameRootFollowsTheActiveGame) {
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
         const TypedRef ref = CoreManager::GetControlService().Roots().Resolve(kGameRootName);
         ASSERT_TRUE(ref);
         EXPECT_EQ(ref.type->Name(), "FakePlainGame");
     }
 
     TEST_F(GameControlTest, TheGameRootIsEmptyWithoutAnActiveGame) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         EXPECT_FALSE(CoreManager::GetControlService().Roots().Resolve(kGameRootName));
     }
 
@@ -346,7 +346,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameControlTest, ListGamesWithoutAnActiveGameLeavesActiveOut) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
 
         const ControlReply response = Call("list_games");
 
@@ -359,15 +359,15 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(Succeeded(response));
         EXPECT_EQ(StringOf(Result(response), "active"), String("FakePlain"));
-        ASSERT_NE(GameManager::GetInstance().GetActive(), nullptr);
-        EXPECT_EQ(GameManager::GetInstance().GetActive()->GetName(), "FakePlain"_intern);
+        ASSERT_NE(AppManager::GetInstance().GetActive(), nullptr);
+        EXPECT_EQ(AppManager::GetInstance().GetActive()->GetName(), "FakePlain"_intern);
     }
 
     TEST_F(GameControlTest, SwitchGameRefusesAnUnknownOrMissingName) {
         EXPECT_EQ(Call("switch_game", R"({"name":"NoSuchGame"})").ErrorCode(), "unknown_game");
         EXPECT_EQ(Call("switch_game").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("switch_game", R"({"name":7})").ErrorCode(), "invalid_params");
-        EXPECT_EQ(GameManager::GetInstance().GetActive()->GetName(), "FakeControllable"_intern);
+        EXPECT_EQ(AppManager::GetInstance().GetActive()->GetName(), "FakeControllable"_intern);
     }
 
     TEST_F(GameControlTest, SwitchGameDoesNotInternTheNameOfAClient) {
@@ -475,7 +475,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(Succeeded(response));
         EXPECT_EQ(Find<FakeControllableGame>()->counter, 4);
-        EXPECT_EQ(Find<FakeControllableGame>()->plainResetCalls, 0);  // the controllable path, not IGame::Reset()
+        EXPECT_EQ(Find<FakeControllableGame>()->plainResetCalls, 0);  // the controllable path, not IApp::Reset()
         EXPECT_TRUE(MemberOf(Result(response), "version").IsValid());
     }
 
@@ -489,7 +489,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameControlTest, ResetOfAGameThatCannotBeControlledCallsIGameReset) {
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
 
         const ControlReply response = Call("reset");
 
@@ -509,7 +509,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameControlTest, GameMethodsOfAGameThatCannotBeControlledSayNotControllable) {
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
 
         for (const char* method : {"get_state", "list_actions", "perform_action", "set_state"}) {
             EXPECT_EQ(Call(method).ErrorCode(), "not_controllable") << method;
@@ -517,7 +517,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameControlTest, GameMethodsWithoutAnActiveGameSayNoActiveGame) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
 
         for (const char* method : {"get_state", "list_actions", "perform_action", "set_state", "reset"}) {
             EXPECT_EQ(Call(method).ErrorCode(), "no_active_game") << method;
@@ -646,7 +646,7 @@ namespace BECore::Tests {
         EventCollector collector;
         service.EndFrame();
 
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
         service.EndFrame();
         service.EndFrame();
 
@@ -654,7 +654,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameControlTest, RegisteringTheGameMethodsAgainDoesNotDoublePushes) {
-        // GameManager::Initialize() registers them again for every test; a run of the game does it once
+        // AppManager::Initialize() registers them again for every test; a run of the game does it once
         ControlService& service = CoreManager::GetControlService();
         RegisterGameControl(service);
         RegisterGameControl(service);

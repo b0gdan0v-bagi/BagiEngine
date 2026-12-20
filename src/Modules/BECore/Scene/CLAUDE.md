@@ -116,5 +116,5 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 ## Gotchas
 
 - **Update events are lists, input events are global.** `SubscribeInScene` of `SceneUpdateEvent`, `SceneFixedUpdateEvent` or `SceneSimulationEvent` registers in a list of the scene (`SceneUpdateList.h`) that `Scene::Update()` runs when the scene was active at its start. Last registered first. A handler may add and remove nodes and components: an added one runs from the next pass. A fixed step is the fixed pass, then the simulation pass. `MouseButtonDownEvent` and `ActionEvent` are global: `SubscribeInScene` filters them by `IsActive()`, plain `Subscribe` makes an inactive scene react.
-- A component that reads a model owned by its `IGame` does nothing unless `GameManager::GetActive()` is that game.
+- A component that reads a model owned by its `IApp` does nothing unless `AppManager::GetActive()` is that game.
 - Do not keep `SceneNode*` / `IComponent*` across scene edits; hold `IntrusivePtr` or look up again.

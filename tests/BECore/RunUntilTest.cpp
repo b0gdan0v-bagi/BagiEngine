@@ -7,8 +7,8 @@
 #include <BECore/Time/Time.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Games/AppManager.h>
 #include <Games/GameControl.h>
-#include <Games/GameManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -53,8 +53,8 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 CoreManager::GetTime().Reset();
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
                 RegisterControlBuiltins(service);
                 // Before the hooks of the game layer, so what the test does in a frame is seen by them in that frame
                 service.SetFrameEndHook("test", [this] {
@@ -72,12 +72,12 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 service.Shutdown();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 CoreManager::GetTime().Reset();
             }
 
             static FakeControllableGame* Fake() {
-                for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+                for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
                         return fake;
                     }
@@ -389,7 +389,7 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, EventNeedsNoActiveGameAndLeavesTheGameOut) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         AtFrame(1, [this] { PublishText("ping"); });
 
         const JsonView result = RunUntil(RunUntilParams(ConditionEvent("ping")));
@@ -411,15 +411,15 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, WithoutAControllableGamePointerAndVersionMovedFail) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         Post(1, "run_until", RunUntilParams(ConditionPointer("/state", "1")));
         Post(2, "run_until", RunUntilParams(ConditionVersionMoved()));
         service.Drain();
         EXPECT_EQ(responses[0].ErrorCode(), "no_active_game");
         EXPECT_EQ(responses[1].ErrorCode(), "no_active_game");
 
-        GameManager::GetInstance().Initialize();
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().Initialize();
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
         Post(3, "run_until", RunUntilParams(ConditionVersionMoved()));
         service.Drain();
         EXPECT_EQ(responses[2].ErrorCode(), "not_controllable");
@@ -428,7 +428,7 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, TheGameVanishingDuringTheWaitFailsTheCall) {
-        AtFrame(2, [] { GameManager::GetInstance().Shutdown(); });
+        AtFrame(2, [] { AppManager::GetInstance().Shutdown(); });
 
         RunUntil(RunUntilParams(ConditionVersionMoved(), 5));
 

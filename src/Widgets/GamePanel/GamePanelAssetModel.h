@@ -8,16 +8,16 @@
 
 namespace BECore {
 
-    /// The game a model of the Game panel works on: the active one of `GameManager`, or the one a test fixed
+    /// The game a model of the Game panel works on: the active one of `AppManager`, or the one a test fixed
     class GameChoice {
     public:
-        [[nodiscard]] IGame* Get() const;
+        [[nodiscard]] IApp* Get() const;
 
-        /// Fixes the game (null: none); the pointer must outlive the model. Tests only: it keeps them off `GameManager`
-        void Fix(IGame* game);
+        /// Fixes the game (null: none); the pointer must outlive the model. Tests only: it keeps them off `AppManager`
+        void Fix(IApp* game);
 
     private:
-        IGame* _game = nullptr;
+        IApp* _game = nullptr;
         bool _fixed = false;
     };
 
@@ -87,8 +87,8 @@ namespace BECore {
         void Update() override;
         bool RunCommand(StringView id, StringView argument) override;
 
-        /// The game the panel shows instead of the active one of `GameManager`. It must outlive the model
-        void SetGame(IGame* game);
+        /// The game the panel shows instead of the active one of `AppManager`. It must outlive the model
+        void SetGame(IApp* game);
 
         [[nodiscard]] const GamePanelView& GetView() const {
             return _view;
@@ -101,7 +101,7 @@ namespace BECore {
         GamePanelModel _model;
         GamePanelView _view;
         GameChoice _choice;
-        const IGame* _methodsGame = nullptr;
+        const IApp* _methodsGame = nullptr;
         uint64_t _builtVersion = 0;
         bool _viewBuilt = false;
     };
@@ -120,8 +120,8 @@ namespace BECore {
         [[nodiscard]] TypedRef GetObject() override;
         bool RunCommand(StringView id, StringView argument) override;
 
-        /// The game this source gives instead of the active one of `GameManager`. It must outlive the model
-        void SetGame(IGame* game);
+        /// The game this source gives instead of the active one of `AppManager`. It must outlive the model
+        void SetGame(IApp* game);
 
     private:
         GameChoice _choice;

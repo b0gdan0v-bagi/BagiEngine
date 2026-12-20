@@ -283,7 +283,7 @@ namespace BECore::Stress::Tests {
 
     TEST_F(StressEntitiesTest, AGameThatIsNotActiveBuildsNothing) {
         StartEntities();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         Update();
 
         EXPECT_TRUE(Field().GetChildren().empty());
@@ -292,7 +292,7 @@ namespace BECore::Stress::Tests {
 
     TEST_F(StressEntitiesTest, AStateComponentBuildsTheFieldWithoutTheStressGame) {
         StartEntities();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         const IntrusivePtr<StressStateComponent> state = AddStateComponent("StressEntities", 40);
         Update();
 
@@ -323,7 +323,7 @@ namespace BECore::Stress::Tests {
         ASSERT_EQ(Tweens().GetActiveCount(), size_t{kCount});
 
         BECore::Tests::EngineEnvironment::UseSceneManager({});
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         _manager.Reset();
 
         EXPECT_EQ(Tweens().GetActiveCount(), 0u);

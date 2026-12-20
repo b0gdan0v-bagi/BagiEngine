@@ -1,4 +1,4 @@
-// A game under a PlaySession (Games/GameManager as its host): selected and not started while the scenes are edited, active in a Play, and what that
+// A game under a PlaySession (Games/AppManager as its host): selected and not started while the scenes are edited, active in a Play, and what that
 // means for the frame, the control API, the recording and the save of the scene.
 
 #include <BECore/Animation/TweenManager.h>
@@ -27,7 +27,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SceneEvents.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Games/SessionRecorder.h>
 #include <Generated/GamePlayTest.gen.hpp>
 #include <TaskSystem/Task.h>
@@ -47,7 +47,7 @@ namespace BECore::Tests {
     }
 
     void PublishingTestComponent::Publish() {
-        const IGame* const game = GameManager::GetInstance().GetActive();
+        const IApp* const game = AppManager::GetInstance().GetActive();
         if (game == nullptr || game->GetName() != "FakeControllable"_intern) {
             return;
         }
@@ -104,7 +104,7 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 Session().Reset();
                 CoreManager::GetWidgetManager().CreateWidgets(RunMode::Game);
                 CoreManager::GetWidgetManager().SetWidgetLoader({});
@@ -118,7 +118,7 @@ namespace BECore::Tests {
 
             /// Initialize(), then both fakes get a scene and FakeControllable is selected anew, so the manager shows it
             void StartManager() {
-                GameManager& games = GameManager::GetInstance();
+                AppManager& games = AppManager::GetInstance();
                 games.Initialize();
                 games.SwitchTo("FakeControllable"_intern);
                 _game = games.GetSelected()->Cast<FakeControllableGame>();
@@ -184,7 +184,7 @@ namespace BECore::Tests {
 
     TEST_F(GamePlayTest, WhileEditingTheGameIsSelectedAndNotStarted) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
-        GameManager& games = GameManager::GetInstance();
+        AppManager& games = AppManager::GetInstance();
 
         EXPECT_EQ(games.GetSelected(), _game);
         EXPECT_EQ(games.GetActive(), nullptr);
@@ -199,7 +199,7 @@ namespace BECore::Tests {
 
     TEST_F(GamePlayTest, APlayStartsTheSelectedGameAndAStopStopsItOnce) {
         ASSERT_NO_FATAL_FAILURE(StartManager());
-        GameManager& games = GameManager::GetInstance();
+        AppManager& games = AppManager::GetInstance();
         _scenes->SetActiveScene("Menu"_intern);
 
         Session().Play(true);
@@ -229,10 +229,10 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(StartManager());
         Session().Play(true);
 
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
 
-        EXPECT_EQ(GameManager::GetInstance().GetActive(), _plain);
-        EXPECT_EQ(GameManager::GetInstance().GetSelected(), _plain);
+        EXPECT_EQ(AppManager::GetInstance().GetActive(), _plain);
+        EXPECT_EQ(AppManager::GetInstance().GetSelected(), _plain);
         EXPECT_EQ(_game->stopCalls, 1);
         EXPECT_EQ(_plain->startCalls, 1);
     }
@@ -240,11 +240,11 @@ namespace BECore::Tests {
     TEST_F(GamePlayTest, APlayAskedForBeforeTheManagerStartsBeginsInInitialize) {
         Session().RequestPlay();
 
-        GameManager::GetInstance().Initialize();
+        AppManager::GetInstance().Initialize();
 
-        const IGame* const active = GameManager::GetInstance().GetActive();
+        const IApp* const active = AppManager::GetInstance().GetActive();
         ASSERT_NE(active, nullptr);
-        EXPECT_EQ(active, GameManager::GetInstance().GetSelected());
+        EXPECT_EQ(active, AppManager::GetInstance().GetSelected());
         EXPECT_EQ(Session().GetState(), PlayState::Play);
     }
 
@@ -321,8 +321,8 @@ namespace BECore::Tests {
         const ControlReply switched = Call("switch_game", R"({"name":"FakePlain"})");
         ASSERT_TRUE(switched.IsOk());
         EXPECT_EQ(StringOf(switched.Result(), "active"), "FakePlain");
-        EXPECT_EQ(GameManager::GetInstance().GetSelected(), _plain);
-        EXPECT_EQ(GameManager::GetInstance().GetActive(), nullptr);
+        EXPECT_EQ(AppManager::GetInstance().GetSelected(), _plain);
+        EXPECT_EQ(AppManager::GetInstance().GetActive(), nullptr);
         EXPECT_EQ(_scenes->GetActiveScene()->GetName(), "Lobby"_intern);
         EXPECT_EQ(_plain->startCalls, 0);
         EXPECT_EQ(_game->startCalls, 0);

@@ -5,8 +5,8 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
+#include <Games/AppManager.h>
 #include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/GamePanel/GameCommandRunner.h>
@@ -42,12 +42,12 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
-                GameManager::GetInstance().Initialize();
+                AppManager::GetInstance().Initialize();
                 SwitchToPlain();
                 CreateImGui();
                 _runner.SetTools(&Tools());
                 _runner.Connect();
-                for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+                for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
                         fake->editorTools = [this](GameEditorTools& tools) {
                             GameToolPanel state;
@@ -75,7 +75,7 @@ namespace BECore::Tests {
                 SetActiveEditorLayout(EditorLayoutKind::Desktop);
                 ClearPhonePageArea();
                 ImGui::DestroyContext();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
             }
 
             static void CreateImGui() {
@@ -88,15 +88,15 @@ namespace BECore::Tests {
             }
 
             static void SwitchToPlain() {
-                GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+                AppManager::GetInstance().SwitchTo("FakePlain"_intern);
             }
 
             static void SwitchToFake() {
-                GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+                AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
             }
 
             static GameEditorTools& Tools() {
-                return GameManager::GetInstance().GetEditorTools();
+                return AppManager::GetInstance().GetEditorTools();
             }
 
             /// What the editor does in a frame: the host with its dock space, a window of the editor, then the game's panels
@@ -183,7 +183,7 @@ namespace BECore::Tests {
         Settle();
         EXPECT_GT(_stateDraws, state);
 
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         const int last = _stateDraws;
         Settle();
         EXPECT_EQ(_stateDraws, last);

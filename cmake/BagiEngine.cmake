@@ -632,7 +632,7 @@ endfunction()
 # Find Python for the reflection code generator
 find_package(Python3 COMPONENTS Interpreter)
 
-# Engine target whose reflected classes are the base for every game (factory bases such as IComponent, IGame)
+# Engine target whose reflected classes are the base for every game (factory bases such as IComponent, IApp)
 set(BAGI_ENGINE_REFLECTION_TARGET BECoreModule)
 
 if(Python3_FOUND)
@@ -710,7 +710,7 @@ if(Python3_FOUND)
 
     # be_add_game_reflection(<Target> [SOURCE_DIRS <dirs>...] [INCLUDE_DIRS <dirs>...])
     # Reflection for a game module. Scans SOURCE_DIRS (default <current dir>/src) for BE_CLASS / BE_REFLECT_FIELD;
-    # the engine's reflected headers are parsed as reference only, so factory bases such as IComponent or IGame
+    # the engine's reflected headers are parsed as reference only, so factory bases such as IComponent or IApp
     # are known and the game's classes register with them. Generated files go to the shared Generated/ dir.
     # INCLUDE_DIRS (default <current dir>/src) are used to compute the #include path of the game's headers.
     function(be_add_game_reflection TARGET_NAME)
@@ -777,7 +777,7 @@ if(ENGINE_WITH_WEBGL)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/WebGl)
 endif()
 
-# Game infrastructure (IGame, GameManager). Concrete games live outside the engine and register through it.
+# Game infrastructure (IApp, AppManager). Concrete games live outside the engine and register through it.
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Games)
 
 # The Luau binding of BECore/Scripting and ScriptComponent; be_link_engine() links it into every executable
@@ -903,7 +903,7 @@ endfunction()
 
 # be_add_game_executable(<Name> [GAME_ROOT <dir>] [NOTICES <file>] [SOURCES <files>...] [MODULES <targets>...])
 # Executable for one game: the engine's main.cpp, the engine runtime (WHOLE_ARCHIVE) and the game's modules
-# (WHOLE_ARCHIVE too, otherwise their IGame/IComponent registrations are dropped by the linker).
+# (WHOLE_ARCHIVE too, otherwise their IApp/IComponent registrations are dropped by the linker).
 # GAME_ROOT (default: current dir) is the game's content root with config/ and assets/ on top of the engine's. On the desktop the
 # roots reach main.cpp through be_link_content_roots; on the web they are virtual paths (-D defines, cmake/BagiWeb.cmake).
 # NOTICES (default <GAME_ROOT>/THIRD_PARTY_NOTICES.md when it exists): the game's own table for the third-party notices file (cmake/BagiNotices.cmake).

@@ -13,8 +13,8 @@
 #include <Common/TestFiles.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
+#include <Games/AppManager.h>
 #include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
 #include <Generated/PanelHotReloadProbe.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
@@ -734,27 +734,27 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The widget while the games run: `GameManager` is initialized, so its registry is empty and inactive until a test makes a game active, and is empty again at the end
+    /// The widget while the games run: `AppManager` is initialized, so its registry is empty and inactive until a test makes a game active, and is empty again at the end
     class PanelAssetGameCommandTest : public PanelAssetHotReloadTest {
     protected:
         void SetUp() override {
             PanelAssetHotReloadTest::SetUp();
-            GameManager::GetInstance().Initialize();
+            AppManager::GetInstance().Initialize();
         }
 
         void TearDown() override {
             PanelAssetHotReloadTest::TearDown();
-            GameManager::GetInstance().Shutdown();
+            AppManager::GetInstance().Shutdown();
         }
 
         static void SwitchTo(PoolString game) {
-            GameManager::GetInstance().SwitchTo(game);
+            AppManager::GetInstance().SwitchTo(game);
         }
 
         /// Makes the fake game active, with a command `deal` when @p withDeal
         static void ActivateFake(bool withDeal) {
             SwitchTo("FakePlain"_intern);
-            for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+            for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 if (auto* fake = game->Cast<FakeControllableGame>()) {
                     fake->editorTools = [withDeal](GameEditorTools& tools) {
                         if (!withDeal) {
@@ -819,8 +819,8 @@ namespace BECore::Tests {
 
     TEST_F(PanelAssetGameCommandTest, WithNoGameTheNameIsAnIssueUntilAGameThatRegistersItStarts) {
         // The scenes are being edited: no game is active
-        GameManager::GetInstance().Shutdown();
-        ASSERT_FALSE(GameManager::GetInstance().GetEditorTools().IsActive());
+        AppManager::GetInstance().Shutdown();
+        ASSERT_FALSE(AppManager::GetInstance().GetEditorTools().IsActive());
         ASSERT_NO_FATAL_FAILURE(Start(Format(kGameAsset, kDeal)));
         ASSERT_EQ(_widget->GetHolder().Issues().size(), 1U);
         EXPECT_NE(_widget->GetHolder().Issues().front().message.find("unknown command"), String::npos);
@@ -828,7 +828,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_recorder.ids.empty());
 
         const uint32_t before = _widget->GetHolder().Version();
-        GameManager::GetInstance().Initialize();
+        AppManager::GetInstance().Initialize();
         ActivateFake(true);
         Settle();
         EXPECT_TRUE(_widget->GetHolder().Issues().empty());

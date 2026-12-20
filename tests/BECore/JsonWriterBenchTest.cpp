@@ -19,8 +19,8 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Games/AppManager.h>
 #include <Games/GameControl.h>
-#include <Games/GameManager.h>
 #include <Games/GameText.h>
 #include <Games/ReplayFile.h>
 #include <Rooms/RoomProtocol.h>
@@ -386,7 +386,7 @@ namespace BECore::Tests {
         }
 
         FakeControllableGame* FindFakeGame() {
-            for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+            for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 if (auto* fake = game->Cast<FakeControllableGame>()) {
                     return fake;
                 }
@@ -436,14 +436,14 @@ namespace BECore::Tests {
         const String logParams = Format(R"({{"mark":{}}})", mark);
         Print(kPrefix, "log_since-writer", MeasureHandler(service, "log_since", logParams));
 
-        GameManager::GetInstance().Initialize();
-        GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+        AppManager::GetInstance().Initialize();
+        AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
         FakeControllableGame* fake = FindFakeGame();
         ASSERT_NE(fake, nullptr);
         constexpr StringView kActionParams = R"({"type":"inc"})";
         Print(kPrefix, "perform_action-writer", MeasureHandler(service, "perform_action", kActionParams));
         service.Shutdown();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
     }
 
     TEST(JsonWriterBenchTest, DISABLED_ReplayLine) {

@@ -83,7 +83,7 @@ namespace BECore::Tests {
             SetActiveImGuiFonts({});
         }
 
-        void SetGame(IGame* game) {
+        void SetGame(IApp* game) {
             _panel.SetGame(game);
             _active.SetGame(game);
             Settle();

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 #include <Stress/StressState.h>
 
 namespace BECore::Stress {
@@ -28,7 +28,7 @@ namespace BECore::Stress {
      * Reset takes an optional {"scene", "count"} (checked like the actions) and puts everything else back to the defaults of StressSettings
      * (English), so a controller starts a measurement from a known state.
      */
-    class StressGameControl : public IControllableGame {
+    class StressGameControl : public IControllableApp {
     public:
         StressGameControl(StressState& state, MoveOnlyFunction<void()> onSceneChanged);
 

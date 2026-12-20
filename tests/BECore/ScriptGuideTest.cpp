@@ -146,7 +146,7 @@ namespace BECore::Tests {
                          "\n"
                          "### Roots of `bagi.root(name)`\n"
                          "\n"
-                         "- empty: (no object while the scene is edited, so no type here; list_types with base IGame names the games)\n"
+                         "- empty: (no object while the scene is edited, so no type here; list_types with base IApp names the games)\n"
                          "- game: Game\n"
                          "\n"
                          "### Global events of `self:on(name, handler)`, with the fields of `event`\n"

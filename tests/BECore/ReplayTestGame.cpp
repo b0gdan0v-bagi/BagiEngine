@@ -23,7 +23,7 @@ namespace BECore::Tests {
         return PoolString();
     }
 
-    IControllableGame* ReplayTestGame::AsControllable() {
+    IControllableApp* ReplayTestGame::AsControllable() {
         return this;
     }
 

@@ -54,7 +54,7 @@ What the lines say:
 - `SceneManager` holds the scenes of the game. The first one is active when the game starts; the game then asks for a scene by name, and the demo asks for `DemoScene` when it starts with `--catalog`.
 - `contentVersion` is the version of the format of content files. Copy the number from the demo's file; when the format changes, a tool in `tools/migrate/` brings a game's files up to date.
 - `viewWidth` and `viewHeight` give the scene its own size in view units. Every position and size below is in these units, and the engine scales the whole view to the window. So the scene looks the same in a small and in a large window.
-- `name` identifies the scene. Keep `DemoScene` for the demo with `--catalog`: with another name the log says `SceneManager: scene 'DemoScene' not found` (the scene still shows, as the first one). A game names its scene in its own `IGame`.
+- `name` identifies the scene. Keep `DemoScene` for the demo with `--catalog`: with another name the log says `SceneManager: scene 'DemoScene' not found` (the scene still shows, as the first one). A game names its scene in its own `IApp`.
 
 ## 2. A background
 

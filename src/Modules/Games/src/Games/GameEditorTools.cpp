@@ -7,7 +7,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Memory/MemTag.h>
 #include <EASTL/algorithm.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
 
 namespace BECore {
 
@@ -109,7 +109,7 @@ namespace BECore {
 
     }  // namespace
 
-    void GameEditorTools::Activate(IGame& game, ControlService& control) {
+    void GameEditorTools::Activate(IApp& game, ControlService& control) {
         Clear();
         _control = &control;
         _gameName = game.GetName();

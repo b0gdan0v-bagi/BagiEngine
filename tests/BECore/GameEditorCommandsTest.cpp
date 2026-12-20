@@ -9,8 +9,8 @@
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Events/SubscriptionHolder.h>
+#include <Games/AppManager.h>
 #include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
@@ -43,7 +43,7 @@ namespace BECore::Tests {
         }
 
         /// A game whose prefix is that of editor commands
-        class EditorNamedGame : public IGame {
+        class EditorNamedGame : public IApp {
         public:
             PoolString GetName() const override {
                 return "Game"_intern;
@@ -81,28 +81,28 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
-                GameManager::GetInstance().Initialize();
+                AppManager::GetInstance().Initialize();
                 SwitchTo("FakePlain"_intern);
                 _runner.SetTools(&Tools());
                 _runner.Connect();
             }
 
             void TearDown() override {
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
             }
 
             static void SwitchTo(PoolString game) {
-                GameManager::GetInstance().SwitchTo(game);
+                AppManager::GetInstance().SwitchTo(game);
             }
 
             static GameEditorTools& Tools() {
-                return GameManager::GetInstance().GetEditorTools();
+                return AppManager::GetInstance().GetEditorTools();
             }
 
             /// Makes the fake game active with @p hook as its RegisterEditorTools()
             static void ActivateFake(MoveOnlyFunction<void(GameEditorTools&)> hook) {
                 SwitchTo("FakePlain"_intern);
-                for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+                for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
                         fake->editorTools = std::move(hook);
                     }
@@ -321,7 +321,7 @@ namespace BECore::Tests {
             GameToolCommand leave;
             leave.name = "leave";
             leave.run = [](JsonView, JsonWriter& result) -> std::expected<void, ControlError> {
-                GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+                AppManager::GetInstance().SwitchTo("FakePlain"_intern);
                 result.Null();
                 return {};
             };

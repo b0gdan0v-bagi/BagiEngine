@@ -2,7 +2,7 @@
 
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 #include <Games/SeatedAnswers.h>
 
 namespace BECore {
@@ -19,7 +19,7 @@ namespace BECore {
      * @brief A turn-based game for several seats where each seat may see only its own part of the state (cards in hand, a hidden
      * tile rack). The contract between a game and a room server: the server owns the game, every client is a seat.
      *
-     * Unlike IControllableGame (one controller sees everything), everything here is per seat:
+     * Unlike IControllableApp (one controller sees everything), everything here is per seat:
      *  - GetSeatView() is what that seat may see and must contain **no hidden information** of the other seats, not even in
      *    a field a client does not draw: the server sends the view to the client as it is;
      *  - ChooseComputerAction() is how a computer plays an empty or abandoned seat. The server sends the result through

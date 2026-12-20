@@ -29,7 +29,7 @@
 #include <Common/TestFiles.h>
 #include <Common/UIInputEvents.h>
 #include <Common/UILayoutMatrix.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <LuauHost/ScriptComponent.h>
 #include <Player/ProjectGame.h>
 #include <gtest/gtest.h>
@@ -94,7 +94,7 @@ namespace BECore::Player::Tests {
                     BECore::Tests::Require(node.GetComponent<BindingsComponent>()).Use(*linked);
                 }
 
-                GameManager::GetInstance().Initialize();
+                AppManager::GetInstance().Initialize();
                 const auto manifest = ReadProjectManifest(project);
                 ASSERT_TRUE(manifest.has_value()) << manifest.error().c_str();
                 Game().UseManifest(*manifest);
@@ -197,7 +197,7 @@ namespace BECore::Player::Tests {
 
             void TearDown() override {
                 CoreManager::GetPlaySession().Stop();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 CoreManager::GetPlaySession().Reset();
                 CoreManager::GetSceneEditHistory().Clear();
                 BECore::Tests::EngineEnvironment::UseSceneManager({});
@@ -215,7 +215,7 @@ namespace BECore::Player::Tests {
             }
 
             static ProjectGame& Game() {
-                IGame* const active = GameManager::GetInstance().GetActive();
+                IApp* const active = AppManager::GetInstance().GetActive();
                 return BECore::Tests::Require(active ? active->Cast<ProjectGame>() : nullptr);
             }
 
@@ -434,16 +434,16 @@ namespace BECore::Player::Tests {
         ASSERT_NO_FATAL_FAILURE(PlaySample());
         PlaySession& session = CoreManager::GetPlaySession();
         session.BeginEditing();
-        GameManager::GetInstance().StopPlay();  // the editor's session: no game runs while the scenes are edited
+        AppManager::GetInstance().StopPlay();  // the editor's session: no game runs while the scenes are edited
         _manager->SetActiveScene("Level"_intern);
 
         session.Play(true);
         EXPECT_EQ(ShownScene(), "Level"_intern);
-        EXPECT_NE(GameManager::GetInstance().GetActive(), nullptr);
+        EXPECT_NE(AppManager::GetInstance().GetActive(), nullptr);
 
         session.Stop();
         EXPECT_EQ(ShownScene(), "Level"_intern);
-        EXPECT_EQ(GameManager::GetInstance().GetActive(), nullptr);
+        EXPECT_EQ(AppManager::GetInstance().GetActive(), nullptr);
     }
 
     TEST_F(ProjectGameTest, AControlClientNamesTheSceneAsText) {

@@ -2,7 +2,7 @@
 
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore {
 
@@ -88,7 +88,7 @@ namespace BECore {
         return IsDone() ? ReplayGap{} : _replay.entries[_next].gap;
     }
 
-    ReplayStep ReplayPlayer::ApplyReset(IControllableGame& game, size_t index, const ReplayEntry& entry) {
+    ReplayStep ReplayPlayer::ApplyReset(IControllableApp& game, size_t index, const ReplayEntry& entry) {
         const auto params = TapeEntryText(index, entry, entry.params, _paramsTape);
         if (!params) {
             return std::unexpected(params.error());
@@ -110,7 +110,7 @@ namespace BECore {
         return {};
     }
 
-    ReplayStep ReplayPlayer::ApplyAction(IControllableGame& game, size_t index, const ReplayEntry& entry) {
+    ReplayStep ReplayPlayer::ApplyAction(IControllableApp& game, size_t index, const ReplayEntry& entry) {
         const auto params = TapeEntryText(index, entry, entry.params, _paramsTape);
         if (!params) {
             return std::unexpected(params.error());
@@ -135,7 +135,7 @@ namespace BECore {
         return {};
     }
 
-    ReplayStep ReplayPlayer::ApplyState(IControllableGame& game, size_t index, const ReplayEntry& entry) {
+    ReplayStep ReplayPlayer::ApplyState(IControllableApp& game, size_t index, const ReplayEntry& entry) {
         const auto params = TapeEntryText(index, entry, entry.params, _paramsTape);
         if (!params) {
             return std::unexpected(params.error());
@@ -146,7 +146,7 @@ namespace BECore {
         return {};
     }
 
-    ReplayStep ReplayPlayer::Apply(IControllableGame& game) {
+    ReplayStep ReplayPlayer::Apply(IControllableApp& game) {
         ASSERT(!IsDone());
         const size_t index = _next;
         const ReplayEntry& entry = _replay.entries[index];

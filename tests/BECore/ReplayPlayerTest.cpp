@@ -11,8 +11,8 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
+#include <Games/AppManager.h>
 #include <Games/GameControl.h>
-#include <Games/GameManager.h>
 #include <Games/GameText.h>
 #include <Games/ReplayFile.h>
 #include <Games/ReplayPlayer.h>
@@ -36,19 +36,19 @@ namespace BECore::Tests {
                 _path = TestTempPath(Format("replay_player_{}", ::testing::UnitTest::GetInstance()->current_test_info()->name()));
                 CoreManager::GetTime().Reset();
                 ReplayTestGame::RestartSeedCounter();
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("ReplayTest"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("ReplayTest"_intern);
             }
 
             void TearDown() override {
                 SessionRecorder::DestroyInstance();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 CoreManager::GetTime().Reset();
                 RemoveFileIfPresent(_path);
             }
 
             static ReplayTestGame& Game() {
-                return *GameManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
+                return *AppManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
             }
 
             /// One frame of game time on the recorded game, the way an application loop would pass it
@@ -63,7 +63,7 @@ namespace BECore::Tests {
 
             /// reset, roll, arm, a wait of the lock, roll, set_state, roll: the arm / timer gap is in the file (6 entries)
             String RecordSession() {
-                EXPECT_TRUE(SessionRecorder::GetInstance().Start(_path.View(), *GameManager::GetInstance().GetActive(), "session").has_value());
+                EXPECT_TRUE(SessionRecorder::GetInstance().Start(_path.View(), *AppManager::GetInstance().GetActive(), "session").has_value());
                 EXPECT_TRUE(ControlledReset(Game(), JsonDoc(R"({"seed":21})")).has_value());
                 Frame();
                 EXPECT_TRUE(ControlledAction(Game(), JsonDoc(R"({"type":"roll"})")).has_value());
@@ -278,7 +278,7 @@ namespace BECore::Tests {
         const String text = RecordSession();
         ReplayPlayer player;
         ASSERT_TRUE(player.Load(text, "ReplayTest").has_value());
-        ASSERT_TRUE(SessionRecorder::GetInstance().Start(_path.View(), *GameManager::GetInstance().GetActive()).has_value());
+        ASSERT_TRUE(SessionRecorder::GetInstance().Start(_path.View(), *AppManager::GetInstance().GetActive()).has_value());
 
         EXPECT_TRUE(Play(player, Game()).has_value());
 

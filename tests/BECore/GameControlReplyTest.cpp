@@ -10,8 +10,8 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Games/AppManager.h>
 #include <Games/GameControl.h>
-#include <Games/GameManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -28,19 +28,19 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 CoreManager::GetTime().Reset();
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
                 RegisterGameControl(service);
             }
 
             void TearDown() override {
                 service.Shutdown();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 CoreManager::GetTime().Reset();
             }
 
             static FakeControllableGame& Fake() {
-                for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+                for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
                         return *fake;
                     }
@@ -96,7 +96,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameControlReplyTest, ListGamesWithoutAnActiveGameLeavesActiveOut) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
 
         const String text = Ask("list_games");
 
@@ -111,7 +111,7 @@ namespace BECore::Tests {
 
     TEST_F(GameControlReplyTest, ResetAnswersTheGameAndTheNewVersion) {
         const String controllable = Ask("reset", R"({"start":4})");
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
         const String plain = Ask("reset");
 
         EXPECT_TRUE(Same(controllable, R"json({"id":1,"ok":true,"result":{"game":"FakeControllable","version":1}})json")) << controllable.c_str();
@@ -165,7 +165,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameControlReplyTest, RunUntilWithoutAnActiveGameLeavesTheGameOut) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
 
         const String text = AskAndWait("run_until", RunUntilParams(R"({"event":{"name":"never_pushed"}})", 2));
 

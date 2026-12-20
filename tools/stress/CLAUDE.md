@@ -2,7 +2,7 @@
 
 ## Overview
 
-`BagiStress` is an executable of the engine with an `IGame` of its own (`StressGame`, name `Stress`, namespace `BECore::Stress`) and no game rules: scenes that load the engine in different ways, chosen by argument. It is the target of the engine's benchmarks (`tools/perf`), of a control smoke and of recorded control scenarios, so a change to the renderer, the scene or the UI is measured and tried without a game. How a game plugs in: `src/Modules/Games/CLAUDE.md`. Each scene and its flags: `src/Stress/CLAUDE.md` (`rmlui`: `src/Stress/RmlUi/CLAUDE.md`).
+`BagiStress` is an executable of the engine with an `IApp` of its own (`StressGame`, name `Stress`, namespace `BECore::Stress`) and no game rules: scenes that load the engine in different ways, chosen by argument. It is the target of the engine's benchmarks (`tools/perf`), of a control smoke and of recorded control scenarios, so a change to the renderer, the scene or the UI is measured and tried without a game. How a game plugs in: `src/Modules/Games/CLAUDE.md`. Each scene and its flags: `src/Stress/CLAUDE.md` (`rmlui`: `src/Stress/RmlUi/CLAUDE.md`).
 
 | Scene (`SceneConfig.xml`) | Flag value | Loads |
 |---------------------------|------------|-------|
@@ -20,7 +20,7 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 
 ## The arguments and the state
 
-- **The flags** reach the game through `CoreManager::GetCommandLine()`, never through `Application`, so a test sets them. `StressGame` parses them in its constructor, because `GameManager` asks `GetSceneName()` before `Start()`. `ParseStressSettings` documents every flag; a wrong one is an error naming the flag, logged once as a warning, and the game starts with the defaults. Nothing is defaulted silently inside the parser.
+- **The flags** reach the game through `CoreManager::GetCommandLine()`, never through `Application`, so a test sets them. `StressGame` parses them in its constructor, because `AppManager` asks `GetSceneName()` before `Start()`. `ParseStressSettings` documents every flag; a wrong one is an error naming the flag, logged once as a warning, and the game starts with the defaults. Nothing is defaulted silently inside the parser.
 - **`StressState`** is the live scene, count and language. Every reader rebuilds only when `Version()` moved; an equal value does not move it, and it never goes back (it starts at 1, so a component's own 0 means "nothing built yet"). A count is `0..kMaxCount` (the command line and the control API ask for at least 1).
 - A component reaches settings and state through `FindStressContext(GetScene())` and does nothing when it is null: the active `StressGame`'s context, else the one of the scene's `StressStateComponent` (a stress scene inside another game: the kind comes from the scene's name), else none. **BagiDemo carries copies of the stress scenes** (`tools/demo/CLAUDE.md`, "The stress scenes"): this repository's files are the source, and `DemoStressDriftTest` fails until the copies match.
 

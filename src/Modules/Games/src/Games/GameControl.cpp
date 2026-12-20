@@ -9,10 +9,10 @@
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/Time.h>
+#include <Games/AppManager.h>
 #include <Games/GameControlAnswers.h>
-#include <Games/GameManager.h>
 #include <Games/GameText.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 #include <Games/ReplayControl.h>
 #include <Games/SessionRecorder.h>
 
@@ -25,17 +25,17 @@ namespace BECore {
     namespace {
 
         struct ActiveGame {
-            IGame* game = nullptr;
-            IControllableGame* control = nullptr;
+            IApp* game = nullptr;
+            IControllableApp* control = nullptr;
         };
 
         /// The active game with its control interface, or the error to answer with
         std::expected<ActiveGame, ControlError> FindActiveControllable() {
-            IGame* game = GameManager::GetInstance().GetActive();
+            IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
                 return std::unexpected(MakeNoActiveGameError());
             }
-            IControllableGame* control = game->AsControllable();
+            IControllableApp* control = game->AsControllable();
             if (control == nullptr) {
                 return std::unexpected(MakeControlError(GameControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView())));
             }
@@ -61,7 +61,7 @@ namespace BECore {
 
             void OnFrameEnd() {
                 // Asked first: with no game, as in every frame of an editing editor, the error of FindActiveControllable() would be made only to be dropped
-                if (GameManager::GetInstance().GetActive() == nullptr) {
+                if (AppManager::GetInstance().GetActive() == nullptr) {
                     _seen.reset();
                     return;
                 }
@@ -125,14 +125,14 @@ namespace BECore {
         }
 
         void HandleListGames(ControlCall& call) {
-            const GameManager& manager = GameManager::GetInstance();
-            const IGame* active = manager.GetActive();
+            const AppManager& manager = AppManager::GetInstance();
+            const IApp* active = manager.GetActive();
             GameListAnswer answer;
             if (active != nullptr) {
                 answer.active = active->GetName();
             }
             answer.games.reserve(manager.GetAll().size());
-            for (const IntrusivePtr<IGame>& game : manager.GetAll()) {
+            for (const IntrusivePtr<IApp>& game : manager.GetAll()) {
                 GameListedGame& listed = answer.games.emplace_back();
                 listed.controllable = game->AsControllable() != nullptr;
                 listed.name = game->GetName();
@@ -149,8 +149,8 @@ namespace BECore {
             }
 
             // Look the name up instead of interning it: a client must not grow the PoolString table
-            GameManager& manager = GameManager::GetInstance();
-            for (const IntrusivePtr<IGame>& game : manager.GetAll()) {
+            AppManager& manager = AppManager::GetInstance();
+            for (const IntrusivePtr<IApp>& game : manager.GetAll()) {
                 if (game->GetName().ToStringView() == StringView(name->c_str(), name->size())) {
                     if (manager.GetSelected() != game.Get() && SessionRecorder::GetInstance().IsRecording()) {
                         // A file is of one game
@@ -168,15 +168,15 @@ namespace BECore {
         }
 
         void HandleReset(ControlCall& call) {
-            IGame* game = GameManager::GetInstance().GetActive();
+            IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
                 call.Fail(MakeNoActiveGameError());
                 return;
             }
 
-            IControllableGame* control = game->AsControllable();
+            IControllableApp* control = game->AsControllable();
             if (control == nullptr) {
-                GameManager::GetInstance().ResetActive();
+                AppManager::GetInstance().ResetActive();
                 GameVersionAnswer answer;
                 answer.game = game->GetName();
                 call.ReplyObject(answer);
@@ -516,7 +516,7 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<void, ControlError> ControlledReset(IControllableGame& game, JsonView options) {
+    std::expected<void, ControlError> ControlledReset(IControllableApp& game, JsonView options) {
         auto reset = game.Reset(options);
         if (reset && SessionRecorder::GetInstance().IsRecording()) {
             const auto start = ReplayStartText(game);
@@ -529,7 +529,7 @@ namespace BECore {
         return reset;
     }
 
-    std::expected<void, ControlError> ControlledAction(IControllableGame& game, JsonView action, String& outcomeText) {
+    std::expected<void, ControlError> ControlledAction(IControllableApp& game, JsonView action, String& outcomeText) {
         outcomeText.clear();
         JsonWriter writer(outcomeText);
         auto performed = game.PerformAction(action, writer);
@@ -546,7 +546,7 @@ namespace BECore {
         return performed;
     }
 
-    std::expected<void, ControlError> ControlledSetState(IControllableGame& game, JsonView state) {
+    std::expected<void, ControlError> ControlledSetState(IControllableApp& game, JsonView state) {
         auto loaded = game.SetState(state);
         if (loaded) {
             SessionRecorder::GetInstance().ReportSetState(state);
@@ -566,7 +566,7 @@ namespace BECore {
 
         // Resolved on every request: the game that is active now, by its most derived type
         service.Roots().Register(kGameRootName, ControlRoot{[] {
-                                     IGame* game = GameManager::GetInstance().GetActive();
+                                     IApp* game = AppManager::GetInstance().GetActive();
                                      return game == nullptr ? TypedRef{} : TypedRef::Of(*game);
                                  }});
 

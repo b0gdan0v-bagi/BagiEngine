@@ -33,7 +33,7 @@ namespace BECore {
         constexpr StringView kElementComponentsHead = "\nComponents of an element (`components[i]`), with their fields:\n\n";
         constexpr StringView kComponentsHead = "\n### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n\n";
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
-        constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IGame names the games)";
+        constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IApp names the games)";
         constexpr StringView kNoFields = "(no fields)";
 
         constexpr StringView kAny = "any";

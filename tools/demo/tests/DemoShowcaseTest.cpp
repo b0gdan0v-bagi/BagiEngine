@@ -218,7 +218,7 @@ namespace BECore::Demo::Tests {
     protected:
         void SetUp() override {
             ASSERT_NO_FATAL_FAILURE(LoadScene());
-            BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(DemoShowcaseNames::scene);
+            BECore::Tests::Require(AppManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(DemoShowcaseNames::scene);
             ASSERT_EQ(GetScene().GetName(), DemoShowcaseNames::scene);
         }
 
@@ -551,7 +551,7 @@ namespace BECore::Demo::Tests {
             {{String(DemoPhysics3DNames::flag)}, DemoPhysics3DNames::scene},
             {{String(DemoNames::catalogFlag), String(DemoPhysics3DNames::flag)}, DemoPhysics3DNames::scene},
         };
-        const auto game = GameManager::GetInstance().GetActive();
+        const auto game = AppManager::GetInstance().GetActive();
         ASSERT_NE(game, nullptr);
         for (const Launch& launch : launches) {
             CoreManager::GetCommandLine().Set({launch.arguments.data(), launch.arguments.size()});

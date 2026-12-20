@@ -17,7 +17,7 @@
 namespace BECore {
 
     class ControlService;
-    class IGame;
+    class IApp;
     class JsonWriter;
 
     /// What the value of a command's parameter has to be; `Json` takes any value
@@ -30,7 +30,7 @@ namespace BECore {
         String description;
     };
 
-    /// A command's callback, with the contract of IControllableGame::PerformAction: it writes exactly one value into @p result (`Null()` for nothing to say) and
+    /// A command's callback, with the contract of IControllableApp::PerformAction: it writes exactly one value into @p result (`Null()` for nothing to say) and
     /// returns success, or returns an error. The declared parameters in @p arguments have been checked; the view is valid for the call only
     using GameCommandCallback = MoveOnlyFunction<std::expected<void, ControlError>(JsonView arguments, JsonWriter& result)>;
 
@@ -72,9 +72,9 @@ namespace BECore {
     };
 
     /**
-     * @brief The editor commands, debug panels and component categories of the active game (IGame::RegisterEditorTools).
+     * @brief The editor commands, debug panels and component categories of the active game (IApp::RegisterEditorTools).
      *
-     * GameManager owns the one instance, activates it for the game that became active and clears it before that game stops. A command is a control method
+     * AppManager owns the one instance, activates it for the game that became active and clears it before that game stops. A command is a control method
      * `<prefix>.<name>` while it is registered. The contract, the naming and the lifetime: `.claude/rules/games-editor-tools.md`. Main thread only.
      */
     class GameEditorTools {
@@ -85,7 +85,7 @@ namespace BECore {
         GameEditorTools& operator=(const GameEditorTools&) = delete;
 
         /// Clears, takes the prefix from the name of @p game and calls its hook; commands become methods of @p control, which has to outlive the activation
-        void Activate(IGame& game, ControlService& control);
+        void Activate(IApp& game, ControlService& control);
 
         /// Takes the methods out of the control service and drops every entry; nothing when no game is activated
         void Clear();

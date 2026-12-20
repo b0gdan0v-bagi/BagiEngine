@@ -36,7 +36,7 @@ Read the script whole and `<engine>/src/Modules/BECore/Scene/CLAUDE.md`, "Compon
 | `self:find("A/B", "T")` | `FindSceneNodeByPath(GetScene().GetRootNode(), "A/B")` (`BECore/Scene/SceneNodePath.h`), then `GetComponent<T>()` |
 | `self:on("XEvent", f)` | `SubscribeInScene<XEvent, &C::OnX>`; the handler also runs while the game is paused, and returns until the component started |
 | `self:on(object, "member", f)` | the object's event member through a `SubscriptionHolder` (`Events/CLAUDE.md`), subscribed at start |
-| `bagi.root("game")` | the active game object: your `IGame` class through its own accessor |
+| `bagi.root("game")` | the active game object: your `IApp` class through its own accessor |
 | `save()`, `restore(state)` | nothing: they serve the reload of a file |
 | a write of a component's field | its setter, or the field and then `OnPropertyWritten("name")`: a script write calls it, a C++ write does not |
 | `print` | `LOG_INFO` |

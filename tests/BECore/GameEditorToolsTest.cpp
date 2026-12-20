@@ -11,8 +11,8 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Require.h>
+#include <Games/AppManager.h>
 #include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -42,7 +42,7 @@ namespace BECore::Tests {
         }
 
         /// A game of a given name that no factory knows, for a registry with a control service of its own
-        class NamedToolGame : public IGame {
+        class NamedToolGame : public IApp {
         public:
             explicit NamedToolGame(PoolString name) : _name(name) {}
 
@@ -70,24 +70,24 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
-                GameManager::GetInstance().Initialize();
+                AppManager::GetInstance().Initialize();
                 SwitchToPlain();
             }
 
             void TearDown() override {
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
             }
 
             static void SwitchToPlain() {
-                GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+                AppManager::GetInstance().SwitchTo("FakePlain"_intern);
             }
 
             static void SwitchToFake() {
-                GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+                AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
             }
 
             static GameEditorTools& Tools() {
-                return GameManager::GetInstance().GetEditorTools();
+                return AppManager::GetInstance().GetEditorTools();
             }
 
             static ControlService& Service() {
@@ -96,7 +96,7 @@ namespace BECore::Tests {
 
             static FakeControllableGame& Fake() {
                 FakeControllableGame* found = nullptr;
-                for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+                for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
                         found = fake;
                     }
@@ -354,7 +354,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(GameEditorToolsTest, NothingIsAcceptedWithoutAnActivatedGame) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         LogRecorder log;
         const uint64_t version = Tools().GetVersion();
 
@@ -427,7 +427,7 @@ namespace BECore::Tests {
         });
         const uint64_t registered = Tools().GetVersion();
 
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
 
         EXPECT_EQ(destroyed, 1);
         EXPECT_EQ(Call(kDeal).ErrorCode(), "unknown_method");
@@ -441,7 +441,7 @@ namespace BECore::Tests {
         const uint64_t version = Tools().GetVersion();
 
         SwitchToFake();
-        GameManager::GetInstance().ResetActive();
+        AppManager::GetInstance().ResetActive();
 
         EXPECT_EQ(Tools().GetVersion(), version);
         EXPECT_TRUE(Call(kDeal).IsOk());
@@ -482,7 +482,7 @@ namespace BECore::Tests {
     TEST_F(GameEditorToolsTest, AGameWithoutTheHookRegistersNothing) {
         const size_t methods = Service().GetMethods().size();
 
-        SwitchToFake();  // its hook is empty, as the default of IGame is
+        SwitchToFake();  // its hook is empty, as the default of IApp is
 
         EXPECT_TRUE(Tools().GetCommands().empty());
         EXPECT_TRUE(Tools().GetPanels().empty());

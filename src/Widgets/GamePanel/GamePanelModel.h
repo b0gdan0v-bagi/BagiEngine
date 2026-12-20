@@ -8,10 +8,10 @@
 
 namespace BECore {
 
-    class IGame;
-    class IControllableGame;
+    class IApp;
+    class IControllableApp;
 
-    /// One element of IControllableGame::WriteActions(): its label and the text of the object PerformActionText takes as it is
+    /// One element of IControllableApp::WriteActions(): its label and the text of the object PerformActionText takes as it is
     struct GamePanelAction {
         String label;
         String action;
@@ -29,16 +29,16 @@ namespace BECore {
      * @brief What the editor's Game panel shows of the active game, and the calls it makes; no ImGui.
      *
      * Sync() rebuilds the state text, the actions and the methods only when the game or its state version changed, so a steady frame
-     * allocates nothing. The game is driven only through IGame, IControllableGame and the reflection registry: no game is named here.
+     * allocates nothing. The game is driven only through IApp, IControllableApp and the reflection registry: no game is named here.
      * Main thread only (the same frame stage as the widgets). The game pointer is not owned; Sync() with the active game every frame
-     * before anything else is called keeps it alive (GameManager owns the games).
+     * before anything else is called keeps it alive (AppManager owns the games).
      */
     class GamePanelModel {
     public:
         /// Takes @p game (null: none is active); rebuilds when it or its state version moved. Returns true when it rebuilt
-        bool Sync(IGame* game);
+        bool Sync(IApp* game);
 
-        [[nodiscard]] IGame* GetGame() const {
+        [[nodiscard]] IApp* GetGame() const {
             return _game;
         }
 
@@ -77,7 +77,7 @@ namespace BECore {
         /// Performs the action at @p index of GetActions(); the outcome (or the error) becomes the last result
         void Perform(size_t index);
 
-        /// IControllableGame::Reset with no options for a controllable game, IGame::Reset otherwise
+        /// IControllableApp::Reset with no options for a controllable game, IApp::Reset otherwise
         void Reset();
 
         /**
@@ -107,8 +107,8 @@ namespace BECore {
         void RebuildVisible();
         void SetResult(String text, bool isError);
 
-        IGame* _game = nullptr;
-        IControllableGame* _controllable = nullptr;
+        IApp* _game = nullptr;
+        IControllableApp* _controllable = nullptr;
         PoolString _gameName;
         uint64_t _stateVersion = 0;
         bool _synced = false;

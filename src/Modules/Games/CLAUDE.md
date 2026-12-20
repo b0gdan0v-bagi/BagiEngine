@@ -2,34 +2,34 @@
 
 ## Overview
 
-The contract between the engine and a game. `Games` provides `IGame` and `GameManager`; each concrete game (`Chess` in the repository BagiEngine-Chess) lives in a repository of its own, derives from `IGame` and registers itself in `AbstractFactory<IGame>` through `BE_CLASS` reflection, with no hand-written registrar. One executable links one game; `GameManager` still handles several registered games, but no widget exposes it.
+The contract between the engine and a game. `Games` provides `IApp` and `AppManager`; each concrete game (`Chess` in the repository BagiEngine-Chess) lives in a repository of its own, derives from `IApp` and registers itself in `AbstractFactory<IApp>` through `BE_CLASS` reflection, with no hand-written registrar. One executable links one game; `AppManager` still handles several registered games, but no widget exposes it.
 
-## IGame
+## IApp
 
-`IGame.h` is the contract. `GameManager::GetEditorTools()` holds the active game's editor tools: cleared before its `Stop()` (and in `Shutdown()`), registered after the next `Start()` (`.claude/rules/games-editor-tools.md`).
+`IApp.h` is the contract. `AppManager::GetEditorTools()` holds the active game's editor tools: cleared before its `Stop()` (and in `Shutdown()`), registered after the next `Start()` (`.claude/rules/games-editor-tools.md`).
 
-## Control API (`IControllableGame`, `GameControl`)
+## Control API (`IControllableApp`, `GameControl`)
 
-A program or a model plays a game through `IControllableGame` (`Games/IControllableGame.h`), from `IGame::AsControllable()`. `RegisterGameControl()` (from `GameManager::Initialize()`) registers the methods below in `CoreManager::GetControlService()` (`BECore/Control/CLAUDE.md`). They act on the active game, looked up on every call, and write their answer in place with a `JsonWriter` (the structs of `GameControlAnswers.h`, a game's documents as `JsonPayload`). A frame end hook pushes `state_changed` when the state version of the active game moved since the previous frame, whatever moved it; the first frame only records the version.
+A program or a model plays a game through `IControllableApp` (`Games/IControllableApp.h`), from `IApp::AsControllable()`. `RegisterGameControl()` (from `AppManager::Initialize()`) registers the methods below in `CoreManager::GetControlService()` (`BECore/Control/CLAUDE.md`). They act on the active game, looked up on every call, and write their answer in place with a `JsonWriter` (the structs of `GameControlAnswers.h`, a game's documents as `JsonPayload`). A frame end hook pushes `state_changed` when the state version of the active game moved since the previous frame, whatever moved it; the first frame only records the version.
 
 | Method | Params | Result |
 |--------|--------|--------|
 | `list_games` | none | `{"active": name, "games": [{"name", "scene", "controllable"}]}`; `active` is left out when no game is active |
 | `switch_game` | `{"name"}` | `{"active"}` (while editing: the selected game, not started) |
-| `reset` | the game's options (e.g. a seed) | `{"game", "version"}`; a game that is not controllable gets a plain `IGame::Reset()` and no version |
+| `reset` | the game's options (e.g. a seed) | `{"game", "version"}`; a game that is not controllable gets a plain `IApp::Reset()` and no version |
 | `get_state` | none | `{"game", "version", "state"}` |
 | `list_actions` | none | `{"game", "version", "actions": [..]}` |
 | `perform_action` | the action object itself, one of `actions` | `{"game", "version", "outcome"}` (`version` is the one after the action) |
 | `set_state` | the game's state (Chess: `{"fen"}`) | `{"game", "version"}` |
 | `run_until` | `{condition, maxFrames?, dt?}`: a state pointer equals a value, the version moved, or an event arrived | `{met, frames, reason?, game?, version?}` and the clock of `step`; the limit is `met: false` (`.claude/rules/control-qa-api.md`) |
 
-- Error codes of the methods and of a game: `GameControlErrors` in `IControllableGame.h`; a bad parameter is `ControlErrors::kInvalidParams`.
-- The control root `game` (`Control/CLAUDE.md`, `ControlRoots`) is the active game by its most derived type, empty when none is active. It keeps `allowInterning` off, so a client cannot grow the `PoolString` pool. A game adds what a client may do beyond the table by marking a method of its `IGame` `BE_FUNCTION` (`call_method`) and a field `BE_REFLECT_FIELD` (`get_property` / `set_property`; `BECore/Reflection/CLAUDE.md`, "Reflection methods"); `BagiStress` is the example. The binding source `game` is the same object (`BECore/Bindings/CLAUDE.md`, "Sources").
+- Error codes of the methods and of a game: `GameControlErrors` in `IControllableApp.h`; a bad parameter is `ControlErrors::kInvalidParams`.
+- The control root `game` (`Control/CLAUDE.md`, `ControlRoots`) is the active game by its most derived type, empty when none is active. It keeps `allowInterning` off, so a client cannot grow the `PoolString` pool. A game adds what a client may do beyond the table by marking a method of its `IApp` `BE_FUNCTION` (`call_method`) and a field `BE_REFLECT_FIELD` (`get_property` / `set_property`; `BECore/Reflection/CLAUDE.md`, "Reflection methods"); `BagiStress` is the example. The binding source `game` is the same object (`BECore/Bindings/CLAUDE.md`, "Sources").
 - A game's own control methods write a `BE_CLASS` answer with `call.ReplyObject(answer)` and read `call.Params()`.
 
 Writing the adapter of a game (the interface contract is in the header):
 
-- Keep the rules free of JSON: the adapter is a small class next to the game that the `IGame` owns. It may reach a model that lives in a scene component through a provider function, which also lets a test drive it without a scene.
+- Keep the rules free of JSON: the adapter is a small class next to the game that the `IApp` owns. It may reach a model that lives in a scene component through a provider function, which also lets a test drive it without a scene.
 - `GetStateVersion()` must grow on every change a controller has to see and never go back.
 - The parameters of `PerformAction`, `Reset` and `SetState` come from a client, untrusted: read them with the checked helpers of `BECore/Control/ControlParams.h`; a bad value is an error, not an assert, and a view is valid for the call only. `illegal_action` means the action is well-formed but not legal now.
 - The state and the actions are for a model to read: short, self-explanatory names, a board as strings, no internal ids.
@@ -58,14 +58,14 @@ For a turn-based game with several people and hidden information, which a server
 
 A game whose content is many documents of a few types registers a content root instead of a `CookableConfig` per file: `BECore/Cook/CLAUDE.md`, "Registering a content root".
 
-## GameManager
+## AppManager
 
-`Singleton<GameManager>`, driven by `Application`.
+`Singleton<AppManager>`, driven by `Application`.
 
 - **Selected and active.** `GetSelected()` is the game the program is on, `GetActive()` the one that runs. They differ only while the scenes are edited (`BECore/Edit/CLAUDE.md`, "Play session"): the selected game's scene is the active one, but its `Start()` has not run, it has no editor tools and no game is active. So a component writes a field the scene file holds only while its game is active, or a save keeps it.
 - **The scene of a Play.** A Play shows `GetSceneName()` of the selected game, then starts it. A game that says `PlaysOpenScene()` (a data-only one) is started on the scene open in the editor instead.
-- `Initialize()` creates one instance of every registered `IGame` and selects the default of an optional `GamesConfig.xml` (`Games/GamesConfig.h`), else the first registered; a game executable has one, so it needs no file.
-- `SwitchTo(name)`: see `GameManager.h`; an unknown or already selected name is a no-op.
+- `Initialize()` creates one instance of every registered `IApp` and selects the default of an optional `GamesConfig.xml` (`Games/GamesConfig.h`), else the first registered; a game executable has one, so it needs no file.
+- `SwitchTo(name)`: see `AppManager.h`; an unknown or already selected name is a no-op.
 - The end of a Play stops the game and ends its recording.
 
 ## Adding a game
@@ -83,7 +83,7 @@ A game is a repository of its own with the engine as the git submodule `engine/`
 ```
 
 1. `CMakeLists.txt`: the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR) ... include(engine/cmake/BagiEngine.cmake)`), then `be_add_module(<Name> LINK BECoreModule EventsModule GamesModule SDLModule)`, `be_add_game_reflection(<Name>Module)`, `be_add_game_executable(Bagi<Name> GAME_ROOT ${CMAKE_CURRENT_SOURCE_DIR} MODULES <Name>Module)` and, under `ENGINE_BUILD_TESTS`, `be_add_game_tests(<Name>Tests SOURCES ... LINK <Name>Module)` (documented in `cmake/BagiEngine.cmake`).
-2. Derive `IGame` with `BE_CLASS(<Name>Game)`, include `<Generated/<Name>Game.gen.hpp>` in the `.cpp`. No entry in `reflection_targets.json` (engine directories only): `be_add_game_reflection` scans the game's own `src/`.
+2. Derive `IApp` with `BE_CLASS(<Name>Game)`, include `<Generated/<Name>Game.gen.hpp>` in the `.cpp`. No entry in `reflection_targets.json` (engine directories only): `be_add_game_reflection` scans the game's own `src/`.
 3. Put a `Scene` with the name `GetSceneName()` returns into `config/SceneConfig.xml`. It replaces the engine's file, so it holds every scene the game uses.
 4. Copy the engine's `config/ApplicationConfig.xml` into the game's `config/` and set `mode="Game"`, else the game starts in the editor ("Run mode" in `BECore/CLAUDE.md`). The game's file replaces the engine's, so it keeps `type`, `renderer` and `path`.
 5. Re-run `cmake --preset ...`.
@@ -92,7 +92,7 @@ The engine must stay free of game names: no engine code, CMake or config refers 
 
 ## Gotchas
 
-- Scene and input events are global (`BECore/Scene/CLAUDE.md`): a game's components subscribe with `SubscribeInScene`, so they react only while their scene is active. A component that reads the game's shared model must still check that the game is the active one (a model in the `IGame`: `GameManager::GetInstance().GetActive()->Cast<TheGame>()`).
-- `IGame` has no per-frame hook: per-frame work belongs in a component on the game's scene.
+- Scene and input events are global (`BECore/Scene/CLAUDE.md`): a game's components subscribe with `SubscribeInScene`, so they react only while their scene is active. A component that reads the game's shared model must still check that the game is the active one (a model in the `IApp`: `AppManager::GetInstance().GetActive()->Cast<TheGame>()`).
+- `IApp` has no per-frame hook: per-frame work belongs in a component on the game's scene.
 - In Game mode there is no ImGui context: a game component must not call `ImGui::` without checking `ImGui::GetCurrentContext()`. HUD and menus are UI canvases of the engine (`BECore/UI/CLAUDE.md`), which draw in both run modes and whose `InputEvents::ActionEvent`s a component answers with `SubscribeInScene`.
 - A game can open on a menu scene: its buttons switch scenes through `CoreManager::GetSceneManager().SetActiveScene()`.

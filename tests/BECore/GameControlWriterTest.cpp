@@ -1,4 +1,4 @@
-// get_state, list_actions and the state_changed push write through the writing forms of IControllableGame (WriteState, WriteActions): the bytes are
+// get_state, list_actions and the state_changed push write through the writing forms of IControllableApp (WriteState, WriteActions): the bytes are
 // pinned as literals (keys in byte order).
 
 #include <BECore/Control/ControlCall.h>
@@ -9,8 +9,8 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
+#include <Games/AppManager.h>
 #include <Games/GameControl.h>
-#include <Games/GameManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -26,18 +26,18 @@ namespace BECore::Tests {
             }
 
             void SetUp() override {
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
                 RegisterGameControl(service);
             }
 
             void TearDown() override {
                 service.Shutdown();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
             }
 
             static FakeControllableGame& Fake() {
-                for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+                for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
                         return *fake;
                     }
@@ -166,7 +166,7 @@ namespace BECore::Tests {
 
     TEST_F(GameControlWriterTest, AGameThatCannotBeControlledPushesNothing) {
         CollectPushes();
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
 
         service.EndFrame();
         service.EndFrame();

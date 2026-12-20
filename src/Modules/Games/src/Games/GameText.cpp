@@ -3,7 +3,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore {
 
@@ -35,27 +35,27 @@ namespace BECore {
 
     }  // namespace
 
-    std::expected<String, ControlError> StateText(const IControllableGame& game) {
+    std::expected<String, ControlError> StateText(const IControllableApp& game) {
         return WriteText([&](JsonWriter& writer) { return game.WriteState(writer); });
     }
 
-    std::expected<String, ControlError> ActionsText(const IControllableGame& game) {
+    std::expected<String, ControlError> ActionsText(const IControllableApp& game) {
         return WriteText([&](JsonWriter& writer) { return game.WriteActions(writer); });
     }
 
-    std::expected<String, ControlError> ReplayStartText(const IControllableGame& game) {
+    std::expected<String, ControlError> ReplayStartText(const IControllableApp& game) {
         return WriteText([&](JsonWriter& writer) { return game.WriteReplayStart(writer); });
     }
 
-    std::expected<String, ControlError> PerformActionText(IControllableGame& game, StringView actionJson) {
+    std::expected<String, ControlError> PerformActionText(IControllableApp& game, StringView actionJson) {
         return WithView(actionJson, [&](JsonView action) { return WriteText([&](JsonWriter& writer) { return game.PerformAction(action, writer); }); });
     }
 
-    std::expected<void, ControlError> ResetText(IControllableGame& game, StringView optionsJson) {
+    std::expected<void, ControlError> ResetText(IControllableApp& game, StringView optionsJson) {
         return WithView(optionsJson, [&](JsonView options) { return game.Reset(options); });
     }
 
-    std::expected<void, ControlError> SetStateText(IControllableGame& game, StringView stateJson) {
+    std::expected<void, ControlError> SetStateText(IControllableApp& game, StringView stateJson) {
         return WithView(stateJson, [&](JsonView state) { return game.SetState(state); });
     }
 

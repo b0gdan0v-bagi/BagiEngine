@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Games/IGame.h>
+#include <Games/IApp.h>
 #include <Stress/StressContext.h>
 #include <Stress/StressGameControl.h>
 #include <Stress/StressSettings.h>
@@ -9,9 +9,9 @@
 namespace BECore::Stress {
 
     /**
-     * @brief The IGame of BagiStress: no rules, only the scene the arguments chose (`--stress-scene=`), shown with `--stress-count=` objects.
+     * @brief The IApp of BagiStress: no rules, only the scene the arguments chose (`--stress-scene=`), shown with `--stress-count=` objects.
      *
-     * The settings are parsed from `CoreManager::GetCommandLine()` in the constructor, because GameManager asks GetSceneName() before Start().
+     * The settings are parsed from `CoreManager::GetCommandLine()` in the constructor, because AppManager asks GetSceneName() before Start().
      * A bad flag is logged once and the game starts with the defaults. The settings and the state live in its StressContext, which the scene
      * components find with FindStressContext() and read the live scene, count and language from; GetSettings() and GetState() are that context's.
      * Owns the adapter of the external control API (StressGameControl), which changes that state; a change of the scene switches the active scene.
@@ -19,7 +19,7 @@ namespace BECore::Stress {
      * The reflected members are the surface the control API's by-name methods (`get_property`, `set_property`, `call_method`) reach under the
      * root `game`: the proof that they work on a real game, with nothing the scenes show depending on them.
      */
-    class StressGame : public IGame {
+    class StressGame : public IApp {
         BE_CLASS(StressGame)
     public:
         StressGame();
@@ -28,7 +28,7 @@ namespace BECore::Stress {
         PoolString GetName() const override;
         PoolString GetSceneName() const override;
 
-        IControllableGame* AsControllable() override;
+        IControllableApp* AsControllable() override;
 
         /// The active game when it is a StressGame, else null: a component does nothing in that case (Games/CLAUDE.md, "Gotchas")
         static StressGame* GetActive();

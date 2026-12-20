@@ -25,7 +25,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
@@ -623,9 +623,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(ScenesPanelModelTest, WithoutAProjectTheSceneOfARegisteredGameIsNotDeleted) {
-        GameManager& games = GameManager::GetInstance();
+        AppManager& games = AppManager::GetInstance();
         games.Initialize();
-        for (const IntrusivePtr<IGame>& game : games.GetAll()) {
+        for (const IntrusivePtr<IApp>& game : games.GetAll()) {
             if (auto* plain = game->Cast<FakePlainGame>()) {
                 plain->sceneName = "Menu"_intern;
             }
