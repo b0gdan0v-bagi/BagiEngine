@@ -1,8 +1,8 @@
-#include "GamePanelAssetModel.h"
+#include "AppPanelAssetModel.h"
 
 #include <Games/AppManager.h>
 #include <Games/IApp.h>
-#include <Generated/GamePanelAssetModel.gen.hpp>
+#include <Generated/AppPanelAssetModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <imgui.h>
@@ -18,29 +18,29 @@ namespace BECore {
 
     }  // namespace
 
-    IApp* GameChoice::Get() const {
+    IApp* AppChoice::Get() const {
         return _fixed ? _game : AppManager::GetInstance().GetActive();
     }
 
-    void GameChoice::Fix(IApp* game) {
+    void AppChoice::Fix(IApp* game) {
         _game = game;
         _fixed = true;
     }
 
-    TypedRef GamePanelAssetModel::GetObject() {
+    TypedRef AppPanelAssetModel::GetObject() {
         return TypedRef::Of(_view);
     }
 
-    void GamePanelAssetModel::SetGame(IApp* game) {
+    void AppPanelAssetModel::SetGame(IApp* game) {
         _choice.Fix(game);
         Refresh();
     }
 
-    void GamePanelAssetModel::Update() {
+    void AppPanelAssetModel::Update() {
         Refresh();
     }
 
-    void GamePanelAssetModel::Refresh() {
+    void AppPanelAssetModel::Refresh() {
         _model.Sync(_choice.Get());
         // The model compares with its own copy of the filter and does nothing when it is the same
         _model.SetFilter(_view.filter);
@@ -49,12 +49,12 @@ namespace BECore {
         }
     }
 
-    bool GamePanelAssetModel::RunCommand(StringView id, StringView argument) {
+    bool AppPanelAssetModel::RunCommand(StringView id, StringView argument) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
-        const bool reset = is(EditorCommandIds::kGamePanelReset);
-        const bool perform = is(EditorCommandIds::kGamePanelPerform);
-        const bool call = is(EditorCommandIds::kGamePanelCall);
-        const bool copyState = is(EditorCommandIds::kGamePanelCopyState);
+        const bool reset = is(EditorCommandIds::kAppPanelReset);
+        const bool perform = is(EditorCommandIds::kAppPanelPerform);
+        const bool call = is(EditorCommandIds::kAppPanelCall);
+        const bool copyState = is(EditorCommandIds::kAppPanelCopyState);
         if (!reset && !perform && !call && !copyState) {
             return false;
         }
@@ -75,12 +75,12 @@ namespace BECore {
         return true;
     }
 
-    void GamePanelAssetModel::RebuildView() {
+    void AppPanelAssetModel::RebuildView() {
         const IApp* game = _model.GetGame();
         const bool controllable = _model.IsControllable();
-        const Vector<GamePanelAction>& actions = _model.GetActions();
+        const Vector<AppPanelAction>& actions = _model.GetActions();
         const Vector<size_t>& visible = _model.GetVisibleActions();
-        const Vector<GamePanelMethod>& methods = _model.GetMethods();
+        const Vector<AppPanelMethod>& methods = _model.GetMethods();
 
         _view.hasGame = game != nullptr;
         _view.isControllable = controllable;
@@ -120,7 +120,7 @@ namespace BECore {
             _view.methods.resize(methods.size());
         }
         for (size_t i = 0; i < methods.size(); ++i) {
-            GamePanelMethodRow& row = _view.methods[i];
+            AppPanelMethodRow& row = _view.methods[i];
             row.signature = methods[i].signature;
             row.callable = methods[i].callable;
             row.hasParams = methods[i].hasParams;
@@ -131,16 +131,16 @@ namespace BECore {
         _viewBuilt = true;
     }
 
-    TypedRef ActiveGameSourceModel::GetObject() {
+    TypedRef ActiveAppSourceModel::GetObject() {
         IApp* game = _choice.Get();
         return game != nullptr ? TypedRef::Of(*game) : TypedRef{};
     }
 
-    bool ActiveGameSourceModel::RunCommand(StringView /*id*/, StringView /*argument*/) {
+    bool ActiveAppSourceModel::RunCommand(StringView /*id*/, StringView /*argument*/) {
         return false;
     }
 
-    void ActiveGameSourceModel::SetGame(IApp* game) {
+    void ActiveAppSourceModel::SetGame(IApp* game) {
         _choice.Fix(game);
     }
 

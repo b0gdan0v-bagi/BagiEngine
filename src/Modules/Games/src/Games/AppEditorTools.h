@@ -21,26 +21,26 @@ namespace BECore {
     class JsonWriter;
 
     /// What the value of a command's parameter has to be; `Json` takes any value
-    CORE_ENUM(GameCommandParamType, uint8_t, String, Integer, Number, Boolean, Json)
+    CORE_ENUM(AppCommandParamType, uint8_t, String, Integer, Number, Boolean, Json)
 
-    struct GameCommandParam {
+    struct AppCommandParam {
         String name;
-        GameCommandParamType type = GameCommandParamType::String;
+        AppCommandParamType type = AppCommandParamType::String;
         bool required = false;
         String description;
     };
 
     /// A command's callback, with the contract of IControllableApp::PerformAction: it writes exactly one value into @p result (`Null()` for nothing to say) and
     /// returns success, or returns an error. The declared parameters in @p arguments have been checked; the view is valid for the call only
-    using GameCommandCallback = MoveOnlyFunction<std::expected<void, ControlError>(JsonView arguments, JsonWriter& result)>;
+    using AppCommandCallback = MoveOnlyFunction<std::expected<void, ControlError>(JsonView arguments, JsonWriter& result)>;
 
     /// A command as a game declares it (AppEditorTools::AddCommand)
     struct AppToolCommand {
         String name;
         String title;    // for people; empty: the name
         String summary;  // one line
-        Vector<GameCommandParam> params;
-        GameCommandCallback run;
+        Vector<AppCommandParam> params;
+        AppCommandCallback run;
     };
 
     /// A debug panel as a game declares it (AppEditorTools::AddPanel)

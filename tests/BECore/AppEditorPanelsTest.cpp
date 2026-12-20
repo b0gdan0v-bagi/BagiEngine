@@ -7,11 +7,11 @@
 #include <Common/Require.h>
 #include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
+#include <Widgets/AppPanel/AppCommandRunner.h>
+#include <Widgets/AppPanel/AppEditorCommands.h>
+#include <Widgets/AppPanel/AppEditorPanels.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
-#include <Widgets/GamePanel/AppEditorCommands.h>
-#include <Widgets/GamePanel/AppEditorPanels.h>
-#include <Widgets/GamePanel/GameCommandRunner.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -149,7 +149,7 @@ namespace BECore::Tests {
             }
 
             AppEditorPanels _panels;
-            GameCommandRunner _runner;
+            AppCommandRunner _runner;
             int _stateDraws = 0;
             int _handsDraws = 0;
             bool _leaveFromState = false;

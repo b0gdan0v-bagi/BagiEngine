@@ -12,13 +12,13 @@ namespace BECore {
     class IControllableApp;
 
     /// One element of IControllableApp::WriteActions(): its label and the text of the object PerformActionText takes as it is
-    struct GamePanelAction {
+    struct AppPanelAction {
         String label;
         String action;
     };
 
     /// One `BE_FUNCTION` of the active game's type or of an ancestor (the nearest wins a name)
-    struct GamePanelMethod {
+    struct AppPanelMethod {
         StringView name;
         String signature;  // `Name(a, b)` with the declared parameter names
         bool callable = false;
@@ -33,7 +33,7 @@ namespace BECore {
      * Main thread only (the same frame stage as the widgets). The game pointer is not owned; Sync() with the active game every frame
      * before anything else is called keeps it alive (AppManager owns the games).
      */
-    class GamePanelModel {
+    class AppPanelModel {
     public:
         /// Takes @p game (null: none is active); rebuilds when it or its state version moved. Returns true when it rebuilt
         bool Sync(IApp* game);
@@ -59,7 +59,7 @@ namespace BECore {
             return _stateText;
         }
 
-        [[nodiscard]] const Vector<GamePanelAction>& GetActions() const {
+        [[nodiscard]] const Vector<AppPanelAction>& GetActions() const {
             return _actions;
         }
 
@@ -70,7 +70,7 @@ namespace BECore {
 
         void SetFilter(StringView filter);
 
-        [[nodiscard]] const Vector<GamePanelMethod>& GetMethods() const {
+        [[nodiscard]] const Vector<AppPanelMethod>& GetMethods() const {
             return _methods;
         }
 
@@ -114,9 +114,9 @@ namespace BECore {
         bool _synced = false;
 
         String _stateText;
-        Vector<GamePanelAction> _actions;
+        Vector<AppPanelAction> _actions;
         Vector<size_t> _visible;
-        Vector<GamePanelMethod> _methods;
+        Vector<AppPanelMethod> _methods;
         String _filter;  // lower case
 
         String _lastResult;

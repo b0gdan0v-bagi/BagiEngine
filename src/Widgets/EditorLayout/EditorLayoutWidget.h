@@ -4,6 +4,9 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/IWidget.h>
+#include <Widgets/AppPanel/AppCommandRunner.h>
+#include <Widgets/AppPanel/AppEditorCommands.h>
+#include <Widgets/AppPanel/AppEditorPanels.h>
 #include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorBrowserInput.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
@@ -18,9 +21,6 @@
 #include <Widgets/EditorLayout/StatusBar.h>
 #include <Widgets/EditorLayout/WorkspaceSwitcher.h>
 #include <Widgets/Feedback/ToastOverlay.h>
-#include <Widgets/GamePanel/AppEditorCommands.h>
-#include <Widgets/GamePanel/AppEditorPanels.h>
-#include <Widgets/GamePanel/GameCommandRunner.h>
 #include <Widgets/Todo/TodoOpenUrl.h>
 #include <expected>
 #include <imgui.h>
@@ -129,7 +129,7 @@ namespace BECore {
         Optional<EditorBrowserInput> _browserInput;  // only in the browser host
         AppEditorCommands _gameCommands;             // the rows of the palette: the table and the active game's
         bool _commandControlRegistered = false;      // `editor_commands` and `editor_command` are on the control service until the destructor
-        GameCommandRunner _gameRunner;
+        AppCommandRunner _gameRunner;
         AppEditorPanels _gamePanels;
 
         Optional<WorkspaceSwitcher> _workspaces;

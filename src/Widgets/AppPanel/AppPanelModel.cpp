@@ -1,4 +1,4 @@
-#include "GamePanelModel.h"
+#include "AppPanelModel.h"
 
 #include <BECore/Control/JsonDeserializer.h>
 #include <BECore/Control/JsonStreamSerializer.h>
@@ -100,7 +100,7 @@ namespace BECore {
         return label;
     }
 
-    bool GamePanelModel::Sync(IApp* game) {
+    bool AppPanelModel::Sync(IApp* game) {
         IControllableApp* controllable = game != nullptr ? game->AsControllable() : nullptr;
         const uint64_t stateVersion = controllable != nullptr ? controllable->GetStateVersion() : 0;
         if (_synced && game == _game && controllable == _controllable && stateVersion == _stateVersion) {
@@ -120,7 +120,7 @@ namespace BECore {
         return true;
     }
 
-    void GamePanelModel::Rebuild() {
+    void AppPanelModel::Rebuild() {
         ++_version;
         _stateText.clear();
         _actions.clear();
@@ -155,13 +155,13 @@ namespace BECore {
         for (const TypeInfo* info = object.type; info != nullptr; info = registry.Parent(*info)) {
             for (const MethodDesc& method : info->methods) {
                 bool shadowed = false;
-                for (const GamePanelMethod& known : _methods) {
+                for (const AppPanelMethod& known : _methods) {
                     shadowed = shadowed || known.name == method.name;
                 }
                 if (shadowed) {
                     continue;
                 }
-                GamePanelMethod entry;
+                AppPanelMethod entry;
                 entry.name = method.name;
                 entry.callable = method.callable;
                 entry.hasParams = !method.params.empty();
@@ -179,7 +179,7 @@ namespace BECore {
         }
     }
 
-    void GamePanelModel::SetFilter(StringView filter) {
+    void AppPanelModel::SetFilter(StringView filter) {
         if (StringView(_filter.data(), _filter.size()) == filter) {
             return;
         }
@@ -188,7 +188,7 @@ namespace BECore {
         ++_version;
     }
 
-    void GamePanelModel::RebuildVisible() {
+    void AppPanelModel::RebuildVisible() {
         _visible.clear();
         const StringView filter(_filter.data(), _filter.size());
         for (size_t i = 0; i < _actions.size(); ++i) {
@@ -198,13 +198,13 @@ namespace BECore {
         }
     }
 
-    void GamePanelModel::SetResult(String text, bool isError) {
+    void AppPanelModel::SetResult(String text, bool isError) {
         _lastResult = std::move(text);
         _lastResultError = isError;
         ++_version;
     }
 
-    void GamePanelModel::Perform(size_t index) {
+    void AppPanelModel::Perform(size_t index) {
         if (_controllable == nullptr || index >= _actions.size()) {
             return;
         }
@@ -218,7 +218,7 @@ namespace BECore {
         }
     }
 
-    void GamePanelModel::Reset() {
+    void AppPanelModel::Reset() {
         if (_controllable != nullptr) {
             auto reset = ResetText(*_controllable);
             if (reset) {
@@ -234,7 +234,7 @@ namespace BECore {
         }
     }
 
-    void GamePanelModel::Call(size_t index, StringView arguments) {
+    void AppPanelModel::Call(size_t index, StringView arguments) {
         if (_game == nullptr || index >= _methods.size()) {
             return;
         }

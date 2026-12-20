@@ -41,30 +41,30 @@ namespace BECore {
         }
 
         /// The type as `list_methods` names it (ControlParamInfo::type)
-        StringView ControlTypeName(GameCommandParamType type) {
+        StringView ControlTypeName(AppCommandParamType type) {
             switch (type) {
-                case GameCommandParamType::String:
+                case AppCommandParamType::String:
                     return "string";
-                case GameCommandParamType::Integer:
+                case AppCommandParamType::Integer:
                     return "integer";
-                case GameCommandParamType::Number:
+                case AppCommandParamType::Number:
                     return "number";
-                case GameCommandParamType::Boolean:
+                case AppCommandParamType::Boolean:
                     return "boolean";
                 default:
                     return "any";
             }
         }
 
-        bool HasDeclaredType(JsonView arguments, const GameCommandParam& param) {
+        bool HasDeclaredType(JsonView arguments, const AppCommandParam& param) {
             switch (param.type) {
-                case GameCommandParamType::String:
+                case AppCommandParamType::String:
                     return GetParamString(arguments, param.name).has_value();
-                case GameCommandParamType::Integer:
+                case AppCommandParamType::Integer:
                     return GetParamInt(arguments, param.name).has_value();
-                case GameCommandParamType::Number:
+                case AppCommandParamType::Number:
                     return GetParamNumber(arguments, param.name).has_value();
-                case GameCommandParamType::Boolean:
+                case AppCommandParamType::Boolean:
                     return GetParamBool(arguments, param.name).has_value();
                 default:
                     return true;
@@ -73,7 +73,7 @@ namespace BECore {
 
         /// The one way into a callback, for a control request and for Invoke()
         std::expected<void, ControlError> RunCommand(AppToolCommandEntry& entry, JsonView arguments, JsonWriter& result) {
-            for (const GameCommandParam& param : entry.command.params) {
+            for (const AppCommandParam& param : entry.command.params) {
                 if (!FindParam(arguments, param.name)) {
                     if (param.required) {
                         return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' is required", param.name)));
@@ -100,7 +100,7 @@ namespace BECore {
                 if (!IsToolName(param->name)) {
                     return "a parameter name is not [A-Za-z0-9_]+";
                 }
-                if (eastl::any_of(command.params.begin(), param, [param](const GameCommandParam& earlier) { return earlier.name == param->name; })) {
+                if (eastl::any_of(command.params.begin(), param, [param](const AppCommandParam& earlier) { return earlier.name == param->name; })) {
                     return "a parameter name is repeated";
                 }
             }
@@ -157,7 +157,7 @@ namespace BECore {
         ControlMethodInfo info;
         info.summary = command.summary;
         info.params.reserve(command.params.size());
-        for (const GameCommandParam& param : command.params) {
+        for (const AppCommandParam& param : command.params) {
             info.params.push_back(ControlParamInfo{param.name, String(ControlTypeName(param.type)), param.required, param.description});
         }
 

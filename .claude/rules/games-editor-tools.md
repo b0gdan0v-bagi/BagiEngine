@@ -1,9 +1,9 @@
 ---
 paths:
   - "src/Modules/Games/src/Games/AppEditorTools*"
-  - "src/Widgets/GamePanel/**/*"
+  - "src/Widgets/AppPanel/**/*"
   - "tests/BECore/AppEditorTools*"
-  - "tests/BECore/GameCommandForm*"
+  - "tests/BECore/AppCommandForm*"
   - "tests/BECore/AppEditorCommands*"
   - "tests/BECore/AppEditorPanels*"
   - "src/Widgets/EditorLayout/ComponentCategories*"
@@ -21,7 +21,7 @@ A game adds cheat commands, debug panels and component categories to the editor 
 
 ## The editor
 
-The command palette lists `<Game>: <title>` for a command (one with parameters opens a form) and `<Game>: Panel <title>` for a panel. A panel is a dockable window in the Editor run mode only; the draw callback is called between its `ImGui::Begin` and `ImGui::End`, only while the window shows, so it draws the content and leaves the ImGui stacks as it found them. The window is kept in layouts by the prefix and the panel id. Details: `src/Widgets/GamePanel/CLAUDE.md`.
+The command palette lists `<Game>: <title>` for a command (one with parameters opens a form) and `<Game>: Panel <title>` for a panel. A panel is a dockable window in the Editor run mode only; the draw callback is called between its `ImGui::Begin` and `ImGui::End`, only while the window shows, so it draws the content and leaves the ImGui stacks as it found them. The window is kept in layouts by the prefix and the panel id. Details: `src/Widgets/AppPanel/CLAUDE.md`.
 
 A game may also describe a panel as an asset instead of C++ (`src/Widgets/PanelAssets/CLAUDE.md`): its button names the game's command by the method id, and its model is a `BE_CLASS` of the game (an `IPanelModel`, found by name like the engine's). The asset is listed in the game's own `config/WidgetsConfig.xml` as an `AssetPanelWidget`.
 
@@ -60,7 +60,7 @@ The override is guarded as the declaration is, or a build without the editor doe
         AppToolCommand deal;
         deal.name = "deal";
         deal.title = "Deal a seed";
-        deal.params = {{"seed", GameCommandParamType::Integer, true, "The seed of the deal"}};
+        deal.params = {{"seed", AppCommandParamType::Integer, true, "The seed of the deal"}};
         deal.run = [this](JsonView arguments, JsonWriter& result) -> std::expected<void, ControlError> {
             if (auto reset = ControlledReset(*AsControllable(), arguments); !reset) {
                 return reset;
@@ -94,6 +94,6 @@ A panel asset of a game (`config/panels/DealPanel.xml`), the model `DealPanelMod
 </PanelAsset>
 ```
 
-The button's `command` is checked against the registry while the game is active and is run by `GameCommandRunner`. The asset's own `command` (the toggle) must be a row of the editor's table, so this one has none.
+The button's `command` is checked against the registry while the game is active and is run by `AppCommandRunner`. The asset's own `command` (the toggle) must be a row of the editor's table, so this one has none.
 
-Tests: `AppEditorToolsTest`, and for the editor `ComponentCategoriesTest`, `AppEditorCommandsTest`, `GameCommandFormTest` and `AppEditorPanelsTest` (all in `tests/BECore/`, over the hook of `FakeControllableGame`).
+Tests: `AppEditorToolsTest`, and for the editor `ComponentCategoriesTest`, `AppEditorCommandsTest`, `AppCommandFormTest` and `AppEditorPanelsTest` (all in `tests/BECore/`, over the hook of `FakeControllableGame`).

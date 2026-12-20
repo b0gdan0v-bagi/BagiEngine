@@ -11,12 +11,12 @@
 #include <Events/SubscriptionHolder.h>
 #include <Games/AppEditorTools.h>
 #include <Games/AppManager.h>
+#include <Widgets/AppPanel/AppCommandRunner.h>
+#include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/GamePanel/AppEditorCommands.h>
-#include <Widgets/GamePanel/GameCommandRunner.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -120,12 +120,12 @@ namespace BECore::Tests {
             }
 
             AppEditorCommands _commands;
-            GameCommandRunner _runner;
+            AppCommandRunner _runner;
             ToastRecorder _toasts;
         };
 
         /// The runner's form in an ImGui context with no backend
-        class GameCommandRunnerFormTest : public AppEditorCommandsTest {
+        class AppCommandRunnerFormTest : public AppEditorCommandsTest {
         protected:
             void SetUp() override {
                 AppEditorCommandsTest::SetUp();
@@ -187,7 +187,7 @@ namespace BECore::Tests {
                 ActivateFake([this](AppEditorTools& tools) {
                     AppToolCommand shout;
                     shout.name = "shout";
-                    shout.params = {{"loud", GameCommandParamType::Boolean, false, ""}};
+                    shout.params = {{"loud", AppCommandParamType::Boolean, false, ""}};
                     shout.run = [this](JsonView arguments, JsonWriter& result) -> std::expected<void, ControlError> {
                         _arguments.push_back(String(arguments.Raw()));
                         result.Null();
@@ -334,7 +334,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_toasts.toasts, (Vector<String>{"success: leave: done"}));
     }
 
-    TEST_F(GameCommandRunnerFormTest, ACommandWithParametersRunsOnlyFromItsFormWithWhatWasEntered) {
+    TEST_F(AppCommandRunnerFormTest, ACommandWithParametersRunsOnlyFromItsFormWithWhatWasEntered) {
         ActivateShout();
         ASSERT_TRUE(IsFormOpen());
         EXPECT_TRUE(_arguments.empty());
@@ -346,7 +346,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_arguments, (Vector<String>{R"({"loud":true})"}));
     }
 
-    TEST_F(GameCommandRunnerFormTest, TheFormIsInsideTheWorkAreaOfAPhone) {
+    TEST_F(AppCommandRunnerFormTest, TheFormIsInsideTheWorkAreaOfAPhone) {
         constexpr ImVec2 kPhoneDisplay{360.0f, 640.0f};
         ImGui::GetIO().DisplaySize = kPhoneDisplay;
         SetActiveEditorLayout(EditorLayoutKind::Phone);
@@ -362,7 +362,7 @@ namespace BECore::Tests {
         EXPECT_LE(form->Pos.y + form->Size.y, kPhoneDisplay.y - margin + 1.0f);
     }
 
-    TEST_F(GameCommandRunnerFormTest, EscapeClosesTheFormAndRunsNothing) {
+    TEST_F(AppCommandRunnerFormTest, EscapeClosesTheFormAndRunsNothing) {
         ActivateShout();
         ASSERT_TRUE(IsFormOpen());
 
@@ -373,7 +373,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_arguments.empty());
     }
 
-    TEST_F(GameCommandRunnerFormTest, ASwitchOfTheGameClosesTheFormAndRunsNothing) {
+    TEST_F(AppCommandRunnerFormTest, ASwitchOfTheGameClosesTheFormAndRunsNothing) {
         ActivateShout();
         ASSERT_TRUE(IsFormOpen());
 

@@ -182,7 +182,7 @@ namespace BECore {
         Vector<ModelEntry> _models;
         const ConfigManager* _configs = nullptr;
         /// The last load found a command name that is no row of the editor's table, so the registry's moves can change its verdict
-        bool _namesGameCommand = false;
+        bool _namesAppCommand = false;
         uint64_t _seenRegistryVersion = 0;
         String _windowTitle;
         /// The id the Phone layout knows the window by: the asset's `id`, for a broken first load the name of the file

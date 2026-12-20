@@ -5,8 +5,8 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TestFiles.h>
+#include <Widgets/AppPanel/AppPanelAssetModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/GamePanel/GamePanelAssetModel.h>
 #include <Widgets/ImGuiFonts.h>
 #include <Widgets/ImGuiTheme.h>
 #include <Widgets/PanelAssets/PanelInterpreter.h>
@@ -40,7 +40,7 @@ namespace BECore::Tests {
 
     /// The shipped `GamePanel.xml` drawn over the two models of the Game panel in an ImGui context with no backend, found and driven the way a control
     /// client does it: by the labels of `ImGuiItemIndex`, with the mouse and the keyboard of ImGui
-    class GamePanelAssetTest : public ::testing::Test {
+    class AppPanelAssetTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
             EngineEnvironment::EnsureCoreServices();
@@ -153,14 +153,14 @@ namespace BECore::Tests {
         PanelDataSources _sources;
         PanelSourceHandle _panelHandle;
         PanelSourceHandle _gameHandle;
-        GamePanelAssetModel _panel;
-        ActiveGameSourceModel _active;
+        AppPanelAssetModel _panel;
+        ActiveAppSourceModel _active;
         PanelInterpreter _interpreter;
         PanelDrawResult _result;
         FakeControllableGame _game;
     };
 
-    TEST_F(GamePanelAssetTest, TheAssetIsTheHiddenWindowThatTheViewGameCommandOpens) {
+    TEST_F(AppPanelAssetTest, TheAssetIsTheHiddenWindowThatTheViewGameCommandOpens) {
         EXPECT_EQ(_asset->id, "GamePanel");
         EXPECT_EQ(_asset->title, "Game");
         EXPECT_EQ(_asset->command, "view.game");
@@ -168,7 +168,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_windowName, "Game###GamePanel");
     }
 
-    TEST_F(GamePanelAssetTest, TheControlsHaveTheLabelsAClientFindsThemBy) {
+    TEST_F(AppPanelAssetTest, TheControlsHaveTheLabelsAClientFindsThemBy) {
         ASSERT_NE(Find("##gameActionFilter"), nullptr);
         ASSERT_NE(Find("inc"), nullptr);
         ASSERT_NE(Find("Reset"), nullptr);
@@ -177,7 +177,7 @@ namespace BECore::Tests {
         EXPECT_NE(Find("State"), nullptr);
     }
 
-    TEST_F(GamePanelAssetTest, ATextTypedIntoTheFilterNarrowsTheActions) {
+    TEST_F(AppPanelAssetTest, ATextTypedIntoTheFilterNarrowsTheActions) {
         ASSERT_NO_FATAL_FAILURE(Click("##gameActionFilter"));
         Type("zzz");
 
@@ -186,7 +186,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_panel.GetView().filter, "zzz");
     }
 
-    TEST_F(GamePanelAssetTest, AClickOnAnActionReachesTheGame) {
+    TEST_F(AppPanelAssetTest, AClickOnAnActionReachesTheGame) {
         ASSERT_NO_FATAL_FAILURE(Click("inc##perform"));
 
         EXPECT_EQ(_game.counter, 1);
@@ -194,7 +194,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_panel.GetView().lastResult, "{\"counter\":1}");
     }
 
-    TEST_F(GamePanelAssetTest, AClickOnResetStartsTheGameOver) {
+    TEST_F(AppPanelAssetTest, AClickOnResetStartsTheGameOver) {
         _game.counter = 4;
         ++_game.version;
         Settle();
@@ -204,7 +204,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_game.counter, 0);
     }
 
-    TEST_F(GamePanelAssetTest, AMethodRunsWithTheArgumentsTypedInItsOwnRow) {
+    TEST_F(AppPanelAssetTest, AMethodRunsWithTheArgumentsTypedInItsOwnRow) {
         const ImGuiItemRecord* button = Find("AddToCounter(amount)##call");
         ASSERT_NE(button, nullptr);
         const float rowY = button->CenterY();
@@ -223,7 +223,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_game.counter, 3);
     }
 
-    TEST_F(GamePanelAssetTest, TheStateStartsCollapsedAndCopyPutsItOnTheClipboard) {
+    TEST_F(AppPanelAssetTest, TheStateStartsCollapsedAndCopyPutsItOnTheClipboard) {
         EXPECT_EQ(Find("Copy"), nullptr);
 
         ASSERT_NO_FATAL_FAILURE(Click("State"));
@@ -232,7 +232,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(ImGui::GetClipboardText(), "\"counter\": 0"));
     }
 
-    TEST_F(GamePanelAssetTest, AGameThatIsNotControllableHasNoActionsOrState) {
+    TEST_F(AppPanelAssetTest, AGameThatIsNotControllableHasNoActionsOrState) {
         FakePlainGame plain;
         SetGame(&plain);
 
@@ -241,7 +241,7 @@ namespace BECore::Tests {
         EXPECT_NE(Find("Reset"), nullptr);
     }
 
-    TEST_F(GamePanelAssetTest, WithNoGameTheWindowHoldsTheEmptyStateOnly) {
+    TEST_F(AppPanelAssetTest, WithNoGameTheWindowHoldsTheEmptyStateOnly) {
         SetGame(nullptr);
 
         EXPECT_NE(ImGui::FindWindowByName(_windowName.c_str()), nullptr);

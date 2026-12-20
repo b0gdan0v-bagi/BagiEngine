@@ -336,12 +336,12 @@ namespace BECore {
         BE_EDITOR_COMMAND(kThemeEditorRevert, "themeEditor.revert", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kThemeEditorDuplicate, "themeEditor.duplicate", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kThemeEditorSetColor, "themeEditor.setColor", CATEGORY = Assets);
-        /// The Game panel's buttons (config/panels/GamePanel.xml names them). GamePanelAssetModel owns them and runs them only while its panel is open;
+        /// The Game panel's buttons (config/panels/GamePanel.xml names them). AppPanelAssetModel owns them and runs them only while its panel is open;
         /// perform and call take the index of a row of the actions or the methods as the argument, copyState and reset take none
-        BE_EDITOR_COMMAND(kGamePanelReset, "gamePanel.reset", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kGamePanelPerform, "gamePanel.perform", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kGamePanelCall, "gamePanel.call", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kGamePanelCopyState, "gamePanel.copyState", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelReset, "gamePanel.reset", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelPerform, "gamePanel.perform", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelCall, "gamePanel.call", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelCopyState, "gamePanel.copyState", CATEGORY = Game);
         /// The Config Editor's buttons and popups (config/panels/ConfigEditorPanel.xml names them). ConfigEditorPanelModel owns them and runs them only while its
         /// panel is open; select takes the name of a loaded config as the argument and does nothing for any other text, the rest take none
         BE_EDITOR_COMMAND(kConfigEditorSelect, "configEditor.select", CATEGORY = Assets);

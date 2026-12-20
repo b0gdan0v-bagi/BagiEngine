@@ -2,7 +2,7 @@
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/TestText.h>
-#include <Widgets/GamePanel/GamePanelModel.h>
+#include <Widgets/AppPanel/AppPanelModel.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -21,8 +21,8 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(GamePanelModelTest, NoGameShowsNothing) {
-        GamePanelModel model;
+    TEST(AppPanelModelTest, NoGameShowsNothing) {
+        AppPanelModel model;
         EXPECT_TRUE(model.Sync(nullptr));
         EXPECT_EQ(model.GetGame(), nullptr);
         EXPECT_FALSE(model.IsControllable());
@@ -31,9 +31,9 @@ namespace BECore::Tests {
         EXPECT_FALSE(model.Sync(nullptr));
     }
 
-    TEST(GamePanelModelTest, ShowsStateAndActionsOfAControllableGame) {
+    TEST(AppPanelModelTest, ShowsStateAndActionsOfAControllableGame) {
         FakeControllableGame game;
-        GamePanelModel model;
+        AppPanelModel model;
         ASSERT_TRUE(model.Sync(&game));
         EXPECT_TRUE(model.IsControllable());
         EXPECT_EQ(model.GetGameName(), "FakeControllable"_intern);
@@ -44,9 +44,9 @@ namespace BECore::Tests {
         ASSERT_EQ(model.GetVisibleActions().size(), 1u);
     }
 
-    TEST(GamePanelModelTest, RebuildsOnlyWhenTheVersionMoves) {
+    TEST(AppPanelModelTest, RebuildsOnlyWhenTheVersionMoves) {
         FakeControllableGame game;
-        GamePanelModel model;
+        AppPanelModel model;
         model.Sync(&game);
         const uint64_t version = model.GetVersion();
         EXPECT_FALSE(model.Sync(&game));
@@ -59,9 +59,9 @@ namespace BECore::Tests {
         EXPECT_TRUE(Contains(model.GetStateText(), "\"counter\": 1"));
     }
 
-    TEST(GamePanelModelTest, PerformRunsTheActionAndShowsTheOutcome) {
+    TEST(AppPanelModelTest, PerformRunsTheActionAndShowsTheOutcome) {
         FakeControllableGame game;
-        GamePanelModel model;
+        AppPanelModel model;
         model.Sync(&game);
         model.Perform(0);
         EXPECT_EQ(game.counter, 1);
@@ -75,10 +75,10 @@ namespace BECore::Tests {
         EXPECT_EQ(game.counter, 1);
     }
 
-    TEST(GamePanelModelTest, ResetUsesTheControllableResetOrThePlainOne) {
+    TEST(AppPanelModelTest, ResetUsesTheControllableResetOrThePlainOne) {
         FakeControllableGame controllable;
         controllable.counter = 4;
-        GamePanelModel model;
+        AppPanelModel model;
         model.Sync(&controllable);
         model.Reset();
         EXPECT_EQ(controllable.counter, 0);
@@ -93,9 +93,9 @@ namespace BECore::Tests {
         EXPECT_EQ(plain.resetCalls, 1);
     }
 
-    TEST(GamePanelModelTest, FilterKeepsTheMatchingActions) {
+    TEST(AppPanelModelTest, FilterKeepsTheMatchingActions) {
         FakeControllableGame game;
-        GamePanelModel model;
+        AppPanelModel model;
         model.Sync(&game);
         model.SetFilter("INC");
         EXPECT_EQ(model.GetVisibleActions().size(), 1u);
@@ -105,11 +105,11 @@ namespace BECore::Tests {
         EXPECT_EQ(model.GetVisibleActions().size(), 1u);
     }
 
-    TEST(GamePanelModelTest, CallsAReflectedMethodWithConsoleArguments) {
+    TEST(AppPanelModelTest, CallsAReflectedMethodWithConsoleArguments) {
         FakeControllableGame game;
-        GamePanelModel model;
+        AppPanelModel model;
         model.Sync(&game);
-        const Vector<GamePanelMethod>& methods = model.GetMethods();
+        const Vector<AppPanelMethod>& methods = model.GetMethods();
         size_t index = methods.size();
         for (size_t i = 0; i < methods.size(); ++i) {
             if (methods[i].name == "AddToCounter") {
@@ -137,7 +137,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(model.IsLastResultError());
     }
 
-    TEST(GamePanelModelTest, ActionLabelsUseTheConsoleSyntax) {
+    TEST(AppPanelModelTest, ActionLabelsUseTheConsoleSyntax) {
         EXPECT_EQ(ViewOf(LabelOf(R"({"type":"set_count","count":50})")), "set_count count=50");
         EXPECT_EQ(ViewOf(LabelOf(R"({"type":"set_scene","scene":"ui"})")), "set_scene scene=ui");
         // A string that reads as JSON or holds a blank keeps its quotes, so the label reads back as the same action
@@ -147,26 +147,26 @@ namespace BECore::Tests {
         EXPECT_EQ(ViewOf(LabelOf(R"({"move":"e2e4"})")), "{\"move\":\"e2e4\"}");
     }
 
-    TEST(GamePanelModelTest, ALabelListsTheOtherMembersInKeyOrderAfterTheType) {
+    TEST(AppPanelModelTest, ALabelListsTheOtherMembersInKeyOrderAfterTheType) {
         EXPECT_EQ(ViewOf(LabelOf(R"({"zeta":1,"type":"go","alpha":"x","mid":[1,2]})")), "go alpha=x mid=[1,2] zeta=1");
         EXPECT_EQ(ViewOf(LabelOf(R"({"type":"go","pos":{"x":1,"y":2}})")), "go pos={\"x\":1,\"y\":2}");
     }
 
-    TEST(GamePanelModelTest, OfRepeatedKeysOfAnActionTheFirstCounts) {
+    TEST(AppPanelModelTest, OfRepeatedKeysOfAnActionTheFirstCounts) {
         EXPECT_EQ(ViewOf(LabelOf(R"({"type":"go","a":1,"a":2})")), "go a=1");
     }
 
-    TEST(GamePanelModelTest, AnActionWithoutAStringTypeIsItsText) {
+    TEST(AppPanelModelTest, AnActionWithoutAStringTypeIsItsText) {
         EXPECT_EQ(ViewOf(LabelOf(R"({"type":5,"a":1})")), "{\"type\":5,\"a\":1}");
         EXPECT_EQ(ViewOf(LabelOf("[1,2]")), "[1,2]");
     }
 
-    TEST(GamePanelModelTest, AMethodThatReturnsAnObjectShowsItAsWritten) {
+    TEST(AppPanelModelTest, AMethodThatReturnsAnObjectShowsItAsWritten) {
         FakeControllableGame game;
         game.counter = 3;
-        GamePanelModel model;
+        AppPanelModel model;
         model.Sync(&game);
-        const Vector<GamePanelMethod>& methods = model.GetMethods();
+        const Vector<AppPanelMethod>& methods = model.GetMethods();
         size_t index = methods.size();
         for (size_t i = 0; i < methods.size(); ++i) {
             if (methods[i].name == "Report") {
@@ -180,11 +180,11 @@ namespace BECore::Tests {
         EXPECT_EQ(ViewOf(model.GetLastResult()), "{\"total\":6,\"label\":\"counter\"}");
     }
 
-    TEST(GamePanelModelTest, AMethodThatReturnsNothingShowsOk) {
+    TEST(AppPanelModelTest, AMethodThatReturnsNothingShowsOk) {
         FakeControllableGame game;
-        GamePanelModel model;
+        AppPanelModel model;
         model.Sync(&game);
-        const Vector<GamePanelMethod>& methods = model.GetMethods();
+        const Vector<AppPanelMethod>& methods = model.GetMethods();
         for (size_t i = 0; i < methods.size(); ++i) {
             if (methods[i].name == "AddToCounter") {
                 model.Call(i, "amount=1");

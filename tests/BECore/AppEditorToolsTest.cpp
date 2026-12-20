@@ -132,11 +132,11 @@ namespace BECore::Tests {
         ActivateFake([](AppEditorTools& tools) {
             AppToolCommand deal = PlainCommand("deal");
             deal.summary = "Deals a wall";
-            deal.params = {{"seed", GameCommandParamType::Integer, true, "The seed of the wall"},
-                           {"label", GameCommandParamType::String, false, ""},
-                           {"speed", GameCommandParamType::Number, false, ""},
-                           {"open", GameCommandParamType::Boolean, false, ""},
-                           {"hands", GameCommandParamType::Json, false, ""}};
+            deal.params = {{"seed", AppCommandParamType::Integer, true, "The seed of the wall"},
+                           {"label", AppCommandParamType::String, false, ""},
+                           {"speed", AppCommandParamType::Number, false, ""},
+                           {"open", AppCommandParamType::Boolean, false, ""},
+                           {"hands", AppCommandParamType::Json, false, ""}};
             tools.AddCommand(std::move(deal));
         });
 
@@ -162,7 +162,7 @@ namespace BECore::Tests {
         int64_t seed = 0;
         ActivateFake([&seed](AppEditorTools& tools) {
             AppToolCommand deal = PlainCommand("deal");
-            deal.params = {{"seed", GameCommandParamType::Integer, true, ""}};
+            deal.params = {{"seed", AppCommandParamType::Integer, true, ""}};
             deal.run = [&seed](JsonView arguments, JsonWriter& result) -> std::expected<void, ControlError> {
                 seed = GetParamInt(arguments, "seed").value_or(0);
                 result.BeginObject();
@@ -206,11 +206,11 @@ namespace BECore::Tests {
         int calls = 0;
         ActivateFake([&calls](AppEditorTools& tools) {
             AppToolCommand deal = PlainCommand("deal");
-            deal.params = {{"seed", GameCommandParamType::Integer, true, ""},
-                           {"label", GameCommandParamType::String, false, ""},
-                           {"speed", GameCommandParamType::Number, false, ""},
-                           {"open", GameCommandParamType::Boolean, false, ""},
-                           {"hands", GameCommandParamType::Json, false, ""}};
+            deal.params = {{"seed", AppCommandParamType::Integer, true, ""},
+                           {"label", AppCommandParamType::String, false, ""},
+                           {"speed", AppCommandParamType::Number, false, ""},
+                           {"open", AppCommandParamType::Boolean, false, ""},
+                           {"hands", AppCommandParamType::Json, false, ""}};
             deal.run = [&calls](JsonView arguments, JsonWriter& result) {
                 ++calls;
                 return SayNothing(arguments, result);
@@ -263,7 +263,7 @@ namespace BECore::Tests {
         int calls = 0;
         ActivateFake([&calls](AppEditorTools& tools) {
             AppToolCommand deal = PlainCommand("deal");
-            deal.params = {{"seed", GameCommandParamType::Integer, true, ""}};
+            deal.params = {{"seed", AppCommandParamType::Integer, true, ""}};
             deal.run = [&calls](JsonView arguments, JsonWriter& result) {
                 ++calls;
                 return SayNothing(arguments, result);
@@ -305,10 +305,10 @@ namespace BECore::Tests {
             empty.name = "empty";
             tools.AddCommand(std::move(empty));
             AppToolCommand badParam = PlainCommand("badParam");
-            badParam.params = {{"a-b", GameCommandParamType::String, false, ""}};
+            badParam.params = {{"a-b", AppCommandParamType::String, false, ""}};
             tools.AddCommand(std::move(badParam));
             AppToolCommand repeatedParam = PlainCommand("repeatedParam");
-            repeatedParam.params = {{"a", GameCommandParamType::String, false, ""}, {"a", GameCommandParamType::Integer, false, ""}};
+            repeatedParam.params = {{"a", AppCommandParamType::String, false, ""}, {"a", AppCommandParamType::Integer, false, ""}};
             tools.AddCommand(std::move(repeatedParam));
 
             tools.AddPanel(PlainPanel("state"));

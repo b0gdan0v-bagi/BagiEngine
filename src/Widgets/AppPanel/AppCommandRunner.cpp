@@ -1,13 +1,13 @@
-#include "GameCommandRunner.h"
+#include "AppCommandRunner.h"
 
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
 #include <Games/AppEditorTools.h>
+#include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
-#include <Widgets/GamePanel/AppEditorCommands.h>
 #include <Widgets/Icons/IconsLucide.h>
 #include <Widgets/ImGuiTheme.h>
 #include <imgui.h>
@@ -20,8 +20,8 @@ namespace BECore {
         constexpr StringView kEmptyResult = "null";
 
         /// One field of the form: the widget of its type, with the parameter's name as its label
-        void DrawField(GameCommandFormField& field) {
-            if (field.param.type == GameCommandParamType::Boolean) {
+        void DrawField(AppCommandFormField& field) {
+            if (field.param.type == AppCommandParamType::Boolean) {
                 ImGui::Checkbox(field.param.name.c_str(), &field.flag);
             } else {
                 ImGui::InputTextWithHint(field.param.name.c_str(), field.param.required ? "required" : "optional", field.text, sizeof(field.text));
@@ -31,11 +31,11 @@ namespace BECore {
 
     }  // namespace
 
-    void GameCommandRunner::Connect() {
-        Subscribe<EditorCommandEvent, &GameCommandRunner::OnCommand>(this);
+    void AppCommandRunner::Connect() {
+        Subscribe<EditorCommandEvent, &AppCommandRunner::OnCommand>(this);
     }
 
-    void GameCommandRunner::OnCommand(const EditorCommandEvent& event) {
+    void AppCommandRunner::OnCommand(const EditorCommandEvent& event) {
         // An id of the editor's table is never a game's, even when a game's method reads the same
         if (_tools == nullptr || FindEditorCommand(event.commandId) != nullptr) {
             return;
@@ -57,13 +57,13 @@ namespace BECore {
         _form.emplace(PendingForm{.method = entry->method,
                                   .title = command.title,
                                   .summary = command.summary,
-                                  .popupLabel = Format("{}###GameCommandForm", command.title),
+                                  .popupLabel = Format("{}###AppCommandForm", command.title),
                                   .error = {},
                                   .version = _tools->GetVersion(),
-                                  .form = GameCommandForm(Span<const GameCommandParam>(command.params.data(), command.params.size()))});
+                                  .form = AppCommandForm(Span<const AppCommandParam>(command.params.data(), command.params.size()))});
     }
 
-    void GameCommandRunner::Run(StringView method, StringView arguments) {
+    void AppCommandRunner::Run(StringView method, StringView arguments) {
         const IntrusivePtr<AppToolCommandEntry> entry = _tools != nullptr ? _tools->FindCommand(method) : IntrusivePtr<AppToolCommandEntry>();
         if (!entry) {
             return;
@@ -86,17 +86,17 @@ namespace BECore {
 
         const String& title = entry->command.title;
         if (!outcome) {
-            LOG_WARNING("[GameCommand] {} failed: {} ({})", entry->method, outcome.error().message, outcome.error().code);
+            LOG_WARNING("[AppCommand] {} failed: {} ({})", entry->method, outcome.error().message, outcome.error().code);
             const String text = Format("{}: {}", title, outcome.error().message);
             EditorToastEvent::Emit(ToastLevel::Error, StringView(text.data(), text.size()));
             return;
         }
-        LOG_INFO("[GameCommand] {}: {}", entry->method, result);
+        LOG_INFO("[AppCommand] {}: {}", entry->method, result);
         const String text = Format("{}: {}", title, StringView(result.data(), result.size()) == kEmptyResult ? StringView("done") : StringView(result.data(), result.size()));
         EditorToastEvent::Emit(ToastLevel::Success, StringView(text.data(), text.size()));
     }
 
-    void GameCommandRunner::Draw() {
+    void AppCommandRunner::Draw() {
         if (!_form) {
             return;
         }
@@ -121,7 +121,7 @@ namespace BECore {
             if (ImGui::IsWindowAppearing()) {
                 ImGui::SetKeyboardFocusHere();
             }
-            Vector<GameCommandFormField>& fields = _form->form.GetFields();
+            Vector<AppCommandFormField>& fields = _form->form.GetFields();
             for (size_t i = 0; i < fields.size(); ++i) {
                 ImGui::PushID(static_cast<int>(i));
                 DrawField(fields[i]);

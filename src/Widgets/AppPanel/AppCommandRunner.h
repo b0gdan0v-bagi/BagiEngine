@@ -2,8 +2,8 @@
 
 #include <BECore/Types/Types.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/AppPanel/AppCommandForm.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/GamePanel/GameCommandForm.h>
 #include <cstdint>
 
 namespace BECore {
@@ -17,7 +17,7 @@ namespace BECore {
      * A command without parameters runs inside the event; one with parameters opens a modal form first. The result or the error is a toast and a log line.
      * A command may switch the game inside its call. The form belongs to the registry it was opened on: it closes when the registry's version moves.
      */
-    class GameCommandRunner : public SubscriptionHolder {
+    class AppCommandRunner : public SubscriptionHolder {
     public:
         /// Starts to listen to EditorCommandEvent
         void Connect();
@@ -38,7 +38,7 @@ namespace BECore {
             String popupLabel;
             String error;
             uint64_t version = 0;
-            GameCommandForm form;
+            AppCommandForm form;
             bool openRequested = true;
         };
 

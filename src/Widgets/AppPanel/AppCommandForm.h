@@ -11,8 +11,8 @@ namespace BECore {
     inline constexpr size_t kMaxCommandFieldLength = 4095;
 
     /// What the form holds for one parameter: the typed text, or the switch of a `Boolean`
-    struct GameCommandFormField {
-        GameCommandParam param;
+    struct AppCommandFormField {
+        AppCommandParam param;
         char text[kMaxCommandFieldLength + 1] = {};
         bool flag = false;
     };
@@ -22,12 +22,12 @@ namespace BECore {
      *
      * It keeps copies of the parameters, so it outlives the command it was made for.
      */
-    class GameCommandForm {
+    class AppCommandForm {
     public:
-        explicit GameCommandForm(Span<const GameCommandParam> params);
+        explicit AppCommandForm(Span<const AppCommandParam> params);
 
         /// In the order of the parameters; the form's owner writes into them
-        [[nodiscard]] Vector<GameCommandFormField>& GetFields() {
+        [[nodiscard]] Vector<AppCommandFormField>& GetFields() {
             return _fields;
         }
 
@@ -36,7 +36,7 @@ namespace BECore {
         [[nodiscard]] std::expected<String, String> BuildArguments() const;
 
     private:
-        Vector<GameCommandFormField> _fields;
+        Vector<AppCommandFormField> _fields;
     };
 
 }  // namespace BECore

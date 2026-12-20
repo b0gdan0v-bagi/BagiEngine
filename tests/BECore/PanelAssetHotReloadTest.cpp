@@ -735,7 +735,7 @@ namespace BECore::Tests {
     }  // namespace
 
     /// The widget while the games run: `AppManager` is initialized, so its registry is empty and inactive until a test makes a game active, and is empty again at the end
-    class PanelAssetGameCommandTest : public PanelAssetHotReloadTest {
+    class PanelAssetAppCommandTest : public PanelAssetHotReloadTest {
     protected:
         void SetUp() override {
             PanelAssetHotReloadTest::SetUp();
@@ -782,7 +782,7 @@ namespace BECore::Tests {
         CommandRecorder _recorder;
     };
 
-    TEST_F(PanelAssetGameCommandTest, AButtonNamingAnActiveGamesCommandIsValidAndItsClickEmitsTheMethodId) {
+    TEST_F(PanelAssetAppCommandTest, AButtonNamingAnActiveGamesCommandIsValidAndItsClickEmitsTheMethodId) {
         ActivateFake(true);
         ASSERT_NO_FATAL_FAILURE(Start(Format(kGameAsset, kDeal)));
 
@@ -793,7 +793,7 @@ namespace BECore::Tests {
         EXPECT_EQ(StringView(_recorder.ids.front()), kDeal);
     }
 
-    TEST_F(PanelAssetGameCommandTest, AnEditorCommandStillEmitsItsOwnRowWhileAGameIsActive) {
+    TEST_F(PanelAssetAppCommandTest, AnEditorCommandStillEmitsItsOwnRowWhileAGameIsActive) {
         ActivateFake(true);
         ASSERT_NO_FATAL_FAILURE(Start(Asset("Plain", "Go")));
 
@@ -803,7 +803,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_recorder.ids.front(), "fileChanges.rescan");
     }
 
-    TEST_F(PanelAssetGameCommandTest, AnActiveGameThatLacksTheNameIsAnIssueAndTheLastGoodAssetStays) {
+    TEST_F(PanelAssetAppCommandTest, AnActiveGameThatLacksTheNameIsAnIssueAndTheLastGoodAssetStays) {
         ActivateFake(false);
         ASSERT_NO_FATAL_FAILURE(Start(Asset("Good", "Go")));
         const float clean = ContentHeight();
@@ -817,7 +817,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(TryLocate(ButtonId("Go")).has_value()) << "the last good asset is not drawn below the banner";
     }
 
-    TEST_F(PanelAssetGameCommandTest, WithNoGameTheNameIsAnIssueUntilAGameThatRegistersItStarts) {
+    TEST_F(PanelAssetAppCommandTest, WithNoGameTheNameIsAnIssueUntilAGameThatRegistersItStarts) {
         // The scenes are being edited: no game is active
         AppManager::GetInstance().Shutdown();
         ASSERT_FALSE(AppManager::GetInstance().GetEditorTools().IsActive());
@@ -845,7 +845,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_recorder.ids.empty()) << "the game that registered the command is gone";
     }
 
-    TEST_F(PanelAssetGameCommandTest, AnAssetWithEditorCommandsOnlyIsNotReadAgainWhenTheRegistryMoves) {
+    TEST_F(PanelAssetAppCommandTest, AnAssetWithEditorCommandsOnlyIsNotReadAgainWhenTheRegistryMoves) {
         ASSERT_NO_FATAL_FAILURE(Start(Asset("Plain", "Go")));
         const uint32_t before = _widget->GetHolder().Version();
 
@@ -857,7 +857,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_widget->GetHolder().Version(), before);
     }
 
-    TEST_F(PanelAssetGameCommandTest, AModelMadeAsAGameWouldIsCreatedFromTheAssetAndDrawnBesideAGameCommandButton) {
+    TEST_F(PanelAssetAppCommandTest, AModelMadeAsAGameWouldIsCreatedFromTheAssetAndDrawnBesideAGameCommandButton) {
         GameStylePanelModel::created = 0;
         ActivateFake(true);
         ASSERT_NO_FATAL_FAILURE(Start(Format(kGameAsset, kDeal)));

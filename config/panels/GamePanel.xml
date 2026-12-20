@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <PanelAsset id="GamePanel" title="Game" command="view.game" category="Game" open="false" width="420" height="560">
   <sources>
-    <item name="panel" model="GamePanelAssetModel"/>
-    <item name="game" model="ActiveGameSourceModel"/>
+    <item name="panel" model="AppPanelAssetModel"/>
+    <item name="game" model="ActiveAppSourceModel"/>
   </sources>
   <elements>
     <element type="PanelEmptyState" id="noGame" icon="gamepad-2" text="No game is active" visible="!panel.hasGame"/>
