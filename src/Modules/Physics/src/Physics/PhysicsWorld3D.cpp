@@ -29,6 +29,7 @@ namespace BECore {
 
     PhysicsWorld3D::PhysicsWorld3D(Scene& scene) : _scene(scene), _state(MakeUnique<PhysicsWorld3DState>()) {
         Subscribe<ModelEvents::ModelReloadedEvent, &PhysicsWorld3D::OnModelReloaded>(this);
+        Subscribe<SceneEvents::SceneUpdateEvent, &PhysicsWorld3D::OnSceneUpdate>(this);
     }
 
     PhysicsWorld3D::~PhysicsWorld3D() {
@@ -400,6 +401,12 @@ namespace BECore {
             record.refused = PhysicsCharacterRefusal::TwoDimensional;
             const SceneNode& node = record.component->GetNode();
             LOG_ERROR("Physics: no character for the node '{}': {}", PhysicsNodePath(node), DescribeCharacterRefusal3D(record.refused, node));
+        }
+    }
+
+    void PhysicsWorld3D::OnSceneUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
+        if (_scene.IsActive() && IsBuilt()) {
+            WritePhysicsRopeSkins3D(*_state, _scene);
         }
     }
 

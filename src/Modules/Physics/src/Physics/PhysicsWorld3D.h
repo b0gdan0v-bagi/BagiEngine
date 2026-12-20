@@ -5,6 +5,7 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/PassKey.h>
 #include <Events/ModelEvents.h>
+#include <Events/SceneEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/Components/CharacterControllerComponent.h>
 #include <Physics/Components/RopeComponent.h>
@@ -140,6 +141,8 @@ namespace BECore {
         void Drop();
         /// The shapes of the colliders of the reloaded model are made anew: a step and a preview compare the path, which a new file keeps
         void OnModelReloaded(const ModelEvents::ModelReloadedEvent& event);
+        /// The joints that ropes drive are written here: the global event of a frame comes after every animator of the scene
+        void OnSceneUpdate(const SceneEvents::SceneUpdateEvent& event);
         /// True when the scene has a 2D world component, which wins; logs that once while it is so
         bool IsRunIn2D();
         void SortRecordsByTree();

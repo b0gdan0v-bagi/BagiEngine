@@ -43,6 +43,10 @@ namespace BECore {
      * it hangs, and an end whose pin was written goes to the new place in `switchSeconds` of the world's steps. `length` and `radius` are in scene units, a `length` of 0 being the distance between
      * the two pins when the rope is laid. `stiffness` goes from 0 (limp) to 1, `damping` is the share of its speed a particle loses in a second and `friction` that against what the rope lies on,
      * which `collidesWith` names by the collision layers, all of them when it is empty. The flag of IComponent::IsEnabled() takes the rope away, and it is laid anew when switched on.
+     *
+     * `joints` names nodes of the model on the component's own node, from `start` to `end`, for a rope that is seen: it has a particle per joint in
+     * place of `segments`, its segments are as long as at the rest pose (shared out to make up `length` when that is not 0), and each frame the
+     * joints take the rope. A clamped end then turns its joint as the pin is turned, and leaves it the way the chain does at rest.
      */
     class RopeComponent : public IComponent {
         BE_CLASS(RopeComponent, ICON = spline, CATEGORY = physics)
@@ -110,6 +114,11 @@ namespace BECore {
         }
         void SetCollidesWith(const Vector<PoolString>& layers);
 
+        [[nodiscard]] const Vector<PoolString>& GetJoints() const {
+            return _joints;
+        }
+        void SetJoints(const Vector<PoolString>& joints);
+
         /// The places of the particles from the start to the end, in scene units; empty while there is no rope. Valid until the next step
         [[nodiscard]] Span<const Vec3> GetParticles() const;
 
@@ -130,6 +139,7 @@ namespace BECore {
         BE_REFLECT_FIELD float _damping = 1.0f;
         BE_REFLECT_FIELD float _friction = 0.5f;
         BE_REFLECT_FIELD Vector<PoolString> _collidesWith;
+        BE_REFLECT_FIELD Vector<PoolString> _joints;
         PhysicsWorld3D* _world3D = nullptr;
         uint32_t _physicsRecord3D = 0;  // its record in _world3D
     };

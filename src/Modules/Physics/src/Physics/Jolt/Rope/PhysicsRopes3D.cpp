@@ -24,31 +24,6 @@ namespace BECore {
 
         constexpr Array<StringView, 2> kPinFields{"start", "end"};
 
-        /// The map from the space of @p node into the scene; empty where a scale of the node or above it is not even and positive
-        Optional<PhysicsFrame3D> ComposeNode(const SceneNode& node) {
-            const Optional<PhysicsFrame3D> above = ComposeAbove3D(node);
-            const Optional<float> scale = FindEvenScale3D(node);
-            if (!above || !scale) {
-                return {};
-            }
-            const TransformComponent* const transform = node.FindTransform();
-            const BodyPose3D pose = transform != nullptr ? ComposePose3D(ReadBodyInputs3D(*transform, *above)) : BodyPose3D{above->position, above->rotation};
-            return PhysicsFrame3D{pose.position, pose.rotation, above->scale * *scale};
-        }
-
-        /// The turn of an affine @p matrix, its scale and shear taken out; none for one that has no direction left
-        JPH::Quat TurnOf(const Mat4& matrix) {
-            const auto column = [&matrix](size_t index, float w) { return JPH::Vec4(matrix(0, index), matrix(1, index), matrix(2, index), w); };
-            const JPH::Mat44 basis(column(0, 0.0f), column(1, 0.0f), column(2, 0.0f), JPH::Vec4(0.0f, 0.0f, 0.0f, 1.0f));
-            for (uint32_t axis = 0; axis < 3; ++axis) {
-                if (basis.GetColumn3(axis).Length() < kMinDirection) {
-                    return JPH::Quat::sIdentity();
-                }
-            }
-            JPH::Vec3 scale;
-            return basis.Decompose(scale).GetQuaternion().Normalized();
-        }
-
         /// The node of the model of @p renderer named @p name, from @p cache while it still says so
         Optional<uint32_t> FindJoint(const ModelRendererComponent& renderer, PoolString name, PhysicsRopeJoint3D& cache) {
             if (!renderer.GetModel()) {
@@ -65,15 +40,6 @@ namespace BECore {
             return cache.node;
         }
 
-        /// Where the end of a switched pin is on its way to @p target
-        PhysicsRopeHold3D BlendHold(const PhysicsRopeEnd3D& end, const PhysicsRopeHold3D& target) {
-            if (!(end.elapsed < end.seconds)) {
-                return target;
-            }
-            const float share = end.elapsed / end.seconds;
-            return {end.from.position + (target.position - end.from.position) * share, end.from.rotation.SLERP(target.rotation, share).Normalized()};
-        }
-
         /// The end of a hanging rope starts from where it is towards @p pin
         void SwitchEnd(PhysicsRopeRecord3D& record, size_t index, const RopePin& pin, float switchSeconds) {
             PhysicsRopeEnd3D& end = record.ends[index];
@@ -81,7 +47,7 @@ namespace BECore {
             const size_t first = index == 0 ? 0 : positions.size() - 1;
             const size_t next = index == 0 ? 1 : positions.size() - 2;
             // The turn starts from the way the chain leaves the end now, so that the clamp of the new pin does not snap it over
-            const JPH::Vec3 leaving = end.held.rotation * -JPH::Vec3::sAxisY();
+            const JPH::Vec3 leaving = end.held.rotation * end.leaving;
             const JPH::Vec3 towards = (positions[next] - positions[first]).NormalizedOr(leaving);
             end.from = {end.held.position, (JPH::Quat::sFromTo(leaving, towards) * end.held.rotation).Normalized()};
             end.seconds = end.asked.value_or(switchSeconds);
@@ -141,6 +107,52 @@ namespace BECore {
             const Vector<float> restLengths(segments, length / static_cast<float>(segments));
             record.solver.Lay({points.data(), points.size()}, {restLengths.data(), restLengths.size()});
             record.laid = true;
+            record.skin.joints.clear();
+            for (PhysicsRopeEnd3D& end : record.ends) {
+                end.leaving = -JPH::Vec3::sAxisY();
+            }
+        }
+
+        /// The length of the chain of @p skin as the model lies at rest, in the units of the model
+        [[nodiscard]] float MeasureSkin(const PhysicsRopeSkin3D& skin) {
+            float length = 0.0f;
+            for (size_t i = 1; i < skin.restPositions.size(); ++i) {
+                length += (skin.restPositions[i] - skin.restPositions[i - 1]).Length();
+            }
+            return length;
+        }
+
+        /// Lays the solver of @p record as its joints lie at rest under @p frame, moved onto the pins: by the one pin, or by each at its end and
+        /// by shares of both between
+        void LaySkin(PhysicsRopeRecord3D& record, const Array<Optional<PhysicsRopeHold3D>, 2>& holds, const PhysicsFrame3D& frame, float unitsPerMeter) {
+            const PhysicsRopeSkin3D& skin = record.skin;
+            const size_t count = skin.restPositions.size();
+            const float share = record.restLength / MeasureSkin(skin);
+            Vector<JPH::Vec3> points(count);
+            Vector<float> restLengths(count - 1);
+            for (size_t i = 0; i < count; ++i) {
+                points[i] = frame.Apply(skin.restPositions[i]) / unitsPerMeter;
+            }
+            for (size_t i = 0; i + 1 < count; ++i) {
+                restLengths[i] = (skin.restPositions[i + 1] - skin.restPositions[i]).Length() * share;
+            }
+            Array<Optional<JPH::Vec3>, 2> shifts;
+            if (holds[0]) {
+                shifts[0] = holds[0]->position - points.front();
+            }
+            if (holds[1]) {
+                shifts[1] = holds[1]->position - points.back();
+            }
+            const JPH::Vec3 first = shifts[0].value_or(shifts[1].value_or(JPH::Vec3::sZero()));
+            const JPH::Vec3 last = shifts[1].value_or(first);
+            for (size_t i = 0; i < count; ++i) {
+                const float along = static_cast<float>(i) / static_cast<float>(count - 1);
+                points[i] += first * (1.0f - along) + last * along;
+            }
+            record.solver.Lay({points.data(), points.size()}, {restLengths.data(), restLengths.size()});
+            record.laid = true;
+            record.ends[0].leaving = skin.restRotations.front().Conjugated() * (skin.restPositions[1] - skin.restPositions[0]).Normalized();
+            record.ends[1].leaving = skin.restRotations.back().Conjugated() * (skin.restPositions[count - 2] - skin.restPositions[count - 1]).Normalized();
         }
 
         void StepRope(PhysicsWorld3DState& state, SceneNode& root, PhysicsRopeRecord3D& record, float deltaTime) {
@@ -170,8 +182,18 @@ namespace BECore {
                 }
             }
 
-            if (record.laid && (record.laidSegments != values.segments || record.laidLength != values.length || record.pinned != pinned)) {
-                UnlayPhysicsRope3D(record);
+            const Vector<PoolString>& joints = component.GetJoints();
+            if (record.laid) {
+                bool anew = record.laidLength != values.length || record.pinned != pinned || record.skin.joints != joints;
+                if (joints.empty()) {
+                    anew = anew || record.laidSegments != values.segments;
+                } else {
+                    const IntrusivePtr<ModelRendererComponent> renderer = component.GetNode().GetComponent<ModelRendererComponent>();
+                    anew = anew || !renderer || renderer->GetLoadCount() != record.skin.loadCount;
+                }
+                if (anew) {
+                    UnlayPhysicsRope3D(record);
+                }
             }
             // Where the ends are held in this step: what the pins name, or on the way there after a switch
             Array<Optional<PhysicsRopeHold3D>, 2> places = holds;
@@ -187,7 +209,7 @@ namespace BECore {
                     }
                     if (holds[end]) {
                         ropeEnd.elapsed = eastl::min(ropeEnd.elapsed + deltaTime, ropeEnd.seconds);
-                        places[end] = BlendHold(ropeEnd, *holds[end]);
+                        places[end] = BlendRopeHold3D(ropeEnd, *holds[end]);
                         // A pin that jumped farther than the rope reaches would whip it across the scene
                         jumped = jumped || (places[end]->position - ropeEnd.held.position).Length() > record.restLength;
                     }
@@ -198,12 +220,21 @@ namespace BECore {
                 }
             }
 
+            // Of the node of the rope: needed to lay one, and a skinned one has no shape without it
+            Optional<PhysicsFrame3D> own;
             if (!record.laid && refusal == PhysicsRopeRefusal::None) {
+                own = ComposeRopeFrame3D(component.GetNode());
                 float length = values.length;
-                if (length == 0.0f && holds[0] && holds[1]) {
+                if (!joints.empty()) {
+                    if (!own || !IsInReach(own->position / unitsPerMeter) || !BindRopeSkin3D(component.GetNode(), {joints.data(), joints.size()}, record.skin, state.ropeSkinScratch)) {
+                        refusal = PhysicsRopeRefusal::BadJoints;
+                    } else if (length == 0.0f) {
+                        length = MeasureSkin(record.skin) * own->scale / unitsPerMeter;
+                    }
+                } else if (length == 0.0f && holds[0] && holds[1]) {
                     length = (holds[1]->position - holds[0]->position).Length();
                 }
-                if (length < PhysicsLimits::kMinRopeMetres) {
+                if (refusal == PhysicsRopeRefusal::None && length < PhysicsLimits::kMinRopeMetres) {
                     refusal = PhysicsRopeRefusal::NoLength;
                 }
                 record.restLength = length;
@@ -219,9 +250,12 @@ namespace BECore {
                 if (refusal != PhysicsRopeRefusal::None) {
                     return;
                 }
-                const Optional<PhysicsFrame3D> origin = ComposeNode(component.GetNode());
-                const JPH::Vec3 place = origin ? origin->position / unitsPerMeter : JPH::Vec3::sZero();
-                Lay(record, places, IsInReach(place) ? place : JPH::Vec3::sZero(), gravity.NormalizedOr(-JPH::Vec3::sAxisY()));
+                if (joints.empty()) {
+                    const JPH::Vec3 place = own ? own->position / unitsPerMeter : JPH::Vec3::sZero();
+                    Lay(record, places, IsInReach(place) ? place : JPH::Vec3::sZero(), gravity.NormalizedOr(-JPH::Vec3::sAxisY()));
+                } else {
+                    LaySkin(record, places, *own, unitsPerMeter);
+                }
                 record.laidSegments = values.segments;
                 record.laidLength = values.length;
                 record.pinned = pinned;
@@ -232,7 +266,7 @@ namespace BECore {
                 }
             }
 
-            const uint32_t last = values.segments;
+            const uint32_t last = static_cast<uint32_t>(record.solver.GetPositions().size()) - 1;
             for (size_t end = 0; end < 2; ++end) {
                 record.ends[end].asked.reset();
                 if (!places[end]) {
@@ -241,7 +275,7 @@ namespace BECore {
                 record.ends[end].held = *places[end];
                 Optional<JPH::Vec3> axis;
                 if (pins[end]->clamp) {
-                    axis = places[end]->rotation * -JPH::Vec3::sAxisY();
+                    axis = places[end]->rotation * record.ends[end].leaving;
                 }
                 record.solver.HoldEnd(end == 0 ? 0 : last, places[end]->position, axis);
             }
@@ -263,13 +297,44 @@ namespace BECore {
 
     }  // namespace
 
+    Optional<PhysicsFrame3D> ComposeRopeFrame3D(const SceneNode& node) {
+        const Optional<PhysicsFrame3D> above = ComposeAbove3D(node);
+        const Optional<float> scale = FindEvenScale3D(node);
+        if (!above || !scale) {
+            return {};
+        }
+        const TransformComponent* const transform = node.FindTransform();
+        const BodyPose3D pose = transform != nullptr ? ComposePose3D(ReadBodyInputs3D(*transform, *above)) : BodyPose3D{above->position, above->rotation};
+        return PhysicsFrame3D{pose.position, pose.rotation, above->scale * *scale};
+    }
+
+    JPH::Quat FindRopeTurn3D(const Mat4& matrix) {
+        const auto column = [&matrix](size_t index) { return JPH::Vec4(matrix(0, index), matrix(1, index), matrix(2, index), 0.0f); };
+        const JPH::Mat44 basis(column(0), column(1), column(2), JPH::Vec4(0.0f, 0.0f, 0.0f, 1.0f));
+        for (uint32_t axis = 0; axis < 3; ++axis) {
+            if (basis.GetColumn3(axis).Length() < kMinDirection) {
+                return JPH::Quat::sIdentity();
+            }
+        }
+        JPH::Vec3 scale;
+        return basis.Decompose(scale).GetQuaternion().Normalized();
+    }
+
+    PhysicsRopeHold3D BlendRopeHold3D(const PhysicsRopeEnd3D& end, const PhysicsRopeHold3D& target) {
+        if (!(end.elapsed < end.seconds)) {
+            return target;
+        }
+        const float share = end.elapsed / end.seconds;
+        return {end.from.position + (target.position - end.from.position) * share, end.from.rotation.SLERP(target.rotation, share).Normalized()};
+    }
+
     std::expected<PhysicsRopeHold3D, PhysicsRopeRefusal> ResolveRopePin3D(SceneNode& root, const RopePin& pin, size_t end, float unitsPerMeter, PhysicsRopeJoint3D& joint, String& segmentBuffer) {
         const auto found = FindSceneNodeByPath(root, pin.node, segmentBuffer);
         if (!found || *found == nullptr) {
             return std::unexpected(end == 0 ? PhysicsRopeRefusal::NoStartNode : PhysicsRopeRefusal::NoEndNode);
         }
         const SceneNode& node = **found;
-        const Optional<PhysicsFrame3D> frame = ComposeNode(node);
+        const Optional<PhysicsFrame3D> frame = ComposeRopeFrame3D(node);
         const PhysicsRopeRefusal bad = end == 0 ? PhysicsRopeRefusal::BadStartPin : PhysicsRopeRefusal::BadEndPin;
         if (!frame) {
             return std::unexpected(bad);
@@ -284,7 +349,7 @@ namespace BECore {
             }
             const Mat4& matrix = renderer->GetNodeMatrices()[*index];
             point = ToJolt(matrix.TransformPoint(pin.offset));
-            rotation = rotation * TurnOf(matrix);
+            rotation = rotation * FindRopeTurn3D(matrix);
         }
         const JPH::Vec3 position = frame->Apply(point) / unitsPerMeter;
         if (!IsInReach(position)) {
@@ -326,6 +391,21 @@ namespace BECore {
                 problems.Add(ContentSeverity::Error, kPinFields[end], DescribeRopeRefusal3D(hold.error()));
             }
         }
+        const Vector<PoolString>& joints = component.GetJoints();
+        if (!joints.empty()) {
+            // A node file has no model loaded to look in
+            if (scene != nullptr) {
+                PhysicsRopeSkin3D skin;
+                PhysicsRopeSkinScratch3D scratch;
+                if (!ComposeRopeFrame3D(component.GetNode()) || !BindRopeSkin3D(component.GetNode(), {joints.data(), joints.size()}, skin, scratch)) {
+                    problems.Add(ContentSeverity::Error, "joints", DescribeRopeRefusal3D(PhysicsRopeRefusal::BadJoints));
+                }
+            }
+            if (values.length > 0.0f && values.length < PhysicsLimits::kMinRopeMetres) {
+                problems.Add(ContentSeverity::Error, "length", DescribeRopeRefusal3D(PhysicsRopeRefusal::NoLength));
+            }
+            return;
+        }
         const bool bothPinned = !pins[0]->node.empty() && !pins[1]->node.empty();
         const bool together = holds[0] && holds[1] && (holds[1]->position - holds[0]->position).Length() < PhysicsLimits::kMinRopeMetres;
         if (values.length < PhysicsLimits::kMinRopeMetres && (values.length > 0.0f || !bothPinned || together)) {
@@ -356,6 +436,11 @@ namespace BECore {
                 return badPin(kPinFields[0]);
             case PhysicsRopeRefusal::BadEndPin:
                 return badPin(kPinFields[1]);
+            case PhysicsRopeRefusal::BadJoints:
+                return Format(
+                    "'joints' names no chain: it takes 2 to {} nodes of the model that the ModelRendererComponent of the rope's node shows, each once, none with a matrix, neighbours apart, and "
+                    "an even positive scale of that node",
+                    PhysicsLimits::kMaxRopeSegments + 1);
             case PhysicsRopeRefusal::NoLength:
                 return Format("there is no length of {} m or more to lay: a 'length' of 0 is the distance between two pins apart, so it needs both ends pinned", PhysicsLimits::kMinRopeMetres);
         }

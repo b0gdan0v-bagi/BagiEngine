@@ -109,6 +109,11 @@ namespace BECore {
         OnPropertyWritten("collidesWith");
     }
 
+    void RopeComponent::SetJoints(const Vector<PoolString>& joints) {
+        _joints = joints;
+        OnPropertyWritten("joints");
+    }
+
     Span<const Vec3> RopeComponent::GetParticles() const {
         return _world3D != nullptr ? _world3D->FindParticles(*this, {}) : Span<const Vec3>{};
     }

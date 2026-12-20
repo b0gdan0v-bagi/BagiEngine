@@ -6,11 +6,14 @@
 #include <Jolt/Math/Quat.h>
 #include <Jolt/Math/Vec3.h>
 // clang-format on
+#include <BECore/Math/Mat4.h>
 #include <BECore/Math/Vec3.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <Physics/Components/RopeComponent.h>
 #include <Physics/Internal/PhysicsRules.h>
+#include <Physics/Jolt/PhysicsPose3D.h>
+#include <Physics/Jolt/Rope/RopeSkinOutput3D.h>
 #include <Physics/Jolt/Rope/RopeSolver3D.h>
 #include <cstdint>
 #include <expected>
@@ -28,7 +31,7 @@ namespace BECore {
     struct PhysicsWorld3DState;
 
     /// Why a RopeComponent has no rope; a pin refusal of a rope that is there leaves that end where it was
-    CORE_ENUM(PhysicsRopeRefusal, uint8_t, None, TwoDimensional, NoStartNode, NoEndNode, NoStartJoint, NoEndJoint, BadStartPin, BadEndPin, NoLength)
+    CORE_ENUM(PhysicsRopeRefusal, uint8_t, None, TwoDimensional, NoStartNode, NoEndNode, NoStartJoint, NoEndJoint, BadStartPin, BadEndPin, BadJoints, NoLength)
 
     /// Where a pin holds its end, in metres
     struct PhysicsRopeHold3D {
@@ -51,6 +54,7 @@ namespace BECore {
         float elapsed = 0.0f;
         Optional<float> asked;  // the blend SetPin() asked of the switch the next step sees
         PhysicsRopeJoint3D joint;
+        JPH::Vec3 leaving = -JPH::Vec3::sAxisY();  // the way a clamped end leaves its pin, in the space of what holds it
     };
 
     struct PhysicsRopeRecord3D {
@@ -60,6 +64,7 @@ namespace BECore {
         PhysicsRopeValues3D values;  // as last checked
         Array<bool, 2> pinned{};     // which ends it was laid with
         Array<PhysicsRopeEnd3D, 2> ends{};
+        PhysicsRopeSkin3D skin;                                 // the joints it drives
         uint32_t laidSegments = 0;                              // of the values it was laid with
         float laidLength = 0.0f;                                // as laidSegments
         float restLength = 0.0f;                                // of the whole rope, in metres
@@ -76,6 +81,15 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<PhysicsRopeHold3D, PhysicsRopeRefusal> ResolveRopePin3D(SceneNode& root, const RopePin& pin, size_t end, float unitsPerMeter, PhysicsRopeJoint3D& joint,
                                                                                         String& segmentBuffer);
+
+    /// The map from the space of @p node into the scene; empty where a scale of the node or above it is not even and positive
+    [[nodiscard]] Optional<PhysicsFrame3D> ComposeRopeFrame3D(const SceneNode& node);
+
+    /// The turn of an affine @p matrix, its scale and shear taken out; none for one that has no direction left
+    [[nodiscard]] JPH::Quat FindRopeTurn3D(const Mat4& matrix);
+
+    /// Where the end of a switched pin is on its way to @p target
+    [[nodiscard]] PhysicsRopeHold3D BlendRopeHold3D(const PhysicsRopeEnd3D& end, const PhysicsRopeHold3D& target);
 
     /// Lays what is to be laid and steps every rope of an enabled component, after the bodies of the step were written into their nodes
     void StepPhysicsRopes3D(PhysicsWorld3DState& state, Scene& scene, float deltaTime);
