@@ -1,11 +1,10 @@
 // The inspector's rows of a node and a component reference: a pick goes through the ReferenceHost into one history step, and only nodes that can be named are
 // offered.
 
-#include "SceneReferencesTest.h"
-
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/SceneReferencesTest.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>

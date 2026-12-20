@@ -1,9 +1,8 @@
 // A reference made through the scene history (SceneEditHistory::MakeReference): the ids it gives and the field change are one step.
 
-#include "SceneReferencesTest.h"
-
 #include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/SceneReferencesTest.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>

@@ -6,6 +6,7 @@
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <EASTL/sort.h>
 #include <random>
@@ -419,7 +420,7 @@ namespace BECore {
                 AppendSceneNodePath(problem.nodePath, later);
                 String found;
                 AppendSceneNodePath(found, first);
-                problem.field = later.GetRefId() == id ? "refId" : "instanceId";
+                problem.field = later.GetRefId() == id ? kNodeRefIdAttribute : kNodeInstanceIdAttribute;
                 problem.text = id;
                 problem.message = Format("the id '{}' is also that of the node '{}', which references find", id.ToStringView(), found);
                 problem.duplicateId = true;

@@ -25,6 +25,7 @@ namespace BECore {
         constexpr const char* kChildInTheWay = "a child of that name is in the way: revert the added one first";
         constexpr const char* kElementInTheWay = "an element of that name is in the way: revert the added one first";
         constexpr const char* kNoStepOfNodeField = "the history keeps no step of this field of a node";
+        constexpr const char* kIdOfReferences = "references name the node by this id: it is neither reverted nor written into the node file";
 
         /// The fields of a node that are its tree and its link, which are compared node by node
         bool IsNodeTreeField(const FieldRef& field) {
@@ -341,7 +342,9 @@ namespace BECore {
                 item.prefab = eastl::move(prefabText);
                 item.label = Labelled(path, String(name.data(), name.size()));
                 item._prefabNode = &prefab;
-                if (name != kNameField && name != kLayerField) {
+                if (name == kNodeRefIdAttribute) {
+                    item.refusal = kIdOfReferences;
+                } else if (name != kNameField && name != kLayerField) {
                     item.refusal = kNoStepOfNodeField;
                 }
                 _owner._items.push_back(eastl::move(item));

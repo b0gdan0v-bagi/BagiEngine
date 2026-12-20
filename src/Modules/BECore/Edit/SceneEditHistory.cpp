@@ -19,8 +19,6 @@ namespace BECore {
 
         /// The serialized name of the node's own field that `SceneNodeLayerCommand` writes
         constexpr StringView kLayerField = "layer";
-        /// The same for `SceneNodeIdCommand`, beside `kNodeInstanceIdAttribute`
-        constexpr StringView kRefIdField = "refId";
 
         /// The root counts too
         bool IsInScene(Scene& scene, const SceneNode& node) {
@@ -525,7 +523,7 @@ namespace BECore {
         Vector<EditKey> keys;
         // Ahead of the fields, so that a redo has the ids in place when a component hears of the text that names them
         for (const SceneEditCapture::GivenId& given : capture._ids) {
-            keys.push_back({given.node, {}, 0, {}, {}, given.isInstanceId ? kNodeInstanceIdAttribute : kRefIdField});
+            keys.push_back({given.node, {}, 0, {}, {}, given.isInstanceId ? kNodeInstanceIdAttribute : kNodeRefIdAttribute});
             step.commands.push_back(MakeUnique<SceneNodeIdCommand>(given.node, given.id, given.isInstanceId));
         }
         capture._ids.clear();

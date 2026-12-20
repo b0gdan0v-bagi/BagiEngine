@@ -1,11 +1,10 @@
 #pragma once
 
-#include "SceneReferencesTest.h"
-
 #include <BECore/Reflection/ObjectRef.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Resource/XmlResource.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/SceneReferencesTest.h>
 #include <BECore/Types/Types.h>
 
 namespace BECore::Tests {

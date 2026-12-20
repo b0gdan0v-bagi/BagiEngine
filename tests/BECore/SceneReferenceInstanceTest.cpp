@@ -1,11 +1,14 @@
-#include "SceneReferencesTest.h"
-
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ConfigNames.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Edit/InstanceOverrides.h>
+#include <BECore/Edit/NodeFileSync.h>
+#include <BECore/Edit/PlaySession.h>
+#include <BECore/Edit/SceneEditHistory.h>
 #include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
+#include <BECore/Scene/NodeFileDocumentSource.h>
 #include <BECore/Scene/NodeFileImages.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneConfigWriter.h>
@@ -14,6 +17,8 @@
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <BECore/Scene/SceneNodePath.h>
 #include <BECore/Scene/SceneReferences.h>
+#include <BECore/SceneReferencesTest.h>
+#include <BECore/Widgets/ContentDocuments.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
@@ -95,6 +100,10 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
+            // What a test that edits set in the services, also when it failed half way
+            CoreManager::GetPlaySession().Reset();
+            CoreManager::GetSceneEditHistory().Clear();
+            EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             RemoveDirectory(_folder);
         }
@@ -214,6 +223,61 @@ namespace BECore::Tests {
         NodeFileImages images(_fileSystem);
         InstanceOverrides overrides(images);
         EXPECT_TRUE(overrides.Of(Node("Pair")).empty());
+    }
+
+    TEST_F(SceneReferenceInstanceTest, AnApplyWritesNoReferenceThatNamesNothingInsideTheNodeFile) {
+        ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Pair" name="First"/><node ref="nodes/Pair" name="Second"/>)"));
+        EngineEnvironment::UseSceneManager(_manager);
+        SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+        history.Clear();
+        CoreManager::GetPlaySession().Reset();
+        CoreManager::GetPlaySession().BeginEditing();
+        NodeFileImages images(_fileSystem);
+        NodeFileSync sync(images);
+        InstanceOverrides overrides(images);
+        ContentDocuments documents;
+        NodeFileDocumentSource nodes(_fileSystem, []() -> ConfigManager* { return nullptr; }, [this]() -> Scene* { return _scene; });
+        ContentDocumentsHandle handle = documents.Add(nodes);
+
+        // One pick names a node that only an id of this instance reaches, the other one a node the file has an id for
+        SceneNode& a = Node("First/A");
+        IComponent* const components[] = {&Link(a)};
+        SceneEditCapture capture;
+        history.BeginEdit(*_scene, capture, components);
+        const Optional<PoolString> unnamed = history.MakeReference(*_scene, capture, a, Node("First/C"));
+        const Optional<PoolString> named = history.MakeReference(*_scene, capture, a, Node("First/B"));
+        ASSERT_TRUE(unnamed);
+        ASSERT_TRUE(named);
+        Link(a).target = NodeRef(*unnamed);
+        Link(a).link = ComponentRef<SrLinkComponent>(*named);
+        ASSERT_TRUE(history.CommitEdit(*_scene, capture, "Pick"));
+
+        // And a child added to the instance that names the same node
+        const IntrusivePtr<SceneNode> added = _scene->CreateNode("D"_intern, &Node("First"));
+        added->SetGenerated(false);
+        added->AddComponent(New<SrLinkComponent>());
+        Link(*added).target = NodeRef(TextFor(*added, Node("First/C")));
+        ASSERT_TRUE(history.RecordAddedNode(*_scene, *added));
+
+        LogRecorder log;
+        const PrefabApplyResult result = overrides.ApplyToPrefab(*_scene, PrefabApplyRequest::OfNode(Node("First")), history.GetJournal(), documents, sync);
+        LogEvent::Flush();
+
+        EXPECT_TRUE(result.error.empty()) << result.error.c_str();
+        EXPECT_EQ(result.applied, 1u);
+        const auto says = [&result](StringView part) {
+            return eastl::any_of(result.skipped.begin(), result.skipped.end(), [part](const String& line) { return line.find(part.data(), 0, part.size()) != String::npos; });
+        };
+        EXPECT_TRUE(says("SrLinkComponent.target: the reference")) << "the field";
+        EXPECT_TRUE(says("child D added: the reference")) << "the added child";
+        EXPECT_TRUE(says("refId: references name the node by this id")) << "the id the pick gave";
+        EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+        EXPECT_EQ(ReadFile(_folder / "root" / "config" / "nodes" / "Pair.xml").find(unnamed->CStr()), String::npos);
+        // The other instance follows the file: the resolving pick is there, the other one is not
+        SceneNode& second = Node("Second/A");
+        EXPECT_EQ(Link(second).link.Get(second), &Link(Node("Second/B")));
+        EXPECT_EQ(Link(second).target.Get(second), &Node("Second/B"));
+        EXPECT_EQ(Link(Node("First/A")).target.Get(Node("First/A")), &Node("First/C"));
     }
 
     TEST_F(SceneReferenceInstanceTest, ADuplicateGetsNewIdsAndItsInnerReferencesPointIntoIt) {
