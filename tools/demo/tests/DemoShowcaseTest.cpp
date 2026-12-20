@@ -11,6 +11,7 @@
 #include <BECore/Scene/Spatial/DirectionalLightComponent.h>
 #include <BECore/Scene/Spatial/EnvironmentComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/ParticleEmitter3DComponent.h>
 #include <BECore/Scene/Spatial/PointLightComponent.h>
 #include <BECore/Scene/Spatial/SpotLightComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -296,6 +297,18 @@ namespace BECore::Demo::Tests {
         EXPECT_TRUE(lamps.front()->_castShadow);
         EXPECT_EQ(CountEnabled(All<PointLightComponent>()) + CountEnabled(All<SpotLightComponent>()), 3u) << "the lamp's cone, the coal and the phone";
         EXPECT_NE(Node("CoalGlow").GetComponent<AnimationPlayerComponent>(), nullptr);
+    }
+
+    /// The coal's smoke goes on for as long as the scene, and a held frame loop may stop it: it is decoration
+    TEST_F(DemoShowcaseTest, TheHookahSmokesForEverAsADecorationWithItsOwnSprite) {
+        const auto emitters = All<ParticleEmitter3DComponent>();
+        ASSERT_EQ(emitters.size(), 1u);
+        const ParticleEmitter3DComponent& smoke = *emitters.front();
+        EXPECT_TRUE(smoke.IsEnabled());
+        EXPECT_TRUE(smoke._playOnStart);
+        EXPECT_TRUE(smoke._effect.looping);
+        EXPECT_EQ(smoke._effect.frameClass, ParticleFrameClass::DecorativeLoop);
+        EXPECT_TRUE(FindAsset(smoke._effect.texturePath.ToStringView()).has_value()) << smoke._effect.texturePath.CStr();
     }
 
     /// The room hides the sky, so it only lights; indoors there is no fog

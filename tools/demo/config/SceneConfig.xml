@@ -164,6 +164,22 @@
             </component>
           </components>
         </node>
+        <!-- A faint column of smoke over the coal (assets/make_smoke.py) -->
+        <node name="HookahSmoke">
+          <components>
+            <component type="TransformComponent" x="0.55" y="0.8" z="-0.42" />
+            <component type="ParticleEmitter3DComponent" lit="true">
+              <effect looping="true" rate="6" maxParticles="32" seed="5" lifetimeMin="2.6" lifetimeMax="3.6" shape="Circle" shapeRadius="0.012" speedMin="0.07" speedMax="0.11" spread="22" gravityY="0.012" sizeJitter="0.25" rotationJitter="180" texturePath="assets/textures/demo_smoke.png" blend="Alpha" frameClass="DecorativeLoop">
+                <size from="0.045" to="0.24" />
+                <rotation from="0" to="50" />
+                <color>
+                  <from r="215" g="215" b="225" a="80" />
+                  <to r="215" g="215" b="225" a="0" />
+                </color>
+              </effect>
+            </component>
+          </components>
+        </node>
         <!-- The phone's screen on West's face -->
         <node name="PhoneGlow">
           <components>
