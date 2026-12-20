@@ -31,6 +31,7 @@ class FakeComfy:
         self.missing_folders = set()  # answer 404, as ComfyUI does for a folder only a custom node registers
         self.history_polls_before_done = 1
         self.fail_generation = False
+        self.output = ("images", "artgen_check_00001_.png")  # the history key of the output node and its file
         self.prompts = []
         self._polls = 0
 
@@ -56,7 +57,7 @@ class FakeComfy:
             if self.fail_generation:
                 return 200, {"p1": {"status": {"status_str": "error", "completed": False, "messages": [["execution_error", {}]]}}}
             return 200, {"p1": {"status": {"status_str": "success", "completed": True},
-                                "outputs": {"9": {"images": [{"filename": "artgen_check_00001_.png", "type": "output"}]}}}}
+                                "outputs": {"9": {self.output[0]: [{"filename": self.output[1], "type": "output"}]}}}}
         return 404, {"error": path}
 
 
@@ -145,6 +146,20 @@ def test_generate_sends_the_workflow_and_returns_the_files(fake, capsys):
     assert sent == original
 
 
+def test_generate_model_queues_the_trellis2_workflow_with_fresh_seeds_and_needs_its_models(fake, capsys):
+    fake.output = ("3d", "artgen_check_model_00001_.glb")
+    assert comfyui_check.main(["--url", fake.url, "--generate", "model", "--json"]) == comfyui_check.EXIT_READY
+    assert json.loads(capsys.readouterr().out)["generation"]["files"] == ["artgen_check_model_00001_.glb"]
+    sent, = fake.prompts
+    original = json.loads(comfyui_check.MODEL_WORKFLOW.read_text(encoding="utf-8"))
+    assert all(sent[n]["inputs"]["seed"] != node["inputs"]["seed"] for n, node in original.items() if "seed" in node["inputs"])
+    for model in [m for m in MANIFEST["models"] if m.get("kind") == "model"]:
+        fake.models[model["folder"]].remove(model["name"])
+    fake.prompts.clear()
+    assert comfyui_check.main(["--url", fake.url, "--generate", "model", "--json"]) == comfyui_check.EXIT_NOT_READY
+    assert any("install --model" in p for p in json.loads(capsys.readouterr().out)["problems"]) and fake.prompts == []
+
+
 def test_failed_generation_is_not_ready(fake):
     fake.fail_generation = True
     assert comfyui_check.main(["--url", fake.url, "--generate"]) == comfyui_check.EXIT_NOT_READY
@@ -214,6 +229,7 @@ LOADERS = {
     "IPAdapterModelLoader": ("ipadapter", "ipadapter_file"),
     "CLIPVisionLoader": ("clip_vision", "clip_name"),
     "ControlNetLoader": ("controlnet", "control_net_name"),
+    "UNETLoader": ("diffusion_models", "unet_name"),
 }
 
 
@@ -228,6 +244,37 @@ def test_every_engine_workflow_loads_only_manifest_models(workflow_file):
     for node in loaders:
         folder, field = LOADERS[node["class_type"]]
         assert (folder, node["inputs"][field]) in available
+
+
+# What no engine graph may hold, by licence (comfyui/CLAUDE.md, "3D models"): RMBG-2.0 (CC BY-NC), nvdiffrast (non-commercial),
+# Pixal3D (gated against the EU) and MoGe, which only Pixal3D's template branch loads. Matched in node classes and in every string input,
+# so a model file of those names behind a generic loader is caught too.
+BANNED_IN_GRAPHS = re.compile(r"rmbg|nvdiff|pixal3d|moge", re.IGNORECASE)
+
+
+@pytest.mark.parametrize("workflow_file", sorted(comfyui_check.WORKFLOW.parent.glob("*.json")), ids=lambda p: p.name)
+def test_no_engine_workflow_holds_a_node_or_file_its_licence_keeps_out(workflow_file):
+    if workflow_file.name.endswith(".inputs.json"):
+        pytest.skip("an input map, not a graph")
+    workflow = json.loads(workflow_file.read_text(encoding="utf-8"))
+    for node_id, node in workflow.items():
+        assert not BANNED_IN_GRAPHS.search(node["class_type"]), (node_id, node["class_type"])
+        for name, value in node["inputs"].items():
+            assert not (isinstance(value, str) and BANNED_IN_GRAPHS.search(value)), (node_id, name, value)
+
+
+def test_the_banned_names_are_caught():
+    for name in ("RMBG-2.0.safetensors", "Pixal3DConditioning", "pixal3d_int8_convrot.safetensors", "LoadMoGeModel", "NvdiffrastRender"):
+        assert BANNED_IN_GRAPHS.search(name), name
+
+
+def test_the_3d_models_of_the_manifest_are_the_ones_the_model_workflow_loads():
+    workflow = json.loads((comfyui_check.WORKFLOW.parent / "trellis2_model.json").read_text(encoding="utf-8"))
+    loaded = {(LOADERS[n["class_type"]][0], n["inputs"][LOADERS[n["class_type"]][1]]) for n in workflow.values() if n["class_type"] in LOADERS}
+    models = {(m["folder"], m["name"]) for m in MANIFEST["models"] if m.get("kind") == "model"}
+    assert models and models <= loaded
+    # Beside them only the image models it draws the picture with and cuts it out by
+    assert {(m["folder"], m["name"]) for m in MANIFEST["models"] if m.get("kind", "image") == "image"} == loaded - models
 
 
 def test_the_style_models_of_the_manifest_are_the_ones_the_style_workflows_load():

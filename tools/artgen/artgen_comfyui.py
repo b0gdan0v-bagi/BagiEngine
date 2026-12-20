@@ -562,14 +562,14 @@ class ComfyUIGenerator(Generator):
         entry = self._finished_entry(prompt_id, clock)
         images = []
         for output in entry.get("outputs", {}).values():
-            # SaveImage reports "images", SaveAudio "audio"; both are fetched by /view
-            for image in output.get("images", []) + output.get("audio", []):
+            # SaveImage reports "images", SaveAudio "audio", SaveGLB "3d"; all are fetched by /view
+            for image in output.get("images", []) + output.get("audio", []) + output.get("3d", []):
                 if image.get("type") != "output":
                     continue
                 query = urllib.parse.urlencode({k: image.get(k, "") for k in ("filename", "subfolder", "type")})
                 images.append(Image(self._http(f"/view?{query}", raw=True), image["filename"]))
         if not images:
-            raise GenerationError("ComfyUI finished without an output file (does the workflow end in SaveImage or SaveAudio?)")
+            raise GenerationError("ComfyUI finished without an output file (does the workflow end in SaveImage, SaveAudio or SaveGLB?)")
         return images
 
     def _cancel(self, prompt_id):
