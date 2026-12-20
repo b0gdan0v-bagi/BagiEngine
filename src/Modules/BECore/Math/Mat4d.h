@@ -285,6 +285,9 @@ namespace BECore {
             return result;
         }
 
+        /// The attribute of each element, indexed by `row * kDimension + column`; public so `JsonWrite::WriteMath` writes the same keys
+        static constexpr const char* kElementNames[kElementCount] = {"m00", "m01", "m02", "m03", "m10", "m11", "m12", "m13", "m20", "m21", "m22", "m23", "m30", "m31", "m32", "m33"};
+
         /// Written as 16 attributes `m<row><column>`, so a file reads the same whatever the memory order
         template <typename Serializer>
         void Serialize(Serializer& s) const {
@@ -319,9 +322,6 @@ namespace BECore {
     private:
         /// A pivot smaller than this fraction of the largest element makes `Inverse()` give up
         static constexpr double kSingularTolerance = 1e-9;
-
-        /// The attribute of each element, indexed by `row * kDimension + column`
-        static constexpr const char* kElementNames[kElementCount] = {"m00", "m01", "m02", "m03", "m10", "m11", "m12", "m13", "m20", "m21", "m22", "m23", "m30", "m31", "m32", "m33"};
 
         constexpr void SetColumn(size_t column, const Vec4d& value) {
             (*this)(0, column) = value.x;
