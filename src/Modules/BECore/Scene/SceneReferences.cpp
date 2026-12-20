@@ -125,8 +125,10 @@ namespace BECore {
             if (&TopOf(from) != &TopOf(target)) {
                 return false;
             }
-            // Its own scope, seen from inside: named as the scope itself, by the id its node file knows
-            if (IsScopeRoot(target) && IsVisibleScope(from, target)) {
+            // Its own scope, seen from inside: named as the scope itself, by the id its node file knows. An instance whose file knows none is named as from
+            // outside: a `refId` of an instance root is no override a `<node ref>` can hold, so a save would write the instance inline
+            const bool hasInnerName = target.GetSourceRef().Empty() || !target.GetRefId().Empty() || target.GetParent() == nullptr;
+            if (IsScopeRoot(target) && hasInnerName && IsVisibleScope(from, target)) {
                 const Scene* const scene = target.TryGetScene();
                 if (scene != nullptr && target.GetParent() == nullptr) {
                     return false;  // the root of a scene is written to no file, so its id would be lost
@@ -573,7 +575,7 @@ namespace BECore {
         }
     }
 
-    Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target) {
+    Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target, Vector<GivenNodeId>* given) {
         Vector<Step> steps;
         if (!CollectSteps(from, target, steps)) {
             return {};
@@ -594,6 +596,13 @@ namespace BECore {
             text.append(segment.data(), segment.size());
         }
         if (FindReferencedNode(from, text) == &target) {
+            if (given != nullptr) {
+                for (const Step& step : steps) {
+                    if (step.given) {
+                        given->push_back({step.node, step.isInstanceId});
+                    }
+                }
+            }
             return PoolString::Intern(text);
         }
         for (const Step& step : steps) {

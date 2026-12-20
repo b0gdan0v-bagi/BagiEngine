@@ -186,6 +186,29 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(SceneReferenceInstanceTest, AnInstanceWhoseFileGivesItsRootNoIdKeepsItsLinkWhenTheRootIsNamedFromInside) {
+        WriteFile(_folder / "root" / "config" / "nodes" / "Bare.xml", Format(R"(<node name="Bare" contentVersion="{}"><children>
+  <node name="Child" refId="child"><components><component type="SrLinkComponent"/></components></node>
+</children></node>)",
+                                                                             kContentVersion));
+        ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Bare"/>)"));
+        SceneNode& child = Node("Bare/Child");
+        Link(child).target = NodeRef(TextFor(child, Node("Bare")));
+        EXPECT_TRUE(Node("Bare").GetRefId().Empty());
+
+        ASSERT_TRUE(SaveSceneToConfig(_configs, *_scene).has_value());
+        const String saved = ReadFile(ConfigFile());
+        EXPECT_EQ(CountOf(saved, R"(<node ref="nodes/Bare" instanceId=")"), 1u) << saved.c_str();
+
+        pugi::xml_document document;
+        ASSERT_TRUE(document.load_string(saved.c_str()));
+        _manager = LoadSceneManager(XmlNode{document.document_element()}, MakeFileSystemNodeLoader(_fileSystem));
+        _manager->Initialize();
+        _scene = _manager->GetSceneByName("Main"_intern);
+        ASSERT_NE(_scene, nullptr);
+        EXPECT_EQ(Link(Node("Bare/Child")).target.Get(Node("Bare/Child")), &Node("Bare"));
+    }
+
     TEST_F(SceneReferenceInstanceTest, TheIdOfAnInstanceIsNoOverrideOfItsNodeFile) {
         ASSERT_NO_FATAL_FAILURE(Load(R"(<node ref="nodes/Pair" instanceId="first"/>)"));
         NodeFileImages images(_fileSystem);

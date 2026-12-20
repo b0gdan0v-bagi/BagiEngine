@@ -59,15 +59,23 @@ namespace BECore {
         bool _valid = false;
     };
 
+    /// An id MakeReferenceText() gave to a node that had none
+    struct GivenNodeId {
+        SceneNode* node = nullptr;
+        bool isInstanceId = false;  ///< its `instanceId`, else its `refId`
+    };
+
     /**
      * @brief The text a reference held by @p from needs to name @p target, giving the nodes on the way the ids they lack
      *
-     * A new id is a `refId`, or an `instanceId` for an instance named from outside it: 8 random hex digits, unused in the scope, not from any seeded generator.
+     * A new id is 8 random hex digits, unused in the scope, not from any seeded generator. It is a `refId`, or an `instanceId` for an instance named from
+     * outside it, and from inside it when its node file gave its root no `refId`: a reference to a node file cannot override one.
      *
+     * @param given When not null, the ids that were given are appended
      * @return Empty, with no id changed, when no text resolves back to @p target: it is not in the tree of @p from, it is the root of a scene, or an id
      * nearer to @p from shadows the way to it
      */
-    [[nodiscard]] Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target);
+    [[nodiscard]] Optional<PoolString> MakeReferenceText(const SceneNode& from, SceneNode& target, Vector<GivenNodeId>* given = nullptr);
 
     /**
      * @brief Gives every id that @p copy has in the scope it shares with @p original a free one derived from it (`<id>-2`, then `-3`), and points the

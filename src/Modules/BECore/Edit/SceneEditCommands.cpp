@@ -76,6 +76,20 @@ namespace BECore {
         return true;
     }
 
+    bool SceneNodeIdCommand::Apply(Scene& scene, EditSide side, SceneEditEffect& /*effect*/) {
+        SceneNode* const node = FindNodeByRuntimeId(scene.GetRootNode(), _node);
+        if (node == nullptr) {
+            return false;
+        }
+        const PoolString id = side == EditSide::After ? _id : PoolString{};
+        if (_isInstanceId) {
+            node->SetInstanceId(id);
+        } else {
+            node->SetRefId(id);
+        }
+        return true;
+    }
+
     bool IsCanvasTreeList(const PropertyPath& path) {
         const Vector<PathSegment>& segments = path.segments;
         if (segments.empty() || segments.front().kind != PathSegmentKind::Field || segments.front().text != "elements") {

@@ -200,8 +200,12 @@ namespace BECore::Tests {
 
             const Optional<PoolString> toSelf = MakeReferenceText(inner, instance);
             ASSERT_TRUE(toSelf);
-            EXPECT_EQ(*toSelf, instance.GetRefId());
+            EXPECT_EQ(*toSelf, instance.GetInstanceId()) << "a root with no refId is given none";
+            EXPECT_TRUE(instance.GetRefId().Empty());
             EXPECT_EQ(Find(inner, toSelf->ToStringView()), &instance);
+
+            instance.SetRefId("root"_intern);
+            EXPECT_EQ(MakeReferenceText(inner, instance), "root"_intern) << "from inside, the id its node file knows";
         }
 
         TEST_F(SceneReferencesTest, NoTextIsMadeForATargetThatNoneReaches) {

@@ -111,6 +111,15 @@ namespace BECore {
         void BeginEdit(Scene& scene, SceneEditCapture& capture, Span<IComponent* const> components);
 
         /**
+         * @brief The text by which a reference of a component held by @p from names @p target (MakeReferenceText), for the caller to write into the field
+         * while the edit of @p capture is open: the ids the nodes lack are given now and are part of the step CommitEdit() records
+         *
+         * Empty, with no id changed, when no edit of @p scene is open on @p capture, when no text reaches @p target, when @p target or a node that would
+         * take an id is locked, and when @p target is generated or below a generated node: a file holds no such node, so the reference would dangle.
+         */
+        [[nodiscard]] Optional<PoolString> MakeReference(Scene& scene, SceneEditCapture& capture, const SceneNode& from, SceneNode& target);
+
+        /**
          * @brief Records, as one step, what changed in the components of @p capture since BeginEdit, and closes it
          *
          * A component that left its node meanwhile is passed over. An element or a UI component of a canvas that was added, removed or moved meanwhile is

@@ -33,6 +33,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 - **A group** (`BeginGroup` / `EndGroup`, `RollbackGroup`; `SceneEditHistory.h`) makes one step of every edit inside. A step addresses what it changed as it was at that edit, so fields are committed ahead of an edit of the same group that moves their component or element.
 - A Play ends an open group as `EndGroup`; a `Bind` to another scene and `DropSteps` drop it and mark the scene changed outside.
 - **A control client's writes** are one step each, never merged; a generated node, or one below it, is written with no step and no mark.
+- **A reference** (`Scene/CLAUDE.md`, "Object references") is made inside a field edit: `MakeReference` gives the node ids its text needs and `CommitEdit` puts them into the field's step, so one undo takes back both.
 - **A list element** insert or removal is one step. In a canvas's element tree the step holds saved data and brings back a new object; any other list is a change of the field that holds it.
 - **Unsaved** (`IsDirty`): away from the saved point, a group holding a command, or `MarkChangedOutside` since the last `MarkSaved` (a write that is no step).
 - **After an undo, a redo or a jump**, `SceneEditAppliedEvent` says what to select and whether kept pointers may be gone. Rects of canvas elements are also saved into node files, hence `CollectUnsavedRects`.

@@ -7,6 +7,8 @@
 #include <BECore/Reflection/BinarySerializer.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Scene/IComponent.h>
+#include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/SceneReferences.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <EASTL/algorithm.h>
 #include <Events/SceneEvents.h>
@@ -17,6 +19,8 @@ namespace BECore {
 
         /// The serialized name of the node's own field that `SceneNodeLayerCommand` writes
         constexpr StringView kLayerField = "layer";
+        /// The same for `SceneNodeIdCommand`, beside `kNodeInstanceIdAttribute`
+        constexpr StringView kRefIdField = "refId";
 
         /// The root counts too
         bool IsInScene(Scene& scene, const SceneNode& node) {
@@ -478,7 +482,38 @@ namespace BECore {
             target.component = IntrusivePtr<IComponent>(components[i]);
             target.state.Capture(*components[i]);
         }
+        capture._ids.clear();
         capture._scene = _scene;
+    }
+
+    Optional<PoolString> SceneEditHistory::MakeReference(Scene& scene, SceneEditCapture& capture, const SceneNode& from, SceneNode& target) {
+        Bind(scene);
+        if (capture._scene != _scene || !IsInScene(scene, from) || !IsInScene(scene, target) || target.HasEditorFlag(EditorFlags::Locked)) {
+            return {};
+        }
+        // The root is in no file as a node, so its own flag says nothing
+        for (const SceneNode* node = &target; node->GetParent() != nullptr; node = node->GetParent()) {
+            if (node->IsGenerated()) {
+                return {};
+            }
+        }
+        Vector<GivenNodeId> given;
+        const Optional<PoolString> text = MakeReferenceText(from, target, &given);
+        const auto isLocked = [](const GivenNodeId& id) { return id.node->HasEditorFlag(EditorFlags::Locked); };
+        if (eastl::any_of(given.begin(), given.end(), isLocked)) {
+            for (const GivenNodeId& id : given) {
+                if (id.isInstanceId) {
+                    id.node->SetInstanceId({});
+                } else {
+                    id.node->SetRefId({});
+                }
+            }
+            return {};
+        }
+        for (const GivenNodeId& id : given) {
+            capture._ids.push_back({id.node->GetRuntimeId(), id.isInstanceId ? id.node->GetInstanceId() : id.node->GetRefId(), id.isInstanceId});
+        }
+        return text;
     }
 
     bool SceneEditHistory::CommitEdit(Scene& scene, SceneEditCapture& capture, StringView label, StringView mergeTarget) {
@@ -488,6 +523,12 @@ namespace BECore {
         }
         EditStep step{String(label.data(), label.size()), String(mergeTarget.data(), mergeTarget.size()), {}};
         Vector<EditKey> keys;
+        // Ahead of the fields, so that a redo has the ids in place when a component hears of the text that names them
+        for (const SceneEditCapture::GivenId& given : capture._ids) {
+            keys.push_back({given.node, {}, 0, {}, {}, given.isInstanceId ? kNodeInstanceIdAttribute : kRefIdField});
+            step.commands.push_back(MakeUnique<SceneNodeIdCommand>(given.node, given.id, given.isInstanceId));
+        }
+        capture._ids.clear();
         for (const SceneEditCapture::Target& target : capture._targets) {
             IComponent& component = *target.component;
             const SceneNode* const node = component.TryGetNode();
