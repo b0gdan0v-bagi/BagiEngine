@@ -1,7 +1,9 @@
 // What a load and an insert do with references (Scene/CLAUDE.md, "Object references"): findable in the first OnAttached(), checked before it, hard assets taken in.
+// And what `content_validate` says about them in a scene and in a node file.
 
 #include "SceneReferenceCheckTest.h"
 
+#include <BECore/ContentValidateFixture.h>
 #include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
@@ -12,11 +14,15 @@
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneReferences.h>
+#include <BECore/Scene/SceneValidate.h>
+#include <BECore/Widgets/ContentCheck.h>
+#include <BECore/Widgets/ContentFindings.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/LogRecorder.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
+#include <EASTL/sort.h>
 #include <Generated/SceneReferenceCheckTest.gen.hpp>
 #include <gtest/gtest.h>
 #include <pugixml.hpp>
@@ -191,6 +197,65 @@ namespace BECore::Tests {
 
             ExpectNoAllocations([&] { FindReferenceProblems(*node, ReferenceCheck::Load, problems); });
             EXPECT_TRUE(problems.empty());
+        }
+
+        class SceneReferenceCheckValidateTest : public ContentValidateFixture {
+        protected:
+            Vector<ContentFinding> CheckNodeFile(StringView nodeFile) {
+                ContentCheckSources sources;
+                sources.references.files = &_fileSystem;
+                ContentFindings findings;
+                ValidateNodeFileContent("nodes/Board"_intern, nodeFile, sources, findings);
+                return findings.TakeKept();
+            }
+        };
+
+        TEST_F(SceneReferenceCheckValidateTest, ASceneReportsHardAndSoftReferencesThatNameNothingAndAssetsThatAreNotThere) {
+            ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Here" refId="here"/>
+<node name="Board"><components>
+  <component type="SrProbeComponent" target="here" soft="gone" link="here" asset="assets/gone.xml" softAsset="assets/lost.xml"><targets><item value="nowhere"/></targets></component>
+</components></node>)"));
+            // A node made at run time, which no file holds, so its reference is not reported
+            const IntrusivePtr<SceneNode> made = _active->CreateNode("Made"_intern);
+            ASSERT_TRUE(made->IsGenerated());
+            auto probe = New<SrProbeComponent>();
+            probe->target.SetText("alsoGone"_intern);
+            made->AddComponent(probe);
+
+            const ContentValidateAnswer answer = Validate();
+
+            Vector<String> briefs = BriefsOf(answer);
+            eastl::sort(briefs.begin(), briefs.end());
+            EXPECT_EQ(briefs, (Vector<String>{"Error Reference Board|SrProbeComponent|asset", "Error Reference Board|SrProbeComponent|link", "Error Reference Board|SrProbeComponent|soft",
+                                              "Error Reference Board|SrProbeComponent|softAsset", "Error Reference Board|SrProbeComponent|targets[0]"}));
+            EXPECT_NE(MessageOf(answer, "Error Reference Board|SrProbeComponent|soft").find("'gone'"), String::npos);
+            EXPECT_NE(MessageOf(answer, "Error Reference Board|SrProbeComponent|link").find("SrLinkComponent"), String::npos);
+            EXPECT_NE(MessageOf(answer, "Error Reference Board|SrProbeComponent|softAsset").find("assets/lost.xml"), String::npos);
+        }
+
+        TEST_F(SceneReferenceCheckValidateTest, AnIdWrittenTwiceInASceneIsAFindingAtTheSecondNode) {
+            ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="First" refId="x"/><node name="Second" refId="x"/>)"));
+
+            EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error Reference Second||refId"});
+        }
+
+        TEST_F(SceneReferenceCheckValidateTest, ANodeFileWarnsOfWhatOnlyASceneCanHaveAndItsInstancesAreScopes) {
+            Write("config/nodes/Part.xml", Format(R"(<node name="Part" refId="self" contentVersion="{}"><children><node name="Inner" refId="inner"/></children></node>)", kContentVersion));
+            ASSERT_NO_FATAL_FAILURE(Start(""));
+            const String file = Format(R"(<node name="Board" contentVersion="{}"><components>
+  <component type="SrProbeComponent" target="part/inner" soft="outside"><targets><item value="twin"/></targets></component>
+</components><children>
+  <node ref="nodes/Part" instanceId="part"/><node name="A" refId="twin"/><node name="B" refId="twin"/>
+</children></node>)",
+                                       kContentVersion);
+
+            const Vector<ContentFinding> findings = CheckNodeFile(StringView(file));
+
+            Vector<String> briefs;
+            for (const ContentFinding& finding : findings) {
+                briefs.push_back(Brief(finding));
+            }
+            EXPECT_EQ(briefs, (Vector<String>{"Warning Reference |SrProbeComponent|soft", "Error Reference B||refId"}));
         }
 
     }  // namespace

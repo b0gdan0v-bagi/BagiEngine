@@ -32,7 +32,11 @@ namespace BECore {
         BE_REFLECT_FIELD IntrusivePtr<TypeSchemaDesc> key;
         BE_REFLECT_FIELD TextView kind;
         BE_REFLECT_FIELD Optional<TextView> object;
+        /// A `string` that names another object (`ObjectRef.h`): what it names, `node`, `component` or `asset`; `object` is then the class of a component or an asset
+        BE_REFLECT_FIELD Optional<TextView> reference;
         BE_REFLECT_FIELD Optional<bool> resizable;
+        /// Of a reference only: whether a load leaves it unchecked
+        BE_REFLECT_FIELD Optional<bool> soft;
         BE_REFLECT_FIELD Optional<ArenaVector<TextView>> values;
     };
 

@@ -24,8 +24,8 @@ namespace BECore {
      * instances it nests, broken references of its nodes and of the screens of their canvases, instances whose node file does not load and, with `cook`,
      * what its cook finds
      *
-     * Nothing is wired into a scene or written. The `node` of a finding is the path below the file's node and its `id` 0. No canvas is laid out: one
-     * `Unchecked` warning when there is one.
+     * Nothing is wired into a scene or written. The `node` of a finding is the path below the file's node and its `id` 0. A node or component reference
+     * that names nothing in the file alone is a warning, not an error. No canvas is laid out: one `Unchecked` warning when there is one.
      */
     void ValidateNodeFileContent(PoolString ref, StringView text, const ContentCheckSources& sources, ContentFindings& findings);
 

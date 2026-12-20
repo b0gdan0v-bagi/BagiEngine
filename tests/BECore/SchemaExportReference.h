@@ -221,13 +221,21 @@ namespace BECore::Tests {
         }
         const bool isAny = desc.kind == TypeKind::Opaque && desc.opaqueHash == DescribeType<JsonPayload>().opaqueHash;
         writer.Member("kind", isAny ? StringView("any") : TypeKindName(desc.kind));
-        if ((desc.kind == TypeKind::Object || desc.kind == TypeKind::Pointer) && !desc.ObjectName().empty()) {
+        const bool isReference = desc.referenceTarget != ReferenceTarget::None;
+        if ((desc.kind == TypeKind::Object || desc.kind == TypeKind::Pointer || isReference) && !desc.ObjectName().empty()) {
             writer.Member("object", desc.ObjectName());
         } else if (const Optional<MathType> math = MathTypeOf(desc)) {
             writer.Member("object", EnumUtils<MathType>::ToString(*math));
         }
+        if (isReference) {
+            const StringView target = desc.referenceTarget == ReferenceTarget::Node ? "node" : desc.referenceTarget == ReferenceTarget::Component ? "component" : "asset";
+            writer.Member("reference", target);
+        }
         if (desc.kind == TypeKind::List || desc.kind == TypeKind::Map) {
             writer.Member("resizable", desc.resizable);
+        }
+        if (isReference) {
+            writer.Member("soft", desc.softReference);
         }
         if (desc.kind == TypeKind::Enum) {
             writer.Key("values");

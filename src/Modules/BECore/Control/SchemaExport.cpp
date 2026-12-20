@@ -41,6 +41,21 @@ namespace BECore {
             return result;
         }
 
+        /// The name a reference's target has in a schema; `None` is no reference and has none
+        TextView ReferenceTargetName(ReferenceTarget target) {
+            switch (target) {
+                case ReferenceTarget::Node:
+                    return TextView("node");
+                case ReferenceTarget::Component:
+                    return TextView("component");
+                case ReferenceTarget::Asset:
+                    return TextView("asset");
+                case ReferenceTarget::None:
+                    break;
+            }
+            return TextView();
+        }
+
         /// A type the reflection could not read is `unknown`, the descriptor a default `TypeDesc` is
         IntrusivePtr<TypeSchemaDesc> MakeTypeOrUnknown(const TypeDesc* desc) {
             return MakeTypeSchemaDesc(desc != nullptr ? *desc : TypeDesc{});
@@ -334,6 +349,15 @@ namespace BECore {
             result->kind = TextView("any");  // a foreign JSON value: no kind of its own in TypeKind, which the layout hash and the `Values/` switches would all have to learn
         }
         switch (desc.kind) {
+            case TypeKind::String:
+                if (desc.referenceTarget != ReferenceTarget::None) {
+                    result->reference = ReferenceTargetName(desc.referenceTarget);
+                    result->soft = desc.softReference;
+                    if (!desc.ObjectName().empty()) {
+                        result->object = ToText(desc.ObjectName());
+                    }
+                }
+                break;
             case TypeKind::Object:
             case TypeKind::Pointer:
                 if (!desc.ObjectName().empty()) {

@@ -420,6 +420,7 @@ namespace BECore {
                 problem.field = later.GetRefId() == id ? "refId" : "instanceId";
                 problem.text = id;
                 problem.message = Format("the id '{}' is also that of the node '{}', which references find", id.ToStringView(), found);
+                problem.duplicateId = true;
                 problems.push_back(eastl::move(problem));
             };
             if (Scene* const scene = top.TryGetScene()) {

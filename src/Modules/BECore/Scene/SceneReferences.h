@@ -91,6 +91,7 @@ namespace BECore {
         String field;                     ///< the property path below the component or the node, `targets[2]`
         PoolString text;                  ///< what names the missing target, or the id written twice
         String message;
+        bool duplicateId = false;  ///< an id written twice, else a reference that names nothing
     };
 
     /**

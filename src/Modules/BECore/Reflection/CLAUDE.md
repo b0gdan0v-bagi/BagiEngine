@@ -56,7 +56,7 @@ The control API over this module (`Control/ReflectionControl`) reaches only obje
 
 ## Schema export
 
-`SchemaExport.h` fills the structs of `Control/SchemaAnswers.h` (their members are the keys), pure over a `TypeRegistry`; it serves `schema`, the list and describe tiers, `tools/schema` and the script guide. Lists are sorted by name (fields and parameters keep their order), so the text does not depend on link order. No hash is written: a JSON number above 2^53 is not safe. A type entry holds its **own** fields, the chain being by `parent`. An enum has no name in the registry, so its values are inline in its `type`; a math type is `opaque` with its `MathType` name in `object`.
+`SchemaExport.h` fills the structs of `Control/SchemaAnswers.h` (their members are the keys), pure over a `TypeRegistry`; it serves `schema`, the list and describe tiers, `tools/schema` and the script guide. Lists are sorted by name (fields and parameters keep their order), so the text does not depend on link order. No hash is written: a JSON number above 2^53 is not safe. A type entry holds its **own** fields, the chain being by `parent`. A reference stays kind `string`, so `tools/schema` reads it as text; `reference` and `soft` say what it is. An enum has no name in the registry, so its values are inline in its `type`; a math type is `opaque` with its `MathType` name in `object`.
 
 ## Answers on the scratch arena
 
