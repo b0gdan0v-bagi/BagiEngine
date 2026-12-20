@@ -26,6 +26,7 @@
 #include <BECore/Scene/SceneControlStructure.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneNodeFiles.h>
+#include <BECore/Scene/Spatial/Camera3DComponent.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
@@ -38,6 +39,7 @@
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
 #include <Physics/Components/BoxColliderComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/HotkeyDispatch.h>
@@ -51,6 +53,7 @@
 #include <Widgets/SceneEditor/SceneEditorWidget.h>
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Viewport/ColliderEditSession.h>
+#include <Widgets/Viewport/RopeEditSession.h>
 #include <Widgets/Viewport/ViewportEvents.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportToolbarModel.h>
@@ -1579,6 +1582,51 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsDirty());
         Run(EditorCommandIds::kEditRedo);
         EXPECT_EQ(box->GetSize(), resized);
+    }
+
+    TEST_F(SceneEditorUndoTest, ADragOfARopeHandleIsOneStepThatRestoresTheOffsetOfItsPin) {
+        SceneNode& token = Node("Token");
+        // The camera sits on the node, so the pin ten units ahead of it is in the middle of the output
+        token.AddComponent(New<Camera3DComponent>());
+        const IntrusivePtr<RopeComponent> rope = New<RopeComponent>();
+        token.AddComponent(rope);
+        RopePin pin;
+        pin.node = "Token";
+        pin.offset = {0.0f, 0.0f, -10.0f};
+        rope->SetEnd(pin);
+        CoreManager::GetRendererManager().SetRenderer(New<RecordingRenderer>());
+        ActiveScene().Draw();
+        CoreManager::GetRendererManager().SetRenderer({});
+        String pathBuffer;
+        const auto handles = FindRopeHandles(*rope, pathBuffer);
+        ASSERT_EQ(handles.size(), 1u);
+        const Vec2 press = handles.front().position;
+        const uint64_t id = token.GetRuntimeId();
+        const StringView ropeType = RopeComponent::GetStaticTypeName();
+        TouchHighlights& highlights = TouchHighlights::GetInstance();
+        highlights.Connect(_service.Touches());
+        const IntrusivePtr<ControlClient> agent = _service.OpenLocalClient("agent");
+        _service.ReportTouch(agent.Get(), id, ropeType, "end");
+        _service.ReportTouch(agent.Get(), id, ropeType, "radius");
+        highlights.Update(0.0f);
+        RopeEditSession session;
+
+        ASSERT_TRUE(session.Begin(ActiveScene(), *rope, RopeEnd::End, press));
+        session.Update(ActiveScene(), press + Vec2{kDragPixels, 0.0f});
+        session.Finish(ActiveScene());
+
+        const Vec3 moved = rope->GetEnd().offset;
+        EXPECT_GT(moved.x, 0.0f);
+        EXPECT_EQ(StepCount(), 1u);
+        EXPECT_TRUE(IsDirty());
+        EXPECT_EQ(highlights.FindMark(id, ropeType, "end"), nullptr);
+        EXPECT_NE(highlights.FindMark(id, ropeType, "radius"), nullptr);
+
+        Run(EditorCommandIds::kEditUndo);
+        EXPECT_EQ(Vec3{rope->GetEnd().offset}, (Vec3{0.0f, 0.0f, -10.0f}));
+        EXPECT_FALSE(IsDirty());
+        Run(EditorCommandIds::kEditRedo);
+        EXPECT_EQ(Vec3{rope->GetEnd().offset}, moved);
     }
 
     TEST_F(SceneEditorUndoTest, TheSelectionIsReadAsCopiesCheckedAgainstTheSceneAtTheCall) {

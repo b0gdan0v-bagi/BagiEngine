@@ -92,6 +92,8 @@ The pause and the single step: `PhysicsSimulation.h`. Besides it:
 
 `ColliderHandles.h` (box, sphere and capsule, not their subclasses). An editor asks every frame, so a refusal formats no message and allocates nothing. A box stays symmetric and `offset` is never written.
 
+`RopeHandles.h`: a handle per pinned end of a rope, seen through the camera of the 3D pass, so none without one or before the first draw. A drag writes that pin's `offset`, keeping the held point in the plane that faces the camera.
+
 ## Hooks (`Box2dRuntime`)
 
 - Set once before `main`. A block made before the allocator hook would be freed by the wrong function, so a static initializer that calls Box2D calls `Box2dRuntime::Install()` first.

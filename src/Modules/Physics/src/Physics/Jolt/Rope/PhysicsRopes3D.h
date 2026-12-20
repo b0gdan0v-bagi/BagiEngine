@@ -45,6 +45,12 @@ namespace BECore {
         uint32_t node = 0;
     };
 
+    /// The space the `offset` of a pin is given in: that of the node it names, or of a joint of the model of that node
+    struct PhysicsRopeSpace3D {
+        PhysicsFrame3D frame;         // of the node, into the scene
+        const Mat4* joint = nullptr;  // from the joint to the node; null for a pin that names none. The renderer of the node owns it
+    };
+
     /// One end of a hanging rope
     struct PhysicsRopeEnd3D {
         RopePin pin;             // as the rope last took it: another one is a switch
@@ -96,6 +102,9 @@ namespace BECore {
      */
     [[nodiscard]] std::expected<PhysicsRopeHold3D, PhysicsRopeRefusal> ResolveRopePin3D(SceneNode& root, const RopePin& pin, size_t end, float unitsPerMeter, PhysicsRopeJoint3D& joint,
                                                                                         String& segmentBuffer);
+
+    /// The space of @p pin, whose `node` is not empty; the other parameters as of ResolveRopePin3D()
+    [[nodiscard]] std::expected<PhysicsRopeSpace3D, PhysicsRopeRefusal> ResolveRopeSpace3D(SceneNode& root, const RopePin& pin, size_t end, PhysicsRopeJoint3D& joint, String& segmentBuffer);
 
     /// The map from the space of @p node into the scene; empty where a scale of the node or above it is not even and positive
     [[nodiscard]] Optional<PhysicsFrame3D> ComposeRopeFrame3D(const SceneNode& node);

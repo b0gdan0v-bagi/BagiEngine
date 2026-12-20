@@ -10,6 +10,7 @@
 #include <BECore/Utils/EnumUtils.h>
 #include <Events/EventBase.h>
 #include <Physics/ColliderHandles.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Widgets/Viewport/GizmoGeometry.h>
 #include <cstdint>
 
@@ -134,6 +135,28 @@ namespace BECore {
         ColliderEditEvent(ColliderEditPhase editPhase, const Scene* editScene, SceneNode* editNode, ColliderComponent* editComponent, const ColliderDimensions& sizesBefore,
                           const ColliderDimensions& sizesAfter)
             : phase(editPhase), scene(editScene), node(editNode), component(editComponent), before(sizesBefore), after(sizesAfter) {}
+    };
+
+    /// The part of a drag of the handle of a rope's pin that an event tells
+    CORE_ENUM(RopeEditPhase, uint8_t, Begin, Change, Commit, Cancel)
+
+    /**
+     * @brief A drag of the handle of a rope's pin in the viewport: the hook for whoever records it, as for ColliderEditEvent
+     *
+     * The phases and the lifetime of the pointers as for ColliderEditEvent; @c before and @c after are the `offset` of the pin of @c end.
+     */
+    struct RopeEditEvent : public EventBase<RopeEditEvent> {
+        RopeEditPhase phase = RopeEditPhase::Begin;
+        const Scene* scene = nullptr;
+        SceneNode* node = nullptr;
+        RopeComponent* component = nullptr;
+        RopeEnd end = RopeEnd::Start;
+        Vec3 before;
+        Vec3 after;
+
+        RopeEditEvent() = default;
+        RopeEditEvent(RopeEditPhase editPhase, const Scene* editScene, SceneNode* editNode, RopeComponent* editComponent, RopeEnd editEnd, const Vec3& offsetBefore, const Vec3& offsetAfter)
+            : phase(editPhase), scene(editScene), node(editNode), component(editComponent), end(editEnd), before(offsetBefore), after(offsetAfter) {}
     };
 
     /// The part of a drag of a canvas element that an event tells

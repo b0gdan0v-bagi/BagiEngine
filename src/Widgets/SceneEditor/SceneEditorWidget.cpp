@@ -155,6 +155,7 @@ namespace BECore {
         Subscribe<ViewportAssetDropEvent, &SceneEditorWidget::OnViewportAssetDrop>(this);
         Subscribe<NodeTransformEditEvent, &SceneEditorWidget::OnTransformEdit>(this);
         Subscribe<ColliderEditEvent, &SceneEditorWidget::OnColliderEdit>(this);
+        Subscribe<RopeEditEvent, &SceneEditorWidget::OnRopeEdit>(this);
         Subscribe<SceneEditedEvent, &SceneEditorWidget::OnSceneEdited>(this);
         Subscribe<SceneEvents::SceneNodeEditedEvent, &SceneEditorWidget::OnNodeEdited>(this);
         Subscribe<SceneEvents::SceneSavedEvent, &SceneEditorWidget::OnSceneSaved>(this);
@@ -451,6 +452,7 @@ namespace BECore {
         _gizmoCapture.Release();
         _rectCapture.Release();
         _colliderCapture.Release();
+        _ropeCapture.Release();
         // A Stop throws away what was edited during the Play. Objects made anew while the scenes are edited keep the rects that wait for their file
         Scene* const scene = FindActiveScene();
         if (CoreManager::GetPlaySession().IsEditing() && scene != nullptr && scene == _lastScene) {
@@ -793,6 +795,31 @@ namespace BECore {
                 break;
             case ColliderEditPhase::Cancel:
                 _colliderCapture.Release();
+                break;
+        }
+    }
+
+    void SceneEditorWidget::OnRopeEdit(const RopeEditEvent& event) {
+        Scene* const scene = FindActiveScene();
+        const bool local = scene != nullptr && scene == event.scene && event.component != nullptr && FindRemote() == nullptr;
+        switch (event.phase) {
+            case RopeEditPhase::Begin:
+                if (local) {
+                    IComponent* const edited[] = {event.component};
+                    History().BeginEdit(*scene, _ropeCapture, edited);
+                }
+                break;
+            case RopeEditPhase::Change:
+                break;
+            case RopeEditPhase::Commit:
+                if (local) {
+                    History().CommitEdit(*scene, _ropeCapture, "Move a rope pin of {}"_format(event.node->GetName().CStr()));
+                    TouchHighlights::GetInstance().Dismiss(event.node->GetRuntimeId(), event.component->GetTypeMeta().typeName, event.end == RopeEnd::Start ? "start" : "end");
+                }
+                _ropeCapture.Release();
+                break;
+            case RopeEditPhase::Cancel:
+                _ropeCapture.Release();
                 break;
         }
     }

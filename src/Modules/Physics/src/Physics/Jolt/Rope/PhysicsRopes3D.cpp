@@ -353,32 +353,42 @@ namespace BECore {
         return {end.from.position + (target.position - end.from.position) * share, end.from.rotation.SLERP(target.rotation, share).Normalized()};
     }
 
-    std::expected<PhysicsRopeHold3D, PhysicsRopeRefusal> ResolveRopePin3D(SceneNode& root, const RopePin& pin, size_t end, float unitsPerMeter, PhysicsRopeJoint3D& joint, String& segmentBuffer) {
+    std::expected<PhysicsRopeSpace3D, PhysicsRopeRefusal> ResolveRopeSpace3D(SceneNode& root, const RopePin& pin, size_t end, PhysicsRopeJoint3D& joint, String& segmentBuffer) {
         const auto found = FindSceneNodeByPath(root, pin.node, segmentBuffer);
         if (!found || *found == nullptr) {
             return std::unexpected(end == 0 ? PhysicsRopeRefusal::NoStartNode : PhysicsRopeRefusal::NoEndNode);
         }
         const SceneNode& node = **found;
         const Optional<PhysicsFrame3D> frame = ComposeRopeFrame3D(node);
-        const PhysicsRopeRefusal bad = end == 0 ? PhysicsRopeRefusal::BadStartPin : PhysicsRopeRefusal::BadEndPin;
         if (!frame) {
-            return std::unexpected(bad);
+            return std::unexpected(end == 0 ? PhysicsRopeRefusal::BadStartPin : PhysicsRopeRefusal::BadEndPin);
         }
-        JPH::Vec3 point = ToJolt(pin.offset);
-        JPH::Quat rotation = frame->rotation;
+        PhysicsRopeSpace3D space{*frame};
         if (!pin.joint.Empty()) {
             const IntrusivePtr<ModelRendererComponent> renderer = node.GetComponent<ModelRendererComponent>();
             const Optional<uint32_t> index = renderer ? FindJoint(*renderer, pin.joint, joint) : Optional<uint32_t>{};
             if (!index) {
                 return std::unexpected(end == 0 ? PhysicsRopeRefusal::NoStartJoint : PhysicsRopeRefusal::NoEndJoint);
             }
-            const Mat4& matrix = renderer->GetNodeMatrices()[*index];
-            point = ToJolt(matrix.TransformPoint(pin.offset));
-            rotation = rotation * FindRopeTurn3D(matrix);
+            space.joint = &renderer->GetNodeMatrices()[*index];
         }
-        const JPH::Vec3 position = frame->Apply(point) / unitsPerMeter;
+        return space;
+    }
+
+    std::expected<PhysicsRopeHold3D, PhysicsRopeRefusal> ResolveRopePin3D(SceneNode& root, const RopePin& pin, size_t end, float unitsPerMeter, PhysicsRopeJoint3D& joint, String& segmentBuffer) {
+        const std::expected<PhysicsRopeSpace3D, PhysicsRopeRefusal> space = ResolveRopeSpace3D(root, pin, end, joint, segmentBuffer);
+        if (!space) {
+            return std::unexpected(space.error());
+        }
+        JPH::Vec3 point = ToJolt(pin.offset);
+        JPH::Quat rotation = space->frame.rotation;
+        if (space->joint != nullptr) {
+            point = ToJolt(space->joint->TransformPoint(pin.offset));
+            rotation = rotation * FindRopeTurn3D(*space->joint);
+        }
+        const JPH::Vec3 position = space->frame.Apply(point) / unitsPerMeter;
         if (!IsInReach(position)) {
-            return std::unexpected(bad);
+            return std::unexpected(end == 0 ? PhysicsRopeRefusal::BadStartPin : PhysicsRopeRefusal::BadEndPin);
         }
         return PhysicsRopeHold3D{position, (rotation * ToJoltRotation(pin.rotation)).Normalized()};
     }
