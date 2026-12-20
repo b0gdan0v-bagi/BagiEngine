@@ -44,6 +44,7 @@
 #include <Widgets/SceneEditor/FieldHelpControl.h>
 #include <Widgets/SceneEditor/FieldHelpEvents.h>
 #include <Widgets/SceneEditor/HierarchyPanel.h>
+#include <Widgets/SceneEditor/ImGuiPropertyVisitor.h>
 #include <Widgets/SceneEditor/PrefabOverridesInspector.h>
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
 #include <Widgets/SceneEditor/SceneDialogEvents.h>
@@ -1178,7 +1179,9 @@ namespace BECore {
                 if (prefab != nullptr && prefab->IsOfPrefab(*component)) {
                     baseline = prefab;
                 }
-                changed |= RenderComponentInspector(component.Get(), &touches, baseline, &_fieldTooltips);
+                const auto makeText = [&](SceneNode& target) { return _edits.MakeReference(*_lastScene, i, *selected, target); };
+                const ReferenceHost references{*selected, makeText};
+                changed |= RenderComponentInspector(component.Get(), &touches, baseline, &_fieldTooltips, &references);
                 return changed;
             });
             if (answer.changed) {

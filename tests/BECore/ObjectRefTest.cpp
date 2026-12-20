@@ -14,6 +14,7 @@
 #include <BECore/Reflection/XmlSerializer.h>
 #include <BECore/Renderer/ITexture.h>
 #include <BECore/Text/Font.h>
+#include <BECore/Widgets/PanelAssets/SingleFieldVisitor.h>
 #include <Common/SerializedText.h>
 #include <Generated/ObjectRefTest.gen.hpp>
 #include <gtest/gtest.h>
@@ -269,6 +270,20 @@ namespace BECore::Tests {
         EXPECT_EQ(holder.node.GetText(), "rewritten"_intern);
         EXPECT_EQ(holder.nodes[1].GetText(), "rewritten"_intern);
         EXPECT_EQ(holder.named["first"].GetText(), "rewritten"_intern);
+    }
+
+    TEST(ObjectRefTest, AVisitorOfOneFieldStillHearsThatItIsAReference) {
+        OrHolder holder = MakeHolder();
+        ReferenceRecorder recorder;
+        recorder.replacement = "rewritten"_intern;
+        SingleFieldVisitor one(recorder, "component");
+        EXPECT_TRUE(holder.AcceptPropertyVisitor(one));
+
+        ASSERT_EQ(recorder.seen.size(), 1u);
+        EXPECT_EQ(recorder.seen.front().info.target, ReferenceTarget::Component);
+        EXPECT_EQ(recorder.plainTexts, 0);
+        EXPECT_EQ(holder.component.GetText(), "rewritten"_intern);
+        EXPECT_EQ(holder.node.GetText(), "aa"_intern);
     }
 
 }  // namespace BECore::Tests

@@ -2,12 +2,21 @@
 
 #include <BECore/Reflection/IPropertyVisitor.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
 
     struct ComponentFieldDifference;
     struct ComponentFieldHelp;
     struct ComponentTouches;
+    class SceneNode;
+
+    /// What the visitor needs to show a node or component reference as more than its text, and to make one
+    struct ReferenceHost {
+        const SceneNode& owner;  ///< the node of the component whose fields are visited
+        /// The text by which a reference of `owner` names @p target, empty when the pick is refused (SceneEditHistory::MakeReference)
+        FunctionRef<Optional<PoolString>(SceneNode& target)> makeText;
+    };
 
     /**
      * @brief IPropertyVisitor implementation that renders ImGui editing widgets
@@ -34,6 +43,10 @@ namespace BECore {
      * `readonly`, the tooltip and the note of an edit.
      * A value is constrained when the user edits it, not when it is shown: a value loaded outside the range stays as it is until touched.
      *
+     * A reference (`Reflection/ObjectRef.h`) to an asset is a text field with the picker and the drop target of its kind. One to a node or a component is,
+     * with a ReferenceHost, a picker of the nodes, the raw text and a line that says which node it names, or that it names none, with a button that
+     * clears it; without a host it is the text alone.
+     *
      * With a ComponentTouches, a top-level field that a client of the control API changed is marked once it is drawn: its flash over it and the line
      * "changed: <client>" under it (a change inside a compound or a list marks the top-level field). An edit of the field removes the mark.
      *
@@ -55,10 +68,11 @@ namespace BECore {
     class ImGuiPropertyVisitor : public IPropertyVisitor {
     public:
         ImGuiPropertyVisitor() = default;
-        /// Marks the fields of the component @p touches names (null: none) and the fields @p differences names, and gives the top-level fields the
-        /// tooltips of @p help (null: their attribute's); all must outlive the visit
-        explicit ImGuiPropertyVisitor(const ComponentTouches* touches, Span<const ComponentFieldDifference> differences = {}, const ComponentFieldHelp* help = nullptr)
-            : _touches(touches), _help(help), _differences(differences) {}
+        /// Marks the fields of the component @p touches names (null: none) and the fields @p differences names, gives the top-level fields the
+        /// tooltips of @p help (null: their attribute's) and the node references what @p references holds (null: their text); all must outlive the visit
+        explicit ImGuiPropertyVisitor(const ComponentTouches* touches, Span<const ComponentFieldDifference> differences = {}, const ComponentFieldHelp* help = nullptr,
+                                      const ReferenceHost* references = nullptr)
+            : _touches(touches), _help(help), _references(references), _differences(differences) {}
         ~ImGuiPropertyVisitor() override = default;
 
         /// The serialized name of the field whose reset arrow was clicked in this walk, in static storage; empty when none was
@@ -84,6 +98,7 @@ namespace BECore {
         bool Visit(StringView name, double& value) override;
         bool Visit(StringView name, PoolString& value) override;
         bool Visit(StringView name, String& value) override;
+        bool VisitReference(StringView name, const ReferenceInfo& info, PoolString& text) override;
 
         bool VisitEnum(StringView name, const StringView* enumNames, size_t enumCount, size_t& selectedIndex) override;
         bool VisitCustom(StringView name, FieldTypeId type, void* value, bool& changed) override;
@@ -136,6 +151,10 @@ namespace BECore {
         /// A reflected number: a slider with a `range`, a drag otherwise (`DrawNumber`)
         template <typename T>
         bool VisitNumber(StringView name, T& value, int dataType);
+        /// A `PoolString` as a text field, with the picker and the drop target of `attributes.asset`
+        bool EditText(StringView name, PoolString& value, const FieldAttributes& attributes);
+        /// A reference to a node or a component, with a ReferenceHost
+        bool EditNodeReference(StringView name, const ReferenceInfo& info, PoolString& text);
         /// The mark and the flash of the top-level field that was just drawn
         void ShowTouch() const;
         /// The default mark of the top-level field that was just drawn, when it differs
@@ -144,6 +163,7 @@ namespace BECore {
         int _idCounter = 0;
         const ComponentTouches* _touches = nullptr;
         const ComponentFieldHelp* _help = nullptr;
+        const ReferenceHost* _references = nullptr;
         Span<const ComponentFieldDifference> _differences;
         StringView _resetRequest;
         StringView _fieldName;    ///< of the open top-level field; empty until NameField or a widget of it names it

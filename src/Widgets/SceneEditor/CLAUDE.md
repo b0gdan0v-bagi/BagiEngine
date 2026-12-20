@@ -100,6 +100,7 @@ The asset `FieldHelpPanel` over `FieldHelpPanelModel` edits the descriptions of 
 
 ## Inspector details
 
+- **References** (`ImGuiPropertyVisitor.h`). A node or component reference can be picked only where the card gives a `ReferenceHost`: the pick asks `SceneEditorEdits::MakeReference`, so the ids and the field are one step. A component of a node file window stands in no scene and shows the text.
 - **Numbers.** A custom inspector draws a number with `DrawNumber` (`NumberField.h`), whose name also drags it. The field keeps the label `##<id>`, which the QA helpers match; the name is a separate item, `<name>##label_<id>`.
 - **Custom inspectors** name the fields they draw at `RegisterComponentInspector`, so the generic visitor draws the rest; with no names one stands for the whole component, and a new field is not shown.
 - **Sprite pickers.** The sprite renderer's sprite and texture show read-only text (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"): `ReloadTexture` loads at every change, so a typed name would load at every key.

@@ -57,30 +57,56 @@ namespace BECore {
             }
         }
 
-        /// The rows of the named nodes below @p parent whose name holds @p search; a click answers through @p chosen
-        void DrawRows(const SceneNode& parent, int depth, StringView search, const SceneNode* current, Optional<PoolString>& chosen) {
+        /// Which nodes below the root a list offers
+        struct NodeRows {
+            StringView search;
+            const SceneNode* current = nullptr;
+            StringView componentType;  ///< only the nodes that have it, when not empty
+            bool isReference = false;  ///< DrawNodeReferencePicker's list, not DrawNodePicker's
+        };
+
+        const char* RowName(const SceneNode& node) {
+            return node.GetName().Empty() ? "(unnamed)" : node.GetName().CStr();
+        }
+
+        /// The rows of the nodes below @p parent that @p rows offers; a click answers through @p clicked
+        void DrawRows(const SceneNode& parent, int depth, const NodeRows& rows, SceneNode*& clicked) {
             for (const IntrusivePtr<SceneNode>& child : parent.GetChildren()) {
+                if (rows.isReference && child->IsGenerated()) {
+                    continue;
+                }
                 const StringView name = child->GetName().ToStringView();
-                if (!name.empty() && ContainsIgnoreAsciiCase(name, search)) {
-                    // A search shows the matches alone, which an indent would hang under rows that are not there
-                    const float indent = search.empty() ? static_cast<float>(depth) * ImGui::GetStyle().IndentSpacing : 0.0f;
+                // A name is all a name field has, so it cannot name an unnamed node
+                const bool offered = (rows.isReference || !name.empty()) && (rows.componentType.empty() || child->GetComponent(rows.componentType));
+                if (offered && ContainsIgnoreAsciiCase(name, rows.search)) {
+                    // A search and a component filter leave rows out, and an indent would hang a match under a row that is not there
+                    const float indent = rows.search.empty() && rows.componentType.empty() ? static_cast<float>(depth) * ImGui::GetStyle().IndentSpacing : 0.0f;
                     char label[kRowLabelSize];
-                    snprintf(label, sizeof(label), "%.*s##picker_node", static_cast<int>(name.size()), name.data());
+                    snprintf(label, sizeof(label), "%s##picker_node", RowName(*child));
                     // ImGui reads an indent of zero as its default one
                     if (indent > 0.0f) {
                         ImGui::Indent(indent);
                     }
                     ImGui::PushID(static_cast<int>(child->GetRuntimeId()));
-                    if (ImGui::Selectable(label, child.Get() == current)) {
-                        chosen = child->GetName();
+                    ImGui::BeginDisabled(rows.isReference && child->HasEditorFlag(EditorFlags::Locked));
+                    if (ImGui::Selectable(label, child.Get() == rows.current)) {
+                        clicked = child.Get();
                     }
+                    ImGui::EndDisabled();
                     ImGui::PopID();
                     if (indent > 0.0f) {
                         ImGui::Unindent(indent);
                     }
                 }
-                DrawRows(*child, name.empty() ? depth : depth + 1, search, current, chosen);
+                DrawRows(*child, offered ? depth + 1 : depth, rows, clicked);
             }
+        }
+
+        /// The "(none)" row, selected while @p selected; true when clicked
+        bool DrawNoneRow(bool selected) {
+            char none[kRowLabelSize];
+            snprintf(none, sizeof(none), "%.*s%s", static_cast<int>(kPickerNoneText.size()), kPickerNoneText.data(), kPickerNoneId);
+            return ImGui::Selectable(none, selected);
         }
 
         Optional<PoolString> DrawNodeList(const SceneNode& root, StringView current) {
@@ -94,12 +120,32 @@ namespace BECore {
 
             Optional<PoolString> chosen;
             if (BeginPickerList()) {
-                char none[kRowLabelSize];
-                snprintf(none, sizeof(none), "%.*s%s", static_cast<int>(kPickerNoneText.size()), kPickerNoneText.data(), kPickerNoneId);
-                if (ImGui::Selectable(none, current.empty())) {
+                if (DrawNoneRow(current.empty())) {
                     chosen = PoolString{};
                 }
-                DrawRows(root, 0, StringView(search), match.first, chosen);
+                SceneNode* clicked = nullptr;
+                DrawRows(root, 0, {.search = StringView(search), .current = match.first}, clicked);
+                if (clicked != nullptr) {
+                    chosen = clicked->GetName();
+                }
+            }
+            ImGui::EndChild();
+            return chosen;
+        }
+
+        Optional<SceneNode*> DrawReferenceList(const SceneNode& root, const SceneNode* current, StringView componentType) {
+            char (&search)[kPickerSearchSize] = NodeSearch();
+            DrawPickerSearch(search, 0.0f);
+            Optional<SceneNode*> chosen;
+            if (BeginPickerList()) {
+                if (DrawNoneRow(current == nullptr)) {
+                    chosen = nullptr;
+                }
+                SceneNode* clicked = nullptr;
+                DrawRows(root, 0, {.search = StringView(search), .current = current, .componentType = componentType, .isReference = true}, clicked);
+                if (clicked != nullptr) {
+                    chosen = clicked;
+                }
             }
             ImGui::EndChild();
             return chosen;
@@ -153,6 +199,18 @@ namespace BECore {
                 DrawNameWarning(current, match);
             },
             [] { NodeSearch()[0] = '\0'; }, [&root, current](ImGuiID) { return DrawNodeList(root, current); });
+    }
+
+    Optional<SceneNode*> DrawNodeReferencePicker(const char* id, const SceneNode& root, const SceneNode* current, StringView componentType) {
+        Optional<SceneNode*> chosen;
+        // The button answers texts: the node clicked is kept aside, and the empty text only closes the list
+        static_cast<void>(DrawPickerButton(
+            id, ICON_LC_LIST_TREE, {}, [current] { ImGui::TextUnformatted(current != nullptr ? RowName(*current) : "Pick a node"); }, [] { NodeSearch()[0] = '\0'; },
+            [&](ImGuiID) -> Optional<PoolString> {
+                chosen = DrawReferenceList(root, current, componentType);
+                return chosen ? Optional<PoolString>(PoolString{}) : Optional<PoolString>();
+            }));
+        return chosen;
     }
 
     void AddNodeFieldDrawers(FieldDrawerList& drawers) {
