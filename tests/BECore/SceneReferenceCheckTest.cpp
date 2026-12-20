@@ -2,6 +2,7 @@
 
 #include "SceneReferenceCheckTest.h"
 
+#include <BECore/Edit/SceneStateSnapshot.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Resource/ResourceManager.h>
@@ -148,6 +149,38 @@ namespace BECore::Tests {
             EXPECT_EQ(FindReferencedNode(Child(scene, 0), "added"), node.Get());
             EXPECT_EQ(log.Count(LogLevel::Error, {"node 'Added'"}), 1u);
             EXPECT_EQ(log.Count(LogLevel::Error, {"SrProbeComponent.targets[1]:", "'lost'"}), 1u);
+        }
+
+        TEST_F(SceneReferenceCheckTest, ARestoreThatPutsTheNamedNodeBackLaterReportsNothing) {
+            Scene& scene = Load(R"(<node name="A"><components><component type="SrProbeComponent" target="b"/></components></node>
+<node name="B" refId="b"/>)");
+            const SceneStateSnapshot snapshot = SceneStateSnapshot::Capture(*_manager);
+            LogRecorder log;
+
+            ASSERT_TRUE(snapshot.Restore(*_manager));
+            LogEvent::Flush();
+
+            EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+            EXPECT_EQ(Probe(Child(scene, 0)).target.Get(Child(scene, 0)), &Child(scene, 1));
+        }
+
+        TEST_F(SceneReferenceCheckTest, InsertsUnderAHoldAreCheckedWhenItEnds) {
+            Scene& scene = Load("");
+            const IntrusivePtr<SceneNode> first = MakeDetached("First", "second");
+            const IntrusivePtr<SceneNode> second = MakeDetached("Second", "lost");
+            second->SetRefId("second"_intern);
+            LogRecorder log;
+            {
+                const Scene::ReferenceCheckHold hold(scene);
+                ASSERT_TRUE(scene.InsertNode(first));
+                ASSERT_TRUE(scene.InsertNode(second));
+                LogEvent::Flush();
+                EXPECT_EQ(log.Count(LogLevel::Error, {}), 0u);
+            }
+            LogEvent::Flush();
+
+            EXPECT_EQ(log.Count(LogLevel::Error, {}), 1u);
+            EXPECT_EQ(log.Count(LogLevel::Error, {"node 'Second'", "'lost'"}), 1u);
         }
 
         TEST_F(SceneReferenceCheckTest, ASubtreeWithNoReferenceAndNoIdCostsNoAllocation) {

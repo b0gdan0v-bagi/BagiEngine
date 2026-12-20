@@ -36,6 +36,21 @@ namespace BECore {
         void Initialize();
 
         /**
+         * @brief While one lives, an insert leaves the check of the new references to the end of the last one, for a caller that puts nodes in one at a
+         * time which may name each other
+         */
+        class ReferenceCheckHold {
+        public:
+            explicit ReferenceCheckHold(Scene& scene);
+            ReferenceCheckHold(ReferenceCheckHold&& other) noexcept;
+            ReferenceCheckHold& operator=(ReferenceCheckHold&&) = delete;
+            ~ReferenceCheckHold();
+
+        private:
+            Scene* _scene;
+        };
+
+        /**
          * @brief Update the scene: first every fixed step due this frame (the fixed update list, then the simulation list), then the frame list.
          *
          * Each pass runs an update list of the scene (components that registered with SubscribeInScene of SceneFixedUpdateEvent,
@@ -365,6 +380,8 @@ namespace BECore {
          * are attached, and only then is it among the children. Its ids are found from the first of those steps
          */
         void AttachChild(const IntrusivePtr<SceneNode>& node, SceneNode& parent, size_t index);
+        /// What the end of the last ReferenceCheckHold does: checks what was inserted meanwhile and is still in the tree
+        void CheckHeldReferences();
         /// Logs what FindReferenceProblems() finds after a load in @p subtree, which has its parents, and takes in its hard assets
         void CheckReferences(SceneNode& subtree) const;
         SceneUpdateList& GetUpdateList(SceneUpdateKind kind);
@@ -395,6 +412,8 @@ namespace BECore {
         SceneDrawList _drawList;
         mutable SceneDrawList _rankList;  // where GetDrawRank() orders a scene with a draw group while the ranks are stale
         mutable SceneIdIndex _ids;        // built by the first reference looked up after a change
+        uint32_t _referenceCheckHolds = 0;
+        Vector<IntrusivePtr<SceneNode>> _uncheckedNodes;  // inserted under a ReferenceCheckHold
         SceneUpdateList _frameUpdaters;
         SceneUpdateList _fixedUpdaters;
         SceneUpdateList _simulationUpdaters;

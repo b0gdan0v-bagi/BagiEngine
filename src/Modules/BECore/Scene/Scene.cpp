@@ -69,12 +69,16 @@ namespace BECore {
         InvalidateDrawOrder();
         node->_parent = &parent;
         node->LinkSubtree();
-        // Among the children for the check, so the paths it reports are those the nodes are about to have
-        const auto at = parent._children.begin() + static_cast<ptrdiff_t>(eastl::min(index, parent._children.size()));
-        const auto checked = parent._children.insert(at, node);
-        _ids.SubtreeChanged(*node);
-        CheckReferences(*node);
-        parent._children.erase(checked);
+        if (_referenceCheckHolds != 0) {
+            _uncheckedNodes.push_back(node);
+        } else {
+            // Among the children for the check, so the paths it reports are those the nodes are about to have
+            const auto at = parent._children.begin() + static_cast<ptrdiff_t>(eastl::min(index, parent._children.size()));
+            const auto checked = parent._children.insert(at, node);
+            _ids.SubtreeChanged(*node);
+            CheckReferences(*node);
+            parent._children.erase(checked);
+        }
 
         _ids.Join(*node);
         node->AttachSubtree(this, &parent);
@@ -85,6 +89,31 @@ namespace BECore {
         _ids.SubtreeChanged(*node);
         // A write above it during the wiring did not find it among the children
         node->InvalidateWorlds();
+    }
+
+    Scene::ReferenceCheckHold::ReferenceCheckHold(Scene& scene) : _scene(&scene) {
+        ++scene._referenceCheckHolds;
+    }
+
+    Scene::ReferenceCheckHold::ReferenceCheckHold(ReferenceCheckHold&& other) noexcept : _scene(eastl::exchange(other._scene, nullptr)) {}
+
+    Scene::ReferenceCheckHold::~ReferenceCheckHold() {
+        if (_scene != nullptr && --_scene->_referenceCheckHolds == 0) {
+            _scene->CheckHeldReferences();
+        }
+    }
+
+    void Scene::CheckHeldReferences() {
+        // Taken first: loading an asset may run code that inserts
+        const Vector<IntrusivePtr<SceneNode>> unchecked = eastl::move(_uncheckedNodes);
+        _uncheckedNodes.clear();
+        for (const IntrusivePtr<SceneNode>& node : unchecked) {
+            // One below another of them is checked with that one
+            const bool covered = eastl::any_of(unchecked.begin(), unchecked.end(), [&node](const IntrusivePtr<SceneNode>& other) { return node->IsDescendantOf(*other); });
+            if (!covered && IsInTree(*node)) {
+                CheckReferences(*node);
+            }
+        }
     }
 
     void Scene::CheckReferences(SceneNode& subtree) const {

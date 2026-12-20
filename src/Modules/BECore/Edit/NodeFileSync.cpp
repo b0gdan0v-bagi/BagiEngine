@@ -200,6 +200,12 @@ namespace BECore {
                 // Released only now: the destructors of its components must find the tree whole
                 one.old.Reset();
             }
+            // The new nodes go in one at a time and may name each other
+            Vector<Scene::ReferenceCheckHold> holds;
+            holds.reserve(replacements.size());
+            for (const Replacement& one : replacements) {
+                holds.emplace_back(*one.scene);
+            }
             for (Replacement& one : replacements) {
                 const size_t index = one.next && one.next->GetParent() == one.parent ? PlaceOf(*one.next).index : one.index;
                 if (!one.scene->InsertNode(one.fresh, one.parent, index)) {

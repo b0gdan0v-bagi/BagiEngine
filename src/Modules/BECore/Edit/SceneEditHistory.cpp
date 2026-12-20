@@ -533,6 +533,9 @@ namespace BECore {
         SceneEditEffect effect;
         DrawWriteLedger& drawn = CoreManager::GetDrawWriteLedger();
         drawn.Observe(scene);  // ahead of the steps, so that it can tell a drawn value they bring back from one that was there
+        // A step puts its nodes back one at a time, and they may name each other
+        Optional<Scene::ReferenceCheckHold> hold;
+        hold.emplace(scene);
         const EditResult result = run([&](IEditCommand& command, EditSide side) {
             if (const auto* const keys = dynamic_cast<const EditJournalCommand*>(&command)) {
                 keys->Apply(_journal, side);
@@ -540,6 +543,8 @@ namespace BECore {
             }
             return ApplySceneEditCommand(scene, command, side, effect);
         });
+        // Ahead of the event, whose handlers see a checked scene
+        hold.reset();
         if (result != EditResult::NothingToDo) {
             drawn.StepsApplied(scene);
             SceneEditAppliedEvent::Emit(&scene, effect.node, effect.treeChanged);

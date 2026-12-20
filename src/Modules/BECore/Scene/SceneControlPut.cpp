@@ -79,6 +79,8 @@ namespace BECore {
                     return {};
                 }
                 _history.BeginGroup(_scene, String(label));
+                // The new nodes go in one at a time and may name each other
+                const Scene::ReferenceCheckHold hold(_scene);
                 WriteNodeValues(plan.nodes);
                 // Ahead of what shifts the places of the components, and of the elements of a canvas, which the edits name them by
                 WriteFields(plan.components, label);
