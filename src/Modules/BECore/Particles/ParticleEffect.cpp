@@ -62,6 +62,7 @@ namespace BECore {
         spread = ClampFinite(spread, 0.0f, kFullCircle, defaults.spread);
         gravityX = ClampFinite(gravityX, -kMaxGravity, kMaxGravity, defaults.gravityX);
         gravityY = ClampFinite(gravityY, -kMaxGravity, kMaxGravity, defaults.gravityY);
+        gravityZ = ClampFinite(gravityZ, -kMaxGravity, kMaxGravity, defaults.gravityZ);
 
         SanitizeCurve(size, defaults.size, kMaxSize);
         size.from = std::max(size.from, 0.0f);

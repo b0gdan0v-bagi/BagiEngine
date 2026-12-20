@@ -25,6 +25,7 @@
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/Spatial/ParticleEmitter3DComponent.h>
 #include <BECore/Types/Types.h>
 #include <cstdint>
 #include <expected>
@@ -84,7 +85,7 @@ namespace BECore::ClipBinding {
 
     /// The emitter of the node @p target names below @p root (`child/<name>[/child/<name>]*`, empty is @p root itself), or why there is none. The
     /// one resolution of a `Particle` sub-track, so `PlayClip` and `CheckClip` cannot drift. Reads the tree only
-    inline std::expected<IntrusivePtr<ParticleEmitterComponent>, String> ResolveParticleTarget(const SceneNode& root, StringView target) {
+    inline std::expected<IntrusivePtr<ParticleEmitterBaseComponent>, String> ResolveParticleTarget(const SceneNode& root, StringView target) {
         ClipPathParts parts;
         for (StringView rest = target; !rest.empty();) {
             if (!rest.starts_with(kChildPrefix)) {
@@ -109,11 +110,14 @@ namespace BECore::ClipBinding {
         if (!node.has_value()) {
             return std::unexpected(node.error());
         }
-        IntrusivePtr<ParticleEmitterComponent> emitter = (*node)->GetComponent<ParticleEmitterComponent>();
-        if (!emitter) {
-            return std::unexpected(String("the node has no ParticleEmitterComponent"));
+        // `GetComponent` matches the exact type, so each kind of emitter is asked for by name
+        if (IntrusivePtr<ParticleEmitterComponent> emitter = (*node)->GetComponent<ParticleEmitterComponent>()) {
+            return emitter;
         }
-        return emitter;
+        if (IntrusivePtr<ParticleEmitter3DComponent> emitter = (*node)->GetComponent<ParticleEmitter3DComponent>()) {
+            return emitter;
+        }
+        return std::unexpected(String("the node has no ParticleEmitterComponent or ParticleEmitter3DComponent"));
     }
 
     /// Why the sound file @p target cannot be played, or nothing: the one test `PlayClip` and `CheckClip` share (a file is looked for, not decoded)
@@ -242,7 +246,7 @@ namespace BECore::ClipBinding {
     template <typename TGate>
     class ParticleStretch : public RefCountedNonAtomic {
     public:
-        ParticleStretch(IntrusivePtr<ParticleEmitterComponent> emitter, TGate gate) : _emitter(std::move(emitter)), _gate(std::move(gate)) {}
+        ParticleStretch(IntrusivePtr<ParticleEmitterBaseComponent> emitter, TGate gate) : _emitter(std::move(emitter)), _gate(std::move(gate)) {}
 
         ~ParticleStretch() override {
             if (_emitting) {
@@ -264,7 +268,7 @@ namespace BECore::ClipBinding {
         }
 
     private:
-        IntrusivePtr<ParticleEmitterComponent> _emitter;
+        IntrusivePtr<ParticleEmitterBaseComponent> _emitter;
         TGate _gate;
         bool _emitting = false;
     };

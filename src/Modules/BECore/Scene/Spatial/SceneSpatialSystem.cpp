@@ -14,6 +14,7 @@
 #include <BECore/Scene/Spatial/LocalLightComponent.h>
 #include <BECore/Scene/Spatial/MeshRendererComponent.h>
 #include <BECore/Scene/Spatial/ModelRendererComponent.h>
+#include <BECore/Scene/Spatial/ParticleEmitter3DComponent.h>
 #include <BECore/Scene/Spatial/PointerTarget3DComponent.h>
 #include <BECore/Scene/Spatial/SpatialBoxes.h>
 #include <BECore/Scene/Spatial/SpatialWorld.h>
@@ -35,7 +36,7 @@ namespace BECore {
         }
 
         template <typename T>
-        void RemoveFrom(Vector<const T*>& components, const T& component) {
+        void RemoveFrom(Vector<T*>& components, const std::type_identity_t<T>& component) {
             components.erase(std::remove(components.begin(), components.end(), &component), components.end());
         }
 
@@ -117,6 +118,7 @@ namespace BECore {
         }
         _scene3D.instances.clear();
         _scene3D.localLights.clear();
+        _scene3D.billboardGroups.clear();
         ++_fillCount;
 
         const Camera3DComponent* const camera = FindShown(_cameras);
@@ -133,7 +135,7 @@ namespace BECore {
             if (camera == nullptr) {
                 if (!_warnedNoCamera) {
                     _warnedNoCamera = true;
-                    LOG_WARNING("Scene '{}': it has 3D meshes or models and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
+                    LOG_WARNING("Scene '{}': it has 3D meshes, models or particles and no Camera3DComponent that is enabled and visible, so nothing 3D is drawn", _scene.GetName().ToStringView());
                 }
                 return nullptr;
             }
@@ -189,8 +191,13 @@ namespace BECore {
                 component->OverrideMaterials({_scene3D.instances.data() + first, _scene3D.instances.size() - first});
             }
         }
+        for (ParticleEmitter3DComponent* component : _emitters) {
+            if (component->GetLiveCount() != 0 && IsShown(*component) && findDrawDevice() != nullptr) {
+                _scene3D.billboardGroups.push_back(component->BuildGroup({}));
+            }
+        }
         DropUnused(renderer);
-        if (_scene3D.instances.empty()) {
+        if (_scene3D.instances.empty() && _scene3D.billboardGroups.empty()) {
             return false;
         }
 
@@ -459,6 +466,7 @@ namespace BECore {
 
     void SceneSpatialSystem::Release() {
         _scene3D.instances.clear();  // they hold the textures of their materials
+        _scene3D.billboardGroups.clear();
         _scene3D.post.ldr.grade.lut = {};
         _scene3D.environment.reset();
         _lut = {};
@@ -562,6 +570,15 @@ namespace BECore {
 
     void SceneSpatialSystem::RemoveEnvironment(const EnvironmentComponent& component, PassKey<EnvironmentComponent>) {
         RemoveFrom(_environments, component);
+    }
+
+    void SceneSpatialSystem::AddEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>) {
+        _emitters.push_back(&component);
+    }
+
+    void SceneSpatialSystem::RemoveEmitter(ParticleEmitter3DComponent& component, PassKey<ParticleEmitter3DComponent>) {
+        RemoveFrom(_emitters, component);
+        _scene3D.billboardGroups.clear();
     }
 
     void SceneSpatialSystem::AddTarget(const PointerTarget3DComponent& component, PassKey<PointerTarget3DComponent>) {

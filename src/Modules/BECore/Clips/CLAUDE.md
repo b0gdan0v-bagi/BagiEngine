@@ -86,11 +86,11 @@ A `Clip` sub-track plays `clip` as a sub-`Timeline` of its parent's: every time 
 
 ## Particle sub-tracks
 
-A `Particle` sub-track plays the `ParticleEmitterComponent` of the node `target` (`child/<name>[/child/<name>]*`, empty is the root) inside `(start, start + length)`. It is one tween clip whose setter edge-triggers `Play()` and `Stop()`: a tween, not two callbacks, because a `yoyo`'s backward leg runs mirrored and a callback `Stop` would come before its `Play`. A hold before it makes a seek back stop the emitter.
+A `Particle` sub-track plays the `ParticleEmitterComponent` or `ParticleEmitter3DComponent` (the 2D one when a node holds both) of the node `target` (`child/<name>[/child/<name>]*`, empty is the root) inside `(start, start + length)`. It is one tween clip whose setter edge-triggers `Play()` and `Stop()`: a tween, not two callbacks, because a `yoyo`'s backward leg runs mirrored and a callback `Stop` would come before its `Play`. A hold before it makes a seek back stop the emitter.
 
 - **A `Seek` into the stretch starts the emitter**, one to or past its end stops it ("never on a `Seek`" is the callbacks' rule). Weight 0 stops it too, a weight above 0 starts it again.
 - **Stopped when the timeline dies**, however the clip ends: the setter's destructor stops an emitter it started. Never `Clear()` on the emitter: the live particles finish.
-- `ParticleEmitterComponent::playOnStart` defaults to true: an emitter a clip drives is authored `playOnStart="false"`.
+- `playOnStart` of an emitter defaults to true: an emitter a clip drives is authored `playOnStart="false"`.
 - A target that does not resolve is one `LOG_ERROR`, skipped and counted in `subSkipped`.
 
 ## Sound sub-tracks

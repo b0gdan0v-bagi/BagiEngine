@@ -1,11 +1,15 @@
 #pragma once
 
 #include <BECore/Math/Color.h>
+#include <BECore/Math/Mat4.h>
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec3.h>
 #include <BECore/Particles/ParticleEffect.h>
 #include <BECore/Renderer/GeometryVertex.h>
+#include <BECore/Renderer/Render3D/Billboard.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/FunctionRef.h>
 #include <cstdint>
 #include <limits>
 
@@ -16,8 +20,10 @@ namespace BECore {
         double spawnTime = 0.0;  ///< emitter time of its birth; for a looping emitter backdated to the scheduled moment
         float originX = 0.0f;
         float originY = 0.0f;
-        float velocityX = 0.0f;  ///< scene units per second
+        float originZ = 0.0f;    ///< 0 for a particle born in 2D, as `velocityZ`
+        float velocityX = 0.0f;  ///< scene units per second (world units in 3D)
         float velocityY = 0.0f;
+        float velocityZ = 0.0f;
         float lifetime = 1.0f;        ///< seconds
         float sizeScale = 1.0f;       ///< the size jitter, a factor on the size curve
         float rotationOffset = 0.0f;  ///< degrees added to the rotation curve
@@ -47,6 +53,9 @@ namespace BECore {
      *
      * The effect is sanitized (`ParticleEffect::Sanitize`) on every call that reads it. Serials, pool growth and what is not there:
      * `Particles/CLAUDE.md`, "The simulation".
+     *
+     * **2D and 3D.** The calls that take a `Rect` or a point are the 2D scene's; the ones that take a `Mat4` (an emitter's world
+     * matrix) are 3D ("In 3D" there). Schedule, pool, seed and curves are the same; one object is run in one of the two.
      */
     class ParticleSimulation {
     public:
@@ -63,6 +72,12 @@ namespace BECore {
 
         /// Spawn @p count particles now (emitter time) around @p center, whatever the effect's `looping`. @p tint multiplies the color of these particles only
         void Burst(const ParticleEffect& effect, Vec2 center, int32_t count, Color tint = Color(255, 255, 255, 255));
+
+        /// `Update` of a 3D emitter whose world matrix is @p emitter; a particle stays where the matrix put it at its birth
+        void Update(const ParticleEffect& effect, const Mat4& emitter, float dt);
+
+        /// `Burst` of a 3D emitter: @p count particles born in its shape
+        void Burst(const ParticleEffect& effect, const Mat4& emitter, int32_t count, Color tint = Color(255, 255, 255, 255));
 
         /// Restart the schedule from the current emitter time. The live particles stay and finish
         void Play();
@@ -110,6 +125,9 @@ namespace BECore {
         /// Where @p particle is now (world space); the gravity is read from @p effect
         [[nodiscard]] Vec2 PositionOf(const Particle& particle, const ParticleEffect& effect) const;
 
+        /// `PositionOf` for a particle born in 3D
+        [[nodiscard]] Vec3 Position3DOf(const Particle& particle, const ParticleEffect& effect) const;
+
         /// The curves of @p effect at @p progress (0 at birth, 1 at the end of the life; clamped), also with `Ease` exact at the ends
         [[nodiscard]] static ParticleLook SampleLook(const ParticleEffect& effect, float progress);
 
@@ -125,7 +143,7 @@ namespace BECore {
         /// Reserve @p vertices (four per particle) and @p indices (six) for @p maxParticles and write the index pattern `0 1 2 0 2 3 ...` once
         static void ReserveGeometry(int32_t maxParticles, Vector<GeometryVertex>& vertices, Vector<int>& indices);
 
-        /// What `BuildQuads` reads besides the particles: everything `PrepareGeometry` settles once for one frame
+        /// What `BuildQuads` and `BuildBillboardRange` read besides the particles: everything settled once for one frame
         struct GeometryFrame {
             ParticleEffect effect;  ///< sanitized
             Rect part;              ///< the part of the texture in pixels; the whole texture when the source is empty
@@ -166,11 +184,30 @@ namespace BECore {
          */
         size_t BuildGeometry(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<GeometryVertex>& vertices, Vector<int>& indices) const;
 
+        /// `PrepareGeometry` of the 3D path: sizes @p billboards to one per live particle. Allocates only when its capacity is smaller
+        [[nodiscard]] GeometryFrame PrepareBillboards(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<Billboard>& billboards) const;
+
+        /// Write the billboards of the live particles `[begin, end)` to the same places of @p billboards, under the rules of `BuildQuads`
+        void BuildBillboardRange(const GeometryFrame& frame, size_t begin, size_t end, Billboard* billboards) const;
+
+        /**
+         * @brief Fill @p billboards with one per live particle, in spawn order: `PrepareBillboards` and one `BuildBillboardRange`.
+         *
+         * @p source and @p textureSize are those of `BuildGeometry`. Returns their number
+         */
+        size_t BuildBillboards(const ParticleEffect& effect, const Rect& source, Vec2 textureSize, Vector<Billboard>& billboards) const;
+
     private:
-        void Spawn(const ParticleEffect& effect, const Rect& area, uint64_t serial, double spawnTime, Color tint);
-        void SpawnBurst(const ParticleEffect& effect, const Rect& area, int32_t count, double spawnTime, Color tint);
-        void SpawnLoopDue(const ParticleEffect& effect, const Rect& area);
+        /// Writes where a particle is born and the velocity it leaves with: all that 2D and 3D do differently at a birth
+        using PlaceAtBirth = FunctionRef<void(uint64_t serial, float speed, Particle& particle)>;
+
+        /// The body of `Update` over a sanitized effect
+        void Advance(const ParticleEffect& effect, float dt, PlaceAtBirth place);
+        void Spawn(const ParticleEffect& effect, PlaceAtBirth place, uint64_t serial, double spawnTime, Color tint);
+        void SpawnBurst(const ParticleEffect& effect, PlaceAtBirth place, int32_t count, double spawnTime, Color tint);
+        void SpawnLoopDue(const ParticleEffect& effect, PlaceAtBirth place);
         void RemoveDead();
+        [[nodiscard]] GeometryFrame MakeFrame(const ParticleEffect& effect, const Rect& source, Vec2 textureSize) const;
 
         Vector<Particle> _particles;
         double _time = 0.0;

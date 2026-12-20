@@ -80,10 +80,11 @@ namespace BECore {
     };
 
     /**
-     * @brief A 2D particle effect as data: how many particles, where they are born, how they move and look.
+     * @brief A particle effect as data: how many particles, where they are born, how they move and look.
      *
-     * The defaults are a usable small burst. The data has no behavior of its own; `ParticleSimulation` runs it and `ParticleEmitterComponent` draws it. The fields are the
-     * attributes and child elements of the file (`Particles/CLAUDE.md`). `Sanitize()` makes any values safe to run.
+     * The defaults are a usable small burst. The data has no behavior of its own; `ParticleSimulation` runs it, in 2D or in 3D,
+     * where a "scene unit" of a field is a unit of the world. The fields are the attributes and child elements of the file
+     * (`Particles/CLAUDE.md`). `Sanitize()` makes any values safe to run.
      */
     struct ParticleEffect {
         BE_CLASS(ParticleEffect)
@@ -104,10 +105,11 @@ namespace BECore {
         // Motion (a position is a function of age: origin + velocity * age + gravity * age^2 / 2)
         BE_REFLECT_FIELD float speedMin = 40.0f;   ///< scene units per second
         BE_REFLECT_FIELD float speedMax = 120.0f;  ///< scene units per second
-        BE_REFLECT_FIELD float direction = 0.0f;   ///< degrees, 0 is right and positive is clockwise (like `TransformComponent::SetRotationDegrees`)
-        BE_REFLECT_FIELD float spread = 360.0f;    ///< degrees, the full width of the cone around `direction`; 360 is all around
-        BE_REFLECT_FIELD float gravityX = 0.0f;    ///< scene units per second squared
-        BE_REFLECT_FIELD float gravityY = 0.0f;    ///< scene units per second squared, positive is down
+        BE_REFLECT_FIELD float direction = 0.0f;   ///< degrees, 0 is right and positive is clockwise (like `TransformComponent::SetRotationDegrees`); 2D alone
+        BE_REFLECT_FIELD float spread = 360.0f;    ///< degrees, the full width of the cone around `direction` (in 3D around the emitter's +Y); 360 is all around
+        BE_REFLECT_FIELD float gravityX = 0.0f;    ///< scene units per second squared; in 3D the three are a vector of the world, Y up
+        BE_REFLECT_FIELD float gravityY = 0.0f;    ///< scene units per second squared, positive is down in 2D and up in 3D
+        BE_REFLECT_FIELD float gravityZ = 0.0f;    ///< 3D alone
 
         // Look over the life
         BE_REFLECT_FIELD ParticleCurve size{8.0f, 0.0f, EaseType::Linear};      ///< a side of the square, scene units

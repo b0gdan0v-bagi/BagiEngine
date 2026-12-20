@@ -138,6 +138,7 @@ namespace BECore {
         for (const Gathered& entry : _gathered) {
             _order.push_back(entry.index);
         }
+        _opaqueCount = static_cast<uint32_t>(_order.size());
         for (uint32_t i = 0; i < _keys.size(); ++i) {
             if (_keys[i].mesh != nullptr && !_keys[i].opaque) {
                 _order.push_back(i);
@@ -223,6 +224,20 @@ namespace BECore {
         }
     }
 
+    template <bool kFiltered>
+    void InstanceBatches::GatherTranslucent(Span<const uint8_t> visibility) {
+        _translucent.clear();
+        for (size_t position = _opaqueCount; position < _order.size(); ++position) {
+            const uint32_t index = _order[position];
+            if constexpr (kFiltered) {
+                if ((visibility[index] & kDrawnInPicture) == 0) {
+                    continue;
+                }
+            }
+            _translucent.push_back(index);
+        }
+    }
+
     void InstanceBatches::AddData(const MeshInstance& instance, uint32_t firstJoint, const ObjectLights& lights) {
         const Material& material = instance.material;
         const Rect& uv = material.uvRect;
@@ -267,6 +282,9 @@ namespace BECore {
                 Append(_shadowDraws, ShadowDrawOf(run.draw), first, count);
             }
         }
+        // `_data` holds the lit pass alone so far, and its last instances are those that keep the list order
+        GatherTranslucent<kFiltered>(visibility);
+        _translucentBegin = static_cast<uint32_t>(_data.size() - _translucent.size());
         if (!sameSet) {
             for (const Run& run : _runs) {
                 const auto first = static_cast<uint32_t>(_data.size());
@@ -287,6 +305,7 @@ namespace BECore {
             MakeOrder(instances);
             // Room for every instance apart in both passes and for every pose, so that no later view of the same list asks for more
             _data.reserve(2 * _order.size());
+            _translucent.reserve(_order.size() - _opaqueCount);
             _litDraws.reserve(_order.size());
             _shadowDraws.reserve(_order.size());
             GatherJoints<false>(instances, {});
