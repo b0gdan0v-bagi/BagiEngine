@@ -11,6 +11,8 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/Components/AnimationPlayerComponent.h>
 #include <BECore/Scene/Components/ParticleEmitterComponent.h>
+#include <BECore/Scene/Components/TransformComponent.h>
+#include <BECore/Scene/Spatial/ParticleEmitter3DComponent.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
 #include <Common/LogRecorder.h>
@@ -107,6 +109,24 @@ namespace BECore::Tests {
         // Frames end at 0.25 ... 2.0; the stretch is open between 0.5 and 1.5, both exclusive
         EXPECT_EQ(Emitting(8, _sparks), "..111...");
         EXPECT_TRUE(handle->IsFinished());
+    }
+
+    TEST_F(ClipParticleTest, AnEmitterOfA3DNodePlaysInsideTheStretch) {
+        IntrusivePtr<SceneNode> node = Require(_manager->GetSceneByName("Main"_intern)).CreateNode("Smoke"_intern, _node.Get());
+        node->AddComponent(New<TransformComponent>());
+        const IntrusivePtr<ParticleEmitter3DComponent> smoke = New<ParticleEmitter3DComponent>();
+        smoke->_playOnStart = false;
+        smoke->_effect.looping = true;
+        node->AddComponent(smoke);
+        ClipBindReport report;
+        const auto handle = Play(ClipWith(ParticleSubTrack("child/Smoke", 0.5f, 1.0f)), &report);
+        EXPECT_EQ(report.particles, 1U);
+        String seen;
+        for (int frame = 0; frame < 8; ++frame) {
+            Frames(1);
+            seen += smoke->IsEmitting() ? '1' : '.';
+        }
+        EXPECT_EQ(seen, "..111...");
     }
 
     TEST_F(ClipParticleTest, ATargetThatIsEmptyIsTheRootAndAPathGoesDownTheChildren) {
@@ -275,7 +295,7 @@ namespace BECore::Tests {
         EXPECT_EQ(report.particles, 1U);
         EXPECT_EQ(report.subSkipped, 2U);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'Pulse': sub-track 1 ('child/Ghost'): there is no child 'Ghost'"}), 1U);
-        EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'Pulse': sub-track 2 ('child/Bare'): the node has no ParticleEmitterComponent"}), 1U);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'Pulse': sub-track 2 ('child/Bare'): the node has no ParticleEmitterComponent or ParticleEmitter3DComponent"}), 1U);
         EXPECT_EQ(log.Count(LogLevel::Error, {"Clip 'Pulse'"}), 2U);
         EXPECT_EQ(Emitting(3, _sparks), "..1");
     }

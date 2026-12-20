@@ -164,7 +164,7 @@ The other two kinds of sub-track play things that are not fields:
 
 From the same file.
 
-**A particle sub-track** plays the `ParticleEmitterComponent` of the node in `target` from `start` for `length` seconds. `target` is the way down from the node that plays the clip, `child/Sparks` here; an empty `target` is that node itself. The emitter plays while the clip is between 1 and 1.75 seconds: it starts when the clip enters that stretch and stops when it leaves it, and the sparks already in the air finish their flight. In a `loop` it plays in each round.
+**A particle sub-track** plays the `ParticleEmitterComponent` (in a 3D scene the `ParticleEmitter3DComponent`) of the node in `target` from `start` for `length` seconds. `target` is the way down from the node that plays the clip, `child/Sparks` here; an empty `target` is that node itself. The emitter plays while the clip is between 1 and 1.75 seconds: it starts when the clip enters that stretch and stops when it leaves it, and the sparks already in the air finish their flight. In a `loop` it plays in each round.
 
 The emitter in the scene must not start by itself, or it would fly before the clip says so. So it has `playOnStart="false"`:
 
