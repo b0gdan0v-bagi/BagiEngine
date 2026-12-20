@@ -43,9 +43,10 @@ namespace BECore {
      * the environment's light (an intensity of 0).
      *
      * Scene3D::billboardGroups are drawn in the lit pass far to near across all groups (BillboardBatches): quads that face the camera,
-     * depth-tested but not written, blended by their group's mode. They are unlit, take no fog and neither cast nor receive a shadow. All come
-     * after the instances with an opaque tint; among those that keep the list order, which stays as it is, a billboard is drawn before the first
-     * one whose box's centre is nearer to the camera than the billboard, and after the last one when none is.
+     * depth-tested but not written, blended by their group's mode. A lit group takes the scene's light, every group fades into its fog, and
+     * none casts or receives a shadow. All come after the instances with an opaque tint; among those that keep the list order, which stays as
+     * it is, a billboard is drawn before the first one whose box's centre is nearer to the camera than the billboard, and after the last one
+     * when none is.
      *
      * With Scene3D::post asking for a tonemap, and a device that has ColorFormat::Rgba16Float, the lit pass draws into a float target of the
      * output's size instead (its pipelines are made for that format) and the PostChain draws the tonemapped picture over the whole output after

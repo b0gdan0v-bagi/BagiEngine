@@ -25,4 +25,12 @@ namespace BECore::Tests {
         WithParticleBackend([](WebGlRendererBackend& backend) { GpuParticle::ExpectABillboardToShowThroughATranslucentMeshAndToCoverItFromTheFront(backend); });
     }
 
+    TEST(WebGlParticlePixelTest, ALitBillboardTakesTheLightOfTheSceneAndAnUnlitOneNot) {
+        WithParticleBackend([](WebGlRendererBackend& backend) { GpuParticle::ExpectALitBillboardToTakeTheLightOfTheSceneAndAnUnlitOneNot(backend); });
+    }
+
+    TEST(WebGlParticlePixelTest, BillboardsFadeIntoTheFogByTheirBlendModes) {
+        WithParticleBackend([](WebGlRendererBackend& backend) { GpuParticle::ExpectBillboardsToFadeIntoTheFogByTheirBlendModes(backend); });
+    }
+
 }  // namespace BECore::Tests

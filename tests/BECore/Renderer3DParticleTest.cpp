@@ -191,6 +191,55 @@ namespace BECore::Tests {
         EXPECT_EQ(f.BillboardDraws().size(), 2u);
     }
 
+    TEST(Renderer3DParticleTest, ALitGroupIsSaidToBeSoInTheConstantsOfItsOwnDraw) {
+        ParticleFixture f;
+        f.AddGroup(f.smoke.Get());
+        f.AddGroup(f.smoke.Get());
+        f.scene.billboardGroups.back().lit = true;
+        f.Render();
+
+        const Vector<const RecordedDraw*> draws = f.BillboardDraws();
+        ASSERT_EQ(draws.size(), 2u);
+        EXPECT_EQ(draws[0]->ConstantsAs<BillboardDrawConstants>(ConstantsSlot::Draw).lighting.x, 0.0f);
+        EXPECT_EQ(draws[1]->ConstantsAs<BillboardDrawConstants>(ConstantsSlot::Draw).lighting.x, 1.0f);
+    }
+
+    TEST(Renderer3DParticleTest, LitBillboardsAloneHaveThePicturesLocalLightsChosen) {
+        ParticleFixture f;
+        f.AddGroup();
+        f.scene.localLights.push_back(LocalLight{.position = Vec3{0.0f, 0.0f, 1.0f}});
+        f.Render();
+
+        ASSERT_EQ(f.BillboardDraws().size(), 1u);
+        EXPECT_EQ(f.BillboardDraws().front()->ConstantsAs<BillboardDrawConstants>(ConstantsSlot::Draw).lighting.y, 0.0f) << "nothing takes light";
+        EXPECT_EQ(f.renderer.TakeRenderCounters().localLights, 0u);
+
+        f.scene.billboardGroups.back().lit = true;
+        f.Render();
+
+        ASSERT_EQ(f.BillboardDraws().size(), 1u);
+        const RecordedDraw& draw = *f.BillboardDraws().front();
+        EXPECT_EQ(draw.ConstantsAs<BillboardDrawConstants>(ConstantsSlot::Draw).lighting.y, 1.0f);
+        EXPECT_EQ(draw.ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame).localLights[0].positionRange.z, 1.0f);
+        EXPECT_EQ(f.renderer.TakeRenderCounters().localLights, 1u);
+    }
+
+    TEST(Renderer3DParticleTest, WhatTheFogDoesToADrawFollowsItsBlendMode) {
+        ParticleFixture f;
+        f.AddGroup();
+        f.AddGroup(nullptr, BlendMode::Add);
+        f.AddGroup(nullptr, BlendMode::Multiply);
+        f.scene.fog = Fog3D{.density = 0.5f};
+        f.Render();
+
+        const Vector<const RecordedDraw*> draws = f.BillboardDraws();
+        ASSERT_EQ(draws.size(), 3u);
+        for (const RecordedDraw* draw : draws) {
+            EXPECT_EQ(draw->ConstantsAs<BillboardDrawConstants>(ConstantsSlot::Draw).fogShares, BillboardFogShares(draw->pipeline->GetDesc().blend));
+        }
+        EXPECT_EQ(draws.front()->ConstantsAs<LitFrameConstants>(ConstantsSlot::Frame).fogColor.w, 0.5f);
+    }
+
     TEST(Renderer3DParticleTest, BillboardsGoBehindBetweenAndInFrontOfTranslucentMeshes) {
         ParticleFixture f;
         f.AddCubeAt(0.0f);

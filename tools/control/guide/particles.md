@@ -33,5 +33,6 @@ The effect is the field `effect` of the emitter; describe_type("ParticleEffect")
 - Lengths are world units: `speedMin`, `speedMax`, `size`, `shapeRadius`, `gravityX`, `gravityY`, `gravityZ`. Its defaults are of that scale (size 0.2, speed 0.4 to 1.2); the numbers of a 2D effect are a hundred times too large.
 - `spread` is the cone around the node's +Y, so turn the node to aim it; `direction` is not read. A positive `gravityY` rises.
 - `Point` is the node, `Circle` a disc across the axis, `Rect` the square of the node's local XZ sized by its scale.
+- `lit` true on the component (not in the effect) puts the scene's light on the particles: smoke and dust want it, sparks and fire do not. The scene's fog covers them either way.
 - A faint smoke: `looping` true, `rate` 6, `lifetimeMin` 2, `lifetimeMax` 3, `speedMin` 0.1, `speedMax` 0.2, `spread` 20, `size.from` 0.1, `size.to` 0.4, `color.from.a` 80, `color.to.a` 0, `frameClass` `DecorativeLoop`.
 - The Particle Editor and its presets are for the 2D emitter; the viewport neither draws a gizmo for a 3D one nor picks it.

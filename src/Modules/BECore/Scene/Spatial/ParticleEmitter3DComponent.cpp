@@ -63,7 +63,7 @@ namespace BECore {
         Billboard* const billboards = _billboards.data();
         // The ranges write disjoint billboards and the simulation is not touched until the call returns
         BuildInRanges(_billboards.size(), [&](size_t begin, size_t end) { _simulation.BuildBillboardRange(frame, begin, end, billboards); });
-        return {{_billboards.data(), _billboards.size()}, GetTexture(), frame.effect.blend};
+        return {{_billboards.data(), _billboards.size()}, GetTexture(), frame.effect.blend, _lit};
     }
 
 }  // namespace BECore

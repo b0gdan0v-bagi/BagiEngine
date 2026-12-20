@@ -77,6 +77,18 @@ namespace BECore::Tests {
         EXPECT_EQ(draws[3].firstInstance, 5u);
     }
 
+    TEST_F(BillboardBatchesTest, ALitGroupAndAnUnlitOneAreNotOneDraw) {
+        const Array<Billboard, 1> far{At(-1.0f, 1.0f)};
+        const Array<Billboard, 1> near{At(1.0f, 2.0f)};
+        const Array<BillboardGroup, 2> groups{BillboardGroup{{far.data(), far.size()}, _smoke.Get()}, BillboardGroup{{near.data(), near.size()}, _smoke.Get(), BlendMode::Alpha, true}};
+        Build({groups.data(), groups.size()});
+
+        const Span<const BillboardDraw> draws = _batches.Draws();
+        ASSERT_EQ(draws.size(), 2u);
+        EXPECT_FALSE(draws[0].lit);
+        EXPECT_TRUE(draws[1].lit);
+    }
+
     TEST_F(BillboardBatchesTest, ADepthThatIsNotANumberLeavesTheBillboardOut) {
         const Array<Billboard, 3> billboards{At(0.0f, 1.0f), At(std::numeric_limits<float>::quiet_NaN(), 2.0f), At(1.0f, 3.0f)};
         const BillboardGroup group{{billboards.data(), billboards.size()}};

@@ -20,6 +20,9 @@ namespace BECore {
         ParticleEmitter3DComponent();
         ~ParticleEmitter3DComponent() override = default;
 
+        /// The scene's light falls on the particles (`rendering-module.md`, "Billboards"); else each shows the effect's colour
+        BE_REFLECT_FIELD bool _lit = false;
+
         bool HasOnDraw() const override {
             return false;
         }

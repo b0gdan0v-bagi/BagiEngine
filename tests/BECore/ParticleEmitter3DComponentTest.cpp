@@ -34,7 +34,7 @@ namespace BECore::Tests {
     </components></node>
     <node name="Manual"><components>
       <component type="TransformComponent" x="1" y="2" z="3"/>
-      <component type="ParticleEmitter3DComponent" playOnStart="false" burstAction="Puff3D">
+      <component type="ParticleEmitter3DComponent" playOnStart="false" burstAction="Puff3D" lit="true">
         <effect burstCount="5" maxParticles="16" lifetimeMin="1" lifetimeMax="1" speedMin="0" speedMax="0" blend="Add"><size from="0.5" to="0.5"/></effect>
       </component>
     </components></node>
@@ -156,6 +156,7 @@ namespace BECore::Tests {
         ASSERT_EQ(groups.size(), 1u);
         EXPECT_EQ(groups[0].texture, texture.Get());
         EXPECT_EQ(groups[0].blend, BlendMode::Add);
+        EXPECT_TRUE(groups[0].lit);
         ASSERT_EQ(groups[0].billboards.size(), 5u);
         EXPECT_EQ(groups[0].billboards[0].position, Vec3(1.0f, 2.0f, 3.0f));
         EXPECT_EQ(groups[0].billboards[0].size, Vec2(0.5f, 0.5f));

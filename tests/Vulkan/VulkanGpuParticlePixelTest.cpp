@@ -24,4 +24,12 @@ namespace BECore::Tests {
         ForEachParticleBackend([](VulkanRendererBackend& backend) { GpuParticle::ExpectABillboardToShowThroughATranslucentMeshAndToCoverItFromTheFront(backend); });
     }
 
+    TEST(VulkanGpuParticlePixelTest, ALitBillboardTakesTheLightOfTheSceneAndAnUnlitOneNot) {
+        ForEachParticleBackend([](VulkanRendererBackend& backend) { GpuParticle::ExpectALitBillboardToTakeTheLightOfTheSceneAndAnUnlitOneNot(backend); });
+    }
+
+    TEST(VulkanGpuParticlePixelTest, BillboardsFadeIntoTheFogByTheirBlendModes) {
+        ForEachParticleBackend([](VulkanRendererBackend& backend) { GpuParticle::ExpectBillboardsToFadeIntoTheFogByTheirBlendModes(backend); });
+    }
+
 }  // namespace BECore::Tests

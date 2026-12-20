@@ -37,8 +37,8 @@ namespace BECore {
         for (const Entry& entry : _order) {
             const BillboardGroup& group = groups[entry.group];
             const Billboard& billboard = group.billboards[entry.index];
-            if (_draws.empty() || _draws.back().texture != group.texture || _draws.back().blend != group.blend) {
-                _draws.push_back(BillboardDraw{group.texture, group.blend, static_cast<uint32_t>(_instances.size()), 0});
+            if (_draws.empty() || _draws.back().texture != group.texture || _draws.back().blend != group.blend || _draws.back().lit != group.lit) {
+                _draws.push_back(BillboardDraw{group.texture, group.blend, group.lit, static_cast<uint32_t>(_instances.size()), 0});
             }
             ++_draws.back().instanceCount;
             _instances.push_back(BillboardInstance{Vec4{billboard.position, billboard.rotation}, Vec4{billboard.uvOffset.x, billboard.uvOffset.y, billboard.uvSize.x, billboard.uvSize.y},

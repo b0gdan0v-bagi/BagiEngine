@@ -344,7 +344,7 @@ namespace BECore {
         desc.blend = blend;
         desc.colorFormat = format;
         desc.depthFormat = DepthFormat::Depth32Float;
-        desc.frameConstantsSize = sizeof(Mat4);
+        desc.frameConstantsSize = kLitFrameBytesWithoutCascades;
         desc.drawConstantsSize = sizeof(BillboardDrawConstants);
         desc.debugName = ShaderIds::particle3D;
         return desc;
@@ -873,9 +873,10 @@ namespace BECore {
                 visibility = {_visibility.data(), _visibility.size()};
             }
         }
-        const bool lit = hasMeshes && !scene.localLights.empty();
+        const bool hasLitBillboards = std::any_of(scene.billboardGroups.begin(), scene.billboardGroups.end(), [](const BillboardGroup& group) { return group.lit && !group.billboards.empty(); });
+        const bool choosesLights = (hasMeshes || hasLitBillboards) && !scene.localLights.empty();
         _objectLights.clear();
-        if (lit) {
+        if (choosesLights) {
             ChooseLights(scene, width / height);
         }
         _batches.Build({scene.instances.data(), scene.instances.size()}, visibility, {_objectLights.data(), _objectLights.size()});
@@ -899,7 +900,7 @@ namespace BECore {
         }
 
         renderer.CountCulled(culled.picture, culled.shadowMap);
-        if (lit) {
+        if (choosesLights) {
             renderer.CountLights(static_cast<uint32_t>(_lightSelection.PictureLights().size()), _lightSelection.DroppedLights(), _lightSelection.LimitedObjects());
         }
         // An empty block is an error: with everything culled there is none, and the passes still open, so that the color load op is carried out
@@ -920,7 +921,7 @@ namespace BECore {
         }
 
         LitFrameConstants frame;
-        if (lit) {
+        if (choosesLights) {
             const Span<const LocalLightData> lights = _lightSelection.PictureLights();
             std::copy(lights.begin(), lights.end(), frame.localLights.begin());
         }
@@ -987,7 +988,7 @@ namespace BECore {
         };
 
         // The billboards are drawn far to near: those drawn so far, and the draw that holds the next one
-        const BillboardDrawConstants basis{Vec4{camera.right, 0.0f}, Vec4{camera.up, 0.0f}};
+        const float pictureLights = choosesLights ? static_cast<float>(_lightSelection.PictureLights().size()) : 0.0f;
         uint32_t billboardsDrawn = 0;
         size_t billboardDraw = 0;
         const auto drawBillboardsUpTo = [&](uint32_t end) {
@@ -996,7 +997,8 @@ namespace BECore {
                 const uint32_t drawEnd = draw.firstInstance + draw.instanceCount;
                 const uint32_t last = std::min(drawEnd, end);
                 pipeline.Use(*_billboardPipelines[FormatIndex(format)][static_cast<size_t>(draw.blend)]);
-                gpu.SetConstants(ConstantsSlot::Draw, BytesOf(basis));
+                const BillboardDrawConstants constants{Vec4{camera.right, 0.0f}, Vec4{camera.up, 0.0f}, Vec4{draw.lit ? 1.0f : 0.0f, pictureLights, 0.0f, 0.0f}, BillboardFogShares(draw.blend)};
+                gpu.SetConstants(ConstantsSlot::Draw, BytesOf(constants));
                 gpu.SetTexture(kLitTextureSlot, draw.texture != nullptr ? *draw.texture : *_white);
                 gpu.SetVertexBuffer(*_billboardCorners);
                 gpu.SetIndexBuffer(*_billboardIndices, IndexType::Uint16);

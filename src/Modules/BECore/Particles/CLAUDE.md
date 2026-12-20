@@ -99,6 +99,7 @@ Tests: `tests/BECore/ParticleSimulation3DTest.cpp`.
 
 - **Units:** its effect is in world units, so its constructor sets speeds and a size of that scale (the effect's own defaults are pixels). A partial `<effect>` keeps them, and a save writes what differs from them, not from `ParticleEffect`'s.
 - **Draw:** no `OnDraw()`; `SceneSpatialSystem::Fill()` asks for a `BillboardGroup` (`BuildGroup()`), built over the same threshold as the 2D quads (`Scene/Spatial/CLAUDE.md`, "The pass"). The camera orders the particles, not their age.
+- **Light:** the component's `lit`, not a field of `ParticleEffect`, since 2D has no light (`rendering-module.md`, "Billboards").
 - **Not there:** the Particle Editor and its presets (their lengths are pixels), viewport gizmos and picking are the 2D emitter's alone.
 
 Tests: `tests/BECore/ParticleEmitter3DComponentTest.cpp`.

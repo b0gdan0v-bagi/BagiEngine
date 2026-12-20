@@ -153,13 +153,29 @@ namespace BECore {
         return layout;
     }
 
-    /// ConstantsSlot::Draw of the billboard pipelines (the shader `Particle3D`): the camera's basis, along which every quad is laid out
+    /// ConstantsSlot::Draw of the billboard pipelines (the shader `Particle3D`): the camera's basis, along which every quad is laid out, and how
+    /// the quads of one draw are shaded. Their Frame block is LitFrameConstants up to the cascades
     struct BillboardDrawConstants {
         Vec4 cameraRight;  ///< xyz: unit, world space; w is not read
         Vec4 cameraUp;     ///< as `cameraRight`
+        Vec4 lighting;     ///< x: 1 when the scene's light falls on them, else 0; y: how many local lights the picture has; z, w are not read
+        Vec4 fogShares;    ///< BillboardFogShares() of the draw's blend mode
     };
-    static_assert(sizeof(BillboardDrawConstants) == 32 && std::is_standard_layout_v<BillboardDrawConstants> && std::is_trivially_copyable_v<BillboardDrawConstants>,
+    static_assert(sizeof(BillboardDrawConstants) == 64 && std::is_standard_layout_v<BillboardDrawConstants> && std::is_trivially_copyable_v<BillboardDrawConstants>,
                   "the bytes are copied to the device");
+
+    /// What the fog does to a billboard of @p blend, so that in thick fog it is the fog's colour (`Alpha`) or changes nothing (`Add`,
+    /// `Multiply`). x: how much of the fog's thickness dims its colour; y: its alpha; z: how much of the fog's colour comes in; w is 0
+    [[nodiscard]] inline Vec4 BillboardFogShares(BlendMode blend) {
+        switch (blend) {
+            case BlendMode::Add:
+                return {0.0f, 1.0f, 0.0f, 0.0f};  // the colour is scaled by the alpha as it is added
+            case BlendMode::Multiply:
+                return {1.0f, 1.0f, 0.0f, 0.0f};  // `src * dst + dst * (1 - a)` leaves dst only with both gone
+            default:
+                return {1.0f, 0.0f, 1.0f, 0.0f};
+        }
+    }
 
     /// One element of the instance buffer of the billboard pipelines: a Billboard as the shader reads it
     struct BillboardInstance {

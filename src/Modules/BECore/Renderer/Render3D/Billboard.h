@@ -20,11 +20,12 @@ namespace BECore {
         Vec2 uvSize{1.0f, 1.0f};          ///< and its size
     };
 
-    /// Billboards that share a texture and a blend mode. The order of groups and of billboards is not the draw order (BillboardBatches)
+    /// Billboards that share a texture, a blend mode and whether the scene's light falls on them. The order of groups and of billboards is not the draw order (BillboardBatches)
     struct BillboardGroup {
         Span<const Billboard> billboards{};  ///< not owned; alive and unchanged during Renderer3D::Render()
         ITexture* texture = nullptr;         ///< not owned, as `billboards`; null: white
         BlendMode blend = BlendMode::Alpha;
+        bool lit = false;  ///< the scene's light falls on them (`rendering-module.md`, "Billboards"); else each shows its colour as it is
     };
 
 }  // namespace BECore

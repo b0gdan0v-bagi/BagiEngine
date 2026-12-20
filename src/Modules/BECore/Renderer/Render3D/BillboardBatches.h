@@ -8,10 +8,11 @@
 
 namespace BECore {
 
-    /// One instanced draw: a run of BillboardBatches::Instances() of one texture and blend mode
+    /// One instanced draw: a run of BillboardBatches::Instances() of one texture, blend mode and `lit`
     struct BillboardDraw {
         ITexture* texture = nullptr;  ///< null: white
         BlendMode blend = BlendMode::Alpha;
+        bool lit = false;
         uint32_t firstInstance = 0;
         uint32_t instanceCount = 0;
     };
@@ -21,7 +22,7 @@ namespace BECore {
      * it. Needs no device.
      *
      * Billboards as deep as each other keep the order of their groups and, within one, of its list, so that they do not swap between frames.
-     * One whose depth is not a number is left out. Neighbours of one texture and blend mode are one draw.
+     * One whose depth is not a number is left out. Neighbours of one texture, blend mode and `lit` are one draw.
      *
      * Allocates only when it gets more billboards than it has room for.
      */
