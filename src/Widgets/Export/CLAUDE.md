@@ -45,7 +45,7 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 
 ## Scenes and the check
 
-- **Scenes** are listed from the file the script cuts (`tools/export/CLAUDE.md`, "Scenes left out"), so the same rule is written twice. The first one and every scene a registered game's `GetSceneName()` names are locked: the game opens on them. A scene the game switches to by another name is not known.
+- **Scenes** are listed from the file the script cuts (`tools/export/CLAUDE.md`, "Scenes left out"), so the same rule is written twice. The first one and every scene a registered game's `GetSceneName()` names (an empty name names none) are locked: the game opens on them. A scene the game switches to by another name is not known.
 - The choice is kept by name and a new scene is exported. A list that cannot be read exports every scene and says so; the choice waits for the next list.
 - **The check** is `CheckContentAssets` (`src/Widgets/AssetBrowser/CLAUDE.md`, "The content check"), on `export.check` and at each start. It reads every source on the main thread and never stops an export: its lists can miss a name built in code. Scenes left out are checked too, since their assets ship all the same.
 

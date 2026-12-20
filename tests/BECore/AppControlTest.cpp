@@ -363,6 +363,26 @@ namespace BECore::Tests {
         EXPECT_EQ(AppManager::GetInstance().GetActive()->GetName(), "FakePlain"_intern);
     }
 
+    TEST_F(AppControlTest, AnAppThatDoesNotOverrideGetSceneNameIsSwitchedToAndListedWithAnEmptyScene) {
+        const ControlReply switched = Call("switch_game", R"({"name":"ReplayTest"})");
+
+        ASSERT_TRUE(Succeeded(switched));
+        ASSERT_NE(AppManager::GetInstance().GetActive(), nullptr);
+        EXPECT_EQ(AppManager::GetInstance().GetActive()->GetName(), "ReplayTest"_intern);
+        EXPECT_TRUE(AppManager::GetInstance().GetActive()->GetSceneName().Empty());
+
+        const ControlReply listed = Call("list_games");
+        ASSERT_TRUE(Succeeded(listed));
+        int found = 0;
+        for (const JsonView game : MemberOf(Result(listed), "games").Items()) {
+            if (StringOf(game, "name") == "ReplayTest") {
+                EXPECT_TRUE(MemberOf(game, "scene").TextEquals(""));
+                ++found;
+            }
+        }
+        EXPECT_EQ(found, 1);
+    }
+
     TEST_F(AppControlTest, SwitchGameRefusesAnUnknownOrMissingName) {
         EXPECT_EQ(Call("switch_game", R"({"name":"NoSuchGame"})").ErrorCode(), "unknown_game");
         EXPECT_EQ(Call("switch_game").ErrorCode(), "invalid_params");

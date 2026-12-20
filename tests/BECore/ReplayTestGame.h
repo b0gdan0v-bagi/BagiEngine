@@ -23,7 +23,6 @@ namespace BECore::Tests {
         ~ReplayTestGame() override = default;
 
         PoolString GetName() const override;
-        PoolString GetSceneName() const override;
         IControllableApp* AsControllable() override;
 
         std::expected<void, ControlError> WriteState(JsonWriter& writer) const override;

@@ -642,6 +642,17 @@ namespace BECore::Tests {
         games.Shutdown();
     }
 
+    TEST_F(ScenesPanelModelTest, WithoutAProjectAnAppWithoutASceneProtectsNoScene) {
+        AppManager& games = AppManager::GetInstance();
+        games.Initialize();
+        _model->OnOpenChanged(true);
+        _model->Update();
+
+        EXPECT_TRUE(Require(Row("Menu")).canDelete);
+        EXPECT_TRUE(Require(Row("Credits")).canDelete);
+        games.Shutdown();
+    }
+
     TEST_F(ScenesPanelModelTest, NothingIsDeletedDuringAPlayInRemoteModeOrWithoutASceneEditor) {
         CoreManager::GetPlaySession().BeginEditing();
         CoreManager::GetPlaySession().Play(true);

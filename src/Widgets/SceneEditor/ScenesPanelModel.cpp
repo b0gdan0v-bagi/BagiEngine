@@ -114,10 +114,14 @@ namespace BECore {
         // No manifest says it: a registered game shows its own scene when it starts
         const AppManager& games = AppManager::GetInstance();
         if (const IApp* const selected = games.GetSelected()) {
-            _startScenes.push_back(selected->GetSceneName());
+            if (const PoolString scene = selected->GetSceneName(); !scene.Empty()) {
+                _startScenes.push_back(scene);
+            }
         }
         for (const IntrusivePtr<IApp>& game : games.GetAll()) {
-            _startScenes.push_back(game->GetSceneName());
+            if (const PoolString scene = game->GetSceneName(); !scene.Empty()) {
+                _startScenes.push_back(scene);
+            }
         }
     }
 

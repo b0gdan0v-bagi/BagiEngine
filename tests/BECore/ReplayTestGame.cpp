@@ -19,10 +19,6 @@ namespace BECore::Tests {
         return "ReplayTest"_intern;
     }
 
-    PoolString ReplayTestGame::GetSceneName() const {
-        return PoolString();
-    }
-
     IControllableApp* ReplayTestGame::AsControllable() {
         return this;
     }

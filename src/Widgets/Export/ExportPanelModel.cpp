@@ -37,9 +37,11 @@ namespace BECore {
             return {};
         }
 
-        void ReadRegisteredGameScenes(Vector<PoolString>& names) {
+        void ReadRegisteredAppScenes(Vector<PoolString>& names) {
             for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
-                names.push_back(game->GetSceneName());
+                if (const PoolString scene = game->GetSceneName(); !scene.Empty()) {
+                    names.push_back(scene);
+                }
             }
         }
 
@@ -90,7 +92,7 @@ namespace BECore {
 
     }  // namespace
 
-    ExportPanelModel::ExportPanelModel() : _folderOpener(&OpenWithSystem), _gameScenes(&ReadRegisteredGameScenes) {
+    ExportPanelModel::ExportPanelModel() : _folderOpener(&OpenWithSystem), _gameScenes(&ReadRegisteredAppScenes) {
         SyncView();
     }
 

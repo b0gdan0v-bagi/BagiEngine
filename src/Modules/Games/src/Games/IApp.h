@@ -33,8 +33,11 @@ namespace BECore {
         /// Unique identifier — also used as the display label and config key.
         virtual PoolString GetName() const = 0;
 
-        /// Name of the Scene (in config/SceneConfig.xml) the game wants active.
-        virtual PoolString GetSceneName() const = 0;
+        /// Name of the Scene (in config/SceneConfig.xml) the game wants active. Empty (the default) is an app with no scene of its own: a switch to it and a Play of
+        /// it keep the open scene, `list_games` writes an empty `scene`, and the export and the Scenes panel count no scene as its own
+        virtual PoolString GetSceneName() const {
+            return {};
+        }
 
         /// True for a game whose every scene can be played on its own: the editor's Play then runs the scene that is open instead of showing GetSceneName(). A game whose
         /// Start() relies on its own scene keeps false. A switch to the game and a start in the Game run mode show GetSceneName() either way

@@ -1,9 +1,11 @@
+#include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/ExportFakes.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
+#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 
@@ -304,6 +306,27 @@ namespace BECore::Tests {
         _model->Update();
         EXPECT_TRUE(View().scenes[3].editable);
         EXPECT_FALSE(View().scenes[3].included);
+    }
+
+    TEST_F(ExportPanelModelTest, TheScenesOfTheRegisteredAppsAreLockedAndAnAppWithoutASceneLocksNone) {
+        AppManager& apps = AppManager::GetInstance();
+        apps.Initialize();
+        for (const IntrusivePtr<IApp>& app : apps.GetAll()) {
+            if (auto* plain = app->Cast<FakePlainGame>()) {
+                plain->sceneName = "Board"_intern;
+            }
+        }
+        _model = MakeUnique<ExportPanelModel>();
+        _fixture.ApplyWithoutGameScenes(*_model);
+        _fixture.WriteScenes({{"Menu", "Level", "Board"}});
+
+        Open();
+
+        ASSERT_EQ(View().scenes.size(), 3u);
+        EXPECT_TRUE(View().scenes[0].locked);
+        EXPECT_FALSE(View().scenes[1].locked);
+        EXPECT_TRUE(View().scenes[2].locked);
+        apps.Shutdown();
     }
 
     TEST_F(ExportPanelModelTest, TheChoiceIsKeptByNameWhenTheScenesAreListedAgain) {
