@@ -22,6 +22,7 @@ The component is a record of `PhysicsWorld3D`, stepped after the bodies of a ste
 A rope is seen through the skinned mesh of the model on its own node: a particle per named joint, laid as the joints lie at rest and moved onto the pins. The list, or a reload of the model, lays it anew; a scale written later waits for the next laying.
 
 - **The write comes after the animators**, by the global `SceneUpdateEvent`, for the active scene and a built world only. It moves the drawn ends onto the places their pins name in this frame and spreads the difference along the chain, so a hand does not slip from a hose by the frame the simulation is behind; the simulation and `GetParticles()` are not touched.
+- **Attachments** (`BoneAttachmentComponent`) follow just before the write and again after it: a pin to a node one carries reads this frame's place, and one on a driven joint does not lag.
 - **A joint** takes the place of its particle and its rest turn carried along the chain by the shortest arcs, so it gets no twist; its scale and every other node stay as the pose had them, so an animator of the same model goes on playing them. Joints under one parent and joints in a chain both do.
 - **A clamped end** turns its joint exactly as the pin is turned, and the chain leaves it as it does at rest; a twist that turn brings is taken by the last segment alone.
 - **The model needs `exactBounds`**: the box of every pose made at the first draw does not see a pose set by code, so the mesh is else culled when it swings out.
@@ -53,4 +54,4 @@ Particles of one mass in **metres** and seconds, stepped by XPBD in `kSubsteps` 
 - **Determinism:** a fixed order of the constraints, no libm trigonometry, and the float rule of the module (`../CLAUDE.md`, "Determinism"): the same calls give the same bits.
 - **Allocation:** `Lay()` allocates, pinning and stepping do not.
 
-Tests: `tests/BECore/Physics/PhysicsRopeSolverTest.cpp` (the solver), `PhysicsRopeTest.cpp` (the component), `PhysicsRopePinTest.cpp` (joint pins and switches), `PhysicsRopeSkinTest.cpp` (the joints it drives), `PhysicsRopeCollisionTest.cpp` (what it meets), `PhysicsRopeDeterminismTest.cpp` (the reference bits).
+Tests: `tests/BECore/Physics/PhysicsRopeSolverTest.cpp` (the solver), `PhysicsRopeTest.cpp` (the component), `PhysicsRopePinTest.cpp` (joint pins and switches), `PhysicsRopeSkinTest.cpp` (the joints it drives; with attachments, `tests/BECore/BoneAttachmentComponentTest.cpp`), `PhysicsRopeCollisionTest.cpp` (what it meets), `PhysicsRopeDeterminismTest.cpp` (the reference bits).

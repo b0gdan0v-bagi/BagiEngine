@@ -11,6 +11,7 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 | `PointLightComponent` | A lamp at the node that shines to every side. `range` is in world units, whatever the node's scale |
 | `SpotLightComponent` | As the point light, in a cone along the node's -Z; its angles are of the whole cone, in degrees |
 | `EnvironmentComponent` | Nothing: it is not placed. It is the sky, the light from it and the fog of the scene ("The pass") |
+| `BoneAttachmentComponent` | Draws nothing, is not spatial and writes the node's transform instead ("Following a joint") |
 
 ## The pose of a model
 
@@ -32,6 +33,15 @@ These components put 3D into the same scene graph as the 2D, and `SceneSpatialSy
 - **Game time** (`SceneUpdateEvent`): a pause, and the editor's Edit, show the model still. It asks for frames only while something moves; a held `DecorativeLoop` does not advance.
 - **Events** are `AnimationEvents::AnimationClipEvent`, sent after the pose and the node are written: a handler may call `Play()` or remove the component or the node, which ends the sending.
 - **Root motion** moves the node's `TransformComponent` through its own turn and scale; without one the model walks on the spot.
+
+## Following a joint
+
+`BoneAttachmentComponent` moves its node onto a joint of a model, for what a hand holds and for colliders that follow bones. The joint is `joint`, a node of the model of the `ModelRendererComponent` of the node at `node` (a path from the scene root), in its pose; `offset` and `rotation` are in its space. Place and turn are written into the node's `TransformComponent`, under any parent; its scale stays. A `node` or `joint` that names nothing is one error and leaves the node where it is, and so is a `node` at or below the component's own.
+
+- **After the animators**, by the global `SceneUpdateEvent` of the active scene (`BoneAttachmentSystem`), so nothing follows while the scenes are edited. The attachments follow in the order they were attached; one that reads a joint of a model a later one carries is a frame behind.
+- **Physics reads it a frame later:** the steps of a frame run before its animators. A kinematic body goes on a **child** of the node: a body whose own transform is written is teleported and pushes nothing by its speed, one whose parent moved is driven there (`Physics/CLAUDE.md`, "A step").
+- **Ropes are met in the same frame,** a pin that holds by an attached node as much as an attachment to a joint a rope drives (`Physics/Jolt/Rope/CLAUDE.md`).
+- What it writes is composed with the floats of `BECore`, so it is **not bit-equal across platforms**, and neither is what a body or a rope takes from it.
 
 ## Coordinates
 

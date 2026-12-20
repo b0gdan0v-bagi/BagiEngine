@@ -3,6 +3,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Profiler.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/Spatial/BoneAttachmentSystem.h>
 #include <BECore/Time/Time.h>
 #include <Physics/Components/ColliderComponent.h>
 #include <Physics/Components/JointComponent.h>
@@ -405,8 +406,18 @@ namespace BECore {
     }
 
     void PhysicsWorld3D::OnSceneUpdate(const SceneEvents::SceneUpdateEvent& /*event*/) {
-        if (_scene.IsActive() && IsBuilt()) {
-            WritePhysicsRopeSkins3D(*_state, _scene);
+        if (!_scene.IsActive() || !IsBuilt()) {
+            return;
+        }
+        // A pin may hold by a node that follows a joint, and a node may follow a joint a rope drives. The attachments' own handler runs before
+        // this one or after it, so they follow here on both sides of the write
+        BoneAttachmentSystem* const attachments = _state->ropes.GetAll().empty() ? nullptr : _scene.FindSystem<BoneAttachmentSystem>();
+        if (attachments != nullptr) {
+            attachments->Follow();
+        }
+        WritePhysicsRopeSkins3D(*_state, _scene);
+        if (attachments != nullptr) {
+            attachments->Follow();
         }
     }
 

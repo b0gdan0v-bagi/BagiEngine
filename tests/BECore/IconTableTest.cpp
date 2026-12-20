@@ -13,6 +13,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneNode.h>
+#include <BECore/Scene/Spatial/BoneAttachmentComponent.h>
 #include <BECore/Text/TextComponent.h>
 #include <BECore/Text/Utf8.h>
 #include <BECore/UI/UICanvasComponent.h>
@@ -270,6 +271,7 @@ namespace BECore::Tests {
             MeshColliderComponent::GetStaticTypeMeta(),
             CharacterControllerComponent::GetStaticTypeMeta(),
             RopeComponent::GetStaticTypeMeta(),
+            BoneAttachmentComponent::GetStaticTypeMeta(),
         };
         for (const ClassMeta& meta : metas) {
             EXPECT_FALSE(meta.icon.empty()) << meta.typeName.data();
