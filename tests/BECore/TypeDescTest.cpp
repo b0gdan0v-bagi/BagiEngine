@@ -280,6 +280,51 @@ namespace BECore::Tests {
         EXPECT_EQ(MathTypeOf(DescribeType<UIColor>()), std::nullopt);
     }
 
+    namespace {
+
+        /// Says it is a `Vec3d` to code that works by name
+        struct NamedVec3d : Vec3d {
+            using MathBase = Vec3d;
+        };
+
+        /// Derives from `Vec3d` and says nothing
+        struct SilentVec3d : Vec3d {};
+
+        template <typename T>
+        void ExpectSchemaName(StringView name) {
+            const Optional<StringView> found = SchemaMathNameOf(DescribeType<T>());
+            ASSERT_TRUE(found.has_value()) << String(name).c_str();
+            EXPECT_EQ(*found, name);
+        }
+
+    }  // namespace
+
+    TEST(TypeDescTest, TheDoubleMathTypesAreNamedForTheSchemaAndAreNoMathTypeOfScripts) {
+        ExpectSchemaName<Vec2>("Vec2");
+        ExpectSchemaName<Color>("Color");
+        ExpectSchemaName<Vec2d>("Vec2d");
+        ExpectSchemaName<Vec3d>("Vec3d");
+        ExpectSchemaName<Vec4d>("Vec4d");
+        ExpectSchemaName<Quatd>("Quatd");
+        ExpectSchemaName<Mat4d>("Mat4d");
+        EXPECT_FALSE(SchemaMathNameOf(DescribeType<float>()).has_value());
+        EXPECT_FALSE(SchemaMathNameOf(DescribeType<UIColor>()).has_value());
+
+        // Scripts take only the types of `MathType` as one value: a double type is none of them
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec2d>()), std::nullopt);
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec3d>()), std::nullopt);
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec4d>()), std::nullopt);
+        EXPECT_EQ(MathTypeOf(DescribeType<Quatd>()), std::nullopt);
+        EXPECT_EQ(MathTypeOf(DescribeType<Mat4d>()), std::nullopt);
+    }
+
+    TEST(TypeDescTest, ADerivedDoubleTypeIsNamedOnlyWhenItSaysSo) {
+        ExpectSchemaName<NamedVec3d>("Vec3d");
+        EXPECT_FALSE((SameAs<NamedVec3d, Vec3d>()));
+        EXPECT_FALSE(SchemaMathNameOf(DescribeType<SilentVec3d>()).has_value());
+        EXPECT_EQ(MathTypeOf(DescribeType<NamedVec3d>()), std::nullopt);
+    }
+
     TEST(TypeDescTest, AnOpaqueTypeKeepsItsNameForMessages) {
         EXPECT_NE(DescribeType<Vec2>().opaqueName.find("Vec2"), StringView::npos);
         EXPECT_NE(DescribeType<Vec3>().opaqueName.find("Vec3"), StringView::npos);

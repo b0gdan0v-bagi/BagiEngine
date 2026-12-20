@@ -2,11 +2,16 @@
 
 #include <BECore/Math/Color.h>
 #include <BECore/Math/IVec2.h>
+#include <BECore/Math/Mat4d.h>
 #include <BECore/Math/Quat.h>
+#include <BECore/Math/Quatd.h>
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec2d.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/Math/Vec4.h>
+#include <BECore/Math/Vec4d.h>
 #include <BECore/Reflection/TypeDesc.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
@@ -50,6 +55,40 @@ namespace BECore {
         }
         if (SameType(type, DescribeType<Color>())) {
             return MathType::Color;
+        }
+        return std::nullopt;
+    }
+
+    /**
+     * @brief The name the schema gives a math value in `object`: that of `MathTypeOf`, else the double twin it is
+     *
+     * The double types (`Vec2d`, `Vec3d`, `Vec4d`, `Quatd`, `Mat4d`) are no `MathType`: scripts take a `MathType` as one value and cannot hold them.
+     * A type with a `TypeDesc::mathBase` follows it, as in `MathTypeOf`.
+     */
+    [[nodiscard]] inline Optional<StringView> SchemaMathNameOf(const TypeDesc& type) {
+        if (const Optional<MathType> math = MathTypeOf(type)) {
+            return EnumUtils<MathType>::ToString(*math);
+        }
+        if (type.kind != TypeKind::Opaque) {
+            return std::nullopt;
+        }
+        if (type.mathBase != nullptr) {
+            return SchemaMathNameOf(*type.mathBase);
+        }
+        if (SameType(type, DescribeType<Vec2d>())) {
+            return StringView("Vec2d");
+        }
+        if (SameType(type, DescribeType<Vec3d>())) {
+            return StringView("Vec3d");
+        }
+        if (SameType(type, DescribeType<Vec4d>())) {
+            return StringView("Vec4d");
+        }
+        if (SameType(type, DescribeType<Quatd>())) {
+            return StringView("Quatd");
+        }
+        if (SameType(type, DescribeType<Mat4d>())) {
+            return StringView("Mat4d");
         }
         return std::nullopt;
     }
