@@ -28,6 +28,10 @@ A rope is seen through the skinned mesh of the model on its own node: a particle
 - **The model needs `exactBounds`**: the box of every pose made at the first draw does not see a pose set by code, so the mesh is else culled when it swings out.
 - **One rope per set of joints**: two would write over each other, and a pin to a joint the rope itself drives follows itself.
 
+## Debug draw
+
+Under the `shapes` layer of the physics debug draw: the segments, a ring of `radius` about each particle and a point on each pinned end. Of a built world the particles of the last step; without one the chain a first step would lay (`PreviewPhysicsRope3D`, which writes no record), and nothing where a step would refuse it.
+
 ## Collision (`RopeObstacles3D`)
 
 A rope meets the colliders of **static and kinematic** bodies, characters included, that a query with `collidesWith` as its layers would: on, not a sensor, the collider's mask not asked. It is one way: a rope pushes and pulls no body, and passes through dynamic ones, which would not give way.

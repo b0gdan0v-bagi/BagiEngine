@@ -23,6 +23,7 @@
 #include <Physics/Components/JointComponent.h>
 #include <Physics/Components/PhysicsWorld3DComponent.h>
 #include <Physics/Components/RigidBodyComponent.h>
+#include <Physics/Components/RopeComponent.h>
 #include <Physics/Internal/PhysicsDebugStyle.h>
 #include <Physics/Jolt/PhysicsColliderShapes3D.h>
 #include <Physics/Jolt/PhysicsWorld3DState.h>
@@ -47,6 +48,7 @@ namespace BECore {
         constexpr float kWeldHalfLongMetres = 0.25f;    // of the box of a weld along the X of its frame
         constexpr float kWeldHalfShortMetres = 0.125f;  // and along Y and Z
         constexpr float kAnchorPointPixels = 5.0f;
+        constexpr float kRopePinPixels = 7.0f;
         /// The square of what is left of the X axis across a hinge axis that lies along it
         constexpr float kAlongAxisSquared = 1.0e-6f;
 
@@ -426,10 +428,48 @@ namespace BECore {
             }
         }
 
+        /// A rope through @p particles: its segments, a ring of @p radius across it about each particle and a point on each pinned end
+        void AddRope(PhysicsWireframe3D& wireframe, Span<const Vec3> particles, float radius, const Array<bool, 2>& pinned) {
+            const Color color = ToColor(b2_colorViolet);
+            const size_t last = particles.size() - 1;
+            for (size_t i = 0; i <= last; ++i) {
+                if (i < last) {
+                    wireframe.AddLine(particles[i], particles[i + 1], color);
+                }
+                if (radius > 0.0f) {
+                    const JPH::Vec3 along = ToJolt(particles[eastl::min(i + 1, last)] - particles[i > 0 ? i - 1 : 0]).NormalizedOr(JPH::Vec3::sAxisY());
+                    const JPH::Vec3 across = along.GetNormalizedPerpendicular();
+                    wireframe.AddCircle(particles[i], ToVec3(across), ToVec3(along.Cross(across)), radius, color);
+                }
+            }
+            if (pinned[0]) {
+                wireframe.AddPoint(particles.front(), kRopePinPixels, ToColor(b2_colorYellow));
+            }
+            if (pinned[1]) {
+                wireframe.AddPoint(particles.back(), kRopePinPixels, ToColor(b2_colorYellow));
+            }
+        }
+
+        void CollectWorldRopes(PhysicsWorld3DState& state) {
+            for (const PhysicsRopeRecord3D& record : state.ropes.GetAll()) {
+                if (record.component != nullptr && record.component->IsEnabled() && !record.particles.empty()) {
+                    AddRope(state.debugWireframe, {record.particles.data(), record.particles.size()}, record.values.radius * state.built.unitsPerMeter, record.pinned);
+                }
+            }
+        }
+
+        /// The ropes as a first step would lay them between their targets
+        void CollectRopePreviews(PhysicsWorld3DState& state, SceneNode& root, const PhysicsWorld3DValues& world) {
+            PhysicsRopePreview3D& preview = state.ropePreview;
+            for (const PhysicsRopeRecord3D& record : state.ropes.GetAll()) {
+                if (record.component != nullptr && record.component->IsEnabled() && PreviewPhysicsRope3D(state, root, *record.component, world, preview)) {
+                    AddRope(state.debugWireframe, {preview.particles.data(), preview.particles.size()}, preview.radius, preview.pinned);
+                }
+            }
+        }
+
         /// The outlines of the colliders where a build would put their shapes. Reads the components alone: nothing a step reads changes, and nothing is logged
-        void CollectColliders(PhysicsWorld3DState& state) {
-            ComponentProblems ignored;  // content_validate and the step tell of them
-            const float unitsPerMeter = CheckWorld3DValues(*state.worlds.front(), ignored).unitsPerMeter;
+        void CollectColliders(PhysicsWorld3DState& state, float unitsPerMeter) {
             for (PhysicsColliderRecord3D& record : state.colliders.GetAll()) {
                 if (const Optional<PhysicsPlacedShape3D> placed = PlaceColliderShape3D(state, record, unitsPerMeter)) {
                     // Nothing sleeps without a world, and what has no mass is not known yet
@@ -442,7 +482,7 @@ namespace BECore {
 
     }  // namespace
 
-    void DrawPhysicsDebug3D(PhysicsWorld3DState& state, const Scene& scene, const PhysicsDebugDrawOptions& options, IRenderer& renderer) {
+    void DrawPhysicsDebug3D(PhysicsWorld3DState& state, Scene& scene, const PhysicsDebugDrawOptions& options, IRenderer& renderer) {
         const bool built = state.world.IsBuilt();
         if (!options.shapes && !(built && (options.bounds || options.contacts || options.joints))) {
             return;
@@ -458,10 +498,14 @@ namespace BECore {
         BE_PROFILE_SCOPE("DrawPhysicsDebug3D");
         state.debugWireframe.Begin(*camera, {renderer.GetOutputWidth(), renderer.GetOutputHeight()}, renderer.GetViewTransform());
         if (!built) {
-            CollectColliders(state);
+            ComponentProblems ignored;  // content_validate and the step tell of them
+            const PhysicsWorld3DValues world = CheckWorld3DValues(*state.worlds.front(), ignored);
+            CollectColliders(state, world.unitsPerMeter);
+            CollectRopePreviews(state, scene.GetRootNode(), world);
         } else {
             if (options.shapes) {
                 CollectWorldShapes(state);
+                CollectWorldRopes(state);
             }
             if (options.bounds) {
                 CollectWorldBounds(state);

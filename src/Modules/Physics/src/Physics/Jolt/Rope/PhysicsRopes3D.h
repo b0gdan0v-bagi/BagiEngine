@@ -57,6 +57,21 @@ namespace BECore {
         JPH::Vec3 leaving = -JPH::Vec3::sAxisY();  // the way a clamped end leaves its pin, in the space of what holds it
     };
 
+    /// The chain of one laying, in metres
+    struct PhysicsRopeChain3D {
+        Vector<JPH::Vec3> points;
+        Vector<float> restLengths;  // of the segments between them
+    };
+
+    /// The rope a laying would give, for the debug draw of a world that is not built; kept for its storage
+    struct PhysicsRopePreview3D {
+        PhysicsRopeSkin3D skin;
+        PhysicsRopeChain3D chain;
+        Vector<Vec3> particles;  // in scene units
+        float radius = 0.0f;     // as particles
+        Array<bool, 2> pinned{};
+    };
+
     struct PhysicsRopeRecord3D {
         RopeComponent* component = nullptr;
         RopeSolver3D solver;         // holds the rope while `laid`
@@ -93,6 +108,10 @@ namespace BECore {
 
     /// Lays what is to be laid and steps every rope of an enabled component, after the bodies of the step were written into their nodes
     void StepPhysicsRopes3D(PhysicsWorld3DState& state, Scene& scene, float deltaTime);
+
+    /// Shapes the rope of @p component as the first step of a world of @p world would lay it, into @p preview; false where it would lay none. No record
+    /// is written and nothing is logged
+    [[nodiscard]] bool PreviewPhysicsRope3D(PhysicsWorld3DState& state, SceneNode& root, const RopeComponent& component, const PhysicsWorld3DValues& world, PhysicsRopePreview3D& preview);
 
     /// Takes the rope of @p record away; it is laid anew by a later step
     void UnlayPhysicsRope3D(PhysicsRopeRecord3D& record);

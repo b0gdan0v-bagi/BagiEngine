@@ -78,41 +78,6 @@ namespace BECore {
             return down;
         }
 
-        /// Lays the solver of @p record: between two pins straight, or bent in the middle to take its length, else hanging from the pinned end, or
-        /// from @p origin when both are free
-        void Lay(PhysicsRopeRecord3D& record, const Array<Optional<PhysicsRopeHold3D>, 2>& holds, const JPH::Vec3& origin, const JPH::Vec3& down) {
-            const uint32_t segments = record.values.segments;
-            const float length = record.restLength;
-            Vector<JPH::Vec3> points;
-            points.reserve(segments + 1);
-            JPH::Vec3 from = holds[0] ? holds[0]->position : origin;
-            JPH::Vec3 to = holds[1] ? holds[1]->position : from + down * length;
-            if (!holds[0] && holds[1]) {
-                from = to + down * length;
-            }
-            const float chord = (to - from).Length();
-            const float half = 0.5f * length;
-            const float depth = holds[0] && holds[1] && chord < length ? std::sqrt(half * half - 0.25f * chord * chord) : 0.0f;
-            const JPH::Vec3 middle = (from + to) * 0.5f + SagDirection(from, to, down) * depth;
-            for (uint32_t i = 0; i <= segments; ++i) {
-                const float share = static_cast<float>(i) / static_cast<float>(segments);
-                if (depth == 0.0f) {
-                    points.push_back(from + (to - from) * share);
-                } else if (share <= 0.5f) {
-                    points.push_back(from + (middle - from) * (2.0f * share));
-                } else {
-                    points.push_back(middle + (to - middle) * (2.0f * share - 1.0f));
-                }
-            }
-            const Vector<float> restLengths(segments, length / static_cast<float>(segments));
-            record.solver.Lay({points.data(), points.size()}, {restLengths.data(), restLengths.size()});
-            record.laid = true;
-            record.skin.joints.clear();
-            for (PhysicsRopeEnd3D& end : record.ends) {
-                end.leaving = -JPH::Vec3::sAxisY();
-            }
-        }
-
         /// The length of the chain of @p skin as the model lies at rest, in the units of the model
         [[nodiscard]] float MeasureSkin(const PhysicsRopeSkin3D& skin) {
             float length = 0.0f;
@@ -122,35 +87,106 @@ namespace BECore {
             return length;
         }
 
-        /// Lays the solver of @p record as its joints lie at rest under @p frame, moved onto the pins: by the one pin, or by each at its end and
-        /// by shares of both between
-        void LaySkin(PhysicsRopeRecord3D& record, const Array<Optional<PhysicsRopeHold3D>, 2>& holds, const PhysicsFrame3D& frame, float unitsPerMeter) {
-            const PhysicsRopeSkin3D& skin = record.skin;
+        /// Between two pins straight, or bent in the middle to take @p length, else hanging from the pinned end, or from @p origin when both are free
+        void ShapeHanging(PhysicsRopeChain3D& chain, uint32_t segments, float length, const Array<Optional<PhysicsRopeHold3D>, 2>& holds, const JPH::Vec3& origin, const JPH::Vec3& down) {
+            JPH::Vec3 from = holds[0] ? holds[0]->position : origin;
+            JPH::Vec3 to = holds[1] ? holds[1]->position : from + down * length;
+            if (!holds[0] && holds[1]) {
+                from = to + down * length;
+            }
+            const float chord = (to - from).Length();
+            const float half = 0.5f * length;
+            const float depth = holds[0] && holds[1] && chord < length ? std::sqrt(half * half - 0.25f * chord * chord) : 0.0f;
+            const JPH::Vec3 middle = (from + to) * 0.5f + SagDirection(from, to, down) * depth;
+            chain.points.clear();
+            for (uint32_t i = 0; i <= segments; ++i) {
+                const float share = static_cast<float>(i) / static_cast<float>(segments);
+                if (depth == 0.0f) {
+                    chain.points.push_back(from + (to - from) * share);
+                } else if (share <= 0.5f) {
+                    chain.points.push_back(from + (middle - from) * (2.0f * share));
+                } else {
+                    chain.points.push_back(middle + (to - middle) * (2.0f * share - 1.0f));
+                }
+            }
+            chain.restLengths.assign(segments, length / static_cast<float>(segments));
+        }
+
+        /// The joints of @p skin as they lie at rest under @p frame, moved onto the pins: by the one pin, or by each at its end and by shares of
+        /// both between
+        void ShapeSkinned(PhysicsRopeChain3D& chain, const PhysicsRopeSkin3D& skin, float length, const Array<Optional<PhysicsRopeHold3D>, 2>& holds, const PhysicsFrame3D& frame,
+                          float unitsPerMeter) {
             const size_t count = skin.restPositions.size();
-            const float share = record.restLength / MeasureSkin(skin);
-            Vector<JPH::Vec3> points(count);
-            Vector<float> restLengths(count - 1);
+            const float stretch = length / MeasureSkin(skin);
+            chain.points.resize(count);
+            chain.restLengths.resize(count - 1);
             for (size_t i = 0; i < count; ++i) {
-                points[i] = frame.Apply(skin.restPositions[i]) / unitsPerMeter;
+                chain.points[i] = frame.Apply(skin.restPositions[i]) / unitsPerMeter;
             }
             for (size_t i = 0; i + 1 < count; ++i) {
-                restLengths[i] = (skin.restPositions[i + 1] - skin.restPositions[i]).Length() * share;
+                chain.restLengths[i] = (skin.restPositions[i + 1] - skin.restPositions[i]).Length() * stretch;
             }
             Array<Optional<JPH::Vec3>, 2> shifts;
             if (holds[0]) {
-                shifts[0] = holds[0]->position - points.front();
+                shifts[0] = holds[0]->position - chain.points.front();
             }
             if (holds[1]) {
-                shifts[1] = holds[1]->position - points.back();
+                shifts[1] = holds[1]->position - chain.points.back();
             }
             const JPH::Vec3 first = shifts[0].value_or(shifts[1].value_or(JPH::Vec3::sZero()));
             const JPH::Vec3 last = shifts[1].value_or(first);
             for (size_t i = 0; i < count; ++i) {
                 const float along = static_cast<float>(i) / static_cast<float>(count - 1);
-                points[i] += first * (1.0f - along) + last * along;
+                chain.points[i] += first * (1.0f - along) + last * along;
             }
-            record.solver.Lay({points.data(), points.size()}, {restLengths.data(), restLengths.size()});
+        }
+
+        /// The length a laying gives the rope of @p component, in metres, its joints bound into @p skin where it names some; @p own is the frame of
+        /// its node
+        std::expected<float, PhysicsRopeRefusal> MeasureRope(const RopeComponent& component, const PhysicsRopeValues3D& values, const Array<Optional<PhysicsRopeHold3D>, 2>& holds,
+                                                             const Optional<PhysicsFrame3D>& own, float unitsPerMeter, PhysicsRopeSkin3D& skin, PhysicsRopeSkinScratch3D& scratch) {
+            const Vector<PoolString>& joints = component.GetJoints();
+            float length = values.length;
+            if (!joints.empty()) {
+                if (!own || !IsInReach(own->position / unitsPerMeter) || !BindRopeSkin3D(component.GetNode(), {joints.data(), joints.size()}, skin, scratch)) {
+                    return std::unexpected(PhysicsRopeRefusal::BadJoints);
+                }
+                if (length == 0.0f) {
+                    length = MeasureSkin(skin) * own->scale / unitsPerMeter;
+                }
+            } else if (length == 0.0f && holds[0] && holds[1]) {
+                length = (holds[1]->position - holds[0]->position).Length();
+            }
+            if (length < PhysicsLimits::kMinRopeMetres) {
+                return std::unexpected(PhysicsRopeRefusal::NoLength);
+            }
+            return length;
+        }
+
+        /// The chain a laying of @p component starts as, after MeasureRope() gave @p length and filled @p skin
+        void ShapeRope(PhysicsRopeChain3D& chain, const RopeComponent& component, uint32_t segments, float length, const Array<Optional<PhysicsRopeHold3D>, 2>& holds,
+                       const Optional<PhysicsFrame3D>& own, const PhysicsRopeSkin3D& skin, float unitsPerMeter, const JPH::Vec3& gravity) {
+            if (!component.GetJoints().empty()) {
+                ShapeSkinned(chain, skin, length, holds, *own, unitsPerMeter);
+                return;
+            }
+            const JPH::Vec3 place = own ? own->position / unitsPerMeter : JPH::Vec3::sZero();
+            ShapeHanging(chain, segments, length, holds, IsInReach(place) ? place : JPH::Vec3::sZero(), gravity.NormalizedOr(-JPH::Vec3::sAxisY()));
+        }
+
+        /// Puts the solver of @p record on @p chain, shaped for its component
+        void Lay(PhysicsRopeRecord3D& record, const PhysicsRopeChain3D& chain) {
+            record.solver.Lay({chain.points.data(), chain.points.size()}, {chain.restLengths.data(), chain.restLengths.size()});
             record.laid = true;
+            if (record.component->GetJoints().empty()) {
+                record.skin.joints.clear();
+                for (PhysicsRopeEnd3D& end : record.ends) {
+                    end.leaving = -JPH::Vec3::sAxisY();
+                }
+                return;
+            }
+            const PhysicsRopeSkin3D& skin = record.skin;
+            const size_t count = skin.restPositions.size();
             record.ends[0].leaving = skin.restRotations.front().Conjugated() * (skin.restPositions[1] - skin.restPositions[0]).Normalized();
             record.ends[1].leaving = skin.restRotations.back().Conjugated() * (skin.restPositions[count - 2] - skin.restPositions[count - 1]).Normalized();
         }
@@ -224,20 +260,12 @@ namespace BECore {
             Optional<PhysicsFrame3D> own;
             if (!record.laid && refusal == PhysicsRopeRefusal::None) {
                 own = ComposeRopeFrame3D(component.GetNode());
-                float length = values.length;
-                if (!joints.empty()) {
-                    if (!own || !IsInReach(own->position / unitsPerMeter) || !BindRopeSkin3D(component.GetNode(), {joints.data(), joints.size()}, record.skin, state.ropeSkinScratch)) {
-                        refusal = PhysicsRopeRefusal::BadJoints;
-                    } else if (length == 0.0f) {
-                        length = MeasureSkin(record.skin) * own->scale / unitsPerMeter;
-                    }
-                } else if (length == 0.0f && holds[0] && holds[1]) {
-                    length = (holds[1]->position - holds[0]->position).Length();
+                const auto length = MeasureRope(component, values, holds, own, unitsPerMeter, record.skin, state.ropeSkinScratch);
+                if (length) {
+                    record.restLength = *length;
+                } else {
+                    refusal = length.error();
                 }
-                if (refusal == PhysicsRopeRefusal::None && length < PhysicsLimits::kMinRopeMetres) {
-                    refusal = PhysicsRopeRefusal::NoLength;
-                }
-                record.restLength = length;
             }
 
             if (refusal != record.refused && refusal != PhysicsRopeRefusal::None) {
@@ -250,12 +278,9 @@ namespace BECore {
                 if (refusal != PhysicsRopeRefusal::None) {
                     return;
                 }
-                if (joints.empty()) {
-                    const JPH::Vec3 place = own ? own->position / unitsPerMeter : JPH::Vec3::sZero();
-                    Lay(record, places, IsInReach(place) ? place : JPH::Vec3::sZero(), gravity.NormalizedOr(-JPH::Vec3::sAxisY()));
-                } else {
-                    LaySkin(record, places, *own, unitsPerMeter);
-                }
+                PhysicsRopeChain3D chain;
+                ShapeRope(chain, component, values.segments, record.restLength, places, own, record.skin, unitsPerMeter, gravity);
+                Lay(record, chain);
                 record.laidSegments = values.segments;
                 record.laidLength = values.length;
                 record.pinned = pinned;
@@ -368,6 +393,38 @@ namespace BECore {
                 StepRope(state, scene.GetRootNode(), record, deltaTime);
             }
         }
+    }
+
+    bool PreviewPhysicsRope3D(PhysicsWorld3DState& state, SceneNode& root, const RopeComponent& component, const PhysicsWorld3DValues& world, PhysicsRopePreview3D& preview) {
+        const float unitsPerMeter = world.unitsPerMeter;
+        const Array<const RopePin*, 2> pins{&component.GetStart(), &component.GetEnd()};
+        Array<Optional<PhysicsRopeHold3D>, 2> holds;
+        for (size_t end = 0; end < 2; ++end) {
+            preview.pinned[end] = !pins[end]->node.empty();
+            if (!preview.pinned[end]) {
+                continue;
+            }
+            PhysicsRopeJoint3D joint;
+            const std::expected<PhysicsRopeHold3D, PhysicsRopeRefusal> hold = ResolveRopePin3D(root, *pins[end], end, unitsPerMeter, joint, state.pathSegment);
+            if (!hold) {
+                return false;
+            }
+            holds[end] = *hold;
+        }
+        ComponentProblems ignored;  // content_validate and the step tell of them
+        const PhysicsRopeValues3D values = CheckRopeValues3D(component, unitsPerMeter, ignored);
+        const Optional<PhysicsFrame3D> own = ComposeRopeFrame3D(component.GetNode());
+        const auto length = MeasureRope(component, values, holds, own, unitsPerMeter, preview.skin, state.ropeSkinScratch);
+        if (!length) {
+            return false;
+        }
+        ShapeRope(preview.chain, component, values.segments, *length, holds, own, preview.skin, unitsPerMeter, ToJolt(world.gravity));
+        preview.particles.resize(preview.chain.points.size());
+        for (size_t i = 0; i < preview.particles.size(); ++i) {
+            preview.particles[i] = ToVec3(preview.chain.points[i] * unitsPerMeter);
+        }
+        preview.radius = values.radius * unitsPerMeter;
+        return true;
     }
 
     void UnlayPhysicsRope3D(PhysicsRopeRecord3D& record) {
