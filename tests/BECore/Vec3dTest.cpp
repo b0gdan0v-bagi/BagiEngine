@@ -23,6 +23,8 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(Vec3dTest, CompileTimeChecks) {}
+
     TEST(Vec3dTest, DefaultIsZero) {
         EXPECT_EQ(Vec3d{}, Vec3d(0.0, 0.0, 0.0));
     }

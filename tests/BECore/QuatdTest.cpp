@@ -139,7 +139,7 @@ namespace BECore::Tests {
         EXPECT_EQ((Quatd{0.0, 0.0, 0.0, 0.0}).Normalized(), Quatd::Identity());
     }
 
-    TEST(QuatdTest, DotOfEqualUnitQuatdernionsIsOne) {
+    TEST(QuatdTest, DotOfEqualUnitQuaternionsIsOne) {
         const Quatd q = Quatd::FromAxisAngle(kAxisZ, 0.3);
         EXPECT_NEAR(Dot(q, q), 1.0, kTolerance);
         EXPECT_NEAR(Dot(q, Negated(q)), -1.0, kTolerance);
@@ -179,7 +179,7 @@ namespace BECore::Tests {
         ExpectQuatdNear(Slerp(from, Negated(to), 1.0), to);
     }
 
-    TEST(QuatdTest, SlerpOfNearlyEqualQuatdernionsStaysUnitAndBetween) {
+    TEST(QuatdTest, SlerpOfNearlyEqualQuaternionsStaysUnitAndBetween) {
         const Quatd from = Quatd::FromAxisAngle(kAxisZ, 0.5);
         const Quatd to = Quatd::FromAxisAngle(kAxisZ, 0.5001);
         const Quatd middle = Slerp(from, to, 0.5);
@@ -310,9 +310,10 @@ namespace BECore::Tests {
     }
 
     TEST(QuatdTest, SlerpIsContinuousAcrossTheLinearThreshold) {
-        // A step just inside and just outside the nearly-equal branch is the same rotation to the precision of the double type
+        // The linear branch ends at an angle of about 2.83e-5 rad (dot 1 - 1e-10): one step lies below it, one above,
+        // and both give the same rotation to the precision of the double type
         const Quatd from = Quatd::Identity();
-        for (const double angle : {2.0e-5, 1.0e-5}) {
+        for (const double angle : {2.0e-5, 3.5e-5}) {
             const Quatd to = Quatd::FromAxisAngle(kAxisX, angle);
             ExpectQuatdNear(Slerp(from, to, 0.3), Quatd::FromAxisAngle(kAxisX, angle * 0.3), 1e-14);
         }

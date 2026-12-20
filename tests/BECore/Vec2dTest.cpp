@@ -19,6 +19,8 @@ namespace BECore::Tests {
 
     }  // namespace
 
+    TEST(Vec2dTest, CompileTimeChecks) {}
+
     TEST(Vec2dTest, DefaultIsZero) {
         EXPECT_EQ(Vec2d{}, Vec2d(0.0, 0.0));
     }
