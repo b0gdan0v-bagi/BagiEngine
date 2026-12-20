@@ -1,6 +1,6 @@
 # Physics: bodies, colliders and a pile of objects
 
-You will run the demo's two physics scenes, one in 2D and one in 3D, and pour objects into them with a click and with a script. Then you will read how a ball is written (a body and a collider on one node), put a **hull** collider on a model and a **mesh** collider under it in a scene of your own, and see what the world did. Every block below is an excerpt of a real file: the demo's content, the example folder `docs/guide/examples/physics/`, or the script this page owns, `docs/guide/scripts/physics.py`, which asserts what the page says.
+You will run the demo's two physics scenes, one in 2D and one in 3D, and pour objects into them with a click and with a script. Then you will read how a ball is written (a body and a collider on one node), put a **hull** collider on a model and a **mesh** collider under it in a scene of your own, see what the world did, and read how the hose of a hookah hangs from a hand as a rope. Every block below is an excerpt of a real file: the demo's content and code, the example folder `docs/guide/examples/physics/`, or the script this page owns, `docs/guide/scripts/physics.py`, which asserts what the page says.
 
 You need the build from [Run the demo](run-the-demo.md).
 
@@ -173,6 +173,92 @@ The demo's crystal, the one the field pours, is written the same way, with a sca
 
 The shape of a hull is built from the model's points the first time a body needs it, in the step that makes the body, on the main thread. A big model is a hitch there. The shape is then kept, one for each model and scale, and every crystal of the same model and scale uses it, so a hundred crystals poured one after another cost one build. If the last crystal leaves the scene and a new one comes later, the shape is built again; a crystal that replaces another while some are still in the scene builds nothing.
 
+## Hang a rope
+
+Start the demo with no flag. It opens on `DemoShowcase`: four people at a table, and a hookah between two of them. Its hose is a rope, simulated while you watch, and the two smokers pass the mouthpiece to each other.
+
+<!-- command -->
+```bash
+build/macos-debug/bin/BagiDemo
+```
+
+A `RopeComponent` is a chain of points between two **pins**. It works in 3D only, so the scene needs a `PhysicsWorld3DComponent`. This is the rope of the hose, cut after its first joints:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<component type="RopeComponent" radius="0.012" damping="8" stiffness="0" friction="0.2" switchSeconds="0.375">
+  <start node="Hookah" clamp="true">
+    <offset x="-0.0267" y="0.34" z="0.0138" />
+    <rotation x="0.780612" y="-0.441564" z="-0.441564" w="0.026209" />
+  </start>
+  <end node="PlayerEast" joint="hand.R" clamp="true">
+    <offset x="0.010266" y="0.007499" z="-0.090471" />
+    <rotation x="-0.505008" y="0.037234" z="-0.063406" w="-0.859977" />
+  </end>
+  <joints>
+    <item value="hose.00" />
+    <item value="hose.01" />
+...
+```
+
+- **A pin names a node** by its path from the scene root, and `offset` is a point in the space of what holds. An empty path leaves that end free.
+- **`joint` holds the end by a joint of the model** on that node. Here it is a hand, so the hose goes where the animation carries the hand.
+- **`clamp` holds a direction too.** The rope leaves the pin one way, turned by `rotation`, and does not swing about it like a string on a nail.
+- **`joints` makes the rope visible.** They are joints of the model on the rope's own node, from the start to the end. The rope takes its segment lengths from the model at rest and moves those joints, so you see the skinned hose. Give that model `exactBounds="true"`, or it can vanish when it swings out. A rope with no `joints` has `segments` points and draws nothing by itself.
+
+### Hand an end on
+
+Write another pin into a hanging rope and its end goes there over `switchSeconds`, without a jump. In C++ that is `SetEnd`, or `SetPin` with a time of its own. The showcase names the moment in the clip of the player who takes the hose:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<component type="AnimatorComponent" clip="Share">
+  <events>
+    <item clip="Share" time="6.958" event="takeHose" />
+  </events>
+</component>
+```
+
+A small component of the demo on the hookah hears the event, finds the pin of the player whose animator sent it, and writes it:
+
+<!-- source: tools/demo/src/Demo/Components/DemoHoseHandOverComponent.cpp -->
+```cpp
+for (const RopePin& hand : _hands) {
+    const auto node = FindSceneNodeByPath(GetScene().GetRootNode(), hand.node, segmentBuffer);
+    if (node && *node == e.node) {
+        rope->SetEnd(hand);
+        return;
+    }
+}
+```
+
+### Colliders that follow bones
+
+A rope lies on the colliders of static and kinematic bodies. It pushes nothing, and it passes through dynamic bodies. The table and the floor of the showcase are boxes on static bodies. An arm moves, so its capsule must follow a joint. A `BoneAttachmentComponent` puts its node on the joint in every frame, and the kinematic body goes on a **child** of that node:
+
+<!-- source: tools/demo/config/SceneConfig.xml -->
+```xml
+<node name="EastForearm">
+  <components>
+    <component type="TransformComponent" />
+    <component type="BoneAttachmentComponent" node="PlayerEast" joint="forearm.R" />
+  </components>
+  <children>
+    <node name="Capsule">
+      <components>
+        <component type="TransformComponent" />
+        <component type="RigidBodyComponent" bodyType="Kinematic" />
+        <component type="CapsuleColliderComponent" axis="Y" radius="0.03" height="0.26">
+          <offset x="0" y="0.11" z="0" />
+        </component>
+      </components>
+    </node>
+  </children>
+</node>
+```
+
+The child is the reason it works. A body whose own transform is written is teleported; a body whose parent moved is driven there. A rope that starts inside a collider comes out on the nearest side, which may be the wrong one, so place your pins to lay it clear. The physics debug draw shows each rope as its segments, with rings for its radius.
+
 ## What a scene shows on a screen with no 3D
 
 A scene with a mesh or a model asks the renderer to draw 3D. On a renderer that has none (a headless game, the software renderer) the engine logs one error for the scene, "cannot draw in 3D", and draws nothing of it. The physics does not care: the bodies fall and bump, the control API reads them, and the click still picks a node.
@@ -183,6 +269,6 @@ The script of this page runs headless for that reason, and it keeps the one erro
 
 ## What you did
 
-You ran the 2D and the 3D physics scenes and poured objects into them with a click, a button and the control API; read a ball as a body and a collider, in 2D and in 3D; made a node that showed a model solid with a hull, and a terrain with a mesh; and read the world's report of what it holds and what touches.
+You ran the 2D and the 3D physics scenes and poured objects into them with a click, a button and the control API; read a ball as a body and a collider, in 2D and in 3D; made a node that showed a model solid with a hull, and a terrain with a mesh; read the world's report of what it holds and what touches; and saw how a rope is pinned to a node and to a hand, handed on, and kept out of a table and an arm.
 
 Next: [Back to the guide's index](README.md)
