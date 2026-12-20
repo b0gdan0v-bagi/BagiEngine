@@ -958,3 +958,60 @@ def test_the_structure_flag_adds_the_model_to_the_plan_and_dry_run_prints_it(man
     out = capsys.readouterr().out
     assert "controlnet/canny.safetensors" in out and "ipadapter/ip.safetensors" in out and "restart ComfyUI" in out
     assert not root.exists() and not server.requests
+
+
+# --- the 3D model kind: on its platforms only, a licence text beside the weights --------------------------------------------------
+
+
+def with_model_kind(manifest, server):
+    data = b"trellis encoder" * 3000
+    model = {"name": "dino.safetensors", "folder": "clip_vision", "kind": "model", "platforms": ["windows-nvidia"], "url": f"{server.url}/dino",
+             "size": len(data), "sha256": server.add("/dino", data), "licence": "DINOv3 License", "source": "x",
+             "licenceText": "comfyui/licences/DINOv3-LICENSE.md"}
+    manifest["models"].append(model)
+    return model, data
+
+
+def test_the_model_kind_is_planned_only_when_asked(manifest, server, tmp_path):
+    with_model_kind(manifest, server)
+    root = tmp_path / "root"
+    assert "clip_vision/dino.safetensors" not in [s.what for s in artgen_setup.make_plan(manifest, "windows-nvidia", root)]
+    steps = artgen_setup.make_plan(manifest, "windows-nvidia", root, kinds=("image", "model"))
+    assert [s.state for s in steps if s.what == "clip_vision/dino.safetensors"] == ["download"]
+
+
+def test_the_model_kind_is_refused_off_its_platforms_and_the_rest_still_installs_there(manifest, server, tmp_path):
+    with_model_kind(manifest, server)
+    root = tmp_path / "root"
+    with pytest.raises(SetupError, match="only on windows-nvidia"):
+        artgen_setup.make_plan(manifest, "macos-arm64", root, kinds=("image", "model"))
+    plain = artgen_setup.make_plan(manifest, "macos-arm64", root)
+    assert "clip_vision/dino.safetensors" not in [s.what for s in plain]
+    assert not root.exists()
+
+
+def test_the_licence_text_is_copied_beside_the_weights_and_restored_by_a_check(manifest, server, tmp_path):
+    model, data = with_model_kind(manifest, server)
+    root = tmp_path / "root"
+    text = (artgen_setup.ARTGEN_DIR / model["licenceText"]).read_bytes()
+    steps = artgen_setup.make_plan(manifest, "windows-nvidia", root, kinds=("image", "model"))
+    Installer(manifest, "windows-nvidia", root, unpack=fake_unpack()).install(steps)
+    weights = artgen_setup.model_path(root, model)
+    licence = weights.parent / "dino.LICENSE.md"
+    assert weights.read_bytes() == data and licence.read_bytes() == text
+    licence.write_text("edited", encoding="utf-8")
+    again = artgen_setup.make_plan(manifest, "windows-nvidia", root, kinds=("image", "model"))
+    Installer(manifest, "windows-nvidia", root, unpack=fake_unpack()).install(again)
+    assert licence.read_bytes() == text
+    # A model without a licence text gets none
+    assert not (artgen_setup.model_path(root, manifest["models"][0]).parent / "a.LICENSE.md").exists()
+
+
+def test_the_model_flag_on_a_mac_says_where_it_runs(manifest, server, tmp_path, monkeypatch, capsys):
+    with_model_kind(manifest, server)
+    monkeypatch.setattr(comfyui_check, "load_manifest", lambda path=None: manifest)
+    root = tmp_path / "root"
+    probe = lambda: Probe("darwin", "arm64", [])  # noqa: E731
+    assert artgen_setup.main(["install", "--root", str(root), "--dry-run", "--model"], probe=probe) == artgen_setup.EXIT_FAILED
+    assert "only on windows-nvidia" in capsys.readouterr().err
+    assert not root.exists() and not server.requests

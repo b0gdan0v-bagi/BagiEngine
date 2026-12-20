@@ -366,9 +366,7 @@ class ComfyUISession(Session):
         if kinds is not None:
             kind = self.plan.job.kind
             if kind not in kinds:
-                # The setup installs nothing for a model yet
-                how = "" if kind == artgen_preset.KIND_MODEL else f" (artgen_setup.py install --{kind})"
-                raise RequestError(f"the generator makes no {kind}: its models are missing{how}")
+                raise RequestError(f"the generator makes no {kind}: its models are missing (artgen_setup.py install --{kind})")
             needed = artgen_reference.MODES[reference.mode].kind if reference else None
             if needed is not None and needed not in kinds:
                 raise RequestError(
@@ -564,14 +562,14 @@ class ComfyUIGenerator(Generator):
         entry = self._finished_entry(prompt_id, clock)
         images = []
         for output in entry.get("outputs", {}).values():
-            # SaveImage reports "images", SaveAudio "audio"; both are fetched by /view
-            for image in output.get("images", []) + output.get("audio", []):
+            # SaveImage reports "images", SaveAudio "audio", SaveGLB "3d"; all are fetched by /view
+            for image in output.get("images", []) + output.get("audio", []) + output.get("3d", []):
                 if image.get("type") != "output":
                     continue
                 query = urllib.parse.urlencode({k: image.get(k, "") for k in ("filename", "subfolder", "type")})
                 images.append(Image(self._http(f"/view?{query}", raw=True), image["filename"]))
         if not images:
-            raise GenerationError("ComfyUI finished without an output file (does the workflow end in SaveImage or SaveAudio?)")
+            raise GenerationError("ComfyUI finished without an output file (does the workflow end in SaveImage, SaveAudio or SaveGLB?)")
         return images
 
     def _cancel(self, prompt_id):

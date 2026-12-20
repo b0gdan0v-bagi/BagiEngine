@@ -134,12 +134,12 @@ def test_a_request_cannot_ask_a_model_for_what_only_a_picture_has(game, tmp_path
     assert not (tmp_path / "out").exists()
 
 
-def test_comfyui_without_a_model_kind_names_no_install_flag(game):
+def test_comfyui_without_a_model_kind_names_the_install_flag(game):
     preset = artgen_preset.find_preset("toy", game)
     session = artgen_comfyui.ComfyUIGenerator("http://127.0.0.1:1").open(artgen_service.job_of(preset, "rook"))
     with pytest.raises(RequestError, match="makes no model") as refusal:
         session.start(GeneratorStatus(GeneratorState.READY, "", {"kinds": ["image", "audio"]}))
-    assert "install" not in str(refusal.value)
+    assert "install --model" in str(refusal.value)
 
 
 # --- the fake run

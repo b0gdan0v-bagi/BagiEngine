@@ -12,6 +12,9 @@ The workflows a preset of the provider `comfyui` names (`tools/artgen/CLAUDE.md`
 | `sdxl_ipadapter`, `sdxl_ipadapter_cutout` | Start from noise and carry the picture's style through the IP-Adapter node (`style`; needs `install --style`) |
 | `sdxl_controlnet`, `sdxl_controlnet_cutout` | Start from noise and hold the picture's edges (Canny over it) through a ControlNet (`structure`; `install --structure`) |
 | `sao_sfx` | A sound effect (Stable Audio Open, a FLAC) |
+| `trellis2_model` | A 3D model from text: SDXL draws the object, BiRefNet cuts it out, TRELLIS.2 makes a textured `.glb` (`SaveGLB`; needs `install --model`) |
+
+**`trellis2_model`.** One graph, so the kind `model` keeps the service's text request: the picture never leaves ComfyUI. It runs TRELLIS.2's 512 pipeline (structure `32`, one shape pass, no `Trellis2UpsampleStage`: that cascade starts at 1024 and is a second workflow when wanted), which fits the 8 GB of the Windows PC. Built from ComfyUI's template `3d_pixal3d_trellis2_image_to_model` with its Pixal3D and MoGe branch, its switches and previews dropped; a test refuses RMBG, nvdiffrast, Pixal3D and MoGe in any engine graph (`comfyui/CLAUDE.md`, "3D models"). `seed` sets all four samplers; `faces` is `DecimateMesh`'s budget before the Blender cleanup of a preset's `cleanup`; `texture` the side of the unwrap and of the baked maps. A preset of kind `model` has no `size`: SDXL draws at the graph's 1024. A picture of one's own as the source is entry `artgen-model-from-picture`.
 
 ## The input map
 

@@ -2,13 +2,13 @@
 """
 The health check of the ComfyUI that art generation uses (tools/artgen/comfyui/CLAUDE.md, "The health check"). Standard library only.
 
-    python3 tools/artgen/comfyui_check.py [--url http://127.0.0.1:8188] [--json] [--generate [image|audio]] [--timeout 300]
+    python3 tools/artgen/comfyui_check.py [--url http://127.0.0.1:8188] [--json] [--generate [image|audio|model]] [--timeout 300]
 
 It asks ComfyUI for its version and devices (`/system_stats`) and for the files of every model folder the manifest names
 (`/models/<folder>`) and for the classes of the manifest's custom nodes (`/object_info/<class>`), and compares both with
-`comfyui/manifest.json`: the image models make it ready, the audio, style and structure parts (installed with `artgen_setup.py install
---audio` / `--style` / `--structure`) are reported in `kinds`, and a missing one is a warning. `--generate` also queues `workflows/sdxl_basic.json` (`--generate
-audio`: `workflows/sao_sfx.json`) (`POST /prompt`) and waits for its output (`/history/<id>`), so the GPU path is proven, not only the
+`comfyui/manifest.json`: the image models make it ready, the audio, style, structure and 3D model parts (installed with `artgen_setup.py
+install --audio` / `--style` / `--structure` / `--model`) are reported in `kinds`, and a missing one is a warning. `--generate` also queues `workflows/sdxl_basic.json` (`--generate
+audio`: `workflows/sao_sfx.json`, `--generate model`: `workflows/trellis2_model.json`) (`POST /prompt`) and waits for its output (`/history/<id>`), so the GPU path is proven, not only the
 server.
 
 Exit code: 0 ready, 1 reachable but not ready (a model missing, the generation failed), 2 unreachable (not started). A version
@@ -31,6 +31,9 @@ ARTGEN_DIR = Path(__file__).resolve().parent
 MANIFEST = ARTGEN_DIR / "comfyui" / "manifest.json"
 WORKFLOW = ARTGEN_DIR / "workflows" / "sdxl_basic.json"
 AUDIO_WORKFLOW = ARTGEN_DIR / "workflows" / "sao_sfx.json"
+MODEL_WORKFLOW = ARTGEN_DIR / "workflows" / "trellis2_model.json"
+# What `--generate KIND` queues; a kind beyond the image one needs its models (`kinds`)
+GENERATE_WORKFLOWS = {"image": WORKFLOW, "audio": AUDIO_WORKFLOW, "model": MODEL_WORKFLOW}
 LOCAL_SETTINGS = ARTGEN_DIR / "local.json"
 DEFAULT_URL = "http://127.0.0.1:8188"
 REQUEST_TIMEOUT_S = 10.0
@@ -78,7 +81,7 @@ def _request(url, data=None):
 
 
 def model_kind(entry):
-    """What a model or custom node of the manifest is for: `image` (the default), `audio`, `style` or `structure`."""
+    """What a model or custom node of the manifest is for: `image` (the default), `audio`, `style`, `structure` or `model`."""
     return entry.get("kind", "image")
 
 
@@ -92,7 +95,7 @@ def _node_class_present(url, node_class):
 
 def check(url, manifest):
     """The report as a dict; `ready` is true when the server runs and every image model of the manifest is there. `kinds` names what it
-    can make: `image`, and `audio` / `style` / `structure` when every model (and every custom node class) of that kind is there."""
+    can make: `image`, and `audio` / `style` / `structure` / `model` when every model (and every custom node class) of that kind is there."""
     report = {"url": url, "reachable": False, "ready": False, "problems": [], "warnings": []}
     try:
         stats = _request(f"{url}/system_stats")
@@ -174,7 +177,7 @@ def generate(url, workflow, timeout_s, clock=time.monotonic, sleep=time.sleep):
             if status.get("status_str") == "error":
                 raise RuntimeError(f"the generation failed: {json.dumps(status.get('messages', []))[:500]}")
             if status.get("completed"):
-                files = [item["filename"] for output in entry.get("outputs", {}).values() for key in ("images", "audio") for item in output.get(key, [])]
+                files = [item["filename"] for output in entry.get("outputs", {}).values() for key in ("images", "audio", "3d") for item in output.get(key, [])]
                 return clock() - started, files
         sleep(POLL_INTERVAL_S)
     raise RuntimeError(f"no image after {timeout_s:.0f} s")
@@ -210,19 +213,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", help=f"the ComfyUI address (default: COMFYUI_URL, local.json, {DEFAULT_URL})")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
-    parser.add_argument("--generate", nargs="?", const="image", choices=["image", "audio"],
-                        help="also generate one image with workflows/sdxl_basic.json (audio: one sound with workflows/sao_sfx.json)")
+    parser.add_argument("--generate", nargs="?", const="image", choices=sorted(GENERATE_WORKFLOWS),
+                        help="also generate one image with workflows/sdxl_basic.json (audio: one sound with workflows/sao_sfx.json; "
+                             "model: one .glb with workflows/trellis2_model.json)")
     parser.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for the image (default 300)")
     args = parser.parse_args(argv)
 
     url = resolve_url(args.url)
     report = check(url, load_manifest())
-    if args.generate == "audio" and report["ready"] and "audio" not in report["kinds"]:
-        report["problems"].append("generation: the audio models are missing (artgen_setup.py install --audio)")
+    if args.generate and args.generate != "image" and report["ready"] and args.generate not in report["kinds"]:
+        report["problems"].append(f"generation: the {args.generate} models are missing (artgen_setup.py install --{args.generate})")
         report["ready"] = False
     if args.generate and report["ready"]:
         try:
-            workflow = with_fresh_seed(json.loads((AUDIO_WORKFLOW if args.generate == "audio" else WORKFLOW).read_text(encoding="utf-8")))
+            workflow = with_fresh_seed(json.loads(GENERATE_WORKFLOWS[args.generate].read_text(encoding="utf-8")))
             seconds, files = generate(url, workflow, args.timeout)
             report["generation"] = {"seconds": seconds, "files": files}
         except (RuntimeError, Unreachable) as error:

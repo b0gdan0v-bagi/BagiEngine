@@ -132,7 +132,7 @@ def test_find_presets_reports_a_broken_one(game):
     found = artgen_preset.find_presets(game)
     assert isinstance(found["wood"], artgen_preset.Preset)
     assert isinstance(found["zbroken"], artgen_preset.PresetError)
-    starters = ["icon", "icon_gemini", "sfx", "sprite", "sprite_gemini"]  # the editor's panel opens on the first
+    starters = ["icon", "icon_gemini", "model", "sfx", "sprite", "sprite_gemini"]  # the editor's panel opens on the first
     assert list(artgen_preset.find_presets(game / "missing")) == starters, "a game without presets gets the engine's starters"
     assert found["wood"].source == "game" and found["sprite"].source == "engine"
     assert found["zbroken"].source == "game" and found["zbroken"].data["workflow"] == "nope"
@@ -535,6 +535,7 @@ class FakeComfy:
         self.upload_refusal = None  # the text of a 400 answer to an upload
         self.upload_answer = None  # replaces the answer of an upload
         self.history_misses = 0  # reads of /history answered before the entry is written
+        self.output = ("images", "png")  # the history key of the output node (SaveGLB: "3d") and the file's extension
 
     def events_for(self, prompt_id):
         progress = [{"type": "progress", "data": {"value": v, "max": 3, "prompt_id": prompt_id}} for v in (1, 2, 3)]
@@ -554,8 +555,8 @@ class FakeComfy:
         if self.mode in ("ok",):
             self.history[prompt_id] = {
                 "status": {"status_str": "success", "completed": True},
-                "outputs": {"9": {"images": [{"filename": f"{prompt_id}.png", "subfolder": "", "type": "output"},
-                                             {"filename": "preview.png", "subfolder": "", "type": "temp"}]}},
+                "outputs": {"9": {self.output[0]: [{"filename": f"{prompt_id}.{self.output[1]}", "subfolder": "", "type": "output"},
+                                                   {"filename": "preview.png", "subfolder": "", "type": "temp"}]}},
             }
         stream = self.streams.get(body.get("client_id"))
         if stream is not None:
@@ -1046,6 +1047,22 @@ def test_a_generator_without_the_audio_models_refuses_a_sound(comfy, game, tmp_p
         artgen_service.generate(artgen_service.Request(preset_of(game, "knock"), "pawn", 1, 1, tmp_path / "s"), images_only)
     assert comfy.prompts == [] and not (tmp_path / "s").exists()
     assert artgen_service.generate(artgen_service.Request(preset_of(game), "pawn", 1, 1, tmp_path), images_only)
+
+
+def test_a_model_over_trellis2_takes_the_glb_from_the_3d_output_and_seeds_every_sampler(comfy, game, tmp_path):
+    comfy.output = ("3d", "glb")
+    preset = artgen_preset.parse_preset({"preset": 1, "workflow": "trellis2_model", "prompt": "{subject}, one object",
+                                         "params": {"faces": 50000, "texture": 512}}, "draft", game)
+    assert preset.kind == "model"
+    results = artgen_service.generate(artgen_service.Request(preset, "chest", 1, 5, tmp_path / "m"), ComfyUIGenerator(comfy.url))
+    assert [r.path.name for r in results] == ["chest_5.glb"]
+    graph = comfy.prompts[0]
+    samplers = [node for node in graph.values() if node["class_type"] == "KSampler"]
+    assert len(samplers) == 4 and {node["inputs"]["seed"] for node in samplers} == {5}
+    assert graph["125"]["inputs"]["target_face_count"] == 50000
+    assert {graph[n]["inputs"][k] for n, k in (("127", "resolution"), ("128", "texture_size"), ("129", "resolution"), ("130", "resolution"))} == {512}
+    with pytest.raises(artgen_service.RequestError, match="install --model"):
+        artgen_service.generate(artgen_service.Request(preset, "chest", 1, 5, tmp_path / "n"), without_kinds(comfy, "model"))
 
 
 def test_the_fake_flac_is_a_real_stream():
