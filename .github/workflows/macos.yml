@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       # The image's default Xcode moves on its own; this one carries Apple Clang 17, which the engine is developed with
       DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
@@ -60,14 +60,6 @@ jobs:
         id: build
         run: cmake --build --preset macos-debug
 
-      # Also after a failed build: what did compile is not built again by the next run
-      - name: Save ccache
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.ccache
-          key: ccache-macos-${{ github.sha }}
-
       - name: Test
         # The preset's job count suits a developer machine; on a small runner it presses the time limits of the tests
         run: ctest --preset macos-debug -j "$(sysctl -n hw.ncpu)"
@@ -81,6 +73,22 @@ jobs:
       - name: Check the number of tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .venv/bin/python3 CI/scripts/check_test_count.py --preset macos-debug
+
+      # An app from the template of tools/newapp, built from nothing: a second build of the engine, in a fixed folder so
+      # that ccache hits on the next run
+      - name: Build a new app
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 60
+        run: .venv/bin/python3 tools/newapp/tests/build_app_test.py --work "$RUNNER_TEMP/newapp"
+
+      # Also after a failed build or test: what did compile is not built again by the next run. Here, so that it
+      # holds what the new app compiled too
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.ccache
+          key: ccache-macos-${{ github.sha }}
 
       - name: Upload the test logs
         if: failure()

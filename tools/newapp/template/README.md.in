@@ -48,6 +48,12 @@ A Debug build carries it:
 build/macos-debug/bin/Bagi@Name@ --editor
 ```
 
+An agent changes the content through the engine's MCP server, which the skill `content-edit` needs. Its interpreter differs per machine, so each registers it once:
+
+```bash
+claude mcp add bagi -- engine/.venv/bin/python engine/tools/control/bagi_mcp.py     # Windows: engine\.venv\Scripts\python.exe
+```
+
 ## In a browser
 
 The Emscripten SDK is installed once per machine. The page of the app:
