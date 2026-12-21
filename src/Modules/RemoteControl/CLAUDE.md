@@ -8,7 +8,7 @@ The WebSocket transport, both halves, an HTTP client, a small HTTP server of the
 - **Client half:** `WebSocketClient` (`ws://`, and `wss://` through `Tls/`, `Tls/CLAUDE.md`).
 - Players use the same transport: `RoomServer` takes the server half, an app's `RoomClient` the client half.
 
-Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); without it `--control` stops the app with `Control API: not available in this build`. Module order: after `TaskSystem`, before `SDL`; links `BECoreModule` and `EventsModule` only (plus the platform socket and TLS libraries); no static initializers, so no `WHOLE_ARCHIVE`.
+Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); without it `--control` stops the app with `Control API: not available in this build`. The sockets being built does not start the server: an app serves the API in a release build only when it declares `CONTROL_SERVER` (`cmake/CLAUDE.md`, "The control server"). Module order: after `TaskSystem`, before `SDL`; links `BECoreModule` and `EventsModule` only (plus the platform socket and TLS libraries); no static initializers, so no `WHOLE_ARCHIVE`.
 
 **Where to look:** the header of each class holds its contract. The handshake, the frame parser, the HTTP request and response readers and `Sha1` have no sockets, so protocol rules are tested there.
 

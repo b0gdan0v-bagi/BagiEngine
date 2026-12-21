@@ -32,6 +32,10 @@ The Windows presets take `toolchains/windows.cmake`: it names the MSVC libraries
 - The definition `BE_WITH_EDITOR=1|0` is on every target (`kEditorBuilt` in `BECore/Application/RunMode.h`); code that needs an editor header is guarded with `#if BE_WITH_EDITOR`.
 - What the run modes do with and without it: `src/Modules/BECore/CLAUDE.md`, "Run mode".
 
+## The control server
+
+`ENGINE_WITH_REMOTE_CONTROL` only decides whether the sockets are built (rooms need them too). Whether a build *serves* the control API (`--control`, `--mcp`, a config's `control`, `StartControlServerRequestEvent`) is the app's declaration: `be_add_app_executable(... CONTROL_SERVER)` writes `BagiAppTraits::kControlServer` into the generated `<Name>ContentRoots.cpp` (true when declared, and in a Debug build or with a multi-config generator whatever the app said), `src/main.cpp` hands `kEditorBuilt || kControlServer` to `Application::SetControlServerAllowed`, and a build that is not allowed ends the start with `Control API: not available in this build`. A tool (`BagiStress`, `BagiPlayer`) declares it; a game (`BagiDemo`) does not, so its release build has no API to attack. An app that `/perf`, `/qa` or a scenario replay measures in a release build declares it. The target property `BAGI_CONTROL_SERVER` holds the declaration for `be_target_serves_control`.
+
 ## Web-like build on the desktop
 
 The platform options are in `BagiPlatformOptions.cmake`; Emscripten forces Vulkan, SDL GPU, remote control and static SDL to the web values, but not `ENGINE_SINGLE_THREAD` (the web default is the threaded page). To check the web configuration without emsdk: `cmake --preset <release preset> -B build/webcheck -DENGINE_WITH_VULKAN=OFF -DENGINE_SINGLE_THREAD=ON`, then build `BagiStress BagiEngineTests`; run it with `ENGINE_SINGLE_THREAD` ON and OFF. It has no preset.

@@ -1,5 +1,6 @@
 #include <Application/Application.h>
 #include <BECore/Application/CommandLine.h>
+#include <BECore/Application/RunMode.h>
 #include <BECore/Cook/CookCommand.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/PackagedContent.h>
@@ -25,7 +26,6 @@
 #include <BECore/File/File.h>
 #include <emscripten/emscripten.h>
 #if BE_WITH_EDITOR
-#include <BECore/Application/RunMode.h>
 #include <BECore/FileSystem/EditLayer.h>
 #endif
 #endif
@@ -36,6 +36,11 @@ namespace BagiContentRoots {
     extern const char* const kEngine;
     extern const char* const kApp;
 }  // namespace BagiContentRoots
+
+// Defined by the same generated source: what the app declared in CMake (be_add_app_executable)
+namespace BagiAppTraits {
+    extern const bool kControlServer;
+}  // namespace BagiAppTraits
 #endif
 
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
@@ -177,6 +182,11 @@ int RunApplication(int argc, const char* const* argv) {
     if (packaged && (packaged->editor || packaged->bundle)) {
         KeepWritesOutOfThePackage(*packaged, BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
     }
+#endif
+
+#if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
+    // A release build of an app that did not declare the control server refuses it; an editor build always serves it
+    BECore::Application::GetInstance().SetControlServerAllowed(BECore::kEditorBuilt || BagiAppTraits::kControlServer);
 #endif
 
     if (!BECore::Application::GetInstance().Initialize()) {

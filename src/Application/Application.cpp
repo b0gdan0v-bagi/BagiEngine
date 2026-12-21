@@ -190,16 +190,17 @@ namespace BECore {
             return false;
         }
 
-#if !BE_WITH_REMOTE_CONTROL
-        if (controlSettings->enabled) {
-            LOG_ERROR("Control API: not available in this build");
-            return false;
+        // The sockets may be missing from the build, or the app may not have declared the server (a release build of a game)
+        if (!BE_WITH_REMOTE_CONTROL || !_controlServerAllowed) {
+            if (controlSettings->enabled) {
+                LOG_ERROR("Control API: not available in this build");
+                return false;
+            }
+            if (controlSettings->mcp) {
+                LOG_ERROR("MCP: not available in this build");
+                return false;
+            }
         }
-        if (controlSettings->mcp) {
-            LOG_ERROR("MCP: not available in this build");
-            return false;
-        }
-#endif
 
         // The run mode of this run: a flag beats the file's `mode` (CoreManager::OnApplicationInit hands it to the widgets)
         const auto requestedMode = RequestedRunMode(load.config._mode, _arguments);
@@ -502,6 +503,10 @@ namespace BECore {
 
     void Application::OnStartControlServerRequest() {
         if (_controlServer || _headless) {
+            return;
+        }
+        if (!_controlServerAllowed) {
+            LOG_WARNING("Control API: not available in this build");
             return;
         }
         // The default port first, so a client that knows it (an agent, the MCP server) finds the editor; another process may hold it

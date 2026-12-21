@@ -68,7 +68,7 @@ For a client of the manual clock, game time and the frame number stand still bet
 
 ## Starting the API
 
-Off by default (`--control`, `control="true"`); the command line beats the attribute. The other flags (`--headless` too), config and status: `.claude/rules/control-startup.md`. A web Debug page dials a bridge instead: `.claude/rules/control-web-link.md`.
+Off by default (`--control`, `control="true"`); the command line beats the attribute. A release build of an app that did not declare `CONTROL_SERVER` (a game) refuses the flag, the attribute and the start request (`Control API: not available in this build`); Debug and editor builds serve it (`cmake/CLAUDE.md`, "The control server"). The other flags (`--headless` too), config and status: `.claude/rules/control-startup.md`. A web Debug page dials a bridge instead: `.claude/rules/control-web-link.md`.
 
 ## Methods
 
