@@ -17,12 +17,14 @@ A file per kind with one `Add...FieldDrawers` function (`BuiltInFieldDrawers.h`)
 | Type | Editor |
 |------|--------|
 | `Color`, `UIColor` | a swatch that opens a picker, and the four channels. A value is written only when a channel changes, so nothing drifts. A `UIColor` shows its theme token, and an edit drops it (`UIColor::VisitProperties`) |
-| `Vec2`, `Vec3`, `Rect` | one row of `DrawNumber` (the axis tint, the name drag, the field's `range` and `step`), each number under its own id `##<id>_<name>` |
+| `Vec2`, `Vec3`, `Rect`, `Vec2d`, `Vec3d` | one row of `DrawNumber`, over `double` for the twins (the axis tint, the name drag, the field's `range` and `step`), each number under its own id `##<id>_<name>` |
 | `UIAnchor` | a combo whose popup is the anchor grid, with the cells that have a shorthand. It writes the field alone: the apply that keeps the element where it is is the "Rect" inspector's |
 | `PoolString`, `drawer(sprite)` | the sprite picker, then the name as free text (a sprite may not be in the library yet); a `readonly` field has the text alone |
 | `PoolString` and `String`, `drawer(node)` | the node picker over the **active** scene, then the name as free text (a node may be made at run time); a `readonly` field, or no active scene, has the text alone |
 
 The grid is one widget, `DrawAnchorGrid` (`AnchorGrid.h`), which the "Rect" inspector draws with all of `UIAnchorPresets`.
+
+`Vec4`, `Quat` and the double `Vec4d`, `Quatd`, `Mat4d` have no drawer: the generic editor shows their numbers.
 
 A `VisitProperties` that hands a `Color` or a `Vec2` to `PropVisit::Visit` gets the drawer; one that opens the compound itself does not.
 
