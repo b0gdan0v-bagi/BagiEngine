@@ -42,7 +42,7 @@ The section says per area what a merge writes besides the merge commit (for exam
 On: remember the branch each repository stands on, then `git -C <R> switch <base>` for its looks and dry runs (the one change before the answer); `No` and a conflict round end by switching back.
 
 - **Report:** the draft, the dry run and the forecast the section describes; the draft is written to the scratchpad and printed. A forecast is called a forecast, a number is given only after the owner's yes; a refusal of the dry run is shown as it is and the draft fixed first.
-- **Question:** after the full answer, the further question the section names (for example the bump: the proposed one first, the other as the alternative). `Merge only` writes no fragment, and none is written before the merge or without that answer.
+- **Question:** after the full answer, the further question the section names (for example the bump: the proposed one first, then the others it allows). `Merge only` writes no fragment, and none is written before the merge or without that answer.
 - **Commit** (RARE.md, "Merge by hand", step 7): the draft with the owner's corrections, as the section says, typically a number from the store's counter, the tool's files and one commit on `<base>` with the Co-Authored-By line the conversation gives, nothing else staged. A failure stops this step only, with its message (the merge and the close stay; say what to rerun or fix by hand); a number is never made up locally.
 
 ## Merge by hand
