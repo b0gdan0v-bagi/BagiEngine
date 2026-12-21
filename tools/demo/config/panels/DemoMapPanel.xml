@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="DemoMap" title="Demo Map" window="Floating" width="320" height="300">
+<PanelAsset id="DemoMap" title="Demo Map" window="Docked" width="320" height="300">
   <sources>
     <item name="map" model="DemoMapPanelModel"/>
   </sources>

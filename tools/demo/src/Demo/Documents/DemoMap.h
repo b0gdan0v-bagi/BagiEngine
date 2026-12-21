@@ -1,5 +1,6 @@
 #pragma once
 
+#include <BECore/Math/Vec2.h>
 #include <BECore/Types/Types.h>
 #include <cstddef>
 #include <expected>
@@ -25,6 +26,20 @@ namespace BECore::Demo {
         size_t width = 0;
         String tiles;  ///< row after row
     };
+
+    /// Where a map lies in a target: square tiles as large as fit with a margin around the grid, which is centred
+    struct DemoMapFit {
+        /// @p point of the target in tiles from the grid's top-left corner: (1.5, 0.5) is the middle of the second tile of the first row
+        [[nodiscard]] Vec2 ToTiles(Vec2 point) const;
+
+        Vec2 origin;            ///< the grid's top-left corner, target pixels
+        float tileSize = 0.0f;  ///< 0 with no map or no target
+    };
+
+    [[nodiscard]] DemoMapFit FitDemoMap(const DemoMap& map, Vec2 targetSize);
+
+    /// The index in `DemoMap::tiles` of the tile at @p point, which is in tiles (`DemoMapFit::ToTiles`); none outside the grid
+    [[nodiscard]] Optional<size_t> FindDemoTile(const DemoMap& map, Vec2 point);
 
     /// The map a new document starts with: empty tiles
     [[nodiscard]] DemoMap MakeEmptyDemoMap();

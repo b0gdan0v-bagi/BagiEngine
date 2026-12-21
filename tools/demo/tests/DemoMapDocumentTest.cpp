@@ -9,9 +9,11 @@
 
 #if BE_WITH_EDITOR
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
+#include <Common/RecordingRenderer.h>
 #include <Demo/Documents/DemoMapDocument.h>
 #include <Demo/Documents/DemoMapPanelModel.h>
 #include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/AppDocuments/IAppDocumentTool.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/PanelAssets/IPanelModel.h>
 #endif
@@ -62,12 +64,32 @@ namespace BECore::Demo::Tests {
         EXPECT_TRUE(IsDemoMapName("pond_2"));
     }
 
+    TEST(DemoMapTest, TheGridLiesInsideTheTargetAndAPointNamesItsTile) {
+        const std::expected<DemoMap, String> map = ParseDemoMap("....\n....\n");
+        ASSERT_TRUE(map) << map.error().c_str();
+        constexpr Vec2 target{400.0f, 800.0f};
+
+        const DemoMapFit fit = FitDemoMap(*map, target);
+
+        ASSERT_GT(fit.tileSize, 0.0f);
+        EXPECT_GT(fit.origin.x, 0.0f);
+        EXPECT_GT(fit.origin.y, 0.0f);
+        EXPECT_FLOAT_EQ(fit.origin.x * 2.0f + fit.tileSize * 4.0f, target.x) << "centred";
+        EXPECT_FLOAT_EQ(fit.origin.y * 2.0f + fit.tileSize * 2.0f, target.y) << "centred";
+        EXPECT_EQ(FindDemoTile(*map, fit.ToTiles(fit.origin + Vec2{1.5f, 1.5f} * fit.tileSize)), Optional<size_t>(5));
+        EXPECT_FALSE(FindDemoTile(*map, fit.ToTiles(fit.origin - Vec2{1.0f, 1.0f})));
+        EXPECT_FALSE(FindDemoTile(*map, fit.ToTiles(fit.origin + Vec2{4.5f, 0.5f} * fit.tileSize)));
+        EXPECT_FALSE(FindDemoTile(*map, FitDemoMap(*map, {}).ToTiles({}))) << "no target, no tile";
+    }
+
 #if BE_WITH_EDITOR
 
     namespace {
 
         constexpr StringView kSmall = "..\n..\n";
         constexpr StringView kSmallWater = "~~\n~~\n";
+        constexpr StringView kStrip = "....\n";
+        constexpr Vec2 kTarget{640.0f, 480.0f};
 
         class DemoMapDocumentTest : public ::testing::Test {
         protected:
@@ -79,6 +101,7 @@ namespace BECore::Demo::Tests {
                 _maps = _folder / "assets" / "maps";
                 BECore::Tests::MakeDirectory(_maps);
                 BECore::Tests::WriteFile(_maps / "small.txt", String(kSmall));
+                BECore::Tests::WriteFile(_maps / "strip.txt", String(kStrip));
                 ASSERT_TRUE(_files.Mount(MountPoints::assets, _folder / "assets"));
                 IntrusivePtr<DemoMapDocument> document = New<DemoMapDocument>(_files);
                 _document = document.Get();
@@ -99,6 +122,17 @@ namespace BECore::Demo::Tests {
 
             String Rows() const {
                 return FormatDemoMap(_document->GetMap());
+            }
+
+            /// The pointer over the middle of a tile of the first row, as the Viewport tells the tool
+            void Point(AppDocumentPointerPhase phase, int column, AppDocumentPointerButton button = AppDocumentPointerButton::Left) {
+                const DemoMapFit fit = FitDemoMap(_document->GetMap(), kTarget);
+                AppDocumentPointerEvent event;
+                event.phase = phase;
+                event.button = button;
+                event.targetSize = kTarget;
+                event.target = fit.origin + Vec2{static_cast<float>(column) + 0.5f, 0.5f} * fit.tileSize;
+                _document->GetViewportTool()->OnPointer(event);
             }
 
             Path _folder = BECore::Tests::TestTempDirectory("demo_map");
@@ -155,6 +189,95 @@ namespace BECore::Demo::Tests {
 
         EXPECT_EQ(_document->GetDocumentName(), "small");
         EXPECT_EQ(Rows(), kSmall);
+    }
+
+    TEST_F(DemoMapDocumentTest, AStrokeIsOneStepWithEveryTileItCrossed) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        ASSERT_TRUE(documents.RequestOpen(*_document, "strip"));
+
+        Point(AppDocumentPointerPhase::Press, 0);
+        Point(AppDocumentPointerPhase::Drag, 3);
+        EXPECT_EQ(Rows(), "####\n") << "the map follows the stroke";
+        Point(AppDocumentPointerPhase::Release, 3);
+
+        ASSERT_EQ(_document->GetHistory().GetStepCount(), 1u);
+        EXPECT_EQ(documents.Step(false), EditResult::Applied);
+        EXPECT_EQ(Rows(), kStrip);
+    }
+
+    TEST_F(DemoMapDocumentTest, TheRightButtonErases) {
+        ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*_document, "strip"));
+        ASSERT_TRUE(Run("demomap.fill"));
+
+        Point(AppDocumentPointerPhase::Press, 1, AppDocumentPointerButton::Right);
+        Point(AppDocumentPointerPhase::Release, 1, AppDocumentPointerButton::Right);
+
+        EXPECT_EQ(Rows(), "#.##\n");
+    }
+
+    TEST_F(DemoMapDocumentTest, AStrokeThatIsCancelledOrReplacedLeavesNoStepAndNoRedo) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        ASSERT_TRUE(documents.RequestOpen(*_document, "strip"));
+        Point(AppDocumentPointerPhase::Press, 0);
+        Point(AppDocumentPointerPhase::Cancel, 0);
+        // What still arrives of a press that is over
+        Point(AppDocumentPointerPhase::Drag, 2);
+        Point(AppDocumentPointerPhase::Release, 2);
+
+        EXPECT_EQ(Rows(), kStrip);
+        EXPECT_EQ(_document->GetHistory().GetStepCount(), 0u);
+        EXPECT_FALSE(_document->GetHistory().CanRedo());
+        EXPECT_FALSE(_document->IsDirty());
+
+        Point(AppDocumentPointerPhase::Press, 0);
+        ASSERT_TRUE(documents.RequestClose());
+        ASSERT_TRUE(documents.AnswerDiscard()) << "a stroke that is still held is an unsaved change";
+        ASSERT_TRUE(documents.RequestOpen(*_document, "small"));
+        Point(AppDocumentPointerPhase::Release, 1);
+
+        EXPECT_EQ(Rows(), kSmall);
+        EXPECT_EQ(_document->GetHistory().GetStepCount(), 0u);
+    }
+
+    TEST_F(DemoMapDocumentTest, ASaveInTheMiddleOfAStrokeWritesWhatItPainted) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        ASSERT_TRUE(documents.RequestOpen(*_document, "strip"));
+        Point(AppDocumentPointerPhase::Press, 0);
+
+        ASSERT_TRUE(documents.Save());
+        Point(AppDocumentPointerPhase::Drag, 3);
+
+        EXPECT_EQ(BECore::Tests::ReadFile(_maps / "strip.txt"), "#...\n");
+        EXPECT_EQ(Rows(), "#...\n") << "the save ended the stroke";
+        EXPECT_FALSE(_document->IsDirty());
+    }
+
+    TEST_F(DemoMapDocumentTest, AnUndoInTheMiddleOfAStrokeTakesBackTheStrokeAlone) {
+        AppDocuments& documents = AppDocuments::GetInstance();
+        ASSERT_TRUE(documents.RequestOpen(*_document, "strip"));
+        Point(AppDocumentPointerPhase::Press, 0);
+        Point(AppDocumentPointerPhase::Release, 0);
+        Point(AppDocumentPointerPhase::Press, 2);
+
+        EXPECT_EQ(documents.Step(false), EditResult::Applied);
+
+        EXPECT_EQ(Rows(), "#...\n");
+    }
+
+    TEST_F(DemoMapDocumentTest, TheToolDrawsARectPerTileInsideTheGrid) {
+        ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*_document, "small"));
+        const IntrusivePtr<BECore::Tests::RecordingRenderer> renderer = New<BECore::Tests::RecordingRenderer>();
+        renderer->width = kTarget.x;
+        renderer->height = kTarget.y;
+
+        _document->GetViewportTool()->Draw(*renderer, nullptr);
+
+        const DemoMapFit fit = FitDemoMap(_document->GetMap(), kTarget);
+        ASSERT_EQ(renderer->calls.size(), _document->GetMap().tiles.size());
+        for (const auto& call : renderer->calls) {
+            EXPECT_GE(call.rect.x, fit.origin.x);
+            EXPECT_LE(call.rect.x + call.rect.w, fit.origin.x + fit.tileSize * 2.0f);
+        }
     }
 
     TEST_F(DemoMapDocumentTest, ThePanelShowsTheOpenMap) {

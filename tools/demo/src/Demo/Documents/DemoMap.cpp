@@ -14,6 +14,8 @@ namespace BECore::Demo {
         constexpr size_t kMaxNameLength = 64;
         constexpr size_t kNewWidth = 12;
         constexpr size_t kNewHeight = 8;
+        /// The share of the target the grid takes along the side that limits it, which leaves a margin around the map
+        constexpr float kFitShare = 0.9f;
         /// Room for the largest map with two-byte line ends
         constexpr size_t kMaxFileBytes = DemoMap::kMaxSide * (DemoMap::kMaxSide + 2);
 
@@ -22,6 +24,30 @@ namespace BECore::Demo {
         }
 
     }  // namespace
+
+    Vec2 DemoMapFit::ToTiles(Vec2 point) const {
+        // Outside every grid, so a map that is not shown is never hit
+        return tileSize > 0.0f ? (point - origin) * (1.0f / tileSize) : Vec2{-1.0f, -1.0f};
+    }
+
+    DemoMapFit FitDemoMap(const DemoMap& map, Vec2 targetSize) {
+        DemoMapFit fit;
+        if (map.width == 0 || map.GetHeight() == 0 || targetSize.x <= 0.0f || targetSize.y <= 0.0f) {
+            return fit;
+        }
+        const Vec2 grid{static_cast<float>(map.width), static_cast<float>(map.GetHeight())};
+        fit.tileSize = std::min(targetSize.x / grid.x, targetSize.y / grid.y) * kFitShare;
+        fit.origin = (targetSize - grid * fit.tileSize) * 0.5f;
+        return fit;
+    }
+
+    Optional<size_t> FindDemoTile(const DemoMap& map, Vec2 point) {
+        const bool inside = point.x >= 0.0f && point.y >= 0.0f && point.x < static_cast<float>(map.width) && point.y < static_cast<float>(map.GetHeight());
+        if (!inside) {
+            return {};
+        }
+        return static_cast<size_t>(point.y) * map.width + static_cast<size_t>(point.x);
+    }
 
     DemoMap MakeEmptyDemoMap() {
         DemoMap map;
