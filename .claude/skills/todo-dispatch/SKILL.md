@@ -1,17 +1,18 @@
 ---
 name: todo-dispatch
-description: Looks at the todo store and the worker folders in one read, classifies only the entries it needs (cached verdicts), orders them by the owner's preferences (prefer=, avoid=, saved), advises which entry each free worker should take and queue next (files of the entries never meet), and starts them. Use when the owner asks what to give to the workers, to advise and start, to line up the next entries, says "todo-dispatch", "посоветуй что взять на воркеров", "раздай воркерам", "запусти и поставь в очередь", or "что дальше брать", "с предпочтениями", "в приоритете".
+description: Looks at the todo store and the worker folders in one read, classifies only the entries it needs (cached verdicts), orders them by the owner's preferences (prefer=, avoid=, saved), advises which entry each free worker should take and queue next (files of the entries never meet), and starts them; given a saved pick link (`/app/pick?pick=<id>`) it takes only the entries of that list. Use when the owner asks what to give to the workers, to advise and start, to line up the next entries, says "todo-dispatch", "посоветуй что взять на воркеров", "раздай воркерам", "запусти и поставь в очередь", or "что дальше брать", "с предпочтениями", "в приоритете".
 ---
 
 # todo-dispatch
 
-`/todo-dispatch [plan] [w=2,3] [depth=N] [prefer=a,b] [avoid=c] [save]`
+`/todo-dispatch [plan] [<pick link>] [w=2,3] [depth=N] [prefer=a,b] [avoid=c] [save]`
 
 You are the **dispatcher**: you read, decide, show, and start. You write no code and merge nothing (that is `todo-merge`, after the owner's yes). The loops, the classifier and the rules are `todo-loop/SPEC.md` ("Parallel workers", "Busy files"); the workers and their queue are the store's docs that section `Areas` of the rules file names ("Workers"). First read the sections `Areas`, `Classifier`, `Workers` and `Shared submodule` of `.claude/rules/todo-project.md`, never the whole file (it is path-scoped: grep its `^## ` headings with line numbers and read those line ranges; a section already in the context is not read again): `<engine>`, the areas and the root are in `Areas`, the skip reasons of this repository in `Classifier`, the shared files that do not count alone in `Workers`, the area of a shared submodule in `Shared submodule`; `worker.py` below is `python3 <engine>/tools/todo/worker.py`, `todo` is `python3 <engine>/tools/todo/todo.py`, both run from the root of section `Areas`.
 
 | Argument | Effect |
 |----------|--------|
 | `plan` | Advise only: steps 1 to 4. Nothing is started, nothing is queued. |
+| `<pick link>` | A saved pick list (`.../app/pick?pick=<id>`): only its entries are dispatched ("A pick link"). |
 | `w=2,3` | Only these workers get entries. Default: every free worker. |
 | `depth=N` | At most N entries per worker: the first is started, the rest are queued. Default 2. |
 | `prefer=a,b` | The owner's preferences for this run, strongest first: an area, an id, a prefix of a word of an id or a title (`ui` names `ui-themes`, `mahjong-ui-skin` and "UI colours ..."), or `tag:<tag>`: the entries with that tag (`prefer=tag:editor`: "today the editor"; `todo tag list` shows the tags). It counts **before** the inbox and the priority; the saved ones (`worker.py prefs`) always count, **after** it. |
@@ -21,6 +22,14 @@ You are the **dispatcher**: you read, decide, show, and start. You write no code
 Without `plan` the owner asked for the action too, so steps 5 and 6 run after the advice without a question. Starting a loop is reversible (`worker.py stop`, `worker.py queue <k> --clear`); a merge is not, and this skill never merges.
 
 **Speed.** One `worker.py dispatch --json` reads the workers, the store and git in about a second, and the classifier reads only what `classify` names: the candidates with no cached verdict, and only as many as the free slots need (twice the slots). Do not read the store, the entries or the branches yourself beyond that, and never send the classifier the whole list.
+
+## A pick link
+
+With a pick link the run takes the queue of that list and nothing else; `plan`, `w=` and `depth=` work as usual.
+
+1. Before step 1, `todo pick queue "<link>" --json`. On any failure (the list is gone, nothing to hand out, no `pick=` in the link, a service without pick lists) say its message and stop: never go on to a dispatch without `--only`.
+2. Every `dispatch` of the run has `--only <the answer's only, comma joined, in its order>` and no `prefer=` / `avoid=`; `save` is ignored. Take the layout `order`, offer no other layout and no feature.
+3. Only these entries are started and queued, in that order. Name to the owner, each with its reason, the answer's `left` and every id of `only` that got no worker (`skipped`, the layout's `left`, or its status in `queue`: in review, in progress, deferred). An owner step is never handed out.
 
 ## Steps
 

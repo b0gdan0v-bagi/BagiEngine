@@ -13,19 +13,12 @@ One candidate is taken as is; several go to the owner in one AskUserQuestion (ar
 
 ## Conflict round
 
-First: conflicts in exactly the generated files section `Changelog and version` names (the base moved and both sides carry a fragment) are none. Do what that section says (for example install its merge driver, idempotent) and the dry run again, so the driver takes them.
+First: conflicts in exactly the generated files section `Changelog and version` names (the base moved and both sides carry a fragment) are none. Do what that section says (for example install its merge driver, idempotent) and the dry run again, so the driver takes them (`worker.py conflict-round` refuses a round for such files alone while their driver is not set up).
 
 Otherwise nothing is merged. Print, in Russian, the report of `SKILL.md` cut to what the owner decides on: the entry, the branch, the conflicting files, where to try it, that the base moved. One AskUserQuestion: `Send back to the worker (conflict round)` / `No`.
 
 - `No`: stop, after switching back any repository you switched.
-- Yes: `worker.py remarks <id> --file - --start`, the text on stdin from a heredoc (no file is written):
-
-  ```
-  **Conflict round**
-  Merging <base> into <branch> conflicts in: <files>. Merge <base> into the branch, resolve each conflict keeping what both sides meant, build, test, and commit the merge.
-  ```
-
-  For a stacked branch whose parent is merged since, add a line that `<base>` now holds the parent's commits. Report the answer as it is (the plan name, the worker that holds the branch, whether a session started). When no worker holds the branch or the start is refused, the plan is stored all the same and the owner starts the round (the panel of `worker.py`, or `/todo-loop <id>`). Then switch back and stop: no merge, close, delete or changelog. The entry returns to `review` with the note `conflict round: <files> resolved`; the next `/todo-merge` takes it.
+- Yes: `worker.py conflict-round <id> --json`. It writes the text of the round (for a stacked branch whose parent is merged since, with the line on the parent's commits), stores it as a remarks plan, sets the entry back to `in progress`, queues it and starts its worker. Report the answer as it is (`plan`, `worker`, `started`), a refusal or an error too. With `worker` null, `started` false or an error of the start (the entry is `in progress` then) the plan is stored all the same and the owner starts the round (the panel of `worker.py`, or `/todo-loop <id>`). Then switch back and stop: no merge, close, delete or changelog. The entry returns to `review` with the note `conflict round: <files> resolved`; the next `/todo-merge` takes it.
 
 ## Feature
 
@@ -42,7 +35,7 @@ The section says per area what a merge writes besides the merge commit (for exam
 On: remember the branch each repository stands on, then `git -C <R> switch <base>` for its looks and dry runs (the one change before the answer); `No` and a conflict round end by switching back.
 
 - **Report:** the draft, the dry run and the forecast the section describes; the draft is written to the scratchpad and printed. A forecast is called a forecast, a number is given only after the owner's yes; a refusal of the dry run is shown as it is and the draft fixed first.
-- **Question:** after the full answer, the further question the section names (for example the bump: the proposed one first, then the others it allows). `Merge only` writes no fragment, and none is written before the merge or without that answer.
+- **Question:** after the full answer, the further question the section names (for example the bump: the proposed one first, the other as the alternative). `Merge only` writes no fragment, and none is written before the merge or without that answer.
 - **Commit** (RARE.md, "Merge by hand", step 7): the draft with the owner's corrections, as the section says, typically a number from the store's counter, the tool's files and one commit on `<base>` with the Co-Authored-By line the conversation gives, nothing else staged. A failure stops this step only, with its message (the merge and the close stay; say what to rerun or fix by hand); a number is never made up locally.
 
 ## Merge by hand
