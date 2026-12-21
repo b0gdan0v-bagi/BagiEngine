@@ -64,7 +64,7 @@ class DemoPipelineTest(unittest.TestCase):
         job = self.jobs[WORKPLACE_PUBLISH_JOB]
         built = known[option_of(self.step_of(WEB_BUILD_JOB), "--target")]
         published = known[option_of(self.step_of(WORKPLACE_PUBLISH_JOB), "--target")]
-        self.assertEqual((published.access, published.game, published.preset), ("approved", built.game, built.preset))
+        self.assertEqual((published.access, published.app, published.preset), ("approved", built.app, built.preset))
         self.assertEqual(job["env"]["TODO_PUBLISH_FILE"], "${artifacts.web.package}")
         self.assertEqual(job["needs"], ["try", "tests"])
         self.assertEqual(job["branches"], ["main"])
@@ -102,7 +102,7 @@ class MacosPipelineTest(unittest.TestCase):
                 words = build.split()
                 self.assertIn("--app", words)
                 self.assertEqual("--chat" in words, chat)
-                self.assertNotIn("--game", words)
+                self.assertNotIn("--play", words)
 
     def test_the_publish_goes_to_the_apps_page_after_the_try_and_the_tests_on_main_only(self):
         for pipeline, (_target, page, _chat, _bundle) in APP_PIPELINES.items():

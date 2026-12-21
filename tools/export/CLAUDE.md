@@ -7,13 +7,13 @@ Turns a game into a folder that runs without the sources or the build: a desktop
 ```bash
 export.py build (--exe <path> | --project <dir> --target <name>) --config debug|release [--platform desktop|web]
                 [--out <dir>] [--preset <p>] [--shader-dir <dir>] [--exclude-scene <name>]... [--cancel-on-stdin-close] [--dry-run]
-                [--app [--game | [--release-url <url>] [--chat]] [--zip-name <name>.zip] [--require-identity]]
+                [--app [--play | [--release-url <url>] [--chat]] [--zip-name <name>.zip] [--require-identity]]
 export.py run --dir <package>
 export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-close]
 ```
 
 - `--exe` takes the executable of a build (what a running editor knows of itself): the first `CMakeCache.txt` above it names the project, its file name the target. A packaged executable has none and cannot export.
-- **Build folder** `<project>/build/export/<preset>` (`<preset>-app` with `--app`, with or without `--game`, whose definitions would stay in the cache for a plain export), tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
+- **Build folder** `<project>/build/export/<preset>` (`<preset>-app` with `--app`, with or without `--play`, whose definitions would stay in the cache for a plain export), tests off, never the preset's own `build/<preset>`: building there would overwrite the editor that runs the export. So the first export is a full build. The desktop preset is the host's Ninja preset of `--config` (macOS or Windows; another host needs `--preset`), the web one `web-<config>` on every host ("Web target").
 - **Output** `--out`, by default `<project>/dist/<target>-<config>`, on the web `<project>/dist/<target>-web-<config>`.
 - `run` (desktop packages only) starts the executable the marker names with `--game`, the package as its working folder, detached and with no standard streams; an app (`--app`) without `--game`, since its own config says what it starts.
 
@@ -38,7 +38,7 @@ Exit codes: 0 ok, 1 failed, 2 a wrong command line (no result line), 3 cancelled
 
 ## Web target
 
-- **Steps:** `configure` first cooks the shaders (the release preset of this OS builds `<target>Cook` in `<project>/build/<preset>`, `tools/web/shader_cook.py`; `--shader-dir <folder>` takes a cook that exists, and a host with no desktop preset needs it), then clears `ENGINE_WEB_COOKED_DIR` and passes the cooked folder as `ENGINE_WEB_SHADER_DIR` (the second configure keeps it: the staged copies are XML), reads the manifest and checks the output folder before the long build; `package` runs `tools/web/package.py` as a child (so a cancel stops it) with `--game`, `--single-thread` for a preset whose name holds `-single-thread`, and `--app <project>/web/app.json` when that file exists. The package is what it writes plus the marker, whose first line is `index.html`.
+- **Steps:** `configure` first cooks the shaders (the release preset of this OS builds `<target>Cook` in `<project>/build/<preset>`, `tools/web/shader_cook.py`; `--shader-dir <folder>` takes a cook that exists, and a host with no desktop preset needs it), then clears `ENGINE_WEB_COOKED_DIR` and passes the cooked folder as `ENGINE_WEB_SHADER_DIR` (the second configure keeps it: the staged copies are XML), reads the manifest and checks the output folder before the long build; `package` runs `tools/web/package.py` as a child (so a cancel stops it) with `--app`, `--single-thread` for a preset whose name holds `-single-thread`, and `--web-app <project>/web/app.json` when that file exists. The package is what it writes plus the marker, whose first line is `index.html`.
 - It needs the machine's Emscripten SDK of the version the engine pins (`CI/scripts/setup_emsdk.py`); without it the export fails before the configure.
 - **Scenes left out:** the `config/` of the engine and the game are copied to `<build folder>/export-content/layer<k>/config` (numbered as a cook's output, times kept), the scenes are cut there, and a second configure points `ENGINE_WEB_COOKED_DIR` at it. That variable already replaces those two folders in the page's content, so CMake needs no option of its own; the first configure of every export empties it, or an earlier export's content would stay in the cache. A game with `web/config/SceneConfig.xml` is refused: the page reads that file over the copies, so the scene would ship.
 - The page ships XML (plus the cooked `.shaderbin` files of its shaders) in both configurations: a cook of the whole `config/` needs a desktop build with the same types.
@@ -60,7 +60,7 @@ Only the libraries the manifest lists travel: a game that links shared libraries
 
 ## The macOS app
 
-`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`, no `--game`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for Apple silicon and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
+`export.py build --project . --target BagiPlayer --config release --app` (no `--exclude-scene`, no `--play`) makes the editor as one download for the host: on macOS the app below, on Windows "The Windows package". The build takes the preset `macos-release-editor` (`macos-debug` for `--config debug`; a plain release build has no editor), for Apple silicon and the oldest system of `MINIMUM_SYSTEM`. The output is `<project>/dist/<target>-app`:
 
 | In the output | What |
 |---------------|------|
@@ -73,7 +73,7 @@ The order of the steps matters:
 
 1. Copy. 2. Delete every search path of the binaries that is not relative (`install_name_tool`): the build's point into the checkout, where the friend's machine has nothing and the builder's would hide a missing library; a dependency that is neither a system library nor in `Contents/MacOS` is refused. 3. Sign the binaries ("Signing"), libraries first: the system kills a program changed after its signature. 4. Run the app's executable `--cook=<temp> --cook-verify` and copy only the `.shaderbin` files beside their sources, because a friend's machine has no `slangc` or `spirv-cross`; the configs stay XML, which the editor's panels edit. 5. Only then write `content/platform/config/`, which the cook must not read: `macos/config/` (Metal through `SdlGpuRendererBackend`: the window is made without `SDL_WINDOW_VULKAN`, nothing creates a Vulkan instance, so the bundle carries `libvulkan.1.dylib` only because the executable links it and no driver (no MoltenVK); the smokes hide every driver), with `--release-url` `ReleaseConfig.xml` (the address and the build of this package, the number of `CFBundleVersion`: `src/Widgets/EditorLayout/CLAUDE.md`, "The check for a newer release") and with `--chat`, `EditorConfig.xml`. 6. Sign the bundle with the same identity, verify it, zip it.
 
-**`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--game`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Chat"`, so the app opens the Chat workspace of the Desktop layout (the chat windows and the Viewport); nothing is connected until a chat begins (its Begin button starts the MCP server first when it is off) (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). It is an option, not the default: the guide's editor app and its smoke tests use the Desktop layout's menus. `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of `BagiEngine-<engine version>-macos-arm64.zip`, so a CI job can name the file it hands on.
+**`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--play`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Chat"`, so the app opens the Chat workspace of the Desktop layout (the chat windows and the Viewport); nothing is connected until a chat begins (its Begin button starts the MCP server first when it is off) (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). It is an option, not the default: the guide's editor app and its smoke tests use the Desktop layout's menus. `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of `BagiEngine-<engine version>-macos-arm64.zip`, so a CI job can name the file it hands on.
 
 **Versions in `Info.plist`** (the editor's and a game's app): `CFBundleShortVersionString` is the engine version, which people see; `CFBundleVersion` is the commit count of HEAD (`git rev-list --count`) of the game's repository (the engine's for the editor), the rule of the APK's version code (`tools/mobile/apk_target.py`). The site orders a page's apps by it, refuses one that is not a whole number above its newest and names the file after it, so a dotted version is refused (422). Outside a git checkout it is 1.
 
@@ -90,7 +90,7 @@ A macOS app is signed with the certificate "BagiEngine Mac" of the keychain, or 
 
 ## A game's app
 
-`export.py build --project . --target <T> --config debug|release --app --game` makes `<T>.app` and `<T>-macos-arm64.zip` (no version in the name, so a CI job can name the file it hands on) in `<project>/dist/<target>-app`. macOS only, no `--release-url`. It is made as the editor's app, with these differences:
+`export.py build --project . --target <T> --config debug|release --app --play` makes `<T>.app` and `<T>-macos-arm64.zip` (no version in the name, so a CI job can name the file it hands on) in `<project>/dist/<target>-app`. macOS only, no `--release-url`. It is made as the editor's app, with these differences:
 
 - The build takes the plain preset (`macos-release` / `macos-debug`), so a release has no editor. The bundle is named after the target, its id is `dev.bagiengine.<target>` (lower case, letters and digits, a leading `bagi` cut).
 - The marker's second line is `app`: the writes go to a per-user folder under the executable's name, so two games share no saves.

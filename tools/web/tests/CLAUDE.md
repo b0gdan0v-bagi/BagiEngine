@@ -29,7 +29,7 @@ $PY tools/web/tests/web_smoke.py --dist <debug dist> --allow-console "Blocking o
 python CI/scripts/setup_emsdk.py                                                     # once per machine
 cmake --build --preset macos-release --target <Game>Cook      # the page has no shader tools: a desktop build cooks them
 cmake --preset web-release-stats -DENGINE_WEB_SHADER_DIR=build/macos-release/cooked/<Game> && cmake --build --preset web-release-stats --target <Game>   # the engine has no web executable of its own: a game's page
-python tools/web/package.py build/web-release-stats/bin dist-stats [--game <Game>]
+python tools/web/package.py build/web-release-stats/bin dist-stats [--app <Game>]
 $PY tools/web/tests/web_smoke.py --dist dist-stats --stats --expect-console "Profiler: stats build"
 $PY tools/web/tests/web_smoke.py --selftest --stats                      # the script itself; add --selftest-fault stats-no-overlay | stats-no-download | stats-bad-trace
 # a page that draws on demand (10): its ApplicationConfig.xml says <framePacing mode="OnDemand"/>; --click has to change the picture (3)

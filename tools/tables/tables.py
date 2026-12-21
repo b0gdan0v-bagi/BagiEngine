@@ -2,7 +2,7 @@
 """Turns the CSV sheets of a game's balance tables into generated, checked XML configs of reflected types, and checks that nobody edited them.
 
     tables.py fetch  --manifest tables.json --csv-dir sheets [--spreadsheet ID] [--base-url URL] [--timeout SECONDS]
-    tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --game G [--root R])
+    tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --app G [--root R])
     tables.py export --manifest tables.json --out-dir config --csv-dir sheets  (the schema source of `import`) [--force]
     tables.py check  --manifest tables.json --out-dir config  [--csv-dir sheets  (the schema source of `import`)]
 
@@ -222,25 +222,25 @@ def _add_schema_arguments(parser: argparse.ArgumentParser) -> None:
     """The ways to name the schema, the same for every command that needs one."""
     parser.add_argument("--schema", type=Path, help="the JSON of tools/schema/export_schema.py")
     parser.add_argument("--exe", type=Path, help="a built game, started to give its schema")
-    parser.add_argument("--preset", help="the CMake preset that built the game (with --game): the executable is <root>/build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiMahjong")
+    parser.add_argument("--preset", help="the CMake preset that built the game (with --app): the executable is <root>/build/<preset>/bin/<game>")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiMahjong")
     parser.add_argument("--root", type=Path, help="the repository whose build folder --preset means (default: the engine's)")
     parser.add_argument("--startup-timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the game's control API (ignored with --schema)")
 
 
 def _names_schema(args: argparse.Namespace) -> bool:
-    return any(value is not None for value in (args.schema, args.exe, args.preset, args.game, args.root))
+    return any(value is not None for value in (args.schema, args.exe, args.preset, args.app, args.root))
 
 
 def _schema_loader(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Callable[[], Schema]:
     """The one way the command line names the schema, as a call that gets it; any other combination is a usage error."""
-    by_preset = args.preset is not None or args.game is not None or args.root is not None
+    by_preset = args.preset is not None or args.app is not None or args.root is not None
     if (args.schema is not None) + (args.exe is not None) + by_preset != 1:
-        parser.error("give the schema in exactly one way: --schema FILE, --exe PATH, or --preset P --game G")
+        parser.error("give the schema in exactly one way: --schema FILE, --exe PATH, or --preset P --app G")
     if by_preset:
-        if args.preset is None or args.game is None:
-            parser.error("--preset and --game go together")
-        return lambda: schema_from_preset(args.preset, args.game, args.root, args.startup_timeout)
+        if args.preset is None or args.app is None:
+            parser.error("--preset and --app go together")
+        return lambda: schema_from_preset(args.preset, args.app, args.root, args.startup_timeout)
     if args.exe is not None:
         return lambda: schema_from_game(args.exe, args.startup_timeout)
     return lambda: load_schema_file(args.schema)

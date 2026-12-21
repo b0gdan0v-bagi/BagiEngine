@@ -125,7 +125,7 @@ A game in a browser (a `web-debug` page), with the bridge between them (`.claude
 ```bash
 cmake --build --preset macos-debug --target BagiDemoCook      # the page has no shader tools: a desktop build cooks them
 cmake --preset web-debug -DENGINE_WEB_SHADER_DIR=build/macos-debug/cooked/BagiDemo && cmake --build --preset web-debug --target BagiDemo
-python3 tools/web/package.py build/web-debug/bin build/web-control-dist/demo --game BagiDemo
+python3 tools/web/package.py build/web-debug/bin build/web-control-dist/demo --app BagiDemo
 python3 tools/control/bagi_bridge.py &          # prints the query of the page
 python3 tools/web/serve.py --root build/web-control-dist/demo --host 127.0.0.1 &
 # open http://localhost:8080/?<the query>, then:

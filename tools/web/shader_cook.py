@@ -4,7 +4,7 @@ and the page's build reads `layer<k>/config/shaders/*.shaderbin` of that folder 
     cook_shader_dir(project, game, host_preset, runner)   # cmake --preset <host>, cmake --build --preset <host> --target <Game>Cook
 
 The host preset is the release one of this machine's OS (`host_preset()`); `--shader-dir` of a tool names a folder that is cooked
-already. `<Game>` is the game of `web/targets.json`, which is also the name of its desktop target. Standard library only."""
+already. `<Game>` is the `app` of `web/targets.json`, which is also the name of its desktop target. Standard library only."""
 
 from __future__ import annotations
 

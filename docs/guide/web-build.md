@@ -29,7 +29,7 @@ This installs the Emscripten SDK, the compiler for the web, once for the whole c
 
 <!-- command -->
 ```bash
-python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-release
+python3 tools/web/build_and_deploy.py --app BagiDemo --preset web-release
 ```
 
 The script configures and builds the preset `web-release` for `BagiDemo`, then packs the result into `dist/`. It took about a minute and a half here. It builds and packs and does nothing else: nothing in the command leaves your machine.
@@ -96,7 +96,7 @@ The two headers have a price: they break a page that embeds another site without
 
 <!-- command -->
 ```bash
-python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-release --single-thread --dist build/dist-single
+python3 tools/web/build_and_deploy.py --app BagiDemo --preset web-release --single-thread --dist build/dist-single
 python3 tools/web/serve.py --root build/dist-single --host 127.0.0.1 --port 8080
 ```
 
@@ -108,7 +108,7 @@ A page can carry the editor too. It is a build of its own, because a page must n
 
 <!-- command -->
 ```bash
-python3 tools/web/build_and_deploy.py --game BagiDemo --preset web-editor
+python3 tools/web/build_and_deploy.py --app BagiDemo --preset web-editor
 ```
 
 The preset `web-editor` is the Debug build with the editor, so it takes longer and its `.wasm` is much larger. The package is written to `build/web-editor-dist` (and not to `dist/`), and the page starts in the editor, as `--editor` does on the desktop. [The editor page](editor.md) says what is different in it.

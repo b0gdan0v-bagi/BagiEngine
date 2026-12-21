@@ -16,14 +16,14 @@ By hand without the script: `cmake --build --preset macos-release --target BagiS
 
 ```json
 {"format": 1, "targets": {
-  "mahjong-editor": {"game": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio-mahjong.bagiz.dev"},
-  "engine-demo": {"game": "BagiDemo", "preset": "web-editor", "site": "engine.bagiz.dev", "page": "demo"}}}
+  "mahjong-editor": {"app": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio-mahjong.bagiz.dev"},
+  "engine-demo": {"app": "BagiDemo", "preset": "web-editor", "site": "engine.bagiz.dev", "page": "demo"}}}
 ```
 
-- **Required in both kinds:** `game` (`[A-Za-z0-9_]+`, the CMake target), `preset` (`web-[a-z0-9-]+`; a `-single-thread` suffix keeps its meaning). **A Railway service:** `service` (`[a-z0-9][a-z0-9-]*`, the Railway service), `address` (a lower-case host name: no scheme, port or path). **A site page:** `site` (a host name like `address`), `page` (`[a-z0-9][a-z0-9-]*`, a page the site lists). **Optional:** `base` (the branch the checkout is cut from, default `main`), `area` (the todo area passed to `alltests.py --area`, default `engine`), `release` (`true`: releases only, "Publish of a kept build"; a JSON boolean, default false), for a site page `access` (`open`, the default, `approved`, or `owner`: "A site page", "An owner's preview page"), and `smoke`, the options of `web_target.py --smoke` (`{"expect": [...], "allow": [...], "click": false, "edits": true}`: console patterns that must appear and error-level ones that are allowed, one line each, not starting with `-`, whether check 3 clicks, and whether the smoke adds `--edits`, check 11 of the edit layer, which needs a page built with the editor, a `web-editor` preset, and `git` on the machine for its apply step; every key optional). A Railway service may add `project` (the project's id, a UUID) with `environment` (a name that cannot start with `-`), both or neither: they go to every `railway` command of a hand deploy and of a Publish as `--project` and `--environment`, except when `RAILWAY_TOKEN` is set, since a project token carries its own. Target names are `[a-z0-9][a-z0-9-]*`.
+- **Required in both kinds:** `app` (`[A-Za-z0-9_]+`, the CMake target), `preset` (`web-[a-z0-9-]+`; a `-single-thread` suffix keeps its meaning). **A Railway service:** `service` (`[a-z0-9][a-z0-9-]*`, the Railway service), `address` (a lower-case host name: no scheme, port or path). **A site page:** `site` (a host name like `address`), `page` (`[a-z0-9][a-z0-9-]*`, a page the site lists). **Optional:** `base` (the branch the checkout is cut from, default `main`), `area` (the todo area passed to `alltests.py --area`, default `engine`), `release` (`true`: releases only, "Publish of a kept build"; a JSON boolean, default false), for a site page `access` (`open`, the default, `approved`, or `owner`: "A site page", "An owner's preview page"), and `smoke`, the options of `web_target.py --smoke` (`{"expect": [...], "allow": [...], "click": false, "edits": true}`: console patterns that must appear and error-level ones that are allowed, one line each, not starting with `-`, whether check 3 clicks, and whether the smoke adds `--edits`, check 11 of the edit layer, which needs a page built with the editor, a `web-editor` preset, and `git` on the machine for its apply step; every key optional). A Railway service may add `project` (the project's id, a UUID) with `environment` (a name that cannot start with `-`), both or neither: they go to every `railway` command of a hand deploy and of a Publish as `--project` and `--environment`, except when `RAILWAY_TOKEN` is set, since a project token carries its own. Target names are `[a-z0-9][a-z0-9-]*`.
 - **Strict on purpose:** unknown keys, duplicate keys, a file over 64 KiB and any value that does not match its pattern are exit 2 before anything runs. Every value reaches a command as one argument, never through a shell, and none can start with `-`.
-- **`--target` takes no free options.** `--game`, `--preset`, `--service`, `--single-thread`, `--build-dir`, `--app`, `--dist`, `--stage-dir`, `--skip-alltests` and `--alltests-results` together with it are exit 2: the target is the whole description of a deploy, so whoever starts it cannot add arguments, and the gate cannot be skipped. Allowed: `--deploy`, `--dry-run`, `--source-dir`, `--status-file`, `--checkout-dir`. `--target` implies `--fetch`.
-- A dry run prints `target <name>: <game>, <preset>, <service>, <address>` (a site page: `<game>, <preset>, site <site>, page <page>`) and the steps; a site page's steps end with the lines of "A site page" only with `--deploy` (`--target <name> --deploy --dry-run`): without it a dry run prints the git and build steps and no upload lines.
+- **`--target` takes no free options.** `--app`, `--preset`, `--service`, `--single-thread`, `--build-dir`, `--web-app`, `--dist`, `--stage-dir`, `--skip-alltests` and `--alltests-results` together with it are exit 2: the target is the whole description of a deploy, so whoever starts it cannot add arguments, and the gate cannot be skipped. Allowed: `--deploy`, `--dry-run`, `--source-dir`, `--status-file`, `--checkout-dir`. `--target` implies `--fetch`.
+- A dry run prints `target <name>: <app>, <preset>, <service>, <address>` (a site page: `<app>, <preset>, site <site>, page <page>`) and the steps; a site page's steps end with the lines of "A site page" only with `--deploy` (`--target <name> --deploy --dry-run`): without it a dry run prints the git and build steps and no upload lines.
 
 ## Channels
 
@@ -82,9 +82,9 @@ A target with `site` and `page` sends the package to the site through the Google
 `--preset web-editor` (by hand or in a target) builds the page with the editor and packages it into `<source>/build/web-editor-dist`; `dist/` is not touched. It is a debug build: tens of MB of `.wasm` (`CLAUDE.md`, "The package").
 
 ```bash
-python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor
+python tools/web/build_and_deploy.py --app BagiDemo --preset web-editor
 python tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1      # this machine only, http://localhost:8080
-python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deploy --service <editor service>
+python tools/web/build_and_deploy.py --app BagiDemo --preset web-editor --deploy --service <editor service>
 ```
 
 - **Set the access first** (`ACCESS.md`): Basic, or sign-in with `SIGNIN_ALLOW`, on a service of its own. A hand `--deploy` without `--service` is exit 2, also with `--dry-run`; a package that says `editor` under another preset name needs `--service` too.
@@ -99,7 +99,7 @@ python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deplo
 
 `web_target.py --target NAME` is the build command of the job `web` of pipeline `demo` of `pipelines.toml` (the target `engine-demo`): it makes the package and leaves it as one file, and uploads nothing. Run it in the root of the project (`--root` names another folder). Exit 0, 1 (one `error:` line) or 2 (a bad argument); `--dry-run` prints the target, the SDK, the commands and the tar, runs and writes nothing and reads no secret.
 
-- **What it reads:** the target of `<root>/web/targets.json` (the game, the preset, the area of the test run) and the folder as it is: no fetch and no checkout of its own.
+- **What it reads:** the target of `<root>/web/targets.json` (the app, the preset, the area of the test run) and the folder as it is: no fetch and no checkout of its own.
 - **The SDK** is the machine's, in the folder of the version this engine pins, as the presets find it; when it is not installed, the engine's `setup_emsdk.py` installs it there first (about 2 GB, once per machine), and the line says so. A Python the SDK brought goes to the configure and the build as `EMSDK_PYTHON`. The folder is outside every worktree, so the `git clean -ffdx` of a CI job's worktree never reaches it.
 - **The shaders** are cooked first by this OS's release preset (`cmake --preset <host>`, `cmake --build --preset <host> --target <Game>Cook` in the worktree: `shader_cook.py`; a host with none stops the run before anything is removed) and the configure gets `-DENGINE_WEB_SHADER_DIR=<worktree>/build/<host>/cooked/<Game>`; `--shader-dir <folder>` takes a cook that exists and runs none. `build_and_deploy.py` has the same option and the same step.
 - **The venvs** of the main checkout are linked into a worktree before the configure, as `alltests` does, and after the tree's state is read: such a link can itself show as a change of the submodule.
@@ -114,7 +114,7 @@ python tools/web/build_and_deploy.py --game BagiDemo --preset web-editor --deplo
 **The refusals**, cheapest first, all before the gate, which may take most of the time limit of the job:
 
 1. the target; the tar is a file; `TODO_BUILD_TARGET`, when set, is the target; the branch (`TODO_BUILD_BRANCH`, else the checked-out one) is no `todo/` one; for a target with `release`, HEAD of this folder carries a release tag (below);
-2. `manifest.json` of the tar names the target's `game` and, as `commits`, exactly those of HEAD of this folder and of its engine, so a build of another commit, or of a tree with uncommitted changes, never goes out under a green commit;
+2. `manifest.json` of the tar names the target's `app` (as `game`) and, as `commits`, exactly those of HEAD of this folder and of its engine, so a build of another commit, or of a tree with uncommitted changes, never goes out under a green commit;
 3. the credential of the destination (below);
 4. the gate (`tools/alltests/publish_gate.py`): HEAD is `TODO_BUILD_SHA` (when set); a commit without a result gets the full test run, started or waited for; a red result or a changed tree refuses. The tar's sha256 is taken first and must be the same after the gate.
 

@@ -138,13 +138,13 @@ class DeployTestCase(unittest.TestCase):
 
 class DryRunTest(DeployTestCase):
     def test_a_dry_run_prints_the_three_steps_and_returns_0(self):
-        code, out, err, runner = self.run_script("--game", "BagiStress", "--dry-run")
+        code, out, err, runner = self.run_script("--app", "BagiStress", "--dry-run")
         self.assertEqual(code, 0, err)
         lines = [line for line in out.splitlines() if line.startswith("+ ")]
         self.assertEqual(len(lines), 3, out)
         self.assertIn("cmake --preset web-release", lines[0])
         self.assertIn("cmake --build --preset web-release --target BagiStress", lines[1])
-        self.assertRegex(lines[2].replace('"', "").replace("'", ""), r"package\.py .*web-release[\\/]bin.* .*dist.* --game BagiStress")
+        self.assertRegex(lines[2].replace('"', "").replace("'", ""), r"package\.py .*web-release[\\/]bin.* .*dist.* --app BagiStress")
         self.assertEqual(runner.calls, [])
 
     def test_a_dry_run_changes_nothing_on_disk(self):
@@ -163,11 +163,11 @@ class DryRunTest(DeployTestCase):
 
     def test_the_preset_the_game_and_the_folders_can_be_chosen(self):
         build, dist = self.source / "out", self.source / "pkg"
-        code, out, _, _ = self.run_script("--dry-run", "--preset", "web-debug", "--game", "BagiMahjong",
+        code, out, _, _ = self.run_script("--dry-run", "--preset", "web-debug", "--app", "BagiMahjong",
                                           "--build-dir", str(build), "--dist", str(dist))
         self.assertEqual(code, 0)
         self.assertIn("--preset web-debug --target BagiMahjong", out)
-        self.assertIn(f"package.py {build} {dist} --game BagiMahjong", out.replace("'", ""))
+        self.assertIn(f"package.py {build} {dist} --app BagiMahjong", out.replace("'", ""))
 
     def test_the_default_game_is_bagistress(self):
         _, out, _, _ = self.run_script("--dry-run")
@@ -207,13 +207,13 @@ class DryRunTest(DeployTestCase):
 
     def test_the_package_step_gets_the_app_file_of_the_game_when_it_exists(self):
         _, out, _, _ = self.run_script("--dry-run")
-        self.assertNotIn("--app", out)
+        self.assertNotIn("--web-app", out)
         app = self.source / "web" / "app.json"
         app.parent.mkdir()
         app.write_text("{}", encoding="utf-8")
         _, out, _, _ = self.run_script("--dry-run", "--single-thread")
         package_line = next(line for line in out.splitlines() if "package.py" in line).replace("'", "").replace('"', "")
-        self.assertIn(f"--game BagiStress --app {app.resolve()}", package_line)
+        self.assertIn(f"--app BagiStress --web-app {app.resolve()}", package_line)
         self.assertTrue(package_line.rstrip().endswith("--single-thread"), package_line)
 
     def test_an_app_option_of_the_command_line_wins_over_the_file_of_the_game(self):
@@ -221,9 +221,9 @@ class DryRunTest(DeployTestCase):
         app.parent.mkdir()
         app.write_text("{}", encoding="utf-8")
         other = self.source / "other.json"
-        _, out, _, _ = self.run_script("--dry-run", "--app", str(other))
+        _, out, _, _ = self.run_script("--dry-run", "--web-app", str(other))
         package_line = next(line for line in out.splitlines() if "package.py" in line).replace("'", "").replace('"', "")
-        self.assertIn(f"--app {other}", package_line)
+        self.assertIn(f"--web-app {other}", package_line)
         self.assertNotIn(str(app), package_line)
 
     def test_an_explicit_build_dir_wins_over_the_folder_of_the_configuration(self):
@@ -238,7 +238,7 @@ class TargetTest(DeployTestCase):
     """--target: game, preset and service come from <source>/web/targets.json, and nothing else may be typed."""
 
     def write_targets(self, **changes):
-        entry = {"game": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio-mahjong.bagiz.dev", **changes}
+        entry = {"app": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio-mahjong.bagiz.dev", **changes}
         path = self.source / "web" / "targets.json"
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps({"format": 1, "targets": {"mahjong-editor": entry}}), encoding="utf-8")
@@ -256,7 +256,7 @@ class TargetTest(DeployTestCase):
         self.assertTrue(lines[1].endswith("cmake --build --preset macos-release --target BagiMahjongCook"), lines[1])
         self.assertIn(f"cmake --preset web-editor -DENGINE_WEB_SHADER_DIR={self.checkout_dir}/build/macos-release/cooked/BagiMahjong", lines[2])
         self.assertIn("cmake --build --preset web-editor --target BagiMahjong", lines[3])
-        self.assertIn("--game BagiMahjong", lines[4])
+        self.assertIn("--app BagiMahjong", lines[4])
         self.assertEqual(runner.calls, [])
 
     def test_a_shader_dir_names_a_cook_that_exists_and_no_cook_runs(self):
@@ -266,8 +266,8 @@ class TargetTest(DeployTestCase):
         self.assertIn(f"cmake --preset web-release -DENGINE_WEB_SHADER_DIR={self.shaders}", out)
 
     def test_the_cook_comes_before_the_configure_of_a_plain_run_without_the_option(self):
-        steps = build_and_deploy.plan_commands(SimpleNamespace(game="BagiStress", preset="web-release", single_thread=False, build_dir=None,
-                                                               app=None, shader_dir=None, deploy=False, site=None),
+        steps = build_and_deploy.plan_commands(SimpleNamespace(app="BagiStress", preset="web-release", single_thread=False, build_dir=None,
+                                                               web_app=None, shader_dir=None, deploy=False, site=None),
                                                self.source, self.source / "dist", self.source / "stage")
         cooked = self.source / "build" / "macos-release" / "cooked" / "BagiStress"
         self.assertEqual([step.command for step in steps[:3]], [
@@ -292,7 +292,7 @@ class TargetTest(DeployTestCase):
     def test_a_dry_run_of_a_site_page_names_the_site_and_the_page(self):
         path = self.source / "web" / "targets.json"
         path.parent.mkdir(exist_ok=True)
-        path.write_text(json.dumps({"format": 1, "targets": {"engine-demo": {"game": "BagiDemo", "preset": "web-editor", "site": "engine.example.dev", "page": "demo"}}}),
+        path.write_text(json.dumps({"format": 1, "targets": {"engine-demo": {"app": "BagiDemo", "preset": "web-editor", "site": "engine.example.dev", "page": "demo"}}}),
                         encoding="utf-8")
         code, out, err, runner = self.run_script("--target", "engine-demo", "--dry-run")
         self.assertEqual(code, 0, err)
@@ -313,7 +313,7 @@ class TargetTest(DeployTestCase):
 
     def test_the_free_options_are_refused_and_nothing_starts(self):
         self.write_targets()
-        refused = [("--game", "X"), ("--preset", "web-x"), ("--service", "x"), ("--single-thread",), ("--build-dir", "b"), ("--app", "a.json"),
+        refused = [("--app", "X"), ("--preset", "web-x"), ("--service", "x"), ("--single-thread",), ("--build-dir", "b"), ("--web-app", "a.json"),
                    ("--dist", "d"), ("--stage-dir", "s"), ("--skip-alltests",), ("--alltests-results", "r.json")]
         for option in refused:
             with self.subTest(option=option[0]):
@@ -393,7 +393,7 @@ class CommitsInPackageTest(DeployTestCase):
         code, out, err, _ = self.run_script("--dry-run", "--single-thread")
         self.assertEqual(code, 0, err)
         line = next(line for line in out.splitlines() if "package.py" in line)
-        self.assertRegex(line, r"--app .* --commit engine=\w+ --commit game=\w+ --single-thread")
+        self.assertRegex(line, r"--web-app .* --commit engine=\w+ --commit game=\w+ --single-thread")
 
     def test_a_game_with_the_engine_as_a_second_repository_names_two_different_commits(self):
         game = self.make_repository(self.source, "game.txt")
@@ -473,7 +473,7 @@ class StatusFileTest(DeployTestCase):
     def test_the_target_and_its_service_and_address_are_in_the_file(self):
         (self.source / "web").mkdir()
         (self.source / "web" / "targets.json").write_text(json.dumps({"format": 1, "targets": {"t": {
-            "game": "G", "preset": "web-editor", "service": "svc", "address": "svc.example.dev"}}}), encoding="utf-8")
+            "app": "G", "preset": "web-editor", "service": "svc", "address": "svc.example.dev"}}}), encoding="utf-8")
         code, _, err, _ = self.run_script("--target", "t", "--status-file", str(self.source / "status.json"))
         self.assertEqual(code, 0, err)
         data = self.status()
@@ -499,7 +499,7 @@ class CheckoutRunTest(DeployTestCase):
     def test_the_base_of_the_target_is_the_branch_that_is_fetched(self):
         (self.source / "web").mkdir()
         (self.source / "web" / "targets.json").write_text(json.dumps({"format": 1, "targets": {"t": {
-            "game": "G", "preset": "web-editor", "service": "svc", "address": "svc.example.dev", "base": "release"}}}), encoding="utf-8")
+            "app": "G", "preset": "web-editor", "service": "svc", "address": "svc.example.dev", "base": "release"}}}), encoding="utf-8")
         self.run_script("--target", "t")
         self.assertEqual(self.fake_checkout.calls[0][1], "release")
 
@@ -695,7 +695,7 @@ class GateRunsTestsTest(DeployTestCase):
     def test_the_area_of_the_target_goes_to_alltests(self):
         (self.source / "web").mkdir()
         (self.source / "web" / "targets.json").write_text(json.dumps({"format": 1, "targets": {"t": {
-            "game": "G", "preset": "web-release", "service": "svc", "address": "svc.example.dev", "area": "mahjong"}}}), encoding="utf-8")
+            "app": "G", "preset": "web-release", "service": "svc", "address": "svc.example.dev", "area": "mahjong"}}}), encoding="utf-8")
         verdicts = iter([alltests_results.Verdict(False, GREEN_COMMIT, "no result"), alltests_results.Verdict(True, GREEN_COMMIT, "green")])
         runner = FakeRunner()
         code, _, err, _ = self.run_script("--target", "t", "--deploy", which=have_railway, runner=runner, gate=lambda *_: next(verdicts))
@@ -720,7 +720,7 @@ class GateRunsTestsTest(DeployTestCase):
     def test_a_target_refuses_skip_alltests_and_the_results_file(self):
         (self.source / "web").mkdir()
         (self.source / "web" / "targets.json").write_text(json.dumps({"format": 1, "targets": {"t": {
-            "game": "G", "preset": "web-editor", "service": "svc", "address": "svc.example.dev"}}}), encoding="utf-8")
+            "app": "G", "preset": "web-editor", "service": "svc", "address": "svc.example.dev"}}}), encoding="utf-8")
         for option in ("--skip-alltests", "--alltests-results=x.json"):
             code, _, err, runner = self.run_script("--target", "t", "--deploy", option, which=have_railway)
             self.assertEqual(code, 2)
@@ -784,7 +784,7 @@ class RunTest(DeployTestCase):
         (dist / "index.html").write_bytes(b"<html></html>")
 
     def test_a_run_without_deploy_runs_the_three_commands_in_the_source_folder(self):
-        code, _, err, runner = self.run_script("--game", "BagiStress")
+        code, _, err, runner = self.run_script("--app", "BagiStress")
         self.assertEqual(code, 0, err)
         self.assertEqual([call[0][0] for call in runner.calls[:2]], ["cmake", "cmake"])
         self.assertEqual(len(runner.calls), 3)
@@ -1138,7 +1138,7 @@ class EditorPageTest(DeployTestCase):
     def test_a_target_with_the_editor_preset_is_checked_on_its_service(self):
         folder = self.source / "web"
         folder.mkdir()
-        target = {"game": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio.example.com"}
+        target = {"app": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio.example.com"}
         (folder / "targets.json").write_text(json.dumps({"format": 1, "targets": {"editor": target}}), encoding="utf-8")
         runner = EditorRunner(BASIC_VARIABLES)
         code, _, err, _ = self.run_script("--target", "editor", "--deploy", which=have_railway, runner=runner)
@@ -1152,7 +1152,7 @@ class EditorPageTest(DeployTestCase):
     def test_the_project_of_a_target_goes_to_both_railway_commands_unless_a_token_carries_its_own(self):
         project = "01234567-89ab-cdef-0123-456789abcdef"
         (self.source / "web").mkdir(exist_ok=True)
-        target = {"game": "BagiStress", "preset": "web-editor", "service": "studio", "address": "studio.test", "project": project,
+        target = {"app": "BagiStress", "preset": "web-editor", "service": "studio", "address": "studio.test", "project": project,
                   "environment": "production"}
         (self.source / "web" / "targets.json").write_text(json.dumps({"format": 1, "targets": {"editor": target}}), encoding="utf-8")
         flags = ["--project", project, "--environment", "production"]
@@ -1215,7 +1215,7 @@ class SitePageTest(DeployTestCase):
         super().setUp()
         (self.source / "web").mkdir()
         (self.source / "web" / "targets.json").write_text(json.dumps({"format": 1, "targets": {"engine-demo": {
-            "game": "BagiDemo", "preset": "web-editor", "site": "engine.example.dev", "page": "demo"}}}), encoding="utf-8")
+            "app": "BagiDemo", "preset": "web-editor", "site": "engine.example.dev", "page": "demo"}}}), encoding="utf-8")
         self.status_file = self.source / "status.json"
         self.events: list[str] = []
         environment = unittest.mock.patch.dict(os.environ, {site_upload.ENV_VARIABLE: SITE_TOKEN})

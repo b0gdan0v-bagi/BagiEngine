@@ -4,13 +4,13 @@ Completion and checking of `config/*.xml` and of scripts in an editor, from the 
 
 | File | Purpose |
 |------|---------|
-| `export_schema.py` | Starts a built game (`<exe>` or `--preset P --game G [--root R]`, `--headless` on the manual clock, with the helpers of `tools/control`), calls the control method `schema` (shapes: `src/Modules/BECore/Reflection/CLAUDE.md`, "Schema export"), asks it to quit and writes the JSON (`--out`, else stdout). Exit 0, 1 the game did not start or refused `schema`, 2 a schema of another version, 77 the executable does not exist |
+| `export_schema.py` | Starts a built game (`<exe>` or `--preset P --app G [--root R]`, `--headless` on the manual clock, with the helpers of `tools/control`), calls the control method `schema` (shapes: `src/Modules/BECore/Reflection/CLAUDE.md`, "Schema export"), asks it to quit and writes the JSON (`--out`, else stdout). Exit 0, 1 the game did not start or refused `schema`, 2 a schema of another version, 77 the executable does not exist |
 | `schema_to_xsd.py` | The JSON to one XSD 1.0 per config file; `--check` validates each covered file with `xmllint`; the functions (`build_xsd`, `convert_config_dir`, `check_files`) are what the control smoke of `BagiStress` calls |
 | `schema_to_luals.py` | The JSON to one LuaLS annotation file (`---@meta`) of the script API (`src/Modules/LuauHost/CLAUDE.md`): `--out`, else stdout; exit 0, 2 an unreadable file or another schema version. The control method `script_guide` writes the same annotations in C++ (`LuauHost/ScriptGuide.cpp`); ctest `BagiEditorMcpSmoke` holds the two equal over the live schema |
 | `schema_common.py` | The schema version and its check, the names the XML serializers write, the exit codes |
 
 ```bash
-python3 engine/tools/schema/export_schema.py --preset macos-debug --game BagiMahjong --out build/schema.json
+python3 engine/tools/schema/export_schema.py --preset macos-debug --app BagiMahjong --out build/schema.json
 python3 engine/tools/schema/schema_to_xsd.py build/schema.json --config-dir config --out-dir build/xsd --vscode-settings
 ```
 

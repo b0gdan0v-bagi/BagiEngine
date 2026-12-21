@@ -1,9 +1,9 @@
 """Turns the output of an Emscripten build into a folder a static server can serve. Standard library only (brotli optional).
 
     python tools/web/package.py build/web-release/bin dist
-    python tools/web/package.py build/web-release/bin dist --game BagiStress
+    python tools/web/package.py build/web-release/bin dist --app BagiStress
     python tools/web/package.py build/web-release-single-thread/bin dist-single --single-thread
-    python tools/web/package.py build/web-release/bin dist --app web/app.json
+    python tools/web/package.py build/web-release/bin dist --web-app web/app.json
     python tools/web/package.py build/web-release/bin dist --commit engine=0123abc --commit game=4567def
 
 The build folder holds <game>.html, <game>.js, <game>.wasm and, when the game has content, <game>.data (cmake/BagiWeb.cmake). A threaded
@@ -25,7 +25,7 @@ folder holds what the manifest lists and nothing else of the kinds named here; o
 The web app manifest is written too: manifest.webmanifest (never manifest.json, which is the package manifest above), with `display:
 fullscreen`, and the folder icons/ with the PNGs it lists plus icons/apple-touch-icon.png (the largest of them; iOS scales it, and the page
 links it as the picture of its browser tab too). They come
-from the game's file `--app web/app.json`, all keys optional: `name`, `short_name`, `orientation` (any | landscape | portrait),
+from the app's file `--web-app web/app.json`, all keys optional: `name`, `short_name`, `orientation` (any | landscape | portrait),
 `background_color`, `theme_color` (#rrggbb) and `icons` (a list of {"src": a PNG path relative to the file, "sizes", "purpose"}). Without
 the file, or without icons in it, the defaults are the game's name, the color #101114 and two generated flat-color PNGs (192 and 512): a
 page with no icons is not installable on Chrome. icons/ is deleted and written again on each run. These files are listed in manifest.json
@@ -103,7 +103,7 @@ def find_page(build_dir: Path, game: str | None) -> Path:
         raise PackageError(f"no *{PAGE_SUFFIX} in {build_dir}: build the game for the web first")
     if len(pages) > 1:
         names = ", ".join(page.name for page in pages)
-        raise PackageError(f"{build_dir} holds several pages ({names}): name the game with --game")
+        raise PackageError(f"{build_dir} holds several pages ({names}): name the app with --app")
     return pages[0]
 
 
@@ -400,16 +400,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Package the output of a web build into a folder for serve.py.")
     parser.add_argument("build_dir", type=Path, help="folder with <game>.html, .js, .wasm and .data (build/web-release/bin)")
     parser.add_argument("out_dir", type=Path, help="folder to write (dist)")
-    parser.add_argument("--game", help="name of the game (e.g. BagiStress); needed only when the build folder holds several pages")
+    parser.add_argument("--app", help="name of the app (e.g. BagiStress); needed only when the build folder holds several pages")
     parser.add_argument("--single-thread", action="store_true",
                         help="the build is the single-thread page (web-*-single-thread): the manifest says threads: false and serve.py sends no COOP / COEP for it")
-    parser.add_argument("--app", type=Path, metavar="FILE",
-                        help="the game's web/app.json: name, short_name, orientation, colors and icons of the web app manifest (optional)")
+    parser.add_argument("--web-app", type=Path, metavar="FILE",
+                        help="the app's web/app.json: name, short_name, orientation, colors and icons of the web app manifest (optional)")
     parser.add_argument("--commit", action="append", default=[], metavar="NAME=SHA",
                         help="a commit the build was made from (repeatable, e.g. engine=<sha>): written as `commits` into manifest.json")
     args = parser.parse_args(argv)
     try:
-        manifest = package(args.build_dir, args.out_dir, args.game, threads=not args.single_thread, app_file=args.app,
+        manifest = package(args.build_dir, args.out_dir, args.app, threads=not args.single_thread, app_file=args.web_app,
                            commits=parse_commit_arguments(args.commit))
     except PackageError as error:
         print(f"package.py: {error}", file=sys.stderr)

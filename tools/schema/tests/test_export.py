@@ -74,11 +74,11 @@ def test_another_version_is_a_usage_error(fake_game_exe, monkeypatch, capsys):
 def test_a_missing_executable_is_skipped_not_failed(tmp_path, monkeypatch, capsys):
     assert run(monkeypatch, str(tmp_path / "NoGame")) == 77
     assert "SKIPPED" in capsys.readouterr().out
-    assert run(monkeypatch, "--preset", "p", "--game", "G", "--root", str(tmp_path)) == 77
+    assert run(monkeypatch, "--preset", "p", "--app", "G", "--root", str(tmp_path)) == 77
 
 
-@pytest.mark.parametrize("arguments", [[], ["x", "--preset", "p", "--game", "G"], ["--preset", "p"], ["--game", "G"]])
-def test_the_game_is_named_by_a_path_or_by_preset_and_game(monkeypatch, arguments):
+@pytest.mark.parametrize("arguments", [[], ["x", "--preset", "p", "--app", "G"], ["--preset", "p"], ["--app", "G"]])
+def test_the_app_is_named_by_a_path_or_by_preset_and_app(monkeypatch, arguments):
     with pytest.raises(SystemExit) as stop:
         run(monkeypatch, *arguments)
     assert stop.value.code == 2

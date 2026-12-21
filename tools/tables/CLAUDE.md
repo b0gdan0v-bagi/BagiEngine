@@ -19,12 +19,12 @@ Balance data lives in a spreadsheet; the engine reads XML. This tool turns the C
 
 ```bash
 python3 engine/tools/tables/tables.py fetch  --manifest tables.json --csv-dir sheets [--spreadsheet ID] [--base-url URL] [--timeout SECONDS]
-python3 engine/tools/tables/tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --game G [--root R])
+python3 engine/tools/tables/tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --app G [--root R])
 python3 engine/tools/tables/tables.py export --manifest tables.json --out-dir config --csv-dir sheets (the schema source of `import`) [--force]
 python3 engine/tools/tables/tables.py check  --manifest tables.json --out-dir config [--csv-dir sheets (the schema source of `import`)]
 ```
 
-`import` takes the schema from exactly one source. `--exe` or `--preset P --game G` (the executable `build/<P>/bin/<G>` of the repository `R`, default the engine's) start the built game and ask it (`--startup-timeout`); a game that is not built, does not start, refuses `schema` or gives another schema version is exit 2 with what to do, never a skip: a tool that writes configs does not skip. `check` prints `ok <path>` for each good config and is the entry point of a game's CI: `be_add_app_tables_check(NAME <ctest name> MANIFEST <file> OUT_DIR <dir> [CSV_DIR <dir> SCHEMA <file>])` in the game's CMakeLists registers it as a ctest entry (`cmake/BagiEngine.cmake`; `CSV_DIR` and `SCHEMA` come together and switch on the stale check below, a game commits its schema file made by `tools/schema/export_schema.py`).
+`import` takes the schema from exactly one source. `--exe` or `--preset P --app G` (the executable `build/<P>/bin/<G>` of the repository `R`, default the engine's) start the built game and ask it (`--startup-timeout`); a game that is not built, does not start, refuses `schema` or gives another schema version is exit 2 with what to do, never a skip: a tool that writes configs does not skip. `check` prints `ok <path>` for each good config and is the entry point of a game's CI: `be_add_app_tables_check(NAME <ctest name> MANIFEST <file> OUT_DIR <dir> [CSV_DIR <dir> SCHEMA <file>])` in the game's CMakeLists registers it as a ctest entry (`cmake/BagiEngine.cmake`; `CSV_DIR` and `SCHEMA` come together and switch on the stale check below, a game commits its schema file made by `tools/schema/export_schema.py`).
 
 Exit 0 ok, 1 errors in the data, a hand-edited or stale config, a sheet in the way of `export` or a sheet that could not be fetched, 2 a bad command line, manifest, schema, sheet file or config file that is missing or not XML.
 

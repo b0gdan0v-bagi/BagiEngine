@@ -131,7 +131,7 @@ An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught 
 An editor completes and type-checks scripts from LuaLS stubs of the running game's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above:
 
 ```bash
-python3 tools/schema/export_schema.py --preset macos-debug --game BagiStress --out build/schema.json
+python3 tools/schema/export_schema.py --preset macos-debug --app BagiStress --out build/schema.json
 python3 tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi.d.lua
 ```
 

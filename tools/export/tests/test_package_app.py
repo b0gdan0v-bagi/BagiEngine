@@ -256,10 +256,10 @@ def last_line(capsys) -> str:
     ["--release-url", "https://example.com/latest.json"],
     ["--app", "--release-url", "http://example.com/latest.json"],
     ["--app", "--release-url", "https://example.com/a b"],
-    ["--game"],
-    ["--app", "--game", "--release-url", "https://example.com/latest.json"],
+    ["--play"],
+    ["--app", "--play", "--release-url", "https://example.com/latest.json"],
     ["--chat"],
-    ["--app", "--game", "--chat"],
+    ["--app", "--play", "--chat"],
     ["--zip-name", "a.zip"],
     ["--app", "--zip-name", "dist/a.zip"],
     ["--app", "--zip-name", "a.tar"],
@@ -593,7 +593,7 @@ def test_the_command_makes_the_app_of_the_game(tmp_path):
     def runner(command, cwd, env, cancel):
         return 0 if command[0] == "cmake" else tools(command, cwd)
 
-    code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--game",
+    code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--play",
                         "--preset", "preset"], runner=runner, system="Darwin", otool=FakeOtool(), security=FakeSecurity())
 
     assert code == 0
@@ -602,7 +602,7 @@ def test_the_command_makes_the_app_of_the_game(tmp_path):
 
 @pytest.mark.parametrize("config, preset", [("release", "macos-release"), ("debug", "macos-debug")])
 def test_a_dry_run_shows_the_plain_build_of_a_game_app(tmp_path, capsys, config, preset):
-    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", "--game", "--dry-run"],
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", "--play", "--dry-run"],
                        system="Darwin")
 
     output = capsys.readouterr().out
@@ -614,7 +614,7 @@ def test_a_dry_run_shows_the_plain_build_of_a_game_app(tmp_path, capsys, config,
 
 @pytest.mark.parametrize("system", ["Windows", "Linux"])
 def test_a_game_app_is_made_on_macos_only(tmp_path, capsys, system):
-    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--game", "--dry-run"],
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--play", "--dry-run"],
                        system=system)
 
     assert code == 1
@@ -630,7 +630,7 @@ def test_the_macos_job_hands_on_the_zip_that_its_export_makes():
 
     args = export.parse_arguments(words[words.index("build"):])
 
-    assert args.app and args.chat and not args.game
+    assert args.app and args.chat and not args.play
     assert job["artifacts"]["package"] == f"{args.out.as_posix()}/{args.zip_name}"
 
 

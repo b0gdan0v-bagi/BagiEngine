@@ -2,7 +2,7 @@
   "format": 1,
   "targets": {
     "engine-demo": {
-      "game": "BagiDemo",
+      "app": "BagiDemo",
       "preset": "web-editor",
       "site": "engine.bagiz.dev",
       "page": "demo",
@@ -15,14 +15,14 @@
       }
     },
     "engine-demo-preview": {
-      "game": "BagiDemo",
+      "app": "BagiDemo",
       "preset": "web-editor",
       "site": "engine.bagiz.dev",
       "page": "demo-preview",
       "access": "owner"
     },
     "engine-workplace": {
-      "game": "BagiDemo",
+      "app": "BagiDemo",
       "preset": "web-editor",
       "site": "engine.bagiz.dev",
       "page": "workplace",

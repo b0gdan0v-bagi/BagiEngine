@@ -87,11 +87,11 @@ def package(manifest_file: Path, out_dir: Path, *, target: str, single_thread: b
         partial.mkdir(parents=True)
         # First: it makes what a killed export leaves behind replaceable
         (partial / package_desktop.MARKER_NAME).write_text(INDEX_NAME + "\n", encoding="utf-8")
-        command = [sys.executable, str(PACKAGE_SCRIPT), str(build_dir / "bin"), str(partial), "--game", target]
+        command = [sys.executable, str(PACKAGE_SCRIPT), str(build_dir / "bin"), str(partial), "--app", target]
         if single_thread:
             command.append("--single-thread")
         if app_file.is_file():
-            command += ["--app", str(app_file)]
+            command += ["--web-app", str(app_file)]
         code = runner(command, project_dir)
         if code != 0:
             raise PackageError(f"package.py failed with exit code {code}: its report is above")

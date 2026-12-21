@@ -1,6 +1,6 @@
 """Where `import` gets the schema of the game from: a JSON file, or the built game itself, asked over its control API.
 
-A designer without a schema file gives the executable (`--exe`, or `--preset` with `--game`); the game is started headless, asked for `schema` by
+A designer without a schema file gives the executable (`--exe`, or `--preset` with `--app`); the game is started headless, asked for `schema` by
 `tools/schema/export_schema.py` and quit. Every failure here is a `SchemaError` that says what to do: a tool that writes configs never skips.
 """
 

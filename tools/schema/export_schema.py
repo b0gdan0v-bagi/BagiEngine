@@ -2,7 +2,7 @@
 """Starts a game, asks it for its `schema` over the control API and writes the JSON (the input of schema_to_xsd.py).
 
     export_schema.py <path of a built game> [--out schema.json]
-    export_schema.py --preset macos-debug --game BagiStress [--root <repository>] [--out schema.json]
+    export_schema.py --preset macos-debug --app BagiStress [--root <repository>] [--out schema.json]
 
 The game runs --headless on the manual clock, as in the smoke tests, and is asked to quit when it has answered. Without --out the JSON goes
 to stdout. Exit code: 0 written, 1 the game did not start or did not answer, 2 a bad command line or a schema of another version,
@@ -73,18 +73,18 @@ def export_schema(exe: Path, startup_timeout: float = DEFAULT_STARTUP_TIMEOUT) -
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("exe", nargs="?", type=Path, help="the game executable (or --preset and --game)")
+    parser.add_argument("exe", nargs="?", type=Path, help="the game executable (or --preset and --app)")
     parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiStress")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiStress")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the engine's)")
     parser.add_argument("--out", type=Path, help="the file to write (default: stdout)")
     parser.add_argument("--startup-timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the control API")
     args = parser.parse_args()
 
-    by_preset = args.preset is not None or args.game is not None
-    if (args.exe is not None) == by_preset or (by_preset and (args.preset is None or args.game is None)):
-        parser.error("give the executable either as a path, or as --preset together with --game")
-    exe = args.exe if args.exe is not None else preset_executable(args.preset, args.game, args.root)
+    by_preset = args.preset is not None or args.app is not None
+    if (args.exe is not None) == by_preset or (by_preset and (args.preset is None or args.app is None)):
+        parser.error("give the executable either as a path, or as --preset together with --app")
+    exe = args.exe if args.exe is not None else preset_executable(args.preset, args.app, args.root)
     if not exe.is_file():
         print(f"SKIPPED: {exe} does not exist")
         return EXIT_SKIPPED

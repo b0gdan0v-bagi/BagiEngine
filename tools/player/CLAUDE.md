@@ -64,7 +64,7 @@ A `ScriptComponent` of the project's scenes runs a Luau file of `assets/scripts/
 ## Web page
 
 ```bash
-python3 tools/web/build_and_deploy.py --game BagiPlayer --preset web-editor   # build/web-editor-dist; no deploy target exists
+python3 tools/web/build_and_deploy.py --app BagiPlayer --preset web-editor   # build/web-editor-dist; no deploy target exists
 python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1
 ```
 

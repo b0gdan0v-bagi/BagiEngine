@@ -74,7 +74,7 @@ The page retries after every close but 1008: after 1 s, doubling to 10 s, and fr
 `tools/web/web_game.py` stands where a game executable is expected: `AppSession.launch`, `bagi_play.py`, `/qa`, the monkey and `run_smoke` of `smoke.py` start it with a game's flags.
 
 ```bash
-python3 tools/web/package.py build/web-debug/bin build/web-control-dist/debug --game BagiStress
+python3 tools/web/package.py build/web-debug/bin build/web-control-dist/debug --app BagiStress
 BAGI_WEB_DIST=build/web-control-dist/debug python3 tools/control/bagi_play.py tools/web/web_game.py <scenario>
 BAGI_WEB_DIST=build/web-control-dist/debug .venv/bin/python tools/web/tests/web_control_smoke.py --exe tools/web/web_game.py --window --startup-timeout 120
 ```

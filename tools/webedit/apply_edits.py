@@ -1,8 +1,8 @@
 """Applies the edits package of a browser editor (edits_package.py) to a checkout of the game. Standard library only.
 
-    python3 tools/webedit/apply_edits.py <zip> [--root <checkout>] [--content-root <dir>] [--as-game <Name>] [--dry-run] [--diff]
+    python3 tools/webedit/apply_edits.py <zip> [--root <checkout>] [--content-root <dir>] [--as-app <Name>] [--dry-run] [--diff]
 
-`find_game` says where the game's content is, `plan_changes` says what each file of the package would do (new, update, unchanged,
+`find_app` says where the game's content is, `plan_changes` says what each file of the package would do (new, update, unchanged,
 delete, gone, conflict), `apply_plan` does it, all or nothing, and `main` is the command around them. The rules, the reasons and the
 exit codes are in tools/webedit/CLAUDE.md.
 """
@@ -50,8 +50,8 @@ class ApplyError(Exception):
 
 
 @dataclass(frozen=True)
-class GameRoot:
-    game: str
+class AppRoot:
+    app: str
     content_root: Path
     defined_in: Path | None = None
 
@@ -91,7 +91,7 @@ class Change:
 
 @dataclass
 class Plan:
-    game_root: GameRoot
+    app_root: AppRoot
     changes: list[Change] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -138,7 +138,7 @@ def _content_root_of(file: Path, arguments: list[str]) -> Path | None:
     return None
 
 
-def find_game(root: str | os.PathLike, game: str, content_root: str | os.PathLike | None = None) -> GameRoot:
+def find_app(root: str | os.PathLike, game: str, content_root: str | os.PathLike | None = None) -> AppRoot:
     """Where `game` has its content under the checkout `root`: the folder of the CMakeLists.txt that calls
     `be_add_app_executable(<game>` (APP_ROOT left out or `${CMAKE_CURRENT_SOURCE_DIR}`). `content_root` overrides it and is
     required when the call names another APP_ROOT. ApplyError when the game is not in the checkout."""
@@ -160,7 +160,7 @@ def find_game(root: str | os.PathLike, game: str, content_root: str | os.PathLik
                 found.append((parent / file_name, _call_arguments(text, match.end())))
     if not found:
         raise ApplyError(f"the game {game!r} is not in {root}: no CMake file calls {APP_CALL}({game} ...). "
-                         f"--as-game <Name> applies a package to a game of another name")
+                         f"--as-app <Name> applies a package to a game of another name")
     if content_root is None and len(found) > 1:
         listed = ", ".join(str(file.relative_to(root)) for file, _ in found)
         raise ApplyError(f"the game {game!r} is defined in more than one place ({listed}): pass --content-root")
@@ -174,7 +174,7 @@ def find_game(root: str | os.PathLike, game: str, content_root: str | os.PathLik
                              f"(APP_ROOT is set otherwise): pass --content-root")
     if not folder.is_dir():
         raise ApplyError(f"the content root {folder} is not a folder")
-    return GameRoot(game, folder, file)
+    return AppRoot(game, folder, file)
 
 
 # ---- the base: the file as the page had it ------------------------------------------------------------------------------------
@@ -328,13 +328,13 @@ def _classify_delete(path: str, target: Path, base: Base, root: Path) -> Change:
     return Change(path, CONFLICT, "changed in the checkout and deleted in the package")
 
 
-def plan_changes(package: Package, game_root: GameRoot, git: GitRunner = run_git, engine_root: Path = ENGINE_ROOT,
+def plan_changes(package: Package, app_root: AppRoot, git: GitRunner = run_git, engine_root: Path = ENGINE_ROOT,
                  migrate_base: BaseMigrator | None = None) -> Plan:
     """What applying `package` to the content root would do, file by file; nothing is written. The comparison is of bytes: an
     uncommitted edit of the checkout counts as a change on its side. `migrate_base` brings the base's xml files to the format the
     package's were migrated to (the checkout may have been migrated since the page's commit)."""
-    root = game_root.content_root
-    plan = Plan(game_root)
+    root = app_root.content_root
+    plan = Plan(app_root)
     commits = package.manifest.commits
     base = Base(git, root, commits.get("game"), plan.warnings)
     if migrate_base is not None:
@@ -379,7 +379,7 @@ def apply_plan(plan: Plan, dry_run: bool = False) -> list[Change]:
     if conflicts:
         listed = ", ".join(change.path for change in conflicts)
         raise ApplyError(f"{len(conflicts)} conflicts, nothing is written: {listed}")
-    root = plan.game_root.content_root
+    root = plan.app_root.content_root
     todo = [change for change in plan.changes if change.verdict in (NEW, UPDATE, DELETE)]
     for change in todo:
         blocked = _blocked(root, root / change.path)
@@ -466,8 +466,8 @@ def _summary(plan: Plan, dry_run: bool) -> str:
 def _report(plan: Plan, notes: list[str], package: Package, engine_version: int, show_diff: bool, dry_run: bool, out) -> None:
     manifest = package.manifest
     page = f", made on {manifest.page}" if manifest.page else ""
-    applied_as = f", applied as {plan.game_root.game}" if plan.game_root.game != manifest.game else ""
-    print(f"package of {manifest.game}{page}{applied_as}; content root {plan.game_root.content_root}", file=out)
+    applied_as = f", applied as {plan.app_root.app}" if plan.app_root.app != manifest.game else ""
+    print(f"package of {manifest.game}{page}{applied_as}; content root {plan.app_root.content_root}", file=out)
     for warning in plan.warnings:
         print(f"warning: {warning}", file=out)
     if manifest.content_version < engine_version:
@@ -492,7 +492,7 @@ def main(argv: Sequence[str] | None = None, engine_root: Path = ENGINE_ROOT, git
     parser.add_argument("--root", default=".", help="the checkout (default: the current folder)")
     parser.add_argument("--content-root", help="the game's content folder, where `config/` and `assets/` are (default: the folder of the "
                                                "CMakeLists.txt that calls be_add_app_executable for the game)")
-    parser.add_argument("--as-game", metavar="NAME", help="apply to this game of the checkout in place of the package's, for a prototype that became "
+    parser.add_argument("--as-app", metavar="NAME", help="apply to this game of the checkout in place of the package's, for a prototype that became "
                                                           "a game of its own name")
     parser.add_argument("--dry-run", action="store_true", help="print what would happen and write nothing")
     parser.add_argument("--diff", action="store_true", help="also print the unified diff of every update")
@@ -508,9 +508,9 @@ def main(argv: Sequence[str] | None = None, engine_root: Path = ENGINE_ROOT, git
             print(f"refused: the page's content version is {package.manifest.content_version}, this engine reads {engine_version}: "
                   f"update the engine of this checkout first; nothing is written", file=sys.stderr)
             return EXIT_REFUSED
-        game_root = find_game(args.root, args.as_game or package.manifest.game, args.content_root)
+        app_root = find_app(args.root, args.as_app or package.manifest.game, args.content_root)
         migrated, notes = migrate_files(package.files, engine_root)
-        plan = plan_changes(replace(package, files=migrated), game_root, git, engine_root,
+        plan = plan_changes(replace(package, files=migrated), app_root, git, engine_root,
                             migrate_base=lambda files: migrate_files(files, engine_root)[0])
     except ApplyError as error:
         print(error, file=sys.stderr)

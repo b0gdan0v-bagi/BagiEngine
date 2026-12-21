@@ -91,7 +91,7 @@ done
 
 The links work only with the submodule initialised. Change a skill in the engine repository, never through the link in a game.
 
-**Starting from a prototype** made on a web editor page: export its edits (File > Export Changes) and, once the game's `CMakeLists.txt` names `Bagi<Name>`, apply the zip with `python3 engine/tools/webedit/apply_edits.py <zip> --as-game Bagi<Name>` **before** copying the files of step 3 that it brings (`config/SceneConfig.xml` above all), or they are conflicts. The skill [`script-port`](.claude/skills/script-port/SKILL.md) has the steps, and moves the mechanics that took off from scripts to C++.
+**Starting from a prototype** made on a web editor page: export its edits (File > Export Changes) and, once the game's `CMakeLists.txt` names `Bagi<Name>`, apply the zip with `python3 engine/tools/webedit/apply_edits.py <zip> --as-app Bagi<Name>` **before** copying the files of step 3 that it brings (`config/SceneConfig.xml` above all), or they are conflicts. The skill [`script-port`](.claude/skills/script-port/SKILL.md) has the steps, and moves the mechanics that took off from scripts to C++.
 
 The rules are the game's own files, with the same headings as the engine's, because the shared skills read them:
 
@@ -148,9 +148,9 @@ ctest --preset macos-debug
 The engine's `web-editor` preset builds the game's page with the editor. It needs the Emscripten SDK once per machine (`python3 engine/CI/scripts/setup_emsdk.py`). From the game's root:
 
 ```bash
-python3 engine/tools/web/build_and_deploy.py --game Bagi<Name> --preset web-editor     # into build/web-editor-dist
+python3 engine/tools/web/build_and_deploy.py --app Bagi<Name> --preset web-editor     # into build/web-editor-dist
 python3 engine/tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1       # this machine only
-python3 engine/tools/web/build_and_deploy.py --game Bagi<Name> --preset web-editor --deploy --service <editor service>
+python3 engine/tools/web/build_and_deploy.py --app Bagi<Name> --preset web-editor --deploy --service <editor service>
 ```
 
 The editor can change everything, so deploy it to a Railway service of its own (the name is the game's choice, never the release page's) and **set its access before the first deploy**: Basic auth, or sign-in with `SIGNIN_ALLOW` (`engine/tools/web/ACCESS.md`). The script and the server refuse it otherwise (`engine/tools/web/DEPLOY.md`, "The editor page"). Nothing changed in the page is kept: a reload brings back the content it came with.

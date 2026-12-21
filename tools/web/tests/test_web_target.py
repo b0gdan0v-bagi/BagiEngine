@@ -127,7 +127,7 @@ class WebTargetTestCase(unittest.TestCase):
         self.engine_head = commit_all(engine, "engine")
         write(self.main / ".gitignore", "build/\n.venv/\n")
         write(self.main / "web" / "targets.json", json.dumps({"format": 1, "targets": {TARGET: {
-            "game": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test", "area": "mahjong"}}}))
+            "app": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test", "area": "mahjong"}}}))
         self.head = commit_all(self.main, "game")
 
         self.worktree = self.temp / "builds" / "game-web"
@@ -168,7 +168,7 @@ class BuildTest(WebTargetTestCase):
         self.assertEqual(build, ["cmake", "--build", "--preset", "web-release", "--target", "BagiGame"])
         dist = self.main / "build" / "web-target" / f"{TARGET}-dist"
         self.assertEqual(package[1:], [str(self.main / "engine" / "tools" / "web" / "package.py"),
-                                       str(self.main / "build" / "web-release" / "bin"), str(dist), "--game", "BagiGame",
+                                       str(self.main / "build" / "web-release" / "bin"), str(dist), "--app", "BagiGame",
                                        "--commit", f"engine={self.engine_head}", "--commit", f"game={self.head}"])
         self.assertEqual(out.splitlines()[-1], f"BUILD_VERSION=1-{self.head[:7]}")
         self.assertEqual(self.tests_asked, [(self.main, "mahjong")])
@@ -389,13 +389,13 @@ PREVIEW_TARGET = "game-preview"
 RELEASE_TARGET = "game-release"
 PROJECT = "01234567-89ab-cdef-0123-456789abcdef"
 PUBLISH_TARGETS = {
-    SITE_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game", "access": "approved"},
-    SERVICE_TARGET: {"game": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test"},
-    PLACED_TARGET: {"game": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test",
+    SITE_TARGET: {"app": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game", "access": "approved"},
+    SERVICE_TARGET: {"app": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test"},
+    PLACED_TARGET: {"app": "BagiGame", "preset": "web-release", "service": "bagi-game", "address": "game.test",
                     "project": PROJECT, "environment": "production"},
-    EDITOR_TARGET: {"game": "BagiGame", "preset": "web-editor", "service": "studio", "address": "studio.test"},
-    PREVIEW_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game-preview", "access": "owner"},
-    RELEASE_TARGET: {"game": "BagiGame", "preset": "web-release", "site": "site.test", "page": "demo", "release": True},
+    EDITOR_TARGET: {"app": "BagiGame", "preset": "web-editor", "service": "studio", "address": "studio.test"},
+    PREVIEW_TARGET: {"app": "BagiGame", "preset": "web-release", "site": "site.test", "page": "game-preview", "access": "owner"},
+    RELEASE_TARGET: {"app": "BagiGame", "preset": "web-release", "site": "site.test", "page": "demo", "release": True},
 }
 SITE_TOKEN = "SITETOKENMARKER-51ac"
 RAILWAY_TOKEN = "RAILWAYTOKENMARKER-77d0"

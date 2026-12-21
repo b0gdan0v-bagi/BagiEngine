@@ -88,7 +88,7 @@ def test_a_web_export_cooks_the_shaders_then_configures_builds_and_packages(tmp_
                          f"-DENGINE_WEB_SHADER_DIR={shaders}"]
     assert build == ["cmake", "--build", str(game.build), "--target", TARGET]
     assert package[1].endswith("package.py")
-    assert package[2:] == [str(game.build / "bin"), f"{out}.partial", "--game", TARGET]
+    assert package[2:] == [str(game.build / "bin"), f"{out}.partial", "--app", TARGET]
     assert (out / "bagi-package.txt").read_text(encoding="utf-8").splitlines()[0] == "index.html"
     assert (out / "index.html").is_file()
 
@@ -139,7 +139,7 @@ def test_package_py_gets_the_kind_of_page_and_the_games_app_file(tmp_path, prese
 
     package = game.calls[-1]
     assert ("--single-thread" in package) == single
-    assert package[package.index("--app") + 1] == str(app.resolve())
+    assert package[package.index("--web-app") + 1] == str(app.resolve())
 
 
 def test_scenes_left_out_reach_the_build_through_a_copy_of_the_config_folders(tmp_path, capsys):
