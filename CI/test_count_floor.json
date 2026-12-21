@@ -10,10 +10,10 @@
             }
         },
         "windows-clang-debug": {
-            "ctest_entries": null,
-            "gtest_cases": null,
+            "ctest_entries": 99,
+            "gtest_cases": 18816,
             "pytest": {
-                "tools/control/tests": 919,
+                "tools/control/tests": 923,
                 "tools/todo/tests": 7
             }
         }
