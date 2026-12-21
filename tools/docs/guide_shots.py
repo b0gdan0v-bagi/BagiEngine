@@ -3,10 +3,10 @@
 
     python3 tools/docs/guide_shots.py [--only NAME[,NAME...]] [--preset P] [--bin DIR] [--out DIR]
 
-One row of guide_shots.json is one picture: the app is started headless on the manual clock (`AppSession`; with a `contentOverlay`,
-on a temporary copy of that repository folder as its content overlay), the steps of the row are called, the control API `screenshot` is
-written as `<out>/<name>.png`. Exit 0 done, 1 an error, 77 an executable is missing (build the preset first). Standard library only,
-Python 3.10+; the rules are in tools/docs/CLAUDE.md.
+One row of guide_shots.json is one picture: the app is started headless on the manual clock (`AppSession`; a `gpu` row in a window off
+every display instead; with a `contentOverlay`, on a temporary copy of that repository folder as its content overlay), the steps of the
+row are called, the control API `screenshot` is written as `<out>/<name>.png`. Exit 0 done, 1 an error, 77 an executable is missing
+(build the preset first). Standard library only, Python 3.10+; the rules are in tools/docs/CLAUDE.md.
 """
 
 from __future__ import annotations
@@ -40,6 +40,8 @@ DEFAULT_MAX_SIZE = 640
 EXIT_SKIPPED = 77
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
 EDITOR_RUN_MODE = "Editor"
+# A real GPU without a window anybody sees: the headless renderer is a software one and draws no 3D
+GPU_FLAG = "--hidden-window"
 
 
 class ShotError(Exception):
@@ -66,6 +68,11 @@ def load_rows(manifest: Path) -> list[dict[str, Any]]:
         extra = row.get("extra", [])
         if not (isinstance(extra, list) and all(isinstance(flag, str) for flag in extra)):
             raise ShotError(f"{manifest}: row {name}: `extra` is a list of start flags, not {extra!r}")
+        gpu = row.get("gpu", False)
+        if not isinstance(gpu, bool):
+            raise ShotError(f"{manifest}: row {name}: `gpu` is true or false, not {gpu!r}")
+        if gpu and ("window" in row or "density" in row):
+            raise ShotError(f"{manifest}: row {name}: a `gpu` row takes no `window` or `density`: its size is the app's config's")
         for step in row.get("steps", []):
             if not (isinstance(step, list) and len(step) == 2 and isinstance(step[0], str) and isinstance(step[1], dict)):
                 raise ShotError(f"{manifest}: row {name}: a step is [method, params], not {step!r}")
@@ -120,6 +127,7 @@ def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
     with tempfile.TemporaryDirectory(prefix="bagi-guide-shot-") as scratch:
         overlay = copy_overlay(row, Path(scratch) / "content") if "contentOverlay" in row else None
         session = AppSession(client_name="guide_shots")
+        gpu = row.get("gpu", False)
         previous_editor_directory = os.environ.get(EDITOR_DIRECTORY_VARIABLE)
         editor_directory = Path(scratch) / "editor"
         editor_directory.mkdir()
@@ -128,10 +136,11 @@ def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
         try:
             description = session.launch(
                 exe=str(exe),
+                headless=not gpu,
                 window=row.get("window"),
                 density=row.get("density"),
                 editor=bool(row.get("editor")),
-                extra=row.get("extra", []),
+                extra=[GPU_FLAG] * gpu + row.get("extra", []),
                 content_overlay=None if overlay is None else str(overlay),
             )
             if row.get("editor") and description["status"].get("runMode") != EDITOR_RUN_MODE:
