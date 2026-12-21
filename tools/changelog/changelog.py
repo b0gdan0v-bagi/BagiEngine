@@ -2,8 +2,8 @@
 Standard library only, Python 3.10+. The contract is `tools/changelog/CLAUDE.md`.
 
     python3 <engine>/tools/changelog/changelog.py current   [--root E]
-    python3 <engine>/tools/changelog/changelog.py propose   --draft FILE
-    python3 <engine>/tools/changelog/changelog.py add       --draft FILE --bump minor|patch|auto [--version X] [--date D] [--content-version N] [--dry-run] [--root E]
+    python3 <engine>/tools/changelog/changelog.py propose   --draft FILE [--root E]
+    python3 <engine>/tools/changelog/changelog.py add       --draft FILE --bump major|minor|patch|auto [--version X] [--date D] [--content-version N] [--dry-run] [--root E]
     python3 <engine>/tools/changelog/changelog.py render    [--check] [--root E]
     python3 <engine>/tools/changelog/changelog.py check     [--root E]
     python3 <engine>/tools/changelog/changelog.py breaking  --since <commit|version|pointer> [--repo E] [--json] [--all] [--check]
@@ -34,12 +34,16 @@ EXIT_OK = 0
 EXIT_REFUSED = 1  # a check failed or `add` refused: the message names the file
 EXIT_ERROR = 2  # the layout is not there (no header, no draft), or a command other than `add` got input it cannot read
 
+MAJOR = "major"
 MINOR = "minor"
 PATCH = "patch"
 AUTO = "auto"
-BUMPS = (MINOR, PATCH)
+BUMPS = (MAJOR, MINOR, PATCH)
+# Below it a breaking change raises MINOR and `major` is only the release of this version
+FIRST_STABLE = (1, 0, 0)
 
 SECTIONS = ("Added", "Changed", "Breaking", "Migration")
+ADDED = "Added"
 BREAKING = "Breaking"
 MIGRATION = "Migration"
 ADAPT_MARK = "Adapt:"
@@ -131,11 +135,13 @@ def parse_version(text: str) -> Version:
 
 def bumped(version: Version, bump: str) -> Version:
     major, minor, patch = version
+    if bump == MAJOR:
+        return (major + 1, 0, 0)
     if bump == MINOR:
         return (major, minor + 1, 0)
     if bump == PATCH:
         return (major, minor, patch + 1)
-    raise ChangelogError(f"unknown bump {bump!r} (minor or patch)")
+    raise ChangelogError(f"unknown bump {bump!r} (major, minor or patch)")
 
 
 def parse_fragment(text: str) -> Fragment:
@@ -200,7 +206,7 @@ def apply_meta(fragment: Fragment, meta: dict[str, str]) -> None:
             raise ChangelogError(f"Date `{fragment.date}` is not a date YYYY-MM-DD") from None
     fragment.bump = meta.get(KEY_BUMP, "")
     if fragment.bump and fragment.bump not in BUMPS:
-        raise ChangelogError(f"Bump `{fragment.bump}` is not minor or patch")
+        raise ChangelogError(f"Bump `{fragment.bump}` is not major, minor or patch")
     if KEY_CONTENT_VERSION in meta:
         if not meta[KEY_CONTENT_VERSION].isdigit():
             raise ChangelogError(f"Content version `{meta[KEY_CONTENT_VERSION]}` is not a whole number")
@@ -236,17 +242,36 @@ def validate_fragment(fragment: Fragment, *, complete: bool) -> list[str]:
                 problems.append(f"missing `- {key}:` line")
     elif not fragment.entry:
         problems.append("missing `- Entry:` line")
-    breaking = fragment.bullets(BREAKING)
-    if breaking and fragment.bump == PATCH:
-        problems.append("`Bump: patch` with a Breaking section: breaking raises MINOR")
-    for bullet in breaking:
+    if fragment.version and fragment.bump:
+        problems.extend(bump_problems(fragment, fragment.version))
+    for bullet in fragment.bullets(BREAKING):
         if not ADAPT_RE.search(bullet):
             problems.append(f"Breaking bullet without `{ADAPT_MARK} <how an app follows>.`: {bullet.splitlines()[0]!r}")
     return problems
 
 
-def propose_bump(fragment: Fragment) -> str:
-    return MINOR if fragment.bullets(BREAKING) else PATCH
+def bump_problems(fragment: Fragment, version: Version) -> list[str]:
+    """What is wrong with the bump of a fragment whose number is `version`. The number decides the rule, not the header: the
+    log keeps its 0.x fragments after the release, and the store's counter may be ahead of the tree."""
+    problems = []
+    stable = version >= FIRST_STABLE
+    # both ways: catches a mistyped command of a major release
+    if (fragment.bump == MAJOR) != (stable and version[1:] == (0, 0)):
+        problems.append(f"`Bump: {fragment.bump}` with version {version_text(version)}: `{MAJOR}` and a number X.0.0 from {version_text(FIRST_STABLE)} go together")
+    if fragment.bullets(BREAKING):
+        refused, part = ((MINOR, PATCH), "MAJOR") if stable else ((PATCH,), "MINOR")
+        if fragment.bump in refused:
+            problems.append(f"`Bump: {fragment.bump}` with a Breaking section: breaking raises {part}")
+    return problems
+
+
+def propose_bump(fragment: Fragment, current: Version) -> str:
+    """The bump of a draft on a tree at version `current`."""
+    if current < FIRST_STABLE:
+        return MINOR if fragment.bullets(BREAKING) else PATCH
+    if fragment.bullets(BREAKING):
+        return MAJOR
+    return MINOR if fragment.bullets(ADDED) else PATCH
 
 
 def render_changelog(fragments: list[Fragment]) -> str:
@@ -380,9 +405,9 @@ def prepare_add(root: Path, draft: Fragment, bump: str, date: str, content_versi
     if draft.version is not None or draft.date:
         raise ChangelogError("the draft must not carry `Version` or `Date` lines: `add` decides them")
     if bump == AUTO:
-        bump = propose_bump(draft)
+        bump = propose_bump(draft, read_version_header(root))
     if bump not in BUMPS:
-        raise ChangelogError(f"--bump must be minor, patch or auto, got {bump!r}")
+        raise ChangelogError(f"--bump must be major, minor, patch or auto, got {bump!r}")
     draft.bump = bump
     try:
         if not DATE_RE.match(date):
@@ -415,6 +440,9 @@ def prepare_add(root: Path, draft: Fragment, bump: str, date: str, content_versi
     else:
         # the first fragment records where the log starts, it does not move the number
         new_version = header if version is None else version
+    problems = bump_problems(draft, new_version)
+    if problems:
+        raise ChangelogError("; ".join(problems))
     engine_content = read_content_version(root) if content_version is None else content_version
     known_content = highest_content_version(existing)
     if draft.content_version is None:
@@ -510,7 +538,7 @@ def command_current(root: Path, args: argparse.Namespace) -> int:
 
 
 def command_propose(root: Path, args: argparse.Namespace) -> int:
-    print(propose_bump(parse_fragment(read_draft(args.draft))))
+    print(propose_bump(parse_fragment(read_draft(args.draft)), read_version_header(root)))
     return EXIT_OK
 
 
@@ -876,13 +904,13 @@ def build_parser() -> argparse.ArgumentParser:
         return sub
 
     command("current", "print the version of the header")
-    propose = command("propose", "print the bump a draft needs: minor with a non-empty Breaking, else patch")
+    propose = command("propose", "print the bump a draft needs: major, minor or patch, by its sections and the version of the header")
     propose.add_argument("--draft", required=True)
     key = command("key", "print the key of the next merge of an entry: `<id>` for its first, `<id>@<n>` after (`todo.py version next --entry` takes it)")
     key.add_argument("--entry", required=True)
     add = command("add", "write the fragment of a draft, bump the header, regenerate CHANGELOG.md")
     add.add_argument("--draft", required=True)
-    add.add_argument("--bump", required=True, choices=[MINOR, PATCH, AUTO])
+    add.add_argument("--bump", required=True, choices=[MAJOR, MINOR, PATCH, AUTO])
     add.add_argument("--version", help="the number `todo.py version next` gave this entry (default: the header plus the bump, for a repository without a store)")
     add.add_argument("--date", help="YYYY-MM-DD (default: today)")
     add.add_argument("--content-version", type=int, help="kContentVersion to compare the draft with (default: the one of --root); for the dry run before a merge")

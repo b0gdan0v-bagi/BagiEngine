@@ -27,7 +27,7 @@ def test_a_fragment_survives_parse_and_format():
         ("# T\n\n## Added\n- a\n## Added\n- b\n", "twice"),
         ("# T\n\n## Added\nloose text\n", "bullet"),
         ("# T\n\n- Entry: Bad_Id\n", "not a todo id"),
-        ("# T\n\n- Bump: major\n", "minor or patch"),
+        ("# T\n\n- Bump: huge\n", "major, minor or patch"),
         ("# T\n\n- Date: 2026-13-45\n", "not a date"),
     ],
 )
@@ -42,17 +42,17 @@ def test_an_alltests_entry_id_with_upper_case_letters_is_a_todo_id():
     assert fragment.entry == "alltests-BagiHeadersStandalone"
 
 
-@pytest.mark.parametrize("bump, expected", [("patch", (0, 1, 8)), ("minor", (0, 2, 0))])
-def test_a_minor_bump_resets_the_patch(bump, expected):
-    assert changelog.bumped((0, 1, 7), bump) == expected
+@pytest.mark.parametrize("bump, expected", [("patch", (2, 3, 8)), ("minor", (2, 4, 0)), ("major", (3, 0, 0))])
+def test_a_bump_resets_the_lower_parts(bump, expected):
+    assert changelog.bumped((2, 3, 7), bump) == expected
 
 
 def test_propose_follows_the_breaking_section(tree, capsys):
     plain = tree.draft(draft_text(), "plain.md")
     breaking = tree.draft(draft_text(sections=BREAKING), "breaking.md")
-    assert changelog.main(["propose", "--draft", str(plain)]) == 0
+    assert changelog.main(["propose", "--root", str(tree.root), "--draft", str(plain)]) == 0
     assert capsys.readouterr().out.strip() == "patch"
-    assert changelog.main(["propose", "--draft", str(breaking)]) == 0
+    assert changelog.main(["propose", "--root", str(tree.root), "--draft", str(breaking)]) == 0
     assert capsys.readouterr().out.strip() == "minor"
 
 
@@ -352,3 +352,69 @@ def test_check_wants_a_later_merge_named_after_its_key(tree):
     assert tree.add(draft_text("sliced", extra="- Merge: 2\n"), "patch") == 0
     tree.fragment_file("sliced@2").rename(tree.fragment_file("sliced-2"))
     assert any("`sliced@2.md`" in problem for problem in tree.check())
+
+
+def release(tree) -> None:
+    """A tree whose log goes from 0.x to 1.0.0."""
+    tree.with_baseline()
+    assert tree.add(draft_text("engine-1-0-0", "Release 1.0.0", "## Changed\n- The API is stable.\n"), "major") == 0
+
+
+def test_bump_major_releases_1_0_0_from_0_x(tree):
+    release(tree)
+    assert tree.header() == (1, 0, 0)
+    assert "- Bump: major" in tree.fragment_file("engine-1-0-0").read_text(encoding="utf-8")
+    assert tree.check() == []
+
+
+def test_from_1_0_0_a_breaking_change_raises_major(tree, capsys):
+    release(tree)
+    capsys.readouterr()
+    for bump in ("minor", "patch"):
+        assert tree.add(draft_text("broke", sections=BREAKING), bump) == changelog.EXIT_REFUSED
+        assert "breaking raises MAJOR" in capsys.readouterr().err
+    assert tree.add(draft_text("broke", sections=BREAKING)) == 0
+    assert tree.header() == (2, 0, 0) and tree.check() == []
+
+
+@pytest.mark.parametrize(
+    "sections, expected",
+    [(BREAKING, "major"), ("## Added\n- a\n", "minor"), ("## Added\n- a\n\n## Changed\n- b\n", "minor"), ("## Changed\n- b\n", "patch")],
+)
+def test_propose_from_1_0_0(tree, capsys, sections, expected):
+    release(tree)
+    draft = tree.draft(draft_text(sections=sections))
+    capsys.readouterr()
+    assert changelog.main(["propose", "--root", str(tree.root), "--draft", str(draft)]) == 0
+    assert capsys.readouterr().out.strip() == expected
+
+
+def test_a_breaking_minor_of_0_x_stays_valid_after_the_release(tree):
+    tree.with_baseline()
+    assert tree.add(draft_text("old", sections=BREAKING), "minor") == 0
+    assert add_numbered(tree, "engine-1-0-0", "1.0.0", "major") == 0
+    assert tree.check() == []
+
+
+def test_a_number_from_1_0_0_forces_major_on_a_tree_still_at_0_x(tree, capsys):
+    tree.with_baseline()
+    draft = tree.draft(draft_text(sections=BREAKING))
+    args = ["add", "--root", str(tree.root), "--draft", str(draft), "--bump", "minor", "--version", "1.2.0", "--dry-run"]
+    assert changelog.main(args) == changelog.EXIT_REFUSED
+    assert "breaking raises MAJOR" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("bump, version", [("major", "0.63.0"), ("major", "1.1.0"), ("minor", "1.0.0")])
+def test_add_refuses_a_bump_and_a_number_that_disagree_on_a_major_release(tree, capsys, bump, version):
+    tree.with_baseline()
+    assert add_numbered(tree, "one", version, bump) == changelog.EXIT_REFUSED
+    assert "go together" in capsys.readouterr().err
+    assert not tree.fragment_file("one").exists() and tree.header() == (0, 1, 0)
+
+
+@pytest.mark.parametrize("stored, edited", [("Bump: major", "Bump: minor"), ("Version: 1.0.0", "Version: 1.0.1")])
+def test_check_refuses_a_fragment_whose_bump_and_number_disagree(tree, stored, edited):
+    release(tree)
+    path = tree.fragment_file("engine-1-0-0")
+    path.write_text(path.read_text(encoding="utf-8").replace(stored, edited), encoding="utf-8", newline="\n")
+    assert any(p.startswith("changelog/engine-1-0-0.md") and "go together" in p for p in tree.check())

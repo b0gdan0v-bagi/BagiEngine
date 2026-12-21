@@ -53,13 +53,13 @@ def header(major: int, minor: int, patch: int, note: str = "") -> str:
             f"#define BE_ENGINE_VERSION_PATCH {patch}\n")
 
 
-def bump(repo: Path, minor: int, note: str = "") -> str:
-    """A commit that sets the engine's version header to 0.<minor>.0."""
+def bump(repo: Path, minor: int, note: str = "", major: int = 0) -> str:
+    """A commit that sets the engine's version header to <major>.<minor>.0."""
     path = repo / pc_sync.VERSION_HEADER
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(header(0, minor, 0, note), encoding="utf-8")
+    path.write_text(header(major, minor, 0, note), encoding="utf-8")
     git(repo, "add", pc_sync.VERSION_HEADER)
-    git(repo, "commit", "-q", "-m", f"version 0.{minor}.0 {note}".strip())
+    git(repo, "commit", "-q", "-m", f"version {major}.{minor}.0 {note}".strip())
     return git(repo, "rev-parse", "HEAD")
 
 
@@ -279,6 +279,10 @@ def test_advance_tags_mains_version_on_the_commit_that_set_it(rig, capsys):
     bump(rig.engine, 10)
     rig.rows(capsys, "advance")
     assert pc_sync.tags(rig.engine) == ["v0.10.0", "v0.2.0"]  # by number, not by text
+    released = bump(rig.engine, 0, major=1)
+    rig.rows(capsys, "advance")
+    assert pc_sync.tags(rig.engine) == ["v1.0.0", "v0.10.0", "v0.2.0"]
+    assert git(rig.engine, "rev-parse", "v1.0.0^{commit}") == released
 
 
 def test_pushes_names_main_its_tags_and_the_pc_branch_ahead_of_origin(rig, capsys):
