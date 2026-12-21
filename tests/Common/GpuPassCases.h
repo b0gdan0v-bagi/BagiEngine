@@ -18,6 +18,7 @@
 #include <Common/FrameCapture.h>
 #include <Common/GpuLook.h>
 #include <Common/GpuQuads.h>
+#include <Common/LogRecorder.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -321,6 +322,25 @@ namespace BECore::Tests::GpuPass {
             ExpectPixel(drawn, 30, 16, kPurple);
             ExpectPixel(drawn, 4, 28, kGreen);
         }
+    }
+
+    /// A caller that makes the mistake makes it every frame, so each of the two calls is said once
+    inline void ExpectATargetCallInsideAPassToBeSaidOnce(IRenderer& backend) {
+        const IntrusivePtr<IRenderTarget> target = backend.CreateRenderTarget(kTargetWidth, kTargetHeight);
+        ASSERT_TRUE(target && backend.GetGpuDevice());
+        const LogRecorder log;
+        for (uint32_t frame = 0; frame < 2; ++frame) {
+            CaptureFrame(backend, kBackground, [&] {
+                backend.SetRenderTarget(target.Get());
+                backend.GetGpuDevice()->BeginPass(LoadingPass(nullptr));
+                backend.SetRenderTarget(target.Get());
+                backend.UnsetRenderTarget();
+                backend.GetGpuDevice()->EndPass();
+            });
+        }
+        LogEvent::Flush();
+        EXPECT_EQ(log.Count(LogLevel::Error, {": SetRenderTarget() inside a pass"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {": UnsetRenderTarget() inside a pass"}), 1u);
     }
 
     inline void ExpectPassesThatShareADepthTextureToHideWhatIsBehind(IRenderer& backend) {

@@ -6,6 +6,15 @@
 
 namespace BECore {
 
+    namespace {
+
+        // The two results of a pool without room
+        bool IsPoolFull(VkResult result) {
+            return result == VK_ERROR_OUT_OF_POOL_MEMORY || result == VK_ERROR_FRAGMENTED_POOL;
+        }
+
+    }  // namespace
+
     bool VulkanTexturePipeline::Initialize(VkDevice device) {
         VkDescriptorSetLayoutBinding samplerBinding{};
         samplerBinding.binding = 0;
@@ -116,8 +125,16 @@ namespace BECore {
         allocInfo.descriptorPool = pool;
         VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
         VkResult result = vkAllocateDescriptorSets(device, &allocInfo, &descriptorSet);
-        // The two results a full pool gives; a fresh pool always has room for one set, so one retry is enough
-        if (result == VK_ERROR_OUT_OF_POOL_MEMORY || result == VK_ERROR_FRAGMENTED_POOL) {
+        for (size_t i = 0; IsPoolFull(result) && i + 1 < _descriptorPools.size(); ++i) {
+            pool = _descriptorPools[i];
+            allocInfo.descriptorPool = pool;
+            result = vkAllocateDescriptorSets(device, &allocInfo, &descriptorSet);
+            if (result == VK_SUCCESS) {
+                eastl::swap(_descriptorPools[i], _descriptorPools.back());
+            }
+        }
+        // A fresh pool always has room for one set, so one retry is enough
+        if (IsPoolFull(result)) {
             pool = CreateDescriptorPool(device);
             if (pool == VK_NULL_HANDLE) {
                 return {};

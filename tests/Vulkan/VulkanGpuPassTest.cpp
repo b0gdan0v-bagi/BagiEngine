@@ -38,6 +38,10 @@ namespace BECore::Tests {
                                 [](VulkanRendererBackend& backend) { ExpectA3DPassThatLoadsToKeepThe2DDrawsBeforeItAndTakeTheOnesAfter(backend, VulkanRendererBackend::kMaxFramesInFlight); });
     }
 
+    TEST(VulkanGpuPassTest, ATargetCallInsideAPassIsSaidOnce) {
+        ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectATargetCallInsideAPassToBeSaidOnce(backend); });
+    }
+
     TEST(VulkanGpuPassTest, PassesThatShareADepthTextureAndLoadItHideWhatIsBehind) {
         ForEachOffscreenBackend(kWidth, kHeight, [](VulkanRendererBackend& backend) { ExpectPassesThatShareADepthTextureToHideWhatIsBehind(backend); });
     }

@@ -249,6 +249,8 @@ namespace BECore {
         bool _loggedBoundAtPresent = false;
         bool _holdsVideo = false;
         bool _loggedDrawInGpuPass = false;
+        bool _loggedSetTargetInGpuPass = false;
+        bool _loggedUnsetTargetInGpuPass = false;
         bool _loggedAcquireFailure = false;
         bool _uncapped = false;
         // The capture request not yet served; its target is an SdlGpuRenderTarget of this start

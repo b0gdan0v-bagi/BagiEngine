@@ -106,6 +106,10 @@ namespace BECore::Tests {
         });
     }
 
+    TEST(SdlGpuTargetTest, ATargetCallInsideAPassIsSaidOnce) {
+        ForEachTargetBackend([](SdlGpuRendererBackend& backend) { ExpectATargetCallInsideAPassToBeSaidOnce(backend); });
+    }
+
     TEST(SdlGpuTargetTest, WhatOutlivesDestroyIsHarmlessAndTheBackendStartedAgainDraws3D) {
         ForEachSdlGpuBackend(kWidth, kHeight, [](SdlGpuRendererBackend& backend, SdlGpuDriver driver) {
             const IntrusivePtr<IGpuDevice> old(backend.GetGpuDevice());
