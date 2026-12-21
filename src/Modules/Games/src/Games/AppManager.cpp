@@ -40,10 +40,10 @@ namespace BECore {
             _games.push_back(std::move(game));
         }
 
-        LOG_INFO("AppManager: registered {} game(s)", _games.size());
+        LOG_INFO("AppManager: registered {} app(s)", _games.size());
 
         if (_games.empty()) {
-            LOG_INFO("AppManager: no games registered, nothing to activate");
+            LOG_INFO("AppManager: no apps registered, nothing to activate");
             return;
         }
 
@@ -87,7 +87,7 @@ namespace BECore {
 
         auto next = FindGame(name);
         if (!next) {
-            LOG_ERROR("AppManager: no registered game named '{}'", name.ToStringView());
+            LOG_ERROR("AppManager: no registered app named '{}'", name.ToStringView());
             return;
         }
 
@@ -116,7 +116,7 @@ namespace BECore {
     void AppManager::StopPlay() {
         if (_active && SessionRecorder::GetInstance().IsRecording()) {
             // A file is of one run of a game
-            LOG_INFO("The recording ended: the game '{}' stops", _active->GetName().ToStringView());
+            LOG_INFO("The recording ended: the app '{}' stops", _active->GetName().ToStringView());
             SessionRecorder::GetInstance().Stop();
         }
         StopActive();

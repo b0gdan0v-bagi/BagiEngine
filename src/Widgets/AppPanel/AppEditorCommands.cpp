@@ -41,7 +41,7 @@ namespace BECore {
         const auto add = [this, &ids](const String& id, String title) {
             const StringView text(id.data(), id.size());
             if (FindEditorCommand(text) != nullptr) {
-                LOG_WARNING("[AppEditorCommands] '{}' is a command of the editor, so the palette does not list the game's", id);
+                LOG_WARNING("[AppEditorCommands] '{}' is a command of the editor, so the palette does not list the app's", id);
                 return;
             }
             ids.push_back(PoolString::Intern(text));

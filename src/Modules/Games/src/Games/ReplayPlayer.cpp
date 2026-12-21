@@ -40,10 +40,10 @@ namespace BECore {
                 return std::unexpected(std::move(written.error()));
             }
             if (!writer.IsComplete()) {
-                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the game answered with no complete value"));
+                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the app answered with no complete value"));
             }
             if (const auto parsed = tape.Parse(StringView(text)); !parsed) {
-                return std::unexpected(MakeControlError(ControlErrors::kInternalError, Format("the game wrote no readable value: {}", parsed.error().message)));
+                return std::unexpected(MakeControlError(ControlErrors::kInternalError, Format("the app wrote no readable value: {}", parsed.error().message)));
             }
             return JsonView(tape, 0);
         }

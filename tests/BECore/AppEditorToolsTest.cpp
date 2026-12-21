@@ -363,7 +363,7 @@ namespace BECore::Tests {
         Tools().AddCategory({"combat", {}});
         LogEvent::Flush();
 
-        EXPECT_EQ(log.Count(LogLevel::Error, {"refused", "no game is activated"}), 3u);
+        EXPECT_EQ(log.Count(LogLevel::Error, {"refused", "no app is activated"}), 3u);
         EXPECT_TRUE(Tools().GetCategories().empty());
         EXPECT_TRUE(Tools().GetCommands().empty());
         EXPECT_TRUE(Tools().GetPanels().empty());

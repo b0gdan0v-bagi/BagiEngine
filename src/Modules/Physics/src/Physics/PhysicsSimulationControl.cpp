@@ -12,7 +12,7 @@ namespace BECore {
         ControlError ToControlError(PhysicsStepRefusal refusal) {
             switch (refusal) {
                 case PhysicsStepRefusal::NotPlaying:
-                    return MakeControlError("not_playing", "the scenes are edited: a step needs the game to be played");
+                    return MakeControlError("not_playing", "the scenes are edited: a step needs the app to be played");
                 case PhysicsStepRefusal::NotPaused:
                     return MakeControlError("not_paused", "the physics runs: pause it with `physics_pause` first");
                 case PhysicsStepRefusal::NoWorld:
@@ -50,8 +50,8 @@ namespace BECore {
         service.RegisterHandler("physics_step", HandleStep);
 
         service.DescribeMethod("physics_pause",
-                               {"Reads the physics of the active scene, or pauses and resumes it apart from the game", {{"paused", "boolean", false, "true stops the simulation of the physics"}}});
-        service.DescribeMethod("physics_step", {"Steps the paused physics once while the game is played. Fails with not_playing, not_paused or no_world", {}});
+                               {"Reads the physics of the active scene, or pauses and resumes it apart from the app", {{"paused", "boolean", false, "true stops the simulation of the physics"}}});
+        service.DescribeMethod("physics_step", {"Steps the paused physics once while the app is played. Fails with not_playing, not_paused or no_world", {}});
     }
 
 }  // namespace BECore

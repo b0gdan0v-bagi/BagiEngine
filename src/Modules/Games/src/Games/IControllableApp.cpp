@@ -3,7 +3,7 @@
 namespace BECore {
 
     std::expected<void, ControlError> IControllableApp::SetState(JsonView) {
-        return std::unexpected(MakeControlError(AppControlErrors::kUnsupported, "this game cannot load a state"));
+        return std::unexpected(MakeControlError(AppControlErrors::kUnsupported, "this app cannot load a state"));
     }
 
     bool IControllableApp::IsReplayable() const {

@@ -179,7 +179,7 @@ namespace BECore {
         _coreStarted = true;
         CoreManager::GetInstance().OnApplicationPreInit({});
 
-        LOG_INFO("Game started");
+        LOG_INFO("App started");
         LOG_INFO("Engine version {}", kEngineVersion);
 
         // Before the window exists: a flag that cannot be read should not cost a window and a loaded scene
@@ -463,7 +463,7 @@ namespace BECore {
         }
 #endif
         if (_idleExit.Update(control, std::chrono::steady_clock::now())) {
-            LOG_INFO("Control API: no client for {} s, quitting ({}=0 keeps the game)", _idleExit.GetLimit().count(), ControlArguments::kIdleExit);
+            LOG_INFO("Control API: no client for {} s, quitting ({}=0 keeps the app)", _idleExit.GetLimit().count(), ControlArguments::kIdleExit);
             ApplicationEvents::QuitEvent::Emit();
         }
     }

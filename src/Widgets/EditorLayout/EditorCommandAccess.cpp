@@ -89,8 +89,8 @@ namespace BECore {
             {"scene.delete", Text("the name of a loaded scene that is not the start one (`doc_list` kind scene)")},
             {"layouts.load", Text("the name of a saved layout")},
             {"layouts.delete", Text("the name of a saved layout")},
-            {"appPanel.perform", Integer("the index of a row of the game's actions, a whole number")},
-            {"appPanel.call", Integer("the index of a row of the game's methods, a whole number")},
+            {"appPanel.perform", Integer("the index of a row of the app's actions, a whole number")},
+            {"appPanel.call", Integer("the index of a row of the app's methods, a whole number")},
             {"configEditor.select", Text("the name of a loaded config")},
         };
 

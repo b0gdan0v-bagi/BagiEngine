@@ -997,7 +997,7 @@ namespace BECore::Tests {
 
     TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {
         ASSERT_FALSE(_table->GetScriptGuide().empty());
-        const String head = "{}\n\n## This game's API\n"_format(_table->GetScriptGuide());
+        const String head = "{}\n\n## This app's API\n"_format(_table->GetScriptGuide());
         for (const StringView arguments : {StringView("{}"), StringView(R"({"type":""})"), StringView(R"({"type":null})")}) {
             const String index = ContentOf(CallTool("script_guide", arguments), "text");
             EXPECT_TRUE(StringView(index).starts_with(head)) << arguments.data() << "\n" << index.c_str();

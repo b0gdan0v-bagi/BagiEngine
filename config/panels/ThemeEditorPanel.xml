@@ -7,7 +7,7 @@
     <element type="PanelText" id="noThemes" bind="themes.message" wrap="true" style="Disabled" visible="!themes.loaded"/>
     <element type="PanelRow" id="view" visible="themes.loaded">
       <elements>
-        <element type="PanelCombo" id="theme" bind="themes.themeIndex" items="themes.themes" width="12" text="Theme" tooltip="The theme of the running game: choosing one switches it, leaving the editor puts back the one it had"/>
+        <element type="PanelCombo" id="theme" bind="themes.themeIndex" items="themes.themes" width="12" text="Theme" tooltip="The theme of the running app: choosing one switches it, leaving the editor puts back the one it had"/>
       </elements>
     </element>
     <element type="PanelRow" id="actions" visible="themes.loaded">

@@ -4,7 +4,7 @@
     <item name="remote" model="AttachPanelModel"/>
   </sources>
   <elements>
-    <element type="PanelInput" id="address" bind="remote.address" text="Address" hint="ws://host:port" width="24" submitCommand="remote.attach" tooltip="The control port of a running game (--control), or the bridge of a game in a browser"/>
+    <element type="PanelInput" id="address" bind="remote.address" text="Address" hint="ws://host:port" width="24" submitCommand="remote.attach" tooltip="The control port of a running app (--control), or the bridge of an app in a browser"/>
     <element type="PanelRow" id="buttons">
       <elements>
         <element type="PanelButton" id="attach" icon="plug" text="Attach" command="remote.attach" enableWhen="remote.canAttach"/>

@@ -26,7 +26,7 @@ namespace BECore {
         constexpr const char* kSceneElement = "scene";
         constexpr const char* kRewrittenNote = "the scene was rewritten whole: its element in the file cannot be edited to load as the scene does";
         constexpr const char* kNoLoaderReason = "no node file loader was given";
-        constexpr StringView kPlayingReason = "the game is playing and the scene holds what it did to it: Stop first";
+        constexpr StringView kPlayingReason = "the app is playing and the scene holds what it did to it: Stop first";
         constexpr StringView kCookedReason = "SceneConfig is a cooked file, which is read only";
         constexpr StringView kNoConfigReason = "there is no SceneConfig";
         constexpr StringView kWriteFailedReason = "SceneConfig could not be written, the log says why";

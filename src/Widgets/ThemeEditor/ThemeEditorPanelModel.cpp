@@ -107,7 +107,7 @@ namespace BECore {
         if (!_configs->HasConfig(Names::config)) {
             const Path file = _files->ResolvePath(kThemeFile);
             if (file.Empty()) {
-                return "There is no {}: this game has no themes"_format(kThemeFile);
+                return "There is no {}: this app has no themes"_format(kThemeFile);
             }
             // The config manager did not take it: the file's own fault is told when it has one
             ThemeDocument probe;

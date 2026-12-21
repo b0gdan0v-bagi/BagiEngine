@@ -145,7 +145,7 @@ namespace BECore {
             drawList->AddRectFilled(ImVec2(x, origin.y), ImVec2(x + barWidth, bottom), kHoverColor);
             const Optional<size_t> position = RingFramePosition(bar, barCount, snapshot.frames.size());
             ImGui::SetTooltip("Frame %llu: %.2f ms (cpu %.2f ms, wait %.2f ms)%s%s", static_cast<unsigned long long>(history[bar].frame), history[bar].frameMs, history[bar].cpuMs,
-                              history[bar].stageMs[+FrameStage::Wait], history[bar].paused ? "\npaused: the game stood still" : "", position ? "" : "\nnot in the ring");
+                              history[bar].stageMs[+FrameStage::Wait], history[bar].paused ? "\npaused: the app stood still" : "", position ? "" : "\nnot in the ring");
             if (clicked && position) {
                 result = snapshot.frames[*position].index;
             }

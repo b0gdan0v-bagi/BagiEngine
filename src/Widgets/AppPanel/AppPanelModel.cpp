@@ -130,7 +130,7 @@ namespace BECore {
             JsonWriter stateWriter(_stateText, kStateIndent);
             auto written = _controllable->WriteState(stateWriter);
             if (!written || !stateWriter.IsComplete()) {
-                _stateText = written ? String("internal_error: the game wrote no complete state") : FormatError(written.error());
+                _stateText = written ? String("internal_error: the app wrote no complete state") : FormatError(written.error());
             }
             // A rebuild runs when the state version moved, so a tape of its own is no cost per frame
             if (const auto actionsText = ActionsText(*_controllable)) {

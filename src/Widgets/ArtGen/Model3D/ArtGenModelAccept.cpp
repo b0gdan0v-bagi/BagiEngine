@@ -159,7 +159,7 @@ namespace BECore {
         auto fail = [](const String& message) { return std::unexpected(ControlError{String("artgen_accept_failed"), message}); };
         const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
         if (assetsDir.Empty()) {
-            return fail(String("the game has no assets folder"));
+            return fail(String("the app has no assets folder"));
         }
         if (node != nullptr && !node->GetComponent<ModelRendererComponent>()) {
             return fail(Format("'{}' has no ModelRendererComponent", node->GetName().ToStringView()));

@@ -140,9 +140,9 @@ namespace BECore {
         StringView fault = FindCommandFault(command);
         String method = Format("{}.{}", _prefix, command.name);
         if (_control == nullptr) {
-            fault = "no game is activated";
+            fault = "no app is activated";
         } else if (_prefix.empty()) {
-            fault = "the game has no name to make a prefix of";
+            fault = "the app has no name to make a prefix of";
         } else if (fault.empty() && FindCommand(method)) {
             fault = "the command is registered already";
         }
@@ -176,9 +176,9 @@ namespace BECore {
     void AppEditorTools::AddPanel(AppToolPanel panel) {
         StringView fault;
         if (_control == nullptr) {
-            fault = "no game is activated";
+            fault = "no app is activated";
         } else if (_prefix.empty()) {
-            fault = "the game has no name to make a prefix of";
+            fault = "the app has no name to make a prefix of";
         } else if (!IsToolName(panel.id)) {
             fault = "its id is not [A-Za-z0-9_]+";
         } else if (!panel.draw) {
@@ -203,7 +203,7 @@ namespace BECore {
     void AppEditorTools::AddCategory(AppToolCategory category) {
         StringView fault;
         if (_control == nullptr) {
-            fault = "no game is activated";
+            fault = "no app is activated";
         } else if (!IsCategoryName(category.name)) {
             fault = "its name is not [a-z0-9-]+";
         } else if (eastl::find(std::begin(kBuiltInComponentCategories), std::end(kBuiltInComponentCategories), StringView(category.name)) != std::end(kBuiltInComponentCategories)) {

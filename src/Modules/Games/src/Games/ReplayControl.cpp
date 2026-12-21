@@ -96,11 +96,11 @@ namespace BECore {
         std::expected<IControllableApp*, ControlError> FindReplayGame(const ReplayRunState& state) {
             IApp* game = AppManager::GetInstance().GetActive();
             if (game == nullptr) {
-                return std::unexpected(MakeControlError(AppControlErrors::kNoActiveApp, "no game is active"));
+                return std::unexpected(MakeControlError(AppControlErrors::kNoActiveApp, "no app is active"));
             }
             IControllableApp* control = game->AsControllable();
             if (control == nullptr || StringView(state.game) != game->GetName().ToStringView()) {
-                return std::unexpected(MakeControlError(AppControlErrors::kNoActiveApp, Format("the game '{}' is no longer the active one", state.game)));
+                return std::unexpected(MakeControlError(AppControlErrors::kNoActiveApp, Format("the app '{}' is no longer the active one", state.game)));
             }
             return control;
         }
@@ -174,11 +174,11 @@ namespace BECore {
             }
             const IControllableApp* control = game->AsControllable();
             if (control == nullptr) {
-                call.Fail(AppControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView()));
+                call.Fail(AppControlErrors::kNotControllable, Format("the app '{}' cannot be controlled from outside", game->GetName().ToStringView()));
                 return;
             }
             if (!control->IsReplayable()) {
-                call.Fail(AppControlErrors::kUnsupported, Format("the game '{}' is not replayable", game->GetName().ToStringView()));
+                call.Fail(AppControlErrors::kUnsupported, Format("the app '{}' is not replayable", game->GetName().ToStringView()));
                 return;
             }
             if (!service.IsManualClock()) {
@@ -207,12 +207,12 @@ namespace BECore {
         service.RegisterHandler("record_stop", HandleRecordStop);
         service.RegisterHandler("replay", [&service](ControlCall& call) { HandleReplay(call, service); });
 
-        service.DescribeMethod("record_start", {"Records the accepted reset, perform_action and set_state calls of the active game into a replay file; the game has to be replayable",
-                                                {{"path", "string", true, "The file to write on the host the game runs on; an existing file is replaced"},
+        service.DescribeMethod("record_start", {"Records the accepted reset, perform_action and set_state calls of the active app into a replay file; the app has to be replayable",
+                                                {{"path", "string", true, "The file to write on the host the app runs on; an existing file is replaced"},
                                                  {"title", "string", false, "Free text for the header of the file"}}});
         service.DescribeMethod("record_stop", {"Ends the recording; the answer is the number of entries the file holds", {}});
-        service.DescribeMethod("replay", {"Plays a replay file into the active game on the manual clock; a mismatch is an answer with ok false that names the first entry that differs, not an error",
-                                          {{"path", "string", true, "The file to read on the host the game runs on"}}});
+        service.DescribeMethod("replay", {"Plays a replay file into the active app on the manual clock; a mismatch is an answer with ok false that names the first entry that differs, not an error",
+                                          {{"path", "string", true, "The file to read on the host the app runs on"}}});
     }
 
     void StartRecordingFromCommandLine() {
@@ -220,25 +220,25 @@ namespace BECore {
         const Optional<StringView> path = commandLine.FindValue(kRecordArgument);
         if (!path) {
             if (commandLine.HasFlag(kRecordArgument)) {
-                LOG_ERROR("The flag '--record' needs a file: --record=FILE; the game starts without recording");
+                LOG_ERROR("The flag '--record' needs a file: --record=FILE; the app starts without recording");
             }
             return;
         }
         if (path->empty()) {
-            LOG_ERROR("The flag '--record=' has no file; the game starts without recording");
+            LOG_ERROR("The flag '--record=' has no file; the app starts without recording");
             return;
         }
 
         IApp* game = AppManager::GetInstance().GetActive();
         if (game == nullptr) {
-            LOG_ERROR("The flag '--record' needs an active game; the game starts without recording");
+            LOG_ERROR("The flag '--record' needs an active app; the app starts without recording");
             return;
         }
         if (const auto started = SessionRecorder::GetInstance().Start(*path, *game); !started) {
-            LOG_ERROR("Cannot record to '{}': {}; the game starts without recording", *path, started.error().message);
+            LOG_ERROR("Cannot record to '{}': {}; the app starts without recording", *path, started.error().message);
             return;
         }
-        LOG_INFO("Recording the game '{}' to '{}'", game->GetName().ToStringView(), *path);
+        LOG_INFO("Recording the app '{}' to '{}'", game->GetName().ToStringView(), *path);
     }
 
 }  // namespace BECore

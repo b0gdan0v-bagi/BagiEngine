@@ -321,7 +321,7 @@ namespace BECore {
 
     std::expected<String, String> ArtGenSession::EnqueueSet(ArtGenSetRequest request) {
         if (_appRoot.empty()) {
-            return std::unexpected(String("no game root to keep the set in"));
+            return std::unexpected(String("no app root to keep the set in"));
         }
         const bool draft = !request.presetData.empty();
         if (draft) {
@@ -737,7 +737,7 @@ namespace BECore {
             return ArtGenSetEdit::WriteFailed;
         };
         if (const ArtGenSet* newer = FindNewerOwner(*set, *job)) {
-            return fail(Format("the game's '{}' comes from the set '{}' now, which accepted it later; switch it there", job->accepted->as, newer->name));
+            return fail(Format("the app's '{}' comes from the set '{}' now, which accepted it later; switch it there", job->accepted->as, newer->name));
         }
         if (!CanWriteKind(StringView(set->kind))) {
             return fail(String("switching is not available here"));
@@ -828,26 +828,26 @@ namespace BECore {
                                                                {ControlParamInfo{"set", "string", true, "the set's name"}},
                                                                /*quiet=*/true});
         service.DescribeMethod("artgen_pick",
-                               ControlMethodInfo{"Picks the variant of a job that Accept all takes (kept in the manifest); on a row already accepted and not kept it switches the game "
+                               ControlMethodInfo{"Picks the variant of a job that Accept all takes (kept in the manifest); on a row already accepted and not kept it switches the app "
                                                  "to that variant (the same name; `switched` is the acceptor's answer), unless another set accepted that name later; a kept row takes no pick",
                                                  {ControlParamInfo{"set", "string", true, "the set's name"}, ControlParamInfo{"job", "string", true, "the job's name"},
                                                   ControlParamInfo{"seed", "integer", true, "the seed of one of the job's variants"}}});
         service.DescribeMethod("artgen_retry", ControlMethodInfo{"Puts the failed and cancelled jobs of a set (or one job) back to pending; what the earlier try made is forgotten",
                                                                  {ControlParamInfo{"set", "string", true, "the set's name"}, ControlParamInfo{"job", "string", false, "only this job"}}});
-        service.DescribeMethod("artgen_accept_set", ControlMethodInfo{"Accepts the candidate of every job of a finished set into the game, as the job name (a sprite, a clip assets/artgen/<name>.wav "
+        service.DescribeMethod("artgen_accept_set", ControlMethodInfo{"Accepts the candidate of every job of a finished set into the app, as the job name (a sprite, a clip assets/artgen/<name>.wav "
                                                                       "or a model assets/artgen/<name>.glb): the pick, else for images the first variant "
                                                                       "(recorded as the pick); a sound or a model needs a pick on every row. The other variants stay switchable with artgen_pick; a "
                                                                       "kept row, and a row another set accepted under the same name later, "
                                                                       "are skipped; repeatable",
                                                                       {ControlParamInfo{"set", "string", true, "the set name; every job must be done (a sound or a model: and picked)"}}});
         service.DescribeMethod("artgen_keep",
-                               ControlMethodInfo{"Keeps the choice of the live rows of a set (accepted, not kept), or of one job: the game keeps the picked variant for good, the job's other variants "
+                               ControlMethodInfo{"Keeps the choice of the live rows of a set (accepted, not kept), or of one job: the app keeps the picked variant for good, the job's other variants "
                                                  "leave the manifest and switching is refused after. Final: the way back is a new set. Nothing live to keep is invalid_params; a row another set "
                                                  "accepted under the same name later is not kept; refused with artgen_busy while the set has jobs to run",
                                                  {ControlParamInfo{"set", "string", true, "the set name"}, ControlParamInfo{"job", "string", false, "only this job"}}});
         service.DescribeMethod(
             "artgen_more",
-            ControlMethodInfo{"Makes more variants for every done row of a finished set that is not kept, on one fresh seed, appended to the variants it has (the pick and the game are untouched; "
+            ControlMethodInfo{"Makes more variants for every done row of a finished set that is not kept, on one fresh seed, appended to the variants it has (the pick and the app are untouched; "
                               "the new ones are alternatives). Kept, failed, cancelled and full (64 variants) rows are left out and listed in `skipped`; nothing to run is invalid_params. "
                               "A new variant bigger than the frame of an accepted set cannot be switched to",
                               {ControlParamInfo{"set", "string", true, "the set name; refused with artgen_busy while it has jobs to run"},
@@ -1239,7 +1239,7 @@ namespace BECore {
         if (packFailure) {
             return std::unexpected(MakeError(
                 kAcceptFailedCode,
-                Format("the set '{}': its {} rows are accepted and in the game, but the atlas '{}' is not packed: {}; call artgen_accept_set again or press Pack in the Sprite Library to finish it",
+                Format("the set '{}': its {} rows are accepted and in the app, but the atlas '{}' is not packed: {}; call artgen_accept_set again or press Pack in the Sprite Library to finish it",
                        setName, done.size(), set->atlas, *packFailure)));
         }
         ArtGenAcceptSetAnswer reply;

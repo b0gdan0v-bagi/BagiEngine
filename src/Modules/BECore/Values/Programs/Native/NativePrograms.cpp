@@ -120,7 +120,7 @@ namespace BECore {
         ProgramPool::RebindNative();
         if (unreported > 0) {
             LOG_WARNING("Native programs: {} generated functions were made for another set of registered types and operations (ProgramDomain::Fingerprint) and are not used; "
-                        "register the game's types and operations in the order the tool does, before ApplyNativeProgramsFlags(); those programs run in the interpreter",
+                        "register the app's types and operations in the order the tool does, before ApplyNativeProgramsFlags(); those programs run in the interpreter",
                         unreported);
         }
     }

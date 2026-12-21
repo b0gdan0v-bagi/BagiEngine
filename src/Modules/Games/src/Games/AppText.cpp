@@ -18,7 +18,7 @@ namespace BECore {
                 return std::unexpected(std::move(written.error()));
             }
             if (!writer.IsComplete()) {
-                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the game wrote no complete value"));
+                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the app wrote no complete value"));
             }
             return text;
         }

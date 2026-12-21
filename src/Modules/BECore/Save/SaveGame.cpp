@@ -212,13 +212,13 @@ namespace BECore {
             return info;
         }
         if (info->game != schema.game) {
-            return MakeError(SaveErrorKind::WrongGame, Format("The save in slot '{}' belongs to the game '{}', not '{}'", slot, IDeserializer::QuotableValue(info->game), schema.game));
+            return MakeError(SaveErrorKind::WrongGame, Format("The save in slot '{}' belongs to the app '{}', not '{}'", slot, IDeserializer::QuotableValue(info->game), schema.game));
         }
         if (info->version > schema.version) {
-            return MakeError(SaveErrorKind::VersionTooNew, Format("The save in slot '{}' has version {}, this game reads up to {}", slot, info->version, schema.version));
+            return MakeError(SaveErrorKind::VersionTooNew, Format("The save in slot '{}' has version {}, this app reads up to {}", slot, info->version, schema.version));
         }
         if (info->version < schema.minVersion) {
-            return MakeError(SaveErrorKind::VersionTooOld, Format("The save in slot '{}' has version {}, this game reads from {}", slot, info->version, schema.minVersion));
+            return MakeError(SaveErrorKind::VersionTooOld, Format("The save in slot '{}' has version {}, this app reads from {}", slot, info->version, schema.minVersion));
         }
 
         if (!deserializer.BeginObject(kEnvelopeState)) {

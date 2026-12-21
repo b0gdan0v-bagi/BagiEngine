@@ -1351,7 +1351,7 @@ namespace BECore::Tests {
 
         model.GetMutableView().soundAccept.clipPath = "assets/sounds/move.wav";
         EXPECT_TRUE(SoundAccept().canAccept);
-        EXPECT_NE(SoundAccept().acceptTip.find("over the game's clip assets/sounds/move.wav"), String::npos);
+        EXPECT_NE(SoundAccept().acceptTip.find("over the app's clip assets/sounds/move.wav"), String::npos);
         Run(EditorCommandIds::kArtGenAccept, ArtGenPanelArgs::kSound);
         EXPECT_EQ(gSoundAccepted.calls, 1);
         EXPECT_EQ(gSoundAccepted.target.clip, "assets/sounds/move.wav");

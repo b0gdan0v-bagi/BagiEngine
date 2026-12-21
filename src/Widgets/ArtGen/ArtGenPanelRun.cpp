@@ -33,7 +33,7 @@ namespace BECore {
         for (const ArtGenReferenceModeRow& mode : kArtGenReferenceModes) {
             _view.ref.modes.emplace_back().label = String(mode.mode);
         }
-        _view.accept.note = Format("Trim and downscale the image as set above and write it into the game: {} + .artgen.json and the sprite in config/TextureLibrary.xml. Both are in git.",
+        _view.accept.note = Format("Trim and downscale the image as set above and write it into the app: {} + .artgen.json and the sprite in config/TextureLibrary.xml. Both are in git.",
                                    ArtGenGameFile(kPlaceholderName, kKindImage));
         _view.accept.useOnSelectedTip = String(kSelectANodeTip);
     }

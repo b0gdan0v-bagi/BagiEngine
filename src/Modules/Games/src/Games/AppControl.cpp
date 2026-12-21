@@ -19,7 +19,7 @@
 namespace BECore {
 
     ControlError MakeNoActiveAppError() {
-        return MakeControlError(AppControlErrors::kNoActiveApp, CoreManager::GetPlaySession().IsEditing() ? "no game is active while the scenes are edited: call 'play' first" : "no game is active");
+        return MakeControlError(AppControlErrors::kNoActiveApp, CoreManager::GetPlaySession().IsEditing() ? "no app is active while the scenes are edited: call 'play' first" : "no app is active");
     }
 
     namespace {
@@ -37,7 +37,7 @@ namespace BECore {
             }
             IControllableApp* control = game->AsControllable();
             if (control == nullptr) {
-                return std::unexpected(MakeControlError(AppControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView())));
+                return std::unexpected(MakeControlError(AppControlErrors::kNotControllable, Format("the app '{}' cannot be controlled from outside", game->GetName().ToStringView())));
             }
             return ActiveGame{game, control};
         }
@@ -119,7 +119,7 @@ namespace BECore {
             writer.Member("version", active.control->GetStateVersion());
             writer.EndObject();
             if (!writer.IsComplete()) {
-                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the game wrote no complete state"));
+                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the app wrote no complete state"));
             }
             return {};
         }
@@ -154,7 +154,7 @@ namespace BECore {
                 if (game->GetName().ToStringView() == StringView(name->c_str(), name->size())) {
                     if (manager.GetSelected() != game.Get() && SessionRecorder::GetInstance().IsRecording()) {
                         // A file is of one game
-                        LOG_INFO("The recording ended: the game switches to '{}'", game->GetName().ToStringView());
+                        LOG_INFO("The recording ended: the app switches to '{}'", game->GetName().ToStringView());
                         SessionRecorder::GetInstance().Stop();
                     }
                     manager.SwitchTo(game->GetName());
@@ -521,7 +521,7 @@ namespace BECore {
         if (reset && SessionRecorder::GetInstance().IsRecording()) {
             const auto start = ReplayStartText(game);
             if (!start) {
-                LOG_WARNING("The recording keeps no start of the game: {}", start.error().message);
+                LOG_WARNING("The recording keeps no start of the app: {}", start.error().message);
             }
             // No text is recorded as `{}`, which a replay then reports as a start that differs
             SessionRecorder::GetInstance().ReportReset(start ? StringView(*start) : StringView());
@@ -534,7 +534,7 @@ namespace BECore {
         JsonWriter writer(outcomeText);
         auto performed = game.PerformAction(action, writer);
         if (performed && !writer.IsComplete()) {
-            performed = std::unexpected(MakeControlError(ControlErrors::kInternalError, "the game answered an action without one complete outcome"));
+            performed = std::unexpected(MakeControlError(ControlErrors::kInternalError, "the app answered an action without one complete outcome"));
         }
         if (!performed) {
             outcomeText.clear();
@@ -573,11 +573,11 @@ namespace BECore {
         service.DescribeMethod("list_apps", {"The registered apps and the active one", {}, /*quiet=*/true});
         service.DescribeMethod("switch_app", {"Makes another app the active one; while the scenes are edited it is only selected, and play starts it",
                                               {{"name", "string", true, "The name of the app, as list_apps gives it"}}});
-        service.DescribeMethod("reset", {"Starts the active game again; the parameters are the game's own", {}});
-        service.DescribeMethod("get_state", {"The state of the active game and its version", {}, /*quiet=*/true});
-        service.DescribeMethod("list_actions", {"The actions the active game accepts now", {}, /*quiet=*/true});
-        service.DescribeMethod("perform_action", {"Plays an action of the active game; the parameters are the game's (see list_actions and its control header)", {}});
-        service.DescribeMethod("set_state", {"Sets the state of the active game; the parameters are the game's (see its control header)", {}});
+        service.DescribeMethod("reset", {"Starts the active app again; the parameters are the app's own", {}});
+        service.DescribeMethod("get_state", {"The state of the active app and its version", {}, /*quiet=*/true});
+        service.DescribeMethod("list_actions", {"The actions the active app accepts now", {}, /*quiet=*/true});
+        service.DescribeMethod("perform_action", {"Plays an action of the active app; the parameters are the app's (see list_actions and its control header)", {}});
+        service.DescribeMethod("set_state", {"Sets the state of the active app; the parameters are the app's (see its control header)", {}});
 
         service.DescribeMethod(
             "run_until",

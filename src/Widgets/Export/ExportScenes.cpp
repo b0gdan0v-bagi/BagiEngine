@@ -46,7 +46,7 @@ namespace BECore {
                 return ReadSceneNames(xml);
             }
             if (IsFile(SceneFile(layer, kCookedExtension))) {
-                return std::unexpected(Format("the game reads the cooked {}{}", kSceneConfigName, kCookedExtension));
+                return std::unexpected(Format("the app reads the cooked {}{}", kSceneConfigName, kCookedExtension));
             }
         }
         return std::unexpected(Format("no content root has config/{}{}", kSceneConfigName, kXmlExtension));

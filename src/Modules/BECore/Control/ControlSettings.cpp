@@ -121,11 +121,11 @@ namespace BECore {
             return std::unexpected(InvalidSetting(Format("{}=N has no effect without {}", ControlArguments::kMcpPort, ControlArguments::kMcp)));
         }
         if (settings.manualClock && !settings.enabled) {
-            return std::unexpected(InvalidSetting(Format("{} needs {}: without the control API nobody could step the game", ControlArguments::kManualClock, ControlArguments::kControl)));
+            return std::unexpected(InvalidSetting(Format("{} needs {}: without the control API nobody could step the app", ControlArguments::kManualClock, ControlArguments::kControl)));
         }
         if (settings.headless && !settings.enabled) {
             return std::unexpected(
-                InvalidSetting(Format("{} needs {}: without the control API nobody could reach a game that has no window", ControlArguments::kHeadless, ControlArguments::kControl)));
+                InvalidSetting(Format("{} needs {}: without the control API nobody could reach an app that has no window", ControlArguments::kHeadless, ControlArguments::kControl)));
         }
         if (settings.replayExit && settings.replayPath.empty()) {
             return std::unexpected(InvalidSetting(Format("{} has no effect without {}=FILE", ControlArguments::kReplayExit, ControlArguments::kReplay)));

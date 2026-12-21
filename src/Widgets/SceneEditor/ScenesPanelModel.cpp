@@ -27,7 +27,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kRemoteText = "The editor shows an attached program: its scenes are not switched, made or deleted here.";
-        constexpr StringView kPlayText = "Stop the game first: the scenes hold what it did.";
+        constexpr StringView kPlayText = "Stop the app first: the scenes hold what it did.";
         constexpr StringView kNoEditorText = "There is no Scene Editor here: scenes are switched, made and deleted there.";
         constexpr StringView kNoSceneText = "Open a scene first: a new scene takes the view size of the open one.";
 
@@ -358,12 +358,12 @@ namespace BECore {
             return nullptr;
         }
         if (scenes.GetScenes().size() < 2) {
-            Fail(Format("'{}' is the only scene: a game needs one.", name));
+            Fail(Format("'{}' is the only scene: an app needs one.", name));
             return nullptr;
         }
         ReadStartScenes();
         if (eastl::find(_startScenes.begin(), _startScenes.end(), *known) != _startScenes.end()) {
-            Fail(Format("The game starts at the scene '{}', so it cannot be deleted.", name));
+            Fail(Format("The app starts at the scene '{}', so it cannot be deleted.", name));
             return nullptr;
         }
         return scene;

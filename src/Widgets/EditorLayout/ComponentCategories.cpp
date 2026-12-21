@@ -59,7 +59,7 @@ namespace BECore {
         auto& warned = WarnedNames();
         if (eastl::find(warned.begin(), warned.end(), meta.category) == warned.end()) {
             warned.push_back(meta.category);
-            LOG_WARNING("Editor: class '{}' names the category '{}', which is not built in and which the active game does not declare", meta.typeName, meta.category);
+            LOG_WARNING("Editor: class '{}' names the category '{}', which is not built in and which the active app does not declare", meta.typeName, meta.category);
         }
         return {};
     }

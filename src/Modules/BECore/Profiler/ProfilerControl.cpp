@@ -226,7 +226,7 @@ namespace BECore {
             }
             ChromeTraceBackend& recorder = Profiler::GetChromeTrace();
             if (Profiler::GetPrimaryBackend() != &recorder) {
-                call.Fail(kNotRecording, "the Chrome trace is not recording: start the game with --trace=<file> or --profiler=chrome (a build with ENGINE_PROFILER)");
+                call.Fail(kNotRecording, "the Chrome trace is not recording: start the app with --trace=<file> or --profiler=chrome (a build with ENGINE_PROFILER)");
                 return;
             }
             const auto written = recorder.WriteFile(path);
@@ -322,7 +322,7 @@ namespace BECore {
                                  {"frames", "integer", false, Format("How many frames of frameArenaUsed, 1 to {} (default {})", FrameStatsCollector::kFrameHistory, kDefaultMemoryFrames)},
                                  {"reset", "boolean", false, "Clear the zone statistics after answering: the tree, the counts of zone_allocs and framesSinceReset"}},
                                 /*quiet=*/true});
-        service.DescribeMethod("profiler_dump", {"Writes the Chrome trace of the run (the game has to record one)",
+        service.DescribeMethod("profiler_dump", {"Writes the Chrome trace of the run (the app has to record one)",
                                                  {{"path", "string", false, Format("A relative file name without '..' (default {})", kDefaultTracePath)}}});
         service.DescribeMethod("zone_allocs", {"Allocations per profiler zone, per zone and allocation name (names), per zone and size bucket (sizes) and the totals",
                                                {{"top", "integer", false, Format("How many zones, names and size histograms, 1 to {} (default {})", kMaxTopZones, kDefaultTopZones)},

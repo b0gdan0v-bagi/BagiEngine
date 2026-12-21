@@ -140,13 +140,13 @@ namespace BECore::Tests {
         const auto text = MakeScriptGuide(MakeSchema(), "");
 
         ASSERT_TRUE(text.has_value());
-        EXPECT_EQ(*text, "## This game's API\n"
+        EXPECT_EQ(*text, "## This app's API\n"
                          "\n"
                          "Call script_guide with `type` for the types of the fields and the methods of one of these, or of a type they name.\n"
                          "\n"
                          "### Roots of `bagi.root(name)`\n"
                          "\n"
-                         "- empty: (no object while the scene is edited, so no type here; list_types with base IApp names the games)\n"
+                         "- empty: (no object while the scene is edited, so no type here; list_types with base IApp names the apps)\n"
                          "- game: Game\n"
                          "\n"
                          "### Global events of `self:on(name, handler)`, with the fields of `event`\n"
@@ -228,7 +228,7 @@ namespace BECore::Tests {
 
         ASSERT_FALSE(text.has_value());
         EXPECT_EQ(text.error().code, "unknown_type");
-        EXPECT_EQ(text.error().message, "there is no type 'Nothing' in this game; call script_guide with no type for the list");
+        EXPECT_EQ(text.error().message, "there is no type 'Nothing' in this app; call script_guide with no type for the list");
     }
 
     TEST_F(ScriptGuideTest, ALongTextIsCutAtTheEndOfALineAndSaysSo) {

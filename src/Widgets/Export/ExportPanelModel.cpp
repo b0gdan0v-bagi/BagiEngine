@@ -277,7 +277,7 @@ namespace BECore {
         }
         const Vector<String> arguments = BuildPackageRunLaunch(EnginePython(), _script, _view.resultFolder);
         if (const auto started = Launcher().StartDetached({arguments.data(), arguments.size()}); !started) {
-            ShowProblem(Format("Could not run the game: {}", started.error()));
+            ShowProblem(Format("Could not run the app: {}", started.error()));
         } else {
             _viewStale = true;
         }
@@ -447,9 +447,9 @@ namespace BECore {
             row.locked = first || isAsked;
             row.included = row.locked || eastl::find(_excluded.begin(), _excluded.end(), name) == _excluded.end();
             if (first) {
-                row.tooltip = "The game opens on the first scene, so it is always exported";
+                row.tooltip = "The app opens on the first scene, so it is always exported";
             } else if (isAsked) {
-                row.tooltip = "The game asks for this scene, so it is always exported";
+                row.tooltip = "The app asks for this scene, so it is always exported";
             }
             row.name = std::move(name);
         }

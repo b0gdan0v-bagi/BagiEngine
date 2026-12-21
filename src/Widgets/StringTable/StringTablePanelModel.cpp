@@ -151,7 +151,7 @@ namespace BECore {
         if (!_configs->HasConfig(Names::config)) {
             const Path file = _files->ResolvePath(kTableFile);
             if (file.Empty()) {
-                return "There is no {}: this game has no string table"_format(kTableFile);
+                return "There is no {}: this app has no string table"_format(kTableFile);
             }
             // The config manager did not take it: the file's own fault is told when it has one
             StringTableDocument probe;

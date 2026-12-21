@@ -81,7 +81,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Refusal({Step(1, "a b")}), "s.cpp: the step name 'a b' is not a name");
         EXPECT_EQ(Refusal({}, {Step(1, "a", "1x")}), "s.cpp: the step 'a' has the track '1x': letters, digits, _ and - only");
         EXPECT_EQ(Refusal({}, {Step(1, "a", "a.b")}), "s.cpp: the step 'a' has the track 'a.b': letters, digits, _ and - only");
-        EXPECT_EQ(Refusal({}, {Step(1, "a")}), "s.cpp: the track 'engine' is the engine's; a game's steps declare a track of their own");
+        EXPECT_EQ(Refusal({}, {Step(1, "a")}), "s.cpp: the track 'engine' is the engine's; an app's steps declare a track of their own");
         EXPECT_EQ(Refusal({MigrationStep{.fromVersion = 1, .name = "a", .origin = "s.cpp"}}), "s.cpp: the step 'a' has no function");
     }
 
