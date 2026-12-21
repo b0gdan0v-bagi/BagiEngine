@@ -82,7 +82,7 @@ namespace BECore {
         const Vector<size_t>& visible = _model.GetVisibleActions();
         const Vector<AppPanelMethod>& methods = _model.GetMethods();
 
-        _view.hasGame = game != nullptr;
+        _view.hasApp = game != nullptr;
         _view.isControllable = controllable;
         _view.notControllable = game != nullptr && !controllable;
         _view.showMethods = !methods.empty();
@@ -93,11 +93,11 @@ namespace BECore {
         _view.noActionMatches = controllable && !actions.empty() && visible.empty();
         _view.showActionsList = !visible.empty();
 
-        _view.gameName.clear();
+        _view.appName.clear();
         if (game != nullptr) {
-            _view.gameName.append(ICON_LC_GAMEPAD_2 " ");
+            _view.appName.append(ICON_LC_GAMEPAD_2 " ");
             const StringView name = _model.GetGameName().ToStringView();
-            _view.gameName.append(name.data(), name.size());
+            _view.appName.append(name.data(), name.size());
         }
         _view.versionText.clear();
         if (controllable) {

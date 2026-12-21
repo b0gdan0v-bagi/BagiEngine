@@ -133,7 +133,7 @@ namespace BECore {
     void AppManager::ActivateSelected() {
         _active = _selected;
         {
-            BE_MEM_TAG(Game);
+            BE_MEM_TAG(App);
             _active->Start();
         }
 
@@ -152,14 +152,14 @@ namespace BECore {
         _editorTools.Clear();  // before Stop(): no command may run in a game that is stopping
 #endif
         if (_active) {
-            BE_MEM_TAG(Game);
+            BE_MEM_TAG(App);
             _active->Stop();
         }
     }
 
     void AppManager::ResetActive() {
         if (_active) {
-            BE_MEM_TAG(Game);
+            BE_MEM_TAG(App);
             _active->Reset();
         }
     }

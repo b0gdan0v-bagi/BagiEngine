@@ -1,14 +1,14 @@
 <?xml version="1.0"?>
-<PanelAsset id="GamePanel" title="Game" command="view.app" category="Game" open="false" width="420" height="560">
+<PanelAsset id="GamePanel" title="Game" command="view.app" category="App" open="false" width="420" height="560">
   <sources>
     <item name="panel" model="AppPanelAssetModel"/>
     <item name="app" model="ActiveAppSourceModel"/>
   </sources>
   <elements>
-    <element type="PanelEmptyState" id="noGame" icon="gamepad-2" text="No game is active" visible="!panel.hasGame"/>
-    <element type="PanelRow" id="header" visible="panel.hasGame">
+    <element type="PanelEmptyState" id="noGame" icon="gamepad-2" text="No game is active" visible="!panel.hasApp"/>
+    <element type="PanelRow" id="header" visible="panel.hasApp">
       <elements>
-        <element type="PanelText" id="gameName" bind="panel.gameName"/>
+        <element type="PanelText" id="gameName" bind="panel.appName"/>
         <element type="PanelText" id="version" bind="panel.versionText" style="Disabled" mono="true" visible="panel.isControllable" tooltip="The state version: it grows with every change a controller has to see"/>
         <element type="PanelText" id="notControllable" text="(not controllable)" style="Disabled" visible="panel.notControllable" tooltip="The game hands out no IControllableGame: it has no state or actions, only its reflected fields and methods"/>
         <element type="PanelButton" id="gameReset" icon="rotate-ccw" text="Reset" command="appPanel.reset" tooltip="Start the game over (IControllableGame::Reset with no options, or IGame::Reset)"/>
@@ -33,7 +33,7 @@
         </element>
       </elements>
     </element>
-    <element type="PanelSection" id="fields" title="Fields" visible="panel.hasGame">
+    <element type="PanelSection" id="fields" title="Fields" visible="panel.hasApp">
       <elements>
         <element type="PanelFields" id="gameFields" bind="app"/>
       </elements>

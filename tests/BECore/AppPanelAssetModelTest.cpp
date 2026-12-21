@@ -50,10 +50,10 @@ namespace BECore::Tests {
     TEST_F(AppPanelAssetModelTest, TheViewOfAControllableGameHasItsNameVersionActionsAndState) {
         _model.SetGame(&_game);
 
-        EXPECT_TRUE(View().hasGame);
+        EXPECT_TRUE(View().hasApp);
         EXPECT_TRUE(View().isControllable);
         EXPECT_FALSE(View().notControllable);
-        EXPECT_TRUE(Contains(View().gameName, "FakeControllable"));
+        EXPECT_TRUE(Contains(View().appName, "FakeControllable"));
         EXPECT_EQ(View().versionText, "v0");
         EXPECT_EQ(View().countText, "1 / 1");
         EXPECT_TRUE(View().showActionsList);
@@ -157,7 +157,7 @@ namespace BECore::Tests {
         FakePlainGame plain;
         _model.SetGame(&plain);
 
-        EXPECT_TRUE(View().hasGame);
+        EXPECT_TRUE(View().hasApp);
         EXPECT_FALSE(View().isControllable);
         EXPECT_TRUE(View().notControllable);
         EXPECT_FALSE(View().noActionsLegal);
@@ -173,10 +173,10 @@ namespace BECore::Tests {
     TEST_F(AppPanelAssetModelTest, NoGameShowsOnlyTheEmptyState) {
         _model.SetGame(nullptr);
 
-        EXPECT_FALSE(View().hasGame);
+        EXPECT_FALSE(View().hasApp);
         EXPECT_FALSE(View().isControllable);
         EXPECT_FALSE(View().notControllable);
-        EXPECT_TRUE(View().gameName.empty());
+        EXPECT_TRUE(View().appName.empty());
         EXPECT_TRUE(View().actions.empty());
         EXPECT_TRUE(View().methods.empty());
         EXPECT_FALSE(View().showMethods);

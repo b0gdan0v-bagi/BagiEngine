@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<PanelAsset id="Menus" window="Bar" category="App">
+  <sources>
+    <item name="view" model="AppPanelAssetModel"/>
+    <item name="mine" model="MyPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelMenu" id="game" title="Game" category="App">
+      <elements>
+        <element type="PanelText" id="name" bind="view.appName" visible="view.hasApp and !view.hasGameOver and view.label != &quot;view.hasGame&quot;"/>
+        <element type="PanelText" id="own" bind="mine.gameName" visible="mine.hasGame"/>
+      </elements>
+    </element>
+    <element type="PanelMenu" id="scene" title="Scene" category="Scene"/>
+  </elements>
+</PanelAsset>

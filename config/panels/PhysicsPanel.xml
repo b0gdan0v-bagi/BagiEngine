@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Physics" title="Physics" command="view.physics" category="Game" open="false" window="Floating" width="320" height="220">
+<PanelAsset id="Physics" title="Physics" command="view.physics" category="App" open="false" window="Floating" width="320" height="220">
   <sources>
     <item name="physics" model="PhysicsPanelModel"/>
   </sources>

@@ -84,7 +84,7 @@ namespace BECore {
                     return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'{}' has to be of type {}", param.name, ControlTypeName(param.type))));
                 }
             }
-            BE_MEM_TAG(Game);
+            BE_MEM_TAG(App);
             return entry.command.run(arguments, result);
         }
 
@@ -115,7 +115,7 @@ namespace BECore {
         _gameName = game.GetName();
         _prefix = MakePrefix(_gameName.ToStringView());
         ++_version;
-        BE_MEM_TAG(Game);
+        BE_MEM_TAG(App);
         game.RegisterEditorTools(*this);
     }
 

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="Mine" title="Game" command="view.app" category="Game">
+<PanelAsset id="Mine" title="Game" command="view.app" category="App">
   <sources>
     <item name="panel" model="AppPanelAssetModel"/>
   </sources>

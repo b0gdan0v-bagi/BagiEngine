@@ -19,9 +19,9 @@ namespace BECore {
               Edit,    ///< undo, redo and the History panel
               Scene,   ///< the scene and what edits it: the Scene Editor, the Viewport, the Particle Editor
               Assets,  ///< content files: the Asset Browser, the Config Editor, the Sprite Library, the file editors, Generate Art
-              Game,    ///< running a game and looking inside it: Play, the App panel, Physics, Attach
+              App,     ///< running an app and looking inside it: Play, the App panel, Physics, Attach
               Agents,  ///< the chat windows, the Todo panel, MCP and Activity
-              Build,   ///< exporting the game
+              Build,   ///< exporting the app
               Tools,   ///< diagnostics: Console, Profiler, Pool Strings, Field Help
               View     ///< the editor itself: palette, preferences, layouts, workspaces
     )
@@ -34,7 +34,7 @@ namespace BECore {
      */
     struct EditorCommand {
         PoolString id;  // "area.action", the key in hotkeys.json and in EditorCommandEvent
-        /// Gathered by the generator from the `BE_EDITOR_COMMAND` marker of the id (GetGeneratedEditorCommands); a game's runtime rows say it in code
+        /// Gathered by the generator from the `BE_EDITOR_COMMAND` marker of the id (GetGeneratedEditorCommands); an app's runtime rows say it in code
         EditorCommandCategory category;
         StringView title;  // shown in the palette and in the hotkey table
         Optional<KeyChord> defaultChord;
@@ -133,13 +133,13 @@ namespace BECore {
         BE_EDITOR_COMMAND(kConfigSave, "config.save", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kTextureSave, "texture.save", CATEGORY = Assets);
         /// Play / Stop of the main toolbar: requests a Play of the PlaySession while the scenes are edited and a Stop while the game runs
-        BE_EDITOR_COMMAND(kPlayPlay, "play.play", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPlayPlay, "play.play", CATEGORY = App);
         /// Pauses or resumes the game through the engine's PlayPause (the same state as the toolbar's Pause button and the control API)
-        BE_EDITOR_COMMAND(kPlayPause, "play.pause", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPlayPause, "play.pause", CATEGORY = App);
         /// One stepped frame while the game is paused; repeats while its hotkey is held
-        BE_EDITOR_COMMAND(kPlayStep, "play.step", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPlayStep, "play.step", CATEGORY = App);
         /// The speed of the running game (argument: the number of game seconds per real second); the toolbar's speed buttons
-        BE_EDITOR_COMMAND(kPlayTimeScale, "play.timeScale", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPlayTimeScale, "play.timeScale", CATEGORY = App);
         /// Flips what a press in the viewport is for, Play (the game gets it) or Edit (the editor does). ViewportToolbarModel owns the action.
         BE_EDITOR_COMMAND(kViewportInputMode, "viewport.inputMode", CATEGORY = Scene);
         /// The gizmo tool, the World / Local space of the gizmo and the snap switches (ViewportToolbarModel owns them), and the camera frame of the viewport (ViewportWidget). No default chord:
@@ -205,7 +205,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kMcpConnectRevoke, "mcpConnect.revoke", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kMcpConnectShowCalls, "mcpConnect.showCalls", CATEGORY = Agents);
         /// Shows and hides the App panel (the active game's state, actions, fields and methods): the `command` of config/panels/AppPanel.xml
-        BE_EDITOR_COMMAND(kViewApp, "view.app", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kViewApp, "view.app", CATEGORY = App);
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml
         BE_EDITOR_COMMAND(kViewGenerate, "view.generate", CATEGORY = Assets);
         /// The Generate panel's buttons (config/panels/GeneratePanel.xml names them). ArtGenPanelModel owns them and runs them only while its panel is open.
@@ -230,11 +230,11 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewShaders, "view.shaders", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kShadersOpen, "shaders.open", CATEGORY = Assets);
         /// Shows and hides the Attach panel (editing a running game): the `command` of config/panels/AttachPanel.xml
-        BE_EDITOR_COMMAND(kViewAttach, "view.attach", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kViewAttach, "view.attach", CATEGORY = App);
         /// The Attach panel's buttons (config/panels/AttachPanel.xml names them). AttachPanelModel owns them and runs them only while its panel is open; none takes an argument.
         /// attach is also the address field's `submitCommand`
-        BE_EDITOR_COMMAND(kRemoteAttach, "remote.attach", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kRemoteDetach, "remote.detach", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kRemoteAttach, "remote.attach", CATEGORY = App);
+        BE_EDITOR_COMMAND(kRemoteDetach, "remote.detach", CATEGORY = App);
         /// Show and hide the Asset Browser (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewAssetBrowser, "view.assetBrowser", CATEGORY = Assets);
         /// The File changes panel's buttons (config/panels/FileChangesPanel.xml names them). FileChangesPanelModel owns them and runs them only while its panel is open;
@@ -295,10 +295,10 @@ namespace BECore {
         /// The button of a row of the History panel: HistoryPanelModel takes the undo target to the position the argument names, only while its panel is open
         BE_EDITOR_COMMAND(kHistoryJump, "history.jump", CATEGORY = Edit);
         /// Show and hide the Physics panel (the `command` of its asset); hidden at start, no default chord
-        BE_EDITOR_COMMAND(kViewPhysics, "view.physics", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kViewPhysics, "view.physics", CATEGORY = App);
         /// The buttons of the Physics panel: PhysicsPanelModel pauses and resumes the physics, and asks for one step of it, only while its panel is open
-        BE_EDITOR_COMMAND(kPhysicsPause, "physics.pause", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kPhysicsStep, "physics.step", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kPhysicsPause, "physics.pause", CATEGORY = App);
+        BE_EDITOR_COMMAND(kPhysicsStep, "physics.step", CATEGORY = App);
         /// Show and hide the Particle Editor panel (the `command` of its asset); hidden at start, no default chord
         BE_EDITOR_COMMAND(kViewParticleEditor, "view.particleEditor", CATEGORY = Scene);
         /// The buttons of the Particle Editor: ParticleEditorModel pauses or resumes the preview of the selected emitter, restarts it and bursts it, only
@@ -338,10 +338,10 @@ namespace BECore {
         BE_EDITOR_COMMAND(kThemeEditorSetColor, "themeEditor.setColor", CATEGORY = Assets);
         /// The App panel's buttons (config/panels/AppPanel.xml names them). AppPanelAssetModel owns them and runs them only while its panel is open;
         /// perform and call take the index of a row of the actions or the methods as the argument, copyState and reset take none
-        BE_EDITOR_COMMAND(kAppPanelReset, "appPanel.reset", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kAppPanelPerform, "appPanel.perform", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kAppPanelCall, "appPanel.call", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kAppPanelCopyState, "appPanel.copyState", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelReset, "appPanel.reset", CATEGORY = App);
+        BE_EDITOR_COMMAND(kAppPanelPerform, "appPanel.perform", CATEGORY = App);
+        BE_EDITOR_COMMAND(kAppPanelCall, "appPanel.call", CATEGORY = App);
+        BE_EDITOR_COMMAND(kAppPanelCopyState, "appPanel.copyState", CATEGORY = App);
         /// The Config Editor's buttons and popups (config/panels/ConfigEditorPanel.xml names them). ConfigEditorPanelModel owns them and runs them only while its
         /// panel is open; select takes the name of a loaded config as the argument and does nothing for any other text, the rest take none
         BE_EDITOR_COMMAND(kConfigEditorSelect, "configEditor.select", CATEGORY = Assets);

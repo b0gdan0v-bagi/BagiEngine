@@ -49,7 +49,7 @@ namespace BECore {
             if (BeginPhonePage(window.id, PhoneWindowRole::Floating, flags)) {
                 SetNextDesktopWindowSize(kFirstUseSize);
                 if (ImGui::Begin(window.label.c_str(), &entry->open, flags)) {
-                    BE_MEM_TAG(Game);
+                    BE_MEM_TAG(App);
                     entry->panel.draw();
                 }
                 ImGui::End();

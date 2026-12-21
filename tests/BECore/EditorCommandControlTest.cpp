@@ -87,7 +87,7 @@ namespace BECore::Tests {
             for (const EditorCommand& row : GetEditorCommands()) {
                 rows.push_back(row);
             }
-            rows.push_back({"test.extra"_intern, EditorCommandCategory::Game, "Test Extra", std::nullopt, false});
+            rows.push_back({"test.extra"_intern, EditorCommandCategory::App, "Test Extra", std::nullopt, false});
             return rows;
         }
 
@@ -214,7 +214,7 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ALongListingSaysTruncated) {
         for (size_t i = 0; i <= kMaxCommandRows; ++i) {
-            rows.push_back({PoolString::Intern(StringView(Format("many.row{}", i))), EditorCommandCategory::Game, "Many", std::nullopt, false});
+            rows.push_back({PoolString::Intern(StringView(Format("many.row{}", i))), EditorCommandCategory::App, "Many", std::nullopt, false});
         }
         const ControlReply reply = List(R"({"group":"many"})");
         ASSERT_TRUE(reply.IsOk());
@@ -434,7 +434,7 @@ namespace BECore::Tests {
             asset += Format(R"(<element type="PanelInput" id="in{}" bind="p.f{}" tooltip="{}"/>)", i, i, String(2 * kMaxInputHelpBytes, 'h'));
         }
         asset += "</elements></PanelAsset>";
-        rows.push_back({"test.many"_intern, EditorCommandCategory::Game, "Many", std::nullopt, false});
+        rows.push_back({"test.many"_intern, EditorCommandCategory::App, "Many", std::nullopt, false});
         AssetFakePanel panel("ManyPanel", "test.many", asset);
         const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(panel);
 

@@ -25,7 +25,7 @@ MENUS = {
     "View": ["Command Palette...", "Preferences...", "Layouts", "Reset to Defaults", "Layout"],
     "Scene": ["Save Scene", "Viewport", "Scene Editor"],
     "Assets": ["Config Editor", "Asset Browser"],
-    "Game": ["Play / Stop", "App Panel", "Attach to a Running Game"],
+    "App": ["Play / Stop", "App Panel", "Attach to a Running App"],
     "Agents": ["New Chat...", "Todo"],
     "Build": ["Export"],
     "Tools": ["Console", "Profiler", "Field Help"],
@@ -436,9 +436,9 @@ def test_a_panel_that_does_not_appear_is_an_error():
 def test_the_menus_list_known_panels_and_name_what_they_do_not_know():
     known, unknown = editor.view_panels(FakeEditor())
     assert known == ["Viewport", "Scene Editor", "Config Editor", "Asset Browser", "App Panel", "Console", "Profiler", "Field Help"]
-    assert unknown == ["Attach to a Running Game", "Todo", "Export"]
+    assert unknown == ["Attach to a Running App", "Todo", "Export"]
     known, unknown = editor.view_panels(FakeEditor(menus={**MENUS, "Tools": [*MENUS["Tools"], "Timeline"]}))
-    assert unknown == ["Attach to a Running Game", "Todo", "Export", "Timeline"]
+    assert unknown == ["Attach to a Running App", "Todo", "Export", "Timeline"]
 
 
 def test_a_menu_whose_title_is_a_workspace_button_is_opened_by_its_bar_item():

@@ -9,7 +9,8 @@
  * A panel asset (`<PanelAsset>`): the command ids of the App panel and of the play mode, the renamed models of `<sources>`, and every path of the source `game`: in
  * `bind`, `source`, `items` and each attribute that ends in `Bind`, and in the conditions `visible`, `enableWhen`, `open` and `fillWhen`. A path of a table's row is
  * of no source. A declared source `game` of the model `ActiveGameSourceModel` is the engine's old one, so it takes the name `app` (an asset that declares `app`
- * beside it is refused); a declared source `game` of another model is the game's own: its name and paths stay.
+ * beside it is refused); a declared source `game` of another model is the game's own: its name and paths stay. The menu category `Game`, the `category` of the
+ * asset and of a `PanelMenu`, is `App`, and the fields `hasGame` and `gameName` of the App panel's view are `hasApp` and `appName` under each source of its model.
  *
  * `GamesConfig.xml`: `defaultGame` is `defaultApp` and the file is `AppsConfig.xml`. A file that has both elements is refused.
  *
@@ -97,8 +98,14 @@ namespace BECore::Migrate {
             return AsciiText::IsAlpha(before) || AsciiText::IsDigit(before) || before == '_' || before == '.';
         }
 
-        /// The source text of a formula or a condition with every path that starts at `game` starting at `app`; string literals keep theirs
-        String RenameLevelPaths(StringView raw) {
+        /// Whether a name that stands before @p rest ends there
+        bool EndsName(StringView rest) {
+            return rest.empty() || !(AsciiText::IsAlpha(rest.front()) || AsciiText::IsDigit(rest.front()) || rest.front() == '_');
+        }
+
+        /// The source text of a formula or a condition with every path that starts at @p from starting at @p to; string literals keep theirs. A @p from that
+        /// does not end in `.` is a whole name: a longer one that starts with it stays
+        String RenamePaths(StringView raw, StringView from, StringView to) {
             String out;
             char literal = 0;  // the mark of the string literal the scan is in
             char before = 0;
@@ -109,10 +116,10 @@ namespace BECore::Migrate {
                     literal = character.decoded == literal ? '\0' : literal;
                 } else if (character.decoded == '\'' || character.decoded == '"') {
                     literal = character.decoded;
-                } else if (!ContinuesPath(before) && raw.substr(at).starts_with(kOldPath)) {
-                    out.append(kNewPath.data(), kNewPath.size());
-                    before = '.';
-                    at += kOldPath.size();
+                } else if (!ContinuesPath(before) && raw.substr(at).starts_with(from) && (from.ends_with(".") || EndsName(raw.substr(at + from.size())))) {
+                    out.append(to.data(), to.size());
+                    before = from.back();
+                    at += from.size();
                     continue;
                 }
                 out.append(raw.data() + at, character.length);
@@ -174,7 +181,7 @@ namespace BECore::Migrate {
                     if (!raw) {
                         continue;
                     }
-                    const String renamed = RenameLevelPaths(*raw);
+                    const String renamed = RenamePaths(*raw, kOldPath, kNewPath);
                     if (renamed != *raw) {
                         WriteRaw(*element, attribute, renamed, Format("<{} {}>: the paths of the level game start at app", element->Name(), attribute), context);
                     }
@@ -193,6 +200,13 @@ namespace BECore::Migrate {
         constexpr Array<StringView, 3> kBindingAttributes{"bind", "source", "items"};
         constexpr Array<StringView, 4> kConditionAttributes{"visible", "enableWhen", "open", "fillWhen"};
 
+        constexpr StringView kCategoryAttribute = "category";
+        constexpr StringView kOldCategory = "Game";
+        constexpr StringView kNewCategory = "App";
+        constexpr StringView kTypeAttribute = "type";
+        constexpr StringView kPanelMenuType = "PanelMenu";
+        constexpr StringView kAppPanelModel = "AppPanelAssetModel";
+
         /// A name of the engine that changed; a command id with a trailing `.` is a prefix of ids
         struct RenamedName {
             StringView from;
@@ -202,6 +216,12 @@ namespace BECore::Migrate {
         constexpr Array<RenamedName, 6> kCommands{
             RenamedName{"view.game", "view.app"},    RenamedName{"gamePanel.", "appPanel."}, RenamedName{"game.play", "play.play"},
             RenamedName{"game.pause", "play.pause"}, RenamedName{"game.step", "play.step"},  RenamedName{"game.timeScale", "play.timeScale"},
+        };
+
+        /// The fields of the App panel's view that changed their names
+        constexpr Array<RenamedName, 2> kAppViewFields{
+            RenamedName{"hasGame", "hasApp"},
+            RenamedName{"gameName", "appName"},
         };
 
         constexpr Array<RenamedName, 2> kModels{
@@ -254,17 +274,61 @@ namespace BECore::Migrate {
             }
         }
 
+        bool HoldsBinding(StringView attribute) {
+            return attribute.ends_with(kBindingSuffix) || eastl::find(kBindingAttributes.begin(), kBindingAttributes.end(), attribute) != kBindingAttributes.end();
+        }
+
+        bool HoldsCondition(StringView attribute) {
+            return eastl::find(kConditionAttributes.begin(), kConditionAttributes.end(), attribute) != kConditionAttributes.end();
+        }
+
         /// The paths of @p attribute that start at the source `game`, renamed; other attributes hold none
         void MigrateSourcePaths(XmlTextElement& element, StringView attribute, MigrationContext& context) {
-            const bool binding = attribute.ends_with(kBindingSuffix) || eastl::find(kBindingAttributes.begin(), kBindingAttributes.end(), attribute) != kBindingAttributes.end();
-            const bool condition = eastl::find(kConditionAttributes.begin(), kConditionAttributes.end(), attribute) != kConditionAttributes.end();
+            const bool binding = HoldsBinding(attribute);
+            const bool condition = HoldsCondition(attribute);
             if (!binding && !condition) {
                 return;
             }
             const String raw = element.GetRaw(attribute).value_or(String{});
-            const String renamed = binding ? RenameBindingPath(raw) : RenameLevelPaths(raw);
+            const String renamed = binding ? RenameBindingPath(raw) : RenamePaths(raw, kOldPath, kNewPath);
             if (renamed != raw) {
                 WriteRaw(element, attribute, renamed, Format("<{} {}>: {} is {}", element.Name(), attribute, raw, renamed), context);
+            }
+        }
+
+        /// The names of the declared sources whose model is the App panel's view
+        Vector<String> AppPanelSources(const XmlTextElement& root) {
+            Vector<String> names;
+            if (const XmlTextElement* sources = root.Child(kSourcesElement)) {
+                for (const XmlTextElement* source : sources->Elements()) {
+                    if (StringView(source->Get(kModelAttribute).value_or(String{})) == kAppPanelModel) {
+                        names.push_back(source->Get(kNameAttribute).value_or(String{}));
+                    }
+                }
+            }
+            return names;
+        }
+
+        void MigrateViewFields(XmlTextElement& element, StringView attribute, const Vector<String>& sources, MigrationContext& context) {
+            if (!HoldsBinding(attribute) && !HoldsCondition(attribute)) {
+                return;
+            }
+            const String raw = element.GetRaw(attribute).value_or(String{});
+            String renamed = raw;
+            for (const String& source : sources) {
+                for (const RenamedName& field : kAppViewFields) {
+                    renamed = RenamePaths(renamed, Format("{}.{}", source, field.from), Format("{}.{}", source, field.to));
+                }
+            }
+            if (renamed != raw) {
+                WriteRaw(element, attribute, renamed, Format("<{} {}>: {} is {}", element.Name(), attribute, raw, renamed), context);
+            }
+        }
+
+        void MigrateCategory(XmlTextElement& element, MigrationContext& context) {
+            if (element.Get(kCategoryAttribute).value_or(String{}) == kOldCategory) {
+                element.Set(kCategoryAttribute, kNewCategory);
+                context.Report(&element, Format("<{} category>: the category Game is App", element.Name()));
             }
         }
 
@@ -281,8 +345,13 @@ namespace BECore::Migrate {
                 context.Report(declared, "<sources>: the source game is app");
             }
             MigrateSourceModels(root, context);
+            MigrateCategory(root, context);
+            const Vector<String> appPanelSources = AppPanelSources(root);
 
             for (XmlTextElement* element : root.Descendants()) {
+                if (element->Get(kTypeAttribute).value_or(String{}) == kPanelMenuType) {
+                    MigrateCategory(*element, context);
+                }
                 for (const String& attribute : element->AttributeNames()) {
                     if (StringView(attribute) == kCommandAttribute || StringView(attribute).ends_with(kCommandSuffix)) {
                         const String id = element->Get(attribute).value_or(String{});
@@ -290,8 +359,11 @@ namespace BECore::Migrate {
                             element->Set(attribute, *renamed);
                             context.Report(element, Format("<{} {}>: {} is {}", element->Name(), attribute, id, *renamed));
                         }
-                    } else if (!ownSource) {
-                        MigrateSourcePaths(*element, attribute, context);
+                    } else {
+                        if (!ownSource) {
+                            MigrateSourcePaths(*element, attribute, context);
+                        }
+                        MigrateViewFields(*element, attribute, appPanelSources, context);
                     }
                 }
             }

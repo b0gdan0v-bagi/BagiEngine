@@ -3,9 +3,9 @@ panel has a child window of the same name as the palette's list."""
 
 import bagi_qa_editor as editor
 
-MENU_NAMES = {"Scene": ["Viewport"], "Assets": [], "Game": ["App Panel"], "Agents": [], "Build": [], "Tools": [], "View": ["Command Palette...", "Layouts"]}
+MENU_NAMES = {"Scene": ["Viewport"], "Assets": [], "App": ["App Panel"], "Agents": [], "Build": [], "Tools": [], "View": ["Command Palette...", "Layouts"]}
 MENU_SPACING = 100.0  # the x of the menu with the index n is n * MENU_SPACING, in the bar and in its popup
-GAME_TITLED_WINDOW = "Game###AppPanel/fake/board"  # a game's tool panel may be titled like a menu
+APP_TITLED_WINDOW = "App###AppPanel/fake/board"  # the App panel's window is titled like its menu
 PALETTE_LIST = "##Popup_c0f026a4/##list_9F383DB3"
 CONFIG_LIST = "Config Editor###ConfigEditor/##list_1A2B3C4D"
 
@@ -15,7 +15,7 @@ def item(label, window, x=0.0):
 
 
 class FakeSession:
-    """A menu, open after a click on its title until Escape, over the rows of the Config Editor and of the palette and an item of a panel whose window is called like the Game menu."""
+    """A menu, open after a click on its title until Escape, over the rows of the Config Editor and of the palette and an item of a panel whose window is called like the App menu."""
 
     def __init__(self, palette_commands=()):
         self.menu_open = None
@@ -26,7 +26,7 @@ class FakeSession:
         if self.menu_open:
             x = list(MENU_NAMES).index(self.menu_open) * MENU_SPACING
             items += [item(f"{name}###id{index}", f"{self.menu_open}###Menu_00", x) for index, name in enumerate(MENU_NAMES[self.menu_open])]
-        items.append(item("Filter", GAME_TITLED_WINDOW))
+        items.append(item("Filter", APP_TITLED_WINDOW))
         items.append(item("ApplicationConfig##select", CONFIG_LIST))
         items += [item(command, PALETTE_LIST) for command in self.palette_commands]
         found = [match for match in items if (window is None or match["window"].split("##")[0] == window) and (label is None or match["label"] == label)]
@@ -51,7 +51,7 @@ def test_menu_items_are_known_by_their_names_without_the_ids():
 
 
 def test_the_items_of_a_menu_leave_out_a_panel_window_of_the_same_title():
-    assert editor.menu_items(FakeSession(), "Game") == ["App Panel"]
+    assert editor.menu_items(FakeSession(), "App") == ["App Panel"]
 
 
 def test_palette_rows_are_the_popups_only():

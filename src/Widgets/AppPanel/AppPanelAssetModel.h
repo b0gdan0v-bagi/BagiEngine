@@ -49,7 +49,7 @@ namespace BECore {
     struct AppPanelView {
         BE_CLASS(AppPanelView)
 
-        BE_REFLECT_FIELD bool hasGame = false;
+        BE_REFLECT_FIELD bool hasApp = false;
         BE_REFLECT_FIELD bool isControllable = false;
         BE_REFLECT_FIELD bool notControllable = false;
         BE_REFLECT_FIELD bool showMethods = false;
@@ -60,7 +60,7 @@ namespace BECore {
         BE_REFLECT_FIELD bool noActionMatches = false;
         BE_REFLECT_FIELD bool showActionsList = false;
         /// The name behind the game icon: a text of the format has no icon of its own
-        BE_REFLECT_FIELD String gameName;
+        BE_REFLECT_FIELD String appName;
         BE_REFLECT_FIELD String versionText;
         BE_REFLECT_FIELD String countText;
         BE_REFLECT_FIELD String lastResult;

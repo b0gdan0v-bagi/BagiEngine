@@ -94,13 +94,13 @@ PANELS = (
     Panel("Assets", "File Changes", "File changes"),
     Panel("Assets", "Sprite Library", "Sprite Library"),
     Panel("Assets", "Asset Browser", "Asset Browser"),
-    Panel("Game", "App Panel", "App"),
+    Panel("App", "App Panel", "App"),
     Panel("Tools", "Console", "Console", contains=True),  # the title counts the errors and warnings
     Panel("Assets", "Generate Art", "Generate", contains=True),  # the window is `Generate###Generate`
     Panel("Tools", "Profiler", "Profiler"),
     Panel("Tools", "Field Help", "Field Help"),
 )
-PANEL_MENUS = ("Scene", "Assets", "Game", "Agents", "Build", "Tools")  # the menus built from the command table: one per category that has panels
+PANEL_MENUS = ("Scene", "Assets", "App", "Agents", "Build", "Tools")  # the menus built from the command table: one per category that has panels
 VIEW_MENU_COMMANDS = ("Command Palette...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout")  # View's items: no panel
 CATEGORY_MENU_COMMANDS = ("Save Scene", "Play / Stop", "Pause / Resume", "Step One Frame", "New Chat...")  # items of a panel menu that open no panel
 

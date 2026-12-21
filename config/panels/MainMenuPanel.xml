@@ -25,7 +25,7 @@
     </element>
     <element type="PanelMenu" id="scene" title="Scene" category="Scene"/>
     <element type="PanelMenu" id="assets" title="Assets" category="Assets"/>
-    <element type="PanelMenu" id="game" title="Game" category="Game">
+    <element type="PanelMenu" id="app" title="App" category="App">
       <elements>
         <element type="PanelMenuItem" id="playStop" text="Play / Stop" command="play.play"/>
         <element type="PanelMenuItem" id="pause" text="Pause / Resume" command="play.pause" enableWhen="play.canPause"/>

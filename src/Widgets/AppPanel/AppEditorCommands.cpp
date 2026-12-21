@@ -64,7 +64,7 @@ namespace BECore {
         _rows.insert(_rows.end(), table.begin(), table.end());
         // Only now: a row views its title, and a growing _titles would move the text
         for (size_t i = 0; i < ids.size(); ++i) {
-            _rows.push_back(EditorCommand{ids[i], EditorCommandCategory::Game, StringView(_titles[i].data(), _titles[i].size()), std::nullopt, false, false});
+            _rows.push_back(EditorCommand{ids[i], EditorCommandCategory::App, StringView(_titles[i].data(), _titles[i].size()), std::nullopt, false, false});
         }
     }
 

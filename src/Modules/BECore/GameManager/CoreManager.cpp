@@ -391,7 +391,7 @@ namespace BECore {
         }
         {
             BE_PROFILE_SCOPE("Scene update");
-            BE_MEM_TAG(Game);
+            BE_MEM_TAG(App);
             const FrameStatsCollector::StageScope sceneUpdate(*_frameStats, FrameStage::SceneUpdate);
             _sceneManager->UpdateAll();  // game logic before UI
         }

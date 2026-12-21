@@ -8,7 +8,7 @@ namespace BECore {
 
     /// The subsystem an allocation is counted under (Profiler/Alloc/CLAUDE.md, "Tags"). `Untagged` is what no scope claimed. `Driver` is what a
     /// graphics driver and the system below it allocate inside a call: no code of ours can remove it, so a frame's allocations leave it out
-    CORE_ENUM(MemTag, uint8_t, Untagged, Core, UI, Text, Scene, Resource, Audio, Network, Game, Driver)
+    CORE_ENUM(MemTag, uint8_t, Untagged, Core, UI, Text, Scene, Resource, Audio, Network, App, Driver)
 
     inline constexpr size_t kMemTagCount = EnumUtils<MemTag>::Count();
 

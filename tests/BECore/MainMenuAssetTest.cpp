@@ -77,7 +77,7 @@ namespace BECore::Tests {
 
         constexpr CategoryMenu kCategoryMenus[] = {
             {EditorCommandCategory::File, "file"},     {EditorCommandCategory::Edit, "edit"},   {EditorCommandCategory::Scene, "scene"},
-            {EditorCommandCategory::Assets, "assets"}, {EditorCommandCategory::Game, "game"},   {EditorCommandCategory::Agents, "agents"},
+            {EditorCommandCategory::Assets, "assets"}, {EditorCommandCategory::App, "app"},     {EditorCommandCategory::Agents, "agents"},
             {EditorCommandCategory::Build, "build"},   {EditorCommandCategory::Tools, "tools"}, {EditorCommandCategory::View, "view"},
         };
 
@@ -386,7 +386,7 @@ namespace BECore::Tests {
                 previous = row->minY;
                 ++listed;
             }
-            if (menu.category == EditorCommandCategory::Game) {
+            if (menu.category == EditorCommandCategory::App) {
                 const ImGuiItemRecord* step = Find("step");
                 ASSERT_NE(step, nullptr);
                 EXPECT_LT(step->minY, previous) << "the explicit items come before the rows of the table";
@@ -483,16 +483,16 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewScenes), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, TheGameMenuOpensTheAttachPanel) {
+    TEST_F(MainMenuAssetTest, TheAppMenuOpensTheAttachPanel) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("game"));
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindRow("Attach to a Running Game")));
+        ASSERT_NO_FATAL_FAILURE(Click("app"));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(FindRow("Attach to a Running App")));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewAttach), 1u);
     }
 
     TEST_F(MainMenuAssetTest, StepOneFrameIsDisabledWhileTheModelCannotStepAndRunsItsCommandOnceItCan) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("game"));
+        ASSERT_NO_FATAL_FAILURE(Click("app"));
         ASSERT_NO_FATAL_FAILURE(Click("step"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayStep), 0u) << "a disabled item gives no click";
 
@@ -503,9 +503,9 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayStep), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, TheGameMenuPlaysAndStopsAndPausesOnlyARunningGame) {
+    TEST_F(MainMenuAssetTest, TheAppMenuPlaysAndStopsAndPausesOnlyARunningApp) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("game"));
+        ASSERT_NO_FATAL_FAILURE(Click("app"));
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 0u) << "a disabled item gives no click";
 
@@ -515,7 +515,7 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 1u);
 
-        ASSERT_NO_FATAL_FAILURE(Click("game"));
+        ASSERT_NO_FATAL_FAILURE(Click("app"));
         ASSERT_NO_FATAL_FAILURE(Click("playStop"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 1u);
     }
