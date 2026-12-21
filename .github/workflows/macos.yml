@@ -1,0 +1,71 @@
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      # The image's default Xcode moves on its own; this one carries Apple Clang 17, which the engine is developed with
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install the build tools
+        run: |
+          command -v ninja >/dev/null || brew install ninja
+          command -v ccache >/dev/null || brew install ccache
+          echo "CCACHE_DIR=$HOME/.ccache" >> "$GITHUB_ENV"
+
+      - name: Cache the Vulkan SDK
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/bagi-vulkan-sdk
+          key: vulkan-sdk-macos-${{ hashFiles('CI/scripts/setup_vulkan_sdk.py') }}
+
+      # A new key each commit, so the cache of a run is always saved; the next run restores the newest one
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: ~/.ccache
+          key: ccache-macos-${{ github.sha }}
+          restore-keys: ccache-macos-
+
+      - name: Install the Vulkan SDK
+        run: python3 CI/scripts/setup_vulkan_sdk.py
+
+      - name: Set up Python
+        run: bash CI/setup_venv.sh --no-login
+
+      - name: Configure
+        run: cmake --preset macos-debug
+
+      - name: Build
+        run: cmake --build --preset macos-debug
+
+      - name: Test
+        # The preset's job count suits a developer machine; on a small runner it presses the time limits of the tests
+        run: ctest --preset macos-debug -j "$(sysctl -n hw.ncpu)"
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs
+          path: build/macos-debug/Testing/Temporary/

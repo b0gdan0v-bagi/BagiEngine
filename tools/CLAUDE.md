@@ -40,6 +40,8 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 
 ## GitHub workflows
 
+`.github/workflows/` is the public face of the repository (a clean machine builds it and the README shows it); the main CI is the owner's, `pipelines.toml` below. The repository is public, so a workflow runs on GitHub-hosted runners only, uses only `actions/*`, reads no secret and publishes, signs or deploys nothing. One file per OS, because GitHub's status badge is per workflow.
+
 `CI/scripts/setup_vulkan_sdk.py` gives a runner the Vulkan SDK (`glslc`, `slangc`, `spirv-cross`; macOS only): the version and the SHA-256 are pinned in it, and its install stays inside one folder, without `sudo`. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_setup_vulkan_sdk.py`.
 
 ## pipelines.toml
