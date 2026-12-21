@@ -29,7 +29,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/InputEvents.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/BindingsComponentTest.gen.hpp>
 #include <gtest/gtest.h>
 
@@ -331,18 +331,18 @@ namespace BECore::Tests {
         ExpectNoAllocations([this] { Update(); });
     }
 
-    TEST_F(BindingsComponentTest, TheActiveGameIsTheSourceGame) {
-        GameManager& games = GameManager::GetInstance();
+    TEST_F(BindingsComponentTest, TheActiveAppIsTheSourceApp) {
+        AppManager& games = AppManager::GetInstance();
         games.Initialize();
         games.SwitchTo("FakePlain"_intern);
 
-        const TypedRef shown = GetBindingSources().Find("game");
-        const IGame* active = games.GetActive();
+        const TypedRef shown = GetBindingSources().Find("app");
+        const IApp* active = games.GetActive();
         const bool matches = shown && active != nullptr && shown.type->Name() == active->GetTypeMeta().typeName;
         games.Shutdown();
 
         EXPECT_TRUE(matches);
-        EXPECT_FALSE(GetBindingSources().Contains("game"));
+        EXPECT_FALSE(GetBindingSources().Contains("app"));
     }
 
     /// The component reads its document from a config folder of the case

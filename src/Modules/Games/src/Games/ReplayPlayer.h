@@ -9,34 +9,34 @@
 
 namespace BECore {
 
-    class IControllableGame;
+    class IControllableApp;
 
-    /// How an entry of a replay differs from what the game did
+    /// How an entry of a replay differs from what the app did
     CORE_ENUM(ReplayMismatchKind, uint8_t,
-              Refused,         ///< The game refused a call it had accepted when the file was recorded
+              Refused,         ///< The app refused a call it had accepted when the file was recorded
               OutcomeDiffers,  ///< The action was accepted and answered something else
-              StartDiffers     ///< After a `reset` the game does not start from the params of the entry (another seed)
+              StartDiffers     ///< After a `reset` the app does not start from the params of the entry (another seed)
     );
 
     /// The name of @p kind in an answer of the control API: `refused`, `outcome_differs`, `start_differs`
     [[nodiscard]] StringView ReplayMismatchKindName(ReplayMismatchKind kind);
 
-    /// The first entry of a replay that the game did not repeat
+    /// The first entry of a replay that the app did not repeat
     struct ReplayMismatch {
         size_t index = 0;   ///< 0-based position among the entries of the file
         ReplayEntry entry;  ///< As the file holds it, `line` included
         String entryText;   ///< The entry as a line of the file (FormatReplayEntry), made once when the mismatch is found
         ReplayMismatchKind kind = ReplayMismatchKind::Refused;
-        Optional<ControlError> error;  ///< `Refused`: what the game answered
+        Optional<ControlError> error;  ///< `Refused`: what the app answered
         Optional<String> expected;     ///< JSON text; `OutcomeDiffers`: the outcome of the file; `StartDiffers`: the params of the entry
-        Optional<String> actual;       ///< JSON text; `OutcomeDiffers`: what the game answered; `StartDiffers`: the replay start of the game
+        Optional<String> actual;       ///< JSON text; `OutcomeDiffers`: what the app answered; `StartDiffers`: the replay start of the app
     };
 
     /// The result of applying one entry: success, or the mismatch that ends the replay
     using ReplayStep = std::expected<void, ReplayMismatch>;
 
     /**
-     * @brief Plays a replay file into a game, one entry at a time.
+     * @brief Plays a replay file into an app, one entry at a time.
      *
      * The player has no clock and no frames: the caller asks PeekGap() how much game time the next entry waits for, lets that pass
      * (the control method `replay` steps the manual clock, a test advances its own), then calls Apply(). The entries act on the
@@ -45,8 +45,8 @@ namespace BECore {
      */
     class ReplayPlayer {
     public:
-        /// Reads @p text; a file of another game than @p gameName is refused with the line of its header
-        [[nodiscard]] std::expected<void, ReplayError> Load(StringView text, StringView gameName);
+        /// Reads @p text; a file of another app than @p appName is refused with the line of its header
+        [[nodiscard]] std::expected<void, ReplayError> Load(StringView text, StringView appName);
 
         [[nodiscard]] size_t GetEntryCount() const;
 
@@ -56,22 +56,22 @@ namespace BECore {
         /// The game time the next entry waits for; empty (no frames) once the player is done
         [[nodiscard]] ReplayGap PeekGap() const;
 
-        /// Applies the next entry to @p game; the caller has let PeekGap() pass first and checked !IsDone()
-        ReplayStep Apply(IControllableGame& game);
+        /// Applies the next entry to @p app; the caller has let PeekGap() pass first and checked !IsDone()
+        ReplayStep Apply(IControllableApp& app);
 
     private:
-        ReplayStep ApplyReset(IControllableGame& game, size_t index, const ReplayEntry& entry);
-        ReplayStep ApplyAction(IControllableGame& game, size_t index, const ReplayEntry& entry);
-        ReplayStep ApplyState(IControllableGame& game, size_t index, const ReplayEntry& entry);
+        ReplayStep ApplyReset(IControllableApp& app, size_t index, const ReplayEntry& entry);
+        ReplayStep ApplyAction(IControllableApp& app, size_t index, const ReplayEntry& entry);
+        ReplayStep ApplyState(IControllableApp& app, size_t index, const ReplayEntry& entry);
 
         ParsedReplay _replay;
         size_t _next = 0;
         bool _stopped = false;
 
         // What one Apply() reads and writes; the texts and tapes keep their capacity from entry to entry, and each tape is parsed again at every use
-        JsonTape _paramsTape;    ///< The entry's params, handed to the game
+        JsonTape _paramsTape;    ///< The entry's params, handed to the app
         JsonTape _expectedTape;  ///< The entry's outcome, the file's side of the comparison
-        JsonTape _actualTape;    ///< What the game wrote (the outcome, or the replay start)
+        JsonTape _actualTape;    ///< What the app wrote (the outcome, or the replay start)
         String _actualText;
     };
 

@@ -4,12 +4,12 @@ Apply .clang-format to project sources.
 
 Modes:
   --changed  Only files with uncommitted changes (git).
-  --all      All C/C++ sources under src/, config/, tools/stress/, tools/demo/ and tools/player/ (a game: src/, config/, tests/).
+  --all      All C/C++ sources under src/, config/, tools/stress/, tools/demo/ and tools/player/ (an app: src/, config/, tests/).
 
 Ignore: .clang-format-ignore in project root (required).
 Run from project root. Uses root .clang-format.
-A game that carries the engine as a submodule runs this script from engine/CI/scripts with --root <the game>:
-the game's own .clang-format, .clang-format-ignore and sources are used, the engine's venv and tools are found.
+An app that carries the engine as a submodule runs this script from engine/CI/scripts with --root <the app>:
+the app's own .clang-format, .clang-format-ignore and sources are used, the engine's venv and tools are found.
 """
 
 import argparse
@@ -143,7 +143,7 @@ def get_changed_files(project_root: Path, ignore_patterns: list[str]) -> list[Pa
 
 
 def get_all_source_files(project_root: Path, ignore_patterns: list[str]) -> list[Path]:
-    """Return list of all source files under src/, config/, tools/stress/, tools/demo/ and tools/player/ (a game repository: src/, config/, tests/), respecting ignore."""
+    """Return list of all source files under src/, config/, tools/stress/, tools/demo/ and tools/player/ (an app repository: src/, config/, tests/), respecting ignore."""
     result = []
     # A game repository keeps its gtest sources in tests/; the engine's own tests/ are not formatted by this script
     tops = ("src", "config", "tools/stress", "tools/demo", "tools/player") if project_root == ENGINE_ROOT else ("src", "config", "tests")

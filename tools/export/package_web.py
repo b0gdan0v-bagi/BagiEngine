@@ -26,32 +26,32 @@ CONTENT_FOLDER = "export-content"
 @dataclass(frozen=True)
 class Manifest:
     engine_root: Path
-    game_root: Path
+    app_root: Path
 
 
 def read_manifest(path: Path) -> Manifest:
-    """The manifest of a game's web target (cmake/BagiExport.cmake): there from the configure on."""
+    """The manifest of an app's web target (cmake/BagiExport.cmake): there from the configure on."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return Manifest(engine_root=Path(data["engineRoot"]), game_root=Path(data["gameRoot"]))
+        return Manifest(engine_root=Path(data["engineRoot"]), app_root=Path(data["appRoot"]))
     except FileNotFoundError as error:
-        raise PackageError(f"no export manifest {path}: the target is not a game executable") from error
+        raise PackageError(f"no export manifest {path}: the target is not an app executable") from error
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise PackageError(f"cannot read the export manifest {path}: {error!r}") from error
 
 
 def check_output(out: Path, manifest: Manifest, project_dir: Path, build_dir: Path) -> None:
     # The web/ folders of the engine and the game are content roots of a page too, over the two others
-    roots = (manifest.engine_root, manifest.game_root, manifest.engine_root / "web", manifest.game_root / "web")
+    roots = (manifest.engine_root, manifest.app_root, manifest.engine_root / "web", manifest.app_root / "web")
     package_desktop.check_output(out, roots, project_dir, build_dir)
 
 
 def stage_content(manifest: Manifest, folder: Path, excluded_scenes: Sequence[str], checkpoint: Callable[[], None]) -> None:
-    """Makes `folder` anew with a copy of the config/ of the engine and the game, laid out as a cook's output (so that
-    ENGINE_WEB_COOKED_DIR can name it), and removes the scenes from it. PackageError when the game's web/config/ has scenes of its
+    """Makes `folder` anew with a copy of the config/ of the engine and the app, laid out as a cook's output (so that
+    ENGINE_WEB_COOKED_DIR can name it), and removes the scenes from it. PackageError when the app's web/config/ has scenes of its
     own."""
     # That layer wins over the copies and ENGINE_WEB_COOKED_DIR does not reach it
-    overlay_scenes = manifest.game_root / "web" / "config" / scenes.XML_NAME
+    overlay_scenes = manifest.app_root / "web" / "config" / scenes.XML_NAME
     if excluded_scenes and overlay_scenes.is_file():
         raise PackageError(f"the page reads {overlay_scenes} over the packaged copies: a scene cannot be left out of it")
 
@@ -63,7 +63,7 @@ def stage_content(manifest: Manifest, folder: Path, excluded_scenes: Sequence[st
     try:
         if folder.exists():
             shutil.rmtree(folder)
-        for root in (manifest.engine_root, manifest.game_root):
+        for root in (manifest.engine_root, manifest.app_root):
             if (root / "config").is_dir():
                 # be_web_preload_args numbers only the roots that have a config/, lowest first
                 layers.append(folder / f"layer{len(layers)}" / "config")
@@ -87,11 +87,11 @@ def package(manifest_file: Path, out_dir: Path, *, target: str, single_thread: b
         partial.mkdir(parents=True)
         # First: it makes what a killed export leaves behind replaceable
         (partial / package_desktop.MARKER_NAME).write_text(INDEX_NAME + "\n", encoding="utf-8")
-        command = [sys.executable, str(PACKAGE_SCRIPT), str(build_dir / "bin"), str(partial), "--game", target]
+        command = [sys.executable, str(PACKAGE_SCRIPT), str(build_dir / "bin"), str(partial), "--app", target]
         if single_thread:
             command.append("--single-thread")
         if app_file.is_file():
-            command += ["--app", str(app_file)]
+            command += ["--web-app", str(app_file)]
         code = runner(command, project_dir)
         if code != 0:
             raise PackageError(f"package.py failed with exit code {code}: its report is above")

@@ -1,0 +1,38 @@
+#pragma once
+
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Types/Types.h>
+#include <cstdint>
+
+namespace BECore {
+
+    class AppEditorTools;
+
+    /**
+     * @brief Draws the debug panels of the active app (`AppEditorTools`) as editor windows.
+     *
+     * A window's ImGui id is made of the app's prefix and the panel's id, so its place and dock stay in the ImGui settings while another app is active
+     * and in a saved layout. It keeps no entry between frames: a callback dies with the registry's own entry, while its app is alive.
+     */
+    class AppEditorPanels {
+    public:
+        /// Draws every open panel; a reopened one comes to the front. Once per frame, after the window that hosts the dock space has ended. Null: there
+        /// is no registry. A panel's callback may switch the app, which ends the walk
+        void Draw(AppEditorTools* tools);
+
+    private:
+        struct Window {
+            String label;   // the title and the id, as ImGui::Begin takes them
+            PoolString id;  // the panel's id, which the Phone layout asks about
+            bool shown = false;
+        };
+
+        /// Makes the windows again when the registry is another one or its version moved
+        void Sync(const AppEditorTools& tools);
+
+        const AppEditorTools* _tools = nullptr;
+        uint64_t _version = 0;
+        Vector<Window> _windows;  // parallel to the registry's panels
+    };
+
+}  // namespace BECore

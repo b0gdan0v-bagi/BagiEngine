@@ -96,7 +96,7 @@ namespace BECore::Tests {
             /// The two help files written, the table read from them and registered
             void RegisterOver(StringView engineEntries, StringView gameEntries) {
                 WriteFile(_engine / "config" / "FieldHelpConfig.xml", Format("<root><entries>{}</entries></root>", engineEntries));
-                WriteFile(_game / "config" / "GameFieldHelpConfig.xml", Format("<root><entries>{}</entries></root>", gameEntries));
+                WriteFile(_game / "config" / "AppFieldHelpConfig.xml", Format("<root><entries>{}</entries></root>", gameEntries));
                 _files.Initialize();
                 _help = FieldHelp(_files);
                 _help.Reload();

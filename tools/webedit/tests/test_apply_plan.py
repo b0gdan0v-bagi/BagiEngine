@@ -9,7 +9,7 @@ from unittest import mock
 
 from edits_fixtures import GAME, GAME_CMAKE, commit_all, init_repository, write_files
 
-from apply_edits import ApplyError, Change, GitUnavailable, Plan, apply_plan, find_game, plan_changes
+from apply_edits import ApplyError, Change, GitUnavailable, Plan, apply_plan, find_app, plan_changes
 from edits_package import read_package, write_package
 
 ENGINE = Path(__file__).resolve().parents[3]
@@ -43,7 +43,7 @@ class CheckoutTest(unittest.TestCase):
         kwargs = {"engine_root": engine_root} if engine_root else {"engine_root": self.temp / "no-engine"}
         if git_runner:
             kwargs["git"] = git_runner
-        return plan_changes(read_package(self.zip), find_game(self.repo, GAME), **kwargs)
+        return plan_changes(read_package(self.zip), find_app(self.repo, GAME), **kwargs)
 
     def verdicts(self, plan: Plan) -> dict[str, str]:
         return {change.path: change.verdict for change in plan.changes}
@@ -125,13 +125,13 @@ class VerdictsTest(CheckoutTest):
     def test_no_commits_key_makes_every_differing_file_a_conflict(self):
         plan = self.plan({"config/a.xml": A_V2, "config/b.xml": B_V1}, commits=None)
         self.assertEqual(self.verdicts(plan), {"config/a.xml": "conflict", "config/b.xml": "unchanged"})
-        self.assertIn("no game commit", plan.warnings[0])
+        self.assertIn("no app commit", plan.warnings[0])
 
     def test_a_folder_with_no_git_makes_every_differing_file_a_conflict(self):
         bare = self.temp / "bare" / "game"
         write_files(bare, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME).encode(), "config/a.xml": A_V1})
         write_package(self.zip, GAME, {"config/a.xml": A_V2, "config/n.xml": b"n"}, commits={"game": self.base})
-        plan = plan_changes(read_package(self.zip), find_game(bare, GAME), engine_root=self.temp / "no-engine")
+        plan = plan_changes(read_package(self.zip), find_app(bare, GAME), engine_root=self.temp / "no-engine")
         self.assertEqual({c.path: c.verdict for c in plan.changes}, {"config/a.xml": "conflict", "config/n.xml": "new"})
         self.assertIn("not in a git repository", plan.warnings[0])
 
@@ -214,7 +214,7 @@ class DryRunAndLinksTest(CheckoutTest):
         (self.content / "assets").mkdir()
         (self.content / "assets" / "linked").symlink_to(outside, target_is_directory=True)
         # a plan as if made before the link existed
-        plan = Plan(find_game(self.repo, GAME), [Change("config/ok.xml", "new", data=b"ok"), Change("assets/linked/x.bin", "new", data=b"x")])
+        plan = Plan(find_app(self.repo, GAME), [Change("config/ok.xml", "new", data=b"ok"), Change("assets/linked/x.bin", "new", data=b"x")])
         with self.assertRaises(ApplyError):
             apply_plan(plan)
         self.assertEqual(list(outside.iterdir()), [])
@@ -229,48 +229,48 @@ class FindGameTest(unittest.TestCase):
 
     def test_the_content_root_is_the_folder_of_the_cmake_file(self):
         write_files(self.root, {"apps/fake/CMakeLists.txt": GAME_CMAKE.format(game=GAME).encode()})
-        found = find_game(self.root, GAME)
+        found = find_app(self.root, GAME)
         self.assertEqual(found.content_root, (self.root / "apps/fake").resolve())
 
     def test_a_game_that_is_not_there_says_which_game(self):
         write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game="Other").encode()})
         with self.assertRaises(ApplyError) as raised:
-            find_game(self.root, GAME)
+            find_app(self.root, GAME)
         self.assertIn(GAME, str(raised.exception))
 
     def test_the_game_name_is_case_sensitive_the_command_is_not(self):
         write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME.lower()).encode()})
         with self.assertRaises(ApplyError):
-            find_game(self.root, GAME)
-        write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME).replace("be_add_game_executable", "BE_Add_Game_Executable").encode()})
-        self.assertEqual(find_game(self.root, GAME).content_root, self.root.resolve())
+            find_app(self.root, GAME)
+        write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME).replace("be_add_app_executable", "BE_Add_App_Executable").encode()})
+        self.assertEqual(find_app(self.root, GAME).content_root, self.root.resolve())
 
     def test_a_name_that_only_starts_like_the_game_is_not_the_game(self):
         write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME + "Two").encode()})
         with self.assertRaises(ApplyError):
-            find_game(self.root, GAME)
+            find_app(self.root, GAME)
 
     def test_a_commented_call_is_not_a_game(self):
-        write_files(self.root, {"CMakeLists.txt": f"# be_add_game_executable({GAME}\n".encode()})
+        write_files(self.root, {"CMakeLists.txt": f"# be_add_app_executable({GAME}\n".encode()})
         with self.assertRaises(ApplyError):
-            find_game(self.root, GAME)
+            find_app(self.root, GAME)
 
     def test_another_game_root_needs_content_root(self):
-        write_files(self.root, {"CMakeLists.txt": f"be_add_game_executable({GAME} GAME_ROOT ${{GAME_DIR}})\n".encode(), "content/config/x": b""})
+        write_files(self.root, {"CMakeLists.txt": f"be_add_app_executable({GAME} APP_ROOT ${{GAME_DIR}})\n".encode(), "content/config/x": b""})
         with self.assertRaises(ApplyError) as raised:
-            find_game(self.root, GAME)
+            find_app(self.root, GAME)
         self.assertIn("--content-root", str(raised.exception))
-        self.assertEqual(find_game(self.root, GAME, content_root=self.root / "content").content_root, (self.root / "content").resolve())
+        self.assertEqual(find_app(self.root, GAME, content_root=self.root / "content").content_root, (self.root / "content").resolve())
 
     def test_a_content_root_that_is_no_folder_is_refused(self):
         write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME).encode()})
         with self.assertRaises(ApplyError):
-            find_game(self.root, GAME, content_root=self.root / "missing")
+            find_app(self.root, GAME, content_root=self.root / "missing")
 
     def test_a_game_defined_twice_needs_content_root(self):
         write_files(self.root, {"a/CMakeLists.txt": GAME_CMAKE.format(game=GAME).encode(), "b/CMakeLists.txt": GAME_CMAKE.format(game=GAME).encode()})
         with self.assertRaises(ApplyError) as raised:
-            find_game(self.root, GAME)
+            find_app(self.root, GAME)
         self.assertIn("more than one", str(raised.exception))
 
     def test_build_folders_externals_and_the_engine_submodule_are_not_searched(self):
@@ -278,16 +278,16 @@ class FindGameTest(unittest.TestCase):
         write_files(self.root, {"build-debug/CMakeLists.txt": call, "external/x/CMakeLists.txt": call, "node_modules/x/CMakeLists.txt": call,
                                 "engine/CMakeLists.txt": call, "engine/.git": b"gitdir: ../.git/modules/engine\n",
                                 "game/CMakeLists.txt": call})
-        self.assertEqual(find_game(self.root, GAME).content_root, (self.root / "game").resolve())
+        self.assertEqual(find_app(self.root, GAME).content_root, (self.root / "game").resolve())
 
     def test_a_folder_named_engine_that_is_no_submodule_is_searched(self):
         write_files(self.root, {"engine/CMakeLists.txt": GAME_CMAKE.format(game=GAME).encode()})
-        self.assertEqual(find_game(self.root, GAME).content_root, (self.root / "engine").resolve())
+        self.assertEqual(find_app(self.root, GAME).content_root, (self.root / "engine").resolve())
 
     def test_the_engines_own_demo_is_the_content_root_of_bagidemo(self):
-        found = find_game(ENGINE, "BagiDemo")
+        found = find_app(ENGINE, "BagiDemo")
         self.assertEqual(found.content_root, (ENGINE / "tools" / "demo").resolve())
-        self.assertEqual(find_game(ENGINE, "BagiStress").content_root, (ENGINE / "tools" / "stress").resolve())
+        self.assertEqual(find_app(ENGINE, "BagiStress").content_root, (ENGINE / "tools" / "stress").resolve())
 
 
 if __name__ == "__main__":

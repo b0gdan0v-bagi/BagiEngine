@@ -1,8 +1,8 @@
 # Third-party notices
 
-BagiEngine itself is under the Beerware licence (`LICENSE`). Everything below was written by others and keeps its own licence. A game
+BagiEngine itself is under the Beerware licence (`LICENSE`). Everything below was written by others and keeps its own licence. An app
 built on the engine contains the rows marked **ships** (always) or **ships if** (under the condition named); MIT, BSD, zlib, Apache 2.0
-and OFL ask that their notice goes with the binary, so a released game carries the licence files named in the column `Licence file`.
+and OFL ask that their notice goes with the binary, so a released app carries the licence files named in the column `Licence file`.
 A row marked **ships on the web** is part of a web page only ("Web builds"): no desktop or Android build contains it.
 The rows marked **build only** are tools or test code that never reach a player.
 What an APK takes from the NDK is in no table: the engine's build appends those texts to the notices file ("Android builds").
@@ -15,7 +15,7 @@ file. A new library adds its row here in the same commit.
 `CI/scripts/third_party_notices_bundle.py` writes the file a release build carries (`THIRD_PARTY_NOTICES.txt`) from these tables: every
 row except `build only` goes in with its condition, a row marked `ships on the web` only into a web build's file (`--platform web`),
 each licence text once; a licence kept in a source file goes in as an excerpt. A
-game's own `THIRD_PARTY_NOTICES.md` uses the same tables (paths relative to the game root, `In a game` read the same way) and adds its
+app's own `THIRD_PARTY_NOTICES.md` uses the same tables (paths relative to the app root, `In a game` read the same way) and adds its
 rows to the file. A row that ships without a licence file is a to-do for "Open points": the bundle only says that no file is included.
 
 ## Libraries
@@ -25,7 +25,7 @@ rows to the file. A row that ships without a licence file is a to-do for "Open p
 | `src/Modules/EABase/EABase` | EABase (Electronic Arts) | 2.09.12 | BSD 3-Clause | `src/Modules/EABase/EABase/LICENSE` | ships |
 | `src/Modules/EABase/EASTL` | EASTL (Electronic Arts) | 3.27.00 | BSD 3-Clause | `src/Modules/EABase/EASTL/LICENSE` | ships |
 | `src/Modules/fmt` | {fmt} (Victor Zverovich) | 12.2.1 | MIT with the {fmt} binary exception (no notice needed for object code) | `src/Modules/fmt/LICENSE-exception` | ships |
-| `src/Modules/imgui` | Dear ImGui (Omar Cornut) | 1.92.6 WIP | MIT | `src/Modules/imgui/LICENSE.txt` | ships (the editor; a game links it too) |
+| `src/Modules/imgui` | Dear ImGui (Omar Cornut) | 1.92.6 WIP | MIT | `src/Modules/imgui/LICENSE.txt` | ships (the editor; an app links it too) |
 | `src/Modules/BECore/Control/JsonDoubleText.cpp` | Grisu2 and the number format of JSON for Modern C++ (Niels Lohmann, Florian Loitsch), ported; the UTF-8 decoder of `JsonWriter.cpp` (Björn Hoehrmann) is under the same text | 3.11.3 | MIT | `src/Modules/BECore/Control/JsonDoubleText.cpp` (its header) | ships |
 | `src/Modules/pugixml` | pugixml (Arseny Kapoulkine) | 1.14 | MIT | `src/Modules/pugixml/LICENSE.md` | ships |
 | `src/Modules/RmlUi` | RmlUi (core only) | 6.3 | MIT | `src/Modules/RmlUi/LICENSE.txt` | ships if `ENGINE_UI_RMLUI` |
@@ -71,9 +71,9 @@ What an APK holds from the NDK and from SDL's Android template. This section is 
 file. `<ndk>` is the NDK of the build (`mobile/CLAUDE.md`, "Build", says how it is found) and `<host>` its folder for
 the machine that builds (`darwin-x86_64`, `linux-x86_64`, `windows-x86_64`).
 
-From the NDK, linked into the libraries of the APK (the game's `lib<Game>.so`, `libSDL3.so` and `libSDL3_image.so`):
+From the NDK, linked into the libraries of the APK (the app's `lib<App>.so`, `libSDL3.so` and `libSDL3_image.so`):
 
-- The LLVM runtime, in `lib<Game>.so` and `libSDL3.so`, each holding the parts it uses: libc++ (the preset `android` links it
+- The LLVM runtime, in `lib<App>.so` and `libSDL3.so`, each holding the parts it uses: libc++ (the preset `android` links it
   statically, `c++_static`), libc++abi, libunwind and compiler-rt's builtins. Apache 2.0 with LLVM Exceptions; text:
   `<ndk>/toolchains/llvm/prebuilt/<host>/NOTICE`.
 - bionic's start and end objects of a shared library, `crtbegin_so.o` and `crtend_so.o`, in all three. Their licence texts are in
@@ -93,13 +93,13 @@ have no licence header or file of their own: they are part of SDL, under `extern
 text is in the APK's notices file.
 
 That file lies in the APK as `assets/THIRD_PARTY_NOTICES.txt`. No screen of the engine shows it (`unzip -p <apk>
-assets/THIRD_PARTY_NOTICES.txt` reads it out of the package), and the engine's build appends the NDK's pieces above to it, whatever the game
+assets/THIRD_PARTY_NOTICES.txt` reads it out of the package), and the engine's build appends the NDK's pieces above to it, whatever the app
 (`be_add_third_party_notices`, `tools/mobile/android_notices.py`): the texts of the files named here, cpufeatures for a Debug build only, and a missing file
-fails the build. A game does nothing for them.
+fails the build. An app does nothing for them.
 
 ## System libraries of the room server
 
-The module `RoomStore` links the **SQLite** library of the system it is built on (public domain), when CMake finds one: the macOS SDK has it. A build with `ENGINE_WITH_POSTGRES` (the Linux image of a room server) also links the system's **libpq**, the client library of PostgreSQL (PostgreSQL Licence). Nothing of either is vendored, so they have no row above, and no game client links them: only a room server, its store check and the engine's tests do. The image of `tools/rooms/` installs both as Debian packages, with the libraries those depend on, under their own licences (`/usr/share/doc/*/copyright` in the image). What these tables list goes with a server as with any headless program (`be_add_headless_executable`): into `<target>.notices.txt` next to it, which the image holds as `/app/THIRD_PARTY_NOTICES.txt`.
+The module `RoomStore` links the **SQLite** library of the system it is built on (public domain), when CMake finds one: the macOS SDK has it. A build with `ENGINE_WITH_POSTGRES` (the Linux image of a room server) also links the system's **libpq**, the client library of PostgreSQL (PostgreSQL Licence). Nothing of either is vendored, so they have no row above, and no app client links them: only a room server, its store check and the engine's tests do. The image of `tools/rooms/` installs both as Debian packages, with the libraries those depend on, under their own licences (`/usr/share/doc/*/copyright` in the image). What these tables list goes with a server as with any headless program (`be_add_headless_executable`): into `<target>.notices.txt` next to it, which the image holds as `/app/THIRD_PARTY_NOTICES.txt`.
 
 ## Fonts
 
@@ -118,14 +118,14 @@ renamed.
 ## Generated content
 
 The art generation tools (`tools/artgen/`) ship nothing: ComfyUI and its models stay on the generator's machine, pinned with their licences
-in `tools/artgen/comfyui/manifest.json`. What they make can go into a game, under the licence of the model that made it: the image
+in `tools/artgen/comfyui/manifest.json`. What they make can go into an app, under the licence of the model that made it: the image
 models allow commercial use of their output; **Stable Audio Open 1.0** (the sound effects) is under the Stability AI Community License,
 which allows commercial use only while the business makes under USD 1M a year (above it, Stability's Enterprise licence). The style
 reference (`install --style`) adds the IP-Adapter model (Apache 2.0) and its CLIP vision model (MIT), and the custom node
 `ComfyUI_IPAdapter_plus` (GPL-3.0): ComfyUI, itself GPL-3.0, loads it from its own `custom_nodes/` folder after a `git` fetch at a pinned
 commit; it is never linked, copied into this repository or shipped. The structure reference (`install --structure`) adds the canny ControlNet for SDXL (xinsir, Apache 2.0), a model file the owner downloads and ComfyUI's own nodes run: it is never copied into this repository or shipped. The provenance file next to every generated asset names its model.
 
-A model somebody else made (`artgen.py stock`) gets its row in the game's own `THIRD_PARTY_NOTICES.md`, written by the editor's Accept, not in this file; the release build reads the game's file from the next `cmake --preset` after it first appears.
+A model somebody else made (`artgen.py stock`) gets its row in the app's own `THIRD_PARTY_NOTICES.md`, written by the editor's Accept, not in this file; the release build reads the app's file from the next `cmake --preset` after it first appears.
 
 ## Open points for the owner
 

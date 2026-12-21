@@ -6,7 +6,7 @@ You need the repository checked out, a Claude Code session open in it, and acces
 
 ## What an entry is
 
-An entry is a record in the **todo store**, a service the owner runs: an `id`, a `title`, a `body` in markdown and a status, in one **area** (one todo list: the engine has one, and each game has its own). The store is the only copy. No entry is a file in git, so a branch never carries one, and the agents' plans and reviews live there too. A loop of agents takes an entry that is `open`, works on it in its own branch and leaves it for you to review ([The todo loop](todo-loop.md)).
+An entry is a record in the **todo store**, a service the owner runs: an `id`, a `title`, a `body` in markdown and a status, in one **area** (one todo list: the engine has one, and each app has its own). The store is the only copy. No entry is a file in git, so a branch never carries one, and the agents' plans and reviews live there too. A loop of agents takes an entry that is `open`, works on it in its own branch and leaves it for you to review ([The todo loop](todo-loop.md)).
 
 ## File it
 
@@ -40,7 +40,7 @@ The skill writes the body with these lines, and so should you:
 ```
 
 - **Where** is the file, the folder or the class the change is in. A wrong place is worse than none, so write it only when you looked.
-- **What is missing** is what the engine cannot do now, as an outcome you could check afterwards: not "improve", but "a game can do X and sees Y". The store takes the summary of the entry from this paragraph.
+- **What is missing** is what the engine cannot do now, as an outcome you could check afterwards: not "improve", but "an app can do X and sees Y". The store takes the summary of the entry from this paragraph.
 - **A fix has to cover** lists the cases the change must handle, one per line. It is how you say what done looks like.
 
 Two more things make an entry workable. **Name what you assume is already there**: a key binding, a class, a file. An agent checks it before it starts, and an entry whose premise is missing is parked as `BLOCKED` (only a `BLOCKED: question:` becomes a question for you; `.claude/agents/todo-architect.md`, "Gate"). And **one subject per entry**: two ideas in one entry are done together or not at all. When an entry cannot start before another is done, that is a link between the two entries (`todo.py dep add`, which `/todo-add` can make when you say so), not a sentence "waits for X" in the body.
@@ -57,10 +57,10 @@ Good:
   Title: A text component can show a number with a thousands separator
   Body:
     **Where:** src/Modules/BECore/Text/
-    **What is missing:** a game that shows a score as a text cannot get "12,345"
+    **What is missing:** an app that shows a score as a text cannot get "12,345"
     from the number 12345; it has to build the string itself in C++.
     **A fix has to cover:**
-    - the separator follows the language of the game's string table
+    - the separator follows the language of the app's string table
     - a negative number and a number below 1000
     - the text component's existing formats keep working
     Assumes: a text component can already take its text from the string table.
@@ -70,9 +70,9 @@ The bad one has no place, no outcome you could check and nothing it relies on, s
 
 ## Where it goes
 
-An area is one todo list, and an entry goes to the area of the repository it is about. An idea about the engine that you have in a game goes to the engine's area. If your token does not hold that area, the entry lands in its **inbox**, which you cannot read back, and the loop takes the inbox first (`tools/todo/CLAUDE.md`, "The data"). Look for a duplicate before, since you cannot see it afterwards.
+An area is one todo list, and an entry goes to the area of the repository it is about. An idea about the engine that you have in an app goes to the engine's area. If your token does not hold that area, the entry lands in its **inbox**, which you cannot read back, and the loop takes the inbox first (`tools/todo/CLAUDE.md`, "The data"). Look for a duplicate before, since you cannot see it afterwards.
 
-The opposite case: a game's entry that needs a facility the engine does not have is left alone as `needs engine change` until the engine's entry is merged. A game's `.claude/rules/todo-project.md` says so (section "Shared submodule"; the engine's copy of the file names it too). So file the engine's entry first, and link the game's entry to it.
+The opposite case: an app's entry that needs a facility the engine does not have is left alone as `needs engine change` until the engine's entry is merged. An app's `.claude/rules/todo-project.md` says so (section "Shared submodule"; the engine's copy of the file names it too). So file the engine's entry first, and link the app's entry to it.
 
 ## What the loop leaves to you
 

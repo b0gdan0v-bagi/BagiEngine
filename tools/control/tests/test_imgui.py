@@ -1,22 +1,22 @@
-"""The ImGui helpers of GameSession (imgui_find, imgui_click, imgui_type, imgui_key, imgui_wheel) against the fake editor of fake_game.py."""
+"""The ImGui helpers of AppSession (imgui_find, imgui_click, imgui_type, imgui_key, imgui_wheel) against the fake editor of fake_game.py."""
 
 import pytest
 
 import scenario
 from bagi_control_client import ControlError
-from bagi_session import GameSession, SessionError
+from bagi_session import AppSession, SessionError
 
 
 @pytest.fixture
 def editor(fake_game_exe):
-    game = GameSession()
+    game = AppSession()
     game.launch(str(fake_game_exe), editor=True)
     game.call("play")  # the fake shows the events it took in the game state
     yield game
     game.close()
 
 
-def events_taken(game: GameSession) -> list[dict]:
+def events_taken(game: AppSession) -> list[dict]:
     return game.call("get_state")["state"]["imguiEvents"]
 
 
@@ -84,7 +84,7 @@ def test_the_answer_of_an_input_is_the_games(editor):
 
 
 def test_without_the_editor_the_game_says_no_imgui(fake_game_exe):
-    game = GameSession()
+    game = AppSession()
     try:
         game.launch(str(fake_game_exe))
         with pytest.raises(ControlError) as error:
@@ -95,13 +95,13 @@ def test_without_the_editor_the_game_says_no_imgui(fake_game_exe):
 
 
 def test_the_calls_wait_for_the_frames_the_game_may_run():
-    assert GameSession._wait_timeout("imgui_input", {"events": []}) > GameSession._wait_timeout("step", {"frames": 1})
-    assert GameSession._frames_waited("batch", {"calls": [{"method": "imgui_find"}, {"method": "step", "params": {"frames": 2}}]}) > 600
+    assert AppSession._wait_timeout("imgui_input", {"events": []}) > AppSession._wait_timeout("step", {"frames": 1})
+    assert AppSession._frames_waited("batch", {"calls": [{"method": "imgui_find"}, {"method": "step", "params": {"frames": 2}}]}) > 600
 
 
 def test_a_recording_keeps_the_imgui_calls(fake_game_exe, tmp_path):
     path = tmp_path / "imgui.jsonl"
-    game = GameSession()
+    game = AppSession()
     try:
         game.launch(str(fake_game_exe), editor=True, record=str(path))
         game.imgui_click("Play")

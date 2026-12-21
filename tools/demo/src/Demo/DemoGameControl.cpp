@@ -94,7 +94,7 @@ namespace BECore::Demo {
             return SetCount(action, outcome);
         }
         if (StringView(*type) != kSwitchScene) {
-            return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, Format("unknown action type '{}'", ShownClientText(*type))));
+            return std::unexpected(MakeControlError(AppControlErrors::kIllegalAction, Format("unknown action type '{}'", ShownClientText(*type))));
         }
         const auto name = RequireParamString(action, "scene");
         if (!name) {
@@ -118,7 +118,7 @@ namespace BECore::Demo {
     std::expected<void, ControlError> DemoGameControl::SetCount(JsonView action, JsonWriter& outcome) {
         const DemoStressScene* const stress = DemoStressNames::Find(ActiveSceneName());
         if (stress == nullptr || !_game.GetStressCount()) {
-            return std::unexpected(MakeControlError(GameControlErrors::kIllegalAction, "set_count needs a stress scene with a count to show"));
+            return std::unexpected(MakeControlError(AppControlErrors::kIllegalAction, "set_count needs a stress scene with a count to show"));
         }
         const auto count = GetParamInt(action, "count");
         if (!count || *count < 1 || *count > static_cast<int64_t>(stress->cap)) {

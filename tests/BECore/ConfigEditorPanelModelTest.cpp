@@ -318,7 +318,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(ConfigEditorPanelModelTest, ACommandOfAnotherPanelIsNotTheModels) {
-        EXPECT_FALSE(_model->RunCommand("gamePanel.reset", ""));
+        EXPECT_FALSE(_model->RunCommand("appPanel.reset", ""));
         EXPECT_FALSE(_model->RunCommand("", ""));
     }
 

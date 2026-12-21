@@ -1,6 +1,6 @@
 # BagiEngineTestSupport
 # Shared by every gtest executable (engine and games): main(), the engine environment and the assert
-# bridge. Executables are created with be_add_game_tests() (cmake/BagiEngine.cmake).
+# bridge. Executables are created with be_add_app_tests() (cmake/BagiEngine.cmake).
 
 file(GLOB TEST_SUPPORT_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
@@ -9,7 +9,7 @@ file(GLOB TEST_SUPPORT_SOURCES
 
 # BagiTestPch: the PCH of every gtest target: the engine's PCH (BECore/pch.h) and <gtest/gtest.h>, so the test sources do not parse gtest
 # each. Its flags (the definitions below, the usage requirements of BECoreModule) are those of the tests, or the PCH is rejected
-# (-Winvalid-pch). The library has one empty source and nobody links it: be_add_game_tests, BagiEngineTestSupport and so a game's tests reuse
+# (-Winvalid-pch). The library has one empty source and nobody links it: be_add_app_tests, BagiEngineTestSupport and so a game's tests reuse
 # its PCH. The source is in tests/Pch/ because check_headers.py takes the flags of the headers of this folder from the sources beside them.
 # gtest is parsed once here, without the definitions of the consumer: a GTEST_* macro (or any macro gtest.h or pch.h reads) set
 # by target_compile_definitions of one test target is not seen by the PCH, silently; put it here, for all tests, or not at all.

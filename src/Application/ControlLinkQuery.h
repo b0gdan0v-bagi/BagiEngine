@@ -22,7 +22,7 @@ namespace BECore {
      *
      * `controlToken` is the switch of the bridge, `control=host` without it that of the hosted mode: without either there is nothing to dial. The values
      * are taken as written (no percent-decoding), the first of a repeated parameter counts, and other parameters are the page's own. The query is
-     * untrusted (anyone can craft a link to a page), so it can name only an address of the loopback: whoever holds the other end drives the game. The
+     * untrusted (anyone can craft a link to a page), so it can name only an address of the loopback: whoever holds the other end drives the app. The
      * error is a message for the log and holds no value of the query.
      */
     [[nodiscard]] std::expected<Optional<ControlLinkSettings>, String> ParseControlLinkQuery(StringView query);

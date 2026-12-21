@@ -5,8 +5,8 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/ChildProcess.h>
-#include <Games/GameManager.h>
-#include <Games/IGame.h>
+#include <Games/AppManager.h>
+#include <Games/IApp.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -309,7 +309,7 @@ namespace BECore {
     void TerminalChats::Start(Chat& chat, McpTerminalEnvironment environment) {
         TerminalSessionOptions options;
         if (_program.empty()) {
-            const IGame* const game = GameManager::GetInstance().GetSelected();
+            const IApp* const game = AppManager::GetInstance().GetSelected();
             const bool offersProjects = IsEditorCommandAvailable(PoolString(EditorCommandIds::kProjectNew).ToStringView());
             const TerminalAgentHint hint =
                 ChooseTerminalAgentHint(CoreManager::GetFileSystem().GetProjectFolder(), IsEditorSealedPackage(), game != nullptr && game->AgentsEditContent(), offersProjects);

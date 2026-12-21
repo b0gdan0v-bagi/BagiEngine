@@ -159,7 +159,7 @@ def _library_names(call: Call) -> set[str] | None:
 
 
 def accept_image(call: Call, seed: int, sprite: str, replace: bool = False) -> dict[str, Any]:
-    """Takes a variant of the finished run into the game as the sprite `sprite`. It never uses the sprite on a node and never changes how the image is processed."""
+    """Takes a variant of the finished run into the app as the sprite `sprite`. It never uses the sprite on a node and never changes how the image is processed."""
     if not _integer(seed):
         raise ToolRefused("seed must be the whole number of a variant of the run")
     if not isinstance(sprite, str) or not SPRITE_NAME.fullmatch(sprite):

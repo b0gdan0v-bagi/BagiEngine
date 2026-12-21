@@ -16,7 +16,7 @@ namespace BECore {
             {"TerminalChatPanel", "A chat window runs a program of the person's machine."},
             {"NewChatPanel", "It starts the program of a new chat window."},
             {"AttachPanel", "Its address links the editor to a program of the person's choosing, which an agent never picks."},
-            {"NewGamePanel", kDialogsReason},
+            {"NewAppPanel", kDialogsReason},
             {"EditorDialogsPanel", kDialogsReason},
         };
 

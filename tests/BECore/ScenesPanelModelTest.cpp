@@ -1,5 +1,6 @@
 // The model of the Scenes panel: the list, New and Open, the question about unsaved changes (Widgets/SceneEditor/ScenesPanelModel).
 
+#include <BECore/AppControlTest.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Config/ContentVersion.h>
 #include <BECore/Config/XmlDocument.h>
@@ -9,7 +10,6 @@
 #include <BECore/FakeControlEndpoint.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -25,7 +25,7 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
 #include <Widgets/ImGuiFonts.h>
@@ -623,9 +623,9 @@ namespace BECore::Tests {
     }
 
     TEST_F(ScenesPanelModelTest, WithoutAProjectTheSceneOfARegisteredGameIsNotDeleted) {
-        GameManager& games = GameManager::GetInstance();
+        AppManager& games = AppManager::GetInstance();
         games.Initialize();
-        for (const IntrusivePtr<IGame>& game : games.GetAll()) {
+        for (const IntrusivePtr<IApp>& game : games.GetAll()) {
             if (auto* plain = game->Cast<FakePlainGame>()) {
                 plain->sceneName = "Menu"_intern;
             }
@@ -638,6 +638,17 @@ namespace BECore::Tests {
         EXPECT_FALSE(View().deleteOpen);
         EXPECT_TRUE(View().hasError);
         EXPECT_FALSE(Require(Row("Menu")).canDelete);
+        EXPECT_TRUE(Require(Row("Credits")).canDelete);
+        games.Shutdown();
+    }
+
+    TEST_F(ScenesPanelModelTest, WithoutAProjectAnAppWithoutASceneProtectsNoScene) {
+        AppManager& games = AppManager::GetInstance();
+        games.Initialize();
+        _model->OnOpenChanged(true);
+        _model->Update();
+
+        EXPECT_TRUE(Require(Row("Menu")).canDelete);
         EXPECT_TRUE(Require(Row("Credits")).canDelete);
         games.Shutdown();
     }

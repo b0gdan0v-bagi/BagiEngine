@@ -22,7 +22,7 @@ namespace BECore {
 
     /// Line 1 of a replay file
     struct ReplayHeader {
-        String game;    ///< IGame::GetName() of the recorded game
+        String app;     ///< IApp::GetName() of the recorded app
         String engine;  ///< The engine version that wrote the file (informational)
         String title;   ///< Free text; empty is left out of the file
     };
@@ -38,7 +38,7 @@ namespace BECore {
     /// One accepted call of the control API
     struct ReplayEntry {
         ReplayOp op = ReplayOp::Reset;
-        /// Compact JSON text of one object: `reset`: IControllableGame::WriteReplayStart(); `action`, `state`: what the caller sent
+        /// Compact JSON text of one object: `reset`: IControllableApp::WriteReplayStart(); `action`, `state`: what the caller sent
         String params = "{}";
         /// Compact JSON text of one value: what PerformAction answered; only `action` has one
         Optional<String> outcome;
@@ -61,7 +61,7 @@ namespace BECore {
     /// "line N: <message>"
     [[nodiscard]] String DescribeReplayError(const ReplayError& error);
 
-    /// The header as one line of JSON without a newline; members in the order `replay`, `game`, `engine`, `title`
+    /// The header as one line of JSON without a newline; members in the order `replay`, `app`, `engine`, `title`
     [[nodiscard]] String FormatReplayHeader(const ReplayHeader& header);
 
     /// Appends an entry to @p out as one line of JSON without a newline; members in the order `op`, `params`, `outcome`, `gap`, so two recordings of one
@@ -80,7 +80,7 @@ namespace BECore {
      * @brief Reads a replay file.
      *
      * The text is untrusted (a person or a model edits these files): the first reason it cannot be used is returned with its
-     * line, and nothing aborts. Blank lines are skipped. The first entry has to be a `reset`: the file is of one game from a start. Each line is
+     * line, and nothing aborts. Blank lines are skipped. The first entry has to be a `reset`: the file is of one app from a start. Each line is
      * read over a JsonTape, never a DOM; `params` and `outcome` are kept as the compact text of their value, so a hand-edited line with blanks reads
      * as its compact form and of two equal keys the first counts.
      */

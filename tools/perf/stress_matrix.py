@@ -59,14 +59,14 @@ def measure(exe: Path, scene: str, backend: str, repetitions: int, budget_ms: st
         return NOT_AVAILABLE, str(unavailable)
     except stress_frames.NoThreeD as refusal:
         return NO_3D, str(refusal)
-    except (stress_frames.StressRunError, stress_frames.GameLaunchError) as error:
+    except (stress_frames.StressRunError, stress_frames.AppLaunchError) as error:
         print(f"stress_matrix: {scene} on {backend}: {error}", file=sys.stderr)
         return FAILED, str(error).splitlines()[0]
     return cell_of(lines), None
 
 
 def format_report(fingerprint: dict, backends: list[str], rows: dict[str, list[str]], notes: list[str], repetitions: int, budget_ms: str | None) -> str:
-    budget = f"{budget_ms} ms" if budget_ms is not None else "the game's default (a frame of 60 fps)"
+    budget = f"{budget_ms} ms" if budget_ms is not None else "the app's default (a frame of 60 fps)"
     text = [
         "## BagiStress ramp: objectsAt60fps per scene and backend",
         "",
@@ -101,7 +101,7 @@ def main() -> int:
     parser.add_argument("--scenes", type=name_list(stress_frames.SCENES), default=list(SCENES), help=f"comma-separated (default {','.join(SCENES)})")
     parser.add_argument("--backends", type=name_list(stress_frames.BACKENDS), default=list(BACKENDS), help=f"comma-separated (default {','.join(BACKENDS)})")
     parser.add_argument("--repetitions", type=int, default=1, help="ramps per cell, of which the median is taken (default 1)")
-    parser.add_argument("--budget-ms", help="the frame time in ms the ramp holds (the game's default: 16.6)")
+    parser.add_argument("--budget-ms", help="the frame time in ms the ramp holds (the app's default: 16.6)")
     parser.add_argument("--out", help="also write the table into this file")
     args = parser.parse_args()
     exe = Path(args.exe).resolve()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes the third-party notices file of a game's release build from the tables of THIRD_PARTY_NOTICES.md.
+"""Writes the third-party notices file of an app's release build from the tables of THIRD_PARTY_NOTICES.md.
 
-`build` reads the engine's table and, when given, a game's own file of the same format (its paths are relative to the game root), drops
+`build` reads the engine's table and, when given, an app's own file of the same format (its paths are relative to the app root), drops
 the rows whose "In a game" cell starts with `build only`, and the rows marked for another platform than `--platform` names (`ships on
 the web`: only with `--platform web`), and writes one text file: the list of the components with version, licence and the condition of
 the row, then every distinct licence text once. A licence that lives in a source file is carried as an excerpt
@@ -12,8 +12,8 @@ its content changed, so a build that finds nothing new does not touch it.
 `verify` checks a bundle against the tables: every path of a row that ships on the platform is in it, and so is the first line of each
 licence text. Both exit 0, or 1 with one line per problem; `verify --skip-missing` exits 77 when there is no bundle yet.
 
-    python3 CI/scripts/third_party_notices_bundle.py build --root <engine> --out <file> [--platform web] [--game-notices <file> [--game-root <dir>]]
-    python3 CI/scripts/third_party_notices_bundle.py verify --root <engine> --bundle <file> [--platform web] [--game-notices <file> [--game-root <dir>]]
+    python3 CI/scripts/third_party_notices_bundle.py build --root <engine> --out <file> [--platform web] [--app-notices <file> [--app-root <dir>]]
+    python3 CI/scripts/third_party_notices_bundle.py verify --root <engine> --bundle <file> [--platform web] [--app-notices <file> [--app-root <dir>]]
 """
 
 from __future__ import annotations
@@ -97,19 +97,19 @@ def read_table(text: str, root: Path, source: str) -> tuple[list[Row], list[str]
     return rows, problems
 
 
-def read_all(root: Path, game_notices: Path | None, game_root: Path | None) -> tuple[list[Row], list[str]]:
-    """The rows of the engine's table and of the game's; the game's licence files lie under `game_root`."""
+def read_all(root: Path, app_notices: Path | None, app_root: Path | None) -> tuple[list[Row], list[str]]:
+    """The rows of the engine's table and of the app's; the app's licence files lie under `app_root`."""
     notices = root / NOTICES
     if not notices.is_file():
         return [], [f"{NOTICES} is missing in {root}"]
     rows, problems = read_table(notices.read_text(encoding="utf-8"), root, NOTICES)
-    if game_notices is not None:
-        if not game_notices.is_file():
-            return rows, problems + [f"{game_notices}: the game's notices file does not exist"]
-        game_rows, game_problems = read_table(game_notices.read_text(encoding="utf-8"), game_root or game_notices.parent,
-                                              str(game_notices))
-        rows += game_rows
-        problems += game_problems
+    if app_notices is not None:
+        if not app_notices.is_file():
+            return rows, problems + [f"{app_notices}: the app's notices file does not exist"]
+        app_rows, app_problems = read_table(app_notices.read_text(encoding="utf-8"), app_root or app_notices.parent,
+                                              str(app_notices))
+        rows += app_rows
+        problems += app_problems
     return rows, problems
 
 
@@ -207,8 +207,8 @@ def render(rows: list[Row], licences: list[Licence], platform: str | None) -> st
     return "\n".join(out) + "\n"
 
 
-def build(root: Path, out: Path, game_notices: Path | None, game_root: Path | None, platform: str | None = None) -> list[str]:
-    rows, problems = read_all(root, game_notices, game_root)
+def build(root: Path, out: Path, app_notices: Path | None, app_root: Path | None, platform: str | None = None) -> list[str]:
+    rows, problems = read_all(root, app_notices, app_root)
     licences, more = collect(rows, platform)
     problems += more
     if problems:
@@ -221,11 +221,11 @@ def build(root: Path, out: Path, game_notices: Path | None, game_root: Path | No
     return []
 
 
-def verify(root: Path, bundle: Path, game_notices: Path | None, game_root: Path | None, platform: str | None = None) -> list[str]:
+def verify(root: Path, bundle: Path, app_notices: Path | None, app_root: Path | None, platform: str | None = None) -> list[str]:
     if not bundle.is_file():
         return [f"{bundle}: the bundle does not exist"]
     text = bundle.read_text(encoding="utf-8")
-    rows, problems = read_all(root, game_notices, game_root)
+    rows, problems = read_all(root, app_notices, app_root)
     licences, more = collect(rows, platform)
     problems += more
     for row in rows:
@@ -245,8 +245,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--bundle", type=Path, help="verify: the file to check")
     parser.add_argument("--skip-missing", action="store_true", help="verify: exit 77 (a ctest skip) when the bundle was not built")
     parser.add_argument("--platform", choices=sorted(PLATFORM_CONDITIONS), help="the platform of the build: its own rows ship too")
-    parser.add_argument("--game-notices", type=Path, help="the game's own table, the format of THIRD_PARTY_NOTICES.md")
-    parser.add_argument("--game-root", type=Path, help="the folder the game's paths are relative to (default: where its table is)")
+    parser.add_argument("--app-notices", type=Path, help="the app's own table, the format of THIRD_PARTY_NOTICES.md")
+    parser.add_argument("--app-root", type=Path, help="the folder the app's paths are relative to (default: where its table is)")
     args = parser.parse_args(argv)
     target = args.out if args.command == "build" else args.bundle
     if target is None:
@@ -255,9 +255,9 @@ def main(argv: list[str]) -> int:
         print(f"{target}: not built, skipped")
         return SKIPPED
     if args.command == "build":
-        problems = build(args.root, target, args.game_notices, args.game_root, args.platform)
+        problems = build(args.root, target, args.app_notices, args.app_root, args.platform)
     else:
-        problems = verify(args.root, target, args.game_notices, args.game_root, args.platform)
+        problems = verify(args.root, target, args.app_notices, args.app_root, args.platform)
     for problem in problems:
         print(problem)
     return 1 if problems else 0

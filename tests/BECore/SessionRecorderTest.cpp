@@ -11,8 +11,8 @@
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Games/GameControl.h>
-#include <Games/GameManager.h>
+#include <Games/AppControl.h>
+#include <Games/AppManager.h>
 #include <Games/ReplayFile.h>
 #include <Games/SessionRecorder.h>
 #include <gtest/gtest.h>
@@ -33,19 +33,19 @@ namespace BECore::Tests {
                 _path = TestTempPath(Format("session_recorder_{}", ::testing::UnitTest::GetInstance()->current_test_info()->name()));
                 CoreManager::GetTime().Reset();
                 ReplayTestGame::RestartSeedCounter();
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("ReplayTest"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("ReplayTest"_intern);
             }
 
             void TearDown() override {
                 SessionRecorder::DestroyInstance();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 CoreManager::GetTime().Reset();
                 RemoveFileIfPresent(_path);
             }
 
             static ReplayTestGame& Game() {
-                return *GameManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
+                return *AppManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
             }
 
             [[nodiscard]] String PathText() const {
@@ -53,7 +53,7 @@ namespace BECore::Tests {
             }
 
             std::expected<void, ControlError> StartRecording(StringView title = {}) {
-                return SessionRecorder::GetInstance().Start(PathText(), *GameManager::GetInstance().GetActive(), title);
+                return SessionRecorder::GetInstance().Start(PathText(), *AppManager::GetInstance().GetActive(), title);
             }
 
             [[nodiscard]] String ReadRecording() const {
@@ -85,7 +85,7 @@ namespace BECore::Tests {
 
     TEST_F(SessionRecorderTest, AResetAnActionAndASetStateAreWritten) {
         ASSERT_TRUE(StartRecording("three calls").has_value());
-        IControllableGame& game = Game();
+        IControllableApp& game = Game();
 
         ASSERT_TRUE(ControlledReset(game, JsonDoc(R"({})")).has_value());
         String rolled;
@@ -95,7 +95,7 @@ namespace BECore::Tests {
         SessionRecorder::GetInstance().Stop();
 
         const ParsedReplay replay = ParseRecording();
-        EXPECT_EQ(replay.header.game, "ReplayTest");
+        EXPECT_EQ(replay.header.app, "ReplayTest");
         EXPECT_EQ(replay.header.title, "three calls");
         ASSERT_EQ(replay.entries.size(), 3u);
         EXPECT_EQ(replay.entries[0].op, ReplayOp::Reset);
@@ -148,7 +148,7 @@ namespace BECore::Tests {
 
     TEST_F(SessionRecorderTest, ARefusedCallIsNotWritten) {
         ASSERT_TRUE(StartRecording().has_value());
-        IControllableGame& game = Game();
+        IControllableApp& game = Game();
         ASSERT_TRUE(ControlledReset(game, JsonDoc(R"({"seed":1})")).has_value());
         ASSERT_TRUE(ControlledAction(game, JsonDoc(R"({"type":"arm"})")).has_value());
 
@@ -182,7 +182,7 @@ namespace BECore::Tests {
 
     TEST_F(SessionRecorderTest, ACallBeforeTheFirstResetIsDropped) {
         ASSERT_TRUE(StartRecording().has_value());
-        IControllableGame& game = Game();
+        IControllableApp& game = Game();
 
         ASSERT_TRUE(ControlledAction(game, JsonDoc(R"({"type":"roll"})")).has_value());
         ASSERT_TRUE(ControlledSetState(game, JsonDoc(R"({"rolls":[1]})")).has_value());
@@ -198,7 +198,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SessionRecorderTest, TheGapIsTheGameTimeSinceTheEntryBefore) {
-        IControllableGame& game = Game();
+        IControllableApp& game = Game();
         AdvanceFrames(3);  // before the recording: not part of any gap
         ASSERT_TRUE(StartRecording().has_value());
         ASSERT_TRUE(ControlledReset(game, JsonDoc(R"({"seed":1})")).has_value());
@@ -218,7 +218,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(SessionRecorderTest, AClockThatWentBackIsAGapOfNothing) {
-        IControllableGame& game = Game();
+        IControllableApp& game = Game();
         ASSERT_TRUE(StartRecording().has_value());
         AdvanceFrames(4);
         ASSERT_TRUE(ControlledReset(game, JsonDoc(R"({"seed":1})")).has_value());
@@ -253,13 +253,13 @@ namespace BECore::Tests {
     }
 
     TEST_F(SessionRecorderTest, AGameThatIsNotReplayableOrNotControllableIsRefused) {
-        for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+        for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
             if (game->GetName() == "ReplayTest"_intern) {
                 continue;
             }
             const auto started = SessionRecorder::GetInstance().Start(PathText(), *game);
             ASSERT_FALSE(started.has_value()) << String(game->GetName().ToStringView()).c_str();
-            EXPECT_EQ(started.error().code, game->AsControllable() != nullptr ? String(GameControlErrors::kUnsupported) : String(GameControlErrors::kNotControllable));
+            EXPECT_EQ(started.error().code, game->AsControllable() != nullptr ? String(AppControlErrors::kUnsupported) : String(AppControlErrors::kNotControllable));
             EXPECT_FALSE(SessionRecorder::GetInstance().IsRecording());
         }
         EXPECT_FALSE(PathExists(_path));
@@ -268,7 +268,7 @@ namespace BECore::Tests {
     TEST_F(SessionRecorderTest, APathThatCannotBeWrittenStopsTheRecordingAndNotTheGame) {
         const String missing = String((_path / "no" / "such" / "folder.jsonl").View());
 
-        const auto started = SessionRecorder::GetInstance().Start(missing, *GameManager::GetInstance().GetActive());
+        const auto started = SessionRecorder::GetInstance().Start(missing, *AppManager::GetInstance().GetActive());
 
         ASSERT_FALSE(started.has_value());
         EXPECT_EQ(started.error().code, String(ControlErrors::kInvalidParams));
@@ -276,7 +276,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(ControlledReset(Game(), JsonDoc(R"({"seed":1})")).has_value());
         EXPECT_TRUE(ControlledAction(Game(), JsonDoc(R"({"type":"roll"})")).has_value());
         EXPECT_EQ(SessionRecorder::GetInstance().GetEntryCount(), 0u);
-        EXPECT_FALSE(SessionRecorder::GetInstance().Start("", *GameManager::GetInstance().GetActive()).has_value());
+        EXPECT_FALSE(SessionRecorder::GetInstance().Start("", *AppManager::GetInstance().GetActive()).has_value());
     }
 
     TEST_F(SessionRecorderTest, ASecondStartWhileRecordingIsRefusedAndKeepsTheFirst) {
@@ -307,7 +307,7 @@ namespace BECore::Tests {
         const String longer = PathText() + ".extra";
         const StringView shortName = StringView(longer).substr(0, longer.size() - 6);
 
-        ASSERT_TRUE(SessionRecorder::GetInstance().Start(shortName, *GameManager::GetInstance().GetActive(), {}).has_value());
+        ASSERT_TRUE(SessionRecorder::GetInstance().Start(shortName, *AppManager::GetInstance().GetActive(), {}).has_value());
         SessionRecorder::GetInstance().Stop();
 
         EXPECT_TRUE(PathExists(_path));
@@ -334,10 +334,10 @@ namespace BECore::Tests {
 
     TEST_F(SessionRecorderTest, SwitchingGameEndsTheRecordingButSwitchingToTheActiveOneDoesNot) {
         ASSERT_TRUE(StartRecording().has_value());
-        ASSERT_TRUE(Call("switch_game", R"({"name":"ReplayTest"})").IsOk());
+        ASSERT_TRUE(Call("switch_app", R"({"name":"ReplayTest"})").IsOk());
         EXPECT_TRUE(SessionRecorder::GetInstance().IsRecording());
 
-        ASSERT_TRUE(Call("switch_game", R"({"name":"FakePlain"})").IsOk());
+        ASSERT_TRUE(Call("switch_app", R"({"name":"FakePlain"})").IsOk());
 
         EXPECT_FALSE(SessionRecorder::GetInstance().IsRecording());
     }

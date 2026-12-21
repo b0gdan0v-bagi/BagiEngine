@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<PanelAsset id="NewGame" title="New game" command="project.new" open="true" window="Dialogs">
+  <sources>
+    <item name="newGame" model="NewAppPanelModel"/>
+  </sources>
+  <elements>
+    <element type="PanelInput" id="name" bind="newGame.name" submitCommand="project.new.create"/>
+  </elements>
+</PanelAsset>

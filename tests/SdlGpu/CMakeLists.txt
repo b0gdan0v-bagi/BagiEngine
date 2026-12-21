@@ -11,7 +11,7 @@ file(GLOB SDL_GPU_TESTS_SOURCES
 # (SdlGpuTestSupport.h). SDL's Vulkan driver loads the Khronos validation layer itself in debug mode where it is installed. SDL_ASSERT: a
 # broken call of the device ends the process instead of waiting in a dialog. The module is linked whole: the texture loader registers
 # itself, and no case names it.
-be_add_game_tests(BagiSdlGpuTests
+be_add_app_tests(BagiSdlGpuTests
     SOURCES ${SDL_GPU_TESTS_SOURCES}
     WHOLE_ARCHIVE SdlGpuModule
     SHARDS 1

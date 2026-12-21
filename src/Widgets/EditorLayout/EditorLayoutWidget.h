@@ -4,6 +4,9 @@
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Widgets/IWidget.h>
+#include <Widgets/AppPanel/AppCommandRunner.h>
+#include <Widgets/AppPanel/AppEditorCommands.h>
+#include <Widgets/AppPanel/AppEditorPanels.h>
 #include <Widgets/EditorLayout/CommandPalette.h>
 #include <Widgets/EditorLayout/EditorBrowserInput.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
@@ -18,9 +21,6 @@
 #include <Widgets/EditorLayout/StatusBar.h>
 #include <Widgets/EditorLayout/WorkspaceSwitcher.h>
 #include <Widgets/Feedback/ToastOverlay.h>
-#include <Widgets/GamePanel/GameCommandRunner.h>
-#include <Widgets/GamePanel/GameEditorCommands.h>
-#include <Widgets/GamePanel/GameEditorPanels.h>
 #include <Widgets/Todo/TodoOpenUrl.h>
 #include <expected>
 #include <imgui.h>
@@ -44,7 +44,7 @@ namespace BECore {
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, switch the workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the palette
     // (`view.preferences` is the Preferences asset's own command, `view.saveLayout` is run by `EditorDialogsModel`). It also turns the chords of the hotkey map into those events. The menu bar is the
-    // asset `MainMenuPanel` and the toolbar's buttons the asset `MainToolbarPanel`, both drawn through `PanelBarsRegistry`; the `game.*` commands change the engine (`EditorPlayCommands.h`), which is
+    // asset `MainMenuPanel` and the toolbar's buttons the asset `MainToolbarPanel`, both drawn through `PanelBarsRegistry`; the `play.*` commands change the engine (`EditorPlayCommands.h`), which is
     // the single truth: the play model is copied from it every frame.
     //
     // It is the IEditorLayoutHost of the editor (registered in Initialize, for its lifetime): the models of the panel assets reach the
@@ -54,7 +54,7 @@ namespace BECore {
     public:
         EditorLayoutWidget() = default;
         /// Stores the layout of the active workspace, resumes the game's pause (unless the manual clock holds it) and brings the game back to its
-        /// normal speed, so Game mode is never left frozen or slowed without a button
+        /// normal speed, so Play mode is never left frozen or slowed without a button
         ~EditorLayoutWidget() override;
 
         bool Initialize(IDeserializer& deserializer) override;
@@ -127,10 +127,10 @@ namespace BECore {
 
         CommandPalette _palette;
         Optional<EditorBrowserInput> _browserInput;  // only in the browser host
-        GameEditorCommands _gameCommands;            // the rows of the palette: the table and the active game's
+        AppEditorCommands _gameCommands;             // the rows of the palette: the table and the active game's
         bool _commandControlRegistered = false;      // `editor_commands` and `editor_command` are on the control service until the destructor
-        GameCommandRunner _gameRunner;
-        GameEditorPanels _gamePanels;
+        AppCommandRunner _gameRunner;
+        AppEditorPanels _appPanels;
 
         Optional<WorkspaceSwitcher> _workspaces;
         PhoneLayoutModel _phonePages;

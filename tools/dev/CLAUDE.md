@@ -1,12 +1,12 @@
 # tools/dev
 
-`dev.py` builds and runs the products of a repository on BagiEngine (a game that carries the engine as `engine/`, or the engine itself): one command line for the VS Code panel `tools/vscode/bagi-dev`, the terminal and the agents. Standard library only; tests `tools/dev/tests` (pytest, no CMake needed).
+`dev.py` builds and runs the products of a repository on BagiEngine (an app that carries the engine as `engine/`, or the engine itself): one command line for the VS Code panel `tools/vscode/bagi-dev`, the terminal and the agents. Standard library only; tests `tools/dev/tests` (pytest, no CMake needed).
 
 ```bash
 python3 engine/tools/dev/dev.py info [--json]                       # presets for this host, dev presets, flags, products, chains, tools
 python3 engine/tools/dev/dev.py flags macos-debug --set ENGINE_PROFILER=ON --set ENGINE_PROFILER_ALLOC=ON
 python3 engine/tools/dev/dev.py build tests [--preset P] [--configure]
-python3 engine/tools/dev/dev.py run game [--preset P] [--no-build] [-- args]
+python3 engine/tools/dev/dev.py run app [--preset P] [--no-build] [-- args]
 python3 engine/tools/dev/dev.py chain online-local [--preset P] [--web-preset W]
 python3 engine/tools/dev/dev.py tool ui-shots [--preset P] [-- args]
 ```

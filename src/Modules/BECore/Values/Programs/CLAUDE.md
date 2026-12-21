@@ -1,8 +1,8 @@
 # Programs: computed values compiled into typed code
 
-A formula of a content file (`expr="caster.attack * 2"`) becomes a `Program`: typed instructions over registers (straight-line, but for the loops of `Lists/`), run by a `switch` interpreter. This folder holds the instruction set, the program and its pool, the builder and the interpreter, the text front end, the type checker and the compiler (`Values/CLAUDE.md` is the value, the context and the loading). Programs exist for `bool`, `int32_t`, `int64_t`, `float`, `double`, `Vec2`, `Vec3`, `Vec4`, `IVec2`, `Quat`, `Color`, every reflected enum, `PoolString` and every type a game registered (`Domain/CLAUDE.md`); any other type (`Rect`, an unregistered struct) is a load error that lists these.
+A formula of a content file (`expr="caster.attack * 2"`) becomes a `Program`: typed instructions over registers (straight-line, but for the loops of `Lists/`), run by a `switch` interpreter. This folder holds the instruction set, the program and its pool, the builder and the interpreter, the text front end, the type checker and the compiler (`Values/CLAUDE.md` is the value, the context and the loading). Programs exist for `bool`, `int32_t`, `int64_t`, `float`, `double`, `Vec2`, `Vec3`, `Vec4`, `IVec2`, `Quat`, `Color`, every reflected enum, `PoolString` and every type an app registered (`Domain/CLAUDE.md`); any other type (`Rect`, an unregistered struct) is a load error that lists these.
 
-Also here: `Domain/CLAUDE.md` (a game's own types and operations), `Lists/CLAUDE.md` (loops over reflected lists), `Native/CLAUDE.md` (generated C++ for programs), `../Explain/CLAUDE.md` (the traced run).
+Also here: `Domain/CLAUDE.md` (an app's own types and operations), `Lists/CLAUDE.md` (loops over reflected lists), `Native/CLAUDE.md` (generated C++ for programs), `../Explain/CLAUDE.md` (the traced run).
 
 ## The frame and the pool
 

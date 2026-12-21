@@ -34,7 +34,7 @@
 // Defined by the generated source of the target (be_link_content_roots): the only source that names this checkout's paths
 namespace BagiContentRoots {
     extern const char* const kEngine;
-    extern const char* const kGame;
+    extern const char* const kApp;
 }  // namespace BagiContentRoots
 #endif
 
@@ -45,7 +45,7 @@ namespace {
     /// whole package. A failure is logged and the program goes on
     void KeepWritesOutOfThePackage(const BECore::PackagedContentRoots& package, BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
         // A game's folder is its own, so that two games share no files
-        const BECore::Path userFolder = package.app ? BECore::PackageUserDirectory(package.program.c_str()) : BECore::PackageUserDirectory();
+        const BECore::Path userFolder = package.bundle ? BECore::PackageUserDirectory(package.program.c_str()) : BECore::PackageUserDirectory();
         if (userFolder.Empty()) {
             LOG_ERROR("Package: the system gives no per-user folder");
             return;
@@ -72,16 +72,16 @@ namespace {
 #endif
 
 int RunApplication(int argc, const char* const* argv) {
-    // Content roots, lowest priority first: the engine's config/ and assets/, then the game's on top of them.
-    // The web build's roots are virtual paths (-D defines of cmake/BagiWeb.cmake). Over the game's come two config overlays of the
-    // page: the engine's (BAGI_WEB_ROOT), then the game's own web/config/ (BAGI_GAME_WEB_ROOT).
+    // Content roots, lowest priority first: the engine's config/ and assets/, then the app's on top of them.
+    // The web build's roots are virtual paths (-D defines of cmake/BagiWeb.cmake). Over the app's come two config overlays of the
+    // page: the engine's (BAGI_WEB_ROOT), then the app's own web/config/ (BAGI_APP_WEB_ROOT).
 #ifdef BAGI_WEB_ROOT
     BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_ENGINE_ROOT);
-    BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_GAME_ROOT);
+    BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_APP_ROOT);
     BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_WEB_ROOT);
-    // Only the page of a game with web/config/ holds this folder, and a root without one would still become GetRootPath()
-    if (const auto gameWeb = BECore::GetFileInfo(BAGI_GAME_WEB_ROOT); gameWeb && gameWeb->kind == BECore::FileKind::Directory) {
-        BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_GAME_WEB_ROOT);
+    // Only the page of an app with web/config/ holds this folder, and a root without one would still become GetRootPath()
+    if (const auto appWeb = BECore::GetFileInfo(BAGI_APP_WEB_ROOT); appWeb && appWeb->kind == BECore::FileKind::Directory) {
+        BECore::CoreManager::GetFileSystem().AddContentRoot(BAGI_APP_WEB_ROOT);
     }
 #elif defined(PLATFORM_ANDROID)
     // The APK's content can be opened but not listed, so it is unpacked into the app's storage (once per build) and read from there:
@@ -104,7 +104,7 @@ int RunApplication(int argc, const char* const* argv) {
         return -1;
     }
     BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);
-    BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->game);
+    BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->app);
     if (!packaged->platform.Empty()) {
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->platform);
     }
@@ -113,18 +113,18 @@ int RunApplication(int argc, const char* const* argv) {
     const auto packaged = BECore::FindPackagedContentRoots(BECore::ExecutableDirectory());
     if (packaged) {
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);
-        BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->game);
+        BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->app);
         if (!packaged->platform.Empty()) {
             BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->platform);
         }
     } else {
         BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kEngine);
-        BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kGame);
+        BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kApp);
     }
 #endif
 
 #if defined(__EMSCRIPTEN__) && BE_WITH_EDITOR
-    // A page passes no arguments, and the web overlay's mode="Game" (the release page's) wins over the game's config
+    // A page passes no arguments, and the web overlay's mode="Play" (the release page's) wins over the game's config
     BECore::Vector<const char*> arguments(argv, argv + argc);
     arguments.push_back(BECore::RunModeArguments::kEditor.data());
     // The page's edit layer is the content overlay, so every editor write lands in the folder the page keeps. The text must outlive SetArguments, which copies it
@@ -174,7 +174,7 @@ int RunApplication(int argc, const char* const* argv) {
     }
 
     // After the cook, which must not read an extra layer, and before the loggers open their files
-    if (packaged && (packaged->editor || packaged->app)) {
+    if (packaged && (packaged->editor || packaged->bundle)) {
         KeepWritesOutOfThePackage(*packaged, BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
     }
 #endif

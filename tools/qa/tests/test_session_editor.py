@@ -89,11 +89,11 @@ def test_a_game_without_the_editor_is_stopped_and_the_guard_released(qa_game_exe
     monkeypatch.delenv("QA_FAKE_EDITOR")
     released = release_calls(monkeypatch)
     session = QaSession(out_dir, "a charter")
-    with pytest.raises(NoEditorError, match="status.runMode is Game"):
+    with pytest.raises(NoEditorError, match="status.runMode is Play"):
         session.launch(exe=str(qa_game_exe), editor=True, content_files=[content_file])
     assert isinstance(NoEditorError("x"), SessionError)
     assert len(released) == 1 and released[0][1] == []
-    assert not session._game.is_connected and content_file.read_text() == ORIGINAL
+    assert not session._app.is_connected and content_file.read_text() == ORIGINAL
     monkeypatch.setenv("QA_FAKE_EDITOR", "1")
     session.launch(exe=str(qa_game_exe), editor=True, content_files=[content_file])  # the session may try again
     session.finish()
@@ -110,8 +110,8 @@ def test_a_failed_start_releases_the_guard(tmp_path, out_dir, content_file, monk
 def test_an_editor_that_edits_has_no_state_to_check_and_the_next_play_starts_its_versions_anew(qa_game_exe, out_dir, content_file):
     session = start(qa_game_exe, out_dir, content_file)
     session.step(2)
-    assert session.act(INC).error_code == "no_active_game"
-    with pytest.raises(ControlError, match="no_active_game"):
+    assert session.act(INC).error_code == "no_active_app"
+    with pytest.raises(ControlError, match="no_active_app"):
         session.state()
     assert session.call("play").accepted
     session.act(INC)
@@ -121,8 +121,8 @@ def test_an_editor_that_edits_has_no_state_to_check_and_the_next_play_starts_its
     session.call("play")  # the game of this Play answers a version below the last one's
     session.act(INC)
     finished = session.finish()
-    assert session.findings == [] and session.game == "Fake"
-    assert scenario.load(finished.scenario)[0].game == "Fake"  # recorded from a launch that ran no game
+    assert session.findings == [] and session.app == "Fake"
+    assert scenario.load(finished.scenario)[0].app == "Fake"  # recorded from a launch that ran no game
 
 
 def test_the_ui_of_an_editor_that_edits_is_not_checked_until_the_game_plays(qa_game_exe, out_dir, content_file, monkeypatch):
@@ -273,7 +273,7 @@ def test_the_executable_must_belong_to_the_checkout_of_the_content_files(qa_game
     session = QaSession(out_dir, "a charter")
     with pytest.raises(SessionError, match="not in the checkout"):
         session.launch(exe=str(qa_game_exe), editor=True, content_files=[content_file])
-    assert content_file.read_text() == ORIGINAL and not session._game.is_connected
+    assert content_file.read_text() == ORIGINAL and not session._app.is_connected
 
 
 @pytest.fixture
@@ -348,8 +348,8 @@ def test_every_probe_of_a_shrink_is_guarded_and_starts_on_a_clean_overlay(qa_gam
 def test_an_editor_start_with_unknown_content_files_is_refused_before_the_game_starts(qa_game_exe, out_dir, content_file, monkeypatch):
     started = []
     session = QaSession(out_dir, "no content files")
-    original = session._game.launch
-    monkeypatch.setattr(session._game, "launch", lambda **kwargs: started.append(kwargs) or original(**kwargs))
+    original = session._app.launch
+    monkeypatch.setattr(session._app, "launch", lambda **kwargs: started.append(kwargs) or original(**kwargs))
     with pytest.raises(SessionError, match="content_files"):
         session.launch(exe=str(qa_game_exe), editor=True)
     assert started == []

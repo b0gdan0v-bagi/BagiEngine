@@ -66,7 +66,7 @@ self:component("TransformComponent")               -- of its node; nil when ther
 self:find("Board/Door", "AudioSourceComponent")    -- of another node of the scene, the path from its root
 ```
 
-Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `game` root stays as registered.
+Such a component is one value however it was asked for. A write through it calls the component's `OnPropertyWritten`, and may write `PoolString` fields; a component that left the live tree is `stale_handle`. The `app` root stays as registered.
 
 ## Hot reload
 
@@ -107,14 +107,14 @@ function Door:onAction(event) end                                          -- ev
 ```
 
 - The handler is `fn(self, event)`; `event` is a new table of the payload's reflected fields (`PushLuauTable`), a copy: writing it changes nothing.
-- It is called while the component is enabled and its scene active; an event that arrives otherwise, or in a spent frame ("Limits"), is lost, not queued. Unlike a hook it also runs while the game is paused, when something emits then.
+- It is called while the component is enabled and its scene active; an event that arrives otherwise, or in a spent frame ("Limits"), is lost, not queued. Unlike a hook it also runs while the app is paused, when something emits then.
 - The subscriptions end with the instance, before its `stop` and at its error, so a subscription belongs in `start`; a restart subscribes anew. A handler may end its own instance.
 - What can be subscribed is what `EventSubscriptions` can (`Events/CLAUDE.md`), with its names as the error codes; a failing handler is an error of the instance, as of a hook.
 
 ## Script API
 
 ```lua
-local player = bagi.root("game").player    -- the roots of the control API
+local player = bagi.root("app").player    -- the roots of the control API
 player.hp = player.hp + 1                  -- a field
 player.weapon.ammo = 0                     -- an object held by value
 player:Heal(5)                             -- a BE_FUNCTION method
@@ -128,10 +128,10 @@ bagi.set(player, "slots[0]", 3)
 
 An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`. A run error that reaches C++ is `<chunk>:<line>: message` followed by the stack trace; an error value with no position, or that is no string, gets the line that raised it.
 
-An editor completes and type-checks scripts from LuaLS stubs of the running game's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above:
+An editor completes and type-checks scripts from LuaLS stubs of the running app's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above:
 
 ```bash
-python3 tools/schema/export_schema.py --preset macos-debug --game BagiStress --out build/schema.json
+python3 tools/schema/export_schema.py --preset macos-debug --app BagiStress --out build/schema.json
 python3 tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi.d.lua
 ```
 

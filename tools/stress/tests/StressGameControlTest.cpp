@@ -4,8 +4,8 @@
 #include <BECore/Control/JsonWriter.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
-#include <Games/GameControl.h>
-#include <Games/GameText.h>
+#include <Games/AppControl.h>
+#include <Games/AppText.h>
 #include <Stress/StressGameControl.h>
 #include <gtest/gtest.h>
 #include <tests/StressSceneFixture.h>
@@ -403,7 +403,7 @@ namespace BECore::Stress::Tests {
         protected:
             void SetUp() override {
                 StartGame();
-                RegisterGameControl(service);
+                RegisterAppControl(service);
             }
 
             void TearDown() override {
@@ -426,13 +426,13 @@ namespace BECore::Stress::Tests {
     TEST_F(StressGameControlServiceTest, GetStateAndListActionsWriteTheDocumentsOfTheAdapter) {
         StressGame& game = *StressGame::GetActive();
         game.GetState().SetCount(40);
-        IControllableGame& control = *game.AsControllable();
+        IControllableApp& control = *game.AsControllable();
 
         // The answer is the document of the adapter inside `result`, with the game and the version; the members of the answer are in byte order
         const String name(game.GetName().ToStringView());
         const uint64_t version = control.GetStateVersion();
-        EXPECT_EQ(Ask("get_state"), Format(R"({{"id":1,"ok":true,"result":{{"game":"{}","state":{},"version":{}}}}})", name, *StateText(control), version));
-        EXPECT_EQ(Ask("list_actions"), Format(R"({{"id":1,"ok":true,"result":{{"actions":{},"game":"{}","version":{}}}}})", *ActionsText(control), name, version));
+        EXPECT_EQ(Ask("get_state"), Format(R"({{"id":1,"ok":true,"result":{{"app":"{}","state":{},"version":{}}}}})", name, *StateText(control), version));
+        EXPECT_EQ(Ask("list_actions"), Format(R"({{"id":1,"ok":true,"result":{{"actions":{},"app":"{}","version":{}}}}})", *ActionsText(control), name, version));
     }
 
 }  // namespace BECore::Stress::Tests

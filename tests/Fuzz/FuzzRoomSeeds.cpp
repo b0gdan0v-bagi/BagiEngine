@@ -554,8 +554,8 @@ namespace BECore::Fuzz {
             add("pause.bin", Request("5", "pause"));
             add("resume.bin", Request("6", "resume"));
             add("quit.bin", Request(R"("quit-1")", "quit"));
-            add("list-games.bin", Request("7", "list_games"));
-            add("switch-game.bin", Request("8", "switch_game", R"({"name":"Stress"})"));
+            add("list-games.bin", Request("7", "list_apps"));
+            add("switch-game.bin", Request("8", "switch_app", R"({"name":"Stress"})"));
             add("reset.bin", Request("9", "reset", R"({"seed":42})"));
             add("get-state.bin", Request("10", "get_state"));
             add("list-actions.bin", Request("11", "list_actions"));
@@ -654,7 +654,7 @@ namespace BECore::Fuzz {
             add("call-method-deep.bin", Request("35", "call_method", Format(R"({{"root":"probe","method":"Leaves","arguments":{{"node":{}}}}})", NodeChain(kBeyondRequestDepth))));
             add("call-method-nested.bin", Request("38", "call_method", Format(R"({{"root":"probe","method":"Leaves","arguments":{{"node":{}}}}})", NodeChain(kNestedWithinLimit))));
             add("call-method-unknown-root.bin", Request("36", "call_method", R"({"root":"nowhere","method":"Touch"})"));
-            add("call-method-game-root.bin", Request("37", "call_method", R"({"root":"game","method":"Anything"})"));
+            add("call-method-game-root.bin", Request("37", "call_method", R"({"root":"app","method":"Anything"})"));
             add("subscribe-event.bin", Request("40", "subscribe_event", R"({"event":"SceneUpdateEvent"})"));
             add("unsubscribe-event.bin", Request("41", "unsubscribe_event", R"({"event":"SceneUpdateEvent"})"));
             add("subscribe-event-unknown.bin", Request("42", "subscribe_event", R"({"event":"NoSuchEvent"})"));

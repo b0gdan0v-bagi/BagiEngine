@@ -1,6 +1,6 @@
 #pragma once
 
-#include <BECore/Time/GamePause.h>  // kDefaultStepSeconds
+#include <BECore/Time/PlayPause.h>  // kDefaultStepSeconds
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
@@ -72,6 +72,9 @@ namespace BECore {
     inline constexpr bool kSavedFilesPersist = true;
 #endif
 
+    /// The control root of the active app (`ControlService::Roots()`); no active app is an empty reference
+    inline constexpr StringView kAppRootName = "app";
+
     /// Error codes of the control protocol. They are part of the protocol: clients match on them.
     namespace ControlErrors {
         inline constexpr StringView kParseError = "parse_error";
@@ -83,7 +86,7 @@ namespace BECore {
         inline constexpr StringView kShuttingDown = "shutting_down";
         inline constexpr StringView kManualClock = "manual_clock";
         inline constexpr StringView kNoClient = "no_client";
-        inline constexpr StringView kNoActiveGame = "no_active_game";
+        inline constexpr StringView kNoActiveApp = "no_active_app";
     }  // namespace ControlErrors
 
     [[nodiscard]] inline ControlError MakeControlError(StringView code, String message) {

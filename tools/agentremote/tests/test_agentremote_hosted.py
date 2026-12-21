@@ -51,8 +51,8 @@ class Tab:
     def _answer(self, channel: int, text: str) -> str | None:
         request = json.loads(text)
         method = request["method"]
-        if method == "list_games":
-            result = {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            result = {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         elif method in ("status", "client_hello"):
             result = {}
         else:

@@ -15,7 +15,7 @@ namespace BECore {
      * @brief The owner of the editor's `RemoteSession`: polls it once a frame and registers it in `RemoteSessionRegistry`
      *
      * Draws nothing. Listed in `WidgetsConfig.xml` before the panels, so they read what this frame's poll took. The link ends with the widget,
-     * so a switch to Game mode detaches.
+     * so a switch to Play mode detaches.
      */
     class RemoteSessionWidget : public IWidget {
         BE_CLASS(RemoteSessionWidget)

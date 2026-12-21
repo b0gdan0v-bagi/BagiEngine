@@ -143,7 +143,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(FileChangesPanelModelTest, ACommandOfAnotherModelIsNotTaken) {
-        EXPECT_FALSE(_model.RunCommand("game.pause", ""));
+        EXPECT_FALSE(_model.RunCommand("play.pause", ""));
         EXPECT_FALSE(_model.RunCommand("fileChanges.unknown", ""));
     }
 

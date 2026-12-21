@@ -3,7 +3,7 @@
 
     python3 tools/docs/check_guide.py [--root DIR]
 
-Exit 0 when clean (also when docs/guide/ has no page: a game that carries the engine), 1 with one line per
+Exit 0 when clean (also when docs/guide/ has no page: an app that carries the engine), 1 with one line per
 finding, `<page>:<line>: <message>`. Standard library only, Python 3.10+. The rules are in tools/docs/CLAUDE.md.
 """
 

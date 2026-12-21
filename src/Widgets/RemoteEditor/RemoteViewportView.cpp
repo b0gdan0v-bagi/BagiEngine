@@ -28,7 +28,7 @@ namespace BECore {
         String PictureSentence(const RemoteCallError& error) {
             String text = error.code.empty() ? Format("No new picture: {}", error.message) : Format("No new picture ({}): {}", error.code, error.message);
             if (StringView(error.code) == ScreenshotErrors::kCaptureFailed) {
-                text += ". A desktop game gives a picture with --headless or --backend=sdl-gpu";
+                text += ". A desktop app gives a picture with --headless or --backend=sdl-gpu";
             }
             return text;
         }

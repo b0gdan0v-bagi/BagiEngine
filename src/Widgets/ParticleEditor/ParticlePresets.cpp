@@ -14,8 +14,8 @@ namespace BECore {
 
     namespace {
 
-        /// In the order of ParticlePresetOrigin; another stem for the game's file, because a game file of the engine's name would replace the whole engine file
-        constexpr Array<StringView, 2> kFileNames = {"ParticlePresets.xml", "GameParticlePresets.xml"};
+        /// In the order of ParticlePresetOrigin; another stem for the app's file, because an app file of the engine's name would replace the whole engine file
+        constexpr Array<StringView, 2> kFileNames = {"ParticlePresets.xml", "AppParticlePresets.xml"};
 
         bool IsNameChar(char c) {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-';
@@ -110,7 +110,7 @@ namespace BECore {
         if (layers.empty()) {
             return {};
         }
-        return (origin == ParticlePresetOrigin::Game ? layers.back() : layers.front()) / fileName;
+        return (origin == ParticlePresetOrigin::App ? layers.back() : layers.front()) / fileName;
     }
 
     void ParticlePresets::Reload() {
@@ -136,18 +136,18 @@ namespace BECore {
     void ParticlePresets::RebuildListing() {
         _listing.clear();
         const Vector<ParticlePresetEntry>& engine = TableOf(ParticlePresetOrigin::Engine).entries;
-        const Vector<ParticlePresetEntry>& game = TableOf(ParticlePresetOrigin::Game).entries;
-        _listing.reserve(engine.size() + game.size());
+        const Vector<ParticlePresetEntry>& app = TableOf(ParticlePresetOrigin::App).entries;
+        _listing.reserve(engine.size() + app.size());
         size_t e = 0;
-        size_t g = 0;
-        while (e < engine.size() || g < game.size()) {
-            const bool fromGame = e == engine.size() || (g < game.size() && game[g].name <= engine[e].name);
-            const ParticlePresetEntry& entry = fromGame ? game[g] : engine[e];
-            if (fromGame && e < engine.size() && game[g].name == engine[e].name) {
+        size_t a = 0;
+        while (e < engine.size() || a < app.size()) {
+            const bool fromApp = e == engine.size() || (a < app.size() && app[a].name <= engine[e].name);
+            const ParticlePresetEntry& entry = fromApp ? app[a] : engine[e];
+            if (fromApp && e < engine.size() && app[a].name == engine[e].name) {
                 ++e;
             }
-            _listing.push_back({StringView(entry.name.data(), entry.name.size()), fromGame ? ParticlePresetOrigin::Game : ParticlePresetOrigin::Engine});
-            ++(fromGame ? g : e);
+            _listing.push_back({StringView(entry.name.data(), entry.name.size()), fromApp ? ParticlePresetOrigin::App : ParticlePresetOrigin::Engine});
+            ++(fromApp ? a : e);
         }
     }
 
@@ -158,7 +158,7 @@ namespace BECore {
     }
 
     const ParticleEffect* ParticlePresets::Find(StringView name) const {
-        for (const ParticlePresetOrigin origin : {ParticlePresetOrigin::Game, ParticlePresetOrigin::Engine}) {
+        for (const ParticlePresetOrigin origin : {ParticlePresetOrigin::App, ParticlePresetOrigin::Engine}) {
             if (const ParticlePresetEntry* const entry = FindEntry(origin, name)) {
                 return &entry->effect;
             }
@@ -167,7 +167,7 @@ namespace BECore {
     }
 
     Optional<ParticlePresetOrigin> ParticlePresets::OriginOf(StringView name) const {
-        for (const ParticlePresetOrigin origin : {ParticlePresetOrigin::Game, ParticlePresetOrigin::Engine}) {
+        for (const ParticlePresetOrigin origin : {ParticlePresetOrigin::App, ParticlePresetOrigin::Engine}) {
             if (FindEntry(origin, name) != nullptr) {
                 return origin;
             }
@@ -179,7 +179,7 @@ namespace BECore {
         if (!IsValidName(name)) {
             return std::unexpected<String>(Format("'{}' is not a preset name: use 1 to {} letters, digits, spaces, '_' or '-', with no space at either end", name, kMaxNameBytes));
         }
-        const ParticlePresetOrigin origin = ParticlePresetOrigin::Game;
+        const ParticlePresetOrigin origin = ParticlePresetOrigin::App;
         const StringView fileName = kFileNames[static_cast<size_t>(origin)];
         Table& table = TableOf(origin);
         if (table.unreadable) {

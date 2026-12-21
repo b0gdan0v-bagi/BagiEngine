@@ -1117,8 +1117,8 @@ def check_export(export: EditsExport | None, written: list[int], label: str = "(
     problems = []
     if not export.page_game:
         problems.append(f"{label}: the page's manifest.json has no game, so the package's cannot be compared")
-    elif manifest.game != export.page_game:
-        problems.append(f"{label}: the package's game is {manifest.game!r}, the page's manifest.json says {export.page_game!r}")
+    elif manifest.app != export.page_game:
+        problems.append(f"{label}: the package's game is {manifest.app!r}, the page's manifest.json says {export.page_game!r}")
     record = export.base
     if record is None:
         problems.append(f"{label}: the page reports no record (Module.bagiEdits.base is null), so the package's build cannot be compared")
@@ -2102,14 +2102,14 @@ def run_apply(package_path: Path, checkout: Path) -> tuple[int, str]:
 
 def apply_package(package_path: Path) -> EditsApply:
     """Check 11 (a): applies the zip the page downloaded, twice, to a temporary git checkout whose CMakeLists.txt calls
-    be_add_game_executable for the package's game (the content root is then the checkout itself, as in a game's repository). The
+    be_add_app_executable for the package's game (the content root is then the checkout itself, as in a game's repository). The
     tool's warning that the page's commit is not in this checkout is expected: the file is `new`, which needs no base."""
     result = EditsApply()
     if shutil.which("git") is None:
         result.note = "git is not on PATH, so the zip was not applied to a checkout"
         return result
     try:
-        game = edits_package.read_package(package_path).manifest.game
+        game = edits_package.read_package(package_path).manifest.app
         with tempfile.TemporaryDirectory(prefix="web_smoke_checkout_") as folder:
             checkout = edits_fixtures.init_repository(Path(folder) / EDITS_APPLY_CHECKOUT_NAME)
             edits_fixtures.write_files(checkout, {"CMakeLists.txt": edits_fixtures.GAME_CMAKE.format(game=game).encode("utf-8")})

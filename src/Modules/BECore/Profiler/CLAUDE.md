@@ -53,16 +53,16 @@ The frames the views show come from `FrameRingBackend`: `Ring/CLAUDE.md` (epochs
 - `frameMs` is end to end without the loop's waits.
 - **Stages nest** (`SceneUpdate` in `Update`, `SceneDraw` in `Render`). `Wait` (the Vulkan fence and swapchain acquire) is a sibling inside `cpuMs`; SDL and web have no such stage, so their vsync wait stays in `Present`. `Submit` (`SubmitBatch()`) is nested in whichever stage flushed, so a sum of stages leaves it out.
 - `gpuMs` is the one source of GPU time: the newest frame the GPU finished, so some frames old; 0 means no value.
-- A held frame of a paused game is marked `paused`: it is not a game frame, so averages leave it out.
+- A held frame of a paused app is marked `paused`: it is not a game frame, so averages leave it out.
 
 **Control methods** (`ProfilerControl.cpp`): `frame_stats`, `profiler_dump`, `zone_allocs`, `memory_stats`, each an MCP tool of the same name. The answers are reflected structs (`ProfilerAnswers.h`) except `frame_stats`, streamed by hand because its frames hold objects keyed by names a module chooses, which a reflected map cannot write.
 
 ## The views
 
 - **Ctrl+Shift+P** is read from the raw `SDLEventWrapper` by the panel's model and the overlay themselves, so it works over an ImGui text field. Ctrl+P is the editor's command palette.
-- **Game mode:** `ProfilerOverlayWidget` (`src/Widgets/`), listed in `config/GameWidgetsConfig.xml`; a game with its own file adds the entry itself. It is compiled in every build, so a config that lists it never fails; a plain Release ignores the chord, and a build without `BE_PROFILER` shows frame lines and no zones. It runs the ring only while visible.
+- **Play mode:** `ProfilerOverlayWidget` (`src/Widgets/`), listed in `config/PlayWidgetsConfig.xml`; an app with its own file adds the entry itself. It is compiled in every build, so a config that lists it never fails; a plain Release ignores the chord, and a build without `BE_PROFILER` shows frame lines and no zones. It runs the ring only while visible.
 - **The overlay keeps its own cost out of its numbers:** its draws are under `ScopedRenderCountersPause`, its allocations under `ScopedAllocCountersPause` (`Alloc/CLAUDE.md`, "Pause"), and its draw is one zone `Profiler overlay` with a `ScopedRingPause` inside, which the top-zones list skips.
-- **Export:** Ctrl+Shift+T or a click on `Save trace` saves the last seconds of the ring (a file in the working folder on the desktop, a download in the browser). The click goes through `UIInput`, so the press does not reach the game.
+- **Export:** Ctrl+Shift+T or a click on `Save trace` saves the last seconds of the ring (a file in the working folder on the desktop, a download in the browser). The click goes through `UIInput`, so the press does not reach the app.
 - **Editor:** the Profiler panel (`src/Widgets/Profiler/CLAUDE.md`). While open, its model holds a `ScopedAllocCountersPause` from `Update` to `EndUpdate`, so the panel's allocations are not in the counts it shows.
 
 ## Tracy (`ENGINE_PROFILER_TRACY`)

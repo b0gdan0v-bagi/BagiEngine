@@ -6,7 +6,7 @@ The hook's logic is .claude/hooks/bagi-session-start.sh of the engine; a checkou
 the job pool by itself.
 
     python3 CI/scripts/check_session_hook.py                          (the engine)
-    python3 engine/CI/scripts/check_session_hook.py --root .          (a game)
+    python3 engine/CI/scripts/check_session_hook.py --root .          (an app)
 
 Exit code 0 when the settings hold the entry, 1 with one line per problem and the block to put there, 77 when the checkout
 has no Claude Code setup. It reads files only. Standard library only.
@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     for problem in problems:
         print(problem, file=sys.stderr)
     print(f"\nPut this into {root / SETTINGS}:\n{block_of(reference)}\n\n"
-          "A game with no settings of its own: cp engine/.claude/settings.json .claude/settings.json", file=sys.stderr)
+          "An app with no settings of its own: cp engine/.claude/settings.json .claude/settings.json", file=sys.stderr)
     return EXIT_PROBLEMS
 
 

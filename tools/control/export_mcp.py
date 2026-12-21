@@ -35,7 +35,7 @@ SCRIPT_GUIDE_TOOLS = ("script_guide",)
 # The arguments the control method names otherwise
 RENAMES = {"viewport_screenshot": {"max_size": "maxSize"}, "screenshot": {"max_size": "maxSize"}, "scene_add_component": {"component": "type"}}
 # The text arguments the C++ server adds when the client gave none; bagi_mcp.py sends the same ones from its own code
-DEFAULTS = {"doc_list": {"scope": "game"}}
+DEFAULTS = {"doc_list": {"scope": "app"}}
 
 EXIT_FRESH = 0
 EXIT_STALE = 1

@@ -23,11 +23,11 @@ python3 engine/tools/skeleton/spine_import.py <export.json> -o <name>.skeleton.x
 python3 engine/tools/skeleton/gltf_import.py <model.glb> -o <name>.skeleton.xml [--scale <units per metre>] [--sprite-prefix <text>] [--check]
 ```
 
-The skeleton's `name` is `<name>`. The sprite names it draws are printed to stdout: the data holds no path, so the game adds them to its `TextureLibrary`. `--sprite-prefix` keeps two characters apart, because those names are global. `--check` writes nothing and exits 1 when the file differs. Exit 0, 1 (a refusal or a difference), 2 (a bad command line, a file that cannot be read or written).
+The skeleton's `name` is `<name>`. The sprite names it draws are printed to stdout: the data holds no path, so the app adds them to its `TextureLibrary`. `--sprite-prefix` keeps two characters apart, because those names are global. `--check` writes nothing and exits 1 when the file differs. Exit 0, 1 (a refusal or a difference), 2 (a bad command line, a file that cannot be read or written).
 
 ## The sample
 
-A puppet with an atlas of its own drawing (no third-party art), to look at and to test against: `assets/skeleton/puppet.skeleton.xml`, `assets/skeleton/puppet.png` and the sprite entries that name its parts, `docs/guide/examples/skeleton/config/TextureLibrary.xml` (the engine ships no library, a game brings its own). **None of the three is edited by hand:** change the script and run it (ctest `BagiSkeletonSample`).
+A puppet with an atlas of its own drawing (no third-party art), to look at and to test against: `assets/skeleton/puppet.skeleton.xml`, `assets/skeleton/puppet.png` and the sprite entries that name its parts, `docs/guide/examples/skeleton/config/TextureLibrary.xml` (the engine ships no library, an app brings its own). **None of the three is edited by hand:** change the script and run it (ctest `BagiSkeletonSample`).
 
 ## Licence
 

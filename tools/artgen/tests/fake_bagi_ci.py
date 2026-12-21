@@ -45,15 +45,15 @@ def command(folder):
     return [sys.executable, str(program)]
 
 
-def make_source(folder, runs, game_root=None):
+def make_source(folder, runs, app_root=None):
     """Makes the files of the picks into `folder` by `ci_generate` on the fake generator; `runs` is a list of
     `(preset, subject, count, first seed)`. Returns `folder`."""
     folder = Path(folder)
-    game_root = Path(game_root) if game_root else folder.parent / "source_game"
+    app_root = Path(app_root) if app_root else folder.parent / "source_game"
     for index, (preset, subject, count, seed) in enumerate(runs):
         out = folder.parent / f"{folder.name}_gen{index}"
         code = ci_generate.main(
-            ["--game-root", str(game_root), "--preset", preset, "--count", str(count), "--seed", str(seed), "--out", str(out), "--generator", "fake"],
+            ["--app-root", str(app_root), "--preset", preset, "--count", str(count), "--seed", str(seed), "--out", str(out), "--generator", "fake"],
             environ={ci_generate.SUBJECT_ENV: subject},
         )
         assert code == ci_generate.EXIT_OK

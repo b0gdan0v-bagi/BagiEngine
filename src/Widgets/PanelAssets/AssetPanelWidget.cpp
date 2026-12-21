@@ -4,8 +4,8 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
-#include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
+#include <Games/AppEditorTools.h>
+#include <Games/AppManager.h>
 #include <Generated/AssetPanelWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
@@ -75,12 +75,12 @@ namespace BECore {
         return _configs != nullptr ? *_configs : CoreManager::GetConfigManager();
     }
 
-    const GameEditorTools* AssetPanelWidget::GameTools() const {
-        return GameManager::IsInstanceCreated() ? &GameManager::GetInstance().GetEditorTools() : nullptr;
+    const AppEditorTools* AssetPanelWidget::AppTools() const {
+        return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
     }
 
     uint64_t AssetPanelWidget::RegistryVersion() const {
-        const GameEditorTools* tools = GameTools();
+        const AppEditorTools* tools = AppTools();
         return tools != nullptr ? tools->GetVersion() : 0;
     }
 
@@ -88,13 +88,13 @@ namespace BECore {
         if (FindEditorCommand(name) != nullptr) {
             return true;
         }
-        _namesGameCommand = true;
-        const GameEditorTools* tools = GameTools();
+        _namesAppCommand = true;
+        const AppEditorTools* tools = AppTools();
         return tools != nullptr && tools->FindCommand(name);
     }
 
     void AssetPanelWidget::LoadAsset() {
-        _namesGameCommand = false;
+        _namesAppCommand = false;
         _seenRegistryVersion = RegistryVersion();
         const auto isKnownCommand = [this](StringView name) { return IsKnownCommand(name); };
         const FunctionRef<bool(StringView)> knownCommand(isKnownCommand);
@@ -308,7 +308,7 @@ namespace BECore {
         // A bar nobody drew last frame still owes its models the end of that frame
         EndBarFrame();
         // A game starting, switching or stopping decides again which of the asset's command names exist
-        if (_namesGameCommand && RegistryVersion() != _seenRegistryVersion) {
+        if (_namesAppCommand && RegistryVersion() != _seenRegistryVersion) {
             _reloadPending = true;
         }
         ApplyPendingReload();
@@ -413,9 +413,9 @@ namespace BECore {
             const StringView name(_result.command);
             if (const EditorCommand* command = FindEditorCommand(name)) {
                 EditorCommandEvent::Emit(command->id, _result.argument);
-            } else if (const GameEditorTools* tools = GameTools()) {
-                // `GameCommandRunner` answers a game's method id; the name came from the registry, not from the file's text
-                if (const IntrusivePtr<GameToolCommandEntry> entry = tools->FindCommand(name)) {
+            } else if (const AppEditorTools* tools = AppTools()) {
+                // `AppCommandRunner` answers a game's method id; the name came from the registry, not from the file's text
+                if (const IntrusivePtr<AppToolCommandEntry> entry = tools->FindCommand(name)) {
                     EditorCommandEvent::Emit(PoolString::Intern(StringView(entry->method)), _result.argument);
                 }
             }

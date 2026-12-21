@@ -313,4 +313,4 @@ def test_the_game_and_its_preset_give_the_schema_to_export(workspace: Workspace,
     assert main([*args, "--exe", str(game)]) == 0
     assert (workspace.exported_dir / "Heroes.csv").read_bytes() == (EXPORTED / "Heroes.csv").read_bytes()
     write_executable(tmp_path / "repo" / "build" / "debug" / "bin" / "Game", run_script(FAKE_GAME))
-    assert main([*args, "--preset", "debug", "--game", "Game", "--root", str(tmp_path / "repo"), "--force"]) == 0
+    assert main([*args, "--preset", "debug", "--app", "Game", "--root", str(tmp_path / "repo"), "--force"]) == 0

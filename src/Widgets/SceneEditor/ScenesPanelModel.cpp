@@ -14,7 +14,7 @@
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNodeFiles.h>
 #include <EASTL/algorithm.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/ScenesPanelModel.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -27,7 +27,7 @@ namespace BECore {
     namespace {
 
         constexpr StringView kRemoteText = "The editor shows an attached program: its scenes are not switched, made or deleted here.";
-        constexpr StringView kPlayText = "Stop the game first: the scenes hold what it did.";
+        constexpr StringView kPlayText = "Stop the app first: the scenes hold what it did.";
         constexpr StringView kNoEditorText = "There is no Scene Editor here: scenes are switched, made and deleted there.";
         constexpr StringView kNoSceneText = "Open a scene first: a new scene takes the view size of the open one.";
 
@@ -112,12 +112,16 @@ namespace BECore {
             }
         }
         // No manifest says it: a registered game shows its own scene when it starts
-        const GameManager& games = GameManager::GetInstance();
-        if (const IGame* const selected = games.GetSelected()) {
-            _startScenes.push_back(selected->GetSceneName());
+        const AppManager& games = AppManager::GetInstance();
+        if (const IApp* const selected = games.GetSelected()) {
+            if (const PoolString scene = selected->GetSceneName(); !scene.Empty()) {
+                _startScenes.push_back(scene);
+            }
         }
-        for (const IntrusivePtr<IGame>& game : games.GetAll()) {
-            _startScenes.push_back(game->GetSceneName());
+        for (const IntrusivePtr<IApp>& game : games.GetAll()) {
+            if (const PoolString scene = game->GetSceneName(); !scene.Empty()) {
+                _startScenes.push_back(scene);
+            }
         }
     }
 
@@ -354,12 +358,12 @@ namespace BECore {
             return nullptr;
         }
         if (scenes.GetScenes().size() < 2) {
-            Fail(Format("'{}' is the only scene: a game needs one.", name));
+            Fail(Format("'{}' is the only scene: an app needs one.", name));
             return nullptr;
         }
         ReadStartScenes();
         if (eastl::find(_startScenes.begin(), _startScenes.end(), *known) != _startScenes.end()) {
-            Fail(Format("The game starts at the scene '{}', so it cannot be deleted.", name));
+            Fail(Format("The app starts at the scene '{}', so it cannot be deleted.", name));
             return nullptr;
         }
         return scene;

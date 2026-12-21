@@ -2,7 +2,7 @@
 #include <BECore/Clipboard/FakeClipboard.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/Alloc/AllocTracker.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <Common/DestroyTally.h>
 #include <Common/Printers.h>
 #include <Events/ClipboardEvents.h>

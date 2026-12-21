@@ -231,22 +231,22 @@ namespace BECore {
         RegisterSetControl(service);
 
         service.DescribeMethod("artgen_generate",
-                               ControlMethodInfo{"Asks the art generation service for images of a style preset of the game (the Generate panel's button)",
-                                                 {ControlParamInfo{"preset", "string|object", true, "a preset name (the game's, else the engine's starter), or a preset object (a draft)"},
+                               ControlMethodInfo{"Asks the art generation service for images of a style preset of the app (the Generate panel's button)",
+                                                 {ControlParamInfo{"preset", "string|object", true, "a preset name (the app's, else the engine's starter), or a preset object (a draft)"},
                                                   ControlParamInfo{"presetName", "string", false, "with a draft: the name it is shown under"},
                                                   ControlParamInfo{"subject", "string", true, "what to draw; replaces {subject} in the preset's prompt"},
                                                   ControlParamInfo{"count", "integer", false, "images, 1 to 16 (default 4)"},
                                                   ControlParamInfo{"seed", "integer", false, "the first seed; image i takes seed + i (default random)"},
                                                   ControlParamInfo{"reference", "object", false,
-                                                                   "a picture the images start from: {mode (init), image (a path relative to the game root, or absolute), weight (0 to 1, how "
+                                                                   "a picture the images start from: {mode (init), image (a path relative to the app root, or absolute), weight (0 to 1, how "
                                                                    "strongly the picture holds; the mode's default when missing)}; replaces the preset's own reference"},
                                                   ControlParamInfo{"maxCost", "number", false, "USD this run may spend on a paid provider at most; it can only lower the service's limit of a run"}}});
         service.DescribeMethod(
             "artgen_accept",
             ControlMethodInfo{
-                "Makes an image of the current run a sprite of the game (trimmed to what is drawn and downscaled, a PNG into assets/artgen, "
-                "TextureLibrary entry, reload), a sound a clip (processed, a WAV into assets/artgen or over a clip path of the game, reload), or a "
-                "model a .glb of the game (checked by the engine, into assets/artgen, reload)",
+                "Makes an image of the current run a sprite of the app (trimmed to what is drawn and downscaled, a PNG into assets/artgen, "
+                "TextureLibrary entry, reload), a sound a clip (processed, a WAV into assets/artgen or over a clip path of the app, reload), or a "
+                "model a .glb of the app (checked by the engine, into assets/artgen, reload)",
                 {ControlParamInfo{"seed", "integer", true, "the seed of the image, sound or model (artgen_state.run.variants)"},
                  ControlParamInfo{"sprite", "string", false, "an image: the sprite name, 1 to 64 of A-Z a-z 0-9 _ -"},
                  ControlParamInfo{"image", "object", false,
@@ -254,7 +254,7 @@ namespace BECore {
                                   "defaults)"},
                  ControlParamInfo{"atlas", "string", false, "an image: the atlas group the sprite joins and packs into; \"\" for none; missing keeps the preset's atlas key (none when it has none)"},
                  ControlParamInfo{"name", "string", false, "a sound: the clip assets/artgen/<name>.wav; a model (required, 1 to 64 of A-Z a-z 0-9 _ -): assets/artgen/<name>.glb"},
-                 ControlParamInfo{"clip", "string", false, "a sound: instead of name, the game's clip to replace (assets/.../x.wav)"},
+                 ControlParamInfo{"clip", "string", false, "a sound: instead of name, the app's clip to replace (assets/.../x.wav)"},
                  ControlParamInfo{"sound", "object", false, "a sound: mono, trimDb, maxSeconds, sampleRate, fadeInMs, fadeOutMs, peakDb (null: off)"},
                  ControlParamInfo{"useOnSelected", "boolean", false, "also put it on the node selected in the scene editor"}}});
         service.DescribeMethod(
@@ -267,12 +267,12 @@ namespace BECore {
         service.DescribeMethod("artgen_setup", ControlMethodInfo{"Asks the art generation service to plan, install, start or stop its generator (the panel's Set up / Start / Stop)",
                                                                  {ControlParamInfo{"action", "string", true, "Plan, Install, Start, Stop, or cancel (an install in work)"}}});
         Register<&ArtGenSession::HandleSavePreset>(service, *this, "artgen_save_preset");
-        service.DescribeMethod("artgen_save_preset", ControlMethodInfo{"Writes a style preset of the game (artgen/presets/<name>.json), as the panel's Save does",
+        service.DescribeMethod("artgen_save_preset", ControlMethodInfo{"Writes a style preset of the app (artgen/presets/<name>.json), as the panel's Save does",
                                                                        {ControlParamInfo{"name", "string", true, "1 to 64 of A-Z a-z 0-9 _ -"},
                                                                         ControlParamInfo{"preset", "object", true, "the preset (tools/artgen/CLAUDE.md, \"Presets\")"}}});
         service.DescribeMethod(
             "artgen_poll",
-            ControlMethodInfo{"Called by the art generation service: its status in, the game root and a new request (with outDir and name for a job of a set) or a cancel out", {}, /*quiet=*/true});
+            ControlMethodInfo{"Called by the art generation service: its status in, the app root and a new request (with outDir and name for a job of a set) or a cancel out", {}, /*quiet=*/true});
         service.DescribeMethod("artgen_progress",
                                ControlMethodInfo{"Called by the art generation service: how far the image in work is; stale when the request is not the current one", {}, /*quiet=*/true});
         service.DescribeMethod("artgen_image", ControlMethodInfo{"Called by the art generation service: one finished image or sound of the request", {}, /*quiet=*/true});
@@ -435,10 +435,10 @@ namespace BECore {
         if (auto shape = CheckArtGenPresetShape(preset); !shape) {
             return std::unexpected(shape.error());
         }
-        if (_gameRoot.empty()) {
-            return std::unexpected(String("no game root to save into"));
+        if (_appRoot.empty()) {
+            return std::unexpected(String("no app root to save into"));
         }
-        const Path folder = Path(StringView(_gameRoot)) / "artgen" / "presets";
+        const Path folder = Path(StringView(_appRoot)) / "artgen" / "presets";
         if (auto made = CreateDirectories(folder); !made) {
             return std::unexpected(Format("cannot make {}: {}", folder.View(), made.error()));
         }
@@ -446,11 +446,11 @@ namespace BECore {
         if (auto written = WriteFileAtomically(path, FormatArtGenPresetFile(preset)); !written) {
             return std::unexpected(written.error());
         }
-        // Shown at once as the game's own; the service checks it at the look the next poll asks for
+        // Shown at once as the app's own; the service checks it at the look the next poll asks for
         ArtGenPreset saved;
         saved.name = String(name);
         saved.title = GetParamString(preset, "title").value_or(saved.name);
-        saved.source = "game";
+        saved.source = "app";
         saved.provider = ArtGenProviderOfContent(preset);
         saved.kind = KindOfContent(preset);
         saved.data = String(presetText);
@@ -632,7 +632,7 @@ namespace BECore {
         if (cancel) {
             writer.Member("cancel", *cancel);
         }
-        writer.Member("gameRoot", StringView(_gameRoot));
+        writer.Member("appRoot", StringView(_appRoot));
         if (refresh) {
             writer.Member("refresh", true);
         }
@@ -723,7 +723,7 @@ namespace BECore {
             ArtGenPreset preset;
             preset.name = StringOr(item, "name");
             preset.title = StringOr(item, "title", StringView(preset.name.data(), preset.name.size()));
-            preset.source = StringOr(item, "source", "game");
+            preset.source = StringOr(item, "source", "app");
             preset.kind = StringOr(item, "kind", "image");
             preset.provider = StringOr(item, "provider", kArtGenDefaultProvider);
             preset.error = StringOr(item, "error");
@@ -1198,7 +1198,7 @@ namespace BECore {
         setup.cancelRequested = _setup.cancelRequested;
 
         state.sets = BuildSetSummaries();
-        state.gameRoot = _gameRoot;
+        state.appRoot = _appRoot;
         return state;
     }
 

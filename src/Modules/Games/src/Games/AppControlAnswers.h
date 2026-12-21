@@ -1,0 +1,83 @@
+#pragma once
+
+#include <BECore/Control/ControlClock.h>
+#include <BECore/Control/JsonPayload.h>
+#include <BECore/Memory/ArenaAllocator.h>
+#include <BECore/PoolString/PoolString.h>
+#include <BECore/Reflection/ReflectionMarkers.h>
+#include <BECore/Types/Types.h>
+#include <cstdint>
+
+namespace BECore {
+
+    /// One app of `list_apps`
+    struct AppListedApp {
+        BE_CLASS(AppListedApp)
+
+        BE_REFLECT_FIELD bool controllable = false;
+        BE_REFLECT_FIELD PoolString name;
+        BE_REFLECT_FIELD PoolString scene;
+    };
+
+    /// `list_apps`: no `active` member while no app is active
+    struct AppListAnswer {
+        BE_CLASS(AppListAnswer)
+
+        BE_REFLECT_FIELD Optional<PoolString> active;
+        BE_REFLECT_FIELD ArenaVector<AppListedApp> apps;
+    };
+
+    /// `switch_app`
+    struct AppSwitchAnswer {
+        BE_CLASS(AppSwitchAnswer)
+
+        BE_REFLECT_FIELD PoolString active;
+    };
+
+    /// `reset` and `set_state`: the app and its state version. `reset` of an app that cannot be controlled has no state version, hence no `version` member
+    struct AppVersionAnswer {
+        BE_CLASS(AppVersionAnswer)
+
+        BE_REFLECT_FIELD PoolString app;
+        BE_REFLECT_FIELD Optional<uint64_t> version;
+    };
+
+    /// `run_until`: the clock of `step` and how the wait ended. `app` and `version` are left out when no app can be read (an `event` wait needs none)
+    struct AppRunUntilAnswer : ControlClock {
+        BE_CLASS(AppRunUntilAnswer)
+
+        BE_REFLECT_FIELD Optional<PoolString> app;
+        BE_REFLECT_FIELD uint32_t frames = 0;
+        BE_REFLECT_FIELD bool met = false;
+        BE_REFLECT_FIELD Optional<PoolString> reason;
+        BE_REFLECT_FIELD Optional<uint64_t> version;
+    };
+
+    /// `get_state` and the `state_changed` push. `state` is the app's own document, written by its `WriteState` (the push: the text of it, left out when the state failed)
+    struct AppStateAnswer {
+        BE_CLASS(AppStateAnswer)
+
+        BE_REFLECT_FIELD PoolString app;
+        BE_REFLECT_FIELD Optional<JsonPayload> state;
+        BE_REFLECT_FIELD uint64_t version = 0;
+    };
+
+    /// `list_actions`: `actions` is the app's own array, written by its `WriteActions`
+    struct AppActionsAnswer {
+        BE_CLASS(AppActionsAnswer)
+
+        BE_REFLECT_FIELD JsonPayload actions;
+        BE_REFLECT_FIELD PoolString app;
+        BE_REFLECT_FIELD uint64_t version = 0;
+    };
+
+    /// `perform_action`: `outcome` is what the app's `PerformAction` answered, `version` the state version after the action
+    struct AppActionAnswer {
+        BE_CLASS(AppActionAnswer)
+
+        BE_REFLECT_FIELD PoolString app;
+        BE_REFLECT_FIELD JsonPayload outcome;
+        BE_REFLECT_FIELD uint64_t version = 0;
+    };
+
+}  // namespace BECore

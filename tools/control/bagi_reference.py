@@ -92,7 +92,7 @@ def check_reference(spec: ReferenceSpec, answer: Any, base: Path, update: bool, 
 
 
 def _update(path: Path, actual_png: bytes, actual: PngImage) -> ReferenceCheck:
-    """Makes `path` the game's picture when it is missing or differs at threshold 0; the bytes are the game's own."""
+    """Makes `path` the app's picture when it is missing or differs at threshold 0; the bytes are the app's own."""
     verb, detail = "created", ""
     try:
         old = read_png(path.read_bytes())

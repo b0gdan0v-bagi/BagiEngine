@@ -289,25 +289,25 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("stop"), nullptr);
 
         ASSERT_NO_FATAL_FAILURE(Click("play"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePlay), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 1u);
 
         _host->playModel.Sync(false, false, 1.0);
         Settle();
         EXPECT_EQ(Find("play"), nullptr);
         EXPECT_NE(Find("stop"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click("stop"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePlay), 2u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 2u);
     }
 
     TEST_F(MainToolbarAssetTest, PauseIsDisabledWhileStoppedAndRunsItsCommandWhileTheGameRuns) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 0u) << "a disabled button gives no click";
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 0u) << "a disabled button gives no click";
 
         _host->playModel.Sync(false, false, 1.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 1u);
     }
 
     TEST_F(MainToolbarAssetTest, ASpeedButtonRunsTheCommandWithItsNumberOnlyWhileTheGameRuns) {
@@ -316,14 +316,14 @@ namespace BECore::Tests {
         for (const SpeedButton& button : kSpeedButtons) {
             EXPECT_EQ(FindText(button.label), nullptr) << "a disabled dropdown does not open: " << String(button.label).c_str();
         }
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameTimeScale), 0u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayTimeScale), 0u);
 
         _host->playModel.Sync(false, false, 1.0);
         Settle();
         size_t clicks = 0;
         for (const SpeedButton& button : kSpeedButtons) {
             ASSERT_NO_FATAL_FAILURE(ClickSpeed(button.label));
-            EXPECT_EQ(_commands.Count(EditorCommandIds::kGameTimeScale), ++clicks) << String(button.label).c_str();
+            EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayTimeScale), ++clicks) << String(button.label).c_str();
             EXPECT_EQ(StringView(_commands.lastArgument), button.argument);
             EXPECT_EQ(FindText(button.label), nullptr) << "a click closes the dropdown";
         }
@@ -347,7 +347,7 @@ namespace BECore::Tests {
     TEST_F(MainToolbarAssetTest, StepIsDisabledUntilPausedAndRepeatsWhileTheButtonIsHeld) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("step"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameStep), 0u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayStep), 0u);
 
         _host->playModel.Sync(false, true, 1.0);
         Settle();
@@ -363,7 +363,7 @@ namespace BECore::Tests {
         io.AddMouseButtonEvent(0, false);
         Frame();
 
-        EXPECT_GT(_commands.Count(EditorCommandIds::kGameStep), 1u);
+        EXPECT_GT(_commands.Count(EditorCommandIds::kPlayStep), 1u);
     }
 
     TEST_F(MainToolbarAssetTest, TheButtonsSitInOneRowInTheMiddleOfTheBarWithEqualGapsOnBothSides) {

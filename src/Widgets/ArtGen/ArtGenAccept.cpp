@@ -224,7 +224,7 @@ namespace BECore {
         String clipPath;
         if (!target.clip.empty() && target.name.empty()) {
             if (!IsValidClipPath(StringView(target.clip))) {
-                return std::unexpected(Format("'{}' is not a clip path of the game (assets/<folders>/<name>.wav)", target.clip));
+                return std::unexpected(Format("'{}' is not a clip path of the app (assets/<folders>/<name>.wav)", target.clip));
             }
             clipPath = target.clip;
         } else if (target.clip.empty() && !target.name.empty()) {
@@ -303,7 +303,7 @@ namespace BECore {
         auto fail = [](const String& message) { return std::unexpected(ControlError{String("artgen_accept_failed"), message}); };
         const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
         if (assetsDir.Empty()) {
-            return fail(String("the game has no assets folder"));
+            return fail(String("the app has no assets folder"));
         }
         if (node != nullptr && !node->GetComponent<AudioSourceComponent>()) {
             return fail(Format("'{}' has no AudioSourceComponent", node->GetName().ToStringView()));
@@ -624,7 +624,7 @@ namespace BECore {
         const SpriteEntry entry = AcceptedSpriteEntry(library, name, texturePath, copied.width, copied.height);
         auto stored = StoreSpriteEntry(library, entry, save);
         if (!stored) {
-            return std::unexpected(Format("the PNG was already written over the game's file '{}', so the library entry was not updated: {}", copied.pngFile.View(), stored.error()));
+            return std::unexpected(Format("the PNG was already written over the app's file '{}', so the library entry was not updated: {}", copied.pngFile.View(), stored.error()));
         }
         AcceptStored result;
         result.saved = *stored;
@@ -636,10 +636,10 @@ namespace BECore {
         if (!repacked) {
             if (!repacked.error().atlasWritten) {
                 return std::unexpected(
-                    Format("the PNG was already written over the game's file '{}' and the library points to it, but atlas '{}' could not be repacked: {}; press Pack in the Sprite Library",
+                    Format("the PNG was already written over the app's file '{}' and the library points to it, but atlas '{}' could not be repacked: {}; press Pack in the Sprite Library",
                            copied.pngFile.View(), group.ToStringView(), repacked.error().reason));
             }
-            return std::unexpected(Format("the PNG was already written over the game's file '{}' and atlas '{}' was rewritten, but TextureLibrary.xml could not be saved, so the library entries "
+            return std::unexpected(Format("the PNG was already written over the app's file '{}' and atlas '{}' was rewritten, but TextureLibrary.xml could not be saved, so the library entries "
                                           "were not updated; press Pack in the Sprite Library",
                                           copied.pngFile.View(), group.ToStringView()));
         }
@@ -681,7 +681,7 @@ namespace BECore {
         gOpenBatch.reset();
         if (!committed) {
             return std::unexpected(
-                ControlError{String("artgen_accept_failed"), Format("{}; the PNGs of the accepted rows are in the game's assets, the library keeps its old entries", committed.error())});
+                ControlError{String("artgen_accept_failed"), Format("{}; the PNGs of the accepted rows are in the app's assets, the library keeps its old entries", committed.error())});
         }
         return {};
     }
@@ -689,7 +689,7 @@ namespace BECore {
     std::expected<ArtGenAccepted, String> AcceptVariant(const ArtGenVariant& variant, StringView sprite, const ArtGenImagePlan& plan) {
         const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
         if (assetsDir.Empty()) {
-            return std::unexpected(String("the game has no assets folder"));
+            return std::unexpected(String("the app has no assets folder"));
         }
         auto& library = CoreManager::GetTextureLibrary();
         if (!plan.atlas.empty()) {
@@ -815,7 +815,7 @@ namespace BECore {
         }
         const Path assetsDir = CoreManager::GetFileSystem().GetMountedPath(MountPoints::assets);
         if (assetsDir.Empty()) {
-            return fail(String("the game has no assets folder"));
+            return fail(String("the app has no assets folder"));
         }
         const Path media = assetsDir / kArtGenAssetsFolder / Format("{}{}", name, *extension);
         if (auto marked = MarkProvenanceKept(ProvenanceFileOf(media), seed, date); !marked) {

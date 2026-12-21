@@ -31,17 +31,17 @@ namespace BECore {
         constexpr const char* kQueueTip = "Make every subject with the preset above and this set's count and seed, one job after another; a set draws one seed for all its jobs when random";
         constexpr const char* kSingleRunNote = "A single run is in work on the Generate tab; the set starts after it";
         constexpr const char* kSetDraftNote =
-            "A set is made into artgen/out/<set>/ (drafts, git ignores them). Accept all, and a click on a variant of a live row, write into the game: assets/artgen/ and "
+            "A set is made into artgen/out/<set>/ (drafts, git ignores them). Accept all, and a click on a variant of a live row, write into the app: assets/artgen/ and "
             "config/TextureLibrary.xml, which are in git.";
         constexpr const char* kAcceptAllTip =
-            "Put a candidate of every row into the game under the row's name: the pick, else the first variant. It writes assets/artgen/<job>.png (.wav for a sound) with its "
+            "Put a candidate of every row into the app under the row's name: the pick, else the first variant. It writes assets/artgen/<job>.png (.wav for a sound) with its "
             ".artgen.json and, for images, the sprite in config/TextureLibrary.xml; these are in git. The other variants stay switchable until Keep";
         constexpr const char* kKeepTip =
-            "Keep this variant for good: the others are dropped from the set and the row can no longer be switched. Changes only the game's provenance file (\"kept\") and the manifest";
-        constexpr const char* kKeepAllTip = "Keep the shown variant of every live row for good: the others are dropped from the set and the rows can no longer be switched. Changes only the game's "
+            "Keep this variant for good: the others are dropped from the set and the row can no longer be switched. Changes only the app's provenance file (\"kept\") and the manifest";
+        constexpr const char* kKeepAllTip = "Keep the shown variant of every live row for good: the others are dropped from the set and the rows can no longer be switched. Changes only the app's "
                                             "provenance files (\"kept\") and the manifest";
         constexpr const char* kReplacedExplanation =
-            "The game has one file per name. A set that accepted this name later owns it, so this row is only a draft in artgen/out/: it cannot be switched or kept. Accept a newer set with this name "
+            "The app has one file per name. A set that accepted this name later owns it, so this row is only a draft in artgen/out/: it cannot be switched or kept. Accept a newer set with this name "
             "to take the file over.";
         // The list of sets shows this many lines at most, then scrolls
         constexpr size_t kSetListLines = 5;
@@ -157,7 +157,7 @@ namespace BECore {
             }
             std::snprintf(
                 out, size,
-                "Make %d more variant(s) of each of %d row(s) on a fresh seed and add them to the ones they have. Kept, failed and cancelled rows are left out; the pick and the game stay as they are",
+                "Make %d more variant(s) of each of %d row(s) on a fresh seed and add them to the ones they have. Kept, failed and cancelled rows are left out; the pick and the app stay as they are",
                 static_cast<int>(count), static_cast<int>(running));
             return running;
         }
@@ -296,7 +296,7 @@ namespace BECore {
         }
         const StringView name = session.ProviderOfSet(set);
         if (session.IsProviderReady(name)) {
-            std::snprintf(out, size, "Its jobs wait for the service to list the game's presets");
+            std::snprintf(out, size, "Its jobs wait for the service to list the app's presets");
             return true;
         }
         // The provider's own row, else what the service says of its generator
@@ -627,7 +627,7 @@ namespace BECore {
             }
         }
         auto& resources = CoreManager::GetResourceManager();
-        const Path root{StringView(session.GetGameRoot())};
+        const Path root{StringView(session.GetAppRoot())};
         for (const ArtGenSetVariant& variant : job.variants) {
             if (FindThumb(row, variant.seed) != nullptr) {
                 continue;
@@ -767,17 +767,17 @@ namespace BECore {
         const bool image = set.kind == kKindImage;
         switch (status) {
             case ArtGenRowStatus::NotInGame:
-                row.statusLine = Format("Not in the game. Accept all writes {}", file);
+                row.statusLine = Format("Not in the app. Accept all writes {}", file);
                 break;
             case ArtGenRowStatus::Live:
-                row.statusLine = image ? Format("In the game: {} (sprite '{}' in TextureLibrary); the other variants are one click away", file, name)
-                                       : Format("In the game: {}; the other variants are one click away", file);
+                row.statusLine = image ? Format("In the app: {} (sprite '{}' in TextureLibrary); the other variants are one click away", file, name)
+                                       : Format("In the app: {}; the other variants are one click away", file);
                 break;
             case ArtGenRowStatus::Kept:
                 row.statusLine = Format("Kept: {} is final", file);
                 break;
             case ArtGenRowStatus::Replaced:
-                row.statusLine = Format("Not in the game: set '{}' accepted the name '{}' later and owns {}", newerName, name, file);
+                row.statusLine = Format("Not in the app: set '{}' accepted the name '{}' later and owns {}", newerName, name, file);
                 break;
         }
     }
@@ -848,7 +848,7 @@ namespace BECore {
                 if (job.variants.empty()) {
                     ImGui::TextDisabled("No images");
                 } else if (live) {
-                    ImGui::TextDisabled("Click a variant to show it in the game");
+                    ImGui::TextDisabled("Click a variant to show it in the app");
                 } else if (!job.accepted) {
                     ImGui::TextDisabled("%s", job.pick ? "Click another variant to change the pick" : "Click a variant to pick it");
                 }
@@ -922,15 +922,15 @@ namespace BECore {
             ArtGenSwitch write;
             if (session.PickVariant(StringView(set.name), StringView(job.name), variant.seed, &write) == ArtGenSetEdit::WriteFailed) {
                 _acceptFailed = true;
-                _acceptMessage = Format("Could not show seed {} in the game: {}", variant.seed, write.error);
+                _acceptMessage = Format("Could not show seed {} in the app: {}", variant.seed, write.error);
             } else if (IsLive(job)) {
                 _acceptFailed = false;
                 _acceptMessage.clear();
             }
         }
-        const char* tip = IsLive(job) ? "Show this variant in the game" : "Pick this variant";
+        const char* tip = IsLive(job) ? "Show this variant in the app" : "Pick this variant";
         if (replaced) {
-            tip = "A newer set holds this name in the game";
+            tip = "A newer set holds this name in the app";
         } else if (kept) {
             tip = "Kept: this row is final";
         }
@@ -957,7 +957,7 @@ namespace BECore {
             const float inset = ImGui::GetStyle().ItemInnerSpacing.x;
             ImGui::SetCursorScreenPos(ImVec2(origin.x + inset, origin.y + inset));
             if (IconButton(ICON_LC_IMAGE_PLUS, kArtGenUseAsReferenceTip, "##reference")) {
-                if (auto reference = ArtGenReferenceOfVariant(StringView(session.GetGameRoot()), StringView(variant.kind), StringView(thumb->path))) {
+                if (auto reference = ArtGenReferenceOfVariant(StringView(session.GetAppRoot()), StringView(variant.kind), StringView(thumb->path))) {
                     session.SetReferenceSlot(std::move(*reference));
                 }
             }
@@ -1038,8 +1038,8 @@ namespace BECore {
                     written += row.as ? 1 : 0;
                     replaced += row.replacedBy ? 1 : 0;
                 }
-                _acceptMessage = replaced > 0 ? Format("Accepted {} row(s) into the game; {} left as they are: a newer set holds their names", written, replaced)
-                                              : Format("Accepted {} row(s) into the game", written);
+                _acceptMessage = replaced > 0 ? Format("Accepted {} row(s) into the app; {} left as they are: a newer set holds their names", written, replaced)
+                                              : Format("Accepted {} row(s) into the app", written);
             } else {
                 _acceptMessage = result.error().message;
             }

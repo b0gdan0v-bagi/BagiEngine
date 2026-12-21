@@ -6,7 +6,7 @@ Run by ctest as BagiDemoGuideScript.record_a_scenario.
 
 The scenario goes into a temporary folder, because a recording refuses a folder inside a git work tree; the folder is kept for the reader and its name printed; `--cleanup` (what ctest passes) removes it only after a pass, so a failed run leaves the pictures to look at.
 The pictures of a failed play go into the same folder (`--failures`), so two runs never share one.
-Exit code: 0 every claim held, 1 one did not (an assert), 77 the game is not built (ctest reads it as skipped).
+Exit code: 0 every claim held, 1 one did not (an assert), 77 the app is not built (ctest reads it as skipped).
 Standard library only; Python 3.10 or later.
 """
 
@@ -21,9 +21,9 @@ from pathlib import Path
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
-DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
+DEFAULT_APP = "build/macos-debug/bin/BagiDemo"
 EXIT_PASSED = 0
 EXIT_FAILED = 1
 EXIT_SKIPPED = 77
@@ -55,9 +55,9 @@ def show(label: str, code: int, output: str) -> None:
 
 def main() -> int:
     arguments = [argument for argument in sys.argv[1:] if argument != CLEANUP_FLAG]
-    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_GAME)
+    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_APP)
     if not exe.is_file():
-        print(f"skipped: no game at {exe.name}")
+        print(f"skipped: no app at {exe.name}")
         return EXIT_SKIPPED
 
     folder = Path(tempfile.mkdtemp(prefix="bagi-guide-"))
@@ -70,7 +70,7 @@ def main() -> int:
 
 def record_and_play(exe: Path, folder: Path) -> int:
     scenario = folder / "title.jsonl"
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--catalog"], record=str(scenario))
         session.call("scene_set", {"node": TITLE_NODE, "component": TITLE_COMPONENT, "path": "text", "value": SCENARIO_TITLE})

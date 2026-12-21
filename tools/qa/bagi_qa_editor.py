@@ -1,9 +1,9 @@
 """The editor's moves over a `QaSession` of an editor run (`launch(editor=True)`): what a person does with the Scene Editor, as ImGui events.
 
-The editor is the engine's, so a game's charter script uses this file as it is. Every name the editor shows (a window, a menu item, a button, a hidden
+The editor is the engine's, so an app's charter script uses this file as it is. Every name the editor shows (a window, a menu item, a button, a hidden
 label) is a constant here, the one place to fix when the editor renames it. What the control API cannot do is done the way a person does it:
 
-- **No scene method exists**, so nothing here opens a scene (a game's `reset`, in a Play, shows one in the Scene Editor) or reloads one.
+- **No scene method exists**, so nothing here opens a scene (an app's `reset`, in a Play, shows one in the Scene Editor) or reloads one.
 - **A click is a move first.** A header or a field takes a press only when the pointer was over it in an earlier frame, so `click_item` moves, then clicks.
 - **A control's name is not always its label.** The generic inspector gives a number's field the label `##<index>` (the index of the field in its component)
   and draws the name after it as an item of its own (`<name>##label_<index>`), which a drag changes the number by; so a number is found by its component
@@ -48,7 +48,7 @@ PALETTE_QUERY_FIELD = "##query"
 PALETTE_LIST_CHILD = "##list"
 PALETTE_POPUP = "##Popup"  # starts the palette's window name; a panel may have a child called `##list` too (the Config Editor)
 PALETTE_CHORD = ("P", ("ctrl",))  # `view.commandPalette`, rebindable
-GAME_PANEL_CHORD = ("G", ("ctrl", "shift"))  # `view.game`, rebindable
+APP_PANEL_CHORD = ("G", ("ctrl", "shift"))  # `view.app`, rebindable
 PALETTE_ESCAPES = 2  # the first Escape leaves the focused query field, the second closes the popup
 FIELD_LABEL_FORMAT = "##{}"
 ICON_ROW = re.compile("^[\ue000-\uf8ff] (?P<name>[^#]+)$")  # a hierarchy row is a Lucide glyph, a space and the node's name
@@ -94,13 +94,13 @@ PANELS = (
     Panel("Assets", "File Changes", "File changes"),
     Panel("Assets", "Sprite Library", "Sprite Library"),
     Panel("Assets", "Asset Browser", "Asset Browser"),
-    Panel("Game", "Game Panel", "Game"),
+    Panel("App", "App Panel", "App"),
     Panel("Tools", "Console", "Console", contains=True),  # the title counts the errors and warnings
     Panel("Assets", "Generate Art", "Generate", contains=True),  # the window is `Generate###Generate`
     Panel("Tools", "Profiler", "Profiler"),
     Panel("Tools", "Field Help", "Field Help"),
 )
-PANEL_MENUS = ("Scene", "Assets", "Game", "Agents", "Build", "Tools")  # the menus built from the command table: one per category that has panels
+PANEL_MENUS = ("Scene", "Assets", "App", "Agents", "Build", "Tools")  # the menus built from the command table: one per category that has panels
 VIEW_MENU_COMMANDS = ("Command Palette...", "Preferences...", "Layouts", "Save Layout As...", "Delete Layout", MENU_RESET_LAYOUT, "Layout")  # View's items: no panel
 CATEGORY_MENU_COMMANDS = ("Save Scene", "Play / Stop", "Pause / Resume", "Step One Frame", "New Chat...")  # items of a panel menu that open no panel
 
@@ -208,7 +208,7 @@ def _menu_bar_item(session: Any, menu: str) -> dict[str, Any]:
 
 
 def _menu_window_items(session: Any, menu: str) -> list[dict[str, Any]]:
-    """The items of the open menu `menu` (a panel with the same title, the Game panel's `Game`, is another window)."""
+    """The items of the open menu `menu` (a panel with the same title is another window)."""
     return [item for item in find_items(session, menu) if MENU_WINDOW_MARK in item.get("window", "")]
 
 

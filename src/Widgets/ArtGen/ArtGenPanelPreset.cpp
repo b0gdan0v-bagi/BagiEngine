@@ -10,7 +10,7 @@ namespace BECore {
         constexpr StringView kNoPreset = "(no preset)";
         constexpr StringView kDirtyMark = " *";
         constexpr StringView kEngineSource = "engine";
-        constexpr StringView kGameSource = "game";
+        constexpr StringView kAppSource = "app";
         constexpr StringView kUnsavedChanges = "unsaved changes";
         constexpr StringView kNotSavedYet = "not saved yet";
         constexpr StringView kModeNotTaken = "The preset's provider has no such mode";
@@ -309,7 +309,7 @@ namespace BECore {
         view.canNew = !status.workflows.empty();
         view.dirty = dirty;
         view.canRevert = _form.HasBase() && dirty;
-        view.savedHere = !dirty && StringView(_form.GetBaseSource()) == kGameSource;
+        view.savedHere = !dirty && StringView(_form.GetBaseSource()) == kAppSource;
         view.engineStarter = !empty && !dirty && StringView(_form.GetBaseSource()) == kEngineSource;
         view.stateText = String(_form.HasBase() ? kUnsavedChanges : kNotSavedYet);
         view.message = _formMessage;

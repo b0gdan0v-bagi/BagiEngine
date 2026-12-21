@@ -12,8 +12,8 @@ from deploy_targets import TargetsError
 
 ENGINE_DIR = Path(__file__).resolve().parents[3]
 
-GOOD = {"game": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio-mahjong.bagiz.dev"}
-GOOD_SITE = {"game": "BagiDemo", "preset": "web-editor", "site": "engine.bagiz.dev", "page": "demo"}
+GOOD = {"app": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio-mahjong.bagiz.dev"}
+GOOD_SITE = {"app": "BagiDemo", "preset": "web-editor", "site": "engine.bagiz.dev", "page": "demo"}
 
 
 def document(**target_changes) -> dict:
@@ -175,20 +175,20 @@ class ShippedTargetsTest(unittest.TestCase):
     def test_the_engine_ships_the_demo_page_and_no_editor_service(self):
         targets = deploy_targets.load(ENGINE_DIR)
         self.assertEqual(targets["engine-demo"].kind, "site")
-        self.assertEqual((targets["engine-demo"].game, targets["engine-demo"].site, targets["engine-demo"].page), ("BagiDemo", "engine.bagiz.dev", "demo"))
+        self.assertEqual((targets["engine-demo"].app, targets["engine-demo"].site, targets["engine-demo"].page), ("BagiDemo", "engine.bagiz.dev", "demo"))
         self.assertNotIn("engine-editor", targets)
 
     def test_the_preview_of_the_demo_is_the_same_game_on_a_page_only_the_owner_opens(self):
         targets = deploy_targets.load(ENGINE_DIR)
         demo, preview = targets["engine-demo"], targets["engine-demo-preview"]
-        self.assertEqual((preview.game, preview.preset, preview.site), (demo.game, demo.preset, demo.site))
+        self.assertEqual((preview.app, preview.preset, preview.site), (demo.app, demo.preset, demo.site))
         self.assertEqual((preview.page, preview.access), ("demo-preview", "owner"))
 
     def test_the_open_demo_takes_releases_and_the_workplace_every_build_for_approved_people(self):
         targets = deploy_targets.load(ENGINE_DIR)
         demo, workplace = targets["engine-demo"], targets["engine-workplace"]
         self.assertEqual((demo.access, demo.release), ("open", True))
-        self.assertEqual((workplace.game, workplace.preset, workplace.site), (demo.game, demo.preset, demo.site))
+        self.assertEqual((workplace.app, workplace.preset, workplace.site), (demo.app, demo.preset, demo.site))
         self.assertEqual((workplace.page, workplace.access, workplace.release), ("workplace", "approved", False))
         self.assertEqual(len({target.page for target in targets.values()}), len(targets))
         self.assertFalse(targets["engine-demo-preview"].release)
@@ -215,7 +215,7 @@ class RefusalTest(TargetsFileTestCase):
         self.assertIn("bytes", str(caught.exception))
 
     def test_a_duplicate_key_in_one_object(self):
-        text = '{"format": 1, "targets": {"a": {"game": "G", "game": "H", "preset": "web-x", "service": "s", "address": "h"}}}'
+        text = '{"format": 1, "targets": {"a": {"app": "G", "app": "H", "preset": "web-x", "service": "s", "address": "h"}}}'
         path = self.write(text.encode("utf-8"), raw=True)
         with self.assertRaises(TargetsError) as caught:
             deploy_targets.load(self.project)
@@ -233,6 +233,8 @@ class RefusalTest(TargetsFileTestCase):
 
     def test_an_unknown_key_of_a_target_is_refused_so_a_typo_cannot_pass(self):
         self.assertRefused(document(servce="x"), "servce")
+        # The key a game's file has from before the rename: refused by its name, not only as a missing 'app'
+        self.assertRefused(document(app=None, game="BagiMahjong"), "unknown key 'game'")
 
     def test_each_required_key_is_needed(self):
         for key in deploy_targets.REQUIRED_KEYS + deploy_targets.SERVICE_KEYS:
@@ -262,7 +264,7 @@ class RefusalTest(TargetsFileTestCase):
 
     def test_bad_values_of_every_key(self):
         bad = {
-            "game": ["--x", "a b", "Bagi-Mahjong", "", "a/b", 5, None],
+            "app": ["--x", "a b", "Bagi-Mahjong", "", "a/b", 5, None],
             "preset": ["--x", "web", "Web-editor", "release", "web-a b", "web-../x"],
             "service": ["--x", "-x", "a b", "A", "a_b", "https://h/"],
             "address": ["https://h/", "h:80", "h/path", "H.com", "a b", "-h", "a..b", ".a", "a.", "--x"],

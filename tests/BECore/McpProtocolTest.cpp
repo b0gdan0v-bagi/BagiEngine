@@ -377,17 +377,17 @@ namespace BECore::Tests {
     }
 
     TEST_F(McpProtocolTest, ADefaultOfTheRowIsSentUnlessTheClientGaveTheArgument) {
-        const String row = ToolRow("probe", "call", R"(,"defaults":{"scope":"game"})", R"({"kind":{"type":"string"},"scope":{"type":"string"}})");
+        const String row = ToolRow("probe", "call", R"(,"defaults":{"scope":"app"})", R"({"kind":{"type":"string"},"scope":{"type":"string"}})");
         ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
         Record("probe");
         CallTool("probe", R"({"kind":"config"})");
-        EXPECT_EQ(_recorded, R"({"kind":"config","scope":"game"})");
+        EXPECT_EQ(_recorded, R"({"kind":"config","scope":"app"})");
 
         CallTool("probe", R"({"scope":"all"})");
         EXPECT_EQ(_recorded, R"({"scope":"all"})");
 
         CallTool("probe", R"({"scope":null})");
-        EXPECT_EQ(_recorded, R"({"scope":"game"})");
+        EXPECT_EQ(_recorded, R"({"scope":"app"})");
     }
 
     TEST_F(McpProtocolTest, ATableRefusesADefaultThatIsNoText) {
@@ -895,7 +895,7 @@ namespace BECore::Tests {
 
     TEST_F(McpProtocolTest, HowtoWithNoEditorCommandsAnswersTheTypesAlone) {
         ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
-        // A Game run has no `editor_commands`: the batch answers `unknown_method` for those calls and goes on
+        // A Play run has no `editor_commands`: the batch answers `unknown_method` for those calls and goes on
         const ControlReply answer = HowtoAnswer("rcbox undo");
         EXPECT_FALSE(MemberOf(answer.View(), "commands").IsValid());
         EXPECT_EQ(MembersOf(answer, "hits", "recipe"), (Vector<String>{"undo"}));
@@ -997,7 +997,7 @@ namespace BECore::Tests {
 
     TEST_F(McpProtocolTest, TheScriptGuideIsHowAScriptRunsAndTheIndexOfTheApiOrOneTypeAlone) {
         ASSERT_FALSE(_table->GetScriptGuide().empty());
-        const String head = "{}\n\n## This game's API\n"_format(_table->GetScriptGuide());
+        const String head = "{}\n\n## This app's API\n"_format(_table->GetScriptGuide());
         for (const StringView arguments : {StringView("{}"), StringView(R"({"type":""})"), StringView(R"({"type":null})")}) {
             const String index = ContentOf(CallTool("script_guide", arguments), "text");
             EXPECT_TRUE(StringView(index).starts_with(head)) << arguments.data() << "\n" << index.c_str();

@@ -9,9 +9,9 @@
       <elements>
         <element type="PanelMenuItem" id="exportEdits" text="Export Changes" command="editLayer.export"/>
         <element type="PanelMenuItem" id="discardEdits" text="Discard My Edits..." command="editLayer.discard"/>
-        <element type="PanelMenuItem" id="newGame" text="New game..." command="project.new"/>
+        <element type="PanelMenuItem" id="newApp" text="New app..." command="project.new"/>
         <element type="PanelMenuItem" id="openProject" text="Open project..." command="project.open"/>
-        <element type="PanelMenuItem" id="getEditor" text="Get the editor to make a game..." command="help.getEditor"/>
+        <element type="PanelMenuItem" id="getEditor" text="Get the editor to make an app..." command="help.getEditor"/>
         <element type="PanelMenuItem" id="quit" text="Quit" command="file.quit"/>
       </elements>
     </element>
@@ -25,11 +25,11 @@
     </element>
     <element type="PanelMenu" id="scene" title="Scene" category="Scene"/>
     <element type="PanelMenu" id="assets" title="Assets" category="Assets"/>
-    <element type="PanelMenu" id="game" title="Game" category="Game">
+    <element type="PanelMenu" id="app" title="App" category="App">
       <elements>
-        <element type="PanelMenuItem" id="playStop" text="Play / Stop" command="game.play"/>
-        <element type="PanelMenuItem" id="pause" text="Pause / Resume" command="game.pause" enableWhen="play.canPause"/>
-        <element type="PanelMenuItem" id="step" text="Step One Frame" command="game.step" enableWhen="play.canStep"/>
+        <element type="PanelMenuItem" id="playStop" text="Play / Stop" command="play.play"/>
+        <element type="PanelMenuItem" id="pause" text="Pause / Resume" command="play.pause" enableWhen="play.canPause"/>
+        <element type="PanelMenuItem" id="step" text="Step One Frame" command="play.step" enableWhen="play.canStep"/>
       </elements>
     </element>
     <element type="PanelMenu" id="agents" title="Agents" category="Agents"/>

@@ -37,15 +37,15 @@ namespace BECore::Tests {
     }
 
     TEST(MemTagTest, TheTagBelongsToTheThread) {
-        BE_MEM_TAG(Game);
-        MemTag seenByOther = MemTag::Game;
+        BE_MEM_TAG(App);
+        MemTag seenByOther = MemTag::App;
         std::thread other([&seenByOther] {
             seenByOther = AllocTracker::GetCurrentTag();
             BE_MEM_TAG(Audio);
         });
         other.join();
         EXPECT_EQ(seenByOther, MemTag::Untagged);
-        EXPECT_EQ(AllocTracker::GetCurrentTag(), MemTag::Game);
+        EXPECT_EQ(AllocTracker::GetCurrentTag(), MemTag::App);
     }
 
     TEST(MemTagTest, SwapTagReturnsThePreviousOne) {
@@ -62,7 +62,7 @@ namespace BECore::Tests {
         const AllocTagTotals uiBefore = AllocTracker::GetTagTotals(MemTag::UI);
 
         bool updated = false;
-        MemTag tagAfter = MemTag::Game;
+        MemTag tagAfter = MemTag::App;
         std::thread layoutThread([&canvas, &updated, &tagAfter] {
             UILayoutContext context;
             context.outputWidth = 1280.0f;

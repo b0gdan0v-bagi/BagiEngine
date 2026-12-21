@@ -40,7 +40,7 @@ namespace BECore::Tests {
     }
 
     TEST(ControlSettingsTest, ConfigWithoutAttributesChangesNothing) {
-        const auto settings = Resolve({}, R"(<root type="SDL3ApplicationFabric" mode="Game"/>)");
+        const auto settings = Resolve({}, R"(<root type="SDL3ApplicationFabric" mode="Play"/>)");
         ASSERT_TRUE(settings.has_value());
         EXPECT_FALSE(settings->enabled);
         EXPECT_EQ(settings->port, kDefaultControlPort);
@@ -658,6 +658,14 @@ namespace BECore::Tests {
         const auto settings = Resolve({"--level=2", "--seed=3", "--editor"});
         ASSERT_TRUE(settings.has_value());
         EXPECT_TRUE(settings->warnings.empty());
+    }
+
+    TEST(ControlSettingsTest, AFlagOfTheRunModeIsNoTypoOfAControlFlag) {
+        for (const StringView flag : {RunModeArguments::kEditor, RunModeArguments::kPlay}) {
+            const auto settings = Resolve({"--control", String(flag)});
+            ASSERT_TRUE(settings.has_value());
+            EXPECT_TRUE(settings->warnings.empty()) << settings->warnings.front().errorMessage.c_str();
+        }
     }
 
     TEST(ControlSettingsTest, AFieldOfTheFileThatIsNoFlagStaysTheFiles) {

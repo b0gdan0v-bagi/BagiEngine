@@ -12,19 +12,19 @@
 
 namespace BECore {
 
-    class IGame;
+    class IApp;
 
     /**
-     * @brief Writes the accepted calls of the control API on the active game to a replay file, one line each.
+     * @brief Writes the accepted calls of the control API on the active app to a replay file, one line each.
      *
-     * Each line is flushed to the OS as it is written and never synced (File::Flush): the file survives a crash of the game, not a power loss.
+     * Each line is flushed to the OS as it is written and never synced (File::Flush): the file survives a crash of the app, not a power loss.
      *
-     * Main thread only, no lock: every report comes from a control handler or from the game's own input, which run there.
-     * The calls are reported by ControlledReset / ControlledAction / ControlledSetState (GameControl.h) and, for a person's input
-     * that does not pass them, by a game directly. A call the game refused is never reported.
+     * Main thread only, no lock: every report comes from a control handler or from the app's own input, which run there.
+     * The calls are reported by ControlledReset / ControlledAction / ControlledSetState (AppControl.h) and, for a person's input
+     * that does not pass them, by an app directly. A call the app refused is never reported.
      *
      * The file starts at a `reset`: what comes before the first one acts on a state the file does not hold and is dropped.
-     * A write that fails stops the recording with one log error and leaves the game running.
+     * A write that fails stops the recording with one log error and leaves the app running.
      *
      * A recording says how many frames and how much game time lie between two entries, so while one runs every frame runs, also with frames on demand.
      */
@@ -33,11 +33,11 @@ namespace BECore {
 
     public:
         /**
-         * @brief Starts a recording of @p game into the file at @p path (a path of the host), replacing it.
+         * @brief Starts a recording of @p app into the file at @p path (a path of the host), replacing it.
          *
-         * Errors: not_controllable, unsupported (the game is not replayable), invalid_params (a recording runs, or the file cannot be written).
+         * Errors: not_controllable, unsupported (the app is not replayable), invalid_params (a recording runs, or the file cannot be written).
          */
-        std::expected<void, ControlError> Start(StringView path, IGame& game, StringView title = {});
+        std::expected<void, ControlError> Start(StringView path, IApp& app, StringView title = {});
 
         /// Ends the recording and answers how many entries it wrote; 0 when none ran. A recording that stopped by itself has been closed already
         size_t Stop();
@@ -47,11 +47,11 @@ namespace BECore {
         /// Entries written by the running recording, or by the last one after it has ended
         [[nodiscard]] size_t GetEntryCount() const;
 
-        /// @p startParamsText is the JSON text IControllableGame::WriteReplayStart() gives after the reset, not what the caller asked for. It is read
+        /// @p startParamsText is the JSON text IControllableApp::WriteReplayStart() gives after the reset, not what the caller asked for. It is read
         /// for the call only; nothing of it is kept
         void ReportReset(StringView startParamsText);
 
-        /// @p action as the game was given it, @p outcomeText the one value PerformAction wrote. Both are written into the line at once, no copy is made
+        /// @p action as the app was given it, @p outcomeText the one value PerformAction wrote. Both are written into the line at once, no copy is made
         void ReportAction(JsonView action, StringView outcomeText);
 
         void ReportSetState(JsonView state);

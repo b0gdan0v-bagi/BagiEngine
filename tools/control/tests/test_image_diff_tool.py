@@ -7,7 +7,7 @@ import subprocess
 import pytest
 
 from bagi_image import PREVIEW_SIZE, ImageError, run_image_diff  # first: it puts tools/shots on sys.path for png_ops
-from bagi_session import GameSession, SessionError
+from bagi_session import AppSession, SessionError
 from fake_control_server import FakeControlServer
 from png_reader import PngImage, read_png
 
@@ -29,7 +29,7 @@ def save(path, image):
 
 @pytest.fixture
 def session():
-    game = GameSession()
+    game = AppSession()
     yield game
     game.close()
 
@@ -40,8 +40,8 @@ def game_serving(image):
     def handler(method, params):
         if method == "status":
             return {"frame": 1, "manualClock": True}
-        if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method == "screenshot":
             return {"width": image.width, "height": image.height, "png_base64": base64.b64encode(png_ops.encode_png(image)).decode("ascii")}
         raise AssertionError(method)
@@ -157,7 +157,7 @@ def test_screen_is_the_picture_of_the_connected_game_at_full_size(session, tmp_p
 def test_screen_with_no_game_is_a_session_error(session, tmp_path):
     a = save(tmp_path / "a.png", picture(2, 2))
 
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         run_image_diff(session, "screen", a, "", 0, None)
 
 

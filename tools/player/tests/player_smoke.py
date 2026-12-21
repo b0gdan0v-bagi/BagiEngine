@@ -1,10 +1,10 @@
-"""Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_game_control_tests`).
+"""Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_app_control_tests`).
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
 into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script included, with
 the script guide of that program), an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused file
-deleted), a new project of every game template played and one made through the editor's "New game" dialog. No session leaves
+deleted), a new project of every game template played and one made through the editor's "New app" dialog. No session leaves
 a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
@@ -27,7 +27,7 @@ import bagi_guide  # noqa: E402
 import bagi_scripts  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
 from bagi_project import BINDINGS_FILE, content_version, create_project, engine_version, template_ids  # noqa: E402
-from game_process import preset_executable  # noqa: E402
+from app_process import preset_executable  # noqa: E402
 from smoke import EXIT_FAILED, SmokeFailure, check, expect_error, find_ui_element, run_smoke  # noqa: E402
 
 PLAYER_DIR = ENGINE_DIR / "tools" / "player"
@@ -119,18 +119,18 @@ def click(client: BagiControlClient, element: str, action: str) -> None:
 
 
 def check_play(client: BagiControlClient, headless: bool) -> None:
-    games = client.call("list_games")
-    check([game["name"] for game in games["games"]] == ["Sample"], f"list_games does not name the project: {games}")
+    games = client.call("list_apps")
+    check([game["name"] for game in games["apps"]] == ["Sample"], f"list_apps does not name the project: {games}")
 
     client.call("play")
-    check(client.call("list_games").get("active") == "Sample", "play did not start the project's game")
+    check(client.call("list_apps").get("active") == "Sample", "play did not start the project's game")
     check_shown(client, "Menu", "Play")
     click(client, "Play", "SamplePlay")
     check_shown(client, "Level", "Back")
     click(client, "Back", "SampleMenu")
     check_shown(client, "Menu", "Play")
 
-    client.call("call_method", {"root": "game", "method": "ShowSceneNamed", "arguments": {"name": "Level"}})
+    client.call("call_method", {"root": "app", "method": "ShowSceneNamed", "arguments": {"name": "Level"}})
     check_shown(client, "Level", "Back")
     client.call("stop")
     check_clean_log(client)
@@ -274,7 +274,7 @@ def recipe_calls() -> list[tuple[str, dict]]:
 def make_recipe_project(folder: Path, calls: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
     """Does what the recipe does before the program runs, and answers the calls that are left for the running one."""
     (made, new), (launched, _), *rest = calls
-    check((made, launched) == ("project_new", "launch_game"), f"the recipe begins with {made} and {launched}")
+    check((made, launched) == ("project_new", "launch_app"), f"the recipe begins with {made} and {launched}")
     create_project(folder, **{key: value for key, value in new.items() if key != "folder"})
     shutil.copyfile(RECIPE_BINDINGS, folder / BINDINGS_FILE)
     return rest
@@ -283,7 +283,7 @@ def make_recipe_project(folder: Path, calls: list[tuple[str, dict]]) -> list[tup
 def check_script_guide(client: BagiControlClient) -> None:
     """What `script_guide` makes of the real schema names what a first script needs, whole."""
     text = bagi_scripts.script_guide(client.call)
-    missing = [line for line in ("- game: ", "- ActionEvent: ", "- ScriptComponent: ") if f"\n{line}" not in text]
+    missing = [line for line in ("- app: ", "- ActionEvent: ", "- ScriptComponent: ") if f"\n{line}" not in text]
     check(not missing, f"script_guide of the player has no lines {missing}")
     check(GUIDE_CUT_MARK not in text, "script_guide of the player is over its limit and cut")
 
@@ -331,7 +331,7 @@ def check_new_project(client: BagiControlClient, project: Path) -> None:
     check("error" not in written, f"script_write answered {written}")
     client.call("scene_set", {"node": "Hero", "component": "ScriptComponent", "path": "script", "value": PUSH_SCRIPT})
     checked = client.call("content_validate")
-    check(not checked["errors"], f"content_validate of the new game: {checked}")
+    check(not checked["errors"], f"content_validate of the new app: {checked}")
     client.call("scene_save")
 
     home = node_value(client, "Hero", "TransformComponent", "x")
@@ -429,7 +429,7 @@ TEMPLATE_GAMES = {"lanterns": play_lanterns, "rain-barrel": play_rain_barrel, "e
 
 
 def check_template(client: BagiControlClient, template: str) -> None:
-    """A project made from a game template is valid content and plays, in the Game run mode: no editor to draw, and no `play` to ask for."""
+    """A project made from a game template is valid content and plays, in the Play run mode: no editor to draw, and no `play` to ask for."""
     checked = client.call("content_validate")
     check(not checked["errors"] and not checked["warnings"], f"content_validate of the template {template}: {checked}")
     client.call("step", {"frames": 2})
@@ -447,14 +447,14 @@ def click_item(client: BagiControlClient, **item: str) -> None:
     client.call("imgui_input", {"events": [{"type": "click", "x": found["x"] + found["width"] / 2, "y": found["y"] + found["height"] / 2}]})
 
 
-def new_game(client: BagiControlClient, target: Path, template: str) -> None:
-    """File > New game... makes a project from the template a person sees as `template`; "Open after creating" is off, so no second
+def new_app(client: BagiControlClient, target: Path, template: str) -> None:
+    """File > New app... makes a project from the template a person sees as `template`; "Open after creating" is off, so no second
     program starts."""
     click_item(client, label="File")
-    click_item(client, label="New game...")
+    click_item(client, label="New app...")
     client.call("step", {"frames": 2})
     # ImGui reports no label for a combo: it is the unlabelled item right above the name field
-    items = client.call("imgui_find", {"kind": "item", "window": "New Game", "visibleOnly": True})["matches"]
+    items = client.call("imgui_find", {"kind": "item", "window": "New App", "visibleOnly": True})["matches"]
     name_top = next(item["y"] for item in items if item["label"] == "##name")
     combo = max((item for item in items if not item["label"] and item["y"] < name_top), key=lambda item: item["y"])
     client.call("imgui_input", {"events": [{"type": "click", "x": combo["x"] + combo["width"] / 2, "y": combo["y"] + combo["height"] / 2}]})
@@ -464,16 +464,16 @@ def new_game(client: BagiControlClient, target: Path, template: str) -> None:
     click_item(client, label="Open after creating")
     click_item(client, label="Create")
     client.call("step", {"frames": 2})
-    check((target / "project.xml").is_file(), f"Create of the New game dialog made no project in {target}")
+    check((target / "project.xml").is_file(), f"Create of the New app dialog made no project in {target}")
     check(not client.call("imgui_find", {"label": "Create"})["matches"], "the dialog stayed open after Create")
     check_clean_log(client)
 
 
-def check_new_game(client: BagiControlClient, target: Path, template: str = "Lantern Row") -> None:
-    new_game(client, target, template)
+def check_new_app(client: BagiControlClient, target: Path, template: str = "Lantern Row") -> None:
+    new_app(client, target, template)
     manifest = ElementTree.parse(target / "project.xml").getroot()
-    check((manifest.get("name"), manifest.get("startScene")) == ("My Game", "Main"), f"the manifest of the new game: {manifest.attrib}")
-    check((target / "assets" / "scripts" / "lanterns.luau").is_file(), "the new game has no script of its template")
+    check((manifest.get("name"), manifest.get("startScene")) == ("My App", "Main"), f"the manifest of the new app: {manifest.attrib}")
+    check((target / "assets" / "scripts" / "lanterns.luau").is_file(), "the new app has no script of its template")
 
 
 def executable_argument() -> Path | None:
@@ -481,11 +481,11 @@ def executable_argument() -> Path | None:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--preset")
-    parser.add_argument("--game")
+    parser.add_argument("--app")
     parser.add_argument("--root", type=Path)
     args, _ = parser.parse_known_args()
-    if args.exe is None and args.preset and args.game:
-        return preset_executable(args.preset, args.game, args.root)
+    if args.exe is None and args.preset and args.app:
+        return preset_executable(args.preset, args.app, args.root)
     return args.exe
 
 
@@ -529,7 +529,7 @@ def main() -> int:
         for template in games:
             made = work / f"template-{template}"
             create_project(made, f"My {template}", template=template)
-            template_sessions.append((f"template {template}", ["--manual-clock", "--game", f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
+            template_sessions.append((f"template {template}", ["--manual-clock", "--play", f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
 
         return run_smoke(__doc__, [
             ("play", [*editor, f"--project={played}"], check_play),
@@ -539,7 +539,7 @@ def main() -> int:
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
             ("new 2D project", [*editor, f"--project={fresh}"], lambda client, headless: check_new_project(client, fresh)),
             ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
-            ("new game dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_game(client, work / "from-dialog")),
+            ("new app dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_app(client, work / "from-dialog")),
             *template_sessions,
         ])
 

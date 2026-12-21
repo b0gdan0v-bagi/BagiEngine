@@ -26,7 +26,7 @@ class FakeServer:
     exit_code = 0
 
     def __init__(self, exe: Path, extra_args: list[str]):
-        self.command = [str(exe), "--test-games", "--port", "0", "--computer-delay-ms", "0", "--bind", "loopback", *extra_args]
+        self.command = [str(exe), "--test-apps", "--port", "0", "--computer-delay-ms", "0", "--bind", "loopback", *extra_args]
         self.port = PORT
         self.events: list[str] = []
         FakeServer.instances.append(self)

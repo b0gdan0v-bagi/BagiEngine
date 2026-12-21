@@ -1,6 +1,6 @@
 ---
 name: cpp-senior-programmer
-description: A map for writing C++ in BagiEngine and in a game on it - which nested CLAUDE.md or rule to read for a task, a real file to copy the idiom from, the traps, a self-check of a diff and the steps that end a plan. It restates nothing of CLAUDE.md. Use when writing or reviewing C++ code here, designing an API, planning a C++ change, or asking how the engine does something in C++.
+description: A map for writing C++ in BagiEngine and in an app on it - which nested CLAUDE.md or rule to read for a task, a real file to copy the idiom from, the traps, a self-check of a diff and the steps that end a plan. It restates nothing of CLAUDE.md. Use when writing or reviewing C++ code here, designing an API, planning a C++ change, or asking how the engine does something in C++.
 ---
 
 # C++ in BagiEngine
@@ -15,7 +15,7 @@ The rules are `CLAUDE.md` ("Code style": DO, DON'T, the comment rule, zero alloc
 
 ## Task -> what to read -> a file to copy
 
-Paths are from the engine root (`engine/` in a game).
+Paths are from the engine root (`engine/` in an app).
 
 | Task | Read | Copy from |
 |------|------|-----------|
@@ -29,7 +29,7 @@ Paths are from the engine root (`engine/` in a game).
 | Locks and threads | `src/Modules/BECore/Threading/CLAUDE.md` | `src/Modules/BECore/PoolString/PoolString.cpp` (`SharedMutex` + `BE_LOCK_SITE`) |
 | Text out of numbers | `src/Modules/BECore/Format/CLAUDE.md` | `src/Widgets/EditorLayout/StatusBar.cpp` (a fixed buffer, formatted on a change) |
 | A recoverable error | `CLAUDE.md` DO (`std::expected`) | `src/Modules/BECore/Save/SaveGame.cpp` (`Load`) |
-| Access control, a global service | `CLAUDE.md` DO (`PassKey`, `Singleton`) | `src/Modules/BECore/Time/Time.h` (`Tick(PassKey<Application>)`), `src/Modules/Games/src/Games/GameManager.h` |
+| Access control, a global service | `CLAUDE.md` DO (`PassKey`, `Singleton`) | `src/Modules/BECore/Time/Time.h` (`Tick(PassKey<Application>)`), `src/Modules/Games/src/Games/AppManager.h` |
 | Steady-frame allocations, zones | `src/Modules/BECore/Profiler/CLAUDE.md` | `tests/BECore/EditorBarsTest.cpp` (`AllocTracker::GetThreadCounters()`) |
 | UI (canvases, controls, layout) | `src/Modules/BECore/UI/CLAUDE.md` "Where to read", `.claude/rules/ui-*.md` | the files that doc names |
 | An editor panel | `.claude/rules/widgets-module.md` | `src/Widgets/Console/ConsoleSlots.cpp` |

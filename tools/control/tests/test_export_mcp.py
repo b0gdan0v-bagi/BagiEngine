@@ -146,7 +146,7 @@ def test_the_reflection_is_served_in_tiers_and_the_whole_of_it_is_not():
 
 def test_the_tools_never_served_are_not_in_the_file():
     names = {tool["name"] for tool in table()["tools"]}
-    assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "game_log", "log_subscribe", "script_run"}
+    assert not names & {"quit", "call_method", "set_property", "batch", "pause", "resume", "set_time_scale", "app_log", "log_subscribe", "script_run"}
     assert not [name for name in names if name.startswith("record_")]
 
 
@@ -249,9 +249,9 @@ def test_the_committed_table_names_no_tool_the_editors_own_server_lacks():
 @pytest.mark.parametrize("place", ["topic", "hint", "description", "argument", "next", "instructions", "script guide", "prompt intro", "prompt description"])
 def test_a_text_that_names_a_tool_of_another_server_refuses_the_export_with_the_place_and_the_name(place):
     with pytest.raises(export_mcp.ExportError) as refused:
-        export_mcp.check_names(planted(place, " Then call launch_game(editor=True)."))
+        export_mcp.check_names(planted(place, " Then call launch_app(editor=True)."))
 
-    assert "`launch_game`" in str(refused.value) and "launch_game(editor=True)" in str(refused.value)
+    assert "`launch_app`" in str(refused.value) and "launch_app(editor=True)" in str(refused.value)
 
 
 def test_a_tool_that_only_the_local_servers_script_runner_serves_is_refused_too():
@@ -272,12 +272,12 @@ def test_in_a_hint_every_name_counts_as_a_word():
 
 
 def test_main_exits_with_the_bad_text_code_and_writes_nothing(monkeypatch, tmp_path, capsys):
-    content = planted("topic", " launch_game(x)")
+    content = planted("topic", " launch_app(x)")
     monkeypatch.setattr(export_mcp, "OUTPUT", tmp_path / "editor.json")
     monkeypatch.setattr(export_mcp, "build", lambda: export_mcp.check_names(content))
 
     assert export_mcp.main([]) == export_mcp.EXIT_BAD_TEXT
-    assert "launch_game" in capsys.readouterr().err and not (tmp_path / "editor.json").exists()
+    assert "launch_app" in capsys.readouterr().err and not (tmp_path / "editor.json").exists()
 
 
 def test_every_tool_the_gateway_serves_is_one_of_the_names_the_check_knows():

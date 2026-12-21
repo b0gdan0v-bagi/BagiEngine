@@ -13,7 +13,7 @@ sys.path.insert(0, str(ARTGEN_DIR))
 sys.path.insert(0, str(ARTGEN_DIR.parent / "control"))
 
 import headless_check  # noqa: E402
-from game_process import preset_executable  # noqa: E402
+from app_process import preset_executable  # noqa: E402
 
 DEBUG_PRESETS = ("macos-debug", "windows-msvc-debug", "windows-clang-debug", "debug")
 

@@ -8,7 +8,7 @@ it (`build/web-venv`, a scratch folder) is never touched. The default preset of 
 `windows-msvc-debug` and `windows-clang-debug`, Linux `linux-server-release`); `--keep` replaces that list. A folder Ninja is
 using (a `.ninja_lock` file, or a `.ninja_log` written in the last `BUSY_SECONDS`) is left alone, so a build or a test run of
 another session is never cut under its feet. Each folder prints `removed|would remove|kept|busy|failed <name> <size>` and the
-last line the total freed. Works for a game's root and for `<game>/engine` alike. A root with no `build/` has nothing to do.
+last line the total freed. Works for an app's root and for `<app>/engine` alike. A root with no `build/` has nothing to do.
 Exit 0 done, 1 a folder could not be removed, 2 a bad argument. Standard library only.
 """
 
@@ -104,7 +104,7 @@ def prune(root: Path, keep: Sequence[str], dry_run: bool, now: float) -> int:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--root", type=Path, default=Path("."), help="the repository (a game's root or <game>/engine)")
+    parser.add_argument("--root", type=Path, default=Path("."), help="the repository (an app's root or <app>/engine)")
     parser.add_argument("--keep", action="append", help="a preset to keep, repeatable (default: the default preset of this OS)")
     parser.add_argument("--dry-run", action="store_true", help="print what would be removed, remove nothing")
     args = parser.parse_args(argv)

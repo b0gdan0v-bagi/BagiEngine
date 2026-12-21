@@ -11,7 +11,7 @@ import threading
 import pytest
 from agentremote_link import TabClient, TabHub, TabLimits
 from bagi_control_client import ConnectionClosed, ControlError
-from bagi_session import GameSession, SessionError
+from bagi_session import AppSession, SessionError
 
 WAIT_S = 30.0
 SHORT_S = 0.05
@@ -63,9 +63,9 @@ class Page:
             return
         channel, space, text = message["text"].partition(" ")
         request = json.loads(text) if space else None
-        if request is not None and request["method"] in ("client_hello", "status", "list_games"):
-            games = {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
-            self.answer(channel, request, games if request["method"] == "list_games" else {})
+        if request is not None and request["method"] in ("client_hello", "status", "list_apps"):
+            games = {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
+            self.answer(channel, request, games if request["method"] == "list_apps" else {})
             return
         self.messages.put(message["text"])
         if request is not None and self._result is not None:
@@ -157,9 +157,9 @@ def test_a_session_reaches_its_tab_over_a_channel_of_its_own(link, caplog):
     caplog.set_level(logging.DEBUG, logger="agentremote")
     hub = link.hub()
     page = link.page(hub, "secret-user-id", result={"secret": "content"})
-    session = GameSession(client_name="agentchat", client_factory=functools.partial(TabClient, hub, "secret-user-id"))
+    session = AppSession(client_name="agentchat", client_factory=functools.partial(TabClient, hub, "secret-user-id"))
 
-    assert session.connect()["game"] == "Fake"
+    assert session.connect()["app"] == "Fake"
     assert session.call("scene_tree", {"node": "A"}) == {"secret": "content"}
     assert page.next_request() == ("1", {"id": 4, "method": "scene_tree", "params": {"node": "A"}})
     session.close()

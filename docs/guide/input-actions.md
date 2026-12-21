@@ -6,7 +6,7 @@ You need the build from [Run the demo](run-the-demo.md). The first half is data.
 
 ## What an action is
 
-An **action** is a name. A press, a toggle or a slider sends it; whoever wants it listens for it. The sender knows nobody, and the listener knows no sender. That is the point: a button on the screen, a click on a node and a script can all make the same thing happen, because they all send the same name, and a screen holds no game state of its own, since it only says "the player asked for `Pop`" and the game decides what that means.
+An **action** is a name. A press, a toggle or a slider sends it; whoever wants it listens for it. The sender knows nobody, and the listener knows no sender. That is the point: a button on the screen, a click on a node and a script can all make the same thing happen, because they all send the same name, and a screen holds no app state of its own, since it only says "the player asked for `Pop`" and the app decides what that means.
 
 The name travels as an `InputEvents::ActionEvent`, with two texts: the `action` and a `value` (empty for a plain press; a toggle sends `true` or `false`, a slider the number under the pointer, a choice the option picked).
 
@@ -55,7 +55,7 @@ A `ClickableComponent` is for a node of the scene. A button, a toggle or a slide
 
 The button sends `DemoBurst` with an empty value. The toggle sends `DemoAnimate` with `true` or `false`, the opposite of what it shows now. The slider sends `DemoEmission` with the number under the pointer, snapped to `step`. A group of choices (a row of segments, or a dropdown) sends one action and the `value` of the option picked.
 
-A widget owns no state: it does not remember that the toggle is on. The game does, and it writes the answer into a variable (`bind` names it) that the widget reads. So the screen cannot disagree with the game: if the game refuses the change, the widget stays where it was. The demo's panel is the real case, and the next two sections show who answers it.
+A widget owns no state: it does not remember that the toggle is on. The app does, and it writes the answer into a variable (`bind` names it) that the widget reads. So the screen cannot disagree with the app: if the app refuses the change, the widget stays where it was. The demo's panel is the real case, and the next two sections show who answers it.
 
 ## The same in C++
 
@@ -102,19 +102,19 @@ An answer that only calls a method needs no C++. The demo answers its toggle wit
 
 Read it as a sentence: on entering, call `ui.SetVar`, which writes the variable that the toggle shows; when an `ActionEvent` comes whose action is `DemoAnimate` and whose value is `false`, go to `stopped`. The state `stopped` is the mirror of it. `ui` is an object of the engine that the file asks for in its first line, `event` is the event that just came, and `&amp;&amp;` is how XML writes `&&`.
 
-A file like this may also hold plain bindings, "on this event, when this holds, call this method", and its calls may go to the active game or to a component of the scene, to any method that is marked as callable. The names of events, objects, methods and states are checked when the file is read: a misspelt one refuses the whole file with a message that says where. A text you compare with or pass on, such as `DemoAnimate`, is not. The full description is `src/Modules/BECore/Bindings/CLAUDE.md`.
+A file like this may also hold plain bindings, "on this event, when this holds, call this method", and its calls may go to the active app or to a component of the scene, to any method that is marked as callable. The names of events, objects, methods and states are checked when the file is read: a misspelt one refuses the whole file with a message that says where. A text you compare with or pass on, such as `DemoAnimate`, is not. The full description is `src/Modules/BECore/Bindings/CLAUDE.md`.
 
 Write C++ when the answer has to work something out, as the slider's does with its text.
 
 ## Raw input
 
-The action is not the first thing that happens. A mouse press first goes to the things that can take it, topmost first: a UI screen, then a `ClickableComponent`. The first that wants it consumes it, and only a press that nobody consumed reaches game code, as a raw mouse event (`SDLEvents::MouseButtonDownEvent`, in output pixels). So a click on a button does not also hit the board under it. A `ClickableComponent` with `blocksInput="true"` and no `actionName` is a shield: it takes the press and sends nothing, to keep what is drawn below it from reacting.
+The action is not the first thing that happens. A mouse press first goes to the things that can take it, topmost first: a UI screen, then a `ClickableComponent`. The first that wants it consumes it, and only a press that nobody consumed reaches app code, as a raw mouse event (`SDLEvents::MouseButtonDownEvent`, in output pixels). So a click on a button does not also hit the board under it. A `ClickableComponent` with `blocksInput="true"` and no `actionName` is a shield: it takes the press and sends nothing, to keep what is drawn below it from reacting.
 
-A key is raw too. The engine has no table that binds a key to an action: a key arrives as `SDLEvents::KeyDownEvent`, and a game that wants "Escape closes the panel" subscribes to it and, if it likes, sends the `ActionEvent` itself, so that the rest of the game listens by name as before.
+A key is raw too. The engine has no table that binds a key to an action: a key arrives as `SDLEvents::KeyDownEvent`, and an app that wants "Escape closes the panel" subscribes to it and, if it likes, sends the `ActionEvent` itself, so that the rest of the app listens by name as before.
 
 ## Press it from a script
 
-A script reaches the same door as the mouse. `click_at` presses a point, and takes the same path as a person's click: the pad takes it, and the action goes out. Start the demo on your copy with the manual clock, click on the pad and beside it, and look at what the game answers:
+A script reaches the same door as the mouse. `click_at` presses a point, and takes the same path as a person's click: the pad takes it, and the action goes out. Start the demo on your copy with the manual clock, click on the pad and beside it, and look at what the app answers:
 
 <!-- illustration: a script that exists in no file; it is the Python session of tools/control (the control API calls step, click_at and screenshot) -->
 ```python
@@ -122,9 +122,9 @@ import os
 import sys
 
 sys.path.insert(0, "tools/control")
-from bagi_session import GameSession
+from bagi_session import AppSession
 
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=os.path.expanduser("~/bagi-input"))
     session.step(5, 0.016)
@@ -149,7 +149,7 @@ Run it from the root of the repository with `python3`, with the example unchange
 picture 1024 x 576
 ```
 
-`space` is `scene` (the units of the scene file) or `output` (pixels of the window). `consumed` says whether something took the press: the pad did, the empty sky did not. The picture `after-click.png` in your folder has the sparks of the first click: the burst flies during the `step` that follows it, because the game moves only when you step it.
+`space` is `scene` (the units of the scene file) or `output` (pixels of the window). `consumed` says whether something took the press: the pad did, the empty sky did not. The picture `after-click.png` in your folder has the sparks of the first click: the burst flies during the `step` that follows it, because the app moves only when you step it.
 
 A UI element has a call of its own that needs no coordinates, `ui_click`, which presses an element by its name and answers with the action it sent. On the demo's panel:
 
@@ -158,9 +158,9 @@ A UI element has a call of its own that needs no coordinates, `ui_click`, which 
 import sys
 
 sys.path.insert(0, "tools/control")
-from bagi_session import GameSession
+from bagi_session import AppSession
 
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"])
     session.step(5, 0.016)
@@ -176,7 +176,7 @@ finally:
 DemoBurst '' element
 ```
 
-`takenBy` says who took the press: `element` (the element itself), `target` (something drawn above it, a `ClickableComponent`, took it, and the element sent nothing) or `none`. The game's own `perform_action` is another thing: it is the call of a game that has registered its moves with the control API (the QA games of the engine), and it does not go through the mouse at all. For a scene or a screen, `click_at` and `ui_click` are the calls.
+`takenBy` says who took the press: `element` (the element itself), `target` (something drawn above it, a `ClickableComponent`, took it, and the element sent nothing) or `none`. The app's own `perform_action` is another thing: it is the call of an app that has registered its actions with the control API (`IControllableApp`), and it does not go through the mouse at all. For a scene or a screen, `click_at` and `ui_click` are the calls.
 
 ## A 3D object
 
@@ -197,4 +197,4 @@ A script does not have to know where the node is on the screen. `scene_click` ta
 
 You made a pad send a name and an emitter listen for it, in two nodes and two words, and saw that a press beside the pad sends nothing. You read what else sends a name (a button, a toggle, a slider, a choice), why a widget holds no state, how a component listens in C++, how a file in data answers instead, and where raw mouse and key events fit. You pressed the pad from a script.
 
-Next: [A save](save-game.md), how a game writes what the player did to a file and reads it back.
+Next: [A save](save-game.md), how an app writes what the player did to a file and reads it back.

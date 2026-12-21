@@ -7,7 +7,7 @@ import pytest
 import scenario
 from scenario import ABSENT, Header, Outcome, ScenarioError, Step, VersionTracker, evaluate
 
-HEADER_LINE = '{"scenario": 1, "game": "Sample", "flags": ["--headless", "--manual-clock"], "title": "A tour"}'
+HEADER_LINE = '{"scenario": 1, "app": "Sample", "flags": ["--headless", "--manual-clock"], "title": "A tour"}'
 
 
 def parse_error(text: str) -> ScenarioError:
@@ -57,26 +57,27 @@ def test_a_dumped_file_loads_and_dumps_to_the_same_text(tmp_path):
 
 
 def test_a_header_without_title_and_flags_is_valid():
-    header, steps = scenario.parse('{"scenario": 1, "game": "G"}')
+    header, steps = scenario.parse('{"scenario": 1, "app": "G"}')
     assert header == Header(1, "G", [], None) and steps == []
-    assert scenario.dumps(header, steps) == '{"scenario": 1, "game": "G", "flags": []}\n'
+    assert scenario.dumps(header, steps) == '{"scenario": 1, "app": "G", "flags": []}\n'
 
 
 @pytest.mark.parametrize(
     "text, fragment",
     [
         ("", "empty"),
-        ('{"scenario": 1, "game": "G"', "not JSON"),
+        ('{"scenario": 1, "app": "G"', "not JSON"),
         ("[1]", "JSON object"),
-        ('{"game": "G"}', "header"),
-        ('{"scenario": "1", "game": "G"}', "header"),
-        ('{"scenario": true, "game": "G"}', "header"),
-        ('{"scenario": 2, "game": "G"}', "version 2 is not known"),
-        ('{"scenario": 1}', "\"game\""),
-        ('{"scenario": 1, "game": "G", "flags": "--headless"}', "list of strings"),
-        ('{"scenario": 1, "game": "G", "flags": [1]}', "list of strings"),
-        ('{"scenario": 1, "game": "G", "title": 3}', "\"title\""),
-        ('{"scenario": 1, "game": "G", "extra": 3}', "unknown member \"extra\""),
+        ('{"app": "G"}', "header"),
+        ('{"scenario": "1", "app": "G"}', "header"),
+        ('{"scenario": true, "app": "G"}', "header"),
+        ('{"scenario": 2, "app": "G"}', "version 2 is not known"),
+        ('{"scenario": 1}', "\"app\""),
+        ('{"scenario": 1, "app": "G", "flags": "--headless"}', "list of strings"),
+        ('{"scenario": 1, "app": "G", "flags": [1]}', "list of strings"),
+        ('{"scenario": 1, "app": "G", "title": 3}', "\"title\""),
+        ('{"scenario": 1, "app": "G", "extra": 3}', "unknown member \"extra\""),
+        ('{"game": "G", "scenario": 1}', "unknown member \"game\""),
     ],
 )
 def test_a_bad_header_is_a_scenario_error_with_the_place(text, fragment):
@@ -214,8 +215,8 @@ def test_result_is_the_whole_answer():
 
 
 def test_equal_checks_members_of_the_answer():
-    assert evaluate({"equal": {"game": "G", "version": 3}}, ok({"game": "G", "version": 3, "more": 1})) is None
-    failure = evaluate({"equal": {"game": "G", "version": 3}}, ok({"game": "G", "version": 4}))
+    assert evaluate({"equal": {"app": "G", "version": 3}}, ok({"app": "G", "version": 3, "more": 1})) is None
+    failure = evaluate({"equal": {"app": "G", "version": 3}}, ok({"app": "G", "version": 4}))
     assert (failure.expectation, failure.expected, failure.actual) == ("equal", "version = 3", "version = 4")
     assert evaluate({"equal": {"x": 1}}, ok({})).actual == "x = <absent>"
     assert evaluate({"equal": {"x": 1}}, ok([1])).actual == "x = <absent>"
@@ -241,7 +242,7 @@ def test_version_step_is_relative_and_not_checked_without_a_version_before():
 
 
 def test_event_needs_a_matching_push_among_those_taken():
-    push = {"event": "state_changed", "data": {"version": 5, "game": "G"}}
+    push = {"event": "state_changed", "data": {"version": 5, "app": "G"}}
     other = {"event": "log", "data": {}}
     expect = {"event": {"name": "state_changed", "equal": {"version": 5}}}
     assert evaluate(expect, ok(events=[other, push])) is None

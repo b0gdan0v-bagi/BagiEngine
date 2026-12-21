@@ -35,7 +35,7 @@ namespace BECore::Tests {
 
         /// The default provider not installed and a paid cloud one without a key, a preset of each; the paid row has its price and extra files
         constexpr StringView kPaidPoll =
-            R"({"presets":[{"name":"wood","preset":{"preset":1,"prompt":"{subject}","workflow":"w"},"source":"game","title":"wood"},)"
+            R"({"presets":[{"name":"wood","preset":{"preset":1,"prompt":"{subject}","workflow":"w"},"source":"app","title":"wood"},)"
             R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","regenerate":{"extra":2}},"price":{"perImage":0.04},"provider":"gemini","source":"engine","title":"cloud"}],)"
             R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"not_installed","reason":"no ComfyUI","workflows":true},)"
             R"({"name":"gemini","title":"Gemini","state":"no_key","reason":"set GEMINI_API_KEY","workflows":false,"price":{"perImage":0.05},)"
@@ -55,7 +55,7 @@ namespace BECore::Tests {
         void SetUp() override {
             _root = TestTempDirectory("artgen_set_panel");
             MakeEmptyDirectory(_root);
-            session.SetGameRoot(_root.View());
+            session.SetAppRoot(_root.View());
             form.New("workflow");
 
             ImGui::CreateContext();
@@ -170,7 +170,7 @@ namespace BECore::Tests {
             for (const ArtGenSet& set : sets) {
                 ASSERT_TRUE(WriteManifest(second, set).has_value());
             }
-            session.SetGameRoot(second.View());
+            session.SetAppRoot(second.View());
             Frame();
         }
 
@@ -807,8 +807,8 @@ namespace BECore::Tests {
         EXPECT_EQ(inlined.pictures, 1) << "the set's reference goes with every job";
 
         // A draft read from its manifest still says its extra files
-        session.SetGameRoot((Root() / "elsewhere").View());
-        session.SetGameRoot(Root().View());
+        session.SetAppRoot((Root() / "elsewhere").View());
+        session.SetAppRoot(Root().View());
         EXPECT_EQ(Require(session.QuoteOfSet(Require(session.FindSet("draft")), 1, 2)).extra, 1);
     }
 

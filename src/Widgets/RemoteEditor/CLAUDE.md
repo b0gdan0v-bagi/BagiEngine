@@ -1,6 +1,6 @@
 # Remote editor: the scene of another process
 
-Editor code (`BE_WITH_EDITOR`) for editing a game the editor reaches over the control API. All but `RemoteSceneView` and `RemoteViewportView` is data and logic with no ImGui. The data classes know no transport: results of control methods go in as text, property visits and writes come out. Everything read is a peer's: a wrong shape is left out, every recursion is bounded, and nothing is interned (the editor's pool never frees).
+Editor code (`BE_WITH_EDITOR`) for editing an app the editor reaches over the control API. All but `RemoteSceneView` and `RemoteViewportView` is data and logic with no ImGui. The data classes know no transport: results of control methods go in as text, property visits and writes come out. Everything read is a peer's: a wrong shape is left out, every recursion is bounded, and nothing is interned (the editor's pool never frees).
 
 | File | Holds |
 |------|-------|
@@ -41,7 +41,7 @@ No edit is taken below a `readonly` or `hidden` field.
 
 An edit overrides the received value until a read **sent after** the write was answered arrives: a read sent earlier may still carry the old value. The caller numbers its requests in the order sent, and releases by component (`scene_get`) or for the layers (`scene_tree`).
 
-One unsent write per target, a newer value replacing it, and at most one in flight. A text is held until the caller says no item is active: the visitor reports every keystroke, and a half typed name would be refused (`interning`: a name field of the game takes only a text it already knows). A refusal drops that write's override and is kept for the panel until the next edit.
+One unsent write per target, a newer value replacing it, and at most one in flight. A text is held until the caller says no item is active: the visitor reports every keystroke, and a half typed name would be refused (`interning`: a name field of the app takes only a text it already knows). A refusal drops that write's override and is kept for the panel until the next edit.
 
 ## The session
 
@@ -79,13 +79,13 @@ Whoever shows the program's screen calls `RequestPicture` in each frame it does,
 - `RemotePicture` decodes only a `png_base64` that differs from the one of the frame; its revision is the key of a texture.
 - The frame stays through `Lost` and a reconnect; `Detach` and a new `Attach` drop it.
 - A refusal (`capture_failed`: a renderer that cannot read its output back) is the picture's error, retried after `kPictureRetry`; `unknown_method` is not asked again on that connection. Neither ends the session.
-- On a program with the manual clock each `screenshot` runs a frame of zero seconds, so a watched game draws while nobody steps it; its state does not move.
+- On a program with the manual clock each `screenshot` runs a frame of zero seconds, so a watched app draws while nobody steps it; its state does not move.
 
 ## The widget and the panel
 
-`RemoteSessionWidget` is listed in `config/WidgetsConfig.xml` right after `ImGuiWidget`: it polls the session with the steady clock (not the engine's, which a manual clock holds) before the panels read it. The session lasts as long as the widget, so a switch to Game mode detaches. `--attach=<address>` attaches at the start of the program only, not again at a switch back; a refused address is a logged error and the editor starts detached.
+`RemoteSessionWidget` is listed in `config/WidgetsConfig.xml` right after `ImGuiWidget`: it polls the session with the steady clock (not the engine's, which a manual clock holds) before the panels read it. The session lasts as long as the widget, so a switch to Play mode detaches. `--attach=<address>` attaches at the start of the program only, not again at a switch back; a refused address is a logged error and the editor starts detached.
 
-A panel asks `RemoteSessionRegistry` for the session in each call and keeps no pointer. `AttachPanelModel` only starts and ends the link and words its state; with no widget in the list it says so. The panel is `view.attach` (Game menu, "Attach to a Running Game..."), its buttons `remote.attach` and `remote.detach`. A browser editor offers none of them (`EditorLayout/CLAUDE.md`, "The editor in a browser").
+A panel asks `RemoteSessionRegistry` for the session in each call and keeps no pointer. `AttachPanelModel` only starts and ends the link and words its state; with no widget in the list it says so. The panel is `view.attach` (App menu, "Attach to a Running App..."), its buttons `remote.attach` and `remote.detach`. A browser editor offers none of them (`EditorLayout/CLAUDE.md`, "The editor in a browser").
 
 ## The Scene Editor
 
@@ -102,7 +102,7 @@ Tests: `RemoteSceneEditorTest` runs the widget and its shipped bars over the fak
 
 ## The Viewport
 
-`ViewportWidget` hands its window to `RemoteViewportView`: the frame as large as fits with its aspect kept, greyed while the link is not `Attached`, over it a line for each of the link's trouble, the picture's error and the pick's refusal; before the first frame an empty state with the link's sentence. The picture is asked for only while the window is drawn, with the longer side of the room it has in framebuffer pixels. A left press on the frame is `RequestPick` with the point as fractions of the frame; a bar takes none, and nothing is forwarded to a game.
+`ViewportWidget` hands its window to `RemoteViewportView`: the frame as large as fits with its aspect kept, greyed while the link is not `Attached`, over it a line for each of the link's trouble, the picture's error and the pick's refusal; before the first frame an empty state with the link's sentence. The picture is asked for only while the window is drawn, with the longer side of the room it has in framebuffer pixels. A left press on the frame is `RequestPick` with the point as fractions of the frame; a bar takes none, and nothing is forwarded to an app.
 
 The view owns the texture, one per revision of the picture, and waits for the GPU before it lets one go (a new frame, the end of remote mode, the widget's death).
 
@@ -110,7 +110,7 @@ Tests: `RemoteViewportTest`.
 
 ## Trying it by hand
 
-A game with its control API and an editor attached to it, two processes of any build with the editor:
+An app with its control API and an editor attached to it, two processes of any build with the editor:
 
 ```bash
 build/macos-debug/bin/BagiStress --control --backend=sdl-gpu --stress-scene=ui --stress-count=6 &
@@ -118,18 +118,18 @@ build/macos-debug/bin/BagiStress --editor --attach=ws://127.0.0.1:8765
 ```
 
 - **The picture needs a renderer that can read its output back:** a window of either desktop backend, `--headless` (no window to watch) or a browser page. A Vulkan window whose surface does not allow the copy answers `capture_failed`, so there is nothing to click; the editor itself shows the picture on either backend.
-- **A click selects** in a program in the Game run mode only. A `web-editor` page and a desktop editor answer `not_screen_view`.
+- **A click selects** in a program in the Play run mode only. A `web-editor` page and a desktop editor answer `not_screen_view`.
 
-A game in a browser (a `web-debug` page), with the bridge between them (`.claude/rules/control-web-link.md`):
+An app in a browser (a `web-debug` page), with the bridge between them (`.claude/rules/control-web-link.md`):
 
 ```bash
 cmake --build --preset macos-debug --target BagiDemoCook      # the page has no shader tools: a desktop build cooks them
 cmake --preset web-debug -DENGINE_WEB_SHADER_DIR=build/macos-debug/cooked/BagiDemo && cmake --build --preset web-debug --target BagiDemo
-python3 tools/web/package.py build/web-debug/bin build/web-control-dist/demo --game BagiDemo
+python3 tools/web/package.py build/web-debug/bin build/web-control-dist/demo --app BagiDemo
 python3 tools/control/bagi_bridge.py &          # prints the query of the page
 python3 tools/web/serve.py --root build/web-control-dist/demo --host 127.0.0.1 &
 # open http://localhost:8080/?<the query>, then:
 build/macos-debug/bin/BagiDemo --editor --attach=ws://127.0.0.1:8765
 ```
 
-ctest `BagiStressAttachSmoke` (`tools/control/tests/attach_smoke.py`) runs the desktop pair headless: a click on the picture, a layer step and Save in the editor's UI reach the game, whose content overlay gets the file, and a quit of the game leaves the editor read-only. By hand, `--game-exe tools/web/web_game.py` with `BAGI_WEB_DIST` runs it against a page.
+ctest `BagiStressAttachSmoke` (`tools/control/tests/attach_smoke.py`) runs the desktop pair headless: a click on the picture, a layer step and Save in the editor's UI reach the app, whose content overlay gets the file, and a quit of the app leaves the editor read-only. By hand, `--app-exe tools/web/web_game.py` with `BAGI_WEB_DIST` runs it against a page.

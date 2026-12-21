@@ -5,14 +5,14 @@ The code spells the `BECore` names (`String`, `Vector`, `Optional`, ... : `src/M
 (`Format/CLAUDE.md`), not the types and calls they stand for. A real boundary (a standard or third-party API) says why on its line with
 `//-NoStd: <why>` (no space after `//`; on the line itself, or alone on the line before it).
 
-    python3 engine/CI/scripts/check_types.py --root . --exclude <own vendored> [--baseline <file>]    (a game)
+    python3 engine/CI/scripts/check_types.py --root . --exclude <own vendored> [--baseline <file>]    (an app)
     python3 CI/scripts/check_types.py --root . --baseline CI/types_baseline.txt                       (the engine)
 
 Scanned: `.h .hpp .hh .hxx .inl .cpp .cc .cxx .mm`, on the text with comments and string literals blanked (`nostd.mask`). The marker and
 the skips are the ones of `tools/codemod/codemod.py` (`CI/scripts/nostd.py`): the vendored zones, `external`, `build*`, the type layer
 (`BECore/Types`), the format layer (`BECore/Format`), the reflection traits and the twin tests of the aliases. Also skipped: a folder
-with a `.git` entry below the root (a game's `engine/` submodule checks itself) and every `--exclude <path relative to root>`
-(repeatable; a folder or a file, for a game's own vendored code).
+with a `.git` entry below the root (an app's `engine/` submodule checks itself) and every `--exclude <path relative to root>`
+(repeatable; a folder or a file, for an app's own vendored code).
 
 The rules are the table `RULES` below: one line is one rule, and the companions that stay `std::` (`std::visit`, `std::get`,
 `std::monostate`, `std::nullopt`, `std::tuple_size_v`, ...) are in no rule. The threading rules are `lock` (`std::mutex`, the guards and

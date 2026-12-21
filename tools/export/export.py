@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Exports a game for the desktop or the web: configures and builds it in a build folder of the export's own and packages the
+Exports an app for the desktop or the web: configures and builds it in a build folder of the export's own and packages the
 result (package_desktop.py, package_app.py, package_windows.py, package_web.py). The editor's Export panel starts this script and reads its
 output; a person can run it too. The command line, the output lines and the cancel contract: tools/export/CLAUDE.md. Standard library only.
 
@@ -8,7 +8,7 @@ output; a person can run it too. The command line, the output lines and the canc
     python3 tools/export/export.py build --exe build/macos-debug/bin/BagiStress --config debug
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app
     python3 tools/export/export.py build --project . --target BagiPlayer --config release --app --require-identity
-    python3 tools/export/export.py build --project . --target BagiDemo --config release --app --game
+    python3 tools/export/export.py build --project . --target BagiDemo --config release --app --play
     python3 tools/export/export.py build --project . --target BagiDemo --config release --app --chat --zip-name BagiEngine-macos-arm64.zip
     python3 tools/export/export.py build --project . --target BagiStress --config release --platform web
     python3 tools/export/export.py run --dir dist/BagiStress-release
@@ -61,8 +61,8 @@ SERVE_HOST = "127.0.0.1"  # this machine only: the page is served to whoever exp
 STEPS = ("configure", "build", "package")
 DESKTOP = "desktop"
 WEB = "web"
-# By the host's system: the build of the editor's app; a game's app (--game) takes the plain preset, on macOS only
-GAME_APP_SYSTEM = "Darwin"
+# By the host's system: the build of the editor's app; an app's macOS app (--play) takes the plain preset, on macOS only
+PLAY_APP_SYSTEM = "Darwin"
 APP_PRESETS = {
     "Darwin": {"release": "macos-release-editor", "debug": "macos-debug"},
     "Windows": {"release": "windows-clang-release", "debug": "windows-clang-debug"},
@@ -215,12 +215,12 @@ def say(line: str) -> None:
 
 
 def resolve_executable(executable: Path) -> tuple[Path, str]:
-    """(project, target) of a game's executable in a build folder: the editor knows only the file it runs from."""
+    """(project, target) of an app's executable in a build folder: the editor knows only the file it runs from."""
     executable = executable.resolve()
     if not executable.is_file():
         raise ExportError(f"no executable {executable}")
     if (executable.parent / package_desktop.MARKER_NAME).is_file():
-        raise ExportError(f"{executable} belongs to an exported package, which cannot export: start the editor from a build of the game")
+        raise ExportError(f"{executable} belongs to an exported package, which cannot export: start the editor from a build of the app")
     for folder in executable.parents:
         cache = folder / CACHE_NAME
         if not cache.is_file():
@@ -229,7 +229,7 @@ def resolve_executable(executable: Path) -> tuple[Path, str]:
             if line.startswith(CACHE_SOURCE_KEY):
                 return Path(line.removeprefix(CACHE_SOURCE_KEY)), executable.name.removesuffix(".exe")
         raise ExportError(f"{cache} names no source folder")
-    raise ExportError(f"no {CACHE_NAME} above {executable}: start the editor from a build of the game (a package cannot export)")
+    raise ExportError(f"no {CACHE_NAME} above {executable}: start the editor from a build of the app (a package cannot export)")
 
 
 def preset_for(config: str, system: str) -> str:
@@ -272,10 +272,10 @@ def signer_of_the_app(env: dict, required: bool, security: package_app.Security)
 def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, emsdk_dir: Path,
            otool: package_app.Otool, imports: package_windows.Imports, security: package_app.Security) -> Path:
     """Runs the steps of `build` and returns the package folder."""
-    if (args.chat or args.zip_name is not None or args.require_identity) and system != GAME_APP_SYSTEM:
+    if (args.chat or args.zip_name is not None or args.require_identity) and system != PLAY_APP_SYSTEM:
         raise ExportError("--chat, --zip-name and --require-identity are the macOS app's")
-    if args.game and system != GAME_APP_SYSTEM:
-        raise ExportError("--app --game makes a game's macOS app, on macOS")
+    if args.play and system != PLAY_APP_SYSTEM:
+        raise ExportError("--app --play makes an app's macOS app, on macOS")
     if args.app and system not in APP_PRESETS:
         raise ExportError("--app makes the editor's package for the host, on macOS or Windows")
     if args.exe:
@@ -285,7 +285,7 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
     if not project.is_dir():
         raise ExportError(f"no project folder {project}")
     web = args.platform == WEB
-    if args.app and not args.game:
+    if args.app and not args.play:
         preset = args.preset or APP_PRESETS[system][args.config]
     else:
         preset = args.preset or (f"{WEB}-{args.config}" if web else preset_for(args.config, system))
@@ -310,7 +310,7 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         say(f"== step {number}/{len(STEPS)}: {STEPS[number - 1]}")
 
     identity = None
-    if args.app and system == GAME_APP_SYSTEM and not args.dry_run:
+    if args.app and system == PLAY_APP_SYSTEM and not args.dry_run:
         # Before the long build: a machine without the certificate is told at once
         identity = signer_of_the_app(env, args.require_identity, security)
 
@@ -349,13 +349,13 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
 
     announce(3)
     if args.dry_run:
-        app_name = f"{target}.app" if args.game else package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
+        app_name = f"{target}.app" if args.play else package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
         say(f"would package {target} into {out / app_name} and its zip" if args.app else f"would package {target} into {out}{without}")
     elif args.app and system == "Windows":
         package_windows.package(manifest_file, out, project_dir=project, runner=run, imports=imports, release_url=args.release_url,
                                 checkpoint=cancel.check)
     elif args.app:
-        package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, game=args.game,
+        package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, play=args.play,
                             release=args.config == "release", release_url=args.release_url, chat=args.chat, archive_name=args.zip_name,
                             checkpoint=cancel.check, identity=identity)
     elif web:
@@ -381,7 +381,7 @@ def read_marker(package_dir: Path) -> tuple[Path, str]:
 
 
 def launch(package_dir: Path) -> Path:
-    """Starts the game of a package, in its folder and on its own: it lives on after this script."""
+    """Starts the app of a package, in its folder and on its own: it lives on after this script."""
     folder, name = read_marker(package_dir)
     if name == package_web.INDEX_NAME:
         raise ExportError(f"{folder} is a web package: serve it with `export.py serve --dir`")
@@ -392,7 +392,7 @@ def launch(package_dir: Path) -> Path:
     options = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
                else {"start_new_session": True})
     try:
-        subprocess.Popen([str(folder / name), *([] if is_app else ["--game"])], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen([str(folder / name), *([] if is_app else ["--play"])], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, **options)
     except OSError as error:
         raise ExportError(f"cannot start {folder / name}: {error}") from error
@@ -435,13 +435,13 @@ def serve(package_dir: Path, port: int, cancel: Cancel, opener: Callable[[str], 
 
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Export a game into a folder that runs by itself, for the desktop or the web.")
+    parser = argparse.ArgumentParser(description="Export an app into a folder that runs by itself, for the desktop or the web.")
     commands = parser.add_subparsers(dest="command", required=True)
-    build = commands.add_parser("build", help="build the game and package it")
+    build = commands.add_parser("build", help="build the app and package it")
     source = build.add_mutually_exclusive_group(required=True)
-    source.add_argument("--exe", type=Path, help="the game's executable in a build folder: names the project and the target")
-    source.add_argument("--project", type=Path, help="the CMake project of the game (with --target)")
-    build.add_argument("--target", help="the game executable's target (with --project)")
+    source.add_argument("--exe", type=Path, help="the app's executable in a build folder: names the project and the target")
+    source.add_argument("--project", type=Path, help="the CMake project of the app (with --target)")
+    build.add_argument("--target", help="the app executable's target (with --project)")
     build.add_argument("--config", required=True, choices=("debug", "release"))
     build.add_argument("--platform", choices=(DESKTOP, WEB), default=DESKTOP, help="what to export for (default desktop)")
     build.add_argument("--out", type=Path, help="the package folder (default <project>/dist/<target>-[web-]<config>)")
@@ -450,7 +450,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
                        "into the page and no cook is run (default: this OS's release preset cooks <target>Cook first)")
     build.add_argument("--app", action="store_true", help="make the editor as one download for this system, macOS (BagiEngine.app) or "
                        "Windows (a BagiEngine folder), and a zip of it (default folder <project>/dist/<target>-app)")
-    build.add_argument("--game", action="store_true", help="with --app, on macOS: make the app of the game, <target>.app, not the editor")
+    build.add_argument("--play", action="store_true", help="with --app, on macOS: make the app's own macOS app, <target>.app, not the editor")
     build.add_argument("--release-url", metavar="URL", help="with --app: the https:// or file:// address the app asks for a newer release")
     build.add_argument("--chat", action="store_true", help="with --app, the editor's: it opens the Chat workspace")
     build.add_argument("--zip-name", metavar="NAME", help="with --app: the file name of the zip (default BagiEngine-<version>-macos-arm64.zip)")
@@ -460,9 +460,9 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
                        help="a scene of SceneConfig.xml the package leaves out; once per scene")
     build.add_argument("--cancel-on-stdin-close", action="store_true", help="give up on a `cancel` line or the end of stdin")
     build.add_argument("--dry-run", action="store_true", help="print the commands and the folder; run and write nothing")
-    run = commands.add_parser("run", help="start an exported desktop game")
+    run = commands.add_parser("run", help="start an exported desktop app")
     run.add_argument("--dir", type=Path, required=True, help="the package folder")
-    web = commands.add_parser("serve", help="serve an exported web game on this machine until cancelled")
+    web = commands.add_parser("serve", help="serve an exported web app on this machine until cancelled")
     web.add_argument("--dir", type=Path, required=True, help="the web package folder")
     web.add_argument("--port", type=int, default=0, help="the port (default 0: a free one)")
     web.add_argument("--open", action="store_true", help="open the page in the system browser")
@@ -475,12 +475,12 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
             build.error("--app is a desktop package")
         if args.app and args.exclude_scene:
             build.error("--app takes no --exclude-scene")
-        if args.game and not args.app:
-            build.error("--game goes with --app")
-        if args.game and args.release_url is not None:
-            build.error("--release-url is the editor's: a game's app asks for no newer release")
-        if args.chat and (not args.app or args.game):
-            build.error("--chat goes with --app, the editor's: a game's app opens its own game")
+        if args.play and not args.app:
+            build.error("--play goes with --app")
+        if args.play and args.release_url is not None:
+            build.error("--release-url is the editor's: an app's macOS app asks for no newer release")
+        if args.chat and (not args.app or args.play):
+            build.error("--chat goes with --app, the editor's: an app's macOS app only starts the app")
         if args.require_identity and not args.app:
             build.error("--require-identity goes with --app")
         if args.zip_name is not None:

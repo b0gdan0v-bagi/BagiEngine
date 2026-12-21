@@ -3,7 +3,7 @@ The ComfyUI provider (tools/artgen/CLAUDE.md, "Generators"): its workflows, the 
 on it (the workflow that runs it, the graph of one seed, the provenance keys of that graph) and the client that runs a graph on a
 ComfyUI server.
 
-A preset names a workflow, which is looked up in `<game root>/artgen/workflows/` first and in the engine's `tools/artgen/workflows/`
+A preset names a workflow, which is looked up in `<app root>/artgen/workflows/` first and in the engine's `tools/artgen/workflows/`
 next: `<name>.json` is the graph in ComfyUI's API format, `<name>.inputs.json` names its inputs (`"prompt": ["6", "text"]`: node id
 and input). The preset gives values only by those names, so a preset never knows node ids and one workflow serves many presets.
 """
@@ -74,7 +74,7 @@ class Workflow:
     source: str = artgen_preset.SOURCE_ENGINE
     kind: str = artgen_preset.KIND_IMAGE
     reference: dict = field(default_factory=dict)  # reference mode -> the workflow that runs it
-    game_root: Path | None = None  # what it was looked up under: the workflows of its map are looked up the same way
+    app_root: Path | None = None  # what it was looked up under: the workflows of its map are looked up the same way
 
     def targets(self, key):
         """Every [node id, input name] the named input sets."""
@@ -111,13 +111,13 @@ class Workflow:
         return {"name": self.name, "source": self.source, "kind": self.kind, "inputs": inputs}
 
 
-def _check_reference_map(base, inputs_path, game_root):
+def _check_reference_map(base, inputs_path, app_root):
     """Every workflow the map names must load, make the same kind, take the picture and the mode's weight, and keep every named
     input of `base`, so a preset's `params` work with or without a reference."""
     for mode, name in base.reference.items():
         where = f"{inputs_path}: the workflow '{name}' for the reference mode '{mode}'"
         try:
-            mapped = load_workflow(name, game_root, mapped=True)
+            mapped = load_workflow(name, app_root, mapped=True)
         except artgen_preset.PresetError as error:
             raise artgen_preset.PresetError(f"{inputs_path}: the reference mode '{mode}': {error}") from error
         if mapped.kind != base.kind:
@@ -133,9 +133,9 @@ def _check_reference_map(base, inputs_path, game_root):
                 raise artgen_preset.PresetError(f"{where} does not name the input '{key}' of '{base.name}'")
 
 
-def load_workflow(name, game_root=None, mapped=False):
+def load_workflow(name, app_root=None, mapped=False):
     """`mapped` loads a workflow a reference map names: it is not checked for a map of its own (the caller refuses one)."""
-    folders = artgen_preset.folders(game_root, "workflows", ENGINE_WORKFLOWS)
+    folders = artgen_preset.folders(app_root, "workflows", ENGINE_WORKFLOWS)
     for folder, source in folders:
         path = folder / f"{name}.json"
         if path.is_file():
@@ -173,23 +173,23 @@ def load_workflow(name, game_root=None, mapped=False):
         if key not in inputs:
             raise artgen_preset.PresetError(f"{inputs_path}: the input '{key}' is not named")
     workflow = Workflow(name=name, path=path, graph=graph, inputs=inputs, source=source, kind=kind, reference=dict(reference),
-                        game_root=game_root)
+                        app_root=app_root)
     if not mapped:
-        _check_reference_map(workflow, inputs_path, game_root)
+        _check_reference_map(workflow, inputs_path, app_root)
     return workflow
 
 
-def find_workflows(game_root=None):
-    """Every workflow the game can use, by name (the game's of a name wins); a broken one is its artgen_preset.PresetError."""
+def find_workflows(app_root=None):
+    """Every workflow the app can use, by name (the app's of a name wins); a broken one is its artgen_preset.PresetError."""
     names = {}
-    for folder, _ in reversed(artgen_preset.folders(game_root, "workflows", ENGINE_WORKFLOWS)):
+    for folder, _ in reversed(artgen_preset.folders(app_root, "workflows", ENGINE_WORKFLOWS)):
         for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
             if not path.name.endswith(".inputs.json"):
                 names[path.stem] = True
     found = {}
     for name in sorted(names):
         try:
-            found[name] = load_workflow(name, game_root)
+            found[name] = load_workflow(name, app_root)
         except artgen_preset.PresetError as error:
             found[name] = error
     return found
@@ -203,11 +203,11 @@ def modes_of(workflow):
     return modes
 
 
-def effective_workflow(workflow, mode, game_root=None):
+def effective_workflow(workflow, mode, app_root=None):
     """The workflow that runs `mode` for a preset that names `workflow`: the mapped one, else the workflow itself when it takes
     the picture and the mode's weight, else a PresetError naming the modes it has."""
     if mode in workflow.reference:
-        return load_workflow(workflow.reference[mode], game_root)
+        return load_workflow(workflow.reference[mode], app_root)
     if mode in modes_of(workflow):
         return workflow
     has = ", ".join(modes_of(workflow)) or "none"
@@ -220,14 +220,14 @@ class ComfyUISpec(ProviderSpec):
     capabilities = CAPABILITIES
     has_workflows = True
 
-    def check_preset(self, data, label, game_root=None):
+    def check_preset(self, data, label, app_root=None):
         """(kind, the preset's Workflow). The inputs of the form are the workflow's (Workflow.describe)."""
         PresetError = artgen_preset.PresetError
         key = artgen_preset.WORKFLOW_KEY
         if not isinstance(data.get(key), str) or not data[key]:
             raise PresetError(f"{label}: \"{key}\" is required")
         try:
-            workflow = load_workflow(data[key], game_root)
+            workflow = load_workflow(data[key], app_root)
         except PresetError as error:
             raise PresetError(f"{label}: {error}") from error
         kind = data.get(artgen_preset.KIND_KEY, workflow.kind)
@@ -258,7 +258,7 @@ class ComfyUISpec(ProviderSpec):
 
     def check_preset_reference(self, mode, settings, label):
         try:
-            effective_workflow(settings, mode, settings.game_root)
+            effective_workflow(settings, mode, settings.app_root)
         except artgen_preset.PresetError as error:
             raise artgen_preset.PresetError(f"{label}: {error}") from error
 
@@ -333,7 +333,7 @@ class ComfyUIPlan:
         self.reference = job.references[0] if job.references else None
         base = job.settings
         if self.reference is not None:
-            self.workflow = effective_workflow(base, self.reference.mode, base.game_root)
+            self.workflow = effective_workflow(base, self.reference.mode, base.app_root)
         elif REFERENCE_IMAGE_INPUT in base.inputs:
             raise RequestError(f"the workflow '{base.name}' needs a reference picture and the request has none")
         else:

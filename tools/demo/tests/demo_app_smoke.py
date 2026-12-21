@@ -1,10 +1,10 @@
-"""Smoke test of the macOS app of a game, on BagiDemo (ctest BagiDemoAppSmoke); tools/export/CLAUDE.md, "A game's app".
+"""Smoke test of the macOS app of a game, on BagiDemo (ctest BagiDemoAppSmoke); tools/export/CLAUDE.md, "An app's macOS app".
 
     python tools/demo/tests/demo_app_smoke.py --exe build/macos-debug/bin/BagiDemo      # makes the app from that build's manifest
     python tools/demo/tests/demo_app_smoke.py --app dist/BagiDemo-app/BagiDemo.app      # takes an app that exists, on a copy
 
 The app is made with cooked config, which a release ships, and runs as on another person's Mac: from `/`, with an empty PATH, no
-VULKAN_SDK and no Vulkan driver, and its per-user folder in a temp folder. It starts in the Game mode, draws over Metal in a hidden window, shows the 3D
+VULKAN_SDK and no Vulkan driver, and its per-user folder in a temp folder. It starts in the Play mode, draws over Metal in a hidden window, shows the 3D
 physics scene and goes back, logs no Warning or Error, and leaves the bundle as it was, its signature intact.
 Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (not macOS, no window session, no executable).
 """
@@ -25,11 +25,11 @@ import demo_smoke  # noqa: E402
 import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 from bagi_control_client import BagiControlClient  # noqa: E402
-from game_process import GameLaunchError  # noqa: E402
+from app_process import AppLaunchError  # noqa: E402
 from png_reader import read_png  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, MIN_SCREENSHOT_COLORS, SmokeFailure, check  # noqa: E402
 
-GAME_RUN_MODE = "Game"
+PLAY_RUN_MODE = "Play"
 # Frames after a switch of scenes: the scene builds its world and loads its models
 SCENE_FRAMES = 30
 
@@ -38,7 +38,7 @@ def make_app(exe: Path, work: Path) -> app_smoke.Package:
     """The app of the build that made `exe`, from the manifest of that build."""
     out = work / "package"
     manifest = exe.parent.parent / "export" / f"{exe.name}.json"
-    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=app_smoke.tool, game=True, release=True)
+    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=app_smoke.tool, play=True, release=True)
     return app_smoke.bundle_of(out / f"{exe.name}.app")
 
 
@@ -56,7 +56,7 @@ def show(client: BagiControlClient, scene: str, element: str) -> None:
 
 def check_game(package: app_smoke.Package, work: Path, picture: Path | None) -> None:
     before = app_smoke.package_files(package)
-    with app_smoke.running(package, work, ["--hidden-window", "--manual-clock"], run_mode=GAME_RUN_MODE) as (client, process):
+    with app_smoke.running(package, work, ["--hidden-window", "--manual-clock"], run_mode=PLAY_RUN_MODE) as (client, process):
         client.call("step", {"frames": 5})
         check(app_smoke.METAL_LINE in process.log_path.read_text(errors="replace"), f"the app's log has no line {app_smoke.METAL_LINE!r}")
         show(client, demo_smoke.PHYSICS_3D_SCENE, demo_smoke.PHYSICS_3D_BUTTON)
@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         except app_smoke.Skipped as reason:
             print(f"SKIPPED: {reason}")
             return EXIT_SKIPPED
-        except (SmokeFailure, GameLaunchError, package_desktop.PackageError) as error:
+        except (SmokeFailure, AppLaunchError, package_desktop.PackageError) as error:
             print(f"FAILED: {error}")
             return EXIT_FAILED
     print("PASSED")

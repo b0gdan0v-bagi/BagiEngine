@@ -25,7 +25,7 @@ endif()
 set(_beSdkToolchain "${_beRoot}/${_beVersion}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake")
 if(NOT EXISTS "${_beSdkToolchain}")
     message(FATAL_ERROR "The Emscripten SDK ${_beVersion} is not installed in ${_beRoot}/${_beVersion}: run "
-                        "`python CI/scripts/setup_emsdk.py` in the engine root (in a game: `python engine/CI/scripts/setup_emsdk.py`); "
+                        "`python CI/scripts/setup_emsdk.py` in the engine root (in an app: `python engine/CI/scripts/setup_emsdk.py`); "
                         "it downloads about 2 GB once per machine")
 endif()
 

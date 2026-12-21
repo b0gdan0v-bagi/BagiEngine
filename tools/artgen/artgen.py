@@ -3,23 +3,23 @@
 The art generation service on the command line (tools/artgen/CLAUDE.md). Standard library only.
 
     python3 tools/artgen/artgen.py status   [--provider NAME] [--generator comfyui|fake] [--url URL] [--json]
-    python3 tools/artgen/artgen.py presets  --game-root <game repository> [--json]
-    python3 tools/artgen/artgen.py generate --game-root <game repository> --preset <name or file> --subject "white knight"
+    python3 tools/artgen/artgen.py presets  --app-root <app repository> [--json]
+    python3 tools/artgen/artgen.py generate --app-root <app repository> --preset <name or file> --subject "white knight"
                                             [--count 4] [--seed N] [--out <folder>] [--name <stem>] [--json]
                                             [--min-pass N] [--extra N] [--max-cost USD]
                                             [--reference-image <path> [--reference-mode init] [--reference-weight 0.4]]
-                                            [--engine <a game executable>] [--blender <Blender>]
-    python3 tools/artgen/artgen.py clean    <in.glb> --out <out.glb> [--triangles N] [--blender <Blender>] [--engine <a game executable>]
+                                            [--engine <an app executable>] [--blender <Blender>]
+    python3 tools/artgen/artgen.py clean    <in.glb> --out <out.glb> [--triangles N] [--blender <Blender>] [--engine <an app executable>]
                                             [--json]
-    python3 tools/artgen/artgen.py rig      <in.glb> --out <out.glb> [--blender <Blender>] [--engine <a game executable>] [--json]
-    python3 tools/artgen/artgen.py check    <png|glb>... [--preset <name or file> [--game-root <game repository>]] [--json]
-                                            [--engine <a game executable>]
-    python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
+    python3 tools/artgen/artgen.py rig      <in.glb> --out <out.glb> [--blender <Blender>] [--engine <an app executable>] [--json]
+    python3 tools/artgen/artgen.py check    <png|glb>... [--preset <name or file> [--app-root <app repository>]] [--json]
+                                            [--engine <an app executable>]
+    python3 tools/artgen/artgen.py pipeline --app-root <app repository> [--engine-dir engine] [--name artgen] [--title T]
                                             [--todo-tag TAG] [--check <pipelines.toml>]
-    python3 tools/artgen/artgen.py accept   --ci-run <N> --game-root <game repository> [--exe <the game's Debug editor>]
+    python3 tools/artgen/artgen.py accept   --ci-run <N> --app-root <app repository> [--exe <the app's Debug editor>]
                                             [--into <folder>] [--name a,b,c] [--replace] [--dry-run] [--bagi-ci <program>]
-    python3 tools/artgen/artgen.py stock    <file.glb> --game-root <game repository> --name <name> --title <title> --author <author>
-                                            --source <url> --licence CC0-1.0|CC-BY-3.0|CC-BY-4.0 [--exe <the game's Debug editor>]
+    python3 tools/artgen/artgen.py stock    <file.glb> --app-root <app repository> --name <name> --title <title> --author <author>
+                                            --source <url> --licence CC0-1.0|CC-BY-3.0|CC-BY-4.0 [--exe <the app's Debug editor>]
                                             [--replace] [--dry-run] [--clean [--triangles N] [--blender <Blender>]]
 
 `check` runs the cut-out checks (artgen_checks.py) on files already on disk: exit 0 when every file passes or has no alpha
@@ -35,21 +35,21 @@ Blender, `--out` the input, a bad `--triangles`). A preset's `cleanup` makes `ge
 (tools/artgen/model3d/rig/CLAUDE.md): it says the joints, the clips and the engine's verdict, and warns of vertices the automatic
 weights missed. Exit codes as `clean`; 1 also for a model that is refused as no such humanoid.
 
-`pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
-`--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
+`pipeline` prints the pipeline block `artgen` of an app's pipelines.toml from the app's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
+`--title` names the app, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
 presets or ci_generate.py, one line each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML needs `tomllib`).
 `--todo-tag TAG` prints the todo form instead: the subject is free text or an open todo entry of the area `artgen` with that tag, read
 from its file (`--subject-file`); a bad tag is an error (exit 1). With `--check` it demands the todo form with that tag; the check
 holds either form without it.
 
-`accept` takes the picks marked in run N of the owner's CI (tools/artgen/ci/CLAUDE.md) into the game: `bagi-ci picks N --into <folder>`
-(default `<game root>/artgen/out/ci-N`) downloads them, each gets a name (`<subject>_<n>`, or `--name a,b,c` in the order of the list)
-and the game's own headless Debug editor (`--exe`) Accepts them: the files and the library entries are the editor's, to be reviewed
+`accept` takes the picks marked in run N of the owner's CI (tools/artgen/ci/CLAUDE.md) into the app: `bagi-ci picks N --into <folder>`
+(default `<app root>/artgen/out/ci-N`) downloads them, each gets a name (`<subject>_<n>`, or `--name a,b,c` in the order of the list)
+and the app's own headless Debug editor (`--exe`) Accepts them: the files and the library entries are the editor's, to be reviewed
 with git and committed by the person. `--dry-run` downloads and lists, no editor starts. Exit 0, 1 (a download, the editor or an
 Accept failed), 2 (a refusal: a bad name, no pick, no `--exe`, no `bagi-ci`).
 
-`stock` takes a model somebody else made into the game through the same Accept, with who made it in its provenance and, for a
-CC-BY licence, a row in the game's THIRD_PARTY_NOTICES.md (tools/artgen/model3d/CLAUDE.md). `--dry-run` checks the fields, the
+`stock` takes a model somebody else made into the app through the same Accept, with who made it in its provenance and, for a
+CC-BY licence, a row in the app's THIRD_PARTY_NOTICES.md (tools/artgen/model3d/CLAUDE.md). `--dry-run` checks the fields, the
 name and, with `--exe` or `engineProgram`, the file, and writes nothing. Exit 0, 1 (the editor or the Accept failed), 2 (a
 refusal: a field, the licence, the name, the file, no `--exe`).
 
@@ -61,7 +61,7 @@ not running or not ready, 2 when it is not installed (the editor offers setup th
 provider 0 when ready, else 1.
 
 `generate` runs on the provider of its preset (`--generator fake` stands for every one) and writes `<stem>_<seed>.png` and its
-`<stem>_<seed>.artgen.json` (the provenance) per image into `--out` (default `<game root>/artgen/out`); Ctrl+C cancels the
+`<stem>_<seed>.artgen.json` (the provenance) per image into `--out` (default `<app root>/artgen/out`); Ctrl+C cancels the
 run on the generator and keeps the images already written. A paid provider says the price before the first call and what was spent
 at the end, within the limits of artgen_spend.py (`--max-cost` can only lower the run's); there the first Ctrl+C waits for the call
 in flight and keeps its image, a second abandons it.
@@ -123,7 +123,7 @@ def cmd_status(args):
 
 
 def cmd_presets(args):
-    found = artgen_preset.find_presets(args.game_root)
+    found = artgen_preset.find_presets(args.app_root)
     if args.json:
         print(json.dumps({
             name: ({"error": str(p), "source": getattr(p, "source", None)} if isinstance(p, Exception) else
@@ -133,7 +133,7 @@ def cmd_presets(args):
         }, indent=2))
     else:
         if not found:
-            print(f"no presets in {Path(args.game_root) / 'artgen' / 'presets'}")
+            print(f"no presets in {Path(args.app_root) / 'artgen' / 'presets'}")
         for name, preset in found.items():
             if isinstance(preset, Exception):
                 print(f"{name}: BROKEN: {preset}")
@@ -143,11 +143,11 @@ def cmd_presets(args):
     return EXIT_FAILED if any(isinstance(p, Exception) for p in found.values()) else EXIT_OK
 
 
-def load_named_preset(game_root, preset):
+def load_named_preset(app_root, preset):
     path = Path(preset)
     if path.suffix == ".json":
-        return artgen_preset.load_preset(path, game_root)
-    return artgen_preset.find_preset(preset, game_root)
+        return artgen_preset.load_preset(path, app_root)
+    return artgen_preset.find_preset(preset, app_root)
 
 
 def reference_of_args(args):
@@ -181,10 +181,10 @@ def soft_interrupt(cancel):
 
 
 def cmd_generate(args):
-    preset = load_named_preset(args.game_root, args.preset)
-    out_dir = Path(args.out) if args.out else Path(args.game_root) / "artgen" / "out"
+    preset = load_named_preset(args.app_root, args.preset)
+    out_dir = Path(args.out) if args.out else Path(args.app_root) / "artgen" / "out"
     request = artgen_service.Request(
-        preset, args.subject, args.count, args.seed, out_dir, args.name, reference_of_args(args), Path(args.game_root),
+        preset, args.subject, args.count, args.seed, out_dir, args.name, reference_of_args(args), Path(args.app_root),
         min_pass=args.min_pass, extra=args.extra, max_cost=args.max_cost, engine_program=artgen_model.engine_program(args.engine),
         blender_program=artgen_blender.find_blender(args.blender),
     )
@@ -291,10 +291,10 @@ def cmd_pipeline(args):
         if sys.version_info < (3, 11):
             print("skipped: reading pipelines.toml needs Python 3.11")
             return EXIT_SKIPPED
-        problems = artgen_ci.check(args.check, args.game_root, args.engine_dir, args.name, args.todo_tag)
+        problems = artgen_ci.check(args.check, args.app_root, args.engine_dir, args.name, args.todo_tag)
         print("\n".join(problems) if problems else "ok")
         return EXIT_FAILED if problems else EXIT_OK
-    print(artgen_ci.block(args.game_root, args.engine_dir, args.name, args.title, args.todo_tag), end="")
+    print(artgen_ci.block(args.app_root, args.engine_dir, args.name, args.title, args.todo_tag), end="")
     return EXIT_OK
 
 
@@ -318,15 +318,15 @@ def cmd_accept(args):
     from bagi_control_client import ControlError
     from bagi_session import SessionError
 
-    game_root = Path(args.game_root)
-    folder = Path(args.into) if args.into else game_root / "artgen" / "out" / f"ci-{args.ci_run}"
+    app_root = Path(args.app_root)
+    folder = Path(args.into) if args.into else app_root / "artgen" / "out" / f"ci-{args.ci_run}"
     command = [args.bagi_ci] if args.bagi_ci else artgen_picks.BAGI_CI_COMMAND
     try:
         if not args.dry_run and not args.exe:
-            raise artgen_picks.PicksRefused("--exe (the game's Debug editor) is needed, or --dry-run to only list the picks")
+            raise artgen_picks.PicksRefused("--exe (the app's Debug editor) is needed, or --dry-run to only list the picks")
         artgen_picks.fetch(args.ci_run, folder, command)
         picks = artgen_picks.find(folder)
-        taken = artgen_picks.taken_names(game_root)
+        taken = artgen_picks.taken_names(app_root)
         if args.name:
             names = artgen_picks.check_names([part.strip() for part in args.name.split(",")], picks, taken, args.replace)
         else:
@@ -335,7 +335,7 @@ def cmd_accept(args):
             print(describe_accept(pick, name, folder), flush=True)
         if args.dry_run:
             return EXIT_OK
-        with artgen_import.launch_editor(args.exe, game_root) as editor:
+        with artgen_import.launch_editor(args.exe, app_root) as editor:
             artgen_import.import_picks(editor, picks, names, lambda pick, name, answer: print(accepted_line(pick, name, answer), flush=True))
     except artgen_picks.PicksRefused as error:
         print(f"error: {error}", file=sys.stderr)
@@ -367,28 +367,28 @@ def cmd_stock(args):
     from bagi_control_client import ControlError
     from bagi_session import SessionError
 
-    game_root = Path(args.game_root)
+    app_root = Path(args.app_root)
     source = Path(args.file)
     try:
         if not args.dry_run and not args.exe:
-            raise artgen_picks.PicksRefused("--exe (the game's Debug editor) is needed, or --dry-run to only check the file")
+            raise artgen_picks.PicksRefused("--exe (the app's Debug editor) is needed, or --dry-run to only check the file")
         blender = stock_cleaner(args)
         attribution = artgen_stock.attribution_of(args.title, args.author, args.source, args.licence)
-        artgen_stock.check_name(game_root, source, args.name, attribution, args.replace)
+        artgen_stock.check_name(app_root, source, args.name, attribution, args.replace)
         engine = artgen_model.engine_program(args.exe)
         # The engine may refuse what the cleanup mends (too many joints), so a file that is cleaned first is judged after it
         verdict = artgen_stock.check(source, None if blender else engine)
         if args.dry_run:
             print(artgen_stock.describe(source, args.name, attribution, verdict, blender=blender), flush=True)
             return EXIT_OK
-        notices = game_root / artgen_stock.NOTICES_FILE
+        notices = app_root / artgen_stock.NOTICES_FILE
         had_notices = notices.is_file()
         with tempfile.TemporaryDirectory(prefix="artgen-stock-") as scratch:
             taken, cleanup = (artgen_stock.clean(source, Path(scratch), blender, args.triangles) if blender else (source, None))
             verdict = artgen_stock.check(taken, engine)
             print(artgen_stock.describe(source, args.name, attribution, verdict, cleanup=cleanup), flush=True)
-            with artgen_import.launch_editor(args.exe, game_root) as editor:
-                pick = artgen_stock.stage(game_root, taken, args.name, attribution, verdict, cleanup)
+            with artgen_import.launch_editor(args.exe, app_root) as editor:
+                pick = artgen_stock.stage(app_root, taken, args.name, attribution, verdict, cleanup)
                 artgen_import.import_picks(editor, [pick], [args.name], lambda pick, name, answer: print(accepted_line(pick, name, answer), flush=True))
     except artgen_picks.PicksRefused as error:
         print(f"error: {error}", file=sys.stderr)
@@ -423,7 +423,7 @@ def cmd_check(args):
     without alpha does not."""
     thresholds = None
     if args.preset:
-        thresholds = load_named_preset(args.game_root, args.preset).checks
+        thresholds = load_named_preset(args.app_root, args.preset).checks
     engine = artgen_model.engine_program(args.engine)
     results = []
     for name in args.files:
@@ -437,7 +437,7 @@ def cmd_check(args):
         elif engine:
             results.append((name, artgen_model.check_model(engine, name)))
         else:
-            print(f"error: {name}: the engine checks a model: pass --engine <a game executable> or set "
+            print(f"error: {name}: the engine checks a model: pass --engine <an app executable> or set "
                   f"\"{artgen_model.ENGINE_SETTING}\" in local.json", file=sys.stderr)
             return EXIT_USAGE
     if args.json:
@@ -460,9 +460,9 @@ def main(argv=None):
             p.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
             p.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
         if name != "status":
-            p.add_argument("--game-root", required=True, help="the game repository (its artgen/presets/)")
+            p.add_argument("--app-root", required=True, help="the app repository (its artgen/presets/)")
         if name == "generate":
-            p.add_argument("--preset", required=True, help="a preset name of the game, or a .json file")
+            p.add_argument("--preset", required=True, help="a preset name of the app, or a .json file")
             p.add_argument("--subject", required=True)
             p.add_argument("--count", type=int, default=4)
             p.add_argument("--seed", type=int)
@@ -471,57 +471,57 @@ def main(argv=None):
             p.add_argument("--min-pass", type=int, help="how many images must pass their checks (default: the preset's regenerate.minPass, else --count)")
             p.add_argument("--extra", type=int, help="the most extra images made when too few pass (default: the preset's regenerate.extra, else 0)")
             p.add_argument("--max-cost", type=float, help="the most USD this run may spend on a paid provider (only lowers spendLimitPerRun)")
-            p.add_argument("--reference-image", help="a picture to start from: under the game root, or an absolute path")
+            p.add_argument("--reference-image", help="a picture to start from: under the app root, or an absolute path")
             p.add_argument("--reference-mode", help=f"how the picture is used (default {DEFAULT_REFERENCE_MODE})")
             p.add_argument("--reference-weight", type=float, help="how strongly the picture holds, above 0 and below 1 (higher keeps more)")
-            p.add_argument("--engine", help="the game executable that judges a model (default: engineProgram of local.json)")
+            p.add_argument("--engine", help="the app executable that judges a model (default: engineProgram of local.json)")
             p.add_argument("--blender", help="the Blender program that cleans a model (default: blenderProgram of local.json, PATH)")
     clean = sub.add_parser("clean", help="make a .glb the engine takes: decimate it and keep its skin within the limits, in headless Blender")
     clean.add_argument("file", help="the .glb to clean")
     clean.add_argument("--out", required=True, help="where the cleaned .glb is written")
     clean.add_argument("--triangles", type=int, help="the triangle budget (default: triangleBudget of model3d/export_settings.json)")
     clean.add_argument("--blender", help="the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
-    clean.add_argument("--engine", help="the game executable that judges the result (default: engineProgram of local.json)")
+    clean.add_argument("--engine", help="the app executable that judges the result (default: engineProgram of local.json)")
     clean.add_argument("--json", action="store_true")
     rig = sub.add_parser("rig", help="give a static humanoid .glb a skeleton and the clips idle and walk, in headless Blender")
     rig.add_argument("file", help="the .glb to rig: a humanoid in a T or A pose, its front +Z")
     rig.add_argument("--out", required=True, help="where the rigged .glb is written")
     rig.add_argument("--blender", help="the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
-    rig.add_argument("--engine", help="the game executable that judges the result (default: engineProgram of local.json)")
+    rig.add_argument("--engine", help="the app executable that judges the result (default: engineProgram of local.json)")
     rig.add_argument("--json", action="store_true")
     check = sub.add_parser("check", help="run the checks of a cut-out on PNG files, or the engine's on .glb files")
     check.add_argument("files", nargs="+", metavar="file")
-    check.add_argument("--engine", help="the game executable that judges a .glb (default: engineProgram of local.json)")
+    check.add_argument("--engine", help="the app executable that judges a .glb (default: engineProgram of local.json)")
     check.add_argument("--preset", help="a preset name or .json file whose thresholds are used (default: the defaults)")
-    check.add_argument("--game-root", help="the game repository, to find the preset")
+    check.add_argument("--app-root", help="the app repository, to find the preset")
     check.add_argument("--json", action="store_true")
-    pipeline = sub.add_parser("pipeline", help="print or check the artgen block of a game's pipelines.toml")
-    pipeline.add_argument("--game-root", required=True, help="the game repository (its artgen/presets/)")
-    pipeline.add_argument("--engine-dir", default="engine", help="where the game's CI steps find the engine (default engine)")
+    pipeline = sub.add_parser("pipeline", help="print or check the artgen block of an app's pipelines.toml")
+    pipeline.add_argument("--app-root", required=True, help="the app repository (its artgen/presets/)")
+    pipeline.add_argument("--engine-dir", default="engine", help="where the app's CI steps find the engine (default engine)")
     pipeline.add_argument("--name", default="artgen", help="the pipeline's name in pipelines.toml (default artgen)")
-    pipeline.add_argument("--title", help="the game's name in the pipeline's title (default: the game folder's name)")
+    pipeline.add_argument("--title", help="the app's name in the pipeline's title (default: the app folder's name)")
     pipeline.add_argument("--todo-tag", metavar="TAG", help="the subject may be an open todo entry of the area artgen with this tag (printed form; with --check, demanded)")
     pipeline.add_argument("--check", metavar="FILE", help="check this pipelines.toml against the presets instead of printing the block")
-    accept = sub.add_parser("accept", help="take the picks of a CI run into the game through the editor's Accept")
+    accept = sub.add_parser("accept", help="take the picks of a CI run into the app through the editor's Accept")
     accept.add_argument("--ci-run", type=int, required=True, metavar="N", help="the run of the CI server (bagi-ci picks N)")
-    accept.add_argument("--game-root", required=True, help="the game repository")
-    accept.add_argument("--exe", help="the game's Debug editor (a build with the editor); not needed with --dry-run")
-    accept.add_argument("--into", help="where the picks are downloaded (default <game root>/artgen/out/ci-N)")
+    accept.add_argument("--app-root", required=True, help="the app repository")
+    accept.add_argument("--exe", help="the app's Debug editor (a build with the editor); not needed with --dry-run")
+    accept.add_argument("--into", help="where the picks are downloaded (default <app root>/artgen/out/ci-N)")
     accept.add_argument("--name", help="one name per pick, in the order of the list, comma-separated (default: derived from the subjects)")
-    accept.add_argument("--replace", action="store_true", help="let a --name replace a sprite or a file the game already has")
-    accept.add_argument("--dry-run", action="store_true", help="download and list the picks with their names, change nothing in the game")
+    accept.add_argument("--replace", action="store_true", help="let a --name replace a sprite or a file the app already has")
+    accept.add_argument("--dry-run", action="store_true", help="download and list the picks with their names, change nothing in the app")
     accept.add_argument("--bagi-ci", metavar="PROGRAM", help="the CI client (default bagi-ci on PATH)")
-    stock = sub.add_parser("stock", help="take a model somebody else made into the game, with its attribution")
+    stock = sub.add_parser("stock", help="take a model somebody else made into the app, with its attribution")
     stock.add_argument("file", help="the .glb to take")
-    stock.add_argument("--game-root", required=True, help="the game repository")
-    stock.add_argument("--name", required=True, help="the name of the model in the game (assets/artgen/<name>.glb)")
+    stock.add_argument("--app-root", required=True, help="the app repository")
+    stock.add_argument("--name", required=True, help="the name of the model in the app (assets/artgen/<name>.glb)")
     stock.add_argument("--title", required=True, help="what its author calls it")
     stock.add_argument("--author", required=True, help="who made it")
     stock.add_argument("--source", required=True, metavar="URL", help="where it was taken from")
     stock.add_argument("--licence", required=True, help=f"one of {', '.join(artgen_stock.LICENCES)}")
-    stock.add_argument("--exe", help="the game's Debug editor (a build with the editor); not needed with --dry-run")
-    stock.add_argument("--replace", action="store_true", help="let --name replace a file the game already has")
-    stock.add_argument("--dry-run", action="store_true", help="check and list, change nothing in the game")
+    stock.add_argument("--exe", help="the app's Debug editor (a build with the editor); not needed with --dry-run")
+    stock.add_argument("--replace", action="store_true", help="let --name replace a file the app already has")
+    stock.add_argument("--dry-run", action="store_true", help="check and list, change nothing in the app")
     stock.add_argument("--clean", action="store_true", help="clean the file in Blender first (heavy or over-jointed models); the original is kept")
     stock.add_argument("--triangles", type=int, metavar="N", help="with --clean: the triangle budget (default: the settings file's)")
     stock.add_argument("--blender", metavar="PROGRAM", help="with --clean: the Blender program (default: blenderProgram of local.json, PATH, the standard places)")

@@ -9,7 +9,7 @@
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Stress/Components/StressStateComponent.h>
 #include <Stress/StressGame.h>
 #include <gtest/gtest.h>
@@ -51,12 +51,12 @@ namespace BECore::Stress::Tests {
             _manager->Initialize();
             BECore::Tests::EngineEnvironment::UseSceneManager(_manager);
 
-            GameManager::GetInstance().Initialize();
+            AppManager::GetInstance().Initialize();
             ASSERT_NE(StressGame::GetActive(), nullptr);
         }
 
         void TearDown() override {
-            GameManager::GetInstance().Shutdown();
+            AppManager::GetInstance().Shutdown();
             BECore::Tests::EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             CoreManager::GetRendererManager().SetRenderer({});

@@ -27,7 +27,7 @@ WATCH_KEYS = frozenset(("node", "component", "path"))
 
 
 def script_run(call: Call, frames: int = DEFAULT_FRAMES, clicks: list[str] | None = None, watch: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """Plays the edited scene for a moment and stops it again, and tells what the scripts did. A game somebody else runs is never touched.
+    """Plays the edited scene for a moment and stops it again, and tells what the scripts did. An app somebody else runs is never touched.
 
     `call` has to reach the editor again after a lost connection, or a run could stay in Play.
     """
@@ -36,9 +36,9 @@ def script_run(call: Call, frames: int = DEFAULT_FRAMES, clicks: list[str] | Non
     _check_run(frames, clicks, watch)
     status = call("status", {})
     if not isinstance(status, dict) or status.get("runMode") != "Editor":
-        raise ToolRefused("this program is a running game, not an editor: a script cannot be checked by a run here")
+        raise ToolRefused("this program is a running app, not an editor: a script cannot be checked by a run here")
     if status.get("playState") != "Edit":
-        raise ToolRefused("the game is already running: it is the person's, so it was not touched; ask them to press Stop, then run again")
+        raise ToolRefused("the app is already running: it is the person's, so it was not touched; ask them to press Stop, then run again")
     mark = call("script_log", {})["next"]
     try:
         # Inside: a lost answer of `play` leaves a Play too

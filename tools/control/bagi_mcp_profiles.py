@@ -35,7 +35,7 @@ from bagi_mcp_tools import (  # noqa: E402
     SCENE_WRITE_TOOLS,
     SERVER_NAME,
 )
-from bagi_session import GameSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError  # noqa: E402
 from mcp.server.mcpserver import Image, MCPServer  # noqa: E402
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from pydantic import Field  # noqa: E402
@@ -53,7 +53,7 @@ Write: the scene_* tools that change the scene, doc_set, doc_put, doc_list_inser
 Acts in the editor: editor_command, editor_panel_set, play, step, stop, ui_click, click_at.
 Long: a row that answers `job` (export, generate): job_status(id, wait=30) follows it, never loop without wait. An answer may carry `next`: the call that likely follows.
 Context: editor_selection, viewport_screenshot, log_since(0, "error"), editor_state, editor_panels(), status.
-Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the game's files.
+Scripts: script_guide first; a script file is on disk at once and no undo takes it back. Not served: image generation, the app's files.
 """
 
 # What a client of the remote gateway is told: the content tools alone
@@ -61,7 +61,7 @@ REMOTE_INSTRUCTIONS = """\
 Edits the content of your running BagiEngine editor (the scene, node files, screens, configs, the sprite library) through its control API.
 Call guide() first. Read (scene_snapshot, doc_open, doc_snapshot), then the edits, then content_validate. Each write is its own step of the editor's history and undo takes one back; save (scene_save, doc_save) only when asked.
 Context: editor_selection (what is selected), viewport_screenshot (the Viewport's picture).
-Not served: image generation, the game's files, scripts, edit groups, running the game.
+Not served: image generation, the app's files, scripts, edit groups, running the app.
 """
 
 # No host, port or reason: they are the gateway's own, and the person at the other end can act on none of them
@@ -102,14 +102,14 @@ REMOTE = Profile(REMOTE_TOOLS, REMOTE_INSTRUCTIONS, REMOTE_NOT_REACHABLE, bagi_g
 APP = Profile(APP_TOOLS, APP_INSTRUCTIONS, NOT_REACHABLE, bagi_guide.NATIVE, remote=True)
 
 # The session of the call that runs in this thread or task
-_CALL_SESSION: ContextVar[GameSession | None] = ContextVar("bagi_mcp_call_session", default=None)
+_CALL_SESSION: ContextVar[AppSession | None] = ContextVar("bagi_mcp_call_session", default=None)
 
 
 class SessionRouter:
     """Stands for `bagi_mcp.session`, the one global its tools read: the session of the running call, else the module's own. Rebinding the global per
     link or per call would let two links of one process reach each other's editors."""
 
-    def __init__(self, own: GameSession) -> None:
+    def __init__(self, own: AppSession) -> None:
         self._own = own
 
     def __getattr__(self, name: str) -> Any:
@@ -129,7 +129,7 @@ class EditorLink:
         self.host = host
         self.port = port
         self.profile = profile
-        self.session = GameSession(client_name=CLIENT_NAME, client_factory=client_factory)
+        self.session = AppSession(client_name=CLIENT_NAME, client_factory=client_factory)
         self.lock = threading.RLock()
 
     def before_scene_write(self) -> None:
@@ -215,9 +215,9 @@ def make_script_tools(current_link: Callable[[], EditorLink]) -> dict[str, Calla
 
     @reports_refusals
     def script_guide(type: str = "") -> str:
-        """The guide of the Luau script API of this game; read it before you write a script.
+        """The guide of the Luau script API of this app; read it before you write a script.
 
-        With no type: how a script runs, a worked example, and the roots, global events and components this game has, with their fields, and the paths
+        With no type: how a script runs, a worked example, and the roots, global events and components this app has, with their fields, and the paths
         to the elements of a UI canvas.
         type: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
         """
@@ -241,7 +241,7 @@ def make_context_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
 
     @reports_refusals
     def viewport_screenshot(max_size: int = 1024) -> Image:
-        """A picture of the Viewport: what the game draws in the scene being edited, without the editor's gizmos, outlines or panels.
+        """A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels.
 
         max_size: the longer side is shrunk to at most this many pixels (16 to 4096). Refused with viewport_not_shown when the Viewport is closed or off the screen.
         """
@@ -305,13 +305,13 @@ def make_command_tools(current_link: Callable[[], EditorLink]) -> dict[str, Call
 
 
 def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The tools over the content files of the game, control methods of the same names; a member left out is not sent."""
+    """The tools over the content files of the app, control methods of the same names; a member left out is not sent."""
 
     call = link_call(current_link)
 
     @reports_refusals
     def asset_list(kind: str | None = None, folder: str | None = None, name: str | None = None, limit: int | None = None) -> dict[str, Any]:
-        """Lists the content files of the game by kind: {assets: [{kind, path, sprites?}], total, truncated}, sorted by path.
+        """Lists the content files of the app by kind: {assets: [{kind, path, sprites?}], total, truncated}, sorted by path.
 
         kind: Texture, Font, Sound, Model, Material, UiDocument, Node, Scene, Config or Other. folder: a virtual folder, every file below it. name: a text the file name contains.
         limit: 1 to 500, default 200. A picture's `sprites` are the library entries that use it. Scripts are script_list's.
@@ -320,7 +320,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
 
     @reports_refusals
     def asset_import(source: str, folder: str | None = None, name: str | None = None, sprite: str | None = None) -> dict[str, Any]:
-        """Copies a picture, sound, font or model of this machine into the game's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
+        """Copies a picture, sound, font or model of this machine into the app's assets/: {path, kind, bytes, width?, height?, sprite?, savedLibrary}.
 
         source: the absolute path of the file. folder: under assets/, default by kind. name: the new file name without its extension, default the source's. sprite: a picture only,
         the name of a sprite entry for the whole file. Never replaces a file. `path` is what a field takes; a field never takes a path of this machine.
@@ -329,10 +329,10 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
 
     @reports_refusals
     def asset_delete(path: str) -> dict[str, Any]:
-        """Deletes a file of the game's assets/ for good, with no undo: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
+        """Deletes a file of the app's assets/ for good, with no undo: {path, lowerLayerShows}. Delete only a file you made or the person asked you to remove.
 
         path: virtual, as asset_list or script_list gives it. Refused, the disk untouched: a file that saved content or a script names (asset_in_use lists the users), any unsaved
-        document (unsaved_changes), a file that is not the game's own (asset_protected), a check that could not read something (check_incomplete).
+        document (unsaved_changes), a file that is not the app's own (asset_protected), a check that could not read something (check_incomplete).
         """
         return call("asset_delete", {"path": path})
 
@@ -340,7 +340,7 @@ def make_asset_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callab
     def model_check(source: str) -> dict[str, Any]:
         """Reads a .glb with the engine's own import and answers {ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}}; imports nothing.
 
-        source: the absolute path of the file on this machine, or a virtual path of the game (assets/...). A file the engine refuses is ok: false with the importer's sentence in `error`.
+        source: the absolute path of the file on this machine, or a virtual path of the app (assets/...). A file the engine refuses is ok: false with the importer's sentence in `error`.
         """
         return call("model_check", {"source": source})
 
@@ -381,24 +381,24 @@ def make_job_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
 
 def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable[..., Any]]:
-    """The tools that play the game of the editor and look at it, control methods of the names they carry. Not `bagi_mcp`'s: those name `launch_game`,
-    a headless game and a software renderer, which this server has not."""
+    """The tools that play the app of the editor and look at it, control methods of the names they carry. Not `bagi_mcp`'s: those name `launch_app`,
+    a headless app and a software renderer, which this server has not."""
 
     call = link_call(current_link)
 
     @reports_refusals
     def play() -> dict[str, Any]:
-        """Starts the game from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
+        """Starts the app from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
 
-        A project of data and scripts runs the open scene, a C++ game shows its own. It acts at once and the game then runs on between calls: editor_command("game.pause") (a toggle, released by stop) holds it, and step runs exactly its frames. Refused with not_editor in the Game run mode.
+        A project of data and scripts runs the open scene, a C++ app shows its own. It acts at once and the app then runs on between calls: editor_command("play.pause") (a toggle, released by stop) holds it, and step runs exactly its frames. Refused with not_editor in the Play run mode.
         """
         return call("play", {})
 
     @reports_refusals
     def stop() -> dict[str, Any]:
-        """Stops the game and brings the scenes back as they were at play, dropping what the game did to them. Answers {playState}.
+        """Stops the app and brings the scenes back as they were at play, dropping what the app did to them. Answers {playState}.
 
-        Refused with not_editor in the Game run mode.
+        Refused with not_editor in the Play run mode.
         """
         return call("stop", {})
 
@@ -406,7 +406,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
         """Runs frames (1 to 36000) of dt seconds (0 to 0.25) and answers the clock after them.
 
-        The editor runs on its real clock, also between calls, unless editor_command("game.pause") (a toggle) holds the game: then exactly these frames run. The call waits until they are drawn and ignores dt. Keep frames to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+        The editor runs on its real clock, also between calls, unless editor_command("play.pause") (a toggle) holds the app: then exactly these frames run. The call waits until they are drawn and ignores dt. Keep frames to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
         """
         params: dict[str, Any] = {"frames": frames}
         if dt is not None:
@@ -428,12 +428,12 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
     @reports_refusals
     def ui_tree() -> dict[str, Any]:
-        """The in-game UI of the active scene: {scene, canvases} with the elements, their rects and layout issues, as of the last drawn frame. The guide names the fields."""
+        """The in-app UI of the active scene: {scene, canvases} with the elements, their rects and layout issues, as of the last drawn frame. The guide names the fields."""
         return call("ui_tree", {})
 
     @reports_refusals
     def ui_click(name: str, canvas: str | None = None, at: float | None = None) -> dict[str, Any]:
-        """Presses the visible button, toggle or slider called `name` of the running game, as a person does. Refused while the scenes are edited.
+        """Presses the visible button, toggle or slider called `name` of the running app, as a person does. Refused while the scenes are edited.
 
         canvas: the node of the canvas, when the name repeats. at: 0 to 1 across the element's width, how a slider is set.
         """
@@ -441,7 +441,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
 
     @reports_refusals
     def click_at(x: float, y: float, space: str | None = None, button: str | None = None) -> dict[str, Any]:
-        """Clicks a point of the running game, a scene object included. Refused while the scenes are edited.
+        """Clicks a point of the running app, a scene object included. Refused while the scenes are edited.
 
         space: "output" (default), the output pixels of the Viewport, or "scene", scene units of the active scene (step first). button: "left" (default), "right" or "middle".
         """

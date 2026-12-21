@@ -1,4 +1,4 @@
-"""The screenshot tool of the todo loop (`tools/shots/CLAUDE.md`): before / after pictures of a game's scenes and a text diff of them. Standard library only.
+"""The screenshot tool of the todo loop (`tools/shots/CLAUDE.md`): before / after pictures of an app's scenes and a text diff of them. Standard library only.
 
     python3 <engine>/tools/shots/shots.py scenes [--root DIR]
     python3 <engine>/tools/shots/shots.py capture --label before|after --out DIR --scenes a,b@720x1280 [--preset P] [--no-build] [--root DIR]
@@ -6,7 +6,7 @@
 
 Run from the root of a repository whose `.claude/rules/qa-project.md` holds the set of scenes (a fenced JSON block under "## Screenshots";
 the contract is in `tools/shots/CLAUDE.md`), or give `--root` (a flag of each command). The tool informs and never gates: `diff` exits 0 whatever the pictures show.
-Exit code: 0 done, 1 an error (a bad request, a failed build or run, a missing picture), 77 skipped (no set, or the game's executable is missing).
+Exit code: 0 done, 1 an error (a bad request, a failed build or run, a missing picture), 77 skipped (no set, or the app's executable is missing).
 """
 
 import argparse

@@ -26,8 +26,8 @@ class ImportEditor(FakeEditor):
     """The fake editor of the bridge's tests with the two methods an import adds: `artgen_generate` queues a run (a draft) and
     `artgen_accept` takes a variant of the current run by its seed."""
 
-    def __init__(self, game_root):
-        super().__init__(game_root)
+    def __init__(self, app_root):
+        super().__init__(app_root)
         self.history = []
         self.accepts = []
         self.fail_accept_of = None
@@ -44,7 +44,7 @@ class ImportEditor(FakeEditor):
             return {"id": self.run["id"], "serviceConnected": True}
         if method == "artgen_poll" and not self.hand_over:
             self.calls.append((method, params))
-            return {"gameRoot": self.game_root}
+            return {"appRoot": self.app_root}
         if method == "artgen_accept":
             self.calls.append((method, params))
             variant = next((v for v in self.run["variants"] if v["seed"] == params["seed"]), None)
@@ -152,7 +152,7 @@ def test_an_accept_the_editor_refuses_ends_the_import_naming_what_stays(editor, 
         artgen_import.import_picks(editor, picks, ["gem_1", "white_knight_1", "white_knight_2", "wood_knock_1"])
     message = str(caught.value)
     assert "artgen_accept_failed" in message and "cannot write white_knight_2" in message and "white_knight_11.png" in message
-    assert "accepted before (they stay in the game): gem_1, white_knight_1" in message
+    assert "accepted before (they stay in the app): gem_1, white_knight_1" in message
     assert [name for name, _, _ in editor.accepts] == ["gem_1", "white_knight_1"]
     assert len(editor.runs) == 2, "the sound's run is never started"
 
@@ -186,14 +186,14 @@ def cli(tmp_path, source, game, editor, monkeypatch):
     launched = []
 
     @contextlib.contextmanager
-    def launch(exe, game_root):
-        launched.append((exe, game_root))
+    def launch(exe, app_root):
+        launched.append((exe, app_root))
         yield editor
 
     monkeypatch.setattr(artgen_import, "launch_editor", launch)
 
     def accept(*extra, exe=True):
-        return artgen.main(["accept", "--ci-run", "7", "--game-root", str(game), *(["--exe", "editor.exe"] if exe else []), *extra])
+        return artgen.main(["accept", "--ci-run", "7", "--app-root", str(game), *(["--exe", "editor.exe"] if exe else []), *extra])
 
     accept.launched = launched
     return accept
@@ -266,7 +266,7 @@ def test_a_missing_bagi_ci_is_a_refusal_naming_it(cli, capsys):
 def test_a_refusal_of_the_editor_is_exit_1_with_the_names_done(cli, editor, capsys):
     editor.fail_accept_of = "white_knight_1"
     assert cli() == artgen.EXIT_FAILED
-    assert "accepted before (they stay in the game): gem_1" in capsys.readouterr().err
+    assert "accepted before (they stay in the app): gem_1" in capsys.readouterr().err
 
 
 def test_a_folder_without_picks_is_a_refusal(cli, monkeypatch, tmp_path, capsys):
@@ -280,7 +280,7 @@ def test_a_folder_without_picks_is_a_refusal(cli, monkeypatch, tmp_path, capsys)
 class FakeSession:
     instances = []
     run_mode = "Editor"
-    game_root = None
+    app_root = None
 
     def __init__(self):
         self.events = []
@@ -291,7 +291,7 @@ class FakeSession:
         return {"port": 1, "status": {"runMode": self.run_mode}}
 
     def call(self, method, params=None):
-        return {"gameRoot": str(self.game_root)}
+        return {"appRoot": str(self.app_root)}
 
     def quit(self):
         self.events.append("quit")
@@ -306,8 +306,8 @@ def session(monkeypatch, tmp_path, game):
 
     FakeSession.instances = []
     FakeSession.run_mode = "Editor"
-    FakeSession.game_root = game
-    monkeypatch.setattr(bagi_session, "GameSession", FakeSession)
+    FakeSession.app_root = game
+    monkeypatch.setattr(bagi_session, "AppSession", FakeSession)
     exe = tmp_path / "Game.exe"
     exe.write_bytes(b"x")
     return exe
@@ -327,7 +327,7 @@ def test_an_error_in_the_block_closes_the_editor_without_asking_it_to_quit(sessi
 
 
 def test_a_build_without_the_editor_is_refused(session, game):
-    FakeSession.run_mode = "Game"
+    FakeSession.run_mode = "Play"
     with pytest.raises(artgen_picks.PicksRefused, match="has no editor"):
         with artgen_import.launch_editor(session, game):
             pytest.fail("the block must not run")
@@ -335,13 +335,13 @@ def test_a_build_without_the_editor_is_refused(session, game):
 
 
 def test_an_editor_on_another_game_is_refused(session, game, tmp_path):
-    FakeSession.game_root = tmp_path / "other"
-    with pytest.raises(artgen_picks.PicksRefused, match="its own game"):
+    FakeSession.app_root = tmp_path / "other"
+    with pytest.raises(artgen_picks.PicksRefused, match="its own app"):
         with artgen_import.launch_editor(session, game):
             pytest.fail("the block must not run")
 
 
 def test_a_missing_executable_is_refused(tmp_path, game):
-    with pytest.raises(artgen_picks.PicksRefused, match="no game executable"):
+    with pytest.raises(artgen_picks.PicksRefused, match="no app executable"):
         with artgen_import.launch_editor(tmp_path / "nope.exe", game):
             pytest.fail("the block must not run")

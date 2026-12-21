@@ -246,7 +246,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] Path GameFile() const {
-                return _presetGame / "config" / "GameParticlePresets.xml";
+                return _presetGame / "config" / "AppParticlePresets.xml";
             }
 
             TestTempFolder _folder{"ParticleEditorPanel"};

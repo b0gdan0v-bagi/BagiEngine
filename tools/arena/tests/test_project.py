@@ -13,7 +13,7 @@ from arena_api import ArenaError, Call, Cell, Cells, Entry
 
 def test_the_rules_block_names_the_project(game, tmp_path):
     project = arena_project.load_project(game.root)
-    assert (project.game, project.root) == ("invented", game.root.resolve())
+    assert (project.app, project.root) == ("invented", game.root.resolve())
     assert project.adapter == project.root / "lab" / "adapter.py"
     assert project.tasks == project.root / "lab" / "tasks"
     assert project.schema == project.root / "lab" / "task.schema.json"
@@ -53,8 +53,15 @@ def test_an_unknown_key_is_refused_by_name(game):
         arena_project.load_project(game.root)
 
 
+def test_the_key_from_before_the_rename_is_refused_by_name(game):
+    game.block["game"] = game.block.pop("app")
+    game.write_rules()
+    with pytest.raises(ArenaError, match="unknown key 'game'"):
+        arena_project.load_project(game.root)
+
+
 @pytest.mark.parametrize("changes, key", [
-    ({"game": "Invented Game"}, "game"),
+    ({"app": "Invented Game"}, "app"),
     ({"adapter": "adapter.py"}, "adapter"),
     ({"adapter": "lab/adapter.txt"}, "adapter"),
     ({"adapter": "../lab/adapter.py"}, "adapter"),

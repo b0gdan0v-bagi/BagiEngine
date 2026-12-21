@@ -22,7 +22,7 @@ def jsonl(steps, finding=FINDING):
 
 def plan(steps, finding=FINDING):
     return (
-        f"# Reproduction of bug-x\n\nThe finding `{finding}` of the game `Fake` shows when the scenario below is played.\n\n"
+        f"# Reproduction of bug-x\n\nThe finding `{finding}` of the app `Fake` shows when the scenario below is played.\n\n"
         f"```{report_module.REPRO_FENCE}\n{scenario.dumps(HEADER, steps).rstrip()}\n```\n"
     )
 

@@ -282,7 +282,7 @@ def main(argv: list[str]) -> int:
     http_files = [path for path in argv if path not in link_files]
     files = sorted(path for path in CORPUS_DIR.iterdir() if path.is_file())
     seeds = [path.read_bytes() for path in files]
-    editor = FakeControlServer(lambda method, params: {"games": []} if method == "list_games" else {"png_base64": "AAAA"})
+    editor = FakeControlServer(lambda method, params: {"apps": []} if method == "list_apps" else {"png_base64": "AAAA"})
     statuses: Counter[int] = Counter()
     data = b""
     with tempfile.TemporaryDirectory() as scratch:

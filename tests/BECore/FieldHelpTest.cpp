@@ -22,7 +22,7 @@ namespace BECore::Tests {
         constexpr StringView kProbe = "HelpProbeComponent";
         constexpr StringView kBase = "HelpProbeBase";
         constexpr StringView kEngineFile = "FieldHelpConfig.xml";
-        constexpr StringView kGameFile = "GameFieldHelpConfig.xml";
+        constexpr StringView kAppFile = "AppFieldHelpConfig.xml";
         /// A component of the engine that only some builds have
         constexpr StringView kRmlUiComponent = "RmlUiDocumentComponent";
 
@@ -52,7 +52,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] Path GameFile() const {
-                return _game / "config" / kGameFile;
+                return _game / "config" / kAppFile;
             }
 
             /// The table over the layers as they are now
@@ -85,8 +85,8 @@ namespace BECore::Tests {
 
         ExpectAnswer(help, kProbe, "speed", "engine base", FieldHelpSource::Engine);
         ExpectAnswer(help, kProbe, "active", "engine own active", FieldHelpSource::Engine);
-        ExpectAnswer(help, kBase, "active", "game base active", FieldHelpSource::Game);
-        ExpectAnswer(help, kProbe, "count", "game count", FieldHelpSource::Game);
+        ExpectAnswer(help, kBase, "active", "game base active", FieldHelpSource::App);
+        ExpectAnswer(help, kProbe, "count", "game count", FieldHelpSource::App);
         ExpectAnswer(help, kProbe, "title", "", FieldHelpSource::None);
         ExpectAnswer(help, kProbe, "no such field", "", FieldHelpSource::None);
     }
@@ -105,17 +105,17 @@ namespace BECore::Tests {
         FieldHelp help = Load();
         const uint64_t loaded = help.GetVersion();
 
-        help.Set(FieldHelpFile::Game, kProbe, "title", "two\nlines of \"text\" <here>");
-        help.Set(FieldHelpFile::Game, kProbe, "count", "how many");
-        help.Set(FieldHelpFile::Game, kBase, "speed", "the speed");
+        help.Set(FieldHelpFile::App, kProbe, "title", "two\nlines of \"text\" <here>");
+        help.Set(FieldHelpFile::App, kProbe, "count", "how many");
+        help.Set(FieldHelpFile::App, kBase, "speed", "the speed");
         const uint64_t changed = help.GetVersion();
         EXPECT_GT(changed, loaded);
-        help.Set(FieldHelpFile::Game, kProbe, "count", "how many");
+        help.Set(FieldHelpFile::App, kProbe, "count", "how many");
         EXPECT_FALSE(help.Remove(FieldHelpFile::Engine, kProbe, "count"));
         EXPECT_EQ(help.GetVersion(), changed) << "nothing changed";
 
         EXPECT_FALSE(PathExists(GameFile()));
-        ASSERT_TRUE(help.Save(FieldHelpFile::Game));
+        ASSERT_TRUE(help.Save(FieldHelpFile::App));
         EXPECT_FALSE(PathExists(EngineFile())) << "only the file that was asked for is written";
         const String saved = ReadFile(GameFile());
         const size_t base = saved.find("HelpProbeBase");
@@ -128,16 +128,16 @@ namespace BECore::Tests {
         // The file the table just made is in the layers at once
         help.Reload();
         EXPECT_GT(help.GetVersion(), changed);
-        ExpectAnswer(help, kProbe, "title", "two\nlines of \"text\" <here>", FieldHelpSource::Game);
-        ExpectAnswer(help, kProbe, "speed", "the speed", FieldHelpSource::Game);
+        ExpectAnswer(help, kProbe, "title", "two\nlines of \"text\" <here>", FieldHelpSource::App);
+        ExpectAnswer(help, kProbe, "speed", "the speed", FieldHelpSource::App);
 
         const uint64_t reloaded = help.GetVersion();
-        EXPECT_TRUE(help.Remove(FieldHelpFile::Game, kProbe, "count"));
+        EXPECT_TRUE(help.Remove(FieldHelpFile::App, kProbe, "count"));
         EXPECT_GT(help.GetVersion(), reloaded);
-        ASSERT_TRUE(help.Save(FieldHelpFile::Game));
+        ASSERT_TRUE(help.Save(FieldHelpFile::App));
         help.Reload();
         ExpectAnswer(help, kProbe, "count", "", FieldHelpSource::None);
-        ExpectAnswer(help, kProbe, "speed", "the speed", FieldHelpSource::Game);
+        ExpectAnswer(help, kProbe, "speed", "the speed", FieldHelpSource::App);
         EXPECT_EQ(log.Count(LogLevel::Warning, {"FieldHelp"}), 0u) << "a missing file is not worth a word";
     }
 
@@ -149,22 +149,22 @@ namespace BECore::Tests {
         FieldHelp help = Load();
         LogEvent::Flush();
 
-        EXPECT_EQ(log.Count(LogLevel::Warning, {"FieldHelp", "GameFieldHelpConfig.xml"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"FieldHelp", "AppFieldHelpConfig.xml"}), 1u);
         ExpectAnswer(help, kProbe, "count", "engine count", FieldHelpSource::Engine);
-        help.Set(FieldHelpFile::Game, kProbe, "title", "new");
-        EXPECT_FALSE(help.Save(FieldHelpFile::Game));
+        help.Set(FieldHelpFile::App, kProbe, "title", "new");
+        EXPECT_FALSE(help.Save(FieldHelpFile::App));
         EXPECT_EQ(ReadFile(GameFile()), broken);
 
         // Mended on disk but not read again: what the table holds is still not the file's content
         const String mended = HelpFile(Entry(kProbe, "count", "game count"));
         WriteFile(GameFile(), mended);
-        EXPECT_FALSE(help.Save(FieldHelpFile::Game));
+        EXPECT_FALSE(help.Save(FieldHelpFile::App));
         EXPECT_EQ(ReadFile(GameFile()), mended);
 
         // Broken after a good read: a save would drop what the person is writing
         help.Reload();
         WriteFile(GameFile(), broken);
-        EXPECT_FALSE(help.Save(FieldHelpFile::Game));
+        EXPECT_FALSE(help.Save(FieldHelpFile::App));
         EXPECT_EQ(ReadFile(GameFile()), broken);
     }
 
@@ -177,16 +177,16 @@ namespace BECore::Tests {
 
         help.Set(FieldHelpFile::Engine, kProbe, "count", "edited");
         ASSERT_TRUE(help.Save(FieldHelpFile::Engine));
-        help.Set(FieldHelpFile::Game, kProbe, "title", "the game's");
-        ASSERT_TRUE(help.Save(FieldHelpFile::Game));
+        help.Set(FieldHelpFile::App, kProbe, "title", "the game's");
+        ASSERT_TRUE(help.Save(FieldHelpFile::App));
 
         EXPECT_EQ(ReadFile(EngineFile()), original);
         EXPECT_FALSE(PathExists(GameFile()));
         EXPECT_TRUE(IsFile(overlay / "config" / kEngineFile));
-        EXPECT_TRUE(IsFile(overlay / "config" / kGameFile));
+        EXPECT_TRUE(IsFile(overlay / "config" / kAppFile));
         help.Reload();
         ExpectAnswer(help, kProbe, "count", "edited", FieldHelpSource::Engine);
-        ExpectAnswer(help, kProbe, "title", "the game's", FieldHelpSource::Game);
+        ExpectAnswer(help, kProbe, "title", "the game's", FieldHelpSource::App);
     }
 
     TEST_F(FieldHelpTest, TheShippedFileDescribesFieldsThatExist) {

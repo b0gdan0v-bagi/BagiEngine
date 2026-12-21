@@ -36,10 +36,10 @@ namespace BECore::Tests {
 
         /// Two presets (the game's `wood` with its content, the engine's `sprite`) and two workflows (one broken)
         constexpr StringView kCatalogPoll =
-            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"app","title":"wood"},)"
             R"({"name":"sprite","preset":{"preset":1,"prompt":"{subject}","workflow":"sdxl_cutout"},"source":"engine","title":"sprite"}],"state":"ready",)"
             R"("workflows":[{"inputs":{"sampler":{"choices":["euler","ddim"],"default":"euler"},"steps":{"default":25}},"name":"sdxl_basic","source":"engine"},)"
-            R"({"error":"no inputs","name":"broken","source":"game"}]})";
+            R"({"error":"no inputs","name":"broken","source":"app"}]})";
 
         /// A bridge that lists its providers: a free local one and a paid cloud one without a key, a preset of each
         constexpr StringView kProvidersPoll =
@@ -189,7 +189,7 @@ namespace BECore::Tests {
             gAccepted = AcceptCall{};
             gSoundAccepted = SoundAcceptCall{};
             gModelAccepted = ModelAcceptCall{};
-            session.SetGameRoot("D:/Games/Chess");
+            session.SetAppRoot("D:/Games/Chess");
             session.RegisterControl(service);
         }
 
@@ -205,7 +205,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenSessionTest, APollReportsTheServiceAndHandsTheRequestOverOnce) {
         EXPECT_FALSE(session.IsServiceConnected());
         ControlReply poll = Call("artgen_poll", kReadyPoll);
-        EXPECT_EQ(StringOf(poll.Result(), "gameRoot"), "D:/Games/Chess");
+        EXPECT_EQ(StringOf(poll.Result(), "appRoot"), "D:/Games/Chess");
         EXPECT_FALSE(poll.Result().Find("request").has_value());
         EXPECT_TRUE(session.IsServiceConnected());
         ASSERT_EQ(session.GetServiceStatus().presets.size(), 2u);
@@ -725,7 +725,7 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenSessionTest, APaidPresetHasItsPriceAndItsExtraFilesAndASaveOfTheSameContentKeepsThem) {
         const StringView content = R"({"preset":1,"prompt":"a {subject}","regenerate":{"extra":3},"workflow":"sdxl_basic"})";
-        const String poll = Format(R"({{"presets":[{{"name":"coin","preset":{},"price":{{"perImage":0.04}},"source":"game"}},{{"name":"free"}}],"state":"ready"}})", content);
+        const String poll = Format(R"({{"presets":[{{"name":"coin","preset":{},"price":{{"perImage":0.04}},"source":"app"}},{{"name":"free"}}],"state":"ready"}})", content);
         Call("artgen_poll", poll);
         EXPECT_EQ(Require(session.FindPreset("coin")).price, Optional<double>(0.04));
         EXPECT_EQ(Require(session.FindPreset("coin")).priceFacts.regenerateExtra, 3);
@@ -737,7 +737,7 @@ namespace BECore::Tests {
 
         const Path root = TestTempDirectory("artgen_price_save");
         MakeEmptyDirectory(root);
-        session.SetGameRoot(root.View());
+        session.SetAppRoot(root.View());
         ASSERT_TRUE(session.SavePreset("coin", content).has_value());
         EXPECT_EQ(Require(session.FindPreset("coin")).price, Optional<double>(0.04));
         ASSERT_TRUE(session.SavePreset("coin", R"({"preset":1,"prompt":"b {subject}","workflow":"sdxl_basic"})").has_value());
@@ -752,7 +752,7 @@ namespace BECore::Tests {
         constexpr StringView kContent = R"({"preset":1,"prompt":"{subject}","provider":"synth"})";
         const Path root = TestTempDirectory("artgen_provider_save");
         MakeEmptyDirectory(root);
-        session.SetGameRoot(root.View());
+        session.SetAppRoot(root.View());
 
         ASSERT_TRUE(session.SavePreset("beep", kContent).has_value());
         EXPECT_EQ(Require(session.FindPreset("beep")).provider, "synth");
@@ -796,7 +796,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(session.RequestDraft("wood", draft, "knight", 2, Optional<int64_t>(3), false, ArtGenReference{"init", "x.png", Optional<double>(0.25)}).has_value());
         const auto reply = session.HandlePoll(JsonDoc(kReadyPoll));
         ASSERT_TRUE(reply.has_value());
-        EXPECT_EQ(*reply, Format(R"({{"gameRoot":"D:/Games/Chess","request":{{"count":2,"id":{},"preset":{},"presetName":"wood","reference":{{"image":"x.png","mode":"init","weight":0.25}},)"
+        EXPECT_EQ(*reply, Format(R"({{"appRoot":"D:/Games/Chess","request":{{"count":2,"id":{},"preset":{},"presetName":"wood","reference":{{"image":"x.png","mode":"init","weight":0.25}},)"
                                  R"("seed":3,"subject":"knight"}}}})",
                                  session.GetRun().id, draft));
 
@@ -804,7 +804,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(session.Request("wood", "rook", 1, Optional<int64_t>()).has_value());
         const auto byName = session.HandlePoll(JsonDoc(kReadyPoll));
         ASSERT_TRUE(byName.has_value());
-        EXPECT_EQ(*byName, Format(R"({{"gameRoot":"D:/Games/Chess","request":{{"count":1,"id":{},"preset":"wood","seed":null,"subject":"rook"}}}})", session.GetRun().id));
+        EXPECT_EQ(*byName, Format(R"({{"appRoot":"D:/Games/Chess","request":{{"count":1,"id":{},"preset":"wood","seed":null,"subject":"rook"}}}})", session.GetRun().id));
     }
 
     TEST_F(ArtGenSessionTest, ADraftTextThatIsNotAPresetObjectIsRefused) {
@@ -826,7 +826,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenSessionTest, SaveWritesTheGamesPresetFileShowsItAndAsksTheServiceToLookAgain) {
         const Path root(TestTempDirectory("artgen_save"));
         RemoveDirectory(root);
-        session.SetGameRoot(root.View());
+        session.SetAppRoot(root.View());
         Call("artgen_poll", kCatalogPoll);
 
         const String preset = JsonWith(kDraftPreset, "/title", R"("Mine")");
@@ -845,7 +845,7 @@ namespace BECore::Tests {
 
         const ArtGenPreset* shown = session.FindPreset("sprite");
         ASSERT_NE(shown, nullptr);
-        EXPECT_EQ(shown->source, "game");
+        EXPECT_EQ(shown->source, "app");
         EXPECT_EQ(shown->title, "Mine");
         EXPECT_EQ(BoolOf(Call("artgen_poll", kCatalogPoll).Result(), "refresh"), Optional<bool>(true));
         EXPECT_FALSE(Call("artgen_poll", kCatalogPoll).Result().Find("refresh").has_value()) << "asked once";
@@ -856,7 +856,7 @@ namespace BECore::Tests {
         const Path parent(TestTempDirectory("artgen_save_utf8"));
         RemoveDirectory(parent);
         const Path root = parent / "caf\xC3\xA9 game";
-        session.SetGameRoot(root.View());
+        session.SetAppRoot(root.View());
         Call("artgen_poll", kCatalogPoll);
 
         const ControlReply saved = Call("artgen_save_preset", Format(R"({{"name":"mine","preset":{}}})", kDraftPreset));

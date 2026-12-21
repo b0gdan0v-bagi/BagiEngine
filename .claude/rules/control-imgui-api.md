@@ -7,12 +7,12 @@ paths:
 
 # ImGui over the control API (`imgui_input`, `imgui_find`)
 
-Additive to protocol version 1. A client drives and reads the editor's ImGui the way a person does with a mouse and a keyboard: find an item by name, click its centre, type, press a chord. The code: `src/Modules/BECore/Input/CLAUDE.md` ("The ImGui control methods"); the protocol: `src/Modules/BECore/Control/CLAUDE.md`; the Python side: `tools/control/CLAUDE.md`. Both methods have a `DescribeMethod` (`list_methods`).
+Additive to protocol version 2. A client drives and reads the editor's ImGui the way a person does with a mouse and a keyboard: find an item by name, click its centre, type, press a chord. The code: `src/Modules/BECore/Input/CLAUDE.md` ("The ImGui control methods"); the protocol: `src/Modules/BECore/Control/CLAUDE.md`; the Python side: `tools/control/CLAUDE.md`. Both methods have a `DescribeMethod` (`list_methods`).
 
 ## Scope and errors
 
-- **ImGui only.** `click_at`, `wheel_at` and `ui_click` go through `UIInput` to the game and its canvases and never reach `ImGuiIO`; `imgui_input` goes to `ImGuiIO` and never to `UIInput` directly. A click ImGui did not want (`wantCaptureMouse: false`) is not forwarded by this method: the `Viewport` panel is a widget of ImGui and forwards the pointer inside its image to the game itself, as for a person.
-- `no_imgui`: no ImGui context (the Game run mode, or a game with no `ImGuiWidget`). `invalid_params`: the text names `events[i]` and the reason, or the filter that is wrong. `imgui_timeout`: ImGui did not finish the frames within `kMaxImGuiWaitFrames`.
+- **ImGui only.** `click_at`, `wheel_at` and `ui_click` go through `UIInput` to the app and its canvases and never reach `ImGuiIO`; `imgui_input` goes to `ImGuiIO` and never to `UIInput` directly. A click ImGui did not want (`wantCaptureMouse: false`) is not forwarded by this method: the `Viewport` panel is a widget of ImGui and forwards the pointer inside its image to the app itself, as for a person.
+- `no_imgui`: no ImGui context (the Play run mode, or an app with no `ImGuiWidget`). `invalid_params`: the text names `events[i]` and the reason, or the filter that is wrong. `imgui_timeout`: ImGui did not finish the frames within `kMaxImGuiWaitFrames`.
 - Both methods run their own frames of zero seconds and answer after them, so the manual clock needs no `step`; inside a `batch` each is a barrier like `step`.
 
 ## Coordinates
@@ -32,7 +32,7 @@ At most `kMaxImGuiInputEvents` (256) events, validated whole before the first is
 | `key` | `key` (ImGui's key name, case-insensitive: `Enter`, `Escape`, `A`, `F6`, `LeftArrow`; an unknown one is an error, never a default), `action?` (`press` default, `down`, `up`), `mods?` |
 | `text` | `text` (UTF-8, at most `kMaxImGuiInputTextBytes`, valid) |
 
-`mods` are `ctrl`, `shift`, `alt`, `super`, held around the event. `ctrl` is `ImGuiMod_Ctrl`: Cmd on macOS, which is what the editor's chords call Ctrl (`Ctrl+Shift+G` of `view.game`).
+`mods` are `ctrl`, `shift`, `alt`, `super`, held around the event. `ctrl` is `ImGuiMod_Ctrl`: Cmd on macOS, which is what the editor's chords call Ctrl (`Ctrl+Shift+G` of `view.app`).
 
 Answer `{events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}`: the flags are those of the frame after the last event, so a client sees whether a text field has the focus (`wantTextInput`) and whether ImGui took the pointer.
 
@@ -42,13 +42,13 @@ Answer `{events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}`:
 
 Arms `ImGuiItemIndex`, waits one frame, answers from that frame's list and disarms: a steady frame costs nothing. Answer `{frame, display, wantCapture*, wantTextInput, hoveredWindow?, focusedWindow?, matches, truncated?}`; a match is `{kind: "window"|"item", id, label, window?, x, y, width, height, visible, hovered}`, windows before items, each in the order ImGui drew them, at most `limit` (default 50, at most 500; `truncated` when more matched). No filter lists the windows only. A name that is not there is `matches: []`, not an error.
 
-- `label` is the whole label or its part before `##` (`inc##perform`, the label of a table button of an asset panel, is found as `inc`); `labelContains` any part (so an icon button whose visible part is a glyph is found by its `##id`); `id` is ImGui's hex text, `0x1A2B3C4D`; `window` is a window name or its part before `##`. A child window is a window of its own with a generated name (`Game###GamePanel/table_<hash>`, the scroll region of a table with `scrollRows`, drawn only when the list has more rows than `scrollRows`): then its action buttons sit in that child, otherwise directly in the panel's window; leave `window` out to find both.
+- `label` is the whole label or its part before `##` (`inc##perform`, the label of a table button of an asset panel, is found as `inc`); `labelContains` any part (so an icon button whose visible part is a glyph is found by its `##id`); `id` is ImGui's hex text, `0x1A2B3C4D`; `window` is a window name or its part before `##`. A child window is a window of its own with a generated name (`App###AppPanel/table_<hash>`, the scroll region of a table with `scrollRows`, drawn only when the list has more rows than `scrollRows`): then its action buttons sit in that child, otherwise directly in the panel's window; leave `window` out to find both.
 - **An item exists only in a frame that drew it.** A closed menu or a collapsed tree has no items: click the menu, then find its item (the menu closes again after a click on an item). A window that is hidden has none. An item scrolled out of its window is listed with `visible: false` (and `visibleOnly` leaves it out), and a clipped widget may carry no label at all: ImGui reports one only when the widget got that far.
 - `hovered` says the pointer was inside the item's rect when it was drawn (ImGui's hovered-rect flag: an item under another window is still `hovered`), `hoveredWindow` / `focusedWindow` are ImGui's.
 
 ## ImGui's clock
 
-On the manual clock `io.DeltaTime` is the frame's `dt` (`ImGuiFrameSeconds`, at least `kMinImGuiFrameSeconds` because ImGui asserts on 0, which `screenshot` and these methods use), not the wall time the SDL backend measures. A double click, a tooltip delay, the caret blink and window fades are then the same on every run, and `step` means the same time to ImGui and to the game. The editor's own motion runs on this clock too (`src/Widgets/Feedback/CLAUDE.md`, "Motion"): after closing an asset panel `step` past its fade before expecting the window gone. A double click is `count: 2` in one event: ImGui reads it from the clock between the presses. With the real clock nothing changes.
+On the manual clock `io.DeltaTime` is the frame's `dt` (`ImGuiFrameSeconds`, at least `kMinImGuiFrameSeconds` because ImGui asserts on 0, which `screenshot` and these methods use), not the wall time the SDL backend measures. A double click, a tooltip delay, the caret blink and window fades are then the same on every run, and `step` means the same time to ImGui and to the app. The editor's own motion runs on this clock too (`src/Widgets/Feedback/CLAUDE.md`, "Motion"): after closing an asset panel `step` past its fade before expecting the window gone. A double click is `count: 2` in one event: ImGui reads it from the clock between the presses. With the real clock nothing changes.
 
 ## What it cannot reach
 
@@ -57,4 +57,4 @@ On the manual clock `io.DeltaTime` is the frame's `dt` (`ImGuiFrameSeconds`, at 
 
 ## Recording and the editor
 
-`GameSession` and the MCP tools (`imgui_find`, `imgui_click`, `imgui_type`, `imgui_key`; `tools/control/CLAUDE.md`) record the calls as any other. A scenario that holds them has `--editor` in its header (`launch(editor=True)`) and replays in the editor only: in Game mode the first line answers `no_imgui`. The smoke of the editor (`tools/stress/tests/stress_smoke.py`, scenario `editor`) is the worked example: the Game menu, `Game Panel`, a chord, the filter field, an action button.
+`AppSession` and the MCP tools (`imgui_find`, `imgui_click`, `imgui_type`, `imgui_key`; `tools/control/CLAUDE.md`) record the calls as any other. A scenario that holds them has `--editor` in its header (`launch(editor=True)`) and replays in the editor only: in Play mode the first line answers `no_imgui`. The smoke of the editor (`tools/stress/tests/stress_smoke.py`, scenario `editor`) is the worked example: the App menu, `App Panel`, a chord, the filter field, an action button.

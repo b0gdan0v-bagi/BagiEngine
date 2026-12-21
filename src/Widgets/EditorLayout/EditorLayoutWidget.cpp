@@ -8,12 +8,12 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Reflection/OpenDeserializer.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Widgets/WidgetManager.h>
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/EditorLayoutWidget.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorConfig.h>
@@ -51,8 +51,8 @@ namespace BECore {
                                                   "editor's preferences, hotkeys and layouts stay.";
 
         /// The registry of the active game's editor tools; null when there is no game manager
-        GameEditorTools* ActiveGameTools() {
-            return GameManager::IsInstanceCreated() ? &GameManager::GetInstance().GetEditorTools() : nullptr;
+        AppEditorTools* ActiveAppTools() {
+            return AppManager::IsInstanceCreated() ? &AppManager::GetInstance().GetEditorTools() : nullptr;
         }
 
         /// The workspace a `workspace.*` command shows; nothing for another command
@@ -126,7 +126,7 @@ namespace BECore {
         SetActiveEditorLayout(DefaultEditorLayout());
         SetActiveImGuiSizeProfile(ImGuiSizeProfile::Pointer);
         ClearPhonePageArea();
-        GamePause& pause = CoreManager::GetPause();
+        PlayPause& pause = CoreManager::GetPause();
         if (pause.IsPaused() && !CoreManager::GetControlService().IsManualClock()) {
             pause.SetPaused(false);
         }
@@ -336,7 +336,7 @@ namespace BECore {
             CloseItemGap();
         }
         DispatchEditorHotkeys(_settings->GetHotkeys());
-        GameEditorTools* const gameTools = ActiveGameTools();
+        AppEditorTools* const gameTools = ActiveAppTools();
         _gameCommands.Sync(gameTools);
         _gameRunner.SetTools(gameTools);
         if (const PoolString chosen = _palette.Draw(_settings->GetHotkeys(), _gameCommands.GetCommands(), _gameCommands.GetVersion()); !chosen.Empty()) {
@@ -360,7 +360,7 @@ namespace BECore {
 
         ImGui::End();
         // After the host, so their windows dock into its space
-        _gamePanels.Draw(gameTools);
+        _appPanels.Draw(gameTools);
         _toasts.Draw(paged ? 0.0f : StatusBar::GetHeight());
 
         // The panels' Initialize ran before the first Update, so they hear the stored preferences now

@@ -278,7 +278,7 @@ namespace BECore::Tests {
 
         _isEditor = false;
         EXPECT_EQ(Call(R"({"document":"scene:Main"})").ErrorCode(), "not_editor");
-        EXPECT_TRUE(Validate().ok) << "the active scene is checked in the Game mode too";
+        EXPECT_TRUE(Validate().ok) << "the active scene is checked in the Play mode too";
     }
 
     TEST_F(ContentValidateDocumentsTest, ARewriteASaveWouldMakeIsAWarningAndNoSave) {

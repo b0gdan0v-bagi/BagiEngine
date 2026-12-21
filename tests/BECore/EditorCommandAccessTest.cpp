@@ -62,7 +62,7 @@ namespace BECore::Tests {
 
     TEST(EditorCommandAccessTest, ARowIsAllowedUnlessListed) {
         for (const StringView id :
-             {"game.play", "export.start", "spriteLibrary.add", "stringTable.addKey", "viewport.frameSelected", "preferences.commit", "view.poolStrings", "view.attach", "test.extra"}) {
+             {"play.play", "export.start", "spriteLibrary.add", "stringTable.addKey", "viewport.frameSelected", "preferences.commit", "view.poolStrings", "view.attach", "test.extra"}) {
             EXPECT_FALSE(FindAgentRefusal(id).has_value()) << String(id).c_str();
         }
     }
@@ -81,7 +81,7 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, ARowThatTakesNoneHasNoArgument) {
-        EXPECT_EQ(FindCommandArgument("game.play"), nullptr);
+        EXPECT_EQ(FindCommandArgument("play.play"), nullptr);
         EXPECT_EQ(FindCommandArgument("stringTable.addKey"), nullptr);
         const EditorCommandArgument* trace = FindCommandArgument("profiler.trace");
         ASSERT_NE(trace, nullptr);
@@ -90,12 +90,12 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheRowsThatIndexAreWholeNumbersAndTheTimeScaleIsReal) {
-        for (const StringView id : {"activity.selectNode", "history.jump", "gamePanel.perform", "gamePanel.call"}) {
+        for (const StringView id : {"activity.selectNode", "history.jump", "appPanel.perform", "appPanel.call"}) {
             const EditorCommandArgument* argument = FindCommandArgument(id);
             ASSERT_NE(argument, nullptr) << String(id).c_str();
             EXPECT_EQ(argument->kind, EditorArgumentKind::Integer) << String(id).c_str();
         }
-        EXPECT_EQ(FindCommandArgument("game.timeScale")->kind, EditorArgumentKind::Number);
+        EXPECT_EQ(FindCommandArgument("play.timeScale")->kind, EditorArgumentKind::Number);
     }
 
     TEST(EditorCommandAccessTest, EveryRowHasAGroup) {

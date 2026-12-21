@@ -461,7 +461,7 @@ namespace BECore::Tests {
         const AllocTagTotals networkBefore = AllocTracker::GetTagTotals(MemTag::Network);
         {
             // Starting the thread allocates under Game on this thread; its block is the one counted under Network
-            BE_MEM_TAG(Game);
+            BE_MEM_TAG(App);
             std::thread worker([] {
                 BE_MEM_TAG(Network);
                 ::operator delete(::operator new(kBlock));

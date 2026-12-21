@@ -18,17 +18,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bagi_control_client import ConnectionClosed, ControlError  # noqa: E402
-from game_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
+from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
-SCENE_FLAGS = ["--game", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
+SCENE_FLAGS = ["--play", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
 IDLE_SECONDS = 4  # long enough for a client of a loaded machine to connect before it passes
 HOLD_SECONDS = IDLE_SECONDS * 2
 IDLE_LINE = f"no client for {IDLE_SECONDS} s, quitting"
 EXIT_TIMEOUT = 60.0  # generous: ctest runs several tests at a time
 
 
-def wait_for_exit(process: GameProcess) -> None:
+def wait_for_exit(process: AppProcess) -> None:
     code = process.stop(EXIT_TIMEOUT)
     check(code == 0, f"the program exited with code {code}; a killed one did not quit in {EXIT_TIMEOUT} s")
     check(IDLE_LINE in process.log_path.read_text(errors="replace"), "the log does not say why the program quit")
@@ -36,11 +36,11 @@ def wait_for_exit(process: GameProcess) -> None:
     check(not problems, "the log has problems:\n" + "\n".join(problems))
 
 
-def nobody_connects(process: GameProcess, port: int) -> None:
+def nobody_connects(process: AppProcess, port: int) -> None:
     wait_for_exit(process)
 
 
-def a_client_holds_it(process: GameProcess, port: int) -> None:
+def a_client_holds_it(process: AppProcess, port: int) -> None:
     client = process.connect(port, DEFAULT_STARTUP_TIMEOUT)
     try:
         time.sleep(HOLD_SECONDS)  # silent: the connection alone has to hold the program
@@ -53,13 +53,13 @@ def a_client_holds_it(process: GameProcess, port: int) -> None:
     check(waited >= IDLE_SECONDS, f"the program quit {waited:.1f} s after the client left: the limit did not start again")
 
 
-def play(exe: Path, manual_clock: bool, extra: list[str], scenario: Callable[[GameProcess, int], None]) -> None:
+def play(exe: Path, manual_clock: bool, extra: list[str], scenario: Callable[[AppProcess, int], None]) -> None:
     port = free_port()
-    command = build_game_command(exe, port, headless=True, manual_clock=manual_clock, extra=[*SCENE_FLAGS, f"--idle-exit={IDLE_SECONDS}", *extra])
-    with GameProcess(command, cwd=exe.parent) as process:
+    command = build_app_command(exe, port, headless=True, manual_clock=manual_clock, extra=[*SCENE_FLAGS, f"--idle-exit={IDLE_SECONDS}", *extra])
+    with AppProcess(command, cwd=exe.parent) as process:
         try:
             scenario(process, port)
-        except (SmokeFailure, ControlError, ConnectionClosed, GameLaunchError, OSError) as error:
+        except (SmokeFailure, ControlError, ConnectionClosed, AppLaunchError, OSError) as error:
             raise SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
 
 
@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_SKIPPED
     try:
         run(exe)
-    except (SmokeFailure, GameLaunchError, OSError) as error:
+    except (SmokeFailure, AppLaunchError, OSError) as error:
         print(f"idle exit: FAILED: {error}")
         return EXIT_FAILED
     return EXIT_PASSED

@@ -31,7 +31,7 @@
 #include <BECore/Renderer/IRenderer.h>
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIBoxTextureCache.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -40,7 +40,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/RenderEvents.h>
 #include <Events/SDLEvents.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Games/ReplayControl.h>
 #include <LuauHost/ScriptControl.h>
 #include <Physics/PhysicsDebugControl.h>
@@ -179,7 +179,7 @@ namespace BECore {
         _coreStarted = true;
         CoreManager::GetInstance().OnApplicationPreInit({});
 
-        LOG_INFO("Game started");
+        LOG_INFO("App started");
         LOG_INFO("Engine version {}", kEngineVersion);
 
         // Before the window exists: a flag that cannot be read should not cost a window and a loaded scene
@@ -256,14 +256,14 @@ namespace BECore {
         }
 
         // Resolved without the warning: the widgets resolve and warn once. After the config is final and before the widgets, so what they create can watch
-        const RunMode resolvedMode = kEditorBuilt ? config._mode : RunMode::Game;
+        const RunMode resolvedMode = kEditorBuilt ? config._mode : RunMode::Play;
         const bool watchFiles = ShouldWatchFiles(config._fileWatch, resolvedMode, kAssertsOn, kIsWeb);
         CoreManager::GetInstance().StartFileWatching({}, watchFiles);
         LOG_INFO("File watching: {}", watchFiles ? "on" : "off");
 
         CoreManager::GetInstance().OnApplicationInit({}, config._mode);
 
-        // A program with the editor starts with its scenes edited. The Game mode plays them without being asked, a replay or a recording needs the game too
+        // A program with the editor starts with its scenes edited. The Play mode plays them without being asked, a replay or a recording needs the app too
         if constexpr (kEditorBuilt) {
             PlaySession& play = CoreManager::GetPlaySession();
             play.BeginEditing();
@@ -277,18 +277,18 @@ namespace BECore {
         RegisterPhysicsSimulationControl(CoreManager::GetControlService());
         RegisterScriptControl(CoreManager::GetControlService());
 
-        // After OnApplicationInit: the game reads its configs and registers control methods.
-        GameManager::GetInstance().Initialize();
+        // After OnApplicationInit: the app reads its configs and registers control methods.
+        AppManager::GetInstance().Initialize();
         UpdateWindowTitle();
 
-        // Last, so that the methods of the game layer are registered before the first client can ask for them
+        // Last, so that the methods of the app layer are registered before the first client can ask for them
 #if BE_WITH_REMOTE_CONTROL
         if (controlSettings->enabled && !StartControlServer(controlSettings->port)) {
             return false;
         }
         if (controlSettings->mcp) {
             if (resolvedMode != RunMode::Editor) {
-                LOG_WARNING("MCP: not started, the Game run mode has no editor to serve");
+                LOG_WARNING("MCP: not started, the Play run mode has no editor to serve");
             }
 #if BE_WITH_EDITOR
             else if (!StartMcpServer(controlSettings->mcpPort)) {
@@ -361,7 +361,7 @@ namespace BECore {
         }
 #endif
 
-        GamePause& pause = CoreManager::GetPause();
+        PlayPause& pause = CoreManager::GetPause();
         Time& time = CoreManager::GetTime();
         if (CoreManager::GetLifecycle().IsInBackground()) {
             // No GPU work in the background (a phone may have taken the surface); the events still come, and with them the return
@@ -389,7 +389,7 @@ namespace BECore {
             return _isRunning;
         }
         core.BeginDemandedFrame(now);
-        // The first thing of a frame: what kind of frame it is decides the clock and, in OnGameCycle, what the game does
+        // The first thing of a frame: what kind of frame it is decides the clock and, in OnGameCycle, what the app does
         const FrameDecision frame = pause.BeginFrame();
         switch (frame.kind) {
             case FrameKind::Running:
@@ -427,7 +427,7 @@ namespace BECore {
         // The manual-clock idle branch above never gets here, because no frame is open there either
         CoreManager::GetWidgetManager().ApplyPendingMode();
 #endif
-        UpdateWindowTitle();  // after ApplyPendingMode: the mode and a game switch both show here
+        UpdateWindowTitle();  // after ApplyPendingMode: the mode and an app switch both show here
         PublishControlStatus();
         LogEvent::Flush();
         control.EndFrame();
@@ -443,16 +443,16 @@ namespace BECore {
         if (!window) {
             return;
         }
-        const IGame* game = GameManager::GetInstance().GetSelected();
-        const PoolString gameName = game != nullptr ? game->GetName() : PoolString();
+        const IApp* app = AppManager::GetInstance().GetSelected();
+        const PoolString appName = app != nullptr ? app->GetName() : PoolString();
         const bool editorMode = CoreManager::GetWidgetManager().GetMode() == RunMode::Editor;
-        if (_titleApplied && gameName == _titleGame && editorMode == _titleEditor) {
+        if (_titleApplied && appName == _titleApp && editorMode == _titleEditor) {
             return;
         }
         _titleApplied = true;
-        _titleGame = gameName;
+        _titleApp = appName;
         _titleEditor = editorMode;
-        window->SetTitle(ComposeWindowTitle(window->GetConfiguredTitle(), gameName.ToStringView(), editorMode));
+        window->SetTitle(ComposeWindowTitle(window->GetConfiguredTitle(), appName.ToStringView(), editorMode));
     }
 
     void Application::PublishControlStatus() {
@@ -463,7 +463,7 @@ namespace BECore {
         }
 #endif
         if (_idleExit.Update(control, std::chrono::steady_clock::now())) {
-            LOG_INFO("Control API: no client for {} s, quitting ({}=0 keeps the game)", _idleExit.GetLimit().count(), ControlArguments::kIdleExit);
+            LOG_INFO("Control API: no client for {} s, quitting ({}=0 keeps the app)", _idleExit.GetLimit().count(), ControlArguments::kIdleExit);
             ApplicationEvents::QuitEvent::Emit();
         }
     }
@@ -547,7 +547,7 @@ namespace BECore {
             return;
         }
         if (CoreManager::GetWidgetManager().GetMode() != RunMode::Editor) {
-            LOG_WARNING("MCP: not started, the Game run mode has no editor to serve");
+            LOG_WARNING("MCP: not started, the Play run mode has no editor to serve");
             return;
         }
         StartMcpServer(std::nullopt);
@@ -600,7 +600,7 @@ namespace BECore {
 #if BE_CONTROL_LINK
         _controlLink.reset();  // as the server, before ControlService::Shutdown
 #endif
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         // The glyph pages, the box textures and the widgets own GPU objects (a texture, the viewport's target, ImGui's descriptors): they go before
         // the renderer's own cleanup destroys the device. Direct calls, not handlers of ApplicationCleanUpEvent: the event channel
         // calls the handlers in the reverse order of the subscription, so the renderer's Destroy would run first

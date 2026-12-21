@@ -2,11 +2,11 @@
 // inspector window and a game's panels, in an ImGui context with no backend and the Touch sizes the layout puts in force. Every case builds its own editor at one
 // display size: a display that shrinks while a popup is open does not refit it, and no editor starts that way.
 
+#include <BECore/AppControlTest.h>
 #include <BECore/AssetInspectorProbe.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/SceneManager.h>
@@ -16,8 +16,8 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/RenderEvents.h>
-#include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
+#include <Games/AppEditorTools.h>
+#include <Games/AppManager.h>
 #include <Widgets/AssetInspector/AssetInspectorWidget.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
@@ -59,8 +59,8 @@ namespace BECore::Tests {
         constexpr StringView kFloating = "SizesFloating";
         constexpr const char* kBoard = "assets/board.png";
         constexpr const char* kModal = "A modal##PhoneLayoutSizes";
-        constexpr const char* kStateWindow = "State###GamePanel/fakecontrollable/state";
-        constexpr const char* kHandsWindow = "hands###GamePanel/fakecontrollable/hands";
+        constexpr const char* kStateWindow = "State###AppPanel/fakecontrollable/state";
+        constexpr const char* kHandsWindow = "hands###AppPanel/fakecontrollable/hands";
         constexpr const char* kLongText =
             "A text that is far longer than a phone is wide: it has to wrap at the edge of the work area, and the window must not grow past it, however many words follow.";
         constexpr float kLongWrapWidth = 900.0f;
@@ -124,17 +124,17 @@ namespace BECore::Tests {
             ScopedEditorVariable::Set(_directory.CStr());
             EngineEnvironment::UseSceneManager(New<SceneManager>());
 
-            GameManager::GetInstance().Initialize();
-            GameManager::GetInstance().SwitchTo("FakePlain"_intern);
-            for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+            AppManager::GetInstance().Initialize();
+            AppManager::GetInstance().SwitchTo("FakePlain"_intern);
+            for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 if (auto* fake = game->Cast<FakeControllableGame>()) {
-                    fake->editorTools = [](GameEditorTools& tools) {
-                        GameToolPanel state;
+                    fake->editorTools = [](AppEditorTools& tools) {
+                        AppToolPanel state;
                         state.id = "state";
                         state.title = "State";
                         state.draw = [] { ImGui::TextUnformatted("state"); };
                         tools.AddPanel(std::move(state));
-                        GameToolPanel hands;
+                        AppToolPanel hands;
                         hands.id = "hands";
                         hands.draw = [] { ImGui::TextUnformatted("hands"); };
                         tools.AddPanel(std::move(hands));
@@ -179,7 +179,7 @@ namespace BECore::Tests {
             XmlDeserializer inspectorDeserializer;
             ASSERT_TRUE(inspectorDeserializer.LoadFromString("<widget/>"));
             ASSERT_TRUE(_inspectors->Initialize(inspectorDeserializer));
-            GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+            AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
             Settle();
         }
 
@@ -193,7 +193,7 @@ namespace BECore::Tests {
             EngineEnvironment::UseSceneManager({});
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
-            GameManager::GetInstance().Shutdown();
+            AppManager::GetInstance().Shutdown();
             SetDefaultEditorLayout(_defaultLayout);
             SetActiveEditorLayout(_defaultLayout);
             ClearPhonePageArea();

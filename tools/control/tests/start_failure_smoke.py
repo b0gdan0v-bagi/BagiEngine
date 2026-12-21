@@ -15,18 +15,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from game_process import PORT_TAKEN_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
+from app_process import PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
-SCENE_FLAGS = ["--game", "--stress-scene=ui", "--stress-count=6"]
+SCENE_FLAGS = ["--play", "--stress-scene=ui", "--stress-count=6"]
 CLEANUP_LINE = "[TaskManager] Shutting down"  # only the shutdown of the services writes it
 OVERLAY_LINE = "Content overlay:"
 EXIT_TIMEOUT = 60.0  # generous: ctest runs several tests at a time
 
 
 def fail_to_start(exe: Path, port: int, extra: list[str], expected: tuple[str, ...]) -> None:
-    command = build_game_command(exe, port, headless=True, manual_clock=False, extra=[*SCENE_FLAGS, *extra])
-    with GameProcess(command, cwd=exe.parent) as process:
+    command = build_app_command(exe, port, headless=True, manual_clock=False, extra=[*SCENE_FLAGS, *extra])
+    with AppProcess(command, cwd=exe.parent) as process:
         code = process.stop(EXIT_TIMEOUT)
         tail = f"\n--- game log (tail) ---\n{process.log_tail()}"
         # A negative code is a signal: a crash, or the kill of a program that did not exit in time
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_SKIPPED
     try:
         run(exe)
-    except (SmokeFailure, GameLaunchError, OSError) as error:
+    except (SmokeFailure, AppLaunchError, OSError) as error:
         print(f"start failure: FAILED: {error}")
         return EXIT_FAILED
     return EXIT_PASSED

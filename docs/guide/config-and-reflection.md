@@ -1,6 +1,6 @@
 # Config and reflection
 
-You will follow one field from the C++ class that declares it to the XML file, the editor's inspector and the control API, and see that the three views are one declaration. Then you will give a game a config file of its own, see what the log says about a typo, and change a config file while the game runs.
+You will follow one field from the C++ class that declares it to the XML file, the editor's inspector and the control API, and see that the three views are one declaration. Then you will give an app a config file of its own, see what the log says about a typo, and change a config file while the app runs.
 
 You need the build from [Run the demo](run-the-demo.md) and the example of [A tween and a timeline](tween-and-timeline.md): its folder `docs/guide/examples/tween/` is the one scene this page uses. Reading the C++ needs no tools; you type no C++ into the engine.
 
@@ -87,12 +87,12 @@ import tempfile
 
 sys.path.insert(0, "tools/control")
 from bagi_control_client import ControlError
-from bagi_session import GameSession
+from bagi_session import AppSession
 
-scratch = tempfile.mkdtemp(prefix="bagi-reflection-")  # the game writes into its overlay, so it gets a copy
+scratch = tempfile.mkdtemp(prefix="bagi-reflection-")  # the app writes into its overlay, so it gets a copy
 overlay = os.path.join(scratch, "content")
 shutil.copytree("docs/guide/examples/tween", overlay)
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=overlay)
     session.step(2)
@@ -121,7 +121,7 @@ The write of 300 returns the value read back, and the slider now moves 300 to th
 
 ## A config file of your own
 
-A **config** is a file `config/<Name>.xml` of a game, read by name. The engine's own settings are such files (`ApplicationConfig.xml`, `AudioConfig.xml`), and a game adds its own. The recipe: a reflected struct, a file, one line to read it.
+A **config** is a file `config/<Name>.xml` of an app, read by name. The engine's own settings are such files (`ApplicationConfig.xml`, `AudioConfig.xml`), and an app adds its own. The recipe: a reflected struct, a file, one line to read it.
 
 The struct. It is a plain reflected class: the attributes of the file's root element are its fields.
 
@@ -148,7 +148,7 @@ From `tests/BECore/GuideConfigExample.h`. The code of this and the next two bloc
 <GuideSpawnerConfig interval="0.5" count="8" enabled="true" shape="Line" label="first wave"/>
 ```
 
-The read. In a game it is one line, `MakeFromConfig<GuideSpawnerConfig>("GuideSpawnerConfig")`, which finds the file by its name, reads the fields and logs what is odd. The example spells the same steps out, down to the scope that `Value` fields of a config read under, over a manager that you pass in, so that a test can point it at a folder of its own:
+The read. In an app it is one line, `MakeFromConfig<GuideSpawnerConfig>("GuideSpawnerConfig")`, which finds the file by its name, reads the fields and logs what is odd. The example spells the same steps out, down to the scope that `Value` fields of a config read under, over a manager that you pass in, so that a test can point it at a folder of its own:
 
 <!-- source: tests/BECore/GuideConfigExample.h -->
 ```cpp
@@ -166,7 +166,7 @@ inline IntrusivePtr<GuideSpawnerConfig> ReadGuideSpawnerConfig(const ConfigManag
 }
 ```
 
-From `tests/BECore/GuideConfigExample.h`. The file is found **by name** at the next start: drop a file `GuideSpawnerConfig.xml` into the `config` folder of your game and nothing else is registered. A game's file of the same name as an engine file replaces the engine's file as a whole (configs are not merged), so give your own configs names of their own. A config the Config Editor of the editor shows as typed rows (combos for an enum, number fields) is registered once more for it (`src/Modules/BECore/Cook/CLAUDE.md`, "Registering a config"); without that the editor shows the file as text, and the game reads it all the same.
+From `tests/BECore/GuideConfigExample.h`. The file is found **by name** at the next start: drop a file `GuideSpawnerConfig.xml` into the `config` folder of your app and nothing else is registered. An app's file of the same name as an engine file replaces the engine's file as a whole (configs are not merged), so give your own configs names of their own. A config the Config Editor of the editor shows as typed rows (combos for an enum, number fields) is registered once more for it (`src/Modules/BECore/Cook/CLAUDE.md`, "Registering a config"); without that the editor shows the file as text, and the app reads it all the same.
 
 A typo does not fail silently. Write `inteval` for `interval` and `count="800"` for `count="8"`, and the read logs two warnings (the test pins these exact lines):
 
@@ -176,11 +176,11 @@ A typo does not fail silently. Write `inteval` for `interval` and `count="800"` 
 [Warning] [12:00:00.000] Config 'GuideSpawnerConfig': count: Value 800 is outside the range [1, 100]
 ```
 
-The line names the config, the place in the file and what is wrong. The game still starts: the misspelled key leaves `interval` at its default of 1, and the value outside the range is kept as read (800). To make such a line fail a run, start the game with `--strict-config`: the findings are then errors in the log. A game's test can check all of its files the same way (`ExpectConfigFilesClean`, `src/Modules/BECore/Config/CLAUDE.md`).
+The line names the config, the place in the file and what is wrong. The app still starts: the misspelled key leaves `interval` at its default of 1, and the value outside the range is kept as read (800). To make such a line fail a run, start the app with `--strict-config`: the findings are then errors in the log. An app's test can check all of its files the same way (`ExpectConfigFilesClean`, `src/Modules/BECore/Config/CLAUDE.md`).
 
-## Change a config while the game runs
+## Change a config while the app runs
 
-In a Debug build and in the editor the engine watches the `config` folder. The setting is `fileWatch` of `ApplicationConfig.xml`: `Auto` (the default) watches in the editor and in Debug builds, `On` and `Off` are as written, and the web build never watches. A game started with it says `File watching: on` once in its log.
+In a Debug build and in the editor the engine watches the `config` folder. The setting is `fileWatch` of `ApplicationConfig.xml`: `Auto` (the default) watches in the editor and in Debug builds, `On` and `Off` are as written, and the web build never watches. An app started with it says `File watching: on` once in its log.
 
 Try it on the running demo. Start it as above, with `--editor` and the copy in `$HOME/bagi-reflection`, press **Play** in the toolbar, then open `$HOME/bagi-reflection/config/SceneConfig.xml` in your editor of text, change `offsetX="640"` to `offsetX="300"` and save. Within a second or two the log has
 
@@ -223,7 +223,7 @@ private:
 From `tests/BECore/GuideConfigExample.h`. `GuideConfigExampleTest` changes the file on disk and sees the class hold the new count, writes a file that does not parse and sees the old value stay with no change event, and saves through the manager and sees one event, not two. Two traps in plain words:
 
 - **What you took before the event is stale.** An `XmlNode` or a deserializer that you got from the manager before the event points into the old document. Read again in the handler, as above; do not keep them.
-- **The event comes on the main thread**, after the manager released its lock, so the handler may call the manager and may change the game. It is not called from the thread of the file watcher.
+- **The event comes on the main thread**, after the manager released its lock, so the handler may call the manager and may change the app. It is not called from the thread of the file watcher.
 
 ## Balance tables from a spreadsheet
 
@@ -238,7 +238,7 @@ cp tools/tables/tests/fixtures/manifest.json $HOME/bagi-tables/tables.json
 cp tools/tables/tests/fixtures/csv/Heroes.csv $HOME/bagi-tables/sheets/
 ```
 
-The **manifest** says which sheet fills which list of which config. It is a file of your game, next to the sheets:
+The **manifest** says which sheet fills which list of which config. It is a file of your app, next to the sheets:
 
 <!-- source: tools/tables/tests/fixtures/manifest.json -->
 ```json
@@ -270,7 +270,7 @@ It downloads every sheet of the manifest into the folder, all or none, and write
 
 ### Import
 
-The import needs the **schema** of the game's types, to know that `hp` is a number with a `range` and that `role` is one of three names. A game gives it through `tools/schema/export_schema.py`; the example has it as a file, so no game has to be built:
+The import needs the **schema** of the app's types, to know that `hp` is a number with a `range` and that `role` is one of three names. An app gives it through `tools/schema/export_schema.py`; the example has it as a file, so no app has to be built:
 
 <!-- command -->
 ```bash
@@ -288,7 +288,7 @@ It printed `wrote .../config/Heroes.xml`, and the file is the one the tool's tes
     <item id="hero_01" name="Aria" role="Archer" level="12" hp="120" crit="0.25" boss="false">
 ```
 
-Put such a file in the `config` folder of a game and the engine reads it like any other config; the rest of this page is about keeping it true to the table.
+Put such a file in the `config` folder of an app and the engine reads it like any other config; the rest of this page is about keeping it true to the table.
 
 ### A bad cell
 
@@ -300,7 +300,7 @@ Heroes!E2 (hp): 300 is above the range [1, 200]
 1 error(s), nothing written
 ```
 
-The error is the sheet, the cell as a spreadsheet writes it (`E2`: column E, row 2), the column and what is wrong. Every error of a run is listed, and **nothing is written** while there is one, so a half-good config never reaches the game. Put `120` back before you go on.
+The error is the sheet, the cell as a spreadsheet writes it (`E2`: column E, row 2), the column and what is wrong. Every error of a run is listed, and **nothing is written** while there is one, so a half-good config never reaches the app. Put `120` back before you go on.
 
 ### Why a hand edit is found
 
@@ -318,7 +318,7 @@ Run on the file as it was written, it printed `ok .../config/Heroes.xml`. After 
 /Users/you/bagi-tables/config/Heroes.xml: edited by hand, its body no longer matches the hash of the header; change the table and import again
 ```
 
-That is the rule: **a generated config is never edited by hand; its table is.** The hash only finds an edit, it does not guard the file. For an agent that edits files, `.claude/hooks/bagi-content-guard.py` goes further and denies a Write, Edit or MultiEdit of a file with the header `GENERATED by tools/tables`, with the reason in its answer. Put the check in a game's CI with `be_add_game_tables_check` of `cmake/BagiEngine.cmake`, and a hand-edited config fails a test that names it.
+That is the rule: **a generated config is never edited by hand; its table is.** The hash only finds an edit, it does not guard the file. For an agent that edits files, `.claude/hooks/bagi-content-guard.py` goes further and denies a Write, Edit or MultiEdit of a file with the header `GENERATED by tools/tables`, with the reason in its answer. Put the check in an app's CI with `be_add_app_tables_check` of `cmake/BagiEngine.cmake`, and a hand-edited config fails a test that names it.
 
 ### The sheet changed, the config did not
 
@@ -336,11 +336,11 @@ With `120` changed to `150` in the sheet and no import, it exited with 1:
 /Users/you/bagi-tables/config/Heroes.xml: stale, the sheets in /Users/you/bagi-tables/sheets give another config; run `tables.py import`
 ```
 
-A game's CI passes the same two things, `CSV_DIR` and `SCHEMA`, to `be_add_game_tables_check`, and commits its schema file.
+An app's CI passes the same two things, `CSV_DIR` and `SCHEMA`, to `be_add_app_tables_check`, and commits its schema file.
 
 ### The way back
 
-A game that began with XML written by hand has no sheet yet. `export` reads the configs of the manifest and writes one CSV per table, in the forms the import reads:
+An app that began with XML written by hand has no sheet yet. `export` reads the configs of the manifest and writes one CSV per table, in the forms the import reads:
 
 <!-- command -->
 ```bash
@@ -349,12 +349,12 @@ python3 tools/tables/tables.py export --manifest $HOME/bagi-tables/tables.json -
 
 The rule is that a value is written only when the import reads it back as the same value, so `export` refuses what it cannot write (a text with a leading space, a `;` inside a list item, an attribute that no column covers) and names the place in the XML, instead of writing a sheet that would change the config. Import `exported` and the file you get has the same bytes as the one you started with. A sheet that already exists is replaced only with `--force`: the designer's notes and the order of the columns are not in the config, and the replaced sheet loses them. The sheet it wrote for the example has no `#note` column, and writes `false` where the designer typed `FALSE`; the config is the same.
 
-### The game reads it as it reads any config
+### The app reads it as it reads any config
 
-The file the import writes is an ordinary config: the engine watches the `config` folder, and when an import writes a new `Heroes.xml` the running game reads it again and tells the classes that follow it, as the section [Change a config while the game runs](#change-a-config-while-the-game-runs) shows. Nothing in the engine knows the file came from a table.
+The file the import writes is an ordinary config: the engine watches the `config` folder, and when an import writes a new `Heroes.xml` the running app reads it again and tells the classes that follow it, as the section [Change a config while the app runs](#change-a-config-while-the-app-runs) shows. Nothing in the engine knows the file came from a table.
 
 ## What you did
 
-You followed `offsetX` from its `BE_REFLECT_FIELD` to the attribute of the scene file, the row of the inspector and the path of the control API, and saw that the `range` is one rule in all three. You read the three parts of a config of your own, a struct, a file and a read by name, and the warning of a typo. You changed a config while the game ran, and saw what the engine does for a good file (reads it, tells you, leaves the running scene alone) and for a broken one (keeps the old one and tells you), and how a class of yours follows. You made a config from a spreadsheet, saw a bad cell refused with its address, and saw why a generated file is changed in its table.
+You followed `offsetX` from its `BE_REFLECT_FIELD` to the attribute of the scene file, the row of the inspector and the path of the control API, and saw that the `range` is one rule in all three. You read the three parts of a config of your own, a struct, a file and a read by name, and the warning of a typo. You changed a config while the app ran, and saw what the engine does for a good file (reads it, tells you, leaves the running scene alone) and for a broken one (keeps the old one and tells you), and how a class of yours follows. You made a config from a spreadsheet, saw a bad cell refused with its address, and saw why a generated file is changed in its table.
 
-Next: [Input actions](input-actions.md), how a press becomes a named action that the game answers.
+Next: [Input actions](input-actions.md), how a press becomes a named action that the app answers.

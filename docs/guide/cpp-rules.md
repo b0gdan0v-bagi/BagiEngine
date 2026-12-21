@@ -29,7 +29,7 @@ cmake --build --preset macos-debug --target BagiEngineTests
 | a value or `None` | `Optional<T>` | the "nothing" case is `std::nullopt` |
 | the only owner of an object | `UniquePtr<T>` | made with `MakeUnique<T>(...)` |
 
-The rule: engine and game code write these names, not `eastl::` or `std::`. The reason is in `src/Modules/BECore/Types/CLAUDE.md`: each name is a `using` of a type of EASTL (a library of containers that the engine uses in place of the standard ones; `Optional` is the `std::` one, which other libraries speak), so the library and the allocator are chosen in one place. The owning types (`String`, `Vector`, the maps) take the engine's allocator, so `String` is not EASTL's own `eastl::string`, and the two never convert except by copy. A line that must keep a `std::` type for a standard or third-party API says why with a comment, `//-NoStd: <why>`. The test `BagiTypesCheck` finds the rest.
+The rule: engine and app code write these names, not `eastl::` or `std::`. The reason is in `src/Modules/BECore/Types/CLAUDE.md`: each name is a `using` of a type of EASTL (a library of containers that the engine uses in place of the standard ones; `Optional` is the `std::` one, which other libraries speak), so the library and the allocator are chosen in one place. The owning types (`String`, `Vector`, the maps) take the engine's allocator, so `String` is not EASTL's own `eastl::string`, and the two never convert except by copy. A line that must keep a `std::` type for a standard or third-party API says why with a comment, `//-NoStd: <why>`. The test `BagiTypesCheck` finds the rest.
 
 A map keyed by `String` has one more trick, from the same file ("Strings as keys"): `find` takes a `StringView` or a literal and makes no `String` to ask. The lookup of the example:
 
@@ -251,15 +251,15 @@ What you do is use the engine's name or the constant, as the finding says. You d
 
 And the places where your Python does the work, with no C++ in them:
 
-- **The control API.** A running game answers calls, and `GameSession` turns them into plain Python: [The control API from Python](control-api.md).
+- **The control API.** A running app answers calls, and `AppSession` turns them into plain Python: [The control API from Python](control-api.md).
 - **A field needs no Python glue.** A field marked `BE_REFLECT_FIELD` is reachable by its name from the file, the inspector and the control API: [Config and reflection](config-and-reflection.md).
-- **Scenarios and tests.** A scenario is a recorded session with a reference picture, and `ctest` runs it: [Test a game](test-a-game.md).
+- **Scenarios and tests.** A scenario is a recorded session with a reference picture, and `ctest` runs it: [Test an app](test-an-app.md).
 - **The tools under `tools/`.** `tools/CLAUDE.md` lists them; the ones a Python developer meets are:
-  - `tools/control`: the clients that drive a game through the control API, the scenario player and the MCP server (`tools/control/CLAUDE.md`);
+  - `tools/control`: the clients that drive an app through the control API, the scenario player and the MCP server (`tools/control/CLAUDE.md`);
   - `tools/perf`: the benchmark runner of the skills `perf` and `perf-investigate` (`tools/perf/CLAUDE.md`);
-  - `tools/qa`: the library behind the skill `/qa`, which plays a game by a charter and checks every step (`tools/qa/CLAUDE.md`);
-  - `tools/shots`: before and after pictures of a game's scenes and a text diff of them (`tools/shots/CLAUDE.md`);
-  - `tools/migrate`: rewrites a game's content files to the format the engine reads now, by running the engine's own C++ migration (`tools/migrate/CLAUDE.md`);
+  - `tools/qa`: the library behind the skill `/qa`, which plays an app by a charter and checks every step (`tools/qa/CLAUDE.md`);
+  - `tools/shots`: before and after pictures of an app's scenes and a text diff of them (`tools/shots/CLAUDE.md`);
+  - `tools/migrate`: rewrites an app's content files to the format the engine reads now, by running the engine's own C++ migration (`tools/migrate/CLAUDE.md`);
   - `tools/codemod`: moves `eastl::` and `std::` names to the engine's names, and `LOG_X(Format(...))` to the formatted form (`tools/codemod/CLAUDE.md`).
 
 Each of these six says it is Python 3.10 or later, and all but `tools/control` also say "standard library only"; `tools/CLAUDE.md` states no rule for every tool, so check the file of the one you run.

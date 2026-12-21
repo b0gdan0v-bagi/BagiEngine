@@ -5,7 +5,7 @@
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/Hardware/HardwarePlatform.h>
 #include <Widgets/Icons/IconsLucide.h>
@@ -30,7 +30,7 @@ namespace BECore {
         constexpr const char* kProgressTooltip = "An operation of the editor in progress";
         constexpr const char* kOtherOperationsTooltip = "More operations in progress";
         constexpr const char* kControlTooltip = "Control API: the port and the connected clients";
-        constexpr const char* kGameTooltip = "Active game";
+        constexpr const char* kAppTooltip = "Active app";
         constexpr const char* kSceneTooltip = "Active scene";
         constexpr const char* kBranchTooltip = "Git branch of the engine";
 
@@ -183,8 +183,8 @@ namespace BECore {
             FormatControlStatus(_controlStatus.listening, _controlStatus.port, _controlStatus.clients, _controlText);
         }
 
-        const IGame* game = GameManager::GetInstance().GetSelected();
-        CopyIfChanged(game ? game->GetName() : PoolString(), _seenGame, _game);
+        const IApp* app = AppManager::GetInstance().GetSelected();
+        CopyIfChanged(app ? app->GetName() : PoolString(), _seenApp, _app);
         const Scene* scene = CoreManager::GetSceneManager().GetActiveScene();
         CopyIfChanged(scene ? scene->GetName() : PoolString(), _seenScene, _scene);
     }
@@ -261,12 +261,12 @@ namespace BECore {
             DrawProgress();
         }
 
-        // Right: the control API, the game, the scene and the branch (each only when there is one)
+        // Right: the control API, the app, the scene and the branch (each only when there is one)
         BarItem right[kMaxRightItems];
         size_t rightCount = 0;
         right[rightCount++] = BarItem{ICON_LC_PLUG, _controlText, _controlStatus.listening ? normal : disabled, true, kControlTooltip};
-        if (!_game.empty()) {
-            right[rightCount++] = BarItem{ICON_LC_GAMEPAD_2, _game.c_str(), normal, false, kGameTooltip};
+        if (!_app.empty()) {
+            right[rightCount++] = BarItem{ICON_LC_GAMEPAD_2, _app.c_str(), normal, false, kAppTooltip};
         }
         if (!_scene.empty()) {
             right[rightCount++] = BarItem{ICON_LC_CLAPPERBOARD, _scene.c_str(), normal, false, kSceneTooltip};

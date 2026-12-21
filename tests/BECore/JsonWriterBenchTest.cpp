@@ -1,13 +1,13 @@
 // Disabled benchmarks of the writer paths (`.claude/rules/perf-project.md`): allocations and time of a message written with `JsonWriter`. The numbers of the DOM
 // path they replaced are in the notes of the entry `json-deserializer`.
 
+#include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonWriter.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/JsonWriteReflectTypes.h>
 #include <BECore/Logger/LogEvent.h>
@@ -19,9 +19,9 @@
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
-#include <Games/GameControl.h>
-#include <Games/GameManager.h>
-#include <Games/GameText.h>
+#include <Games/AppControl.h>
+#include <Games/AppManager.h>
+#include <Games/AppText.h>
 #include <Games/ReplayFile.h>
 #include <Rooms/RoomProtocol.h>
 #include <chrono>
@@ -256,11 +256,11 @@ namespace BECore::Tests {
         constexpr int kListedItems = 20;
         constexpr int kTableEntries = 10;
 
-        /// The envelope of get_state: the result `{game, state, version}` with the state written by @p writeState
+        /// The envelope of get_state: the result `{app, state, version}` with the state written by @p writeState
         template <typename TWriteState>
         void WriteStateResult(JsonWriter& writer, TWriteState&& writeState) {
             writer.BeginObject();
-            writer.Member("game", kBenchGame);
+            writer.Member("app", kBenchGame);
             writer.Key("state");
             writeState(writer);
             writer.Member("version", kBenchVersion);
@@ -277,7 +277,7 @@ namespace BECore::Tests {
             writer.BeginObject();
             writer.Key("data");
             writer.BeginObject();
-            writer.Member("game", kBenchGame);
+            writer.Member("app", kBenchGame);
             writer.Key("state");
             writer.Raw(StringView(scratch.data(), scratch.size()));
             writer.Member("version", kBenchVersion);
@@ -386,7 +386,7 @@ namespace BECore::Tests {
         }
 
         FakeControllableGame* FindFakeGame() {
-            for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+            for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 if (auto* fake = game->Cast<FakeControllableGame>()) {
                     return fake;
                 }
@@ -402,7 +402,7 @@ namespace BECore::Tests {
         ControlService service;
         RegisterControlBuiltins(service);
         RegisterProfilerControl(service);
-        RegisterGameControl(service);
+        RegisterAppControl(service);
         service.RegisterHandler("noop", [](ControlCall& call) {
             call.Reply([](JsonWriter& writer) {
                 writer.BeginObject();
@@ -436,14 +436,14 @@ namespace BECore::Tests {
         const String logParams = Format(R"({{"mark":{}}})", mark);
         Print(kPrefix, "log_since-writer", MeasureHandler(service, "log_since", logParams));
 
-        GameManager::GetInstance().Initialize();
-        GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+        AppManager::GetInstance().Initialize();
+        AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
         FakeControllableGame* fake = FindFakeGame();
         ASSERT_NE(fake, nullptr);
         constexpr StringView kActionParams = R"({"type":"inc"})";
         Print(kPrefix, "perform_action-writer", MeasureHandler(service, "perform_action", kActionParams));
         service.Shutdown();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
     }
 
     TEST(JsonWriterBenchTest, DISABLED_ReplayLine) {

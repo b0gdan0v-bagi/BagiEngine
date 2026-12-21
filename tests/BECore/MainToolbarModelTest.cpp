@@ -109,8 +109,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(MainToolbarModelTest, TheModelRunsNoCommandBecauseTheLayoutWidgetOwnsThem) {
-        EXPECT_FALSE(_model->RunCommand("game.play", {}));
-        EXPECT_FALSE(_model->RunCommand("game.pause", {}));
+        EXPECT_FALSE(_model->RunCommand("play.play", {}));
+        EXPECT_FALSE(_model->RunCommand("play.pause", {}));
     }
 
 }  // namespace BECore::Tests

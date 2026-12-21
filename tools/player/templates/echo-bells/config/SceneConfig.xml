@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Echo Bells: four bells on a beam and the Start button; the rules are assets/scripts/echo_bells.luau -->
-<SceneManager contentVersion="8">
+<SceneManager contentVersion="9">
   <scenes>
     <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
       <nodes>
         <node name="Bindings">
           <components>
-            <component type="BindingsComponent" document="GameBindings" />
+            <component type="BindingsComponent" document="AppBindings" />
           </components>
         </node>
         <node name="Sky">

@@ -170,9 +170,9 @@ namespace BECore::Tests {
     }
 
     /// The widget classes live in RuntimeModule (not registered in this executable) and the Editor ones build ImGui,
-    /// so the types of the files are compared. BagiStressControlSmoke runs the Game set for real.
-    TEST_F(WidgetListTest, GameModeConfigListsTheSceneRenderAndOverlayWidgetsInOrder) {
-        const auto types = WidgetTypes(GetWidgetsConfigName(RunMode::Game));
+    /// so the types of the files are compared. BagiStressControlSmoke runs the Play set for real.
+    TEST_F(WidgetListTest, PlayModeConfigListsTheSceneRenderAndOverlayWidgetsInOrder) {
+        const auto types = WidgetTypes(GetWidgetsConfigName(RunMode::Play));
 
         const Vector<String> expected{"SceneRenderWidget", "ProfilerOverlayWidget"};
         EXPECT_EQ(types, expected);

@@ -259,7 +259,7 @@ class PackageTest(WriterTestCase):
                 zip_path = self.temp / "node" / result["zip"]
                 package = read_package(zip_path)
                 self.assertEqual(package.files, files)
-                self.assertEqual(package.manifest.game, GAME)
+                self.assertEqual(package.manifest.app, GAME)
                 self.assertEqual(package.manifest.content_version, extra.get("contentVersion", 1))
                 self.assertEqual(package.manifest.commits, extra.get("commits", {}))
                 self.assertEqual(package.manifest.page, extra.get("page"))

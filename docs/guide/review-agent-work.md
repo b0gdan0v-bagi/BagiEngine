@@ -70,18 +70,18 @@ A good line is small and reversible, and its last part tells you how to undo it:
 
 Some decisions are not for an agent at all: the merge into the base, `git push`, a licence, a product decision, a change of a public format or protocol that the entry did not ask for, and anything against the entry's text. These are yours (the loop's text calls them the owner's list). If one of them is in the list anyway, the branch overstepped: send it back.
 
-The plan's section `Left for the owner` lists what the agents could not check: a look on another system or a device, or a picture. The reference pictures of the scenario tests are the usual example, because a tolerance chosen on one machine may be wrong on another ([Test a game](test-a-game.md)). Do those checks before you merge.
+The plan's section `Left for the owner` lists what the agents could not check: a look on another system or a device, or a picture. The reference pictures of the scenario tests are the usual example, because a tolerance chosen on one machine may be wrong on another ([Test an app](test-an-app.md)). Do those checks before you merge.
 
 ## Red flags
 
 The reviewer looks for most of these too. You look because it is your branch.
 
 - **A test changed or loosened so the change passes.** The test was the promise; a change that edits it has no promise left.
-- **A reference picture retaken with `--update`, or a tolerance raised, with no reason given.** The picture is what the scenario compares against, so retaking it hides a change instead of checking it ([The control API from Python](control-api.md), [Test a game](test-a-game.md)).
-- **A content file of a game edited by hand.** A change of a content format goes through a migration step, and the owner of the game runs the tool; a hand edit skips the step.
+- **A reference picture retaken with `--update`, or a tolerance raised, with no reason given.** The picture is what the scenario compares against, so retaking it hides a change instead of checking it ([The control API from Python](control-api.md), [Test an app](test-an-app.md)).
+- **A content file of an app edited by hand.** A change of a content format goes through a migration step, and the owner of the app runs the tool; a hand edit skips the step.
 - **A plan, a review or an entry text inside a commit.** They live in the store, never in git.
 - **A vendored folder edited.** Vendored code is never changed here.
-- **A public format, protocol or function changed that the entry did not ask for.** Games and tools depend on them.
+- **A public format, protocol or function changed that the entry did not ask for.** Apps and tools depend on them.
 - **Files in the diff that the plan's `## Files` does not name.** Either the plan was wrong or the change wandered.
 - **A claim that something was checked, with no command behind it.** A line in a doc or a note must name what was run.
 - **A diff much larger than the entry.** A small request that became a rewrite is a sign that it grew past what you asked.

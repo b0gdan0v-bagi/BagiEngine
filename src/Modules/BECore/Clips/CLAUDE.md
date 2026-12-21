@@ -4,7 +4,7 @@ An `AnimationClip` is a file of tracks of keys that write fields of the componen
 
 ## The file
 
-A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem; prefix it with the game name). The document element is `Clip`:
+A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem; prefix it with the app name). The document element is `Clip`:
 
 ```xml
 <Clip repeat="2" yoyo="true" frameClass="Interactive">
@@ -55,7 +55,7 @@ A clip is a config (`config/<Name>.xml`, the key of `LoadClip` is the file stem;
 
 - `LoadClip` refuses with one `LOG_ERROR` per problem, `Clip '<config>': <where>: <what>`, and never stops the program: a missing config, a wrong document element or cooked type, any error of the strict read, content past `ClipLimits`, or an entry that cannot play (no key, no name, a `Sound` with no `target`, a `Clip` `speed` out of bounds, a `Particle` `length` not above 0). No default clip stands in for a refused one. `ReadClipConfig` gives the same refusals without logging (`content_validate`).
 - **`Sanitize()`** (what a code-built clip gets, and the loader's last step) makes any values safe to play (`AnimationClip.h`).
-- **Cooking:** a clip is copied unless the game registers `CookableConfig<AnimationClip>{"<Stem>"}` (`Cook/CLAUDE.md`).
+- **Cooking:** a clip is copied unless the app registers `CookableConfig<AnimationClip>{"<Stem>"}` (`Cook/CLAUDE.md`).
 
 ## Playing
 

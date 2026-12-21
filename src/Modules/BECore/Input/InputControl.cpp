@@ -152,7 +152,7 @@ namespace BECore {
         if (!CoreManager::GetPlaySession().IsEditing()) {
             return false;
         }
-        call.Fail(ControlErrors::kNoActiveGame, "no game runs while the scenes are edited, and a click would change the scene: call 'play' first");
+        call.Fail(ControlErrors::kNoActiveApp, "no app runs while the scenes are edited, and a click would change the scene: call 'play' first");
         return true;
     }
 

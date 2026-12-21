@@ -6,11 +6,11 @@ You need the build from [Run the demo](run-the-demo.md) and the habit of the ove
 
 ## What a clip is
 
-A **clip** is a file of **tracks**. A track names one field of one component and gives it **keys**: at this second, this value. The engine moves the field from key to key along a curve, the **ease** of the key, the same curves as in the tween page. A clip also has **events** (a named moment that your game can hear) and **sub-tracks** (another clip, a particle effect or a sound that starts at a second of this clip).
+A **clip** is a file of **tracks**. A track names one field of one component and gives it **keys**: at this second, this value. The engine moves the field from key to key along a curve, the **ease** of the key, the same curves as in the tween page. A clip also has **events** (a named moment that your app can hear) and **sub-tracks** (another clip, a particle effect or a sound that starts at a second of this clip).
 
 A tween moves one value there and back. A clip moves many fields of many nodes on one line of time, and it is data: a designer edits the file and nobody compiles anything.
 
-Clips run on the game's time, like tweens. A paused game stands still and a test that steps the clock by hand steps the clips.
+Clips run on the game's time, like tweens. A paused app stands still and a test that steps the clock by hand steps the clips.
 
 ## Run the example
 
@@ -59,7 +59,7 @@ A clip is played by an `AnimationPlayerComponent` on a node. It plays the clip o
     </node>
 ```
 
-From `docs/guide/examples/clips/config/SceneConfig.xml`. The badge is a coloured quad. The arrow, `Mark`, is a child of it. `clipName="DemoClipPulse"` says which file to play: the name of a file in `config/`, without `.xml`. Give the name of your clip the name of your game in front of it, as a node file has, because a game's file wins over an engine file of the same name.
+From `docs/guide/examples/clips/config/SceneConfig.xml`. The badge is a coloured quad. The arrow, `Mark`, is a child of it. `clipName="DemoClipPulse"` says which file to play: the name of a file in `config/`, without `.xml`. Give the name of your clip the name of your app in front of it, as a node file has, because an app's file wins over an engine file of the same name.
 
 You can also write the clip inside the scene, as a `<clip>` child of the component, when it belongs to one node only. A name wins when both are there. The component starts the clip when its scene loads (`playOnStart`, true by default) and plays it with `speed` 1; a `speed` of 2 plays it twice as fast.
 
@@ -110,7 +110,7 @@ The clip's attributes say how it repeats. `loop="true"` runs it until it is canc
 
 ## An event
 
-An event is a named moment of the clip that a game can hear:
+An event is a named moment of the clip that an app can hear:
 
 <!-- source: docs/guide/examples/clips/config/DemoClipPulse.xml -->
 ```xml
@@ -119,7 +119,7 @@ An event is a named moment of the clip that a game can hear:
   </events>
 ```
 
-From the same file. When the clip's time reaches one second, the engine sends `Peak`, with the number `1`, the name of the clip and the name of the node. It sends it once in each round of a `loop` or a `repeat`, and on a `yoyo`'s way back at the mirrored second. The example sends it and nothing listens: a game that wants to do something at the top of the pulse, such as a score or a camera shake, listens in code. How is in `src/Modules/BECore/Clips/CLAUDE.md`, section "Events". A jump of the clip to a later time, with `Seek` from code, is a look and sends no event that it passes.
+From the same file. When the clip's time reaches one second, the engine sends `Peak`, with the number `1`, the name of the clip and the name of the node. It sends it once in each round of a `loop` or a `repeat`, and on a `yoyo`'s way back at the mirrored second. The example sends it and nothing listens: an app that wants to do something at the top of the pulse, such as a score or a camera shake, listens in code. How is in `src/Modules/BECore/Clips/CLAUDE.md`, section "Events". A jump of the clip to a later time, with `Seek` from code, is a look and sends no event that it passes.
 
 ## A clip inside a clip
 
@@ -199,7 +199,7 @@ Clip 'DemoClipPulse': sub-track 1 ('child/Spark'): there is no child 'Spark'
 
 The track that did not bind is skipped, and the rest of the clip plays: the badge still pulses. A file that cannot be read at all (not XML, an unknown ease, a time that is not a number) is refused whole, with one line in the log.
 
-You do not have to run the game to find such a typo. `content_validate` of the control API (the page on the control API says how to call it) checks the scene as a whole and writes nothing, and it follows a clip's tracks and sub-tracks, the clips inside them and the sound files. For the copy with the typos it answers two findings of the `AnimationPlayerComponent` of `Badge`, with the same texts as the log. The example itself gives none.
+You do not have to run the app to find such a typo. `content_validate` of the control API (the page on the control API says how to call it) checks the scene as a whole and writes nothing, and it follows a clip's tracks and sub-tracks, the clips inside them and the sound files. For the copy with the typos it answers two findings of the `AnimationPlayerComponent` of `Badge`, with the same texts as the log. The example itself gives none.
 
 ## Change it
 

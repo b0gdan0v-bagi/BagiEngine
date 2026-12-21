@@ -1,6 +1,6 @@
 """
-A model somebody else made (`artgen.py stock`, tools/artgen/model3d/CLAUDE.md): the `.glb` is staged in the game with a provenance
-that says who made it and on what terms, and goes into the game through the editor's Accept, as a generated pick does. Standard
+A model somebody else made (`artgen.py stock`, tools/artgen/model3d/CLAUDE.md): the `.glb` is staged in the app with a provenance
+that says who made it and on what terms, and goes into the app through the editor's Accept, as a generated pick does. Standard
 library only.
 """
 
@@ -91,14 +91,14 @@ def pick_of(path, attribution, verdict=None, now=None, cleanup=None):
     return artgen_picks.Pick(path, provenance_path, record, record["kind"], record["subject"], record["seed"], record["preset"], draft)
 
 
-def check_name(game_root, path, name, attribution, replace):
-    """A PicksRefused for a name the editor does not take, or one the game has and `replace` does not give up."""
-    artgen_picks.check_names([name], [pick_of(path, attribution)], artgen_picks.taken_names(game_root), replace)
+def check_name(app_root, path, name, attribution, replace):
+    """A PicksRefused for a name the editor does not take, or one the app has and `replace` does not give up."""
+    artgen_picks.check_names([name], [pick_of(path, attribution)], artgen_picks.taken_names(app_root), replace)
 
 
-def stage(game_root, path, name, attribution, verdict=None, cleanup=None):
-    """Copies the file into the game as `artgen/out/stock/<name>.glb` with its provenance, and returns that pick."""
-    folder = Path(game_root) / STAGE_FOLDER
+def stage(app_root, path, name, attribution, verdict=None, cleanup=None):
+    """Copies the file into the app as `artgen/out/stock/<name>.glb` with its provenance, and returns that pick."""
+    folder = Path(app_root) / STAGE_FOLDER
     folder.mkdir(parents=True, exist_ok=True)
     staged = folder / f"{name}{artgen_model.MODEL_SUFFIX}"
     if staged.resolve() != path.resolve():

@@ -1,4 +1,4 @@
-"""The manifest of a game's tables (`tables.json`): what it says, before the schema or a sheet is looked at.
+"""The manifest of an app's tables (`tables.json`): what it says, before the schema or a sheet is looked at.
 
 A config names a file and a reflected root type; a table names a list field of it, a sheet, an optional `id` column, `refs` (a column to the sheet of
 the table whose id it holds) and `children` (the tables of a list or a map of objects inside each row). A child also names the column of its sheet

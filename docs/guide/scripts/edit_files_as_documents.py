@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Edits the files of a game as documents through the control API: what docs/guide/agent-edits-files.md shows, run by ctest as BagiDemoGuideScript.edit_files_as_documents.
+"""Edits the files of an app as documents through the control API: what docs/guide/agent-edits-files.md shows, run by ctest as BagiDemoGuideScript.edit_files_as_documents.
 
     python3 docs/guide/scripts/edit_files_as_documents.py [path of BagiDemo] [--cleanup]
 
@@ -7,7 +7,7 @@ It starts BagiDemo headless in the editor over a copy of docs/guide/examples/age
 repository), makes the edits of the page and reads the files back. The folder it makes is removed by --cleanup (what ctest passes to every script) after a
 pass, so a failed run leaves it to look at.
 
-Exit code: 0 every claim held, 1 one did not (an assert), 77 the game is not built (ctest reads it as skipped).
+Exit code: 0 every claim held, 1 one did not (an assert), 77 the app is not built (ctest reads it as skipped).
 Standard library only; Python 3.10 or later.
 """
 
@@ -20,9 +20,9 @@ ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
-DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
+DEFAULT_APP = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
 CLEANUP_FLAG = "--cleanup"
 EXAMPLE = ENGINE_ROOT / "docs" / "guide" / "examples" / "agent-edits-files"
@@ -42,7 +42,7 @@ LIBRARY_FILE = "config/TextureLibrary.xml"
 LIBRARY = "library:sprites"
 
 
-def refused(session: GameSession, method: str, params: dict) -> ControlError:
+def refused(session: AppSession, method: str, params: dict) -> ControlError:
     """The call has to fail; the error says why."""
     try:
         session.call(method, params)
@@ -51,7 +51,7 @@ def refused(session: GameSession, method: str, params: dict) -> ControlError:
     raise AssertionError(f"{method} {params} was accepted")
 
 
-def edit_the_screen(session: GameSession, folder: Path) -> None:
+def edit_the_screen(session: AppSession, folder: Path) -> None:
     session.call("doc_open", {"path": SCREEN_FILE})
 
     # A new element at the end of the panel's children: `type` is the class, `value` the fields as a file holds them
@@ -106,7 +106,7 @@ def edit_the_screen(session: GameSession, folder: Path) -> None:
     assert text.index('name="Title"') < text.index('name="Hint"') < text.index('name="Ok"')
 
 
-def edit_the_content_files(session: GameSession, folder: Path) -> None:
+def edit_the_content_files(session: AppSession, folder: Path) -> None:
     for path in (STRINGS_FILE, TEXT_FILE, LOGGER_FILE, LIBRARY_FILE):
         session.call("doc_open", {"path": path})
 
@@ -136,7 +136,7 @@ def edit_the_content_files(session: GameSession, folder: Path) -> None:
     assert 'name="Spark"' in (folder / LIBRARY_FILE).read_text(encoding="utf-8")
 
 
-def edit_the_node_file(session: GameSession, folder: Path) -> None:
+def edit_the_node_file(session: AppSession, folder: Path) -> None:
     session.call("doc_open", {"path": NODE_FILE})
 
     # Without `component` the node's own lists are the target: a new component of a class
@@ -156,18 +156,18 @@ def edit_the_node_file(session: GameSession, folder: Path) -> None:
 
 def main() -> int:
     arguments = [argument for argument in sys.argv[1:] if argument != CLEANUP_FLAG]
-    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_GAME)
+    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_APP)
     if not exe.is_file():
-        print(f"skipped: no game at {exe.name}")
+        print(f"skipped: no app at {exe.name}")
         return EXIT_SKIPPED
 
     folder = Path(tempfile.mkdtemp(prefix="bagi-edit-files-"))
-    session = GameSession()
+    session = AppSession()
     try:
         for part in ("config", "assets"):
             shutil.copytree(EXAMPLE / part, folder / part)
         session.launch(exe=str(exe), editor=True, content_overlay=str(folder))
-        assert session.call("status")["runMode"] == "Editor", "the game has to run as the editor"
+        assert session.call("status")["runMode"] == "Editor", "the app has to run as the editor"
 
         # A scene is not a document of these methods: the error names its own tools
         active = next(row["id"] for row in session.call("doc_list", {"kind": "scene"})["documents"] if row["open"])

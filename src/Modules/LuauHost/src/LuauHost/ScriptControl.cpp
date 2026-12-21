@@ -465,8 +465,8 @@ namespace BECore {
                                                  {"text", "string", true, Format("The whole text of the file, at most {} bytes", kMaxScriptBytes)}}});
         service.DescribeMethod("script_reload", {"Reads the changed script files again and replaces the running code; answers per script whether it was swapped and why it could not be",
                                                  {{"path", "string", false, "The virtual path of one script; every script of every scene when omitted"}}});
-        service.DescribeMethod("script_guide", {"The script API of this game: the roots, events and components; with a type its fields and methods, and those of its ancestors",
-                                                {{"type", "string", false, "A type of the game; the index of the API when omitted or empty"}},
+        service.DescribeMethod("script_guide", {"The script API of this app: the roots, events and components; with a type its fields and methods, and those of its ancestors",
+                                                {{"type", "string", false, "A type of the app; the index of the API when omitted or empty"}},
                                                 /*quiet=*/true});
         service.DescribeMethod("script_log", {"The lines scripts printed and their errors since a mark",
                                               {{"mark", "integer", false, Format("The 'next' of an earlier answer; the newest {} lines at most when omitted", ControlLog::kMaxLogSinceLines)}},

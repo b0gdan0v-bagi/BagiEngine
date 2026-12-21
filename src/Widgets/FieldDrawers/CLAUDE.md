@@ -40,7 +40,7 @@ A `VisitProperties` that hands a `Color` or a `Vec2` to `PropVisit::Visit` gets 
 - **Who owns the textures.** One picker session per ImGui context, made at the first popup or preview and held through two context hooks. A frame that starts releases the list whose popup the frame before did not draw (closed, or its field gone) and the preview nobody hovered; the context's shutdown releases the rest. So no handle outlives the editor's `ImGuiWidget`, which dies before the renderer, and nothing else may keep one: a handle in a drawer's closure would live in a static list and be released after the renderer.
 - A texture the resource cache has dropped dies with its last handle, so `SpriteTextureCache` waits for the GPU before it lets such a handle go.
 
-## A game's drawer
+## An app's drawer
 
 Register from a static initializer or at start-up, under `#if BE_WITH_EDITOR` (the folder is not built without the editor), in a module that links `RuntimeModule`:
 
@@ -55,7 +55,7 @@ const bool _registeredStars = [] {
 }();
 ```
 
-The field asks for it with `BE_FIELD_ATTRS(drawer(stars))`; a module below `RuntimeModule` can only do that, and gets the drawer the program registered. The translation unit must be linked in: a file of a static library that holds nothing but the initializer needs `WHOLE_ARCHIVE` (a game's module has it).
+The field asks for it with `BE_FIELD_ATTRS(drawer(stars))`; a module below `RuntimeModule` can only do that, and gets the drawer the program registered. The translation unit must be linked in: a file of a static library that holds nothing but the initializer needs `WHOLE_ARCHIVE` (an app's module has it).
 
 - A label made of the name and `context.id` is what the QA helpers find a field by.
 - The frame must not allocate once settled: labels on the stack, anything composed kept until its key moves.

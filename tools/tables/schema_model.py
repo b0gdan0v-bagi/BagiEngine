@@ -1,10 +1,10 @@
-"""The columns of a table, from the schema JSON of a game (`tools/schema/export_schema.py`, version 1).
+"""The columns of a table, from the schema JSON of an app (`tools/schema/export_schema.py`, version 1).
 
 A table is a list field of the root type whose element is an object. Its columns are the fields of that object, own and inherited (the parent's
 first, as the XSD does), a nested object by value flattened into dotted names (`stats.hp`), a pair of scalars as two (`cost.first`, `cost.second`).
 Importable in a cell: a scalar, an optional scalar, a list of scalars and a map of scalars (a string, integer, enum or bool key). A list or a map of
 objects is no column but a child table (`table_shape` says what a field is); any other field stays in the set with the reason it is not importable,
-so that a sheet naming it gets that reason. This module never knows a game type: everything comes from the JSON.
+so that a sheet naming it gets that reason. This module never knows an app type: everything comes from the JSON.
 """
 
 from dataclasses import dataclass, replace

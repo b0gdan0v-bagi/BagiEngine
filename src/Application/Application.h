@@ -73,7 +73,7 @@ namespace BECore {
 #endif
         void Cleanup();
 
-        /// Sets the window title when the selected game or the run mode differs from the ones of the last call (a compare per frame)
+        /// Sets the window title when the selected app or the run mode differs from the ones of the last call (a compare per frame)
         void UpdateWindowTitle();
 
         /// Copies the state of the control server into ControlService (every pass of the loop, a few words), so that the editor can show it,
@@ -106,8 +106,8 @@ namespace BECore {
         bool _headless = false;               // a headless window gets no keys: the switch chord is ignored
         ControlIdleExit _idleExit;            // `--idle-exit`, with the default of an unseen run
         Color _clearColor{20, 20, 100, 255};  // ApplicationConfig::_clearColor: what IRenderer::BeginFrame() opens each frame with
-        // The key of the title last applied: the selected game's name and the editor mode
-        PoolString _titleGame;
+        // The key of the title last applied: the selected app's name and the editor mode
+        PoolString _titleApp;
         bool _titleEditor = false;
         bool _titleApplied = false;
         Vector<String> _arguments;

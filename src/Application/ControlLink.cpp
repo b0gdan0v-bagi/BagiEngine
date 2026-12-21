@@ -3,7 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/JsonWriter.h>
 #include <EASTL/algorithm.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore {
 
@@ -240,7 +240,7 @@ namespace BECore {
     void RefuseHostFileMethods(ControlService& service) {
         for (const StringView method : kHostFileMethods) {
             service.RegisterHandler(
-                method, [](ControlCall& call) { call.Fail(GameControlErrors::kUnsupported, Format("'{}' needs a file, and a browser page cannot use files of the desktop", call.GetMethod())); });
+                method, [](ControlCall& call) { call.Fail(AppControlErrors::kUnsupported, Format("'{}' needs a file, and a browser page cannot use files of the desktop", call.GetMethod())); });
         }
     }
 

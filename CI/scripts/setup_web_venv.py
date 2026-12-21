@@ -9,7 +9,7 @@ checkout: `~/.cache/bagi-web-venv/<version>` (Windows: `%LOCALAPPDATA%\\bagi-web
     python CI/scripts/setup_web_venv.py --where    # print the folder of the venv
     python CI/scripts/setup_web_venv.py --python   # print its interpreter
 
-Any working directory does; in a game run it as `python engine/CI/scripts/setup_web_venv.py`.
+Any working directory does; in an app run it as `python engine/CI/scripts/setup_web_venv.py`.
 
 Why per machine: the smoke (`tools/web/tests/web_smoke.py`, `web_target.py --smoke`, `web_game.py`) needs Playwright and the one
 Chromium build its version names. A venv inside a checkout's `build/` was made by hand, went with `git clean`, was missing on the
@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Playwright {PLAYWRIGHT_VERSION} is installed in {folder}")
             return 0
         print(f"Playwright {PLAYWRIGHT_VERSION} is not installed in {folder}: run `python CI/scripts/setup_web_venv.py` "
-              f"(in a game: python engine/CI/scripts/setup_web_venv.py)")
+              f"(in an app: python engine/CI/scripts/setup_web_venv.py)")
         return 1
     try:
         return setup(folder, PLAYWRIGHT_VERSION, args.force)

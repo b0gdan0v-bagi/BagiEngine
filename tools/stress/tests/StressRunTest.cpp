@@ -424,7 +424,7 @@ namespace BECore::Stress::Tests {
 
     TEST_F(StressRunTest, AGameThatIsNotActiveRecordsNothing) {
         StartRun();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         ASSERT_EQ(StressGame::GetActive(), nullptr);
 
         for (uint32_t i = 0; i < 20; ++i) {

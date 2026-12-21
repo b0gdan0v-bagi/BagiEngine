@@ -42,7 +42,7 @@ namespace BECore {
     /**
      * @brief The control request that asks the editor what the words of a `howto` query match
      *
-     * One `batch` that goes on after a failed call (a Game run has no `editor_commands`): for each of the first `kHowtoLiveMaxWords` of @p words
+     * One `batch` that goes on after a failed call (a Play run has no `editor_commands`): for each of the first `kHowtoLiveMaxWords` of @p words
      * `editor_commands {query}`, then `list_types {query, limit}` unless the word is longer than a `list_types` query may be. @p words are lower case
      * and made of `[a-z0-9_]` only, as `howto` takes them.
      */

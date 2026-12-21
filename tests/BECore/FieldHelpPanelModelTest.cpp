@@ -24,7 +24,7 @@ namespace BECore::Tests {
         constexpr StringView kProbe = "HelpProbeComponent";
         constexpr StringView kBase = "HelpProbeBase";
         constexpr StringView kEngineFile = "FieldHelpConfig.xml";
-        constexpr StringView kGameFile = "GameFieldHelpConfig.xml";
+        constexpr StringView kAppFile = "AppFieldHelpConfig.xml";
         constexpr int kSteadyFrames = 10;
 
         String Entry(StringView component, StringView field, StringView text) {
@@ -69,7 +69,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] Path GameFile() const {
-                return _game / "config" / kGameFile;
+                return _game / "config" / kAppFile;
             }
 
             /// The model over the layers as they are now, showing the probe component; without @p game the engine's layer is the only one
@@ -174,7 +174,7 @@ namespace BECore::Tests {
         EXPECT_EQ(speed.description, "How fast it goes");
         EXPECT_EQ(speed.source, "attribute");
         EXPECT_EQ(Row("active").source, "engine");
-        EXPECT_EQ(Row("count").source, "game");
+        EXPECT_EQ(Row("count").source, "app");
         EXPECT_EQ(Row("count").range, "");
         EXPECT_EQ(Row("count").description, "first...") << "a cell shows one line";
         EXPECT_EQ(Row("count").fullDescription, "first\nsecond");
@@ -190,7 +190,7 @@ namespace BECore::Tests {
 
     TEST_F(FieldHelpPanelModelTest, ANewEntryGoesToTheGameWhenTheGameHasALayerAndToTheChosenFile) {
         ASSERT_NO_FATAL_FAILURE(Start());
-        EXPECT_EQ(View().newEntryFile, FieldHelpFile::Game);
+        EXPECT_EQ(View().newEntryFile, FieldHelpFile::App);
         EXPECT_EQ(Row("count").source, "none");
 
         Select("count");
@@ -198,13 +198,13 @@ namespace BECore::Tests {
         EXPECT_EQ(View().description, "");
         EXPECT_TRUE(Row("count").selected);
         Type("how many");
-        EXPECT_EQ(Row("count").source, "game");
+        EXPECT_EQ(Row("count").source, "app");
         EXPECT_EQ(Row("count").description, "how many");
         EXPECT_TRUE(View().dirty);
 
         View().newEntryFile = FieldHelpFile::Engine;
         Type("how many of them");
-        EXPECT_EQ(Row("count").source, "game") << "an entry stays in the file that holds it";
+        EXPECT_EQ(Row("count").source, "app") << "an entry stays in the file that holds it";
         Select("title");
         Type("the title");
         EXPECT_EQ(Row("title").source, "engine");
@@ -228,10 +228,10 @@ namespace BECore::Tests {
         EXPECT_EQ(Row("active").source, "engine") << "what is behind the entry answers again";
         EXPECT_EQ(View().description, "") << "the field is not filled again under the writer";
         Type("game's, rewritten");
-        EXPECT_EQ(Row("active").source, "game");
+        EXPECT_EQ(Row("active").source, "app");
         Save();
 
-        ExpectOnDisk("active", "game's, rewritten", FieldHelpSource::Game);
+        ExpectOnDisk("active", "game's, rewritten", FieldHelpSource::App);
         EXPECT_NE(ReadFile(EngineFile()).find("engine's"), String::npos);
     }
 
@@ -258,7 +258,7 @@ namespace BECore::Tests {
         Type("of the probe");
         Save();
 
-        ExpectOnDisk("active", "of the probe", FieldHelpSource::Game);
+        ExpectOnDisk("active", "of the probe", FieldHelpSource::App);
         EXPECT_NE(ReadFile(EngineFile()).find("of the base"), String::npos);
     }
 
@@ -273,7 +273,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_events.saved, 1);
         EXPECT_FALSE(View().dirty);
         EXPECT_FALSE(PathExists(EngineFile())) << "only a changed file is written";
-        ExpectOnDisk("count", "how many", FieldHelpSource::Game);
+        ExpectOnDisk("count", "how many", FieldHelpSource::App);
         Save();
         EXPECT_EQ(_events.saved, 1) << "there was nothing to write";
         EXPECT_TRUE(_events.toasts.empty());
@@ -289,10 +289,10 @@ namespace BECore::Tests {
         const Vector<EditorDocumentState> documents = Documents();
         ASSERT_EQ(documents.size(), 1u);
         const EditorDocumentState& row = documents.front();
-        EXPECT_EQ(row.id, "config:GameFieldHelpConfig");
+        EXPECT_EQ(row.id, "config:AppFieldHelpConfig");
         EXPECT_EQ(row.kind, EditorDocumentKind::Config);
         EXPECT_TRUE(row.dirty);
-        EXPECT_EQ(row.path, "config/GameFieldHelpConfig.xml");
+        EXPECT_EQ(row.path, "config/AppFieldHelpConfig.xml");
         EXPECT_EQ(StringView(row.file), _files.WriteTarget(GameFile()).View()) << "also before the first save";
 
         Save();
@@ -322,13 +322,13 @@ namespace BECore::Tests {
         _model->Update();
         EXPECT_EQ(View().description, "");
 
-        ConfigEvents::ConfigChangedEvent::Emit(FieldHelp::ConfigName(FieldHelpFile::Game));
+        ConfigEvents::ConfigChangedEvent::Emit(FieldHelp::ConfigName(FieldHelpFile::App));
         _model->Update();
         EXPECT_EQ(View().description, "from outside");
 
         Type("typed");
         WriteFile(GameFile(), HelpFile(Entry(kProbe, "count", "again")));
-        ConfigEvents::ConfigChangedEvent::Emit(FieldHelp::ConfigName(FieldHelpFile::Game));
+        ConfigEvents::ConfigChangedEvent::Emit(FieldHelp::ConfigName(FieldHelpFile::App));
         _model->OnOpenChanged(true);
         _model->Update();
         EXPECT_EQ(View().description, "typed");
@@ -347,7 +347,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(View().dirty);
         EXPECT_EQ(_events.saved, 0);
         ASSERT_EQ(_events.toasts.size(), 1u);
-        EXPECT_NE(_events.toasts.front().find("GameFieldHelpConfig.xml"), String::npos) << _events.toasts.front().c_str();
+        EXPECT_NE(_events.toasts.front().find("AppFieldHelpConfig.xml"), String::npos) << _events.toasts.front().c_str();
         EXPECT_EQ(ReadFile(GameFile()), broken);
     }
 

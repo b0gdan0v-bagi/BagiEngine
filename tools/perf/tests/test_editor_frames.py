@@ -64,7 +64,7 @@ class StubSession:
 
 
 def args_of(**given) -> argparse.Namespace:
-    values = {"frames": 300, "warmup": 120, "count": 500, "chunk": 240, "trace": None, "exe": "x", "reset": None, "select": "Run", "component": "TransformComponent", "game_flag": []}
+    values = {"frames": 300, "warmup": 120, "count": 500, "chunk": 240, "trace": None, "exe": "x", "reset": None, "select": "Run", "component": "TransformComponent", "app_flag": []}
     values.update(given)
     return argparse.Namespace(**values)
 
@@ -83,7 +83,7 @@ def test_the_sequence_opens_the_panels_then_warms_up_then_measures_in_chunks(mov
     result = editor_frames.measure(StubSession(moves), args_of())
     assert [entry[0] for entry in moves][:11] == ["play", "reset", "step", "widen_left_dock", "open_panel", "select_node", "open_component", "open_panel", "open_panel", "imgui_input", "step"]
     assert moves[:2] == [("play", None), ("reset", {"scene": "sprites", "count": 500})]
-    assert [entry[1] for entry in moves if entry[0] == "open_panel"] == ["Scene Editor", "Viewport", "Game Panel"]
+    assert [entry[1] for entry in moves if entry[0] == "open_panel"] == ["Scene Editor", "Viewport", "App Panel"]
     assert ("select_node", "Run") in moves and ("open_component", "TransformComponent") in moves
     assert moves[9][1] == [{"type": "move", "x": -10.0, "y": -10.0}]
     steps = [entry[1] for entry in moves if entry[0] == "step"]
@@ -92,12 +92,12 @@ def test_the_sequence_opens_the_panels_then_warms_up_then_measures_in_chunks(mov
     assert stats == [240, 60]  # none for the warm-up, exactly the chunk each
     assert moves.index(("frame_stats", {"frames": 240})) > moves.index(("step", 120))
     assert result["frames"] == 300 and result["warmup"] == 120 and result["scene"] == "sprites" and result["count"] == 500
-    assert result["allocTracking"] is True and result["panels"] == ["Scene Editor", "Viewport", "Game Panel"] and result["workMsP50"] == 1.0
+    assert result["allocTracking"] is True and result["panels"] == ["Scene Editor", "Viewport", "App Panel"] and result["workMsP50"] == 1.0
 
 
 def test_a_panel_that_is_not_drawn_at_the_end_is_an_error(moves, monkeypatch):
-    monkeypatch.setattr(editor_frames.editor, "panel_open", lambda session, title: title != "Game Panel")
-    with pytest.raises(SessionError, match="Game Panel"):
+    monkeypatch.setattr(editor_frames.editor, "panel_open", lambda session, title: title != "App Panel")
+    with pytest.raises(SessionError, match="App Panel"):
         editor_frames.measure(StubSession(moves), args_of())
 
 
@@ -106,28 +106,28 @@ def test_no_warmup_means_no_warmup_step(moves):
     assert [entry[1] for entry in moves if entry[0] == "step"] == [3, 3, 10]
 
 
-class GameModeSession(StubSession):
-    """A launch that answers Game: the build has no editor."""
+class PlayModeSession(StubSession):
+    """A launch that answers Play: the build has no editor."""
 
     closed = False
 
     def launch(self, **_):
-        return {"status": {"runMode": "Game"}}
+        return {"status": {"runMode": "Play"}}
 
     def quit(self):
         return {}
 
     def close(self):
-        GameModeSession.closed = True
+        PlayModeSession.closed = True
 
 
 def test_a_build_without_the_editor_is_a_skip_and_the_game_is_closed(monkeypatch, tmp_path, capsys):
     exe = tmp_path / "Game"
     exe.write_text("", encoding="utf-8")
-    monkeypatch.setattr(editor_frames, "GameSession", lambda: GameModeSession([]))
+    monkeypatch.setattr(editor_frames, "AppSession", lambda: PlayModeSession([]))
     assert editor_frames.run(args_of(exe=str(exe))) == editor_frames.EXIT_SKIPPED
     output = capsys.readouterr().out
-    assert output.startswith("skip: ") and "Game" in output and GameModeSession.closed
+    assert output.startswith("skip: ") and "Play" in output and PlayModeSession.closed
 
 
 def test_a_missing_executable_is_a_skip_in_the_script(tmp_path):
@@ -135,7 +135,7 @@ def test_a_missing_executable_is_a_skip_in_the_script(tmp_path):
     assert done.returncode == 77 and done.stdout.startswith("skip: ")
 
 
-class EditorSession(GameModeSession):
+class EditorSession(PlayModeSession):
     def launch(self, **_):
         return {"status": {"runMode": "Editor"}}
 
@@ -148,7 +148,7 @@ def test_a_move_that_fails_is_an_error_not_a_skip(monkeypatch, tmp_path, capsys,
         raise SessionError("0 hierarchy rows are called 'Run'")
 
     monkeypatch.setattr(editor_frames.editor, "select_node", renamed)
-    monkeypatch.setattr(editor_frames, "GameSession", lambda: EditorSession(moves))
+    monkeypatch.setattr(editor_frames, "AppSession", lambda: EditorSession(moves))
     assert editor_frames.run(args_of(exe=str(exe))) == editor_frames.EXIT_FAILED
     captured = capsys.readouterr()
     assert captured.out == "" and "hierarchy rows" in captured.err
@@ -166,7 +166,7 @@ def test_a_good_run_prints_one_json_line_and_restores_the_editor_folder(monkeypa
             return super().launch()
 
     monkeypatch.delenv(editor_frames.EDITOR_DIR_VARIABLE, raising=False)
-    monkeypatch.setattr(editor_frames, "GameSession", lambda: Recording(moves))
+    monkeypatch.setattr(editor_frames, "AppSession", lambda: Recording(moves))
     assert editor_frames.run(args_of(exe=str(exe), trace=str(tmp_path / "t.json"))) == 0
     line = capsys.readouterr().out.strip().splitlines()
     assert len(line) == 1 and line[0].startswith("{") and '"workMsP50"' in line[0]
@@ -191,10 +191,10 @@ def test_no_node_means_no_component_either(moves):
 
 
 def test_a_game_gets_no_stress_flags_but_its_own():
-    game = args_of(reset={"seed": 1}, count=None, game_flag=["--lang=en"])
-    assert editor_frames.game_flags(game) == ["--lang=en"]
-    stress = args_of(game_flag=["--lang=en"])
-    assert editor_frames.game_flags(stress) == ["--stress-scene=sprites", "--stress-count=500", "--lang=en"]
+    game = args_of(reset={"seed": 1}, count=None, app_flag=["--lang=en"])
+    assert editor_frames.app_flags(game) == ["--lang=en"]
+    stress = args_of(app_flag=["--lang=en"])
+    assert editor_frames.app_flags(stress) == ["--stress-scene=sprites", "--stress-count=500", "--lang=en"]
 
 
 @pytest.mark.parametrize("given", [["--reset", "[1]"], ["--reset", "{}", "--count", "5"], ["--reset", "not json"]])
@@ -203,11 +203,11 @@ def test_a_reset_that_is_no_object_or_comes_with_a_count_is_refused(given, tmp_p
     assert done.returncode == 2
 
 
-def test_a_game_flag_is_given_in_the_equals_form(monkeypatch):
+def test_a_app_flag_is_given_in_the_equals_form(monkeypatch):
     seen = {}
     monkeypatch.setattr(editor_frames, "run", lambda args: seen.setdefault("args", args) and 0)
-    editor_frames.main(["--exe", "x", "--reset", "{}", "--game-flag=--lang=en", "--game-flag=--hidpi"])
-    assert seen["args"].game_flag == ["--lang=en", "--hidpi"] and seen["args"].count is None
+    editor_frames.main(["--exe", "x", "--reset", "{}", "--app-flag=--lang=en", "--app-flag=--hidpi"])
+    assert seen["args"].app_flag == ["--lang=en", "--hidpi"] and seen["args"].count is None
 
 
 def test_on_windows_a_name_without_a_suffix_is_its_exe(tmp_path):

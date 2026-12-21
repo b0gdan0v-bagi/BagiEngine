@@ -1,10 +1,10 @@
-"""The shaders a page or a phone takes: neither has the shader tools (slangc, spirv-cross), so a desktop build of the game cooks them
+"""The shaders a page or a phone takes: neither has the shader tools (slangc, spirv-cross), so a desktop build of the app cooks them
 and the page's build reads `layer<k>/config/shaders/*.shaderbin` of that folder (cmake/BagiWeb.cmake, ENGINE_WEB_SHADER_DIR).
 
-    cook_shader_dir(project, game, host_preset, runner)   # cmake --preset <host>, cmake --build --preset <host> --target <Game>Cook
+    cook_shader_dir(project, app, host_preset, runner)   # cmake --preset <host>, cmake --build --preset <host> --target <App>Cook
 
 The host preset is the release one of this machine's OS (`host_preset()`); `--shader-dir` of a tool names a folder that is cooked
-already. `<Game>` is the game of `web/targets.json`, which is also the name of its desktop target. Standard library only."""
+already. `<App>` is the `app` of `web/targets.json`, which is also the name of its desktop target. Standard library only."""
 
 from __future__ import annotations
 
@@ -42,46 +42,46 @@ def host_preset(system: str | None = None) -> str:
     system = system or host_system()
     if system not in PRESET_PREFIXES:
         raise ShaderCookError(f"no desktop preset to cook the shaders on {system}: cook them on a machine that has one and pass {SHADER_DIR_OPTION} "
-                              "<the folder of <desktop build>/cooked/<Game>>")
+                              "<the folder of <desktop build>/cooked/<App>>")
     return PRESET_PREFIXES[system] + COOK_CONFIG
 
 
-def cook_commands(game: str, preset: str) -> list[list[str]]:
+def cook_commands(app: str, preset: str) -> list[list[str]]:
     """Configure and cook, to be run in the project."""
-    return [["cmake", "--preset", preset], ["cmake", "--build", "--preset", preset, "--target", game + COOK_SUFFIX]]
+    return [["cmake", "--preset", preset], ["cmake", "--build", "--preset", preset, "--target", app + COOK_SUFFIX]]
 
 
-def cooked_dir(project: Path, game: str, preset: str) -> Path:
-    return project / "build" / preset / COOKED_FOLDER / game
+def cooked_dir(project: Path, app: str, preset: str) -> Path:
+    return project / "build" / preset / COOKED_FOLDER / app
 
 
-def check_cooked(folder: Path, game: str) -> None:
-    """The cook of `game` in `folder` holds the engine's shaders; ShaderCookError says what is missing."""
+def check_cooked(folder: Path, app: str) -> None:
+    """The cook of `app` in `folder` holds the engine's shaders; ShaderCookError says what is missing."""
     if not (folder / ENGINE_SHADERS).is_dir():
-        raise ShaderCookError(f"{folder} holds no {ENGINE_SHADERS.as_posix()}: it is not a cook of {game}; "
-                              f"run cmake --build <desktop preset> --target {game}{COOK_SUFFIX}")
+        raise ShaderCookError(f"{folder} holds no {ENGINE_SHADERS.as_posix()}: it is not a cook of {app}; "
+                              f"run cmake --build <desktop preset> --target {app}{COOK_SUFFIX}")
 
 
-def plan(project: Path, game: str, shader_dir: Path | None, system: str | None = None) -> tuple[list[list[str]], Path]:
+def plan(project: Path, app: str, shader_dir: Path | None, system: str | None = None) -> tuple[list[list[str]], Path]:
     """(the commands that cook the shaders, the folder that holds them): none to run when `shader_dir` names a folder that is cooked
     already, which is made absolute and checked (`check_cooked`: a folder that is no cook stops a dry run too). Nothing is run."""
     if shader_dir is not None:
         shader_dir = shader_dir.resolve()
-        check_cooked(shader_dir, game)
+        check_cooked(shader_dir, app)
         return [], shader_dir
     preset = host_preset(system)
-    return cook_commands(game, preset), cooked_dir(project, game, preset)
+    return cook_commands(app, preset), cooked_dir(project, app, preset)
 
 
-def cook_shader_dir(project: Path, game: str, host: str, runner: Runner, dry_run: bool = False) -> Path:
-    """Cooks `game` with the desktop preset `host` in `project` through `runner` and returns the cooked folder, which holds the engine's
+def cook_shader_dir(project: Path, app: str, host: str, runner: Runner, dry_run: bool = False) -> Path:
+    """Cooks `app` with the desktop preset `host` in `project` through `runner` and returns the cooked folder, which holds the engine's
     shaders. A step that fails is the error. `dry_run`: the runner is still called (it prints), and the folder is not looked at."""
-    for command in cook_commands(game, host):
+    for command in cook_commands(app, host):
         code = runner(command, project)
         if code != 0:
             shown = " ".join(command)
             raise ShaderCookError(f"the cook of the shaders failed: `{shown}` exited with {code} (the lines above)")
-    folder = cooked_dir(project, game, host)
+    folder = cooked_dir(project, app, host)
     if not dry_run:
-        check_cooked(folder, game)
+        check_cooked(folder, app)
     return folder

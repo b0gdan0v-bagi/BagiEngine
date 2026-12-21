@@ -68,7 +68,7 @@ def platform_name() -> str:
 
 
 def platform_preset(value, where: str, platform: str | None = None) -> str:
-    """A preset of the set or of one benchmark: a string, or an object keyed by platform whose entry for this OS is taken (a game measured on more than
+    """A preset of the set or of one benchmark: a string, or an object keyed by platform whose entry for this OS is taken (an app measured on more than
     one OS names a preset for each; the baseline is per machine anyway)."""
     platform = platform or platform_name()
     if isinstance(value, str) and value:
@@ -310,7 +310,7 @@ def read_metrics(bench: dict, stdout: str, wall: float) -> dict[str, float]:
 
 
 def kill_group(process: subprocess.Popen) -> None:
-    """SIGKILL to the whole process group of a benchmark started by `run_command`: the children of a script (the game a `stress_frames.py` started)
+    """SIGKILL to the whole process group of a benchmark started by `run_command`: the children of a script (the app a `stress_frames.py` started)
     must not outlive it. Windows has no groups here: the process alone."""
     if sys.platform == "win32":
         process.kill()

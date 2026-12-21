@@ -62,7 +62,7 @@ namespace BECore {
         constexpr float kDefaultWindowHeight = 600.0f;
         constexpr StringView kSaveFailedText = "Scene save failed";
         constexpr StringView kNodeFilesNotWrittenText = "Scene saved; some node files were not written (see log)";
-        constexpr StringView kSaveBlockedText = "Stop the game first: a scene is not saved while it plays";
+        constexpr StringView kSaveBlockedText = "Stop the app first: a scene is not saved while it plays";
         constexpr StringView kToolbarAsset = "SceneEditorToolbarPanel";
         constexpr StringView kInspectorAsset = "SceneInspectorPanel";
         constexpr StringView kComponentsSlot = "sceneComponents";
@@ -658,7 +658,7 @@ namespace BECore {
         if (FindRemote() != nullptr) {
             why = "the editor is attached to another program: nothing local is edited";
         } else if (!CoreManager::GetPlaySession().IsEditing()) {
-            why = "Stop the game first: a node file is not made while it plays";
+            why = "Stop the app first: a node file is not made while it plays";
         } else if (scene == nullptr) {
             why = "there is no active scene";
         } else {

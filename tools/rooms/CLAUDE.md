@@ -2,7 +2,7 @@
 
 ## Overview
 
-`smoke.py`: the smoke test of the room server (`src/Modules/RoomServer/CLAUDE.md`). It starts the built `BagiRoomServer --test-games` as a process of its own and plays from this one, over real sockets, with the WebSocket client of `tools/control/` (`BagiControlClient`: only `connect`, `send_text`, `receive_text`; the engine has no Python dependency and this tool no copy of the frame code). Standard library only, Python 3.10+.
+`smoke.py`: the smoke test of the room server (`src/Modules/RoomServer/CLAUDE.md`). It starts the built `BagiRoomServer --test-apps` as a process of its own and plays from this one, over real sockets, with the WebSocket client of `tools/control/` (`BagiControlClient`: only `connect`, `send_text`, `receive_text`; the engine has no Python dependency and this tool no copy of the frame code). Standard library only, Python 3.10+.
 
 The same scenarios run in the gtest executable against the server in its own process (`RoomServerScenarioTest`); this one proves the real executable: its arguments, the listening line, the signal handling, the exit code.
 
@@ -60,7 +60,7 @@ python -m pytest tools/web/tests tools/rooms/tests    # both folders in one run 
 
 `--postgres` is the only run of the Postgres backend: the engine's server over a `postgres:17-alpine` container on a network of the check's own, and an image of `BagiRoomStoreCheck` built from the same Dockerfile (`--check-image` takes one that exists). The contract twice; a hand stored; the record after a restart of the server; the database stopped and started again (`storage_unavailable`, then the match arrives); the database paused (the server still stops, exit code 0, one write reported lost); nothing secret in any output. It plays `cards`, so a game's server image cannot take its place.
 
-Without it the check runs the container with `PORT=9090`, `BAGI_ROOMS_TEST_GAMES=1`, `BAGI_ROOMS_ORIGINS` and `BAGI_ROOMS_SHUTDOWN_GRACE_MS`, publishes the port on a free one of 127.0.0.1, and checks: the listening line for `PORT` and the settings line in `docker logs`; `/healthz`; the Origin rules; a `cards` room (`joined`); `docker stop` ends with exit code 0 and the connected client is closed with 1001. Exit codes as `smoke.py` (77: no `docker` or no daemon). In either mode what was started is removed and the images stay. It reuses `Human` and `http_get` of `smoke.py`; every `docker` call goes through `run_docker`, which the unit test replaces.
+Without it the check runs the container with `PORT=9090`, `BAGI_ROOMS_TEST_APPS=1`, `BAGI_ROOMS_ORIGINS` and `BAGI_ROOMS_SHUTDOWN_GRACE_MS`, publishes the port on a free one of 127.0.0.1, and checks: the listening line for `PORT` and the settings line in `docker logs`; `/healthz`; the Origin rules; a `cards` room (`joined`); `docker stop` ends with exit code 0 and the connected client is closed with 1001. Exit codes as `smoke.py` (77: no `docker` or no daemon). In either mode what was started is removed and the images stay. It reuses `Human` and `http_get` of `smoke.py`; every `docker` call goes through `run_docker`, which the unit test replaces.
 
 ## The deploy without a build on Railway
 

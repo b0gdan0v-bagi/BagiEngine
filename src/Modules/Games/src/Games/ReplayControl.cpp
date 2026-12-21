@@ -8,9 +8,9 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <Games/GameControl.h>
-#include <Games/GameManager.h>
-#include <Games/IControllableGame.h>
+#include <Games/AppControl.h>
+#include <Games/AppManager.h>
+#include <Games/IControllableApp.h>
 #include <Games/ReplayAnswers.h>
 #include <Games/ReplayPlayer.h>
 #include <Games/SessionRecorder.h>
@@ -38,18 +38,18 @@ namespace BECore {
                 title = *requested;
             }
 
-            IGame* game = GameManager::GetInstance().GetActive();
-            if (game == nullptr) {
-                call.Fail(MakeNoActiveGameError());
+            IApp* app = AppManager::GetInstance().GetActive();
+            if (app == nullptr) {
+                call.Fail(MakeNoActiveAppError());
                 return;
             }
-            if (auto started = SessionRecorder::GetInstance().Start(*path, *game, title); !started) {
+            if (auto started = SessionRecorder::GetInstance().Start(*path, *app, title); !started) {
                 call.Fail(started.error());
                 return;
             }
 
             ReplayRecordStartAnswer answer;
-            answer.game = game->GetName();
+            answer.app = app->GetName();
             answer.path = TextView(StringView(*path));
             call.ReplyObject(answer);
         }
@@ -71,7 +71,7 @@ namespace BECore {
          */
         struct ReplayRunState {
             ReplayPlayer player;
-            String game;                   ///< The game the file is of; the replay stops when the active one is another
+            String app;                    ///< The app the file is of; the replay stops when the active one is another
             uint64_t frames = 0;           ///< Frames stepped so far
             uint64_t gapFramesLeft = 0;    ///< Frames of the gap before the next entry that are still to step
             double gapFrameSeconds = 0.0;  ///< Seconds of each of them
@@ -92,15 +92,15 @@ namespace BECore {
             call.ReplyObject(answer);
         }
 
-        /// The active game when it is still the one the replay started on
-        std::expected<IControllableGame*, ControlError> FindReplayGame(const ReplayRunState& state) {
-            IGame* game = GameManager::GetInstance().GetActive();
-            if (game == nullptr) {
-                return std::unexpected(MakeControlError(GameControlErrors::kNoActiveGame, "no game is active"));
+        /// The active app when it is still the one the replay started on
+        std::expected<IControllableApp*, ControlError> FindReplayApp(const ReplayRunState& state) {
+            IApp* app = AppManager::GetInstance().GetActive();
+            if (app == nullptr) {
+                return std::unexpected(MakeControlError(AppControlErrors::kNoActiveApp, "no app is active"));
             }
-            IControllableGame* control = game->AsControllable();
-            if (control == nullptr || StringView(state.game) != game->GetName().ToStringView()) {
-                return std::unexpected(MakeControlError(GameControlErrors::kNoActiveGame, Format("the game '{}' is no longer the active one", state.game)));
+            IControllableApp* control = app->AsControllable();
+            if (control == nullptr || StringView(state.app) != app->GetName().ToStringView()) {
+                return std::unexpected(MakeControlError(AppControlErrors::kNoActiveApp, Format("the app '{}' is no longer the active one", state.app)));
             }
             return control;
         }
@@ -127,12 +127,12 @@ namespace BECore {
                     return;
                 }
 
-                const auto game = FindReplayGame(*state);
-                if (!game) {
-                    call.Fail(game.error());
+                const auto app = FindReplayApp(*state);
+                if (!app) {
+                    call.Fail(app.error());
                     return;
                 }
-                if (const ReplayStep step = state->player.Apply(**game); !step) {
+                if (const ReplayStep step = state->player.Apply(**app); !step) {
                     ReplyReplay(call, *state, &step.error());
                     return;
                 }
@@ -167,22 +167,22 @@ namespace BECore {
                 call.Fail(ControlErrors::kInvalidParams, "a recording is running: stop it before a replay");
                 return;
             }
-            IGame* game = GameManager::GetInstance().GetActive();
-            if (game == nullptr) {
-                call.Fail(MakeNoActiveGameError());
+            IApp* app = AppManager::GetInstance().GetActive();
+            if (app == nullptr) {
+                call.Fail(MakeNoActiveAppError());
                 return;
             }
-            const IControllableGame* control = game->AsControllable();
+            const IControllableApp* control = app->AsControllable();
             if (control == nullptr) {
-                call.Fail(GameControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game->GetName().ToStringView()));
+                call.Fail(AppControlErrors::kNotControllable, Format("the app '{}' cannot be controlled from outside", app->GetName().ToStringView()));
                 return;
             }
             if (!control->IsReplayable()) {
-                call.Fail(GameControlErrors::kUnsupported, Format("the game '{}' is not replayable", game->GetName().ToStringView()));
+                call.Fail(AppControlErrors::kUnsupported, Format("the app '{}' is not replayable", app->GetName().ToStringView()));
                 return;
             }
             if (!service.IsManualClock()) {
-                call.Fail(GameControlErrors::kReplayNeedsManualClock, "a replay passes the game time of the file on the manual clock: start with --control --manual-clock");
+                call.Fail(AppControlErrors::kReplayNeedsManualClock, "a replay passes the game time of the file on the manual clock: start with --control --manual-clock");
                 return;
             }
 
@@ -192,8 +192,8 @@ namespace BECore {
                 return;
             }
             auto state = MakeUnique<ReplayRunState>();
-            state->game = String(game->GetName().ToStringView());
-            if (const auto loaded = state->player.Load(*text, game->GetName().ToStringView()); !loaded) {
+            state->app = String(app->GetName().ToStringView());
+            if (const auto loaded = state->player.Load(*text, app->GetName().ToStringView()); !loaded) {
                 call.Fail(ControlErrors::kInvalidParams, Format("'{}': {}", *path, DescribeReplayError(loaded.error())));
                 return;
             }
@@ -207,12 +207,12 @@ namespace BECore {
         service.RegisterHandler("record_stop", HandleRecordStop);
         service.RegisterHandler("replay", [&service](ControlCall& call) { HandleReplay(call, service); });
 
-        service.DescribeMethod("record_start", {"Records the accepted reset, perform_action and set_state calls of the active game into a replay file; the game has to be replayable",
-                                                {{"path", "string", true, "The file to write on the host the game runs on; an existing file is replaced"},
+        service.DescribeMethod("record_start", {"Records the accepted reset, perform_action and set_state calls of the active app into a replay file; the app has to be replayable",
+                                                {{"path", "string", true, "The file to write on the host the app runs on; an existing file is replaced"},
                                                  {"title", "string", false, "Free text for the header of the file"}}});
         service.DescribeMethod("record_stop", {"Ends the recording; the answer is the number of entries the file holds", {}});
-        service.DescribeMethod("replay", {"Plays a replay file into the active game on the manual clock; a mismatch is an answer with ok false that names the first entry that differs, not an error",
-                                          {{"path", "string", true, "The file to read on the host the game runs on"}}});
+        service.DescribeMethod("replay", {"Plays a replay file into the active app on the manual clock; a mismatch is an answer with ok false that names the first entry that differs, not an error",
+                                          {{"path", "string", true, "The file to read on the host the app runs on"}}});
     }
 
     void StartRecordingFromCommandLine() {
@@ -220,25 +220,25 @@ namespace BECore {
         const Optional<StringView> path = commandLine.FindValue(kRecordArgument);
         if (!path) {
             if (commandLine.HasFlag(kRecordArgument)) {
-                LOG_ERROR("The flag '--record' needs a file: --record=FILE; the game starts without recording");
+                LOG_ERROR("The flag '--record' needs a file: --record=FILE; the app starts without recording");
             }
             return;
         }
         if (path->empty()) {
-            LOG_ERROR("The flag '--record=' has no file; the game starts without recording");
+            LOG_ERROR("The flag '--record=' has no file; the app starts without recording");
             return;
         }
 
-        IGame* game = GameManager::GetInstance().GetActive();
-        if (game == nullptr) {
-            LOG_ERROR("The flag '--record' needs an active game; the game starts without recording");
+        IApp* app = AppManager::GetInstance().GetActive();
+        if (app == nullptr) {
+            LOG_ERROR("The flag '--record' needs an active app; the app starts without recording");
             return;
         }
-        if (const auto started = SessionRecorder::GetInstance().Start(*path, *game); !started) {
-            LOG_ERROR("Cannot record to '{}': {}; the game starts without recording", *path, started.error().message);
+        if (const auto started = SessionRecorder::GetInstance().Start(*path, *app); !started) {
+            LOG_ERROR("Cannot record to '{}': {}; the app starts without recording", *path, started.error().message);
             return;
         }
-        LOG_INFO("Recording the game '{}' to '{}'", game->GetName().ToStringView(), *path);
+        LOG_INFO("Recording the app '{}' to '{}'", app->GetName().ToStringView(), *path);
     }
 
 }  // namespace BECore

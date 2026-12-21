@@ -1,13 +1,13 @@
 """The named deploy targets of a project: `<project>/web/targets.json`, read by `build_and_deploy.py --target NAME`.
 
     {"format": 1, "targets": {
-        "mahjong-editor": {"game": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio-mahjong.bagiz.dev"},
-        "engine-demo": {"game": "BagiDemo", "preset": "web-editor", "site": "engine.bagiz.dev", "page": "demo"}}}
+        "mahjong-editor": {"app": "BagiMahjong", "preset": "web-editor", "service": "studio-mahjong", "address": "studio-mahjong.bagiz.dev"},
+        "engine-demo": {"app": "BagiDemo", "preset": "web-editor", "site": "engine.bagiz.dev", "page": "demo"}}}
 
 Two kinds. A Railway service: `service` (the Railway service) and `address` (the host name it answers on). A page of a site: `site` (the
 host name of the site that takes the build) and `page` (the name of the page it switches). A target has the pair of one kind and no key of
 the other. A Railway service may also name where it lives: `project` (the Railway project id) and `environment` (a name), both or neither.
-Required in both: `game` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
+Required in both: `app` (the CMake target), `preset` (a web preset). Optional: `base` (the branch the checkout is cut from,
 default main), `area` (the todo area `alltests.py --area` gets, default engine), `release` (`true`: a publish or deploy takes a commit
 with a release tag only, `DEPLOY.md`; default false), and for a page of a site `access` (`open`, the default,
 `approved` or `owner`: who the site serves the page to; the upload sends it and the site refuses a page whose rule differs, `DEPLOY.md`),
@@ -30,7 +30,7 @@ DEFAULT_BASE = "main"
 DEFAULT_AREA = "engine"
 
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
-GAME_PATTERN = re.compile(r"[A-Za-z0-9_]+")
+APP_PATTERN = re.compile(r"[A-Za-z0-9_]+")
 PRESET_PATTERN = re.compile(r"web-[a-z0-9-]+")
 SERVICE_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
 ADDRESS_PATTERN = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
@@ -42,7 +42,7 @@ ENVIRONMENT_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 # A branch name as git allows it, narrowed: no leading `-` or `/`, no `..`, no spaces or glob characters
 BASE_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 AREA_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
-REQUIRED_KEYS = ("game", "preset")
+REQUIRED_KEYS = ("app", "preset")
 SERVICE_KEYS = ("service", "address")
 SITE_KEYS = ("site", "page")
 # Optional keys of a Railway service that only make sense together
@@ -55,7 +55,7 @@ ACCESS_APPROVED = "approved"
 # A preview page that only the owner can open: a publish to it skips the test gate (web_target.py)
 ACCESS_OWNER = "owner"
 PATTERNS = {
-    "game": GAME_PATTERN, "preset": PRESET_PATTERN, "service": SERVICE_PATTERN, "address": ADDRESS_PATTERN,
+    "app": APP_PATTERN, "preset": PRESET_PATTERN, "service": SERVICE_PATTERN, "address": ADDRESS_PATTERN,
     "site": SITE_PATTERN, "page": PAGE_PATTERN, "base": BASE_PATTERN, "area": AREA_PATTERN,
     "access": re.compile(f"{ACCESS_OPEN}|{ACCESS_APPROVED}|{ACCESS_OWNER}"),
     "project": PROJECT_PATTERN, "environment": ENVIRONMENT_PATTERN,
@@ -78,7 +78,7 @@ class Smoke(NamedTuple):
 
 class Target(NamedTuple):
     name: str
-    game: str
+    app: str
     preset: str
     service: str | None = None
     address: str | None = None
@@ -101,7 +101,7 @@ class Target(NamedTuple):
     def line(self) -> str:
         """The one line a command that takes the target prints about it."""
         where = f"site {self.site}, page {self.page} ({self.access})" if self.kind == KIND_SITE else f"{self.service}, {self.address}"
-        return f"target {self.name}: {self.game}, {self.preset}, {where}{', releases only' if self.release else ''}"
+        return f"target {self.name}: {self.app}, {self.preset}, {where}{', releases only' if self.release else ''}"
 
 
 def _object_without_duplicates(pairs: list[tuple[str, object]]) -> dict:

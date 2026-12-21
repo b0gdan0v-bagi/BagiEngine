@@ -82,8 +82,8 @@ A top-level field of a component shows one tooltip composed by `FieldTooltips` i
 The asset `FieldHelpPanel` over `FieldHelpPanelModel` edits the descriptions of a component class's fields.
 
 - The model has a `FieldHelp` of its own, so what is typed reaches no tooltip before Save.
-- Save emits `FieldHelpSavedEvent`: a game file it has just made is no config of `ConfigManager`, so no `ConfigChangedEvent` would tell.
-- The panel's `config` row in `editor_state` has the Config Editor's id for the same config and the earlier source wins, so its line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (a game's own file too).
+- Save emits `FieldHelpSavedEvent`: an app file it has just made is no config of `ConfigManager`, so no `ConfigChangedEvent` would tell.
+- The panel's `config` row in `editor_state` has the Config Editor's id for the same config and the earlier source wins, so its line precedes `ConfigEditorPanel` in `WidgetsConfig.xml` (an app's own file too).
 
 ## The transform and the rect
 
@@ -105,4 +105,4 @@ The asset `FieldHelpPanel` over `FieldHelpPanelModel` edits the descriptions of 
 - **Custom inspectors** name the fields they draw at `RegisterComponentInspector`, so the generic visitor draws the rest; with no names one stands for the whole component, and a new field is not shown.
 - **Sprite pickers.** The sprite renderer's sprite and texture show read-only text (`src/Widgets/FieldDrawers/CLAUDE.md`, "Pickers"): `ReloadTexture` loads at every change, so a typed name would load at every key.
 - **Reading the selection.** `ISceneEditorHost::ReadSelection()` returns copies, unlike `SceneSelectionChangedEvent`, whose pointers are valid for that frame only: `editor_selection` asks later and must neither keep a node nor see a dead one.
-- **Breadcrumbs** are drawn by the widget, not the inspector bar, so a game without that asset has them. A link's label ends with `##crumb<i>`, so a QA lookup by a node's name does not take it for a row.
+- **Breadcrumbs** are drawn by the widget, not the inspector bar, so an app without that asset has them. A link's label ends with `##crumb<i>`, so a QA lookup by a node's name does not take it for a row.

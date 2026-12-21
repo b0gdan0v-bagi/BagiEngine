@@ -1,30 +1,30 @@
 ---
 name: script-port
-description: Moves a mechanic that a prototype wrote as a Luau script (a ScriptComponent) to a C++ component and proves both behave the same - picks what to port from the script profile, maps the script to a component, holds the two equal with bagi_equivalence.py on one scenario, then switches the content over; also carries a prototype made on a web editor page into a game repository of its own. Use when the user asks to port or rewrite a script in C++, says a prototype took off and scripts are slow or in the way, asks to make a web prototype into a real game, says "script-port", "перенеси скрипт в C++", "перепиши механику на C++", "прототип взлетел", "сделай из веб-прототипа игру".
+description: Moves a mechanic that a prototype wrote as a Luau script (a ScriptComponent) to a C++ component and proves both behave the same - picks what to port from the script profile, maps the script to a component, holds the two equal with bagi_equivalence.py on one scenario, then switches the content over; also carries a prototype made on a web editor page into an app repository of its own. Use when the user asks to port or rewrite a script in C++, says a prototype took off and scripts are slow or in the way, asks to make a web prototype into a real app, says "script-port", "перенеси скрипт в C++", "перепиши механику на C++", "прототип взлетел", "сделай из веб-прототипа игру".
 ---
 
 # script-port
 
-`/script-port <what to port>`. You rewrite one script as one component and show that nothing a player or a test can read has changed. `<engine>` is `.` in the engine repository and `engine` in a game; the tools are `<engine>/tools/control/` (`CLAUDE.md` there: scenario files, "Equivalence of two versions", the MCP server). The worked example is `tools/demo/`: `assets/scripts/demo_gem.luau`, `DemoGemHopComponent`, `tests/equivalence/` and ctest `BagiDemoEquivalence.gem`.
+`/script-port <what to port>`. You rewrite one script as one component and show that nothing a player or a test can read has changed. `<engine>` is `.` in the engine repository and `engine` in an app; the tools are `<engine>/tools/control/` (`CLAUDE.md` there: scenario files, "Equivalence of two versions", the MCP server). The worked example is `tools/demo/`: `assets/scripts/demo_gem.luau`, `DemoGemHopComponent`, `tests/equivalence/` and ctest `BagiDemoEquivalence.gem`.
 
 ## 0. Where the prototype lives
 
 In a checkout: go to step 1. On a web editor page, C++ work starts in a repository:
 
 1. On the page, File > Export Changes downloads a zip (`<engine>/tools/webedit/CLAUDE.md`).
-2. Make the game repository by `<engine>/NEW_GAME.md`, as far as a `CMakeLists.txt` with `be_add_game_executable(Bagi<Name> ...)`.
-3. **Before writing your own copies of the files the zip brings** (`config/SceneConfig.xml` above all): `python3 engine/tools/webedit/apply_edits.py <zip> --as-game Bagi<Name> --dry-run`, then without `--dry-run`. The page's commit is unknown in the new repository, so a file that exists and differs is a conflict and nothing is written.
-4. The zip holds only what the page saved. What the content names and the page did not save (sprites, node files, textures, components of the page's game) comes from that game's folder (`engine/tools/demo/` for BagiDemo), or the content stops naming it. Build and play it on scripts first.
+2. Make the app repository by `<engine>/NEW_APP.md`, as far as a `CMakeLists.txt` with `be_add_app_executable(Bagi<Name> ...)`.
+3. **Before writing your own copies of the files the zip brings** (`config/SceneConfig.xml` above all): `python3 engine/tools/webedit/apply_edits.py <zip> --as-app Bagi<Name> --dry-run`, then without `--dry-run`. The page's commit is unknown in the new repository, so a file that exists and differs is a conflict and nothing is written.
+4. The zip holds only what the page saved. What the content names and the page did not save (sprites, node files, textures, components of the page's app) comes from that app's folder (`engine/tools/demo/` for BagiDemo), or the content stops naming it. Build and play it on scripts first.
 
 ## 1. Pick
 
 Port one script file at a time, and only what is hot or has settled: a port gives up the reload of a running script.
 
-Hot: `launch_game`, `script_profile(enable=True, reset=True)`, the calls of a scripted scenario (a mechanic at rest costs nothing and says nothing), `script_profile()`. `hooks` says which file and hook the time is in, `functions` where inside (`<engine>/src/Modules/LuauHost/CLAUDE.md`, "Profiling"). The times are inflated, so compare them with each other. A script that is not hot and still changes stays a script.
+Hot: `launch_app`, `script_profile(enable=True, reset=True)`, the calls of a scripted scenario (a mechanic at rest costs nothing and says nothing), `script_profile()`. `hooks` says which file and hook the time is in, `functions` where inside (`<engine>/src/Modules/LuauHost/CLAUDE.md`, "Profiling"). The times are inflated, so compare them with each other. A script that is not hot and still changes stays a script.
 
 ## 2. Map
 
-Read the script whole and `<engine>/src/Modules/BECore/Scene/CLAUDE.md`, "Component lifecycle". The component goes where the game keeps its components, reflected (`BE_CLASS`), so run `cmake --preset` again.
+Read the script whole and `<engine>/src/Modules/BECore/Scene/CLAUDE.md`, "Component lifecycle". The component goes where the app keeps its components, reflected (`BE_CLASS`), so run `cmake --preset` again.
 
 | Script | C++ |
 |--------|-----|
@@ -34,9 +34,9 @@ Read the script whole and `<engine>/src/Modules/BECore/Scene/CLAUDE.md`, "Compon
 | `stop()` | `OnDetached()`, only once started; it must not edit the tree |
 | `self:component("T")` | `GetNode().GetComponent<T>()` |
 | `self:find("A/B", "T")` | `FindSceneNodeByPath(GetScene().GetRootNode(), "A/B")` (`BECore/Scene/SceneNodePath.h`), then `GetComponent<T>()` |
-| `self:on("XEvent", f)` | `SubscribeInScene<XEvent, &C::OnX>`; the handler also runs while the game is paused, and returns until the component started |
+| `self:on("XEvent", f)` | `SubscribeInScene<XEvent, &C::OnX>`; the handler also runs while the app is paused, and returns until the component started |
 | `self:on(object, "member", f)` | the object's event member through a `SubscriptionHolder` (`Events/CLAUDE.md`), subscribed at start |
-| `bagi.root("game")` | the active game object: your `IGame` class through its own accessor |
+| `bagi.root("app")` | the active app object: your `IApp` class through its own accessor |
 | `save()`, `restore(state)` | nothing: they serve the reload of a file |
 | a write of a component's field | its setter, or the field and then `OnPropertyWritten("name")`: a script write calls it, a C++ write does not |
 | `print` | `LOG_INFO` |
@@ -50,7 +50,7 @@ Traps:
 
 ## 3. Write the scenario first, on the script
 
-Before any C++. A scenario file (by hand, or `launch_game(record=...)`) that drives the mechanic through each of its branches and reads after each step what it changes (`scene_get`, `get_state`, a `screenshot` when the look is the point). Start the header with `--headless` and `--manual-clock`. Give the reads expectations (`pointers`) of what the script does and run it with `bagi_play.py`: a scenario in which nothing moves would call any two versions equal.
+Before any C++. A scenario file (by hand, or `launch_app(record=...)`) that drives the mechanic through each of its branches and reads after each step what it changes (`scene_get`, `get_state`, a `screenshot` when the look is the point). Start the header with `--headless` and `--manual-clock`. Give the reads expectations (`pointers`) of what the script does and run it with `bagi_play.py`: a scenario in which nothing moves would call any two versions equal.
 
 ## 4. Port and compare
 
@@ -60,16 +60,16 @@ Keep the script and the content as they are. The second side gets the component 
 - **a content overlay** (`--b-flag=--content-overlay=<dir>`) with a changed copy of the content, for a node the scene methods cannot reach (a generated one) or content already switched over.
 
 ```bash
-python3 <engine>/tools/control/bagi_equivalence.py build/<preset>/bin/<Game> <scenario.jsonl> --b-setup <setup.jsonl>
+python3 <engine>/tools/control/bagi_equivalence.py build/<preset>/bin/<App> <scenario.jsonl> --b-setup <setup.jsonl>
 ```
 
-It exits 0 when every call answered the same. A difference names the line, the pointer and both values: fix the component, not the scenario, and do not widen `--tolerance` or add `--ignore` without saying why. Then **break the port once** (change a number of the component), see the run fail, and put it back. While both versions live, register the comparison as a ctest (`BagiDemoEquivalence.gem` in `tools/demo/CMakeLists.txt`; a game names the tool through `${BAGI_ENGINE_DIR}`).
+It exits 0 when every call answered the same. A difference names the line, the pointer and both values: fix the component, not the scenario, and do not widen `--tolerance` or add `--ignore` without saying why. Then **break the port once** (change a number of the component), see the run fail, and put it back. While both versions live, register the comparison as a ctest (`BagiDemoEquivalence.gem` in `tools/demo/CMakeLists.txt`; an app names the tool through `${BAGI_ENGINE_DIR}`).
 
 ## 5. Switch over
 
 1. Change the content through the control API (skill `content-edit`): remove the `ScriptComponent`, add the component, set its values.
 2. Delete the script when no content names it, and the setup file and the equivalence test with it.
-3. Keep the scenario: it goes to the game's scenario folder (`be_add_game_scenario_tests`), where its expectations hold the C++ version to what the script did. Run it.
+3. Keep the scenario: it goes to the app's scenario folder (`be_add_app_scenario_tests`), where its expectations hold the C++ version to what the script did. Run it.
 
 BagiDemo keeps both versions on purpose, as the example.
 

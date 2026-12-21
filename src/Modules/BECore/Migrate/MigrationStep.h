@@ -24,6 +24,13 @@ namespace BECore::Migrate {
         void Report(const XmlTextElement* element, StringView text);
         /// The step cannot change @p element: the file is left as it was
         void Fail(const XmlTextElement* element, StringView reason);
+        /// Of a document: the file takes the name @p fileName in its folder. A content file keeps its own, whatever a step says
+        void Rename(StringView fileName) {
+            _renamedTo = String(fileName);
+        }
+        [[nodiscard]] Optional<String>& RenamedTo() {
+            return _renamedTo;
+        }
 
         [[nodiscard]] Vector<MigrationNote>& Notes() {
             return _notes;
@@ -35,9 +42,12 @@ namespace BECore::Migrate {
     private:
         Vector<MigrationNote> _notes;
         Vector<MigrationNote> _failures;
+        Optional<String> _renamedTo;
     };
 
     using MigrationStepFunction = void (*)(XmlTextDocument& document, MigrationContext& context);
+    /// Over a document: an XML file that carries no version, named @p fileName (without its folders)
+    using MigrationDocumentFunction = void (*)(XmlTextDocument& document, StringView fileName, MigrationContext& context);
 
     /// Takes a file of `track` from `fromVersion` to the next version. The views name text that lives as long as the process
     struct MigrationStep {
@@ -47,6 +57,11 @@ namespace BECore::Migrate {
         StringView track = kEngineTrack;
         /// The source file of the step (`__FILE__`); the messages name it without its folders
         StringView origin;
+        /**
+         * Rewrites the documents the step names. No stamp says whether it already ran over one, so it must change nothing in a
+         * file it has rewritten
+         */
+        MigrationDocumentFunction documents = nullptr;
     };
 
     /**

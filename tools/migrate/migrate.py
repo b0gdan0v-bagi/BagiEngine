@@ -1,26 +1,33 @@
 #!/usr/bin/env python3
-"""Rewrites the content files of a game (the scenes and node files of a `config/` folder) to the current content version.
+"""Rewrites the content files of an app (the scenes and node files of a `config/` folder) to the current content version, and the
+headers of its scenario and replay files.
 
     python3 engine/tools/migrate/migrate.py [ROOT | --root DIR] [--check] [--diff] [--backup DIR] [--content-version N] [--exe PATH]
 
 The migration is C++ (`src/Modules/BECore/Migrate/CLAUDE.md`). This command finds its program `BagiMigrate`, builds it when a
 configured build folder has none or one of another content version, runs it and makes the `--diff`. `CLAUDE.md` has the contract.
 
-Exit code: the program's (0 all current or all written, 1 `--check` found a file that needs a step, 2 an error); 2 also when there is
-no program to run. Standard library only.
+The `.jsonl` headers are JSON and no document of the program's XML model, so a second pass here rewrites them: in the first line of a
+scenario or a replay the key `game` becomes `app`, and no other byte changes.
+
+Exit code: 0 all current or all written, 1 `--check` found a file that needs a change, 2 an error, the higher of the program's and
+the pass's; 2 also when there is no program to run. Standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
+import codecs
 import difflib
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Iterator, List, Optional, Sequence, Tuple
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 CONTENT_VERSION_HEADER = Path("src/Modules/BECore/Config/ContentVersion.h")
@@ -32,12 +39,23 @@ ENGINE_SUBMODULE = "engine"  # the folder a game carries this repository as
 CROSS_TOOLCHAINS = ("emscripten", "android")  # their build folders have no BagiMigrate target
 PROBE_TIMEOUT_SECONDS = 60
 BUILD_LOG_LINES = 40
-EXIT_OK, EXIT_ERROR = 0, 2
+EXIT_OK, EXIT_PENDING, EXIT_ERROR = 0, 1, 2
 # A preset of the OS to name when nothing is configured
 PRESETS = {"darwin": "macos-debug", "win32": "windows-msvc-debug"}
 OTHER_PRESET = "linux-server-release"
-STEPS_REFUSED = ("migrate: there is no --steps: a game's own step is C++, a source added to its BagiMigrate target with a static "
+STEPS_REFUSED = ("migrate: there is no --steps: an app's own step is C++, a source added to its BagiMigrate target with a static "
                  "MigrationStepRegistrar (engine/src/Modules/BECore/Migrate/CLAUDE.md)")
+LINES_EXTENSION = ".jsonl"
+HEADER_MARKS = ("scenario", "replay")  # a header has one of them, its integer format version
+OLD_KEY, NEW_KEY = "game", "app"
+JSON_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]')  # the strings and brackets of a text that parsed
+KEY_COLON = re.compile(r"\s*:")
+# The folders the program leaves out (`MigrationRun.cpp`), so that the two passes see one tree
+SKIPPED_FOLDERS = (".git", "node_modules", ".venv", "external", "__pycache__", ".bagi-backup")
+SKIPPED_PREFIX = "build"
+CONTENT_FOLDER = "config"  # searched whole, but for what a run or a tool writes beside the content of a root that is one
+SKIPPED_AT_CONTENT_ROOT = (".git", ".bagi-backup")
+ENGINE_MARKS = (".git", "tools/migrate/migrate.py")
 
 
 class ProgramError(Exception):
@@ -56,11 +74,11 @@ def content_version(engine_root: Path) -> int:
 
 
 def search_roots(engine_root: Path) -> List[Path]:
-    """The folders whose `build/` may hold the program. The game that carries this engine comes first: its own steps are compiled
+    """The folders whose `build/` may hold the program. The app that carries this engine comes first: its own steps are compiled
     into its program only."""
-    game = engine_root.parent
-    if engine_root.name == ENGINE_SUBMODULE and (game / "CMakeLists.txt").is_file():
-        return [game, engine_root]
+    app = engine_root.parent
+    if engine_root.name == ENGINE_SUBMODULE and (app / "CMakeLists.txt").is_file():
+        return [app, engine_root]
     return [engine_root]
 
 
@@ -144,10 +162,11 @@ def _exit_code(returncode: int) -> int:
     return EXIT_ERROR
 
 
-def _write_diff(out, rel: str, before: bytes, after: bytes) -> None:
-    lines = difflib.unified_diff(before.decode("utf-8", errors="replace").splitlines(keepends=True),
+def _write_diff(out, rel: str, before: Optional[bytes], after: bytes) -> None:
+    """`before` None: a file the root does not have, which a step that renames one writes."""
+    lines = difflib.unified_diff((before or b"").decode("utf-8", errors="replace").splitlines(keepends=True),
                                  after.decode("utf-8", errors="replace").splitlines(keepends=True),
-                                 fromfile=f"a/{rel}", tofile=f"b/{rel}")
+                                 fromfile="/dev/null" if before is None else f"a/{rel}", tofile=f"b/{rel}")
     for line in lines:
         out.write((line if line.endswith("\n") else line + "\n\\ No newline at end of file\n").encode("utf-8"))
 
@@ -162,15 +181,165 @@ def _run_with_diff(command: List[str], root: Path) -> int:
         out.write(b"".join(lines))
         for after in sorted(path for path in Path(folder).rglob("*") if path.is_file()):
             rel = after.relative_to(folder).as_posix()
-            _write_diff(out, rel, (root / rel).read_bytes(), after.read_bytes())
+            source = root / rel
+            _write_diff(out, rel, source.read_bytes() if source.exists() else None, after.read_bytes())
         out.write(summary)
         out.flush()
     return _exit_code(done.returncode)
 
 
+class HeaderError(Exception):
+    """A header that cannot be rewritten."""
+
+    def __init__(self, line: int, message: str) -> None:
+        super().__init__(message)
+        self.line = line
+
+
+def _is_skipped(parent: Path, root: Path, name: str, in_config: bool) -> bool:
+    if in_config:
+        return parent == root and (name in SKIPPED_AT_CONTENT_ROOT or name.startswith(SKIPPED_PREFIX))
+    if name in SKIPPED_FOLDERS or name.startswith(SKIPPED_PREFIX):
+        return True
+    return parent == root and name == ENGINE_SUBMODULE and any((parent / name / mark).exists() for mark in ENGINE_MARKS)
+
+
+def _lines_files(root: Path, backup: Optional[Path]) -> Iterator[Path]:
+    """The `.jsonl` files below `root`; a linked folder is not entered and a linked file is not yielded, since writing it would put a file in the
+    link's place. The copies in `backup` are nobody's to rewrite."""
+    for current, folders, files in os.walk(root):
+        parent = Path(current)
+        in_config = CONTENT_FOLDER in (root.name, *parent.relative_to(root).parts)
+        folders[:] = sorted(name for name in folders if parent / name != backup and not _is_skipped(parent, root, name, in_config))
+        for name in sorted(files):
+            if name.endswith(LINES_EXTENSION) and (parent / name).is_file() and not (parent / name).is_symlink():
+                yield parent / name
+
+
+def _renamed_header(number: int, line: str) -> Optional[str]:
+    """`line` with its key `game` renamed; None when it is not the header of a scenario or a replay."""
+    try:
+        header = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(header, dict) or not any(type(header.get(mark)) is int for mark in HEADER_MARKS):
+        return None
+    if OLD_KEY not in header:
+        return line
+    if NEW_KEY in header:
+        raise HeaderError(number, f'the header has both "{OLD_KEY}" and "{NEW_KEY}"')
+    # Only the token of the key is replaced: writing the object again would change the spacing and the numbers
+    pieces, copied, depth = [], 0, 0
+    for token in JSON_TOKEN.finditer(line):
+        text = token.group()
+        if text in ("{", "["):
+            depth += 1
+        elif text in ("}", "]"):
+            depth -= 1
+        elif depth == 1 and KEY_COLON.match(line, token.end()) and json.loads(text) == OLD_KEY:
+            pieces += [line[copied:token.start()], json.dumps(NEW_KEY)]
+            copied = token.end()
+    return "".join(pieces) + line[copied:]
+
+
+def migrated_lines(data: bytes) -> Optional[bytes]:
+    """The bytes of a scenario or replay file as the engine reads it now (`data` itself when it already does), else None."""
+    start = len(codecs.BOM_UTF8) if data.startswith(codecs.BOM_UTF8) else 0
+    for number, line in enumerate(data[start:].splitlines(keepends=True), start=1):
+        if line.strip():
+            try:
+                renamed = _renamed_header(number, line.decode("utf-8"))
+            except UnicodeDecodeError:
+                return None
+            return None if renamed is None else data[:start] + renamed.encode("utf-8") + data[start + len(line):]
+        start += len(line)
+    return None
+
+
+def _write_synced(stream, data: bytes) -> None:
+    stream.write(data)
+    stream.flush()
+    os.fsync(stream.fileno())
+
+
+def _back_up(source: Path, data: bytes, first: Path) -> None:
+    """Copies to `first`, else to the next free `<name>.<n>`: nothing is written over, and a copy that has these bytes is enough."""
+    first.parent.mkdir(parents=True, exist_ok=True)
+    candidate, number = first, 2
+    while os.path.lexists(candidate):
+        # A link, or the file itself under another name, is no copy of it
+        if not candidate.is_symlink() and not os.path.samefile(candidate, source) and candidate.read_bytes() == data:
+            return
+        candidate, number = Path(f"{first}.{number}"), number + 1
+    copy = open(candidate, "xb")
+    try:
+        with copy:
+            _write_synced(copy, data)
+    except OSError:
+        candidate.unlink(missing_ok=True)
+        raise
+
+
+def _replace(path: Path, data: bytes) -> None:
+    handle, temporary = tempfile.mkstemp(prefix=f"{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            _write_synced(stream, data)
+        shutil.copymode(path, temporary)
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def migrate_headers(root: Path, check: bool, diff: bool, backup: Optional[Path]) -> int:
+    """The pass over the `.jsonl` files below `root`, with the program's options and exit codes. Silent when none is a scenario or
+    a replay."""
+    out = sys.stdout.buffer
+    writes = not (check or diff)
+    changes: List[Tuple[str, bytes, bytes]] = []
+    current = failed = 0
+    for path in _lines_files(root, backup):
+        rel = path.relative_to(root).as_posix()
+        try:
+            data = path.read_bytes()
+            after = migrated_lines(data)
+            if after is None:
+                continue
+            if after == data:
+                current += 1
+                continue
+            if writes:
+                if backup:
+                    _back_up(path, data, backup / rel)
+                _replace(path, after)
+        except HeaderError as error:
+            print(f"{rel}:{error.line}: {error}", file=sys.stderr)
+            failed += 1
+            continue
+        except OSError as error:
+            print(f"{rel}: not changed: {error}", file=sys.stderr)
+            failed += 1
+            continue
+        changes.append((rel, data, after))
+        renamed = f'header "{OLD_KEY}" to "{NEW_KEY}"'
+        out.write(f"{rel}: {f'needs migration ({renamed})' if check else renamed}\n".encode("utf-8"))
+    if diff:
+        for change in changes:
+            _write_diff(out, *change)
+    found = len(changes) + current + failed
+    if found:
+        verb = "need migration" if check else "would change" if diff else "changed"
+        noun = "scenario or replay file" if found == 1 else "scenario and replay files"
+        out.write(f"migrate: {found} {noun}: {len(changes)} {verb}, {current} current, {failed} failed\n".encode("utf-8"))
+    out.flush()
+    if failed:
+        return EXIT_ERROR
+    return EXIT_PENDING if check and changes else EXIT_OK
+
+
 def main(argv: Optional[Sequence[str]] = None, engine_root: Path = ENGINE_ROOT) -> int:
-    parser = argparse.ArgumentParser(description="Rewrite the content files of a game to the current content version.")
-    parser.add_argument("folder", nargs="?", help="the game folder (same as --root)")
+    parser = argparse.ArgumentParser(description="Rewrite the content, scenario and replay files of an app to what the engine reads now.")
+    parser.add_argument("folder", nargs="?", help="the app folder (same as --root)")
     parser.add_argument("--root", help="the folder to search for content files (default: the current folder)")
     parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when a file needs a step")
     parser.add_argument("--diff", action="store_true", help="print a unified diff of what would change and write nothing")
@@ -191,17 +360,20 @@ def main(argv: Optional[Sequence[str]] = None, engine_root: Path = ENGINE_ROOT) 
         print(f"migrate: {error}", file=sys.stderr)
         return EXIT_ERROR
 
+    backup = Path(args.backup).resolve() if args.backup else None
     command = [str(program), str(root)]
     if args.check:
         command.append("--check")
-    if args.backup:
-        command += ["--backup", str(Path(args.backup).resolve())]
+    if backup:
+        command += ["--backup", str(backup)]
     if args.content_version is not None:
         command += ["--content-version", str(args.content_version)]
     sys.stdout.flush()
-    if args.diff:
-        return _run_with_diff(command, root)
-    return _exit_code(subprocess.run(command).returncode)
+    code = _run_with_diff(command, root) if args.diff else _exit_code(subprocess.run(command).returncode)
+    # For another content version the program writes nothing, and the run as a whole does not
+    if args.content_version is not None and args.content_version != content_version(engine_root):
+        return code
+    return max(code, migrate_headers(root, args.check, args.diff, backup))
 
 
 if __name__ == "__main__":

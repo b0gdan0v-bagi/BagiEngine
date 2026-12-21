@@ -18,31 +18,31 @@ endfunction()
 # --- the output suffix and the virtual roots
 check_equal("suffix" "${BE_WEB_OUTPUT_SUFFIX}" ".html")
 check_equal("engine root" "${BE_WEB_ENGINE_ROOT}" "/bagi/engine")
-check_equal("game root" "${BE_WEB_GAME_ROOT}" "/bagi/game")
+check_equal("app root" "${BE_WEB_APP_ROOT}" "/bagi/app")
 check_equal("web root" "${BE_WEB_WEB_ROOT}" "/bagi/web")
-check_equal("game web root" "${BE_WEB_GAME_WEB_ROOT}" "/bagi/game-web")
+check_equal("app web root" "${BE_WEB_APP_WEB_ROOT}" "/bagi/app-web")
 
 # --- be_web_preload_args: config/ and assets/ of each layer that has one, lowest priority first
 file(MAKE_DIRECTORY "${CHECK_DIR}/engine/config" "${CHECK_DIR}/engine/assets"
                     "${CHECK_DIR}/game/config" "${CHECK_DIR}/game/assets"
                     "${CHECK_DIR}/web/config")
 be_web_preload_args(OUT preload
-    ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web")
+    ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web")
 set(expected
     "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/game/config@/bagi/game/config"
-    "--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/game/config@/bagi/app/config"
+    "--preload-file ${CHECK_DIR}/game/assets@/bagi/app/assets"
     "--preload-file ${CHECK_DIR}/web/config@/bagi/web/config")
 check_equal("preload, all layers" "${preload}" "${expected}")
 
 # A layer without assets/ gets no entry for it; a layer that is not given gets none at all
 file(REMOVE_RECURSE "${CHECK_DIR}/game/assets")
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game")
 set(expected
     "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/game/config@/bagi/game/config")
+    "--preload-file ${CHECK_DIR}/game/config@/bagi/app/config")
 check_equal("preload, no game assets, no web layer" "${preload}" "${expected}")
 
 # An "@" in a source path is written "@@" (emcc's file packager: a single "@" splits the source from the virtual path)
@@ -57,9 +57,9 @@ foreach(entry IN LISTS preload)
     check_equal("parsed folder, an @ in the path" "${parsed_folder}" "${CHECK_DIR}/at@dir/config")
     check_equal("parsed virtual path, an @ in the path" "${parsed_virtual}" "/bagi/engine/config")
 endforeach()
-be_web_parse_preload_spec(SPEC "${CHECK_DIR}/plain/assets@/bagi/game/assets" FOLDER parsed_folder VIRTUAL parsed_virtual)
+be_web_parse_preload_spec(SPEC "${CHECK_DIR}/plain/assets@/bagi/app/assets" FOLDER parsed_folder VIRTUAL parsed_virtual)
 check_equal("parsed folder" "${parsed_folder}" "${CHECK_DIR}/plain/assets")
-check_equal("parsed virtual path, game" "${parsed_virtual}" "/bagi/game/assets")
+check_equal("parsed virtual path, app" "${parsed_virtual}" "/bagi/app/assets")
 # Two "@" in the path, one of them next to another: what be_web_preload_args writes (each "@" doubled) reads back as the folder
 file(MAKE_DIRECTORY "${CHECK_DIR}/a@b@@c/config")
 be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/a@b@@c")
@@ -72,101 +72,101 @@ check_equal("parsed virtual path, two @" "${parsed_virtual}" "/bagi/engine/confi
 # COOKED_DIR: the config/ of the engine and game layers come from layer0 and layer1 of the cooked folder (the numbering of the cook counts
 # the layers that have a config/), assets/ and the web layer stay as they are
 file(MAKE_DIRECTORY "${CHECK_DIR}/cooked/layer0/config" "${CHECK_DIR}/cooked/layer1/config" "${CHECK_DIR}/game/assets")
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
     COOKED_DIR "${CHECK_DIR}/cooked" MISSING missing)
 set(expected
     "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/cooked/layer1/config@/bagi/game/config"
-    "--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/cooked/layer1/config@/bagi/app/config"
+    "--preload-file ${CHECK_DIR}/game/assets@/bagi/app/assets"
     "--preload-file ${CHECK_DIR}/web/config@/bagi/web/config")
 check_equal("preload, cooked layers" "${preload}" "${expected}")
 check_equal("nothing missing" "${missing}" "")
 
 # A game without config/ is not a layer of the cook: its assets/ stay and the numbering does not move
 file(MAKE_DIRECTORY "${CHECK_DIR}/noconfig/assets")
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/noconfig" COOKED_DIR "${CHECK_DIR}/cooked")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/noconfig" COOKED_DIR "${CHECK_DIR}/cooked")
 set(expected
     "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/noconfig/assets@/bagi/game/assets")
+    "--preload-file ${CHECK_DIR}/noconfig/assets@/bagi/app/assets")
 check_equal("preload, cooked, a game without config" "${preload}" "${expected}")
 
 # A layer the cook did not write is no entry and is named in MISSING, a missing folder names every layer
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" COOKED_DIR "${CHECK_DIR}/cooked-none" MISSING missing)
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game" COOKED_DIR "${CHECK_DIR}/cooked-none" MISSING missing)
 check_equal("missing cooked layers" "${missing}" "${CHECK_DIR}/cooked-none/layer0/config;${CHECK_DIR}/cooked-none/layer1/config")
 check_equal("no entry for a missing layer" "${preload}"
-    "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets;--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets")
+    "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets;--preload-file ${CHECK_DIR}/game/assets@/bagi/app/assets")
 
 # The game's web/ is the layer above the engine's: only its config/ enters the page (assets/, app.json and icons do not)
 file(MAKE_DIRECTORY "${CHECK_DIR}/gameweb/config" "${CHECK_DIR}/gameweb/assets" "${CHECK_DIR}/gameweb/icons")
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
-    GAME_WEB_ROOT "${CHECK_DIR}/gameweb")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
+    APP_WEB_ROOT "${CHECK_DIR}/gameweb")
 set(expected
     "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/game/config@/bagi/game/config"
-    "--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/game/config@/bagi/app/config"
+    "--preload-file ${CHECK_DIR}/game/assets@/bagi/app/assets"
     "--preload-file ${CHECK_DIR}/web/config@/bagi/web/config"
-    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/game-web/config")
+    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/app-web/config")
 check_equal("preload, the four layers" "${preload}" "${expected}")
 
 # With a cook both web layers stay XML, and the game's web config/ is not a layer the cook numbers: a game without config/ leaves
 # the numbering at the engine's layer0
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
-    GAME_WEB_ROOT "${CHECK_DIR}/gameweb" COOKED_DIR "${CHECK_DIR}/cooked" MISSING missing)
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
+    APP_WEB_ROOT "${CHECK_DIR}/gameweb" COOKED_DIR "${CHECK_DIR}/cooked" MISSING missing)
 set(expected
     "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/cooked/layer1/config@/bagi/game/config"
-    "--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/cooked/layer1/config@/bagi/app/config"
+    "--preload-file ${CHECK_DIR}/game/assets@/bagi/app/assets"
     "--preload-file ${CHECK_DIR}/web/config@/bagi/web/config"
-    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/game-web/config")
+    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/app-web/config")
 check_equal("preload, cooked, with the game's web layer" "${preload}" "${expected}")
 check_equal("nothing missing with the game's web layer" "${missing}" "")
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/noconfig"
-    GAME_WEB_ROOT "${CHECK_DIR}/gameweb" COOKED_DIR "${CHECK_DIR}/cooked" MISSING missing)
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/noconfig"
+    APP_WEB_ROOT "${CHECK_DIR}/gameweb" COOKED_DIR "${CHECK_DIR}/cooked" MISSING missing)
 set(expected
     "--preload-file ${CHECK_DIR}/cooked/layer0/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/noconfig/assets@/bagi/game/assets"
-    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/game-web/config")
+    "--preload-file ${CHECK_DIR}/noconfig/assets@/bagi/app/assets"
+    "--preload-file ${CHECK_DIR}/gameweb/config@/bagi/app-web/config")
 check_equal("preload, cooked, the game's web layer takes no number" "${preload}" "${expected}")
 check_equal("no cooked layer asked for the game's web layer" "${missing}" "")
 
 # SHADER_DIR: the shaders folder of each ENGINE and GAME layer follows that layer's config/ entry (the numbering of the cook), over the XML
 # config/. The game's folder is optional; the web layers have none.
 file(MAKE_DIRECTORY "${CHECK_DIR}/shaders/layer0/config/shaders" "${CHECK_DIR}/shaders/layer1/config/shaders")
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game" WEB_ROOT "${CHECK_DIR}/web"
     SHADER_DIR "${CHECK_DIR}/shaders" MISSING missing)
 set(expected
     "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/shaders/layer0/config/shaders@/bagi/engine/config/shaders"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/game/config@/bagi/game/config"
-    "--preload-file ${CHECK_DIR}/shaders/layer1/config/shaders@/bagi/game/config/shaders"
-    "--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets"
+    "--preload-file ${CHECK_DIR}/game/config@/bagi/app/config"
+    "--preload-file ${CHECK_DIR}/shaders/layer1/config/shaders@/bagi/app/config/shaders"
+    "--preload-file ${CHECK_DIR}/game/assets@/bagi/app/assets"
     "--preload-file ${CHECK_DIR}/web/config@/bagi/web/config")
 check_equal("preload, shader folders" "${preload}" "${expected}")
 check_equal("nothing missing with the shader folders" "${missing}" "")
 
 # A game with no config/ is no layer: the engine's folder is layer0 and the numbering does not move
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/noconfig" SHADER_DIR "${CHECK_DIR}/shaders")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/noconfig" SHADER_DIR "${CHECK_DIR}/shaders")
 set(expected
     "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
     "--preload-file ${CHECK_DIR}/shaders/layer0/config/shaders@/bagi/engine/config/shaders"
     "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets"
-    "--preload-file ${CHECK_DIR}/noconfig/assets@/bagi/game/assets")
+    "--preload-file ${CHECK_DIR}/noconfig/assets@/bagi/app/assets")
 check_equal("preload, shader folders, a game without config" "${preload}" "${expected}")
 
 # The engine's folder must be there and is named when it is not; the game's is optional
 file(MAKE_DIRECTORY "${CHECK_DIR}/shaders-engine-only/layer0/config/shaders")
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game"
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game"
     SHADER_DIR "${CHECK_DIR}/shaders-engine-only" MISSING missing)
 check_equal("the game's shader folder is optional" "${missing}" "")
 check_equal("no entry for the game's missing shader folder" "${preload}"
-    "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config;--preload-file ${CHECK_DIR}/shaders-engine-only/layer0/config/shaders@/bagi/engine/config/shaders;--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets;--preload-file ${CHECK_DIR}/game/config@/bagi/game/config;--preload-file ${CHECK_DIR}/game/assets@/bagi/game/assets")
-be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_ROOT "${CHECK_DIR}/game" SHADER_DIR "${CHECK_DIR}/shaders-none" MISSING missing)
+    "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config;--preload-file ${CHECK_DIR}/shaders-engine-only/layer0/config/shaders@/bagi/engine/config/shaders;--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets;--preload-file ${CHECK_DIR}/game/config@/bagi/app/config;--preload-file ${CHECK_DIR}/game/assets@/bagi/app/assets")
+be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_ROOT "${CHECK_DIR}/game" SHADER_DIR "${CHECK_DIR}/shaders-none" MISSING missing)
 check_equal("a missing engine shader folder" "${missing}" "${CHECK_DIR}/shaders-none/layer0/config/shaders")
 
 # With COOKED_DIR the shader folder of the same layer follows the cooked config/ (the export names staged XML copies as COOKED_DIR)
@@ -186,7 +186,7 @@ check_equal("excluded sources" "${excludes}" "--exclude-file *.slang;--exclude-f
 # A game's web/ without config/, or no web/ at all, adds nothing
 file(MAKE_DIRECTORY "${CHECK_DIR}/gameweb-bare/icons")
 foreach(root gameweb-bare gameweb-none)
-    be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" GAME_WEB_ROOT "${CHECK_DIR}/${root}")
+    be_web_preload_args(OUT preload ENGINE_ROOT "${CHECK_DIR}/engine" APP_WEB_ROOT "${CHECK_DIR}/${root}")
     set(expected
         "--preload-file ${CHECK_DIR}/engine/config@/bagi/engine/config"
         "--preload-file ${CHECK_DIR}/engine/assets@/bagi/engine/assets")

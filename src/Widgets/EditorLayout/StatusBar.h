@@ -10,7 +10,7 @@ namespace BECore {
 
     /**
      * @brief The bar at the bottom of the editor: frame time and FPS, allocations, the GPU or CPU readout, the operation that runs now (the first of
-     * EditorProgressRegistry's, and how many more), the control API, the game, the scene and the branch.
+     * EditorProgressRegistry's, and how many more), the control API, the app, the scene and the branch.
      *
      * Every number is text in a fixed buffer made again only when its value changed (the FrameMeter rounds and averages, so that is a
      * few times a second); a name is copied into a member only when it differs from the last one seen. A steady frame allocates
@@ -72,9 +72,9 @@ namespace BECore {
         uint32_t _shownOtherOperations = 0;
         char _otherOperationsText[kCountTextSize] = {};
 
-        PoolString _seenGame;
+        PoolString _seenApp;
         PoolString _seenScene;
-        String _game;
+        String _app;
         String _scene;
         String _branch;
     };

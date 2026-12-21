@@ -4,7 +4,7 @@ You will run the engine's demo, open its editor, change one thing, save, and loo
 
 You need the build from the [README](../../README.md#build-it): after `cmake --build --preset macos-debug` the demo is a program in `build/macos-debug/bin/`. On Windows the same program is `build\windows-clang-debug\bin\BagiDemo.exe`, and the commands below change in the same way as in the README.
 
-## 1. Start the game
+## 1. Start the app
 
 Type this in the root of the repository:
 
@@ -13,7 +13,7 @@ Type this in the root of the repository:
 build/macos-debug/bin/BagiDemo
 ```
 
-A window opens on the **showcase**, the scene the demo made to look good: four people play mahjong at a table under one lamp in a dim room, one on a phone and two sharing a hookah, while the camera circles the table. The room is 3D, so a window with a GPU draws it; a headless game does not ([Physics](physics.md#what-a-scene-shows-on-a-screen-with-no-3d)). The dropdown at the top left switches between the showcase and the other scenes of the demo: the catalog of the engine's components, the one the rest of this page uses; a board of tiles and pieces; a field of 2D physics with obstacles and a turning windmill, where a click pours balls; a field of 3D physics with a terrain, where a click pours balls, crates, capsules and crystals ([Physics](physics.md)); and the scenes of the stress program.
+A window opens on the **showcase**, the scene the demo made to look good: four people play mahjong at a table under one lamp in a dim room, one on a phone and two sharing a hookah, while the camera circles the table. The room is 3D, so a window with a GPU draws it; a headless app does not ([Physics](physics.md#what-a-scene-shows-on-a-screen-with-no-3d)). The dropdown at the top left switches between the showcase and the other scenes of the demo: the catalog of the engine's components, the one the rest of this page uses; a board of tiles and pieces; a field of 2D physics with obstacles and a turning windmill, where a click pours balls; a field of 3D physics with a terrain, where a click pours balls, crates, capsules and crystals ([Physics](physics.md)); and the scenes of the stress program.
 
 The rest of this page works on the catalog. Choose it in the dropdown, or start the demo on it with `--catalog`:
 
@@ -24,7 +24,7 @@ build/macos-debug/bin/BagiDemo --catalog
 
 It shows a title, a few sprites, two particle emitters, three shapes that move and a small panel at the top right:
 
-![BagiDemo --catalog in Game mode: a dark scene with a title, sprites, particles and a Controls panel](img/demo-game.png)
+![BagiDemo --catalog in Play mode: a dark scene with a title, sprites, particles and a Controls panel](img/demo-game.png)
 
 Try the panel. The field at the top takes a name: click it and type. `Burst` fires the second emitter once. `Animate` stops and starts the moving shapes. The `Emission` slider changes how many sparks the first emitter makes each second. The panel is part of the scene, not part of the window, so it is drawn by the engine in the same way as everything else.
 
@@ -39,14 +39,14 @@ The same program has an editor in it. Start it in the editor from the first fram
 build/macos-debug/bin/BagiDemo --editor --catalog
 ```
 
-Or press `Ctrl+Shift+E` in a running game to switch between the game and the editor. The game you switch from keeps playing in the editor: press **Stop** in the toolbar to get the scene back as it was loaded. (A debug build has the editor. A release build may not: then `--editor` starts the game and writes one warning to the log.)
+Or press `Ctrl+Shift+E` in a running app to switch between the app and the editor. The app you switch from keeps playing in the editor: press **Stop** in the toolbar to get the scene back as it was loaded. (A debug build has the editor. A release build may not: then `--editor` starts the app and writes one warning to the log.)
 
 ![The editor: the hierarchy of the scene on the left, the viewport with the scene in the middle, the sprite library on the right](img/demo-editor.png)
 
 The three parts you need now:
 
 - **Hierarchy** (top left, in the tab Scene Editor): the tree of the scene. `Root` is the top of it, and under it are the groups of the demo: `Background`, `Text`, `Sprites` and so on.
-- **Viewport** (middle): the scene as the game draws it. An editor starts with the game stopped, so the shapes stand still and there are no sparks. **Play** in the toolbar runs the game there, and **Stop** brings the scene back as it was.
+- **Viewport** (middle): the scene as the app draws it. An editor starts with the app stopped, so the shapes stand still and there are no sparks. **Play** in the toolbar runs the app there, and **Stop** brings the scene back as it was.
 - **Inspector** (next to the hierarchy): the fields of the picked node.
 
 ## 3. Pick a node and change a field
@@ -61,7 +61,7 @@ The title in the viewport changes at once. Nothing is on disk yet: the change li
 
 Click `Save` at the top left of the Scene Editor tab. A note "Scene saved" appears at the bottom right. Hover the button to read what it does: it writes the active scene back to its config file.
 
-The scene is in the file `tools/demo/config/SceneConfig.xml`, because `BagiDemo` is a small game whose own files are in `tools/demo/`. Save edits the scene `DemoScene` in that file (the showcase is another scene of the same file) and leaves the rest of the file as it was.
+The scene is in the file `tools/demo/config/SceneConfig.xml`, because `BagiDemo` is a small app whose own files are in `tools/demo/`. Save edits the scene `DemoScene` in that file (the showcase is another scene of the same file) and leaves the rest of the file as it was.
 
 ## 5. See what it changed
 
@@ -80,7 +80,7 @@ You will see one changed file, `tools/demo/config/SceneConfig.xml`, and one chan
 - what is new, such as a node or a component that you added, is written in a short form that leaves the defaults out;
 - a sprite that you add with a sprite id is saved with the id alone, not with the texture file and the rectangle that the id stands for.
 
-One more thing to know. What the game does to the scene never gets into the file. The tweens of the demo (`SlidingStar`, `TurningRing`, `BobbingArrow`) move their node by changing its position and its rotation, but only while the game plays. During Play the `Save` button is greyed out, and `Stop` puts every node back where it was, which also drops what you changed since Play.
+One more thing to know. What the app does to the scene never gets into the file. The tweens of the demo (`SlidingStar`, `TurningRing`, `BobbingArrow`) move their node by changing its position and its rotation, but only while the app plays. During Play the `Save` button is greyed out, and `Stop` puts every node back where it was, which also drops what you changed since Play.
 
 To throw your change away:
 
@@ -102,6 +102,6 @@ After a Save, the scene is in `$HOME/bagi-scratch/config/SceneConfig.xml`, and `
 
 ## What you did
 
-You ran a game, switched to the editor, changed data on a node, and saved it as XML. The scene is a tree of nodes, a node holds components, and a component is plain data in a file; the editor and the file are two views of the same thing.
+You ran an app, switched to the editor, changed data on a node, and saved it as XML. The scene is a tree of nodes, a node holds components, and a component is plain data in a file; the editor and the file are two views of the same thing.
 
 Next: [Your first scene](first-scene.md) writes such a file by hand.

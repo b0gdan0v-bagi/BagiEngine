@@ -1,7 +1,7 @@
 ## Working on a script
 <!-- keywords: script_write, script_read, script_reload, work on a script, test a script -->
 
-The roots, global events and components differ from game to game: `script_guide()` answers the text above followed by the index of this game's API, and `script_guide(type="TransformComponent")` the fields and the methods of one type and of its ancestors. Do not guess a name.
+The roots, global events and components differ from app to app: `script_guide()` answers the text above followed by the index of this app's API, and `script_guide(type="TransformComponent")` the fields and the methods of one type and of its ancestors. Do not guess a name.
 
 1. `script_write` the file under `assets/` and read `error` of the answer. `script_list` and `script_read` show what is there: read a file before you overwrite it.
 2. Attach it: `scene_add_component` a `ScriptComponent` on the node (a node holds one), then `scene_set` its field `script` to the path.

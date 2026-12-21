@@ -87,7 +87,7 @@ namespace BECore::Tests {
             for (const EditorCommand& row : GetEditorCommands()) {
                 rows.push_back(row);
             }
-            rows.push_back({"test.extra"_intern, EditorCommandCategory::Game, "Test Extra", std::nullopt, false});
+            rows.push_back({"test.extra"_intern, EditorCommandCategory::App, "Test Extra", std::nullopt, false});
             return rows;
         }
 
@@ -166,7 +166,7 @@ namespace BECore::Tests {
         }
         EXPECT_EQ(sum, static_cast<int64_t>(CountListed()));
         EXPECT_TRUE(HasGroup(groups, "view"));
-        EXPECT_TRUE(HasGroup(groups, "game"));
+        EXPECT_TRUE(HasGroup(groups, "play"));
         for (const StringView denied : {"file", "mode", "project", "mcpConnect", "terminal", "editLayer"}) {
             EXPECT_FALSE(HasGroup(groups, denied)) << String(denied).c_str();
         }
@@ -214,17 +214,17 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ALongListingSaysTruncated) {
         for (size_t i = 0; i <= kMaxCommandRows; ++i) {
-            rows.push_back({PoolString::Intern(StringView(Format("many.row{}", i))), EditorCommandCategory::Game, "Many", std::nullopt, false});
+            rows.push_back({PoolString::Intern(StringView(Format("many.row{}", i))), EditorCommandCategory::App, "Many", std::nullopt, false});
         }
         const ControlReply reply = List(R"({"group":"many"})");
         ASSERT_TRUE(reply.IsOk());
         EXPECT_EQ(MemberOf(reply.Result(), "rows").Size(), kMaxCommandRows);
         EXPECT_EQ(BoolOf(reply.Result(), "truncated"), true);
-        EXPECT_FALSE(MemberOf(List(R"({"group":"game"})").Result(), "truncated").IsValid());
+        EXPECT_FALSE(MemberOf(List(R"({"group":"play"})").Result(), "truncated").IsValid());
     }
 
     TEST_F(EditorCommandControlTest, ARowInFullSaysItsArgumentPanelAndChord) {
-        const ControlReply timeScale = List(R"({"id":"game.timeScale"})");
+        const ControlReply timeScale = List(R"({"id":"play.timeScale"})");
         ASSERT_TRUE(timeScale.IsOk());
         const JsonView argument = MemberOf(timeScale.Result(), "argument");
         EXPECT_EQ(StringOf(argument, "kind"), "Number");
@@ -252,8 +252,9 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {{"file.quit", {}},           {"editLayer.discard", {}},           {"project.open", {}}, {"mcpConnect.start", {}}, {"mcpConnect.stop", {}},
-                                    {"mcpConnect.copySetup", {}}, {"preferences.rebind", "edit.undo"}, {"mode.toggle", {}}};
+        const Attempt attempts[] = {
+            {"file.quit", {}},  {"editLayer.discard", {}}, {"project.open", {}}, {"mcpConnect.start", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"preferences.rebind", "edit.undo"},
+            {"mode.toggle", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
@@ -274,12 +275,12 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, AMalformedCallIsInvalidParams) {
         CommandRecorder recorder;
-        for (const StringView params : {R"({})", R"({"id":5})", R"({"id":"game.timeScale"})", R"({"id":"game.timeScale","argument":"fast"})", R"({"id":"game.play","argument":"x"})",
-                                        R"({"id":"profiler.trace","argument":"bogus"})", R"({"id":"game.play","argument":true})"}) {
+        for (const StringView params : {R"({})", R"({"id":5})", R"({"id":"play.timeScale"})", R"({"id":"play.timeScale","argument":"fast"})", R"({"id":"play.play","argument":"x"})",
+                                        R"({"id":"profiler.trace","argument":"bogus"})", R"({"id":"play.play","argument":true})"}) {
             const ControlReply reply = Run(params);
             EXPECT_EQ(reply.ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
         }
-        for (const StringView params : {R"({"id":"game.play","group":"game"})", R"({"id":"game.play","query":"play"})", R"({"group":3})", R"({"query":true})"}) {
+        for (const StringView params : {R"({"id":"play.play","group":"play"})", R"({"id":"play.play","query":"play"})", R"({"group":3})", R"({"query":true})"}) {
             EXPECT_EQ(List(params).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(params).c_str();
         }
         EXPECT_TRUE(recorder.ids.empty());
@@ -357,7 +358,7 @@ namespace BECore::Tests {
     TEST_F(EditorCommandControlTest, TheSubscriberHearsTheArgumentAsText) {
         CommandRecorder recorder;
         ASSERT_TRUE(Run(R"({"id":"layouts.load","argument":"Mine"})").IsOk());
-        ASSERT_TRUE(Run(R"({"id":"game.timeScale","argument":2})").IsOk());
+        ASSERT_TRUE(Run(R"({"id":"play.timeScale","argument":2})").IsOk());
         ASSERT_TRUE(Run(R"({"id":"profiler.trace","argument":"stop"})").IsOk());
         ASSERT_EQ(recorder.arguments.size(), 3u);
         EXPECT_EQ(recorder.arguments[0], "Mine");
@@ -368,7 +369,7 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ARowThatIndexesTakesAWholeNumberAndNothingElse) {
         CommandRecorder recorder;
-        for (const StringView id : {"activity.selectNode", "history.jump", "gamePanel.perform", "gamePanel.call"}) {
+        for (const StringView id : {"activity.selectNode", "history.jump", "appPanel.perform", "appPanel.call"}) {
             for (const StringView argument : {"1.5", "-1", "\"nan\"", "\"inf\"", "\"-inf\"", "1e20", "\"1e20\"", "\"abc\"", "\"2.5\""}) {
                 const ControlReply reply = Run(Format(R"({{"id":"{}","argument":{}}})", id, argument));
                 EXPECT_EQ(reply.ErrorCode(), String(ControlErrors::kInvalidParams)) << String(id).c_str() << " " << String(argument).c_str();
@@ -395,11 +396,11 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ARealNumberRowTakesAFractionAndRefusesANonFiniteOne) {
         CommandRecorder recorder;
-        ASSERT_TRUE(Run(R"({"id":"game.timeScale","argument":0.5})").IsOk());
+        ASSERT_TRUE(Run(R"({"id":"play.timeScale","argument":0.5})").IsOk());
         ASSERT_EQ(recorder.arguments.size(), 1u);
         EXPECT_EQ(recorder.arguments[0], "0.5");
         for (const StringView argument : {"\"nan\"", "\"inf\"", "\"-inf\""}) {
-            EXPECT_EQ(Run(Format(R"({{"id":"game.timeScale","argument":{}}})", argument)).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(argument).c_str();
+            EXPECT_EQ(Run(Format(R"({{"id":"play.timeScale","argument":{}}})", argument)).ErrorCode(), String(ControlErrors::kInvalidParams)) << String(argument).c_str();
         }
         EXPECT_EQ(recorder.arguments.size(), 1u);
     }
@@ -433,7 +434,7 @@ namespace BECore::Tests {
             asset += Format(R"(<element type="PanelInput" id="in{}" bind="p.f{}" tooltip="{}"/>)", i, i, String(2 * kMaxInputHelpBytes, 'h'));
         }
         asset += "</elements></PanelAsset>";
-        rows.push_back({"test.many"_intern, EditorCommandCategory::Game, "Many", std::nullopt, false});
+        rows.push_back({"test.many"_intern, EditorCommandCategory::App, "Many", std::nullopt, false});
         AssetFakePanel panel("ManyPanel", "test.many", asset);
         const PanelControlHandle handle = PanelControlRegistry::GetInstance().Register(panel);
 

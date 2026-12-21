@@ -45,15 +45,15 @@ def files_of(folder: Path) -> set[str]:
 def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
     game = FakeGame(tmp_path)
     for skipped in ("config/imgui.ini", "config/.hidden", "assets/.cache/a.png", "assets/art/a.artgen.json"):
-        write(game.game_root / skipped)
-    write(game.game_root / "source.cpp")
+        write(game.app_root / skipped)
+    write(game.app_root / "source.cpp")
 
     out = make(game, game.project / "dist" / "Game-debug")
 
     assert files_of(out) == {
         TARGET, "libfake.2.dylib", "THIRD_PARTY_NOTICES.txt", "bagi-package.txt",
         "content/engine/config/App.xml", "content/engine/assets/art/engine.png",
-        "content/game/config/App.xml", "content/game/assets/art/game.png",
+        "content/app/config/App.xml", "content/app/assets/art/game.png",
     }
     assert (out / "bagi-package.txt").read_text(encoding="utf-8").splitlines()[0] == TARGET
     if os.name != "nt":
@@ -64,11 +64,11 @@ def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
 def test_one_folder_may_be_both_content_roots(tmp_path):
     game = FakeGame(tmp_path)
     manifest = json.loads(game.manifest.read_text(encoding="utf-8"))
-    write(game.manifest, json.dumps(manifest | {"gameRoot": manifest["engineRoot"]}))
+    write(game.manifest, json.dumps(manifest | {"appRoot": manifest["engineRoot"]}))
 
     out = make(game, tmp_path / "out")
 
-    assert tree(out / "content" / "game") == tree(out / "content" / "engine")
+    assert tree(out / "content" / "app") == tree(out / "content" / "engine")
 
 
 def test_a_release_package_ships_the_cooked_config_of_each_layer(tmp_path):
@@ -77,7 +77,7 @@ def test_a_release_package_ships_the_cooked_config_of_each_layer(tmp_path):
 
     out = make(game, tmp_path / "out", release=True, runner=cook)
 
-    for layer, root in enumerate(("engine", "game")):
+    for layer, root in enumerate(("engine", "app")):
         assert tree(out / "content" / root / "config") == {
             "App.bin": f"cooked {layer}".encode(), "nodes": None, "nodes/Node.bin": f"node {layer}".encode()}
     (command, cwd), = cook.calls
@@ -94,7 +94,7 @@ def test_a_root_without_config_is_no_layer_of_the_cook(tmp_path):
 
     out = make(game, tmp_path / "out", release=True, runner=FakeCook(layers=1))
 
-    assert (out / "content" / "game" / "config" / "App.bin").read_bytes() == b"cooked 0"
+    assert (out / "content" / "app" / "config" / "App.bin").read_bytes() == b"cooked 0"
     assert not (out / "content" / "engine" / "config").exists()
 
 
@@ -103,11 +103,11 @@ def test_a_new_package_replaces_the_old_one_as_a_whole(tmp_path):
     out = tmp_path / "out"
     out.mkdir()  # an empty folder is taken
     make(game, out)
-    (game.game_root / "assets" / "art" / "game.png").unlink()
+    (game.app_root / "assets" / "art" / "game.png").unlink()
 
     make(game, out)
 
-    assert not (out / "content" / "game" / "assets" / "art" / "game.png").exists()
+    assert not (out / "content" / "app" / "assets" / "art" / "game.png").exists()
     assert sorted(path.name for path in tmp_path.iterdir()) == ["out", "project"]
 
 
@@ -139,7 +139,7 @@ def test_an_output_that_could_cost_the_owner_a_file_is_refused(tmp_path, target)
 def test_a_link_to_a_protected_folder_is_refused(tmp_path):
     game = FakeGame(tmp_path)
     try:
-        (tmp_path / "link").symlink_to(game.game_root / "assets", target_is_directory=True)
+        (tmp_path / "link").symlink_to(game.app_root / "assets", target_is_directory=True)
     except OSError:
         pytest.skip("this account cannot make symlinks")
     before = tree(game.project)
@@ -164,7 +164,7 @@ def test_a_marked_folder_that_holds_the_project_is_refused(tmp_path):
 def test_a_failed_cook_keeps_the_previous_package(tmp_path):
     game = FakeGame(tmp_path)
     out = make(game, tmp_path / "out")
-    write(game.game_root / "config" / "New.xml")
+    write(game.app_root / "config" / "New.xml")
     before = tree(tmp_path)
 
     with pytest.raises(PackageError, match="cook failed"):
@@ -180,7 +180,7 @@ class GivenUp(Exception):
 def test_an_export_given_up_during_the_copy_keeps_the_previous_package(tmp_path):
     game = FakeGame(tmp_path)
     out = make(game, tmp_path / "out")
-    write(game.game_root / "config" / "New.xml")
+    write(game.app_root / "config" / "New.xml")
     before = tree(tmp_path)
 
     def give_up():

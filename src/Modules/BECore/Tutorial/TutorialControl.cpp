@@ -122,7 +122,7 @@ namespace BECore {
         TutorialRunner* RequireRunner(ControlCall& call, const TutorialHub& hub) {
             TutorialRunner* runner = hub.GetRunner();
             if (runner == nullptr) {
-                call.Fail(kNoTutorial, "no game has a tutorial attached");
+                call.Fail(kNoTutorial, "no app has a tutorial attached");
             }
             return runner;
         }

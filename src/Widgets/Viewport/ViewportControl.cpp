@@ -74,7 +74,7 @@ namespace BECore {
     void RegisterViewportControl(ControlService& service, ViewportCaptureSlot& slot) {
         service.RegisterHandler(kMethod, [&slot](ControlCall& call) { HandleViewportScreenshot(call, slot); });
         service.DescribeMethod(
-            kMethod, {"A PNG of the Viewport's render target after its next scene pass, as base64: what the game draws, none of the editor's drawing over it (not the window: that is `screenshot`)",
+            kMethod, {"A PNG of the Viewport's render target after its next scene pass, as base64: what the app draws, none of the editor's drawing over it (not the window: that is `screenshot`)",
                       {{"maxSize", "integer", false, Format("The longer side in pixels, {} to {} (default {})", kMinScreenshotSize, kMaxScreenshotSize, kDefaultScreenshotSize)}},
                       /*quiet=*/true});
     }

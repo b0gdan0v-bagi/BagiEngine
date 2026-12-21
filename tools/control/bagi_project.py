@@ -1,4 +1,4 @@
-"""A new project folder for `BagiPlayer` (tools/player/CLAUDE.md), with what a data-only game needs before its editor can change anything: no
+"""A new project folder for `BagiPlayer` (tools/player/CLAUDE.md), with what a data-only app needs before its editor can change anything: no
 method of the control API creates a content file. Its content is written here, or copied from a template of tools/player/templates/.
 
 Standard library only.
@@ -17,7 +17,7 @@ CONTENT_VERSION_HEADER = _BECORE / "Config" / "ContentVersion.h"
 ENGINE_VERSION_HEADER = _BECORE / "Utils" / "EngineVersion.h"
 PROJECT_MANIFEST = "project.xml"  # kProjectManifestFile
 SCENE_CONFIG = "config/SceneConfig.xml"
-BINDINGS_DOCUMENT = "GameBindings"
+BINDINGS_DOCUMENT = "AppBindings"
 BINDINGS_FILE = f"config/{BINDINGS_DOCUMENT}.xml"
 DEFAULT_SCENES = ("Main",)
 
@@ -72,14 +72,14 @@ AGENT_FILES = {
   }
 }
 """,
-    "AGENTS.md": r"""# This folder is a BagiEngine game
+    "AGENTS.md": r"""# This folder is a BagiEngine app
 
-It is a game project: `project.xml`, `config/` (scenes, bindings, node files) and `assets/` (pictures, sounds, screens, scripts). The BagiEngine editor is open on it, and its MCP server `bagi-editor` is connected to this agent.
+It is an app project: `project.xml`, `config/` (scenes, bindings, node files) and `assets/` (pictures, sounds, screens, scripts). The BagiEngine editor is open on it, and its MCP server `bagi-editor` is connected to this agent.
 
 If the tools of `bagi-editor` are missing, say so and ask the person to press Copy setup in the editor. The shell that started this agent needs BAGI_MCP_URL and BAGI_MCP_TOKEN.
 
 - Start with `guide()` and search with `howto(query)`. The server also offers prompts for the common tasks.
-- Change the game through the tools of the server. Never edit `project.xml`, `config/*.xml`, node files or `.ui.xml` files by hand, and write no engine code.
+- Change the app through the tools of the server. Never edit `project.xml`, `config/*.xml`, node files or `.ui.xml` files by hand, and write no engine code.
 - Write scripts with `script_write`.
 - Save only when the person asks.
 """,
@@ -149,7 +149,7 @@ def create_project(folder: str | Path, name: str, scenes: Sequence[str] | None =
     if not str(folder).strip():
         raise ProjectError("name the folder of the project")
     if not name.strip() or not name.isprintable():
-        raise ProjectError(f"the name of a game is a line of text, not {name!r}")
+        raise ProjectError(f"the name of an app is a line of text, not {name!r}")
     if template is not None:
         if scenes is not None:
             raise ProjectError("a template brings its own scenes: leave scenes out")
@@ -168,7 +168,7 @@ def create_project(folder: str | Path, name: str, scenes: Sequence[str] | None =
     files = {
         PROJECT_MANIFEST: _manifest(name, scenes[0]),
         SCENE_CONFIG: f'{_DECLARATION}<SceneManager contentVersion="{version}">\n  <scenes>\n{scene_entries}  </scenes>\n</SceneManager>\n',
-        BINDINGS_FILE: f'{_DECLARATION}<Bindings>\n  <context game="ProjectGame"/>\n</Bindings>\n',
+        BINDINGS_FILE: f'{_DECLARATION}<Bindings>\n  <context app="ProjectGame"/>\n</Bindings>\n',
         **AGENT_FILES,
     }
     root = _write_project(folder, {path: text.encode() for path, text in files.items()})

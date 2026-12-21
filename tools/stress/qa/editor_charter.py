@@ -10,7 +10,7 @@ session's and `tools/qa/bagi_qa_scene_file.py`'s):
   layer and the name through the inspector, see the unsaved-changes marker, Save, see it go, and compare the saved `SceneConfig.xml` with the one before
   (the edits are there, nothing else of the scene changed: the findings `editor.*`). Then **reload**: the game is started again on the same overlay,
   so it reads the saved copy, and the hierarchy must show the renamed node. Sessions `<out>/edit` and `<out>/reload`.
-- **panels**: open every panel this module knows from the menu of its category, a rebindable chord closes and opens the Game panel, the command palette opens, filters and closes, the
+- **panels**: open every panel this module knows from the menu of its category, a rebindable chord closes and opens the App panel, the command palette opens, filters and closes, the
   `ui` scene is shown in the editor by a `play`, a `reset` and a `stop`, switch through the four workspaces (a panel of one that is not open is the finding
   `editor.workspace_panel_missing`) and end on `Scene` after "Reset to Defaults", so the next run starts at the default layout; a picture of each.
   Nothing is saved, so a write of the content file is the finding `editor.content_file_written`.
@@ -24,7 +24,7 @@ The editor runs with `--content-overlay=<out>/<session>/content-overlay` (`QaSes
 `editor.content_file_written`. The script ends by comparing the checkout's file with its bytes at the start; a difference is exit 1.
 
 Exit code: 0 no bug (known deviations do not count), 1 a bug (the session folders hold `bugs/`, `report.md`, `shots/`), 2 a bad option or an `--out` inside a
-git work tree, 77 no executable or a build without the editor (`status.runMode` Game).
+git work tree, 77 no executable or a build without the editor (`status.runMode` Play).
 """
 
 import argparse
@@ -79,8 +79,8 @@ EDITS = [  # the rename first: the later edits name the node by its new name, wh
     {"kind": "attribute", "path": RENAMED_NODE, "name": "layer", "value": str(EDITED_LAYER)},
 ]
 EDITOR_SHOT_SIZE = 1280  # the editor's text is unreadable at the session's default 640
-PALETTE_FILTER = "game"
-PALETTE_FILTER_ROW = "Game Panel"
+PALETTE_FILTER = "app panel"
+PALETTE_FILTER_ROW = "App Panel"
 PALETTE_NO_MATCH = "zzzz"
 SETTLE_FRAMES = 3
 
@@ -239,12 +239,12 @@ def ui_scene(session: QaSession) -> None:
 
 
 def chord(session: QaSession) -> None:
-    """The Game panel's chord shuts it and opens it again; the panel was opened from the menu, so it starts open."""
+    """The App panel's chord shuts it and opens it again; the panel was opened from the menu, so it starts open."""
     for expected in (False, True):
-        editor.press_chord(session, editor.GAME_PANEL_CHORD)
+        editor.press_chord(session, editor.APP_PANEL_CHORD)
         session.step(editor.PANEL_CLOSE_FRAMES)
-        if editor.panel_open(session, "Game Panel") != expected:
-            session.flag(NAME_CHORD_NO_EFFECT, f"after Ctrl+Shift+G the Game panel is {'open' if not expected else 'closed'}, expected {'open' if expected else 'closed'}")
+        if editor.panel_open(session, "App Panel") != expected:
+            session.flag(NAME_CHORD_NO_EFFECT, f"after Ctrl+Shift+G the App panel is {'open' if not expected else 'closed'}, expected {'open' if expected else 'closed'}")
     session.shot("chord-game-panel", EDITOR_SHOT_SIZE)
 
 

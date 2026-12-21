@@ -26,16 +26,16 @@ namespace BECore::Tests {
         EXPECT_EQ(ComposeWindowTitle("Own Title", "", true), "BagiEngine Editor");
     }
 
-    TEST(WindowTitleTest, GameModeTakesTheConfigTitleFirst) {
+    TEST(WindowTitleTest, PlayModeTakesTheConfigTitleFirst) {
         EXPECT_EQ(ComposeWindowTitle("Own Title", "Mahjong", false), "Own Title");
         EXPECT_EQ(ComposeWindowTitle("Own Title", "", false), "Own Title");
     }
 
-    TEST(WindowTitleTest, GameModeFallsBackToTheGameName) {
+    TEST(WindowTitleTest, PlayModeFallsBackToTheGameName) {
         EXPECT_EQ(ComposeWindowTitle("", "Mahjong", false), "Mahjong");
     }
 
-    TEST(WindowTitleTest, GameModeWithNothingIsTheEngineName) {
+    TEST(WindowTitleTest, PlayModeWithNothingIsTheEngineName) {
         EXPECT_EQ(ComposeWindowTitle("", "", false), "BagiEngine");
     }
 

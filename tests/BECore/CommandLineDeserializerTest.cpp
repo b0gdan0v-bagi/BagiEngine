@@ -339,7 +339,7 @@ namespace BECore::Tests {
     }
 
     TEST(CommandLineDeserializerTest, AFlagTheEngineCannotKnowIsSilent) {
-        Diagnosed run({"--editor", "--game", "--seed=3", "--difficulty=2", "--strict-config", "--", "--=1", "positional"}, DiagnosticsMode::Warn);
+        Diagnosed run({"--editor", "--play", "--seed=3", "--difficulty=2", "--strict-config", "--", "--=1", "positional"}, DiagnosticsMode::Warn);
         for (const String& warning : run.Warnings()) {
             ADD_FAILURE() << warning.c_str();
         }

@@ -3,7 +3,7 @@
 #include <BECore/Application/CommandLine.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/StressGame.gen.hpp>
 #include <Stress/RampController.h>
 #include <Stress/StressNames.h>
@@ -32,7 +32,7 @@ namespace BECore::Stress {
 
     StressGame::StressGame() : _context(LoadSettings()), _control(_context.GetState(), [this] { ShowActiveScene(); }) {}
 
-    IControllableGame* StressGame::AsControllable() {
+    IControllableApp* StressGame::AsControllable() {
         return &_control;
     }
 
@@ -69,7 +69,7 @@ namespace BECore::Stress {
     }
 
     StressGame* StressGame::GetActive() {
-        IGame* game = GameManager::GetInstance().GetActive();
+        IApp* game = AppManager::GetInstance().GetActive();
         return game != nullptr ? game->Cast<StressGame>() : nullptr;
     }
 

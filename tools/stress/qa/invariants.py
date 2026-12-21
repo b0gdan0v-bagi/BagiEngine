@@ -1,4 +1,4 @@
-"""The invariants of BagiStress for tools/qa (the contract is in tools/qa/CLAUDE.md, "A game's invariants module").
+"""The invariants of BagiStress for tools/qa (the contract is in tools/qa/CLAUDE.md, "An app's invariants module").
 
 The rules are those of tools/stress/CLAUDE.md, "Control API" and "The arguments and the state". The state is
 {"scene", "count", "language", "maxCount", "scenes"}; an action changes one of the first three.
@@ -76,7 +76,7 @@ def check_state(answer, previous):
 
 
 def check_action(action, result, before, after):
-    """A refused action changes nothing; an accepted one shows what was asked, in its outcome (`result` is the whole answer: game, outcome, version) and in the state."""
+    """A refused action changes nothing; an accepted one shows what was asked, in its outcome (`result` is the whole answer: app, outcome, version) and in the state."""
     found = []
     state_before, state_after = before.get("state", {}), after.get("state", {})
     if result is None:
@@ -113,7 +113,7 @@ def _rmlui_moves():
         Move(CLICK_KIND, WHEEL_METHOD, {"x": PANEL_X, "y": PANEL_Y, "dx": dx, "dy": dy, "flipped": flipped}, f"wheel {dx},{dy}{' flipped' if flipped else ''}")
         for dx, dy, flipped in WHEELS
     ]
-    return wheels + [Move(CLICK_KIND, CALL_METHOD, {"root": "game", "method": "ReloadRmlUiDocuments"}, "reload documents")]
+    return wheels + [Move(CLICK_KIND, CALL_METHOD, {"root": "app", "method": "ReloadRmlUiDocuments"}, "reload documents")]
 
 
 def _too_big(move):

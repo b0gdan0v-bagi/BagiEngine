@@ -5,10 +5,10 @@ Build with the preset `macos-coverage` (`ENGINE_COVERAGE=ON`, cmake/BagiFuzz.cma
 
     python3 CI/scripts/coverage_report.py --root . --reset    # delete the profiles of earlier runs
     ctest --preset macos-coverage                             # and / or a QA replay, a smoke, an executable by hand
-    python3 CI/scripts/coverage_report.py --root .            # in a game: engine/CI/scripts/coverage_report.py
+    python3 CI/scripts/coverage_report.py --root .            # in an app: engine/CI/scripts/coverage_report.py
 
 An instrumented executable writes a profile into `<build>/profraw` when it exits; a process that is killed or crashes writes none.
-The report takes every executable and shared library of `<build>/bin` that holds a coverage mapping, so a game needs no list. It
+The report takes every executable and shared library of `<build>/bin` that holds a coverage mapping, so an app needs no list. It
 writes `coverage.profdata`, `summary.txt` (a line per source file) and `html/index.html` into `--out`, which must be outside every git
 work tree. A source that no instrumented executable links is absent from the report, not shown as not covered. Left out by default:
 `external/`, the vendored modules of `src/Modules/`, generated code, the build folder and (without `--include-tests`) every `tests/`.

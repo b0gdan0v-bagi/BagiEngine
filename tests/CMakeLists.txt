@@ -13,8 +13,8 @@ file(GLOB_RECURSE TESTS_SOURCES
 if(NOT BE_EDITOR_ENABLED)
     file(GLOB_RECURSE SEARCHED_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Common/*.h")
     list(APPEND SEARCHED_SOURCES ${TESTS_SOURCES})
-    # Games/GameEditorTools.h is empty without the editor
-    set(EDITOR_INCLUDES "Widgets/(${BE_EDITOR_WIDGET_FOLDERS})/|Games/GameEditorTools\\.h")
+    # Games/AppEditorTools.h is empty without the editor
+    set(EDITOR_INCLUDES "Widgets/(${BE_EDITOR_WIDGET_FOLDERS})/|Games/AppEditorTools\\.h")
     while(EDITOR_INCLUDES)
         set(EDITOR_TEST_HEADERS)
         foreach(SOURCE IN LISTS SEARCHED_SOURCES)
@@ -82,7 +82,7 @@ target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOA
 
 # RuntimeModule whole: the panel models register in static initializers, and the shipped panels name models no test names (cl emits an
 # inline vtable in every unit that uses it, so nothing else pulls such a model's object out of the archive)
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene
+be_add_app_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene
     WHOLE_ARCHIVE RuntimeModule)
 
 # The cook of the textures exists on a desktop only
@@ -175,6 +175,9 @@ if(Python3_FOUND)
     add_test(NAME BagiPoolStrings
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_pool_strings.py --root ${BAGI_ENGINE_DIR}
             --allowlist ${BAGI_ENGINE_DIR}/CI/pool_strings_allowlist.txt)
+    # the names the rename of "game" (the product) to "app" removed do not come back, a merge of an older branch included: CI/scripts/check_removed_names.py
+    add_test(NAME BagiRemovedNames
+        COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_removed_names.py --root ${BAGI_ENGINE_DIR})
     # the type rules of BECore/Types/CLAUDE.md as a check (raw std::/eastl:: types, allocating calls: CI/scripts/check_types.py).
     # The engine still holds lines that other entries own (file streams, directory iterators, ...), so the check has a baseline,
     # CI/types_baseline.txt: it only shrinks, a fix removes its lines, and a new hit or a line that is gone fails the test.
@@ -206,14 +209,14 @@ if(Python3_FOUND)
     set_tests_properties(BagiHeadersStandalone PROPERTIES
         SKIP_RETURN_CODE 77
         TIMEOUT 1800)  # it compiles every header beside the other tests: only a hang may end it
-    # tools/tables: the generated configs of the tool's own fixtures are the files their generator wrote; it also runs be_add_game_tables_check
+    # tools/tables: the generated configs of the tool's own fixtures are the files their generator wrote; it also runs be_add_app_tables_check
     # (cmake/BagiEngine.cmake), the entry point a game's CI calls
-    be_add_game_tables_check(NAME BagiTablesCheckHeroes
+    be_add_app_tables_check(NAME BagiTablesCheckHeroes
         MANIFEST ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/manifest.json
         OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/expected
         CSV_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/csv
         SCHEMA ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/schema.json)
-    be_add_game_tables_check(NAME BagiTablesCheckRoster
+    be_add_app_tables_check(NAME BagiTablesCheckRoster
         MANIFEST ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/manifest.json
         OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/expected
         CSV_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/csv
@@ -238,7 +241,7 @@ if(Python3_FOUND)
     add_test(NAME BagiSkeletonSample
         COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/skeleton/make_sample_skeleton.py --check)
     # The hygiene checks read the whole tree and none of them tests behaviour: the full run (<preset>-all) has them, the everyday one does not
-    set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
+    set_tests_properties(BagiThirdPartyNotices BagiIncludeStyle BagiPoolStrings BagiRemovedNames BagiTypesCheck BagiLogCalls BagiHeadersStandalone PROPERTIES LABELS extended)
 endif()
 
 # A real TLS handshake of the platform's backend against local servers: tls_local_check.py starts a Python `ssl` WebSocket echo server

@@ -1,0 +1,11 @@
+<Bindings>
+  <context ui="BindingUi">
+    <level name="game" type="MyGame"/>
+  </context>
+  <bindings>
+    <binding id="score" on="ActionEvent" call="ui.SetVarInt" args="'score', game.score"/>
+    <binding id="tree" on="ActionEvent" call="ui.SetVarBool">
+      <when><tree type="CalcRead" path="game.over"/></when>
+    </binding>
+  </bindings>
+</Bindings>

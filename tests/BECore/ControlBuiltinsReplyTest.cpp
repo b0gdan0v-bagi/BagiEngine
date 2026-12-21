@@ -6,7 +6,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Logger/LogEvent.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIEnvironment.h>
 #include <BECore/Utils/EngineVersion.h>
@@ -25,7 +25,7 @@ namespace BECore::Tests {
         /// kFrameSeconds); pinned from what the DOM wrote before the writer
         String StatusText(bool manualClock, bool paused) {
             return Format(R"({{"deltaTime":0.125,"engineVersion":"{}","fixedDeltaTime":0.01666666753590107,"frame":2,"log":{{"errors":0,"warnings":0}},"manualClock":{},"paused":{},)"
-                          R"("playState":"Play","runMode":"Game","timeScale":1.0,"totalTime":0.25,)"
+                          R"("playState":"Play","runMode":"Play","timeScale":1.0,"totalTime":0.25,)"
                           R"("window":{{"density":1.0,"displayScale":1.0,"headless":false,"height":0,"outputHeight":0,"outputWidth":0,)"
                           R"("safeArea":{{"bottom":0.0,"left":0.0,"right":0.0,"top":0.0}},"userScale":1.0,"width":0}}}})",
                           kEngineVersion, manualClock, paused);
@@ -59,14 +59,14 @@ namespace BECore::Tests {
                 return text;
             }
 
-            GamePause pause;
+            PlayPause pause;
             ControlService service;
         };
 
     }  // namespace
 
     TEST_F(ControlBuiltinsReplyTest, PingIsPinnedToItsText) {
-        EXPECT_EQ(Ask(1, "ping"), String(R"({"id":1,"ok":true,"result":{"pong":true,"protocol":1}})"));
+        EXPECT_EQ(Ask(1, "ping"), String(R"({"id":1,"ok":true,"result":{"pong":true,"protocol":2}})"));
     }
 
     TEST_F(ControlBuiltinsReplyTest, StatusIsX) {
@@ -93,7 +93,7 @@ namespace BECore::Tests {
         };
 
         EXPECT_EQ(runModeAfter(RunMode::Editor), String("Editor"));
-        EXPECT_EQ(runModeAfter(RunMode::Game), String("Game"));
+        EXPECT_EQ(runModeAfter(RunMode::Play), String("Play"));
 
         widgets.SetWidgetLoader({});
     }

@@ -19,19 +19,19 @@ ROW_HEIGHT = 30.0
 FIELD_HEIGHT = 29.0
 SPLITTER_X = 211.0
 WIDE_DOCK = 400.0
-PANEL_TITLES = {"Viewport": "Viewport", "Scene Editor": "Scene Editor", "Console": "Console (1 errors)###Console", "Game Panel": "Game###GamePanel", "Profiler": "Profiler", "Field Help": "Field Help###FieldHelp", "Config Editor": "Config Editor###ConfigEditor", "Sprite Library": "Sprite Library###SpriteLibrary", "Asset Browser": "Asset Browser###AssetBrowser"}
+PANEL_TITLES = {"Viewport": "Viewport", "Scene Editor": "Scene Editor", "Console": "Console (1 errors)###Console", "App Panel": "App###AppPanel", "Profiler": "Profiler", "Field Help": "Field Help###FieldHelp", "Config Editor": "Config Editor###ConfigEditor", "Sprite Library": "Sprite Library###SpriteLibrary", "Asset Browser": "Asset Browser###AssetBrowser"}
 # a menu item's label ends with the id of its element, as the engine draws it
 MENUS = {
     "View": ["Command Palette...", "Preferences...", "Layouts", "Reset to Defaults", "Layout"],
     "Scene": ["Save Scene", "Viewport", "Scene Editor"],
     "Assets": ["Config Editor", "Asset Browser"],
-    "Game": ["Play / Stop", "Game Panel", "Attach to a Running Game"],
+    "App": ["Play / Stop", "App Panel", "Attach to a Running App"],
     "Agents": ["New Chat...", "Todo"],
     "Build": ["Export"],
     "Tools": ["Console", "Profiler", "Field Help"],
 }
 TOOLBAR = "##EditorRoot/##MainToolbar_1A2B3C4D"
-PALETTE_COMMANDS = ["Game Panel", "Switch Game and Editor", "Console", "Save Scene"]
+PALETTE_COMMANDS = ["App Panel", "Switch Play and Editor", "Console", "Save Scene"]
 TRANSFORM_FIELDS = 7
 CARD_ICON = "\ue194"  # any glyph of the Lucide range
 CARD_MENU = "\ue0b7##card_menu"
@@ -404,14 +404,14 @@ def test_save_of_a_clean_scene_is_an_error_and_a_marker_that_stays_is_one_too():
 
 
 def test_a_panel_opens_through_the_view_menu_and_an_open_one_is_not_toggled_shut(ed):
-    assert editor.panel_open(ed, "Scene Editor") and not editor.panel_open(ed, "Game Panel")
+    assert editor.panel_open(ed, "Scene Editor") and not editor.panel_open(ed, "App Panel")
     editor.open_panel(ed, "Scene Editor")
     assert editor.panel_open(ed, "Scene Editor")
-    editor.open_panel(ed, "Game Panel")
-    assert editor.panel_open(ed, "Game Panel") and not ed.menu_open
-    editor.close_panel(ed, "Game Panel")
-    editor.close_panel(ed, "Game Panel")
-    assert not editor.panel_open(ed, "Game Panel")
+    editor.open_panel(ed, "App Panel")
+    assert editor.panel_open(ed, "App Panel") and not ed.menu_open
+    editor.close_panel(ed, "App Panel")
+    editor.close_panel(ed, "App Panel")
+    assert not editor.panel_open(ed, "App Panel")
 
 
 def test_a_panel_whose_title_changes_is_found_by_part_of_it(ed):
@@ -435,10 +435,10 @@ def test_a_panel_that_does_not_appear_is_an_error():
 
 def test_the_menus_list_known_panels_and_name_what_they_do_not_know():
     known, unknown = editor.view_panels(FakeEditor())
-    assert known == ["Viewport", "Scene Editor", "Config Editor", "Asset Browser", "Game Panel", "Console", "Profiler", "Field Help"]
-    assert unknown == ["Attach to a Running Game", "Todo", "Export"]
+    assert known == ["Viewport", "Scene Editor", "Config Editor", "Asset Browser", "App Panel", "Console", "Profiler", "Field Help"]
+    assert unknown == ["Attach to a Running App", "Todo", "Export"]
     known, unknown = editor.view_panels(FakeEditor(menus={**MENUS, "Tools": [*MENUS["Tools"], "Timeline"]}))
-    assert unknown == ["Attach to a Running Game", "Todo", "Export", "Timeline"]
+    assert unknown == ["Attach to a Running App", "Todo", "Export", "Timeline"]
 
 
 def test_a_menu_whose_title_is_a_workspace_button_is_opened_by_its_bar_item():
@@ -490,8 +490,8 @@ def test_rows_matching_gives_the_rows_the_search_leaves_and_clears_it(ed):
 def test_the_palette_opens_by_its_chord_filters_and_takes_two_escapes_to_close(ed):
     ed.open_panels.add("Config Editor")  # its list child is not the palette's
     editor.open_palette(ed)
-    ed.imgui_type("game")
-    assert editor.palette_rows(ed) == ["Game Panel", "Switch Game and Editor"]
+    ed.imgui_type("play")
+    assert editor.palette_rows(ed) == ["Switch Play and Editor"]
     ed.imgui_type("zzzz")
     assert editor.palette_rows(ed) == []
     editor.close_palette(ed)

@@ -8,7 +8,7 @@ One section per tool: the answer, the rules of its arguments and the errors it c
 Answers `{scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}`, depth first.
 
 - A path names a place, not an object: after a node was added, removed or renamed it may name another node, so list the tree again.
-- An id names one node and stays through adds, removes, moves and renames; the id of a removed node is `node_not_found` and goes to no other node. Ids are not saved and belong to this run of the game, so a recording that must replay uses paths.
+- An id names one node and stays through adds, removes, moves and renames; the id of a removed node is `node_not_found` and goes to no other node. Ids are not saved and belong to this run of the app, so a recording that must replay uses paths.
 - Pass a listed path (a string) or id (a number) as the `node` of the scene tools; a string is always a path.
 - `node`: list only that node and what is below it. `limit`: the most nodes, 1 to 5000, default 500; `truncated` says some are left out.
 - Errors: `no_scene`, `node_not_found`, `invalid_params` (a bad path, id or limit).
@@ -41,7 +41,7 @@ Writes one field of a component of a node, as an edit in the editor's inspector 
 - `node`, `component`, `index` and `path` as in `scene_get`. The editor shows the user the node you changed, and the scene is unsaved until it is saved there.
 - No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).
 - One leaf at a time: a colour is `path="color.r"`, `value=200` (integers 0 to 255, then `g`, `b`, `a`); the whole `color`, as an object or a string, is refused (`invalid_params`, `not_a_value`). scene_put writes it whole.
-- A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Game mode only a text the game already knows, or "". A refused text is the error `interning`.
+- A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Play mode only a text the app already knows, or "". A refused text is the error `interning`.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `too_long`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
 
 ## scene_set_node
@@ -175,7 +175,7 @@ The newest `limit` (default 50) steps of the scene's edit history, oldest first,
 ## scene_save
 <!-- keywords: scene_save, save scene, write to disk, save -->
 
-Writes the active scene to its SceneConfig file (the overlay's when the game runs with `content_overlay`). Answers `{file, notes, persistent, problems, scene}`.
+Writes the active scene to its SceneConfig file (the overlay's when the app runs with `content_overlay`). Answers `{file, notes, persistent, problems, scene}`.
 
 - `problems` is `{errors, warnings}`, the counts of `content_validate` for the saved scene; errors do not stop the save, so read it (`content_validate` lists them).
 - Writes no node file and no screen (`doc_save` does). Refused with `edit_open` while an edit group is open.
@@ -198,7 +198,7 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 
 Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path, scope}]}` sorted by id.
 
-- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). `scope` keeps `game` (the product's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
+- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). `scope` keeps `app` (the app's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open
@@ -291,11 +291,11 @@ Describes one reflected type: `{name, parent?, bases, purpose, icon, abstract, c
 ## editor_state
 <!-- keywords: editor_state, editor state, unsaved, dirty, documents -->
 
-The unsaved changes of the editor panels, and the kind of game: `{anyDirty, documents, gameType?}`, the documents sorted by `id`.
+The unsaved changes of the editor panels, and the kind of app: `{anyDirty, documents, appType?}`, the documents sorted by `id`.
 
 - A document is `{id, kind, name, dirty, path, file}`: `kind` is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or `doc_save`, for a document no panel holds) would write; `path` is the virtual path (`config/SceneConfig.xml`) and `file` the real file a save writes (the copy in the `content_overlay`, when one was given).
-- `gameType` is the type of the active game: `ProjectGame` is a data-only game, any other a C++ game (topic `start`, recipe "Which game is open"). Left out when no game is active, which is the editing mode: it is there while the game plays.
-- A game in the Game run mode is an error.
+- `appType` is the type of the active app: `ProjectGame` is a data-only app, any other a C++ app (topic `start`, recipe "Which app is open"). Left out when no app is active, which is the editing mode: it is there while the app plays.
+- An app in the Play run mode is an error.
 
 ## script_list
 <!-- keywords: script_list, scripts, list scripts, luau files -->
@@ -342,9 +342,9 @@ What scripts printed and their errors (with file and line): `{lines: [{sequence,
 ## script_guide
 <!-- keywords: script_guide, script guide, luau reference, script api -->
 
-The guide of the Luau script API of this game; read it before you write a script.
+The guide of the Luau script API of this app; read it before you write a script.
 
-- With no `type`: how a script runs, a worked example, the roots, global events and components this game has, with their fields, and for a game with UI canvases their element types, what an element is made of and the paths to it.
+- With no `type`: how a script runs, a worked example, the roots, global events and components this app has, with their fields, and for an app with UI canvases their element types, what an element is made of and the paths to it.
 - `type`: one type of that list (or one its annotations name), for the types of its fields and its methods, its ancestors' too.
 
 ## editor_selection
@@ -357,7 +357,7 @@ What the person has selected in the Scene Editor: `{scene, count, truncated, pri
 ## viewport_screenshot
 <!-- keywords: viewport_screenshot, viewport, screenshot, picture of the scene, editor view -->
 
-A picture of the Viewport: what the game draws in the scene being edited, without the editor's gizmos, outlines or panels. The whole window is `screenshot`.
+A picture of the Viewport: what the app draws in the scene being edited, without the editor's gizmos, outlines or panels. The whole window is `screenshot`.
 
 - `max_size`: the longer side is shrunk to at most this many pixels, 16 to 4096.
 - Refused with `viewport_not_shown` when the Viewport is closed or off the screen.
@@ -421,7 +421,7 @@ Asks a job to cancel, as the panel's Cancel button does, and answers `{id, state
 ## asset_list
 <!-- keywords: asset_list, list files, content files, textures, sounds, fonts, models, assets by kind -->
 
-The content files of the game by kind: `{assets: [{kind, path, sprites?}], total, truncated}`, sorted by `path`.
+The content files of the app by kind: `{assets: [{kind, path, sprites?}], total, truncated}`, sorted by `path`.
 
 - `kind`: `Texture`, `Font`, `Sound`, `Model`, `Material`, `UiDocument`, `Node`, `Scene`, `Config` or `Other` (case ignored); none: every kind. `folder`: a virtual folder, every file below it (`assets/ui`). `name`: a text the file name contains.
 - `limit`: 1 to 500, default 200; `total` counts every match and `truncated` says rows were cut: narrow the query.
@@ -431,7 +431,7 @@ The content files of the game by kind: `{assets: [{kind, path, sprites?}], total
 ## asset_import
 <!-- keywords: asset_import, import, file from disk, png, wav, font, sprite entry, copy into assets -->
 
-Copies a picture, sound, font or model of this machine into the game's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
+Copies a picture, sound, font or model of this machine into the app's `assets/`: `{path, kind, bytes, width?, height?, sprite?, savedLibrary}`.
 
 - `source`: the absolute path of the file; at most 64 MiB. It must be what its extension says: a picture decodes, a sound decodes, a font has its magic bytes, a `.glb` is read by the engine's own import (see `model_check`): one it refuses is `unsupported_asset` with the importer's sentence, nothing written, and a good one answers `model: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}`. A script is `script_write`'s; a scene, node file, screen, material or config is the `doc_*` and `scene_*` tools'.
 - `folder`: `assets` or `assets/<part>/...` of letters, digits, `_` and `-`; none: `assets/textures`, `assets/fonts`, `assets/sounds` or `assets/models` by kind. Missing folders are made. `name`: the file name without its extension, letters, digits, `_`, `-`; none: the source's. The extension is the source's, in lower case.
@@ -442,10 +442,10 @@ Copies a picture, sound, font or model of this machine into the game's `assets/`
 ## asset_delete
 <!-- keywords: asset_delete, delete a file, remove texture, remove sound, remove script, unused file -->
 
-Deletes a file of the game's `assets/` for good, with no undo: `{path, lowerLayerShows}`. Delete only a file you made or the person asked you to remove.
+Deletes a file of the app's `assets/` for good, with no undo: `{path, lowerLayerShows}`. Delete only a file you made or the person asked you to remove.
 
 - `path`: virtual, as `asset_list` or `script_list` gives it, in the same letters.
-- It takes a picture, sound, font, model, material, screen, script or another listed file of the game's own `assets/`. A file of the engine or reached through a link, a config, a scene file and a run with a content overlay are `asset_protected`.
+- It takes a picture, sound, font, model, material, screen, script or another listed file of the app's own `assets/`. A file of the engine or reached through a link, a config, a scene file and a run with a content overlay are `asset_protected`.
 - There is no force: any unsaved document is `unsaved_changes`; a file that saved content, a sprite entry or a script names is `asset_in_use`, which lists them (take the use out and save first); a file that could not be read is `check_incomplete`. A path that a script builds from parts is not seen: read the scripts that may.
 - `lowerLayerShows`: the path still leads to a file of the engine.
 - Errors: `invalid_params` (a path outside `assets/`), `asset_not_found`, `asset_protected`, `unsaved_changes`, `asset_in_use`, `check_incomplete`, `delete_failed`.
@@ -455,42 +455,42 @@ Deletes a file of the game's `assets/` for good, with no undo: `{path, lowerLaye
 
 Reads a `.glb` with the engine's own import, as `asset_import` does, and imports nothing: `{ok, error?, model?: {meshes, vertices, triangles, materials, images, skins, joints, clips, warnings}}`.
 
-- `source`: the absolute path of a file on this machine, or a virtual path of the game under `assets/`. The name must end in `.glb`; at most 64 MiB.
+- `source`: the absolute path of a file on this machine, or a virtual path of the app under `assets/`. The name must end in `.glb`; at most 64 MiB.
 - A file the engine refuses is an answer, not a failed call: `ok: false` and the importer's sentence in `error`. `warnings` are what the import accepts but a person should know (a primitive that is no triangle list, say).
 - Errors: `invalid_params` (a missing `source`, a relative path outside `assets/`, a file over the limit), `source_not_found`, `unsupported_asset` (not a `.glb`), `import_failed`.
 
 ## play
-<!-- keywords: play, play, start game, run the game -->
+<!-- keywords: play, play, start app, run the app -->
 
-Starts the game from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
+Starts the app from the scenes being edited and answers `{playState: "Play"}`. Until `stop` the scene cannot be saved.
 
-- A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ game shows its own scene.
-- It acts at once, and the game then runs on by itself, between your calls too: `editor_command("game.pause")` (a toggle, released by `stop`) holds it. When `status` already says `Play` the person is playing: leave it.
-- Refused with `not_editor` in the Game run mode.
+- A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ app shows its own scene.
+- It acts at once, and the app then runs on by itself, between your calls too: `editor_command("play.pause")` (a toggle, released by `stop`) holds it. When `status` already says `Play` the person is playing: leave it.
+- Refused with `not_editor` in the Play run mode.
 
 ## stop
-<!-- keywords: stop, stop, stop game, back to edit -->
+<!-- keywords: stop, stop, stop app, back to edit -->
 
-Stops the game and brings the scenes back as they were at `play`, dropping what the game did to them. Answers `{playState}`.
+Stops the app and brings the scenes back as they were at `play`, dropping what the app did to them. Answers `{playState}`.
 
-- Refused with `not_editor` in the Game run mode.
+- Refused with `not_editor` in the Play run mode.
 
 ## step
 <!-- keywords: step, step, frames, advance, run frames -->
 
 Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock after them.
 
-- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The game also runs between calls; while `editor_command("game.pause")` holds it (the same command releases it, and so does `stop`), `step` runs exactly its frames. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
+- The editor runs on its real clock: the call waits until that many frames are drawn and ignores `dt`. The app also runs between calls; while `editor_command("play.pause")` holds it (the same command releases it, and so does `stop`), `step` runs exactly its frames. Keep `frames` to a few hundred: a call that waits longer than 120 seconds ends as a timeout while the frames still run.
 
 ## status
-<!-- keywords: status, status, run mode, frame, game state -->
+<!-- keywords: status, status, run mode, frame, app state -->
 
 The editor's clock (`frame`, `time`, the manual clock), `playState`, `runMode`, `window`, `engineVersion` and `log`: the warnings and errors logged since its start.
 
-- `runMode` "Editor" or "Game"; `playState` "Play" while a game runs.
+- `runMode` "Editor" or "Play"; `playState` "Play" while an app runs.
 
 ## screenshot
-<!-- keywords: screenshot, screenshot, picture, window, look at the game -->
+<!-- keywords: screenshot, screenshot, picture, window, look at the app -->
 
 A picture of the whole editor window as it is presented, panels included. The Viewport's own picture is `viewport_screenshot`.
 
@@ -500,29 +500,29 @@ A picture of the whole editor window as it is presented, panels included. The Vi
 ## ui_tree
 <!-- keywords: ui_tree, ui tree, canvas, elements, buttons, text -->
 
-The in-game UI of the active scene: `{scene, canvases}` with the elements, as of the last drawn frame.
+The in-app UI of the active scene: `{scene, canvases}` with the elements, as of the last drawn frame.
 
 - An element has `rect`, `outputRect`, `text`, `action` and `disabled`; the layout `issues` come in the answer.
 
 ## ui_click
-<!-- keywords: ui_click, click a button, toggle, slider, press in the game -->
+<!-- keywords: ui_click, click a button, toggle, slider, press in the app -->
 
-Presses the visible button, toggle or slider called `name` of the playing game, as a person does, and answers `{clicked, canvas, x, y, consumed, takenBy, action?, value?}`.
+Presses the visible button, toggle or slider called `name` of the playing app, as a person does, and answers `{clicked, canvas, x, y, consumed, takenBy, action?, value?}`.
 
-- `play()` first and `step()` a frame, so the elements have rects. While the scenes are edited it is refused with `no_active_game`: nothing is pressed.
+- `play()` first and `step()` a frame, so the elements have rects. While the scenes are edited it is refused with `no_active_app`: nothing is pressed.
 - `canvas`: the node of the canvas, when the name repeats. `at`: 0 to 1 across the element's width (default the middle); 0 and 1 ask a slider for its minimum and maximum.
-- `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the game sets its variable: `step()`, then `ui_tree()`.
-- Errors: `invalid_params`, `no_active_game`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
+- `takenBy` is `element`, `target` (something drawn above took it; `action` and `value` are then empty) or `none`. A toggle or slider changes only when the app sets its variable: `step()`, then `ui_tree()`.
+- Errors: `invalid_params`, `no_active_app`, `no_scene`, `not_found`, `not_clickable` (hidden, no area, covered, not a button; the message says which).
 
 ## click_at
 <!-- keywords: click_at, click a point, scene object, board cell, right click -->
 
-Moves the pointer to a point of the playing game, presses and releases, and answers `{x, y, outputX, outputY, consumed}`: the way to click a scene object, which `ui_click` cannot name.
+Moves the pointer to a point of the playing app, presses and releases, and answers `{x, y, outputX, outputY, consumed}`: the way to click a scene object, which `ui_click` cannot name.
 
 - `space` "output" (default): `x` and `y` are the output pixels of the Viewport, as the `outputRect` of `ui_tree()`: not those of `screenshot()` (the whole window) or `viewport_screenshot()` (shrunk to 1024 pixels unless `max_size` says more).
 - `space` "scene": scene units of the active scene, as the `x` and `y` of a node, with no `outputRect` needed. `step` first: the fit of the last drawn frame maps them (`no_scene` without one).
 - `button`: "left" (default), "right" or "middle". `consumed` says whether a canvas or a pointer target took the press.
-- Errors: `invalid_params`, `no_active_game` while the scenes are edited.
+- Errors: `invalid_params`, `no_active_app` while the scenes are edited.
 
 ## log_mark
 <!-- keywords: log_mark, log mark, log position, before an action -->

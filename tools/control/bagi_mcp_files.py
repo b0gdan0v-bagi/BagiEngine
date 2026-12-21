@@ -1,8 +1,8 @@
-"""The agent's file tools over the game folder and the art session (tools/control/CLAUDE.md, "The tool profiles").
+"""The agent's file tools over the app folder and the art session (tools/control/CLAUDE.md, "The tool profiles").
 
-`game_docs` reads the game's markdown docs and `view_variant` shows a picture the editor's current art run made. Each function takes `call(method,
+`app_docs` reads the app's markdown docs and `view_variant` shows a picture the editor's current art run made. Each function takes `call(method,
 params)`, the control call of the tool server, so it is tested without a server or an editor and imports no `mcp`. A model never gets a way to open a
-file of its choice: `game_docs` takes a name that must match the allowlist below and a file that is a plain file reached without crossing a link,
+file of its choice: `app_docs` takes a name that must match the allowlist below and a file that is a plain file reached without crossing a link,
 and `view_variant` takes a seed and opens only the path the editor reported for it. Every refusal says why and has read nothing.
 """
 
@@ -22,14 +22,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shots"))
 import png_ops  # noqa: E402  (also puts the PNG reader on sys.path)
 from png_reader import CHANNELS, PngError, read_png  # noqa: E402
 
-# The names `game_docs` serves, relative to the game folder: the documents of the game and, when the game carries the engine, of `engine/`.
+# The names `app_docs` serves, relative to the app folder: the documents of the app and, when the app carries the engine, of `engine/`.
 DOC_PATH = re.compile(r"(engine/)?(README\.md|CLAUDE\.md|docs/.+\.md|.+/CLAUDE\.md)")
 MAX_PATH_CHARS = 256
 MAX_DOC_BYTES = 64 * 1024
 MAX_LISTED = 300
-# A walk that meets more folders than this stops and says so: a game folder holds assets, and the listing must not take seconds
+# A walk that meets more folders than this stops and says so: an app folder holds assets, and the listing must not take seconds
 MAX_WALKED_FOLDERS = 4000
-# Folders that hold no doc of the game (hidden folders, `.git` among them, are skipped by their name): build output, vendored code
+# Folders that hold no doc of the app (hidden folders, `.git` among them, are skipped by their name): build output, vendored code
 SKIPPED_FOLDERS = frozenset({"build", "external", "node_modules"})
 # Names Windows opens as devices whatever their extension
 RESERVED_NAMES = frozenset({"con", "prn", "aux", "nul", *(f"com{n}" for n in range(1, 10)), *(f"lpt{n}" for n in range(1, 10))})
@@ -44,7 +44,7 @@ PNG_SUFFIX = ".png"
 PNG_HEADER_END = 24  # the signature (8), the IHDR chunk's length and name (8), its width and height (8)
 FILE_ATTRIBUTE_REPARSE_POINT = 0x400  # a Windows junction or any other reparse point, which `lstat` does not call a link
 
-NO_ROOT = "the editor reports no game folder: the Generate panel's art session gives it, so the editor needs that panel (it need not be open)"
+NO_ROOT = "the editor reports no app folder: the Generate panel's art session gives it, so the editor needs that panel (it need not be open)"
 
 
 def _integer(value: Any) -> bool:
@@ -62,14 +62,14 @@ def _is_link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def _game_root(call: Call) -> str:
-    """The real path of the game folder, the base every check measures from: a game reached through a link is the same game."""
-    root = _artgen_state(call).get("gameRoot")
+def _app_root(call: Call) -> str:
+    """The real path of the app folder, the base every check measures from: an app reached through a link is the same app."""
+    root = _artgen_state(call).get("appRoot")
     if not isinstance(root, str) or not root or not os.path.isabs(root):
         raise ToolRefused(NO_ROOT)
     real = os.path.realpath(root)
     if not os.path.isdir(real):
-        raise ToolRefused("the game folder the editor reports is not a folder on this machine")
+        raise ToolRefused("the app folder the editor reports is not a folder on this machine")
     return real
 
 
@@ -84,7 +84,7 @@ def _segment_problem(segment: str) -> str | None:
 
 
 def path_problem(path: Any) -> str | None:
-    """Why `path` is not a name `game_docs` serves, or None when it is. Looks at the text only: it touches no file."""
+    """Why `path` is not a name `app_docs` serves, or None when it is. Looks at the text only: it touches no file."""
     if not isinstance(path, str):
         return "path must be text"
     if len(path) > MAX_PATH_CHARS:
@@ -98,7 +98,7 @@ def path_problem(path: Any) -> str | None:
         if problem:
             return f"path has {problem}"
     if not DOC_PATH.fullmatch(path):
-        return "path is not a game doc: only README.md, CLAUDE.md, docs/**/*.md and CLAUDE.md of a folder (also under engine/) are served"
+        return "path is not an app doc: only README.md, CLAUDE.md, docs/**/*.md and CLAUDE.md of a folder (also under engine/) are served"
     return None
 
 
@@ -158,29 +158,29 @@ def _checked_doc_file(root: str, path: str) -> str:
         try:
             info = os.lstat(current)
         except OSError:
-            raise ToolRefused(f"'{path}' does not exist; game_docs with no path lists the docs") from None
+            raise ToolRefused(f"'{path}' does not exist; app_docs with no path lists the docs") from None
         if _is_link(info):
             raise ToolRefused(f"'{path}' goes through a link; links are not followed")
         last = index == len(parts) - 1
         if last and not stat.S_ISREG(info.st_mode):
             raise ToolRefused(f"'{path}' is not a plain file")
         if not last and not stat.S_ISDIR(info.st_mode):
-            raise ToolRefused(f"'{path}' does not exist; game_docs with no path lists the docs")
+            raise ToolRefused(f"'{path}' does not exist; app_docs with no path lists the docs")
     if os.path.commonpath([root, os.path.realpath(current)]) != root:
-        raise ToolRefused(f"'{path}' is outside the game folder")
+        raise ToolRefused(f"'{path}' is outside the app folder")
     return current
 
 
-def game_docs(call: Call, path: str = "") -> dict[str, Any]:
-    """The markdown docs of the game, read only. With no `path` it lists the names; with one it answers that file, cut at `MAX_DOC_BYTES`."""
+def app_docs(call: Call, path: str = "") -> dict[str, Any]:
+    """The markdown docs of the app, read only. With no `path` it lists the names; with one it answers that file, cut at `MAX_DOC_BYTES`."""
     if path == "":
-        root = _game_root(call)
+        root = _app_root(call)
         names, cut = _listing(root)
         return {"files": names, "truncated": cut}
     problem = path_problem(path)
     if problem:
         raise ToolRefused(problem)
-    root = _game_root(call)
+    root = _app_root(call)
     descriptor = _open_plain_file(_checked_doc_file(root, path))
     data = _read_at_most(descriptor, MAX_DOC_BYTES)
     cut = len(data) > MAX_DOC_BYTES

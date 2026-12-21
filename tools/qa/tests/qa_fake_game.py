@@ -20,12 +20,12 @@ Knobs (the number is the 1-based count of `perform_action` calls):
   QA_FAKE_CRASH_AT=N         the Nth action makes the game exit at once without an answer
   QA_FAKE_NO_UI=1            `ui_tree` has a canvas with no elements
   QA_FAKE_WINDOW=1           the game serves `set_window {width, height}` (a size of 0 is `invalid_params`) and `status` shows `window`
-  QA_FAKE_EDITOR=1           an editor build: `status.runMode` is `Editor` (else `Game`); `imgui_find` lists the windows `Scene Editor` and `Game Panel` and
+  QA_FAKE_EDITOR=1           an editor build: `status.runMode` is `Editor` (else `Play`); `imgui_find` lists the windows `Scene Editor` and `Game Panel` and
                              the items `Save` (Scene Editor) and `Close` (in both windows, so a click on it is ambiguous); `imgui_input` answers like the real one,
                              and a click on `Save` clears the dirty flag and writes the text QA_FAKE_SAVE_TEXT: into `config/SceneConfig.xml` of the
                              `--content-overlay=<dir>` it was given, else (no overlay, or QA_FAKE_WRITE_CHECKOUT) into the file QA_FAKE_CONTENT_FILE;
-                             `editor_state` serves one `scene` document whose `file` is that target. The editor starts editing: `list_games` names no
-                             active game and get_state, list_actions, perform_action and reset are `no_active_game` until `play`, which starts the game anew
+                             `editor_state` serves one `scene` document whose `file` is that target. The editor starts editing: `list_apps` names no
+                             active game and get_state, list_actions, perform_action and reset are `no_active_app` until `play`, which starts the game anew
                              (count 0, version 1); `stop` ends it
   QA_FAKE_DIRTY=1            the scene document starts dirty (an edit was made)
   QA_FAKE_WRITE_CHECKOUT=1   Save writes QA_FAKE_CONTENT_FILE even when an overlay was given (an engine that ignores the flag)
@@ -88,7 +88,7 @@ def main() -> int:
         Path(editor_dir_out).write_text(os.environ.get("BAGI_EDITOR_DIR", "") + "\n", encoding="utf-8")
 
     def full_state() -> dict:
-        return {"game": "Fake", "version": state["version"], "state": {"count": state["count"]}}
+        return {"app": "Fake", "version": state["version"], "state": {"count": state["count"]}}
 
     def inc() -> None:
         state["count"] += 1
@@ -126,7 +126,7 @@ def main() -> int:
         state["window"] = [width, height]
         return {"width": width, "height": height}
 
-    served = ["get_state", "list_actions", "list_games", "list_methods", "perform_action", "ping", "quit", "reset", "screenshot", "status", "step", "ui_click", "ui_tree"]
+    served = ["get_state", "list_actions", "list_apps", "list_methods", "perform_action", "ping", "quit", "reset", "screenshot", "status", "step", "ui_click", "ui_tree"]
     if window_served:
         served.append("set_window")
     if editor:
@@ -168,9 +168,9 @@ def main() -> int:
     def handle(method: str, params: dict | None):
         params = params or {}
         if method == "ping":
-            return {"pong": True, "protocol": 1}
+            return {"pong": True, "protocol": 2}
         if method == "status":
-            answer = {"frame": state["frame"], "manualClock": "--manual-clock" in args, "runMode": "Editor" if editor else "Game"}
+            answer = {"frame": state["frame"], "manualClock": "--manual-clock" in args, "runMode": "Editor" if editor else "Play"}
             if window_served:
                 answer["window"] = state["window"]
             answer["playState"] = "Edit" if editing[0] else "Play"
@@ -181,16 +181,16 @@ def main() -> int:
             editing[0] = method == "stop"
             return {"playState": "Edit" if editing[0] else "Play"}
         if editing[0] and method in ("get_state", "list_actions", "perform_action", "reset"):
-            raise FakeError("no_active_game", "no game is active while the scenes are edited: call 'play' first")
+            raise FakeError("no_active_app", "no game is active while the scenes are edited: call 'play' first")
         if method == "list_methods":
             return {"methods": [{"name": name, "summary": "", "params": []} for name in sorted(served)]}
-        if method == "list_games":
-            games = {"games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            games = {"apps": [{"name": "Fake", "controllable": True}]}
             return games if editing[0] else {"active": "Fake", **games}
         if method == "get_state":
             return full_state()
         if method == "list_actions":
-            return {"game": "Fake", "version": state["version"], "actions": [{"type": "noop"}, {"type": "inc"}]}
+            return {"app": "Fake", "version": state["version"], "actions": [{"type": "noop"}, {"type": "inc"}]}
         if method == "perform_action":
             state["actions"] += 1
             number = state["actions"]
@@ -208,14 +208,14 @@ def main() -> int:
             if number == 1 and os.environ.get("QA_FAKE_LATE_WARNING"):
                 late.append("[Warning] [12:00:00.000] a late warning")
             if number == knob("QA_FAKE_QUIT_AT"):
-                raise QuitServer({"game": "Fake", "version": state["version"]})
-            return {"game": "Fake", "version": state["version"], "outcome": params}
+                raise QuitServer({"app": "Fake", "version": state["version"]})
+            return {"app": "Fake", "version": state["version"], "outcome": params}
         if method == "reset":
             if os.environ.get("QA_FAKE_REFUSE_RESET"):
                 raise FakeError("invalid_params", "no such start")
             state["count"] = params.get("count", 0)
             state["version"] += 1
-            return {"game": "Fake", "version": state["version"]}
+            return {"app": "Fake", "version": state["version"]}
         if method == "step":
             state["frame"] += params.get("frames", 1)
             return {"frame": state["frame"]}

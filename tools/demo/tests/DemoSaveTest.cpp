@@ -74,7 +74,7 @@ namespace BECore::Demo::Tests {
             _renderer->width = kStressViewWidth;
             _renderer->height = kStressViewHeight;
             GiveDevice();
-            BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
+            BECore::Tests::Require(AppManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(scene);
             ASSERT_EQ(GetScene().GetName(), scene);
             for (int i = 0; i < kSomeFrames; ++i) {
                 Update();
@@ -150,7 +150,7 @@ namespace BECore::Demo::Tests {
     /// write no note
     TEST_F(DemoSaveTest, ASaveOfTheShowcaseAfterSomeFramesKeepsEveryNode) {
         LoadScene();
-        BECore::Tests::Require(GameManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(DemoShowcaseNames::scene);
+        BECore::Tests::Require(AppManager::GetInstance().GetActive()->Cast<DemoGame>()).SwitchScene(DemoShowcaseNames::scene);
         ASSERT_EQ(GetScene().GetName(), DemoShowcaseNames::scene);
         for (int i = 0; i < kSomeFrames; ++i) {
             Update();

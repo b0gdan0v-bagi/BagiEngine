@@ -4,10 +4,10 @@ The generation service's link to the editor (tools/artgen/CLAUDE.md, "The editor
 pulls requests of the Generate panel and runs them with artgen_service.
 
     python3 tools/artgen/artgen_bridge.py [--host 127.0.0.1] [--port 8765] [--generator comfyui|fake] [--url URL] [--exit-with-editor]
-                                          [--engine <a game executable>] [--blender <Blender>]
+                                          [--engine <an app executable>] [--blender <Blender>]
 
 Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `artgen_poll` with the
-providers' statuses and the game's presets; the answer gives the game root, a new request once and a cancel once. A request runs on
+providers' statuses and the app's presets; the answer gives the app root, a new request once and a cancel once. A request runs on
 the generator of its preset's provider, on a worker thread; its progress, each image and the end go back as `artgen_progress`,
 `artgen_image` and `artgen_done`, and what a paid run may cost and did cost as `artgen_spend_report`. A setup action of the
 panel (`setup`: Plan, Install, Start, Stop of the local generator, artgen_setup.py) runs the same way and reports with
@@ -50,7 +50,7 @@ RECONNECT_S = 2.0
 FIRST_CONNECT_S = 60.0
 # What the editor's activity journal calls the bridge
 CLIENT_NAME = "artgen"
-# The editor answers with this while the Generate panel has never been created (Game mode, an editor without the panel)
+# The editor answers with this while the Generate panel has never been created (Play mode, an editor without the panel)
 UNKNOWN_METHOD = "unknown_method"
 # The name rule of the editor's sets (ArtGenAccept IsValidSpriteName): one segment of a set's folder, a file stem
 NAME_SEGMENT = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -60,15 +60,15 @@ class ShutdownRequested(Exception):
     """The editor's panel asked the bridge to exit (Disconnect)."""
 
 
-def load_request_preset(request, game_root):
-    """The preset of a request: a name (the game's file, else the engine's starter) or the form's content inline, checked by the
+def load_request_preset(request, app_root):
+    """The preset of a request: a name (the app's file, else the engine's starter) or the form's content inline, checked by the
     same rules as a file; a draft is named `draft` in the provenance."""
     preset = request.get("preset")
     if isinstance(preset, dict):
         label = f"the draft of '{request.get('presetName')}'" if request.get("presetName") else "the draft"
-        return artgen_preset.parse_preset(preset, artgen_preset.DRAFT, game_root, label=label, source=artgen_preset.DRAFT)
+        return artgen_preset.parse_preset(preset, artgen_preset.DRAFT, app_root, label=label, source=artgen_preset.DRAFT)
     if isinstance(preset, str):
-        return artgen_preset.find_preset(preset, game_root)
+        return artgen_preset.find_preset(preset, app_root)
     raise artgen_service.RequestError("the request names no preset")
 
 
@@ -103,10 +103,10 @@ def preset_price(generator, preset):
     return {} if price is None else {"price": {"perImage": price}}
 
 
-def resolve_out_dir(game_root, out_dir):
-    """The folder of a request's `outDir`: a relative, `/`-separated path of names under `<game root>/artgen/out`. Anything else (an
-    absolute path, a drive, `..`, a backslash, an empty segment) is refused, so a request can never write outside the game's out folder."""
-    base = Path(game_root) / "artgen" / "out"
+def resolve_out_dir(app_root, out_dir):
+    """The folder of a request's `outDir`: a relative, `/`-separated path of names under `<app root>/artgen/out`. Anything else (an
+    absolute path, a drive, `..`, a backslash, an empty segment) is refused, so a request can never write outside the app's out folder."""
+    base = Path(app_root) / "artgen" / "out"
     if out_dir is None:
         return base
     if not isinstance(out_dir, str):
@@ -156,7 +156,7 @@ class Bridge:
         self.setup = setup  # artgen_setup.LocalSetup or a fake; None refuses every setup action
         self.clock = clock
         self.log = log
-        self.game_root = None
+        self.app_root = None
         self._status = None
         self._presets = []
         self._workflows = []
@@ -202,10 +202,10 @@ class Bridge:
             self._choices = default.choices()
         self._presets = []
         self._workflows = []
-        if self.game_root:
-            for name, preset in artgen_preset.find_presets(self.game_root).items():
+        if self.app_root:
+            for name, preset in artgen_preset.find_presets(self.app_root).items():
                 if isinstance(preset, Exception):
-                    entry = {"name": name, "title": name, "source": getattr(preset, "source", "game"), "error": str(preset)}
+                    entry = {"name": name, "title": name, "source": getattr(preset, "source", "app"), "error": str(preset)}
                     if isinstance(getattr(preset, "data", None), dict):
                         entry["preset"] = preset.data
                         provider = preset.data.get(artgen_preset.PROVIDER_KEY, artgen_preset.DEFAULT_PROVIDER)
@@ -216,7 +216,7 @@ class Bridge:
                     self._presets.append({"name": name, "title": preset.title, "source": preset.source, "kind": preset.kind,
                                           "provider": preset.provider, "preset": preset.data,
                                           **preset_price(self.providers.get(preset.provider), preset)})
-            for name, workflow in artgen_comfyui.find_workflows(self.game_root).items():
+            for name, workflow in artgen_comfyui.find_workflows(self.app_root).items():
                 if isinstance(workflow, Exception):
                     self._workflows.append({"name": name, "error": str(workflow)})
                 else:
@@ -235,9 +235,9 @@ class Bridge:
             raise ShutdownRequested()
         if answer.get("refresh"):
             self._status_at = None  # the editor saved a preset: look at the files again on the next tick
-        root = answer.get("gameRoot") or None
-        if root != self.game_root:
-            self.game_root = root
+        root = answer.get("appRoot") or None
+        if root != self.app_root:
+            self.app_root = root
             self._status_at = None  # the presets are the new game's
         request = answer.get("request")
         if request and not self.busy:
@@ -282,18 +282,18 @@ class Bridge:
 
         done = {"id": run_id, "status": "ok"}
         try:
-            if not self.game_root:
-                raise artgen_service.RequestError("the editor gave no game root")
-            out_dir = resolve_out_dir(self.game_root, request.get("outDir"))
+            if not self.app_root:
+                raise artgen_service.RequestError("the editor gave no app root")
+            out_dir = resolve_out_dir(self.app_root, request.get("outDir"))
             name = request.get("name")
             name = "" if name is None else check_name(name, "name")
-            preset = load_request_preset(request, self.game_root)
+            preset = load_request_preset(request, self.app_root)
             generator = self.providers.get(preset.provider)
             if generator is None:
                 raise artgen_service.RequestError(f"the service has no generator for the provider '{preset.provider}'")
             service_request = artgen_service.Request(
                 preset, request.get("subject", ""), int(request.get("count") or 1), request.get("seed"), out_dir, name,
-                request.get("reference"), Path(self.game_root), min_pass=optional_int(request, "minPass"), extra=optional_int(request, "extra"),
+                request.get("reference"), Path(self.app_root), min_pass=optional_int(request, "minPass"), extra=optional_int(request, "extra"),
                 max_cost=request.get("maxCost"), engine_program=self.engine_program, blender_program=self.blender_program,
             )
             artgen_service.generate(service_request, generator, progress, cancel, ledger=self.ledger)
@@ -408,7 +408,7 @@ def serve(host, port, generators, log=print, setup=None, exit_with_editor=False,
                     if error.code != UNKNOWN_METHOD:
                         raise
                     if not waiting_for_panel:
-                        log("the editor has no Generate panel yet (Game mode?): waiting")
+                        log("the editor has no Generate panel yet (Play mode?): waiting")
                         waiting_for_panel = True
                     time.sleep(RECONNECT_S)
         except ShutdownRequested:
@@ -435,7 +435,7 @@ def main(argv=None):
     parser.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
     parser.add_argument("--exit-with-editor", action="store_true", help="exit when the editor goes away (the panel started this bridge)")
     parser.add_argument("--log", type=Path, help="append the bridge's lines to this file (the panel starts it without a console)")
-    parser.add_argument("--engine", help="the game executable that judges a model (default: engineProgram of local.json)")
+    parser.add_argument("--engine", help="the app executable that judges a model (default: engineProgram of local.json)")
     parser.add_argument("--blender", help="the Blender program that cleans a model (default: blenderProgram of local.json, PATH)")
     args = parser.parse_args(argv)
     if args.log:

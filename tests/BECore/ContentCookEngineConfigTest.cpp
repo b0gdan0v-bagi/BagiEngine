@@ -25,11 +25,11 @@ namespace BECore::Tests {
         constexpr Array<ListedConfig, 41> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},
-            {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Game mode never reads "
+            {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Play mode never reads "
                               "it and a build without the editor cannot read its types"},
-            {"EditorConfig", "read by the editor's layout widget: Game mode never reads it and a build without the editor cannot read its type"},
+            {"EditorConfig", "read by the editor's layout widget: Play mode never reads it and a build without the editor cannot read its type"},
             {"FileChangesPanel", "an editor-only panel asset read from XML so that its hot reload works (`WidgetsConfig` is the precedent); a pure `PanelAsset` has no cooker"},
-            {"GamePanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"AppPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ShadersPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ConfigEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ConsolePanel", "an editor-only panel asset, like FileChangesPanel"},
@@ -40,7 +40,7 @@ namespace BECore::Tests {
             {"PoolStringsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"PreferencesPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"EditorDialogsPanel", "an editor-only panel asset, like FileChangesPanel"},
-            {"NewGamePanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"NewAppPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"AttachPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"SceneDialogsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"MainToolbarPanel", "an editor-only panel asset, like FileChangesPanel"},
@@ -70,11 +70,11 @@ namespace BECore::Tests {
         /// Files whose widget types only the application executable registers, so the executable of this test cannot read them: `<exe> --cook-verify`
         /// checks them (the ctest entry of each executable that has the widgets)
         constexpr Array<ListedConfig, 1> kApplicationOnly = {{
-            {"GameWidgetsConfig", "a WidgetList of widgets that only the application executable registers"},
+            {"PlayWidgetsConfig", "a WidgetList of widgets that only the application executable registers"},
         }};
 
         /// Cookers that no file of the engine's `config/` feeds: a game's file or a library the engine ships none of
-        constexpr Array<StringView, 2> kWithoutShippedFile = {"GamesConfig", "TextureLibrary"};
+        constexpr Array<StringView, 2> kWithoutShippedFile = {"AppsConfig", "TextureLibrary"};
 
         /// The descriptors of the engine's `config/shaders`: one per `ShaderIds` name, the two of the SDL GPU module and those of the stock sprite materials
         constexpr Array<StringView, 29> kShippedShaders = {"Draw2D",
@@ -268,14 +268,14 @@ namespace BECore::Tests {
         }
     }
 
-    TEST_F(ContentCookEngineConfigTest, TheTextureLibraryAndAGamesConfigOfAGameCookAndVerifyEqual) {
+    TEST_F(ContentCookEngineConfigTest, TheTextureLibraryAndAnAppsConfigOfAGameCookAndVerifyEqual) {
         _tree.Write(1, "TextureLibrary.xml", R"(<root><sprites>
   <sprite name="Plain" texturePath="assets/a.png"><srcRect x="1" y="2" w="3" h="4"/></sprite>
   <sprite name="Packed" texturePath="assets/atlas.png"><srcRect x="9" y="9" w="4" h="4"/>
     <atlas name="ui"><source texturePath="assets/d.png"><rect x="3" y="3" w="4" h="4"/></source><pack padding="2" sizeMode="Pot" maxSide="1024"/></atlas></sprite>
   <sprite texturePath="assets/nameless.png"/>
 </sprites></root>)");
-        _tree.Write(1, "GamesConfig.xml", R"(<root><defaultGame name="Chess"/></root>)");
+        _tree.Write(1, "AppsConfig.xml", R"(<root><defaultApp name="Chess"/></root>)");
 
         const CookReport cooked = CookContent(_tree.Sources(), _tree.Out(), ContentCookRegistry::GetInstance(), &FindShaderToolPaths, &_shaderCache);
         ASSERT_TRUE(cooked.Ok()) << cooked.ToText().c_str();
@@ -283,8 +283,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(verified.Ok()) << verified.ToText().c_str();
         ASSERT_NE(FindRow(verified, 1, "TextureLibrary.xml"), nullptr);
         EXPECT_EQ(FindRow(verified, 1, "TextureLibrary.xml")->outcome, CookOutcome::Cooked);
-        ASSERT_NE(FindRow(verified, 1, "GamesConfig.xml"), nullptr);
-        EXPECT_EQ(FindRow(verified, 1, "GamesConfig.xml")->outcome, CookOutcome::Cooked) << "the executable of this test links the Games module";
+        ASSERT_NE(FindRow(verified, 1, "AppsConfig.xml"), nullptr);
+        EXPECT_EQ(FindRow(verified, 1, "AppsConfig.xml")->outcome, CookOutcome::Cooked) << "the executable of this test links the Games module";
     }
 
 }  // namespace BECore::Tests

@@ -1,5 +1,5 @@
 # BagiDemo
-# The engine's demo: an IGame with no rules and scenes of the engine's components, made to be looked at and edited (CLAUDE.md).
+# The engine's demo: an IApp with no rules and scenes of the engine's components, made to be looked at and edited (CLAUDE.md).
 # A program of the engine repository, in tools/. Not a game of its own repository, so there is no standalone block.
 
 be_add_module(Demo LINK
@@ -9,24 +9,24 @@ be_add_module(Demo LINK
     PhysicsModule
     StressModule
 )
-be_add_game_reflection(DemoModule)
+be_add_app_reflection(DemoModule)
 
-be_add_game_executable(BagiDemo
-    GAME_ROOT ${CMAKE_CURRENT_SOURCE_DIR}
+be_add_app_executable(BagiDemo
+    APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}
     MODULES DemoModule StressModule
 )
 
 if(ENGINE_BUILD_TESTS)
     file(GLOB DEMO_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
     # WHOLE_ARCHIVE: the tests that load the shipped SceneConfig.xml name components no test references
-    be_add_game_tests(DemoTests
+    be_add_app_tests(DemoTests
         SOURCES ${DEMO_TEST_SOURCES}
         WHOLE_ARCHIVE DemoModule StressModule
     )
-    be_add_game_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
-    be_add_game_cook_test(BagiDemo)
+    be_add_app_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
+    be_add_app_cook_test(BagiDemo)
     # BagiDemoAppSmoke: the macOS app of the demo, made from this build and run as on another person's Mac (tools/export/CLAUDE.md,
-    # "A game's app"). Not for a sanitizer build, whose runtime library no package carries
+    # "An app's macOS app"). Not for a sanitizer build, whose runtime library no package carries
     if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND Python3_FOUND AND ENGINE_WITH_REMOTE_CONTROL AND NOT ENGINE_SANITIZE AND NOT ENGINE_FUZZ
        AND NOT CMAKE_CONFIGURATION_TYPES)
         add_test(NAME BagiDemoAppSmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_app_smoke.py
@@ -41,8 +41,8 @@ if(ENGINE_BUILD_TESTS)
         )
     endif()
     # BagiDemoScenario.title: sets the title text over the control API and compares the picture with references/title.png
-    # (tolerance in the scenario file), the model of a scenario with a reference picture that guide/test-a-game.md excerpts.
-    be_add_game_scenario_tests(BagiDemo DIR tests/scenarios)
+    # (tolerance in the scenario file), the model of a scenario with a reference picture that guide/test-an-app.md excerpts.
+    be_add_app_scenario_tests(BagiDemo DIR tests/scenarios)
 
     # BagiDemoEquivalence.gem: DemoGemHopComponent, the C++ twin of demo_gem.luau, answers as the script does (.claude/skills/script-port/SKILL.md).
     # gem_script plays the same file's expectations on the script, so that a scenario that stopped moving the gem cannot pass by comparing two gems at rest.

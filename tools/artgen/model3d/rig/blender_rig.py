@@ -1,6 +1,6 @@
 """
 Gives a static humanoid `.glb` a skeleton in Blender: Rigify's basic human metarig fitted to the joints rig_fit.py finds, turned
-into a game skeleton, the mesh weighted to it, the clips of rig_clips.py added, one `.glb` exported. Run headless,
+into an app skeleton, the mesh weighted to it, the clips of rig_clips.py added, one `.glb` exported. Run headless,
 
     blender --background --factory-startup --python-exit-code 1 --python blender_rig.py -- \
         --input A.glb --output B.glb [--settings F]
@@ -170,7 +170,7 @@ def _proxy(meshes, to_weigh):
 
 
 def _skeleton(landmarks):
-    """The game skeleton made of the metarig, its joints on the landmarks, as one armature object."""
+    """The app skeleton made of the metarig, its joints on the landmarks, as one armature object."""
     before = set(bpy.data.objects)
     bpy.ops.object.armature_basic_human_metarig_add()
     (armature,) = [obj for obj in bpy.data.objects if obj not in before]

@@ -10,7 +10,7 @@ namespace BECore {
 
         constexpr AgentDenial kDenials[] = {
             {"file.quit", "An agent does not end the editor it works in."},
-            {"mode.toggle", "An agent does not leave the editor for the Game mode: the MCP server does not run there."},
+            {"mode.toggle", "An agent does not leave the editor for the Play mode: the MCP server does not run there."},
             {"editLayer.", "Exporting or discarding the edits of a browser page is the person's decision."},
             {"project.", "A native dialog is refused in a headless editor and Open Project replaces the running program; the launcher's project_new makes a project."},
             {"mcpConnect.", "The MCP panel's rows start and stop the MCP server and issue tokens of clients; an agent never stops its own server nor issues a token."},
@@ -65,7 +65,7 @@ namespace BECore {
         }
 
         const EditorArgumentRow kArguments[] = {
-            {"game.timeScale", Number("game seconds per real second")},
+            {"play.timeScale", Number("game seconds per real second")},
             {"profiler.trace", Literal("what the Chrome trace does", kProfilerTraceValues)},
             {"artgen.service", Literal("what the button of the service line does", kArtGenServiceValues)},
             {"artgen.setup", Literal("what the button of the setup section does", kArtGenSetupValues)},
@@ -89,8 +89,8 @@ namespace BECore {
             {"scene.delete", Text("the name of a loaded scene that is not the start one (`doc_list` kind scene)")},
             {"layouts.load", Text("the name of a saved layout")},
             {"layouts.delete", Text("the name of a saved layout")},
-            {"gamePanel.perform", Integer("the index of a row of the game's actions, a whole number")},
-            {"gamePanel.call", Integer("the index of a row of the game's methods, a whole number")},
+            {"appPanel.perform", Integer("the index of a row of the app's actions, a whole number")},
+            {"appPanel.call", Integer("the index of a row of the app's methods, a whole number")},
             {"configEditor.select", Text("the name of a loaded config")},
         };
 

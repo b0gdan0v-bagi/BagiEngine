@@ -62,7 +62,7 @@ namespace BECore::Tests {
                                     "help.cancelUpdate"}) {
             EXPECT_FALSE(IsEditorCommandAvailable(id)) << id.data();
         }
-        for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "game.pause", "workspace.profiling", "help.getEditor"}) {
+        for (const StringView id : {"scene.save", "view.profiler", "profiler.spikeClear", "file.quit", "view.console", "play.pause", "workspace.profiling", "help.getEditor"}) {
             EXPECT_TRUE(IsEditorCommandAvailable(id)) << id.data();
         }
     }
@@ -90,17 +90,17 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, ANewGameIsOfferedOnlyByAProgramWithTemplates) {
+    TEST(EditorHostTest, ANewAppIsOfferedOnlyByAProgramWithTemplates) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         for (const bool shipped : {false, true}) {
             const ScopedProjectTemplates templates(shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.new"), shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.open"), shipped);
-            EXPECT_EQ(Offers(FilterCommands("new game", GetEditorCommands()), "project.new"), shipped);
+            EXPECT_EQ(Offers(FilterCommands("new app", GetEditorCommands()), "project.new"), shipped);
         }
     }
 
-    TEST(EditorHostTest, ThePlainEditorsDownloadIsOfferedByASealedPackageThatCannotMakeAGame) {
+    TEST(EditorHostTest, ThePlainEditorsDownloadIsOfferedByASealedPackageThatCannotMakeAnApp) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         for (const bool sealed : {false, true}) {
             const ScopedSealedPackage package(sealed);

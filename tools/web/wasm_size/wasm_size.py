@@ -8,7 +8,7 @@
 
 `tree` prints the tree to `--depth` levels, at most `--top` children per node (a line says how many are left out), with the bytes, the
 share of the parent and the share of the file; `--json` writes the whole tree, not cut by depth (`wasm_tree.Node.to_json`). The names
-come from the symbol map beside the file (a Release web link writes `<Game>.html.symbols`) or from `--symbols`, else from the file's
+come from the symbol map beside the file (a Release web link writes `<App>.html.symbols`) or from `--symbols`, else from the file's
 `name` section (`wasm_names.py`). The `.wasm` is only read. Exit 0, or 1 with one line `wasm_size: <reason>`.
 
 `report` writes the tree as one self-contained HTML page (`report.py`): a treemap, an expandable tree and a search. The input is a
@@ -57,7 +57,7 @@ SKIP_PREFIX = "skip:"
 
 NO_NAMES_WARNING = (
     "no symbol map and no name section: functions are `func[<index>]`; build a Release web preset again "
-    "(the link writes <Game>.html.symbols beside the page)"
+    "(the link writes <App>.html.symbols beside the page)"
 )
 NO_DEMANGLER_WARNING = "no llvm-cxxfilt or c++filt found (the emsdk of `python3 CI/scripts/setup_emsdk.py` has one): names stay mangled"
 

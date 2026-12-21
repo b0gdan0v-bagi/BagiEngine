@@ -24,7 +24,7 @@ namespace BECore {
             roots.program = String(lines.ReadLine().value_or(StringView()));
             const Optional<StringView> kind = lines.ReadLine();
             roots.editor = kind == PackageLayout::kEditorLine;
-            roots.app = kind == PackageLayout::kAppLine;
+            roots.bundle = kind == PackageLayout::kBundleLine;
         }
 
     }  // namespace
@@ -40,7 +40,7 @@ namespace BECore {
             return {};
         }
         const Path content = folder / PackageLayout::kContentFolder;
-        PackagedContentRoots roots{content / PackageLayout::kEngineFolder, content / PackageLayout::kGameFolder, Path()};
+        PackagedContentRoots roots{content / PackageLayout::kEngineFolder, content / PackageLayout::kAppFolder, Path()};
         Path platform = content / PackageLayout::kPlatformFolder;
         if (const Optional<FileInfo> info = GetFileInfo(platform.View()); info && info->kind == FileKind::Directory) {
             roots.platform = std::move(platform);

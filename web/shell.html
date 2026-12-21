@@ -363,7 +363,7 @@
     <noscript>
         <div class="panel">
             <h1>JavaScript is off</h1>
-            <div>This game needs JavaScript. Turn it on for this page and reload.</div>
+            <div>This app needs JavaScript. Turn it on for this page and reload.</div>
         </div>
     </noscript>
 
@@ -953,7 +953,7 @@
                 setWebGLReloads(0);
                 showError(
                     "WebGL 2 is not available",
-                    "This game draws with WebGL 2, and this browser did not give it a WebGL 2 context. If the game ran here before, the browser may have turned WebGL off for this site after a graphics error: close every tab of the game, or restart the browser, and open it again. Otherwise try another browser, turn on hardware acceleration in its settings, or update the browser or its graphics driver.");
+                    "This app draws with WebGL 2, and this browser did not give it a WebGL 2 context. If the app ran here before, the browser may have turned WebGL off for this site after a graphics error: close every tab of the app, or restart the browser, and open it again. Otherwise try another browser, turn on hardware acceleration in its settings, or update the browser or its graphics driver.");
                 return;
             }
             setWebGLReloads(0);
@@ -969,7 +969,7 @@
                 var secure = window.isSecureContext !== false;
                 showError(
                     "This page needs cross-origin isolation",
-                    "This game runs its work on worker threads, which need the page to be cross-origin isolated: the server has to send " +
+                    "This app runs its work on worker threads, which need the page to be cross-origin isolated: the server has to send " +
                     "the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp with the page. " +
                     "This page did not get them, so it does not start. Serve it with tools/web/serve.py, or set those two headers on your server.",
                     secure ? "" : "The page is not a secure context either: over plain HTTP only the host name localhost counts, so open the page by the name localhost, or serve it over HTTPS.");
@@ -984,7 +984,7 @@
             window.Module = {
                 canvas: canvas,
 
-                // The game's log goes to the browser console: stdout as log, stderr as error
+                // The app's log goes to the browser console: stdout as log, stderr as error
                 print: function () {
                     console.log(Array.prototype.slice.call(arguments).join(" "));
                 },
@@ -1037,16 +1037,16 @@
                 // calls this with no status in that case (seen in Chromium); a number other than 0 is a failed exit
                 onExit: function (status) {
                     var failedExit = typeof status === "number" && status !== 0;
-                    console.log("The game ended" + (failedExit ? " (exit status " + status + ")" : ""));
-                    showError(failedExit ? "The game stopped" : "The game has ended", "Reload the page to start again.",
+                    console.log("The app ended" + (failedExit ? " (exit status " + status + ")" : ""));
+                    showError(failedExit ? "The app stopped" : "The app has ended", "Reload the page to start again.",
                               failedExit ? "Exit status " + status : "");
                 },
 
                 // The module aborted: a failed assertion of the runtime, a trap of the wasm, a wasm or package that did not download
                 onAbort: function (what) {
                     var text = what === undefined || what === null ? "" : String(what);
-                    console.error("The game aborted: " + text);
-                    showError("The game stopped", "It cannot go on. Reload the page to start again.", text);
+                    console.error("The app aborted: " + text);
+                    showError("The app stopped", "It cannot go on. Reload the page to start again.", text);
                 }
             };
 
@@ -1066,7 +1066,7 @@
                 if (text.indexOf("ResizeObserver") !== -1) {
                     return;  // browsers report this one for harmless layout loops
                 }
-                showError("The game hit an error", "See the browser console for details. Reload the page to start again.", text);
+                showError("The app hit an error", "See the browser console for details. Reload the page to start again.", text);
             });
 
             // A promise nobody awaited that failed: emcc's loader of the .data package is one, so a package that did not download
@@ -1079,7 +1079,7 @@
                     console.error("Unhandled promise rejection: " + text);
                     return;
                 }
-                showError("The game could not be loaded", "Part of the game did not download or start. Check the connection and reload the page.", text);
+                showError("The app could not be loaded", "Part of the app did not download or start. Check the connection and reload the page.", text);
             });
 
             // The fullscreen toggle, the request on the first tap and the orientation lock. Everything here may be refused or missing
@@ -1254,7 +1254,7 @@
             }
             script.async = true;
             script.onerror = function () {
-                showError("The game could not be loaded", "The game code did not download. Check the connection and reload the page.", script.src);
+                showError("The app could not be loaded", "The app's code did not download. Check the connection and reload the page.", script.src);
             };
             document.body.appendChild(script);
         })();

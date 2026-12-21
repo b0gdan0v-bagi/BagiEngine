@@ -261,10 +261,10 @@ namespace BECore {
             SetStatus(saved.error());
             return;
         }
-        if (before == ParticlePresetOrigin::Game) {
+        if (before == ParticlePresetOrigin::App) {
             SetStatus(Format("Replaced preset '{}'", name));
         } else if (before == ParticlePresetOrigin::Engine) {
-            SetStatus(Format("Saved preset '{}' in the game's file, where it wins over the engine's", name));
+            SetStatus(Format("Saved preset '{}' in the app's file, where it wins over the engine's", name));
         } else {
             SetStatus(Format("Saved preset '{}'", name));
         }

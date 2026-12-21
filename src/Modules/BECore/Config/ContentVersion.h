@@ -14,21 +14,21 @@ namespace BECore {
      * `SceneConfig.xml`) or kNodeFileRootName (`node`, a node file), as IsContentRoot says. Its root may carry
      * `contentVersion="N"`; no attribute is version 1, the format before versions. The engine reads exactly
      * kContentVersion: an older file is rewritten by `tools/migrate/migrate.py` (`tools/migrate/CLAUDE.md`), a newer one
-     * needs a newer engine.
+     * needs a newer engine. The documents a step rewrites carry no version (`BECore/Migrate/CLAUDE.md`).
      *
      * Pure pugixml, no engine services. The engine's migration steps (`BECore/Migrate/Steps/`) must end at kContentVersion
      * (`MigrationRegistryTest` compares them).
      */
 
     /// Bumped by every change that needs a migration step (`BECore/Migrate/CLAUDE.md`)
-    inline constexpr uint32_t kContentVersion = 8;
+    inline constexpr uint32_t kContentVersion = 9;
 
     /// What a file without `contentVersion` is
     inline constexpr uint32_t kUnversionedContentVersion = 1;
 
     inline constexpr StringView kContentVersionAttribute = "contentVersion";
 
-    /// The root elements of content files; a new one is added with the step that first rewrites such a file
+    /// The root elements of content files, which carry the version
     inline constexpr StringView kSceneConfigRootName = "SceneManager";
     inline constexpr StringView kNodeFileRootName = "node";
 

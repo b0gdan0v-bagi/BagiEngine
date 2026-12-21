@@ -19,7 +19,7 @@ namespace BECore {
         };
 
         struct ScopeNames {
-            static constexpr auto game = "game"_intern;
+            static constexpr auto app = "app"_intern;
             static constexpr auto editor = "editor"_intern;
         };
 
@@ -46,12 +46,12 @@ namespace BECore {
 
     PoolString EditorDocumentScopeName(EditorDocumentScope scope) {
         switch (scope) {
-            case EditorDocumentScope::Game:
-                return ScopeNames::game;
+            case EditorDocumentScope::App:
+                return ScopeNames::app;
             case EditorDocumentScope::Editor:
                 return ScopeNames::editor;
         }
-        return ScopeNames::game;
+        return ScopeNames::app;
     }
 
     EditorDocumentsHandle::~EditorDocumentsHandle() {

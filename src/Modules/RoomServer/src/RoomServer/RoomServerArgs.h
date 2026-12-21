@@ -61,7 +61,7 @@ namespace BECore {
         std::chrono::milliseconds shutdownGrace{1000};
 
         /// Registers the demo games `cards` and `cards-leaky` (the negative control); the executable has no game without it
-        bool testGames = false;
+        bool testApps = false;
 
         /// RoomServerSettings::ticketSecret. Only `BAGI_ROOMS_TICKET_SECRET` sets it: a flag would show it to everybody who can list the processes
         String ticketSecret;

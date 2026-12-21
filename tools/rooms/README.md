@@ -1,10 +1,10 @@
 # Hosting the room server
 
-`BagiRoomServer` (`src/Modules/RoomServer/CLAUDE.md`) is the server of the online rooms: a headless program that speaks WebSocket and keeps the rooms in memory. The image of `tools/rooms/Dockerfile` builds it for Linux (Clang, static SDL, no window) and runs it as `nobody`. The engine's own server registers only the demo card game, so it starts with `BAGI_ROOMS_TEST_GAMES=1` and is meant for the first check; a game builds its own server target (a `main` that fills a `SeatedGameRegistry`) into the same image. The image carries the server's third-party notices as `/app/THIRD_PARTY_NOTICES.txt` (the engine's table, and in a game's image the rows of the game's own `THIRD_PARTY_NOTICES.md`); the Debian packages it installs keep theirs under `/usr/share/doc`.
+`BagiRoomServer` (`src/Modules/RoomServer/CLAUDE.md`) is the server of the online rooms: a headless program that speaks WebSocket and keeps the rooms in memory. The image of `tools/rooms/Dockerfile` builds it for Linux (Clang, static SDL, no window) and runs it as `nobody`. The engine's own server registers only the demo card game, so it starts with `BAGI_ROOMS_TEST_APPS=1` and is meant for the first check; a game builds its own server target (a `main` that fills a `SeatedGameRegistry`) into the same image. The image carries the server's third-party notices as `/app/THIRD_PARTY_NOTICES.txt` (the engine's table, and in a game's image the rows of the game's own `THIRD_PARTY_NOTICES.md`); the Debian packages it installs keep theirs under `/usr/share/doc`.
 
 ```bash
 docker build -f tools/rooms/Dockerfile -t bagi-room-server .      # from the engine root
-docker run --rm -e PORT=9090 -e BAGI_ROOMS_TEST_GAMES=1 -p 127.0.0.1:9090:9090 bagi-room-server
+docker run --rm -e PORT=9090 -e BAGI_ROOMS_TEST_APPS=1 -p 127.0.0.1:9090:9090 bagi-room-server
 curl -i http://127.0.0.1:9090/healthz                             # 200 ok
 ```
 
@@ -30,7 +30,7 @@ A game that carries the engine builds from its own root, with its server target 
 | `BAGI_ROOMS_PING_INTERVAL_MS` | `--ping-interval-ms` | 20000 | liveness pings, 0 is off |
 | `BAGI_ROOMS_STATS_INTERVAL_MS` | `--stats-interval-ms` | 30000 | the log line with connections and rooms, at most this often, 0 is off |
 | `BAGI_ROOMS_SHUTDOWN_GRACE_MS` | `--shutdown-grace-ms` | 1000 | after SIGTERM, how long to wait for the clients to end (0..60000) |
-| `BAGI_ROOMS_TEST_GAMES` | `--test-games` | off | registers the demo games `cards` and `cards-leaky`; for the first live check only |
+| `BAGI_ROOMS_TEST_APPS` | `--test-apps` | off | registers the demo games `cards` and `cards-leaky`; for the first live check only |
 | `BAGI_ROOMS_TICKET_SECRET` | none: environment only | none | turns accounts on: the secret with which the web page signs its tickets, 32 characters or more, **the same value as the variable of that name on the page's service** (`tools/web/ACCESS.md`, "Tickets for online rooms"). Without it a ticket is ignored and everybody plays as a guest; shorter, the server does not start |
 | `BAGI_ROOMS_DATABASE` | none: environment only | none | where the records of players are kept: `sqlite:<path>` (a file, for development) or `postgres://...` (the image has both backends; a build of your own has Postgres with `ENGINE_WITH_POSTGRES=ON` and libpq). It needs the ticket secret; without it, with an unknown scheme or a backend the build lacks the server does not start. A database that cannot be reached does not stop the start: rooms play on and the writes are retried in memory, so a restart loses what is not yet stored. Without the variable nothing is kept |
 | none | `--delete-account <32 hex>` | none | not a setting of a server: deletes what the database of the variable above keeps of this account in every game, serves nothing and exits (0, or 1 when it failed) |

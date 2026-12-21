@@ -11,7 +11,7 @@ from png_reader import PngImage
 
 import png_ops  # noqa: E402
 
-HEADER = {"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}
+HEADER = {"scenario": 1, "app": "Fake", "flags": ["--headless", "--manual-clock"]}
 STATE = {"method": "get_state"}
 NOOP = {"method": "perform_action", "params": {"type": "noop"}}
 STEP = {"method": "step"}
@@ -112,7 +112,7 @@ def test_a_scenario_that_compares_nothing_does_not_pass(fake_game_exe, tmp_path,
 
 def test_bad_input_is_told_apart_from_a_difference(fake_game_exe, tmp_path, capsys):
     path = write(tmp_path, "read", STATE)
-    other_game = write(tmp_path, "other", NOOP, header={**HEADER, "game": "Other"})
+    other_game = write(tmp_path, "other", NOOP, header={**HEADER, "app": "Other"})
     other_flags = write(tmp_path, "flags", NOOP, header={**HEADER, "flags": ["--ported"]})
     for arguments in (["--b-setup", other_game], ["--b-setup", other_flags], [f"--b-flag=--content-overlay={tmp_path / 'absent'}"], ["--b-setup", tmp_path / "absent.jsonl"]):
         assert run(fake_game_exe, path, *arguments) == EXIT_USAGE, arguments

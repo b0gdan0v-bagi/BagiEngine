@@ -8,7 +8,7 @@ namespace BECore::Tests {
 
     static_assert(EnumUtils<RunMode>::Count() == 2);
     static_assert(EnumUtils<RunMode>::ToString(RunMode::Editor) == "Editor");
-    static_assert(EnumUtils<RunMode>::ToString(RunMode::Game) == "Game");
+    static_assert(EnumUtils<RunMode>::ToString(RunMode::Play) == "Play");
 
     TEST(RunModeTest, CompileTimeChecks) {}
 
@@ -33,41 +33,41 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(RunModeTest, RequestedIsTheFilesModeWithoutAFlag) {
-        const Vector<String> args{"--control", "--editorial", "--game=1"};
-        EXPECT_EQ(RequestedRunMode(RunMode::Game, args), RunMode::Game);
+        const Vector<String> args{"--control", "--editorial", "--play=1", "--game"};
+        EXPECT_EQ(RequestedRunMode(RunMode::Play, args), RunMode::Play);
         EXPECT_EQ(RequestedRunMode(RunMode::Editor, {}), RunMode::Editor);
     }
 
     TEST(RunModeTest, AFlagOverridesTheFile) {
         const Vector<String> editor{"--control", "--editor"};
-        EXPECT_EQ(RequestedRunMode(RunMode::Game, editor), RunMode::Editor);
-        const Vector<String> game{"--game"};
-        EXPECT_EQ(RequestedRunMode(RunMode::Editor, game), RunMode::Game);
+        EXPECT_EQ(RequestedRunMode(RunMode::Play, editor), RunMode::Editor);
+        const Vector<String> play{"--play"};
+        EXPECT_EQ(RequestedRunMode(RunMode::Editor, play), RunMode::Play);
         const Vector<String> twice{"--editor", "--editor"};
-        EXPECT_EQ(RequestedRunMode(RunMode::Game, twice), RunMode::Editor);
+        EXPECT_EQ(RequestedRunMode(RunMode::Play, twice), RunMode::Editor);
     }
 
     TEST(RunModeTest, BothFlagsAreAnError) {
-        const Vector<String> args{"--game", "--editor"};
-        const auto mode = RequestedRunMode(RunMode::Game, args);
+        const Vector<String> args{"--play", "--editor"};
+        const auto mode = RequestedRunMode(RunMode::Play, args);
         ASSERT_FALSE(mode.has_value());
         EXPECT_NE(mode.error().find("pick one"), String::npos);
     }
 
-    TEST(RunModeTest, ResolveKeepsGame) {
-        EXPECT_EQ(ResolveRunMode(RunMode::Game), RunMode::Game);
+    TEST(RunModeTest, ResolveKeepsPlay) {
+        EXPECT_EQ(ResolveRunMode(RunMode::Play), RunMode::Play);
     }
 
-    // Editor survives only in a build that has the editor; otherwise it becomes Game (and logs one warning)
+    // Editor survives only in a build that has the editor; otherwise it becomes Play (and logs one warning)
     TEST(RunModeTest, ResolveKeepsEditorOnlyInABuildWithTheEditor) {
-        EXPECT_EQ(ResolveRunMode(RunMode::Editor), kEditorBuilt ? RunMode::Editor : RunMode::Game);
+        EXPECT_EQ(ResolveRunMode(RunMode::Editor), kEditorBuilt ? RunMode::Editor : RunMode::Play);
     }
 
     TEST(RunModeTest, OtherRunModeIsAnInvolution) {
-        EXPECT_EQ(OtherRunMode(RunMode::Editor), RunMode::Game);
-        EXPECT_EQ(OtherRunMode(RunMode::Game), RunMode::Editor);
+        EXPECT_EQ(OtherRunMode(RunMode::Editor), RunMode::Play);
+        EXPECT_EQ(OtherRunMode(RunMode::Play), RunMode::Editor);
         EXPECT_EQ(OtherRunMode(OtherRunMode(RunMode::Editor)), RunMode::Editor);
-        EXPECT_EQ(OtherRunMode(OtherRunMode(RunMode::Game)), RunMode::Game);
+        EXPECT_EQ(OtherRunMode(OtherRunMode(RunMode::Play)), RunMode::Play);
     }
 
     namespace {
@@ -105,7 +105,7 @@ namespace BECore::Tests {
 
     TEST(RunModeTest, EachModeHasItsOwnWidgetsConfig) {
         EXPECT_EQ(GetWidgetsConfigName(RunMode::Editor), "WidgetsConfig"_intern);
-        EXPECT_EQ(GetWidgetsConfigName(RunMode::Game), "GameWidgetsConfig"_intern);
+        EXPECT_EQ(GetWidgetsConfigName(RunMode::Play), "PlayWidgetsConfig"_intern);
     }
 
     /// The engine's own configs: they pin what each mode creates.
@@ -124,8 +124,8 @@ namespace BECore::Tests {
         EXPECT_FALSE(Contains(types, "SceneRenderWidget"));
     }
 
-    TEST_F(RunModeConfigTest, GameModeDrawsTheSceneWithoutImGui) {
-        const auto types = WidgetTypes(GetWidgetsConfigName(RunMode::Game));
+    TEST_F(RunModeConfigTest, PlayModeDrawsTheSceneWithoutImGui) {
+        const auto types = WidgetTypes(GetWidgetsConfigName(RunMode::Play));
         EXPECT_FALSE(Contains(types, "ClearScreenWidget"));
         EXPECT_TRUE(Contains(types, "SceneRenderWidget"));
         EXPECT_FALSE(Contains(types, "ImGuiWidget"));

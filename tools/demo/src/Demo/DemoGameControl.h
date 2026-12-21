@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore::Demo {
 
@@ -23,7 +23,7 @@ namespace BECore::Demo {
      *
      * Reset takes no options: it shows the scene the game starts on and reloads none; a count stays.
      */
-    class DemoGameControl : public IControllableGame {
+    class DemoGameControl : public IControllableApp {
     public:
         explicit DemoGameControl(DemoGame& game) : _game(game) {}
 

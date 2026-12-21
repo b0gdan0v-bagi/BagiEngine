@@ -262,7 +262,7 @@ namespace BECore::Tests {
         EXPECT_NE(Find("play"), nullptr);
         EXPECT_EQ(Find("stop"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click("play"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePlay), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 1u);
 
         _host->playModel.Sync(false, false, 1.0);
         Settle();
@@ -273,11 +273,11 @@ namespace BECore::Tests {
     TEST_F(PhoneBarAssetTest, PauseNeedsARunningGameAndThePaletteIsInTheMoreDropdown) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 0u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 0u);
         _host->playModel.Sync(false, false, 1.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 1u);
 
         EXPECT_EQ(FindEnding("Command palette"), nullptr) << "the palette button is in the closed dropdown";
         ASSERT_NO_FATAL_FAILURE(Click("more"));

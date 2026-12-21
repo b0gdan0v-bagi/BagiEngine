@@ -32,8 +32,8 @@ namespace BECore {
             switch (source) {
                 case FieldHelpSource::Engine:
                     return "engine";
-                case FieldHelpSource::Game:
-                    return "game";
+                case FieldHelpSource::App:
+                    return "app";
                 case FieldHelpSource::Attribute:
                     return "attribute";
                 case FieldHelpSource::None:
@@ -68,7 +68,7 @@ namespace BECore {
 
     void FieldHelpPanelModel::Initialize() {
         Subscribe<ConfigEvents::ConfigChangedEvent, &FieldHelpPanelModel::OnConfigChanged>(this);
-        _view.newEntryFile = _help.Files().GetMountLayers(MountPoints::config).size() > 1 ? FieldHelpFile::Game : FieldHelpFile::Engine;
+        _view.newEntryFile = _help.Files().GetMountLayers(MountPoints::config).size() > 1 ? FieldHelpFile::App : FieldHelpFile::Engine;
         BuildClasses();
         _help.Reload();
         _documents = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendDocuments(out); });
@@ -239,7 +239,7 @@ namespace BECore {
     }
 
     bool FieldHelpPanelModel::IsDirty() const {
-        return _help.IsModified(FieldHelpFile::Engine) || _help.IsModified(FieldHelpFile::Game);
+        return _help.IsModified(FieldHelpFile::Engine) || _help.IsModified(FieldHelpFile::App);
     }
 
     void FieldHelpPanelModel::RebuildRowsIfStale() {

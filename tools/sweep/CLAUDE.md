@@ -1,6 +1,6 @@
 # tools/sweep
 
-`build_sweep.py` frees the disk that old `build/<preset>` folders hold: it finds them in every checkout of this machine (the engine's main checkout, its worker folders and linked worktrees, the games and their `engine/`, the alltests worktree), says size, last use and a verdict per folder, and with `--apply` removes the stale and the unused ones. Standard library only, Python 3.10+, macOS and Windows; tests in `tests/` (pytest over temporary trees, fake process tables and real temporary git repositories; never the real disk).
+`build_sweep.py` frees the disk that old `build/<preset>` folders hold: it finds them in every checkout of this machine (the engine's main checkout, its worker folders and linked worktrees, the apps and their `engine/`, the alltests worktree), says size, last use and a verdict per folder, and with `--apply` removes the stale and the unused ones. Standard library only, Python 3.10+, macOS and Windows; tests in `tests/` (pytest over temporary trees, fake process tables and real temporary git repositories; never the real disk).
 
 ```bash
 python3 tools/sweep/build_sweep.py [--scan DIR ...] [--days N] [--json]   # dry run: the default, changes nothing

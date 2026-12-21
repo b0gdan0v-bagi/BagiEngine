@@ -701,7 +701,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(opened->IsDirty());
         // A widget whose destructor changes the program is no element the editor makes
         ConfigDom widgets("<root><widgets/></root>");
-        auto list = ReflectedConfigDocument::Open("GameWidgetsConfig", widgets.Root());
+        auto list = ReflectedConfigDocument::Open("PlayWidgetsConfig", widgets.Root());
         ASSERT_TRUE(list.has_value()) << list.error().c_str();
         EXPECT_FALSE(list->InsertElement(0, 0, TypeOf("ViewportWidget")).has_value());
         EXPECT_FALSE(Offers(At(list->GetLists(), 0), "EditorLayoutWidget"));

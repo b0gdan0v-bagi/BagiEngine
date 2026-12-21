@@ -53,8 +53,8 @@ def engine_workflow(name):
     return json.loads((folder / f"{name}.json").read_text(encoding="utf-8")), json.loads((folder / f"{name}.inputs.json").read_text(encoding="utf-8"))
 
 
-def use_of(preset, mode="init", weight=0.25, game_root=None):
-    return ReferenceUse(mode, weight, "artgen_ref_x.png", artgen_comfyui.effective_workflow(preset.workflow, mode, game_root))
+def use_of(preset, mode="init", weight=0.25, app_root=None):
+    return ReferenceUse(mode, weight, "artgen_ref_x.png", artgen_comfyui.effective_workflow(preset.workflow, mode, app_root))
 
 
 # --- the shape and the weight
@@ -445,8 +445,8 @@ def test_a_game_workflow_with_its_own_map_runs_through_the_mapped_one(game):
     base_inputs["reference"] = {"init": "variant"}
     write_workflow(game, "mine", base_graph, base_inputs)
     preset = preset_with(game, workflow="mine", params={})
-    reference = use_of(preset, game_root=game)
-    assert reference.workflow.name == "variant" and reference.workflow.source == "game"
+    reference = use_of(preset, app_root=game)
+    assert reference.workflow.name == "variant" and reference.workflow.source == "app"
     assert graph_of(preset, "x", 1, reference=reference)["3"]["inputs"]["steps"] == 99
 
 
@@ -482,7 +482,7 @@ def test_the_extension_comes_from_the_first_bytes_not_from_the_name(game, data, 
 def test_an_absolute_path_of_any_picture_is_taken(game, tmp_path):
     path = put(tmp_path / "elsewhere", "pic.png", PNG)
     assert artgen_reference.resolve_image(game, str(path)).data == PNG
-    assert artgen_reference.resolve_image(None, str(path)).data == PNG, "an absolute path needs no game root"
+    assert artgen_reference.resolve_image(None, str(path)).data == PNG, "an absolute path needs no app root"
 
 
 @pytest.mark.parametrize("image", ["//server/share/x.png", r"\\server\share\x.png", r"\\?\C:\x.png", r"\\.\C:\x.png", "//?/C:/x.png"])
@@ -492,7 +492,7 @@ def test_a_network_or_device_path_is_refused_before_it_is_opened(game, image):
 
 
 def test_a_relative_path_needs_the_game_root(game):
-    with pytest.raises(artgen_reference.ReferenceImageError, match="no game root"):
+    with pytest.raises(artgen_reference.ReferenceImageError, match="no app root"):
         artgen_reference.resolve_image(None, "assets/x.png")
 
 
@@ -511,7 +511,7 @@ def test_a_link_out_of_the_game_root_is_refused(game, tmp_path):
         (game / "assets" / "link.png").symlink_to(outside)
     except (OSError, NotImplementedError):
         pytest.skip("no symlinks here")
-    with pytest.raises(artgen_reference.ReferenceImageError, match="outside the game root"):
+    with pytest.raises(artgen_reference.ReferenceImageError, match="outside the app root"):
         artgen_reference.resolve_image(game, "assets/link.png")
 
 

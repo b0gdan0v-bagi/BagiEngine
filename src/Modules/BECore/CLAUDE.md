@@ -2,7 +2,7 @@
 
 ## CoreManager
 
-Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A new global service goes here, not into another `Singleton`. Services are only forward-declared: a file that uses what a getter returns includes that service's header itself (`Time/Time.h` for `GetTime()`). Member order is construction order. A game reads its command line flags from `GetCommandLine()`, never from `Application`, so a test can set them.
+Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A new global service goes here, not into another `Singleton`. Services are only forward-declared: a file that uses what a getter returns includes that service's header itself (`Time/Time.h` for `GetTime()`). Member order is construction order. An app reads its command line flags from `GetCommandLine()`, never from `Application`, so a test can set them.
 
 **Lifecycle** (called from `Application`, each takes `PassKey<Application>`):
 
@@ -13,26 +13,26 @@ Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A 
 - `PlanFrame`, `RunSleepCycle`: only with frames on demand (`Time/CLAUDE.md`, "The loop").
 - `OnApplicationDeinit`: tweens are cleared without callbacks, the control service shuts down, the shader reloader (it waits for a running compile) and the file watcher stop before the task system goes.
 
-`Application::Cleanup` runs before `OnApplicationDeinit`: it stops the MCP and control servers and the game, clears the font atlas and the box textures, calls `WidgetManager::DestroyAll()`, and only then emits `ApplicationCleanUpEvent`, whose handlers free the renderer and the window. Whatever owns GPU objects is cleared by a direct call and not by a handler of that event: handlers run in reverse order of subscription (`Events/CLAUDE.md`), so the renderer would free the device under them.
+`Application::Cleanup` runs before `OnApplicationDeinit`: it stops the MCP and control servers and the app, clears the font atlas and the box textures, calls `WidgetManager::DestroyAll()`, and only then emits `ApplicationCleanUpEvent`, whose handlers free the renderer and the window. Whatever owns GPU objects is cleared by a direct call and not by a handler of that event: handlers run in reverse order of subscription (`Events/CLAUDE.md`), so the renderer would free the device under them.
 
 `InitializeCoreServices()` builds `FileSystem`, `TaskManager` and `ConfigManager` first, under a temporary log sink and stack trace handler, because the loggers and assert handlers are themselves built from config.
 
 ## Run mode
 
-The `mode` attribute of `config/ApplicationConfig.xml` (`RunMode`, `Application/RunMode.h`) picks the widget set; `--editor` or `--game` overrides it for one run without touching the file (both together stop the start-up); an unknown value keeps `Editor` and is logged. That is the **requested** mode; `ResolveRunMode` gives the one that **runs** in this build.
+The `mode` attribute of `config/ApplicationConfig.xml` (`RunMode`, `Application/RunMode.h`) picks the widget set; `--editor` or `--play` overrides it for one run without touching the file (both together stop the start-up); an unknown value keeps `Editor` and is logged. That is the **requested** mode; `ResolveRunMode` gives the one that **runs** in this build.
 
 | Mode | Widgets from | What runs |
 |------|--------------|-----------|
 | `Editor` (engine default) | `config/WidgetsConfig.xml` | ImGui, the editor panels, the scene in `ViewportWidget` (offscreen target) |
-| `Game` | `config/GameWidgetsConfig.xml` | `SceneRenderWidget`: no ImGui, the scene goes straight into the back buffer |
+| `Play` | `config/PlayWidgetsConfig.xml` | `SceneRenderWidget`: no ImGui, the scene goes straight into the back buffer |
 
-**The build decides.** The editor panels exist only with `BE_WITH_EDITOR` (`cmake/CLAUDE.md`, "The editor option"). Without it `Editor` resolves to `Game` with a warning and no error, so the engine's own default config starts a Release build.
+**The build decides.** The editor panels exist only with `BE_WITH_EDITOR` (`cmake/CLAUDE.md`, "The editor option"). Without it `Editor` resolves to `Play` with a warning and no error, so the engine's own default config starts a Release build.
 
 Both modes run `--headless` (`Control/CLAUDE.md`). Mouse positions are render output pixels, not scene units, in either mode: a handler maps them with `Scene::ScreenToSceneX/Y` (`Scene/CLAUDE.md`, "View size"). Code that touches ImGui outside a widget checks `ImGui::GetCurrentContext()` first.
 
-A game starts in Game mode by shipping its own `config/ApplicationConfig.xml` with `mode="Game"`. That file replaces the engine's whole file, so it repeats `type`, `renderer`, `path` and the `<clearColor>` child. Its optional attributes `fileWatch` (`FileSystem/CLAUDE.md`, "FileWatcher") and `taskFrameBudgetMs` (`TaskSystem/CLAUDE.md`) sit beside them. A game may also ship its own `GameWidgetsConfig.xml`.
+An app starts in Play mode by shipping its own `config/ApplicationConfig.xml` with `mode="Play"`. That file replaces the engine's whole file, so it repeats `type`, `renderer`, `path` and the `<clearColor>` child. Its optional attributes `fileWatch` (`FileSystem/CLAUDE.md`, "FileWatcher") and `taskFrameBudgetMs` (`TaskSystem/CLAUDE.md`) sit beside them. An app may also ship its own `PlayWidgetsConfig.xml`.
 
-**Edit at start** (a build with the editor): the game is not started until a Play (`Edit/CLAUDE.md`, "Play session"). The Game mode, `--replay` and `--record` play at once.
+**Edit at start** (a build with the editor): the app is not started until a Play (`Edit/CLAUDE.md`, "Play session"). The Play mode, `--replay` and `--record` play at once.
 
 **Switching at run time** (only with the editor; `GetMode()` always exists):
 
@@ -40,7 +40,7 @@ A game starts in Game mode by shipping its own `config/ApplicationConfig.xml` wi
 - The switch is applied at the end of the frame, after the present and before `LogEvent::Flush()`: inside the widget calls ImGui's frame is open and a widget cannot be destroyed in its own call. The idle branch of the manual clock has no frame and applies nothing.
 - `ApplyPendingMode`: wait for the GPU, destroy every widget last-created-first, create the widgets of the new mode. A widget that set global state gives it back in its destructor (`.claude/rules/widgets-module.md`, "Widget Lifecycle").
 - **Lost at a switch:** staged config changes of the panels, a mouse button held in the viewport, the viewport's forced view variant (its editor settings come back), the scene editor's selection.
-- A switch to Game plays the edited scenes; back in the editor the Play goes on, and its Stop restores them. Leaving the editor releases its pause and sets the time scale to normal.
+- A switch to Play plays the edited scenes; back in the editor the Play goes on, and its Stop restores them. Leaving the editor releases its pause and sets the time scale to normal.
 - With `--headless` the chord is ignored with a warning.
 - No test covers the real ImGui and Vulkan teardown: check it by hand (switch repeatedly, quit in Editor mode).
 
@@ -50,7 +50,7 @@ A game starts in Game mode by shipping its own `config/ApplicationConfig.xml` wi
 
 | # | Stage | Where | Does |
 |---|-------|-------|------|
-| 0 | Clock | `GamePause::BeginFrame`, then `Time::Tick`, `Advance` or `Hold` | Fixes the frame kind and time for the rest of the frame |
+| 0 | Clock | `PlayPause::BeginFrame`, then `Time::Tick`, `Advance` or `Hold` | Fixes the frame kind and time for the rest of the frame |
 | 0b | Frame | `IRenderer::BeginFrame(clearColor)` | Names the frame's colour before any widget |
 | 1 | Input | `EventsProviderManager::ProcessEvents`, `Clipboard`, `UITextInput`, `FileWatcher`, `ShaderReloader` | Events become `SDLEvents`, the mouse through `UIInput` first (`Input/CLAUDE.md`), where pointer targets emit `InputEvents::ActionEvent` |
 | 1b | Commands | `ControlService::Drain` | Control requests see this frame's input |
@@ -62,15 +62,15 @@ A game starts in Game mode by shipping its own `config/ApplicationConfig.xml` wi
 
 **While the scenes are edited** (`PlaySession::IsEditing()`) stages 2 to 3 are `TaskManager::Update` alone, in a Held frame too, for the editor's loads: no game time passes, no tween moves, no scene updates.
 
-Logic reads input and writes state; render only reads state. Do not draw from `SceneUpdateEvent` handlers and do not change game state from `OnDraw()`.
+Logic reads input and writes state; render only reads state. Do not draw from `SceneUpdateEvent` handlers and do not change app state from `OnDraw()`.
 
 After the present and `LogEvent::Flush()` come `ControlService::EndFrame()` (frame end hooks, control calls waiting for frames), then `FrameArena::Advance()` (`Memory/CLAUDE.md`, "Frame arena") and the profiler's frame mark.
 
-On the manual clock (`--manual-clock`) a frame runs only when a `step` or another deferred control call asks for one. It is a Stepped frame of the pause, so game logic cannot tell the clocks apart except that `deltaTime` is what the client asked for.
+On the manual clock (`--manual-clock`) a frame runs only when a `step` or another deferred control call asks for one. It is a Stepped frame of the pause, so app logic cannot tell the clocks apart except that `deltaTime` is what the client asked for.
 
 **Time** (`CoreManager::GetTime()`): `GetTotalTime()` is game time and can exceed the sum of the frame times after a skipped wait of the loop (`Time/CLAUDE.md`). A frame time is clamped to `Time::kMaxFrameTime`, so a debugger pause is one long frame and not a jump. Scale movement by `SceneUpdateEvent::deltaTime`, never "per frame". Logic that must give the same result at any frame rate (integration, replays) goes into `SceneFixedUpdateEvent`, whose `deltaTime` is always the fixed step; leftover time carries over.
 
-**Pause** (`CoreManager::GetPause()`, `Time/GamePause.h`) is the one object that stops the game: the editor, the control API and the manual clock all drive it, none keeps a pause of its own. A frame is `Running`, `Stepped` (paused, uses up one pending step) or `Held` (paused, nothing pending). Resuming drops pending steps, pausing keeps them. A held frame is not a game frame: total time and frame count stay, delta and fixed steps read 0, and the first frame after the pause does not measure the time spent paused. Window, input, control API and drawing still run.
+**Pause** (`CoreManager::GetPause()`, `Time/PlayPause.h`) is the one object that stops the app: the editor, the control API and the manual clock all drive it, none keeps a pause of its own. A frame is `Running`, `Stepped` (paused, uses up one pending step) or `Held` (paused, nothing pending). Resuming drops pending steps, pausing keeps them. A held frame is not a game frame: total time and frame count stay, delta and fixed steps read 0, and the first frame after the pause does not measure the time spent paused. Window, input, control API and drawing still run.
 
 The GoogleTest executable brings up the same services through `OnTestEnvironmentInit`, which skips the runtime `ITest`s and disables `DebugBreakHandler`, so a failed assert is reported by gtest instead of trapping the process.
 

@@ -79,9 +79,8 @@ namespace BECore::Tests {
     TEST(ContentVersionTest, OlderFileSaysTheVersionsAndTheCommand) {
         ASSERT_GT(kContentVersion, 0u);
         const pugi::xml_document doc = NodeWith(ToString(kContentVersion - 1));
-        EXPECT_EQ(
-            Message(doc),
-            Format("config/nodes/A.xml: content version {}, this engine reads {}. Run: python3 engine/tools/migrate/migrate.py <your game folder>", kContentVersion - 1, kContentVersion).c_str());
+        EXPECT_EQ(Message(doc),
+                  Format("config/nodes/A.xml: content version {}, this engine reads {}. Run: python3 engine/tools/migrate/migrate.py <your app folder>", kContentVersion - 1, kContentVersion).c_str());
     }
 
     TEST(ContentVersionTest, NewerFileSaysToUpdateTheEngine) {

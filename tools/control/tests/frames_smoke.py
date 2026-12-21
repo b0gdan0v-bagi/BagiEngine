@@ -18,10 +18,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
-from game_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, GameLaunchError, GameProcess, build_game_command, free_port  # noqa: E402
+from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check, check_screenshot_basics  # noqa: E402
 
-SCENE_FLAGS = ["--game", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
+SCENE_FLAGS = ["--play", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
 ON_DEMAND = "--frames=on-demand"
 ALWAYS = "--frames=always"
 BAD_FLAG = "--frames=sometimes"
@@ -89,8 +89,8 @@ def always(client: BagiControlClient) -> None:
     check(seconds >= RUNNING_GAME_SECONDS, f"game time moved only {seconds} s in {RUNNING_SECONDS} s")
 
 
-def launch(exe: Path, port: int, flag: str) -> GameProcess:
-    return GameProcess(build_game_command(exe, port, headless=True, manual_clock=False, extra=[*SCENE_FLAGS, flag]), cwd=exe.parent)
+def launch(exe: Path, port: int, flag: str) -> AppProcess:
+    return AppProcess(build_app_command(exe, port, headless=True, manual_clock=False, extra=[*SCENE_FLAGS, flag]), cwd=exe.parent)
 
 
 def play(exe: Path, flag: str, scenario: Callable[[BagiControlClient], None]) -> None:
@@ -107,7 +107,7 @@ def play(exe: Path, flag: str, scenario: Callable[[BagiControlClient], None]) ->
             check(code == 0, f"the program exited with code {code} after quit")
             problems = process.log_problems()
             check(not problems, "the log has problems:\n" + "\n".join(problems))
-        except (SmokeFailure, ControlError, ConnectionClosed, GameLaunchError, OSError, KeyError) as error:
+        except (SmokeFailure, ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
             raise SmokeFailure(f"{flag}: {error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
 
 
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_SKIPPED
     try:
         run(exe)
-    except (SmokeFailure, GameLaunchError, OSError) as error:
+    except (SmokeFailure, AppLaunchError, OSError) as error:
         print(f"frames: FAILED: {error}")
         return EXIT_FAILED
     return EXIT_PASSED

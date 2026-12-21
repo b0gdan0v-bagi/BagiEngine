@@ -619,7 +619,7 @@ class ReportBrowserTest(unittest.TestCase):
         page = self.open()
         self.open_form(page)
         self.send(page, "it stopped", "Sent")
-        self.assertEqual(json.loads(self.host.reports[0][1])["log"][-1], "error panel: The game stopped: boom")
+        self.assertEqual(json.loads(self.host.reports[0][1])["log"][-1], "error panel: The app stopped: boom")
 
     def test_a_tap_on_the_button_or_in_the_form_does_not_ask_for_fullscreen(self):
         counted = ("window.asked = 0;"

@@ -32,13 +32,13 @@ def row(**fields):
 
 def test_a_row_writes_its_picture_after_its_steps_in_order(tmp_path, fake_bin, monkeypatch):
     calls = []
-    original = guide_shots.GameSession.call
+    original = guide_shots.AppSession.call
 
     def recording_call(self, method, params=None, timeout=None):
         calls.append(method)
         return original(self, method, params, timeout)
 
-    monkeypatch.setattr(guide_shots.GameSession, "call", recording_call)
+    monkeypatch.setattr(guide_shots.AppSession, "call", recording_call)
     manifest = write_manifest(tmp_path, [row(steps=[["step", {"frames": 2}], ["ping", {}], ["step", {"frames": 1}]])])
     out = tmp_path / "img"
     code = guide_shots.main(["--manifest", str(manifest), "--out", str(out), "--bin", str(fake_bin)])
@@ -50,14 +50,14 @@ def test_a_row_writes_its_picture_after_its_steps_in_order(tmp_path, fake_bin, m
 
 def test_the_editor_of_a_row_is_told_to_open_the_whole_editor(tmp_path, fake_bin, monkeypatch):
     seen = {}
-    launch = guide_shots.GameSession.launch
+    launch = guide_shots.AppSession.launch
 
     def recording_launch(self, *args, **kwargs):
         folder = Path(os.environ[guide_shots.EDITOR_DIRECTORY_VARIABLE])
         seen.update(json.loads((folder / "preferences.json").read_text()))
         return launch(self, *args, **kwargs)
 
-    monkeypatch.setattr(guide_shots.GameSession, "launch", recording_launch)
+    monkeypatch.setattr(guide_shots.AppSession, "launch", recording_launch)
     manifest = write_manifest(tmp_path, [row()])
     assert guide_shots.main(["--manifest", str(manifest), "--out", str(tmp_path / "img"), "--bin", str(fake_bin)]) == 0
     assert seen["layout"] == "desktop"
@@ -122,8 +122,8 @@ def overlay_tree(tmp_path, monkeypatch):
 def test_a_content_overlay_is_a_copy_the_game_may_write_into_and_it_is_removed_after(tmp_path, fake_bin, monkeypatch):
     root = overlay_tree(tmp_path, monkeypatch)
     seen = {}
-    launch = guide_shots.GameSession.launch
-    call = guide_shots.GameSession.call
+    launch = guide_shots.AppSession.launch
+    call = guide_shots.AppSession.call
 
     def recording_launch(self, *args, **kwargs):
         seen["overlay"] = kwargs.get("content_overlay")
@@ -136,8 +136,8 @@ def test_a_content_overlay_is_a_copy_the_game_may_write_into_and_it_is_removed_a
             (copy / "config" / "Written.txt").write_text("by the game")
         return call(self, method, params, timeout)
 
-    monkeypatch.setattr(guide_shots.GameSession, "launch", recording_launch)
-    monkeypatch.setattr(guide_shots.GameSession, "call", writing_call)
+    monkeypatch.setattr(guide_shots.AppSession, "launch", recording_launch)
+    monkeypatch.setattr(guide_shots.AppSession, "call", writing_call)
     manifest = write_manifest(tmp_path, [row(contentOverlay="examples/one")])
     assert guide_shots.main(["--manifest", str(manifest), "--out", str(tmp_path / "img"), "--bin", str(fake_bin)]) == 0
     assert seen["marker"] == "marker"
@@ -148,13 +148,13 @@ def test_a_content_overlay_is_a_copy_the_game_may_write_into_and_it_is_removed_a
 
 def test_a_row_without_a_content_overlay_passes_none(tmp_path, fake_bin, monkeypatch):
     seen = []
-    launch = guide_shots.GameSession.launch
+    launch = guide_shots.AppSession.launch
 
     def recording_launch(self, *args, **kwargs):
         seen.append(kwargs.get("content_overlay", "absent"))
         return launch(self, *args, **kwargs)
 
-    monkeypatch.setattr(guide_shots.GameSession, "launch", recording_launch)
+    monkeypatch.setattr(guide_shots.AppSession, "launch", recording_launch)
     manifest = write_manifest(tmp_path, [row()])
     assert guide_shots.main(["--manifest", str(manifest), "--out", str(tmp_path / "img"), "--bin", str(fake_bin)]) == 0
     assert seen == [None]
@@ -162,13 +162,13 @@ def test_a_row_without_a_content_overlay_passes_none(tmp_path, fake_bin, monkeyp
 
 def test_the_extra_flags_of_a_row_reach_the_game_and_a_bad_list_is_exit_1(tmp_path, fake_bin, monkeypatch):
     seen = []
-    launch = guide_shots.GameSession.launch
+    launch = guide_shots.AppSession.launch
 
     def recording_launch(self, *args, **kwargs):
         seen.append(kwargs.get("extra"))
         return launch(self, *args, **kwargs)
 
-    monkeypatch.setattr(guide_shots.GameSession, "launch", recording_launch)
+    monkeypatch.setattr(guide_shots.AppSession, "launch", recording_launch)
     manifest = write_manifest(tmp_path, [row(extra=["--catalog"]), {**row(), "name": "two"}])
     assert guide_shots.main(["--manifest", str(manifest), "--out", str(tmp_path / "img"), "--bin", str(fake_bin)]) == 0
     assert seen == [["--catalog"], []]

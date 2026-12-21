@@ -43,7 +43,7 @@ button:hover { background: #3a6; }
 | any other with `background-image` | `UIPanel` |
 | any other | `UIElement` (a group) |
 
-A group takes clicks only with a visible `background` or `pointer-events: auto` (a full-screen wrapper must not swallow the game's clicks); `pointer-events: none` turns it off. Text beside block elements is dropped and reported; an unknown tag is read as `div` and reported; every element needs its end tag. `data-*` attributes standing where nothing reads them are reported.
+A group takes clicks only with a visible `background` or `pointer-events: auto` (a full-screen wrapper must not swallow the app's clicks); `pointer-events: none` turns it off. Text beside block elements is dropped and reported; an unknown tag is read as `div` and reported; every element needs its end tag. `data-*` attributes standing where nothing reads them are reported.
 
 ## Cascade and properties
 
@@ -90,4 +90,4 @@ A file can be made as large, as deep and as odd as one likes, so the readers kee
 
 ## Checking
 
-The compile is pure, so a test gives it strings. `tests/BECore/UIWebTest.cpp` compares the game menu, the choice panel and the settings panel (`tests/BECore/UIScreenFixtures.h`, one source with their screen tests) with their XML at five sizes and runs `ValidateOnMatrix`. When a screen does not look as written, read the report.
+The compile is pure, so a test gives it strings. `tests/BECore/UIWebTest.cpp` compares the app menu, the choice panel and the settings panel (`tests/BECore/UIScreenFixtures.h`, one source with their screen tests) with their XML at five sizes and runs `ValidateOnMatrix`. When a screen does not look as written, read the report.

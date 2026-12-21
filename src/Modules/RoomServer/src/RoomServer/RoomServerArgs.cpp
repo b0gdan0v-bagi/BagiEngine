@@ -14,7 +14,7 @@ namespace BECore {
         constexpr int64_t kMaxRoomsPerAddressLimit = 64;
         constexpr int64_t kMaxTrustedProxyHopsLimit = 4;
         constexpr size_t kMaxOriginBytes = 200;
-        constexpr const char* kTestGamesVariable = "BAGI_ROOMS_TEST_GAMES";
+        constexpr const char* kTestAppsVariable = "BAGI_ROOMS_TEST_APPS";
         constexpr const char* kTicketSecretVariable = "BAGI_ROOMS_TICKET_SECRET";
         constexpr const char* kDatabaseVariable = "BAGI_ROOMS_DATABASE";
         constexpr const char* kDeleteAccountFlag = "--delete-account";
@@ -193,8 +193,8 @@ namespace BECore {
                 args.help = true;
                 continue;
             }
-            if (flag == "--test-games") {
-                args.testGames = true;
+            if (flag == "--test-apps") {
+                args.testApps = true;
                 continue;
             }
 
@@ -287,12 +287,12 @@ namespace BECore {
 
         args.database = String(read(kDatabaseVariable));
 
-        const StringView testGames = read(kTestGamesVariable);
-        if (!testGames.empty()) {
-            if (testGames == "1" || testGames == "true") {
-                args.testGames = true;
-            } else if (testGames != "0" && testGames != "false") {
-                return std::unexpected(Format("{} is 1, 0, true or false, got '{}'", kTestGamesVariable, testGames));
+        const StringView testApps = read(kTestAppsVariable);
+        if (!testApps.empty()) {
+            if (testApps == "1" || testApps == "true") {
+                args.testApps = true;
+            } else if (testApps != "0" && testApps != "false") {
+                return std::unexpected(Format("{} is 1, 0, true or false, got '{}'", kTestAppsVariable, testApps));
             }
         }
         return args;
@@ -332,7 +332,7 @@ namespace BECore {
                       "  --trace=FILE             record the run with the Chrome trace profiler and write FILE after SIGTERM (a build with ENGINE_PROFILER)\n"
                       "  --profiler=none|chrome|tracy  the profiler backend; chrome without --trace records for nothing (default: none, tracy in a Tracy build)\n"
                       "  {} ID      delete what the database ({}) keeps of this account, 32 hexadecimal characters, and exit\n"
-                      "  --test-games             register the demo games cards and cards-leaky (without it there is no game)\n"
+                      "  --test-apps              register the demo games cards and cards-leaky (without it there is no game)\n"
                       "  --help                   this text\n"
                       "\n"
                       "Environment (a flag wins over its variable, a variable over the default; an empty variable is unset):\n"
@@ -340,14 +340,14 @@ namespace BECore {
                       "  BAGI_ROOMS_MAX_ROOMS_PER_ADDRESS  BAGI_ROOMS_LOBBY_TIMEOUT_MS  BAGI_ROOMS_TRUSTED_PROXY_HOPS\n"
                       "  BAGI_ROOMS_COMPUTER_DELAY_MS  BAGI_ROOMS_RECONNECT_GRACE_MS  BAGI_ROOMS_PING_INTERVAL_MS  BAGI_ROOMS_STATS_INTERVAL_MS\n"
                       "  BAGI_ROOMS_SHUTDOWN_GRACE_MS  BAGI_ROOMS_TURN_LIMIT_MS  BAGI_ROOMS_MIN_HOST_TURN_LIMIT_MS  BAGI_ROOMS_MAX_HOST_TURN_LIMIT_MS\n"
-                      "  {}=1  the --test-games flag\n"
+                      "  {}=1  the --test-apps flag\n"
                       "  {}  the secret the web page signs account tickets with, {} characters or more; no flag. Without it nobody has an account\n"
                       "  {}  where the records of players are kept: sqlite:<path> or, in a build with that backend, postgres://...; no flag.\n"
                       "                       Needs the secret above. Without it nothing is kept\n"
                       "GET {} answers 200 ok (a hosting platform's health check).\n",
                       defaults.port, defaults.maxConnections, defaults.maxConnectionsPerAddress, defaults.maxRoomsPerAddress, defaults.lobbyTimeout.count(), defaults.trustedProxyHops,
                       defaults.computerDelay.count(), defaults.reconnectGrace.count(), defaults.turnLimit.count(), defaults.minHostTurnLimit.count(), defaults.maxHostTurnLimit.count(),
-                      defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(), kDeleteAccountFlag, kDatabaseVariable, kTestGamesVariable, kTicketSecretVariable,
+                      defaults.pingInterval.count(), defaults.statsInterval.count(), defaults.shutdownGrace.count(), kDeleteAccountFlag, kDatabaseVariable, kTestAppsVariable, kTicketSecretVariable,
                       RoomLimits::kMinTicketSecretBytes, kDatabaseVariable, kRoomServerHealthPath);
     }
 

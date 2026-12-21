@@ -127,7 +127,7 @@ namespace BECore {
             }
             if (!window->IsHeadless()) {
                 call.Fail(WindowControlErrors::kNotHeadless,
-                          "this is a real window: its size, density and safe area belong to the OS and the person, so only a headless game (--headless) can be given another");
+                          "this is a real window: its size, density and safe area belong to the OS and the person, so only a headless app (--headless) can be given another");
                 return;
             }
 
@@ -158,7 +158,7 @@ namespace BECore {
         service.RegisterHandler(kSetWindowMethod, HandleSetWindow);
         service.DescribeMethod(
             kSetWindowMethod,
-            {"Gives a headless game another window: size, pixel density, user scale and safe area. Answers after one frame with the `window` object of `status`; nothing changes unless every value is "
+            {"Gives a headless app another window: size, pixel density, user scale and safe area. Answers after one frame with the `window` object of `status`; nothing changes unless every value is "
              "valid. "
              "Refused with `not_headless` for a real window. Left-out optional values keep their current value",
              {{"width", "integer", true, Format("Window units, {} to {}", WindowLimits::kMinSize, WindowLimits::kMaxSize)},

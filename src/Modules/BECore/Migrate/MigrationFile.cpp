@@ -79,6 +79,51 @@ namespace BECore::Migrate {
         return result;
     }
 
+    MigrationFileResult ProcessDocumentFile(StringView rel, StringView bytes, const MigrationRegistry& registry) {
+        MigrationFileResult result;
+        result.rel = String(rel);
+        auto parsed = XmlTextDocument::Parse(bytes);
+        if (!parsed) {
+            result.error = Format("{}:{}", rel, parsed.error().ToString());
+            return result;
+        }
+        XmlTextDocument& document = **parsed;
+        const StringView fileName = rel.substr(rel.find_last_of('/') + 1);
+        String name(fileName);
+        String text(bytes);
+        for (const MigrationTrack& track : registry.Tracks()) {
+            for (const MigrationStep& step : track.steps) {
+                if (step.documents == nullptr) {
+                    continue;
+                }
+                MigrationContext context;
+                step.documents(document, name, context);
+                if (!context.Failures().empty()) {
+                    for (MigrationNote& note : context.Failures()) {
+                        result.failures.push_back(MigrationFailure{step, std::move(note)});
+                    }
+                    return result;
+                }
+                String changed = document.ToText();
+                const Optional<String>& renamedTo = context.RenamedTo();
+                if (changed != text || renamedTo || !context.Notes().empty()) {
+                    result.applied.push_back(MigrationApplied{step, std::move(context.Notes())});
+                    text = std::move(changed);
+                }
+                if (renamedTo) {
+                    name = *renamedTo;
+                }
+            }
+        }
+        if (StringView(name) != fileName) {
+            result.renamedTo = std::move(name);
+        }
+        if (result.renamedTo || StringView(text) != bytes) {
+            result.after = std::move(text);
+        }
+        return result;
+    }
+
     Optional<MigrationFileResult> ProcessManifest(StringView rel, StringView bytes, const MigrationRegistry& registry) {
         auto parsed = XmlTextDocument::Parse(bytes);
         if (!parsed) {

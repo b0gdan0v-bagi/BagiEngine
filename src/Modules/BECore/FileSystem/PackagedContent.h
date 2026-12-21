@@ -9,21 +9,21 @@ namespace BECore {
     struct PackageLayout {
         static constexpr StringView kMarkerFile = "bagi-package.txt";  // beside the executable
         static constexpr StringView kEditorLine = "editor";            // the marker's second line in a package of the editor
-        static constexpr StringView kAppLine = "app";                  // the marker's second line in a game's app bundle
+        static constexpr StringView kBundleLine = "app";               // the marker's second line in an app's bundle
         static constexpr StringView kContentFolder = "content";
-        static constexpr StringView kEngineFolder = "engine";  // below the content folder, as is the game's
-        static constexpr StringView kGameFolder = "game";
-        static constexpr StringView kPlatformFolder = "platform";  // optional: the overlay of a platform (a phone's mobile/config, an app bundle's), on top of the game
+        static constexpr StringView kEngineFolder = "engine";  // below the content folder, as is the app's
+        static constexpr StringView kAppFolder = "app";
+        static constexpr StringView kPlatformFolder = "platform";  // optional: the overlay of a platform (a phone's mobile/config, an app bundle's), on top of the app
     };
 
-    /// The content roots of a package, the engine's below the game's, and the platform's overlay on top when the package has one
+    /// The content roots of a package, the engine's below the app's, and the platform's overlay on top when the package has one
     struct PackagedContentRoots {
         Path engine;
-        Path game;
-        Path platform;        // empty when the package has no platform folder (a desktop export of a game)
+        Path app;
+        Path platform;        // empty when the package has no platform folder (a desktop export of a product)
         String program;       // the executable's name, the marker's first line
         bool editor = false;  // a package of the editor: the program keeps its writes out of it (main.cpp)
-        bool app = false;     // a game's app bundle, sealed by its signature: the writes stay out of it as well
+        bool bundle = false;  // an app's bundle, sealed by its signature: the writes stay out of it as well
     };
 
     /// The content roots of the package in @p folder; none when the folder has no marker file, and for an empty @p folder

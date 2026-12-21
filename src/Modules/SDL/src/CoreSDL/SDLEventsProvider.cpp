@@ -20,7 +20,7 @@ namespace BECore {
 
         constexpr float kNeutralDensity = 1.0f;
 
-        // The Game run mode has no ImGui context at all, and ImGui::GetIO() needs one.
+        // The Play run mode has no ImGui context at all, and ImGui::GetIO() needs one.
         bool IsMouseCapturedByUI() {
             return ImGui::GetCurrentContext() != nullptr && ImGui::GetIO().WantCaptureMouse;
         }
@@ -233,7 +233,7 @@ namespace BECore {
             // The mouse goes to the engine's own UI first (UIInput) and reaches game code only when no UI consumed it,
             // and only when ImGui is not consuming it either and the game is not paused.
             // Editor: ViewportWidget re-emits with viewport-local coords when the image is hovered.
-            // Game: no ImGui, the positions are the output pixels (window units times the pixel density).
+            // Play: no ImGui, the positions are the output pixels (window units times the pixel density).
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 if (MouseReachesGame() && !IsDuplicateOfFinger(sdlEvent.button.which)) {
                     CoreManager::GetUIInput().DispatchMouseButtonDown(InOutputPixels(sdlEvent.button));

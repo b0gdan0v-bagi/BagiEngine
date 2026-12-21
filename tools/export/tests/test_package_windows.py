@@ -29,8 +29,8 @@ class WindowsGame(FakeGame):
                                  encoding="utf-8")
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
-        write(self.game_root / "templates" / "empty" / "project.xml")
-        write(self.game_root / "templates" / "empty" / ".secret")
+        write(self.app_root / "templates" / "empty" / "project.xml")
+        write(self.app_root / "templates" / "empty" / ".secret")
         write(self.engine_root / "config" / "shaders" / "Draw.shader")
 
 
@@ -72,8 +72,8 @@ FILES = {
     "BagiEngine.exe", "vulkan-1.dll", "bagi-package.txt", "THIRD_PARTY_NOTICES.txt",
     "content/engine/config/App.xml", "content/engine/config/shaders/Draw.shader",
     "content/engine/config/shaders/Layer0.shaderbin", "content/engine/assets/art/engine.png",
-    "content/game/config/App.xml", "content/game/config/shaders/Layer1.shaderbin",
-    "content/game/assets/art/game.png", "content/game/templates/empty/project.xml",
+    "content/app/config/App.xml", "content/app/config/shaders/Layer1.shaderbin",
+    "content/app/assets/art/game.png", "content/app/templates/empty/project.xml",
     "content/platform/config/ApplicationConfig.xml",
 }
 
@@ -159,7 +159,7 @@ def test_a_shipped_library_is_found_whatever_the_case_of_the_import(tmp_path):
 def test_a_failed_cook_keeps_the_previous_package(tmp_path):
     game = WindowsGame(tmp_path)
     out = make(game, tmp_path / "out")
-    write(game.game_root / "config" / "New.xml")
+    write(game.app_root / "config" / "New.xml")
     before = tree(tmp_path)
 
     with pytest.raises(PackageError, match="cook failed"):

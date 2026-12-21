@@ -143,14 +143,14 @@ class PackageTest(unittest.TestCase):
         (self.build / "Other.html").write_bytes(b"<html></html>")
         (self.build / "Other.js").write_bytes(b"x")
         (self.build / "Other.wasm").write_bytes(b"y")
-        with self.assertRaisesRegex(package.PackageError, "--game"):
+        with self.assertRaisesRegex(package.PackageError, "--app"):
             self.run_package()
-        manifest = self.run_package(game="Other")
+        manifest = self.run_package(app="Other")
         self.assertEqual(manifest["game"], "Other")
 
     def test_an_unknown_game_is_an_error(self):
         with self.assertRaisesRegex(package.PackageError, "Nope.html"):
-            self.run_package(game="Nope")
+            self.run_package(app="Nope")
 
     def test_a_build_folder_that_does_not_exist_is_an_error(self):
         with self.assertRaisesRegex(package.PackageError, "not a folder"):
@@ -376,11 +376,11 @@ class WebAppTest(unittest.TestCase):
     def test_the_command_line_takes_the_app_file(self):
         app = write_app_file(self.game_dir, {"name": "Cli Game"})
         with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(package.main([str(self.build), str(self.out), "--app", str(app)]), 0)
+            self.assertEqual(package.main([str(self.build), str(self.out), "--web-app", str(app)]), 0)
         self.assertEqual(self.web_manifest()["name"], "Cli Game")
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            self.assertEqual(package.main([str(self.build), str(self.root / "other"), "--app", str(self.game_dir / "none.json")]), 1)
+            self.assertEqual(package.main([str(self.build), str(self.root / "other"), "--web-app", str(self.game_dir / "none.json")]), 1)
         self.assertIn("package.py:", err.getvalue())
 
 

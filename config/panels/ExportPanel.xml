@@ -14,8 +14,8 @@
     <element type="PanelRow" id="configuration">
       <elements>
         <element type="PanelText" id="configurationLabel" text="Configuration"/>
-        <element type="PanelRadio" id="debug" bind="export.config" value="Debug" text="Debug" enableWhen="export.canStart" tooltip="The game with its checks, shipping the XML content"/>
-        <element type="PanelRadio" id="release" bind="export.config" value="Release" text="Release" enableWhen="export.canStart" tooltip="The optimised game. A desktop package ships cooked content, a web page the XML"/>
+        <element type="PanelRadio" id="debug" bind="export.config" value="Debug" text="Debug" enableWhen="export.canStart" tooltip="The app with its checks, shipping the XML content"/>
+        <element type="PanelRadio" id="release" bind="export.config" value="Release" text="Release" enableWhen="export.canStart" tooltip="The optimised app. A desktop package ships cooked content, a web page the XML"/>
       </elements>
     </element>
     <element type="PanelInput" id="outputDirectory" bind="export.outputDirectory" icon="folder" hint="Output folder (empty: a folder of dist/ in the project)" enableWhen="export.canStart" tooltip="The folder of the package. A relative path starts at the editor's working folder. A folder that holds other files is refused"/>
@@ -31,7 +31,7 @@
     </element>
     <element type="PanelSection" id="assetsSection" title="Assets" icon="file-image" defaultOpen="true">
       <elements>
-        <element type="PanelButton" id="check" icon="scan-search" text="Check assets" command="export.check" tooltip="List the names in the saved content that lead to no file and the files of the game that nothing uses. An export checks too and goes on whatever is found"/>
+        <element type="PanelButton" id="check" icon="scan-search" text="Check assets" command="export.check" tooltip="List the names in the saved content that lead to no file and the files of the app that nothing uses. An export checks too and goes on whatever is found"/>
         <element type="PanelText" id="checkSummary" bind="export.checkSummary" wrap="true" visible="export.checked"/>
         <element type="PanelTable" id="findings" source="export.findings" borders="true" scrollRows="5" visible="export.hasFindings">
           <columns>
@@ -44,10 +44,10 @@
     </element>
     <element type="PanelRow" id="actions">
       <elements>
-        <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Build the game and put it into the output folder. The first export of a target builds everything"/>
+        <element type="PanelButton" id="start" icon="package" text="Export" command="export.start" enableWhen="export.canStart" tooltip="Build the app and put it into the output folder. The first export of a target builds everything"/>
         <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="export.cancel" enableWhen="export.canCancel" tooltip="Stop the build; an earlier package stays as it was"/>
         <element type="PanelButton" id="openFolder" icon="folder-open" text="Open folder" command="export.openFolder" visible="export.hasResult" tooltip="Show the package in the file manager"/>
-        <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.hasResult" enableWhen="export.canRun" tooltip="Start the exported game. A web page is served on this computer and opened in the browser"/>
+        <element type="PanelButton" id="run" icon="play" text="Run" command="export.run" visible="export.hasResult" enableWhen="export.canRun" tooltip="Start the exported app. A web page is served on this computer and opened in the browser"/>
         <element type="PanelButton" id="stop" icon="square" text="Stop" command="export.stop" visible="export.serving" enableWhen="export.canStop" tooltip="Stop serving the web page"/>
       </elements>
     </element>

@@ -115,7 +115,7 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_list": Text(
         "Lists the content documents: id, kind, path, whether unsaved.",
-        {"kind": "scene, nodeFile, config, library, uiDocument or material", "scope": "game (default), editor or all"},
+        {"kind": "scene, nodeFile, config, library, uiDocument or material", "scope": "app (default), editor or all"},
     ),
     "doc_open": Text(
         "Opens a content file; the answered `id` is the `document` of the doc tools.",
@@ -167,9 +167,9 @@ TEXTS: dict[str, Text] = {
     "script_log": Text("Reads what scripts printed and their errors.", {"mark": "the `next` of a script_log answer"}),
     "script_guide": Text("The Luau script API and UI element paths.", {"type": "one type; none: the overview"}),
     "editor_selection": Text("What the person selected; `primary` is the node they mean by \"this\"."),
-    "viewport_screenshot": Text("Picture of the Viewport: the game without gizmos or panels."),
+    "viewport_screenshot": Text("Picture of the Viewport: the app without gizmos or panels."),
     "asset_list": Text(
-        "Lists the game's content files, sorted by path.",
+        "Lists the app's content files, sorted by path.",
         {"kind": "Texture, Font, Sound, Model, UiDocument, Node, Config, ...", "limit": "1 to 500, default 200"},
     ),
     "asset_import": Text(
@@ -204,20 +204,20 @@ TEXTS: dict[str, Text] = {
     "job_cancel": Text("Asks a job to cancel."),
     "job_list": Text("Lists the jobs, the running first."),
     "play": Text(
-        "Starts the game on the open scene; no scene save until stop.",
-        next="The game runs between calls too: editor_command game.pause (a toggle, stop releases) makes step exact; stop ends it.",
+        "Starts the app on the open scene; no scene save until stop.",
+        next="The app runs between calls too: editor_command play.pause (a toggle, stop releases) makes step exact; stop ends it.",
     ),
-    "stop": Text("Stops the game; scenes are as at play."),
+    "stop": Text("Stops the app; scenes are as at play."),
     "step": Text(
-        "Runs frames. The game runs between calls too unless editor_command game.pause (a toggle, stop releases) holds it.",
+        "Runs frames. The app runs between calls too unless editor_command play.pause (a toggle, stop releases) holds it.",
         {"frames": "1 to 36000; keep to hundreds", "dt": "ignored here"},
     ),
     "status": Text("The editor's clock, playState, runMode, window and log counts."),
     "screenshot": Text("Picture of the whole editor window.", {"max_size": "longer side in pixels, default 1024"}),
-    "ui_tree": Text("The game UI of the active scene, as last drawn."),
-    "ui_click": Text("Presses a button, toggle or slider of the playing game.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
+    "ui_tree": Text("The app UI of the active scene, as last drawn."),
+    "ui_click": Text("Presses a button, toggle or slider of the playing app.", {"canvas": "when the name repeats", "at": "0 to 1 across the width; sets a slider"}),
     "click_at": Text(
-        "Clicks a point of the playing game.",
+        "Clicks a point of the playing app.",
         {"space": "output (default, as outputRect) or scene units", "button": "left (default), right or middle"},
     ),
     "log_mark": Text("A mark of the log now, for log_since."),

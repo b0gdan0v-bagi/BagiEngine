@@ -25,7 +25,7 @@ class InventedGame:
 
     def __init__(self, root: Path):
         self.root = root
-        self.block = {"game": "invented", "adapter": "lab/adapter.py", "tasks": "lab/tasks",
+        self.block = {"app": "invented", "adapter": "lab/adapter.py", "tasks": "lab/tasks",
                       "runTool": ["{python}", "{engine}/tools/arena/arena.py", "--root", "{root}"]}
         for source, target in (("adapter.py", "lab/adapter.py"), ("program.py", "build/program.py"), ("base.json", "data/base.json")):
             path = root / target

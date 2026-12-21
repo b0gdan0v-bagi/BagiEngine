@@ -18,8 +18,8 @@ from arena_api import ArenaError
 ARENA_DIR = Path(__file__).resolve().parent
 RULES_FILE = Path(".claude/rules/arena-project.md")
 BLOCK_RE = re.compile(r"^## Arena\s*$.*?```json\n(.*?)\n```", re.DOTALL | re.MULTILINE)
-GAME_RE = re.compile(r"[a-z0-9-]+")
-REQUIRED_KEYS = ("game", "adapter", "tasks", "runTool")
+APP_RE = re.compile(r"[a-z0-9-]+")
+REQUIRED_KEYS = ("app", "adapter", "tasks", "runTool")
 OPTIONAL_KEYS = ("seedRanges", "schema", "seedLimit", "scaleShift")
 DEFAULT_SCHEMA_NAME = "task.schema.json"
 DEFAULT_SEED_LIMIT = 2**32
@@ -35,7 +35,7 @@ class Project:
     """The rules block of a checkout; every path is absolute."""
 
     root: Path
-    game: str
+    app: str
     adapter: Path
     tasks: Path
     run_tool: tuple[str, ...]
@@ -47,7 +47,7 @@ class Project:
     @property
     def home(self) -> Path:
         """The folder of this game's runs and of its list of played seeds."""
-        return arena_home() / self.game
+        return arena_home() / self.app
 
 
 def arena_home() -> Path:
@@ -99,9 +99,9 @@ def load_project(root: Path) -> Project:
             raise ArenaError(f"{rules}: '{key}' must be a whole number above 0")
         return value
 
-    game = block["game"]
-    if not isinstance(game, str) or not GAME_RE.fullmatch(game):
-        raise ArenaError(f"{rules}: 'game' must be made of a-z, 0-9 and '-'")
+    app = block["app"]
+    if not isinstance(app, str) or not APP_RE.fullmatch(app):
+        raise ArenaError(f"{rules}: 'app' must be made of a-z, 0-9 and '-'")
     adapter = path_of("adapter")
     if adapter.suffix != ".py" or adapter.parent == Path("."):
         raise ArenaError(f"{rules}: 'adapter' must be a .py file in a folder of its own, not in the root")
@@ -115,7 +115,7 @@ def load_project(root: Path) -> Project:
         raise ArenaError(f"{rules}: 'scaleShift' ({scale_shift}) must be at most half of 'seedLimit' ({seed_limit}): the seeds of scaled runs lie above it")
     return Project(
         root=root,
-        game=game,
+        app=app,
         adapter=root / adapter,
         tasks=root / tasks,
         run_tool=tuple(run_tool),

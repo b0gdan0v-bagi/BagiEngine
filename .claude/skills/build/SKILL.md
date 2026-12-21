@@ -1,15 +1,15 @@
 ---
 name: build
-description: Builds the game of this repository through CMakePresets.json (the same presets VS Code CMake Tools uses). Picks the preset for this OS, runs configure only when needed, builds, and reports errors with file:line. Use when the user asks to build, compile, rebuild, configure, switch Debug/Release, or says the project does not build.
+description: Builds the app of this repository through CMakePresets.json (the same presets VS Code CMake Tools uses). Picks the preset for this OS, runs configure only when needed, builds, and reports errors with file:line. Use when the user asks to build, compile, rebuild, configure, switch Debug/Release, or says the project does not build.
 ---
 
 # Build
 
-Builds the game executable and the gtest executables with `CMakePresets.json` from the repository root. Each preset builds into its own `build/<preset>/` directory.
+Builds the app executable and the gtest executables with `CMakePresets.json` from the repository root. Each preset builds into its own `build/<preset>/` directory.
 
 ## Rules file first
 
-Read `.claude/rules/build-project.md` of the repository you run in before anything else. This skill is the same text in the engine repository and in a game that carries the engine as the submodule `engine/`; the rules file says what differs. Terms (defined there): `<product>` (the game executable), `<tests>` (the test targets), `<R>` (the repository to build: `.` by default, `engine` only for engine work done from a game checkout, then run everything from `engine/` with the rules file of `engine/`), `<engine>` (`.` or `engine`: the folder with `CI/` and `cmake/`). Paths below are relative to `<R>`.
+Read `.claude/rules/build-project.md` of the repository you run in before anything else. This skill is the same text in the engine repository and in an app that carries the engine as the submodule `engine/`; the rules file says what differs. Terms (defined there): `<product>` (the app executable), `<tests>` (the test targets), `<R>` (the repository to build: `.` by default, `engine` only for engine work done from an app checkout, then run everything from `engine/` with the rules file of `engine/`), `<engine>` (`.` or `engine`: the folder with `CI/` and `cmake/`). Paths below are relative to `<R>`.
 
 ## Arguments (all optional)
 
@@ -24,7 +24,7 @@ Read `.claude/rules/build-project.md` of the repository you run in before anythi
 
 ## Presets
 
-The presets are the engine's. A game includes them through its own `CMakePresets.json`, so the table holds in both.
+The presets are the engine's. An app includes them through its own `CMakePresets.json`, so the table holds in both.
 
 | Preset (configure + build + test) | Host | Toolchain |
 |----------------------------|------|-----------|
@@ -51,7 +51,7 @@ Run everything from the root of `<R>`.
 
 1. **Pick the preset.**
    - An explicit preset name wins.
-   - Otherwise a request by purpose ("under the thread sanitizer", "under the sanitizers", "coverage", "profile build"): the preset of that row for this OS in the section "Presets by purpose" of the rules file (such a request is enough where the table below says "only by explicit name"); a game whose file lacks the section takes the row from the engine's file (`<engine>/.claude/rules/build-project.md`). A row that says `none` for this OS: say so and stop.
+   - Otherwise a request by purpose ("under the thread sanitizer", "under the sanitizers", "coverage", "profile build"): the preset of that row for this OS in the section "Presets by purpose" of the rules file (such a request is enough where the table below says "only by explicit name"); an app whose file lacks the section takes the row from the engine's file (`<engine>/.claude/rules/build-project.md`). A row that says `none` for this OS: say so and stop.
    - Otherwise by host (`uname -s`): Darwin -> `macos-<type>`. Windows (`MINGW*`, `MSYS*`, `CYGWIN*`, or PowerShell) -> `windows-clang-<type>`. The MSVC presets (`windows-msvc-*`) are fallbacks, taken only by explicit name: MSVC's debug information (`/Zi`, one `mspdbsrv` for every build on the machine, a PCH shared by all modules) breaks parallel builds now and then with `LNK1103` / `LNK4020 ... pdb is corrupted` / `C1090`, and a second run passes; clang has no `cl` PDB and no `mspdbsrv`.
    - Check it against `cmake --list-presets=build`. If it is missing (for example on Linux, where no presets exist yet), stop and show the list. Do not invent a preset or fall back to `cmake -B build`.
    - **The Windows presets run from any shell**, with no Visual Studio environment: their toolchain file finds the MSVC libraries and the Windows SDK (`<engine>/cmake/CLAUDE.md`, "The Windows toolchain"). A build folder from before it needs `cmake --preset <p> --fresh` once (`CMAKE_AR-NOTFOUND` or `No CMAKE_RC_COMPILER could be found` is the sign).
@@ -60,10 +60,10 @@ Run everything from the root of `<R>`.
    - `build/<p>/CMakeCache.txt` does not exist, or the `configure` argument was given.
    - `git status --porcelain -- <source paths>` shows added, deleted, renamed or untracked (`??`) files. Sources are collected with `GLOB_RECURSE` and no `CONFIGURE_DEPENDS`. The source paths are a field of the rules file.
    - `CMakePresets.json`, `CMakeUserPresets.json` or any `*.cmake` changed. Edits to `CMakeLists.txt` are picked up by Ninja itself.
-   - A changed or new file under the source paths contains `BE_CLASS`, `BE_EVENT` or `BE_REFLECT_FIELD` (`git diff --name-only HEAD -- <source paths>`, plus untracked files, then `grep -l`). **Reflection code is generated only at configure time** (`add_reflection_target` / `be_add_game_reflection` -> `execute_process`), into `build/<p>/Generated/`. A plain build leaves stale `*.gen.hpp`.
+   - A changed or new file under the source paths contains `BE_CLASS`, `BE_EVENT` or `BE_REFLECT_FIELD` (`git diff --name-only HEAD -- <source paths>`, plus untracked files, then `grep -l`). **Reflection code is generated only at configure time** (`add_reflection_target` / `be_add_app_reflection` -> `execute_process`), into `build/<p>/Generated/`. A plain build leaves stale `*.gen.hpp`.
    - Any case the rules file lists under "Extra configure triggers".
 
-3. **Build:** `python3 <engine>/tools/runlog/runlog.py build --preset <p> [--configure] [--clean-first] [--target <tests>] [--verbose]` (`--clean-first` for `clean`; `--target <tests>` for `tests`; `--verbose` to see compiler commands). It runs `cmake --preset <p>` when asked or needed, then `cmake --build --preset <p>`, prints their output, exits with their code and queues a record of the run for the todo store (`<engine>/tools/runlog/CLAUDE.md`; with no store settings nothing is recorded, and a failure of the record never changes the exit code). When `<engine>/tools/runlog/runlog.py` does not exist (a game on an older engine), run `cmake --preset <p>` (when step 2 says so) and `cmake --build --preset <p>` with the same flags as before. Ninja already uses all cores. The field "Default build" of the rules file says what the preset builds without `--target`.
+3. **Build:** `python3 <engine>/tools/runlog/runlog.py build --preset <p> [--configure] [--clean-first] [--target <tests>] [--verbose]` (`--clean-first` for `clean`; `--target <tests>` for `tests`; `--verbose` to see compiler commands). It runs `cmake --preset <p>` when asked or needed, then `cmake --build --preset <p>`, prints their output, exits with their code and queues a record of the run for the todo store (`<engine>/tools/runlog/CLAUDE.md`; with no store settings nothing is recorded, and a failure of the record never changes the exit code). When `<engine>/tools/runlog/runlog.py` does not exist (an app on an older engine), run `cmake --preset <p>` (when step 2 says so) and `cmake --build --preset <p>` with the same flags as before. Ninja already uses all cores. The field "Default build" of the rules file says what the preset builds without `--target`.
    - A first build in a new `build/<p>/` is full (SDL, SDL_image, ImGui, ...) and takes minutes. Run it in the background with output redirected to a log file in the scratchpad and wait for the completion notification. Do not poll, and do not set a timeout that would cut the build off.
 
 4. **On failure,** read the log and report the first real errors:
@@ -80,6 +80,6 @@ Run everything from the root of `<R>`.
 - Do not use `cmake -B build ...` (the old flat `build/` directory) and do not edit anything under `build/`.
 - Release presets turn `ENGINE_ENABLE_ASSERTS` and `ENGINE_ENABLE_EXPECTS` off; Debug keeps them on.
 - Exceptions are disabled (`ENGINE_NO_EXCEPTIONS`). C++23 is required.
-- Do not run the game after a build unless asked. It opens a window. To launch it, use the `run` skill. The gtest executables open no window, but still run them only when asked (what `ctest` runs here: "Tests" in the rules file).
+- Do not run the app after a build unless asked. It opens a window. To launch it, use the `run` skill. The gtest executables open no window, but still run them only when asked (what `ctest` runs here: "Tests" in the rules file).
 - After building C++ changes, remind the user about the `clang-format` and `strip-pch-includes` skills. Do not run them unasked.
 - Everything else that holds only in one repository (extra gotchas, per-machine presets in `CMakeUserPresets.json`, the editor setup) is in the rules file.

@@ -51,7 +51,7 @@ WEB_ROW = "| `external/Web` | Web runtime | 1 | MIT | `web/Web-LICENSE.txt` | sh
 
 def build_text(root: Path, tmp_path: Path, **kwargs) -> str:
     out = tmp_path / "out" / "THIRD_PARTY_NOTICES.txt"
-    assert bundle.build(root, out, kwargs.get("game_notices"), kwargs.get("game_root"), kwargs.get("platform")) == []
+    assert bundle.build(root, out, kwargs.get("app_notices"), kwargs.get("app_root"), kwargs.get("platform")) == []
     return out.read_text()
 
 
@@ -108,7 +108,7 @@ def test_a_game_row_is_added_with_paths_relative_to_the_game(tmp_path):
     make_tree(engine, ROWS)
     write(game, "assets/Music-LICENSE.txt", "CC0 text of the music\n")
     write(game, "THIRD_PARTY_NOTICES.md", HEADER + "| `assets/music.ogg` | Music | 1 | CC0 | `assets/Music-LICENSE.txt` | ships |\n")
-    text = build_text(engine, tmp_path, game_notices=game / "THIRD_PARTY_NOTICES.md", game_root=game)
+    text = build_text(engine, tmp_path, app_notices=game / "THIRD_PARTY_NOTICES.md", app_root=game)
     assert "* Music\n" in text and "CC0 text of the music" in text and "zlib licence text of SDL" in text
 
 
@@ -134,7 +134,7 @@ def test_a_web_row_of_a_game_is_filtered_like_one_of_the_engine(tmp_path):
     make_tree(engine, ROWS)
     write(game, "web/Web-LICENSE.txt", "licence text of a script of the page\n")
     write(game, "THIRD_PARTY_NOTICES.md", HEADER + WEB_ROW)
-    paths = {"game_notices": game / "THIRD_PARTY_NOTICES.md", "game_root": game}
+    paths = {"app_notices": game / "THIRD_PARTY_NOTICES.md", "app_root": game}
     assert "Web runtime" not in build_text(engine, tmp_path, **paths)
     assert "licence text of a script of the page" in build_text(engine, tmp_path, platform="web", **paths)
 

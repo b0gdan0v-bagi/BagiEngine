@@ -4,7 +4,7 @@
     python3 docs/guide/scripts/run_the_tutorial.py [path of BagiDemo] [--cleanup]
 
 It writes no file, so --cleanup (what ctest passes to every script) has nothing to remove.
-Exit code: 0 every claim held, 1 one did not (an assert), 77 the game is not built (ctest reads it as skipped).
+Exit code: 0 every claim held, 1 one did not (an assert), 77 the app is not built (ctest reads it as skipped).
 Standard library only; Python 3.10 or later.
 """
 
@@ -15,9 +15,9 @@ ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
 from bagi_control_client import ControlError  # noqa: E402
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
-DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
+DEFAULT_APP = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
 CLEANUP_FLAG = "--cleanup"
 FRAME_SECONDS = 1 / 60
@@ -29,12 +29,12 @@ NEXT_BUTTON = "TutorialNext"
 OUTSIDE_TARGET = {"burst": "Animate", "animate": "Burst"}  # for a step that takes its target only: a control of the panel that is not it
 
 
-def settle(session: GameSession) -> dict:
+def settle(session: AppSession) -> dict:
     session.step(SETTLE_FRAMES, FRAME_SECONDS)
     return session.call("tutorial_state")
 
 
-def follow(session: GameSession, state: dict) -> None:
+def follow(session: AppSession, state: dict) -> None:
     """Does what the active step asks of a player."""
     step = state["step"]
     if state["input"] == "target":
@@ -57,12 +57,12 @@ def record_state(state: dict) -> str:
 
 def main() -> int:
     arguments = [argument for argument in sys.argv[1:] if argument != CLEANUP_FLAG]
-    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_GAME)
+    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_APP)
     if not exe.is_file():
-        print(f"skipped: no game at {exe.name}")
+        print(f"skipped: no app at {exe.name}")
         return EXIT_SKIPPED
 
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--catalog"])
         session.call("tutorial_start", {"id": TOUR, "replay": True})
@@ -91,7 +91,7 @@ def main() -> int:
         print("after a skip the tour is", record_state(skipped))
         assert (skipped["phase"], record_state(skipped)) == ("idle", "skipped"), skipped
 
-        session.quit()  # the game's stdout is block-buffered: a Warning is in its log for sure only after it has exited
+        session.quit()  # the app's stdout is block-buffered: a Warning is in its log for sure only after it has exited
         problems = session.log_problems()
         print("log problems:", problems)
         assert problems == []

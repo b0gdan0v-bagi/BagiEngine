@@ -83,9 +83,9 @@ def test_a_game_that_crashes_is_a_lost_game_that_is_not_shrunk(qa_game_exe, out_
     monkeypatch.setenv("QA_FAKE_CRASH_AT", "5")
     assert cli(qa_game_exe, out_dir, steps="200") == 1
     printed = capsys.readouterr().out
-    assert "monkey.game_lost" in printed
+    assert "monkey.app_lost" in printed
     report = json.loads((out_dir / "report.json").read_text(encoding="utf-8"))
-    assert [found["name"] for found in report["bugs"]] == ["monkey.game_lost"]
+    assert [found["name"] for found in report["bugs"]] == ["monkey.app_lost"]
     assert report["bugs"][0]["details"]["move"] and list((out_dir / "bugs").glob("bug-*.md")) and not (out_dir / "repro").exists()
 
 

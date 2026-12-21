@@ -65,14 +65,14 @@ namespace BECore {
 }
 )json";
 
-    inline constexpr StringView kProjectAgentsMd = R"md(# This folder is a BagiEngine game
+    inline constexpr StringView kProjectAgentsMd = R"md(# This folder is a BagiEngine app
 
-It is a game project: `project.xml`, `config/` (scenes, bindings, node files) and `assets/` (pictures, sounds, screens, scripts). The BagiEngine editor is open on it, and its MCP server `bagi-editor` is connected to this agent.
+It is an app project: `project.xml`, `config/` (scenes, bindings, node files) and `assets/` (pictures, sounds, screens, scripts). The BagiEngine editor is open on it, and its MCP server `bagi-editor` is connected to this agent.
 
 If the tools of `bagi-editor` are missing, say so and ask the person to press Copy setup in the editor. The shell that started this agent needs BAGI_MCP_URL and BAGI_MCP_TOKEN.
 
 - Start with `guide()` and search with `howto(query)`. The server also offers prompts for the common tasks.
-- Change the game through the tools of the server. Never edit `project.xml`, `config/*.xml`, node files or `.ui.xml` files by hand, and write no engine code.
+- Change the app through the tools of the server. Never edit `project.xml`, `config/*.xml`, node files or `.ui.xml` files by hand, and write no engine code.
 - Write scripts with `script_write`.
 - Save only when the person asks.
 )md";

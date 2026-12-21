@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<PanelAsset id="Mine" title="Game" command="view.game" category="Game">
+  <sources>
+    <item name="panel" model="AppPanelAssetModel"/>
+  </sources>
+  <elements>
+    <element type="PanelFields" id="fields" bind="game"/>
+    <element type="PanelText" id="name" bind="game.name" text="view.game"/>
+    <element type="PanelInput" id="filter" bind="panel.game" submitCommand="gamePanel.perform"/>
+    <element type="PanelButton" id="reset" command="gamePanel.reset" argument="gamePanel.reset"/>
+    <element type="PanelTable" id="actions" source="panel.actions">
+      <columns>
+        <item type="Button" id="call" field="game" command="gamePanel.call"/>
+      </columns>
+    </element>
+    <element type="PanelButton" id="other" command="view.gameOfMine"/>
+  </elements>
+</PanelAsset>

@@ -1,6 +1,6 @@
 # Values: data that is a literal or a read of a context
 
-`Value<T>` (`Value.h`) is a field type for content: `damage="12"` is a literal, `<damage from="caster.attack"/>` reads the field `attack` of an object a game put into a context. A game changes a field from `int32_t` to `Value<int32_t>` and its content keeps loading. `T` is a `ValueType` (`ValueType.h`): a number, a bool, an enum, a `PoolString`, or a small trivially copyable object (`Vec3`, a game's own `Point`). Nothing that owns memory is one (a `String`, a list): a slot of it is not a plain read.
+`Value<T>` (`Value.h`) is a field type for content: `damage="12"` is a literal, `<damage from="caster.attack"/>` reads the field `attack` of an object an app put into a context. An app changes a field from `int32_t` to `Value<int32_t>` and its content keeps loading. `T` is a `ValueType` (`ValueType.h`): a number, a bool, an enum, a `PoolString`, or a small trivially copyable object (`Vec3`, an app's own `Point`). Nothing that owns memory is one (a `String`, a list): a slot of it is not a plain read.
 
 ## Kinds
 
@@ -10,7 +10,7 @@
 
 ## Context
 
-`Context` (`Context.h`) holds one pointer per level, each to a reflected object of the type `ContextDecl` gives that level. Nothing is copied into it: the game writes its plain fields and a value reads them where they are. The objects and the declaration outlive the context. A null level is an `ASSERT` in `Get`, not a branch.
+`Context` (`Context.h`) holds one pointer per level, each to a reflected object of the type `ContextDecl` gives that level. Nothing is copied into it: the app writes its plain fields and a value reads them where they are. The objects and the declaration outlive the context. A null level is an `ASSERT` in `Get`, not a branch.
 
 ## Paths and linking
 
@@ -23,8 +23,8 @@ A path is `level.property.path` (`caster.position.x`), turned into a level and a
 The forms are the doc comment of `Ser::DataAccessor<Value<T>>` (`ValueAccessor.h`). `expr` is a formula, compiled against the declaration of the scope as `from` is linked. A formula of constants only needs a declared context too, and may read by name the document's `<formulas>` (`Formulas/CLAUDE.md`). One that folds to a constant or to one field loads and saves as that `Const` or `Slot`; a real program saves its text as written.
 
 - **Keys.** `kind`, `from`, `value`, `expr` and `tree` are reserved: an object type used as a `Value<T>` literal cannot have an attribute of one of these names. At most one of `from`, `value`, `expr` and `tree` may be there. `kind` (`Const`, `Slot`, `Program`) is optional and no writer emits it.
-- **A tree of node classes** (`<damage><tree type="CalcBinary" op="Mul">...</tree></damage>`, `Nodes/CLAUDE.md`) is the same formula: it is built into the text it prints, compiled as `expr` is and saved as `expr`. An error of the tree is reported under `tree` with the node path, one of the checker with its column in the **printed** text and that text after it. There are no node classes for a game's operations.
-- **Types.** A program computes the types `Programs/CLAUDE.md` lists **and every type a game registered** (`ProgramDomain`, `Programs/Domain/CLAUDE.md`; the registry is filled before the content loads). `Rect` and an unregistered type keep `Const` and `Slot`. `expr` is read before the literal of an object type, so `<aim expr="caster.velocity * 2"/>` is a formula, never a literal with a stray key.
+- **A tree of node classes** (`<damage><tree type="CalcBinary" op="Mul">...</tree></damage>`, `Nodes/CLAUDE.md`) is the same formula: it is built into the text it prints, compiled as `expr` is and saved as `expr`. An error of the tree is reported under `tree` with the node path, one of the checker with its column in the **printed** text and that text after it. There are no node classes for an app's operations.
+- **Types.** A program computes the types `Programs/CLAUDE.md` lists **and every type an app registered** (`ProgramDomain`, `Programs/Domain/CLAUDE.md`; the registry is filled before the content loads). `Rect` and an unregistered type keep `Const` and `Slot`. `expr` is read before the literal of an object type, so `<aim expr="caster.velocity * 2"/>` is a formula, never a literal with a stray key.
 - **No migration step and no `kContentVersion` bump is needed to turn a field into a `Value`**: a scalar `Const` saves as the plain attribute.
 - **Errors.** A formula's error is reported under the field's `expr` as `column N: <message>` and ends with the document name. The reader cuts a long report, so the column comes first and a long message is shortened to keep the name. A load that fails leaves the field as it was.
 - **Schema.** A `Value` field is kind `value` with `T` as `element` (`tools/schema/CLAUDE.md`).
@@ -33,7 +33,7 @@ The forms are the doc comment of `Ser::DataAccessor<Value<T>>` (`ValueAccessor.h
 
 ## Named tables
 
-`ByLevel('FireballDamage', ability.level)` reads a table of numbers the game supplies: `IValueTables` (`ValueTables.h`; `ValueTableSet` keeps tables in memory) given to the scope (`ValueLinkScope::UseTables`, found innermost first and per thread as the declaration is), or `CompileOptions::tables` outside a document. **The entries are copied into the program while the formula loads**, so the provider may die and a table that changes later changes no program: reload the content. The index is plain and 0-based (`ability.level - 1` for a table whose first entry is level 1) and clamps to the ends. The result is a number: `int`, `int64`, `float` or `double`, the type beside it or of the field, else `double`; an integer type needs whole numbers in range. Another type is for `at(i, ...)`.
+`ByLevel('FireballDamage', ability.level)` reads a table of numbers the app supplies: `IValueTables` (`ValueTables.h`; `ValueTableSet` keeps tables in memory) given to the scope (`ValueLinkScope::UseTables`, found innermost first and per thread as the declaration is), or `CompileOptions::tables` outside a document. **The entries are copied into the program while the formula loads**, so the provider may die and a table that changes later changes no program: reload the content. The index is plain and 0-based (`ability.level - 1` for a table whose first entry is level 1) and clamps to the ends. The result is a number: `int`, `int64`, `float` or `double`, the type beside it or of the field, else `double`; an integer type needs whole numbers in range. Another type is for `at(i, ...)`.
 
 ## Formulas outside a file
 
@@ -57,14 +57,14 @@ Use it for heavy formulas (`Vec3` and up, tables, long expressions, list loops) 
 
 ## Benchmark
 
-`tests/BECore/ValueBenchTest.cpp` times `Get`, a formula as C++ (`formula_plain`), as a tree of virtual nodes, in the interpreter (`formula_program`) and as generated code, a game's registered type, list loops and scripts; `BE_VALUE_BENCH=<n>` prints. The numbers of a machine are the `value-get` set of `.claude/rules/perf-project.md`. What holds, as rough Release ratios:
+`tests/BECore/ValueBenchTest.cpp` times `Get`, a formula as C++ (`formula_plain`), as a tree of virtual nodes, in the interpreter (`formula_program`) and as generated code, an app's registered type, list loops and scripts; `BE_VALUE_BENCH=<n>` prints. The numbers of a machine are the `value-get` set of `.claude/rules/perf-project.md`. What holds, as rough Release ratios:
 
 - **The interpreter is slower than a tree of virtual nodes** on a formula of five operations (about 2 times the tree, about 15 times plain C++). Even one instruction costs several ns: the cost is in entering `Run` and in the copies through the registers, not in the instructions, and fusion helps only the shapes it knows (`slot * k + b`).
 - Generated code (`Programs/Native/CLAUDE.md`) is about 3.5 to 7 times faster than the interpreter and costs about 2 to 4 times plain C++. The look for a bound function in `Evaluate` is not free: 1 to 3 ns on the interpreter's path.
-- **A formula over a registered type is not as fast as hand-written C++, not even as generated code**: each operation is an indirect call over register images, which the compiler cannot inline because the game registers at run time. A toy mask formula is about 22 times plain C++ in the interpreter and 10 times as generated code.
+- **A formula over a registered type is not as fast as hand-written C++, not even as generated code**: each operation is an indirect call over register images, which the compiler cannot inline because the app registers at run time. A toy mask formula is about 22 times plain C++ in the interpreter and 10 times as generated code.
 - In a list loop the interpreter takes about 3.4 ns per element (about 40 times a vectorised plain loop), generated code about 0.7 ns (5 to 9 times). A script costs about 10 times the same C++.
 
-Use a program for data that is content and a formula the game cannot compile in; do not put one in a loop that runs per cell: a rule applied to every cell is an operation written in C++ and called once.
+Use a program for data that is content and a formula the app cannot compile in; do not put one in a loop that runs per cell: a rule applied to every cell is an operation written in C++ and called once.
 
 ## Scripts
 
@@ -72,4 +72,4 @@ Use a program for data that is content and a formula the game cannot compile in;
 
 ## Not here
 
-A file format for named tables (the game supplies a provider). A screen's derived texts, lists and layouts are `Derived` (`Derived/CLAUDE.md`). No scene loader of the engine opens a scope, so a `Value` field in a component of a scene or node file needs the entry that wires them. Reading or writing a `Value` field by name through the control API treats it as an opaque value, not a leaf.
+A file format for named tables (the app supplies a provider). A screen's derived texts, lists and layouts are `Derived` (`Derived/CLAUDE.md`). No scene loader of the engine opens a scope, so a `Value` field in a component of a scene or node file needs the entry that wires them. Reading or writing a `Value` field by name through the control API treats it as an opaque value, not a leaf.

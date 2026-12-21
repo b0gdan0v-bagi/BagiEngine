@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<SceneManager contentVersion="8">
+<SceneManager contentVersion="9">
   <scenes>
     <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
       <nodes>
         <node name="Bindings">
           <components>
-            <component type="BindingsComponent" document="GameBindings" />
+            <component type="BindingsComponent" document="AppBindings" />
           </components>
         </node>
         <node name="Screen" layer="10">

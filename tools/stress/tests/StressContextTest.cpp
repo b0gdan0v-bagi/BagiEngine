@@ -73,7 +73,7 @@ namespace BECore::Stress::Tests {
         StartGame();
         const IntrusivePtr<StressStateComponent> sprites = AddStateTo("StressSprites", 11);
         const IntrusivePtr<StressStateComponent> ui = AddStateTo("StressUi", 22);
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
 
         const StressContext* const spritesContext = FindStressContext(SpritesScene());
         ASSERT_NE(spritesContext, nullptr);
@@ -90,7 +90,7 @@ namespace BECore::Stress::Tests {
 
     TEST_F(StressContextTest, ASceneWithNeitherAGameNorAComponentAnswersNull) {
         StartGame();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
 
         EXPECT_EQ(FindStressContext(SpritesScene()), nullptr);
     }
@@ -98,7 +98,7 @@ namespace BECore::Stress::Tests {
     TEST_F(StressContextTest, ADetachedComponentIsNoLongerFound) {
         StartGame();
         const IntrusivePtr<StressStateComponent> component = AddStateTo("StressSprites");
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         ASSERT_NE(FindStressContext(SpritesScene()), nullptr);
 
         component->GetNode().RemoveComponent("StressStateComponent"_intern);
@@ -147,7 +147,7 @@ namespace BECore::Stress::Tests {
 
     TEST_F(StressContextTest, ASecondComponentInASceneIsIgnored) {
         StartGame();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         const IntrusivePtr<StressStateComponent> first = AddStateTo("StressSprites", 11);
         const IntrusivePtr<StressStateComponent> second = AddStateTo("StressSprites", 22);
 

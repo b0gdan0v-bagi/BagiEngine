@@ -48,7 +48,7 @@ from smoke import (  # noqa: E402
     run_until,
 )
 from bagi_control_client import FrameReader, HandshakeError, ConnectionClosed, accept_key  # noqa: E402
-from game_process import preset_executable  # noqa: E402
+from app_process import preset_executable  # noqa: E402
 
 OPCODE_CONTINUATION = 0x0
 OPCODE_TEXT = 0x1

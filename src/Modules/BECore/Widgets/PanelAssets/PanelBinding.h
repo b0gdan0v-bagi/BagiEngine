@@ -28,7 +28,7 @@ namespace BECore {
     /**
      * @brief A binding of a whole object: `source` alone (empty `path`) or `source.path`
      *
-     * The form of `PanelFields.bind`, which draws every field of the object, so `game` is the whole active game. The limits and the
+     * The form of `PanelFields.bind`, which draws every field of the object, so `app` is the whole active app. The limits and the
      * errors are those of ParseBinding; `!` is refused.
      */
     [[nodiscard]] std::expected<PanelBinding, String> ParseObjectBinding(StringView text);

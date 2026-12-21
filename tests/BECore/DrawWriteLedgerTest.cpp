@@ -353,7 +353,7 @@ namespace BECore::Tests {
     TEST_F(DrawWriteLedgerTest, OutsideTheEditStateWhatADrawWroteIsSaved) {
         const String authored = Save();
         DrawOnce([this] { WriteTheScreen(); });
-        // The Game mode runs the scenes as they are
+        // The Play mode runs the scenes as they are
         CoreManager::GetPlaySession().Play(false);
         DrawDriverX(kDrawnX);
 

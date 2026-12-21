@@ -1,0 +1,10 @@
+<PanelAsset id="Mine" command="view.game">
+  <sources>
+    <source name="game" model="ActiveGameSourceModel"/>
+    <source name="app" model="MyAppModel"/>
+  </sources>
+  <elements>
+    <element type="PanelFields" id="fields" bind="game"/>
+    <element type="PanelText" id="name" bind="app.name"/>
+  </elements>
+</PanelAsset>

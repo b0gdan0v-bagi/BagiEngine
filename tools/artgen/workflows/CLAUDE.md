@@ -1,6 +1,6 @@
 # ComfyUI workflows
 
-The workflows a preset of the provider `comfyui` names (`tools/artgen/CLAUDE.md`, "Presets"), read by `artgen_comfyui.load_workflow`. `<name>.json` is a graph in ComfyUI's API format (what `POST /prompt` takes; the UI loads it by drag and drop), `<name>.inputs.json` names its inputs (a node id and an input of it). A workflow is looked up in `<game root>/artgen/workflows/` first, then here: a game brings its own graph (a LoRA loader, img2img) with its map, and the preset stays free of node ids.
+The workflows a preset of the provider `comfyui` names (`tools/artgen/CLAUDE.md`, "Presets"), read by `artgen_comfyui.load_workflow`. `<name>.json` is a graph in ComfyUI's API format (what `POST /prompt` takes; the UI loads it by drag and drop), `<name>.inputs.json` names its inputs (a node id and an input of it). A workflow is looked up in `<app root>/artgen/workflows/` first, then here: an app brings its own graph (a LoRA loader, img2img) with its map, and the preset stays free of node ids.
 
 ## The engine's
 

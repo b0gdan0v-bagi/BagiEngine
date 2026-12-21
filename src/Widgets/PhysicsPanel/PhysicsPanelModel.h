@@ -35,7 +35,7 @@ namespace BECore {
      * A Stop drops the request. Neither does anything in remote mode. The texts are made again only when their numbers moved, the step time of a running
      * world only a few times a second, so a steady frame allocates nothing.
      *
-     * The model resumes the physics when it dies: the Game mode has no widgets of the editor, so nothing there could.
+     * The model resumes the physics when it dies: the Play mode has no widgets of the editor, so nothing there could.
      */
     class PhysicsPanelModel : public IPanelModel, public SubscriptionHolder {
         BE_CLASS(PhysicsPanelModel)

@@ -6,8 +6,8 @@ The editor starts as the skill starts it (`--editor --headless --manual-clock --
 BAGI_EDITOR_DIR), the bridge as `artgen_bridge.py --generator fake --exit-with-editor`, without the cloud API keys in its environment.
 Then: a Generate run, a set, a run of models that the same executable judges, optionally an Accept of an image, of a sound and of a
 model, and a run of a paid provider's preset, which the fake makes for free, with no `step` call: the frame counter stays at 0 through
-all of it. The engine ships no preset of models, so one is laid into the game for the run, with its workflow, and removed after it.
-Accept writes into the game's real folders (the editor cannot be given another game root), so it is off unless asked and the command
+all of it. The engine ships no preset of models, so one is laid into the app for the run, with its workflow, and removed after it.
+Accept writes into the app's real folders (the editor cannot be given another app root), so it is off unless asked and the command
 undoes it. Exit codes: 0 passed, 1 failed, 77 skipped (no executable, or a build without the editor).
 """
 
@@ -28,7 +28,7 @@ CONTROL_DIR = ARTGEN_DIR.parent / "control"
 sys.path.insert(0, str(CONTROL_DIR))
 
 import artgen_stock  # noqa: E402
-from bagi_session import GameSession, SessionError  # noqa: E402
+from bagi_session import AppSession, SessionError  # noqa: E402
 from bagi_control_client import ControlError  # noqa: E402
 
 EXIT_PASSED = 0
@@ -57,7 +57,7 @@ ARTGEN_FOLDER = "artgen"
 OUT_FOLDER = "out"
 LIBRARY_FILE = Path("config") / "TextureLibrary.xml"
 EMPTY_LIBRARY = "<root><sprites/></root>\n"
-STRESS_GAME_ROOT = ARTGEN_DIR.parent / "stress"  # the game root of BagiStress
+STRESS_APP_ROOT = ARTGEN_DIR.parent / "stress"  # the game root of BagiStress
 SPRITES_FOLDER = Path("assets") / "artgen"
 WORKFLOWS_FOLDER = Path("artgen") / "workflows"
 PRESETS_FOLDER = Path("artgen") / "presets"
@@ -93,7 +93,7 @@ def wait_until(probe: Callable[[], Any], timeout: float, what: str) -> Any:
 
 @contextlib.contextmanager
 def temporary_editor_directory() -> Iterator[None]:
-    """The editor writes its layout and preferences under $BAGI_EDITOR_DIR on exit; the game started inside inherits the variable."""
+    """The editor writes its layout and preferences under $BAGI_EDITOR_DIR on exit; the app started inside inherits the variable."""
     previous = os.environ.get(EDITOR_DIR_VARIABLE)
     with tempfile.TemporaryDirectory() as folder:
         os.environ[EDITOR_DIR_VARIABLE] = folder
@@ -106,15 +106,15 @@ def temporary_editor_directory() -> Iterator[None]:
                 os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
-def start_editor(session: GameSession, exe: Path) -> dict[str, Any]:
-    """The skill's own editor; answers `{port, status, ...}`. `None` when the build has no editor (`--editor` left it in the Game mode)."""
+def start_editor(session: AppSession, exe: Path) -> dict[str, Any]:
+    """The skill's own editor; answers `{port, status, ...}`. `None` when the build has no editor (`--editor` left it in the Play mode)."""
     description = session.launch(str(exe), editor=True)
     status = description["status"]
     if status["runMode"] != RUN_MODE_EDITOR:
         return {}
     check(status["window"]["headless"] is True, f"the editor is not headless: {status['window']}")
     state = session.call("artgen_state")
-    check("service" in state and "gameRoot" in state, f"artgen_state has no service or game root: {state}")
+    check("service" in state and "appRoot" in state, f"artgen_state has no service or app root: {state}")
     say(f"editor: {status['runMode']}, headless, control port {description['port']}, artgen_state answers at frame {status.get('frame')}")
     return description
 
@@ -133,7 +133,7 @@ def start_bridge(port: int, log_path: Path, engine: Path | None = None) -> subpr
         log.close()
 
 
-def wait_for_service(session: GameSession, bridge: subprocess.Popen) -> None:
+def wait_for_service(session: AppSession, bridge: subprocess.Popen) -> None:
     def ready() -> bool:
         check(bridge.poll() is None, f"the bridge exited with code {bridge.returncode} before it connected")
         service = session.call("artgen_state")["service"]
@@ -143,7 +143,7 @@ def wait_for_service(session: GameSession, bridge: subprocess.Popen) -> None:
     say("bridge: connected, generator ready")
 
 
-def wait_for_run(session: GameSession) -> dict[str, Any]:
+def wait_for_run(session: AppSession) -> dict[str, Any]:
     def finished() -> dict[str, Any] | None:
         run = session.call("artgen_state")["run"]
         check(run["state"] not in ("Failed", "Cancelled"), f"the run ended {run['state']}: {run.get('error')}")
@@ -152,7 +152,7 @@ def wait_for_run(session: GameSession) -> dict[str, Any]:
     return wait_until(finished, GENERATE_TIMEOUT_S, "the run to be Done")
 
 
-def generate(session: GameSession, preset: str, subject: str, count: int) -> dict[str, Any]:
+def generate(session: AppSession, preset: str, subject: str, count: int) -> dict[str, Any]:
     session.call("artgen_generate", {"preset": preset, "subject": subject, "count": count, "seed": FIRST_SEED})
     run = wait_for_run(session)
     variants = run["variants"]
@@ -164,7 +164,7 @@ def generate(session: GameSession, preset: str, subject: str, count: int) -> dic
     return run
 
 
-def run_set(session: GameSession, unique: str) -> None:
+def run_set(session: AppSession, unique: str) -> None:
     subjects = [f"{subject} {unique}" for subject in SET_SUBJECTS]
     queued = session.call("artgen_enqueue", {"preset": SPRITE_PRESET, "subjects": subjects, "count": 1, "seed": FIRST_SEED, "set": f"headless-{unique}"})
     name = queued["set"]
@@ -175,7 +175,7 @@ def run_set(session: GameSession, unique: str) -> None:
     say(f"set: '{name}' complete with {len(finished.get('jobs', []))} jobs, one picked")
 
 
-def wait_for_preset(session: GameSession, preset: str) -> dict[str, Any]:
+def wait_for_preset(session: AppSession, preset: str) -> dict[str, Any]:
     """The service's part of `artgen_state` once it lists `preset`: the bridge reads the presets after its first polls."""
     def listed() -> dict[str, Any] | None:
         service = session.call("artgen_state")["service"]
@@ -184,8 +184,8 @@ def wait_for_preset(session: GameSession, preset: str) -> dict[str, Any]:
     return wait_until(listed, CONNECT_TIMEOUT_S, f"the preset '{preset}' to be listed")
 
 
-def run_models(session: GameSession, preset: str, unique: str) -> dict[str, Any]:
-    """A run of models from the preset laid into the game, each judged by the engine."""
+def run_models(session: AppSession, preset: str, unique: str) -> dict[str, Any]:
+    """A run of models from the preset laid into the app, each judged by the engine."""
     service = wait_for_preset(session, preset)
     row = next(row for row in service["presets"] if row["name"] == preset)
     check(row.get("kind") == "model" and not row.get("error"), f"the preset '{preset}' is not one of models: {row}")
@@ -198,7 +198,7 @@ def run_models(session: GameSession, preset: str, unique: str) -> dict[str, Any]
     return run
 
 
-def run_paid_preset(session: GameSession, unique: str) -> None:
+def run_paid_preset(session: AppSession, unique: str) -> None:
     """The editor knows a paid provider from the poll alone, and what the fake makes of its preset is recorded as that provider's."""
     service = wait_for_preset(session, PAID_PRESET)
     provider = next((row for row in service["providers"] if row["name"] == PAID_PROVIDER), None)
@@ -232,14 +232,14 @@ def remove_new(folder: Path, before: set[Path]) -> None:
 
 
 @contextlib.contextmanager
-def model_preset_in(game_root: Path, name: str) -> Iterator[None]:
-    """The preset `name` of kind `model` with its workflow in the game, and the game's folders as they were after it."""
-    folders = [game_root / WORKFLOWS_FOLDER, game_root / PRESETS_FOLDER]
+def model_preset_in(app_root: Path, name: str) -> Iterator[None]:
+    """The preset `name` of kind `model` with its workflow in the app, and the app's folders as they were after it."""
+    folders = [app_root / WORKFLOWS_FOLDER, app_root / PRESETS_FOLDER]
     before = [snapshot(folder) for folder in folders]
     files = {
-        game_root / WORKFLOWS_FOLDER / f"{name}.json": MODEL_GRAPH,
-        game_root / WORKFLOWS_FOLDER / f"{name}.inputs.json": MODEL_INPUTS,
-        game_root / PRESETS_FOLDER / f"{name}.json": {"preset": 1, "title": "Headless models", "workflow": name, "prompt": "a {subject}"},
+        app_root / WORKFLOWS_FOLDER / f"{name}.json": MODEL_GRAPH,
+        app_root / WORKFLOWS_FOLDER / f"{name}.inputs.json": MODEL_INPUTS,
+        app_root / PRESETS_FOLDER / f"{name}.json": {"preset": 1, "title": "Headless models", "workflow": name, "prompt": "a {subject}"},
     }
     try:
         for path, content in files.items():
@@ -252,16 +252,16 @@ def model_preset_in(game_root: Path, name: str) -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def accepting_into(game_root: Path) -> Iterator[None]:
-    """Gives the game's assets and library back as they were: Accept writes into the real folders of the game.
+def accepting_into(app_root: Path) -> Iterator[None]:
+    """Gives the app's assets and library back as they were: Accept writes into the real folders of the app.
 
-    A game with no `TextureLibrary.xml` cannot take a sprite (the library is read at start-up), so an empty one is there for the run.
+    An app with no `TextureLibrary.xml` cannot take a sprite (the library is read at start-up), so an empty one is there for the run.
     """
-    library = game_root / LIBRARY_FILE
+    library = app_root / LIBRARY_FILE
     library_bytes = library.read_bytes() if library.is_file() else None
-    notices = game_root / artgen_stock.NOTICES_FILE
+    notices = app_root / artgen_stock.NOTICES_FILE
     notices_bytes = notices.read_bytes() if notices.is_file() else None
-    sprites = game_root / SPRITES_FOLDER
+    sprites = app_root / SPRITES_FOLDER
     before = snapshot(sprites)
     if library_bytes is None:
         library.parent.mkdir(parents=True, exist_ok=True)
@@ -280,7 +280,7 @@ def accepting_into(game_root: Path) -> Iterator[None]:
             notices.write_bytes(notices_bytes)
 
 
-def accept_image(session: GameSession, sprite: str, run: dict[str, Any]) -> None:
+def accept_image(session: AppSession, sprite: str, run: dict[str, Any]) -> None:
     answer = session.call("artgen_accept", {"seed": run["variants"][0]["seed"], "sprite": sprite})
     png = Path(answer["png"])
     check(answer["sprite"] == sprite and png.is_file(), f"accept did not write the sprite: {answer}")
@@ -289,7 +289,7 @@ def accept_image(session: GameSession, sprite: str, run: dict[str, Any]) -> None
     say(f"accept: '{sprite}' written, {answer['width']}x{answer['height']}, reloaded {answer['reloadedSprites']} sprites")
 
 
-def accept_sound(session: GameSession, name: str, run: dict[str, Any]) -> None:
+def accept_sound(session: AppSession, name: str, run: dict[str, Any]) -> None:
     answer = session.call("artgen_accept", {"seed": run["variants"][0]["seed"], "name": name})
     wav = Path(answer["wav"])
     check(answer["clip"] and wav.is_file() and wav.stat().st_size > 0, f"accept did not write the clip: {answer}")
@@ -297,7 +297,7 @@ def accept_sound(session: GameSession, name: str, run: dict[str, Any]) -> None:
     say(f"accept sound: '{name}' written, {answer['seconds']:.2f} s")
 
 
-def accept_model(session: GameSession, name: str, run: dict[str, Any]) -> None:
+def accept_model(session: AppSession, name: str, run: dict[str, Any]) -> None:
     answer = session.call("artgen_accept", {"seed": run["variants"][0]["seed"], "name": name})
     file = Path(answer["file"])
     check(answer["model"] == (SPRITES_FOLDER / f"{name}.glb").as_posix() and file.is_file(), f"accept did not write the model: {answer}")
@@ -305,10 +305,10 @@ def accept_model(session: GameSession, name: str, run: dict[str, Any]) -> None:
     say(f"accept model: '{name}' written, {answer['triangles']} triangles")
 
 
-def run_flow(session: GameSession, args: argparse.Namespace, bridge: subprocess.Popen, model_preset: str) -> None:
-    game_root = Path(session.call("artgen_state")["gameRoot"])
-    check(game_root.resolve() == args.game_root.resolve(), f"the editor works on the game root {game_root}, not {args.game_root}: name it with --game-root")
-    out_folder = game_root / ARTGEN_FOLDER / OUT_FOLDER
+def run_flow(session: AppSession, args: argparse.Namespace, bridge: subprocess.Popen, model_preset: str) -> None:
+    app_root = Path(session.call("artgen_state")["appRoot"])
+    check(app_root.resolve() == args.app_root.resolve(), f"the editor works on the app root {app_root}, not {args.app_root}: name it with --app-root")
+    out_folder = app_root / ARTGEN_FOLDER / OUT_FOLDER
     out_before = snapshot(out_folder)
     unique = f"headless {os.getpid()}"
     try:
@@ -332,7 +332,7 @@ def run_flow(session: GameSession, args: argparse.Namespace, bridge: subprocess.
         remove_new(out_folder, out_before)
 
 
-def end_processes(session: GameSession, bridge: subprocess.Popen) -> None:
+def end_processes(session: AppSession, bridge: subprocess.Popen) -> None:
     """Quits the editor and checks that the bridge follows it by itself."""
     session.quit()
     try:
@@ -347,23 +347,23 @@ def end_processes(session: GameSession, bridge: subprocess.Popen) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("exe", type=Path, help="a built game with the editor, e.g. build/macos-debug/bin/BagiStress")
-    parser.add_argument("--accept", metavar="SPRITE", help="also Accept the first variant as this sprite, then undo it (writes into the game's folders)")
+    parser.add_argument("exe", type=Path, help="a built app with the editor, e.g. build/macos-debug/bin/BagiStress")
+    parser.add_argument("--accept", metavar="SPRITE", help="also Accept the first variant as this sprite, then undo it (writes into the app's folders)")
     parser.add_argument("--accept-sound", metavar="NAME", help="also generate a sound and Accept it as this clip, then undo it")
     parser.add_argument("--accept-model", metavar="NAME", help="also Accept the first model under this name, then undo it")
-    parser.add_argument("--game-root", type=Path, default=STRESS_GAME_ROOT, help="the game's folder with config/ and assets/ (default: tools/stress, the game root of BagiStress)")
+    parser.add_argument("--app-root", type=Path, default=STRESS_APP_ROOT, help="the app's folder with config/ and assets/ (default: tools/stress, the app root of BagiStress)")
     args = parser.parse_args(argv)
     exe = args.exe.expanduser().resolve()
     if not exe.is_file():
         say(f"SKIPPED: there is no executable at {exe}")
         return EXIT_SKIPPED
 
-    session = GameSession()
+    session = AppSession()
     bridge: subprocess.Popen | None = None
     accepting = args.accept or args.accept_sound or args.accept_model
     model_preset = f"headless_model_{os.getpid()}"
-    given_back = accepting_into(args.game_root) if accepting else contextlib.nullcontext()
-    with temporary_editor_directory(), tempfile.TemporaryDirectory() as scratch, given_back, model_preset_in(args.game_root, model_preset):
+    given_back = accepting_into(args.app_root) if accepting else contextlib.nullcontext()
+    with temporary_editor_directory(), tempfile.TemporaryDirectory() as scratch, given_back, model_preset_in(args.app_root, model_preset):
         bridge_log = Path(scratch) / "bridge.log"
         try:
             description = start_editor(session, exe)
@@ -381,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
             if bridge is not None:
                 say("--- bridge log ---\n" + bridge_log.read_text(errors="replace")[-2000:])
             with contextlib.suppress(SessionError):
-                say("--- editor log (tail) ---\n" + session.game_log())
+                say("--- editor log (tail) ---\n" + session.app_log())
             return EXIT_FAILED
         finally:
             session.close()

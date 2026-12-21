@@ -30,7 +30,7 @@ def run_session(qa_game_exe, out_dir, **kwargs):
 
 
 def make_report(**changes):
-    values = dict(charter="a charter", game="Fake", flags=["--headless"], calls=4, steps=1, actions=2, refused=0)
+    values = dict(charter="a charter", app="Fake", flags=["--headless"], calls=4, steps=1, actions=2, refused=0)
     values.update(changes)
     return Report(**values)
 
@@ -43,7 +43,7 @@ def test_a_clean_run_has_a_report_and_no_drafts(qa_game_exe, out_dir):
     assert "# QA report: count to two" in text and "Result: no findings" in text
     assert "- counted with inc" in text and "`shots/01-after-inc.png`" in text
     data = json.loads(finished.report_json.read_text(encoding="utf-8"))
-    assert (data["game"], data["bugs"], data["known"]) == ("Fake", [], [])
+    assert (data["app"], data["bugs"], data["known"]) == ("Fake", [], [])
     assert data["calls"] == session.calls and data["scenario"] == "session.jsonl"
     assert data["shots"] == [{"label": "after inc", "path": "shots/01-after-inc.png"}]
     assert not (out_dir / "bugs").exists()
@@ -101,7 +101,7 @@ def test_the_draft_has_the_sections_of_the_entry_form_and_a_valid_id(qa_game_exe
     identifier = path.stem
     assert ID_RULE.match(identifier) and identifier.startswith("bug-") and len(identifier) <= 40
     assert [line.split(":**")[0] for line in body.splitlines() if line.startswith("**")] == ["**Where", "**What is wrong", "**Steps", "**Reproduction"]
-    assert "the game `Fake`" in body and "count to two" in body and "`perform_action {\"type\": \"noop\"}`" in body
+    assert "the app `Fake`" in body and "count to two" in body and "`perform_action {\"type\": \"noop\"}`" in body
     assert f"`{identifier}-repro.md`" in body and "something odd happened" in body
     assert (out_dir / "bugs" / f"{identifier}-repro.md").is_file()
 
@@ -155,7 +155,7 @@ def test_a_flagged_finding_says_replay_does_not_show_it_until_it_has_a_scenario_
     assert "`bagi_qa.py replay` does not show it" in uncut.body and "bagi_qa.py replay --exe" not in uncut.repro_markdown
     assert "state seed 1. It showed" not in uncut.body and "state seed 1.\n" in uncut.body
     scenario_file = tmp_path / "hud_seed.jsonl"
-    scenario_file.write_text('{"scenario": 1, "game": "Fake", "flags": []}\n{"method": "ui_tree", "expect": {"pointers": {}}}\n', encoding="utf-8")
+    scenario_file.write_text('{"scenario": 1, "app": "Fake", "flags": []}\n{"method": "ui_tree", "expect": {"pointers": {}}}\n', encoding="utf-8")
     cut = report_module.draft_bug(flagged, report, scenario_file)
     assert "it fails on its last line" in cut.body and "bagi_play.py <executable>" in cut.repro_markdown
     assert "bagi_qa.py replay --exe" not in cut.repro_markdown

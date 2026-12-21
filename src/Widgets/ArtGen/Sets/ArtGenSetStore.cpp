@@ -9,8 +9,8 @@ namespace BECore {
 
     namespace {
 
-        Path OutRoot(const Path& gameRoot) {
-            return gameRoot / kArtGenOutFolder;
+        Path OutRoot(const Path& appRoot) {
+            return appRoot / kArtGenOutFolder;
         }
 
         /// A `\` of a Windows path separates folders on every platform here, so a manifest written on one machine reads on another
@@ -53,27 +53,27 @@ namespace BECore {
 
     }  // namespace
 
-    Path SetFolder(const Path& gameRoot, StringView set) {
-        return OutRoot(gameRoot) / set;
+    Path SetFolder(const Path& appRoot, StringView set) {
+        return OutRoot(appRoot) / set;
     }
 
-    Path ManifestPath(const Path& gameRoot, StringView set) {
-        return SetFolder(gameRoot, set) / kArtGenManifestFile;
+    Path ManifestPath(const Path& appRoot, StringView set) {
+        return SetFolder(appRoot, set) / kArtGenManifestFile;
     }
 
-    Path JobFolder(const Path& gameRoot, StringView set, StringView job) {
-        return SetFolder(gameRoot, set) / job;
+    Path JobFolder(const Path& appRoot, StringView set, StringView job) {
+        return SetFolder(appRoot, set) / job;
     }
 
     String OutDirOf(StringView set, StringView job) {
         return Format("{}/{}", set, job);
     }
 
-    bool NewSetFolderFree(const Path& gameRoot, StringView name) {
-        return IsValidSpriteName(name) && !GetFileInfo(SetFolder(gameRoot, name));
+    bool NewSetFolderFree(const Path& appRoot, StringView name) {
+        return IsValidSpriteName(name) && !GetFileInfo(SetFolder(appRoot, name));
     }
 
-    std::expected<void, String> WriteManifest(const Path& gameRoot, const ArtGenSet& set) {
+    std::expected<void, String> WriteManifest(const Path& appRoot, const ArtGenSet& set) {
         if (!IsValidSpriteName(set.name)) {
             return std::unexpected(Format("'{}' is not a valid set name", set.name));
         }
@@ -83,12 +83,12 @@ namespace BECore {
             WriteArtGenSet(writer, set);
         }
         text += '\n';
-        return WriteFileAtomically(ManifestPath(gameRoot, set.name), text);
+        return WriteFileAtomically(ManifestPath(appRoot, set.name), text);
     }
 
-    Vector<ArtGenSet> LoadSets(const Path& gameRoot) {
+    Vector<ArtGenSet> LoadSets(const Path& appRoot) {
         Vector<ArtGenSet> sets;
-        const Path outRoot = OutRoot(gameRoot);
+        const Path outRoot = OutRoot(appRoot);
         Vector<String> folders;
         const auto listed = WalkDirectory(outRoot, WalkMode::Folder, [&folders](StringView name, FileKind kind) {
             if (kind == FileKind::Directory) {
@@ -123,7 +123,7 @@ namespace BECore {
         return String(relative.Empty() ? given.View() : relative.View());
     }
 
-    Path AbsoluteInSet(const Path& gameRoot, StringView set, StringView file) {
+    Path AbsoluteInSet(const Path& appRoot, StringView set, StringView file) {
         if (file.empty()) {
             return {};
         }
@@ -141,7 +141,7 @@ namespace BECore {
             }
             begin = end + 1;
         }
-        return SetFolder(gameRoot, set) / text;
+        return SetFolder(appRoot, set) / text;
     }
 
 }  // namespace BECore

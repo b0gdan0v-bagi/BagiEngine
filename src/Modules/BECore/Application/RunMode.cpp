@@ -4,8 +4,8 @@ namespace BECore {
 
     RunMode ResolveRunMode(RunMode requested) {
         if (requested == RunMode::Editor && !kEditorBuilt) {
-            LOG_WARNING("Run mode: Editor requested, but this build has no editor (BE_WITH_EDITOR=OFF), starting in Game mode");
-            return RunMode::Game;
+            LOG_WARNING("Run mode: Editor requested, but this build has no editor (BE_WITH_EDITOR=OFF), starting in Play mode");
+            return RunMode::Play;
         }
         return requested;
     }
@@ -17,11 +17,11 @@ namespace BECore {
             Optional<RunMode> asked;
             if (argument == RunModeArguments::kEditor) {
                 asked = RunMode::Editor;
-            } else if (argument == RunModeArguments::kGame) {
-                asked = RunMode::Game;
+            } else if (argument == RunModeArguments::kPlay) {
+                asked = RunMode::Play;
             }
             if (asked && flag && *flag != *asked) {
-                return std::unexpected(Format("{} and {} together: pick one run mode", RunModeArguments::kEditor, RunModeArguments::kGame));
+                return std::unexpected(Format("{} and {} together: pick one run mode", RunModeArguments::kEditor, RunModeArguments::kPlay));
             }
             if (asked) {
                 flag = asked;
@@ -31,12 +31,12 @@ namespace BECore {
     }
 
     RunMode OtherRunMode(RunMode mode) {
-        return mode == RunMode::Editor ? RunMode::Game : RunMode::Editor;
+        return mode == RunMode::Editor ? RunMode::Play : RunMode::Editor;
     }
 
     PoolString GetWidgetsConfigName(RunMode mode) {
-        if (mode == RunMode::Game) {
-            return "GameWidgetsConfig"_intern;
+        if (mode == RunMode::Play) {
+            return "PlayWidgetsConfig"_intern;
         }
         return "WidgetsConfig"_intern;
     }

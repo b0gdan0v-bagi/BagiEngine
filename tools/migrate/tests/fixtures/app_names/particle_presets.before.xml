@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- the app's own presets -->
+<root>
+  <presets>
+    <preset name="Embers">
+      <effect looping="true" rate="12" seed="3">
+        <size from="4" to="0" ease="Linear"/>
+      </effect>
+    </preset>
+  </presets>
+</root>

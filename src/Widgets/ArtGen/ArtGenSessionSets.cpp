@@ -90,7 +90,7 @@ namespace BECore {
         }
 
         /// The variant @p seed of a job of a set about to be written into the game, with the real paths of its files; the reason when it cannot be
-        std::expected<ArtGenVariant, String> VariantToWrite(const Path& gameRoot, const ArtGenSet& set, const ArtGenSetJob& job, int64_t seed) {
+        std::expected<ArtGenVariant, String> VariantToWrite(const Path& appRoot, const ArtGenSet& set, const ArtGenSetJob& job, int64_t seed) {
             const ArtGenSetVariant* picked = FindVariant(job, seed);
             if (picked == nullptr) {
                 return std::unexpected(String("the pick is not one of its variants"));
@@ -101,13 +101,13 @@ namespace BECore {
             ArtGenVariant variant;
             variant.seed = picked->seed;
             variant.kind = picked->kind;
-            const Path file = AbsoluteInSet(gameRoot, set.name, picked->file);
+            const Path file = AbsoluteInSet(appRoot, set.name, picked->file);
             if (!FileExists(file)) {
                 return std::unexpected(Format("the picked file '{}' is gone", picked->file));
             }
             variant.path = TextOfPath(file);
             if (!picked->provenance.empty()) {
-                const Path provenance = AbsoluteInSet(gameRoot, set.name, picked->provenance);
+                const Path provenance = AbsoluteInSet(appRoot, set.name, picked->provenance);
                 if (!FileExists(provenance)) {
                     return std::unexpected(Format("the provenance file '{}' is gone", picked->provenance));
                 }
@@ -178,15 +178,15 @@ namespace BECore {
 
     }  // namespace
 
-    void ArtGenSession::SetGameRoot(StringView root) {
-        if (StringView(_gameRoot) == root) {
+    void ArtGenSession::SetAppRoot(StringView root) {
+        if (StringView(_appRoot) == root) {
             return;
         }
-        _gameRoot = String(root);
+        _appRoot = String(root);
         _sets.clear();
         _setQueue.clear();
-        if (!_gameRoot.empty()) {
-            _sets = LoadSets(RootPath(_gameRoot));
+        if (!_appRoot.empty()) {
+            _sets = LoadSets(RootPath(_appRoot));
         }
         ++_version;
     }
@@ -308,7 +308,7 @@ namespace BECore {
     }
 
     void ArtGenSession::SaveSet(const ArtGenSet& set) {
-        if (auto written = WriteManifest(RootPath(_gameRoot), set); !written) {
+        if (auto written = WriteManifest(RootPath(_appRoot), set); !written) {
             LOG_WARNING("Art generation: the manifest of the set '{}' was not written: {}", set.name, written.error());
         }
     }
@@ -320,8 +320,8 @@ namespace BECore {
     }
 
     std::expected<String, String> ArtGenSession::EnqueueSet(ArtGenSetRequest request) {
-        if (_gameRoot.empty()) {
-            return std::unexpected(String("no game root to keep the set in"));
+        if (_appRoot.empty()) {
+            return std::unexpected(String("no app root to keep the set in"));
         }
         const bool draft = !request.presetData.empty();
         if (draft) {
@@ -367,7 +367,7 @@ namespace BECore {
 
         const auto now = std::chrono::system_clock::now();
         ArtGenSet set;
-        const auto taken = [&](const String& name) { return FindSet(name) != nullptr || !NewSetFolderFree(RootPath(_gameRoot), name); };
+        const auto taken = [&](const String& name) { return FindSet(name) != nullptr || !NewSetFolderFree(RootPath(_appRoot), name); };
         if (request.name.empty()) {
             // The name has a resolution of a second: a second set of the same preset in it takes the next number
             for (int32_t attempt = 1; attempt <= kMaxNameAttempts && (attempt == 1 || taken(set.name)); ++attempt) {
@@ -424,7 +424,7 @@ namespace BECore {
             job.subject = std::move(subject.subject);
             set.jobs.push_back(std::move(job));
         }
-        if (auto written = WriteManifest(RootPath(_gameRoot), set); !written) {
+        if (auto written = WriteManifest(RootPath(_appRoot), set); !written) {
             return std::unexpected(Format("the set cannot be kept: {}", written.error()));
         }
         QueueSet(set.name);
@@ -540,7 +540,7 @@ namespace BECore {
             set->kind = variant.kind;
             ++_version;
         }
-        const Path folder = SetFolder(RootPath(_gameRoot), set->name);
+        const Path folder = SetFolder(RootPath(_appRoot), set->name);
         ArtGenSetVariant entry;
         entry.seed = variant.seed;
         entry.file = RelativeToSet(folder, variant.path);
@@ -737,7 +737,7 @@ namespace BECore {
             return ArtGenSetEdit::WriteFailed;
         };
         if (const ArtGenSet* newer = FindNewerOwner(*set, *job)) {
-            return fail(Format("the game's '{}' comes from the set '{}' now, which accepted it later; switch it there", job->accepted->as, newer->name));
+            return fail(Format("the app's '{}' comes from the set '{}' now, which accepted it later; switch it there", job->accepted->as, newer->name));
         }
         if (!CanWriteKind(StringView(set->kind))) {
             return fail(String("switching is not available here"));
@@ -746,7 +746,7 @@ namespace BECore {
         if (!IsValidSpriteName(name)) {
             return fail(Format("the row was accepted as '{}', which is not a valid sprite, clip or model name", name));
         }
-        const auto variant = VariantToWrite(RootPath(_gameRoot), *set, *job, seed);
+        const auto variant = VariantToWrite(RootPath(_appRoot), *set, *job, seed);
         if (!variant) {
             return fail(Format("the job '{}': {}", job->name, variant.error()));
         }
@@ -783,7 +783,7 @@ namespace BECore {
         if (!IsValidSpriteName(sprite)) {
             return std::unexpected(MakeError(kAcceptFailedCode, Format("'{}' is not a sprite name", sprite)));
         }
-        const auto variant = VariantToWrite(RootPath(_gameRoot), *set, *job, seed);
+        const auto variant = VariantToWrite(RootPath(_appRoot), *set, *job, seed);
         if (!variant) {
             return std::unexpected(MakeError(kAcceptFailedCode, Format("the job '{}': {}", jobName, variant.error())));
         }
@@ -828,26 +828,26 @@ namespace BECore {
                                                                {ControlParamInfo{"set", "string", true, "the set's name"}},
                                                                /*quiet=*/true});
         service.DescribeMethod("artgen_pick",
-                               ControlMethodInfo{"Picks the variant of a job that Accept all takes (kept in the manifest); on a row already accepted and not kept it switches the game "
+                               ControlMethodInfo{"Picks the variant of a job that Accept all takes (kept in the manifest); on a row already accepted and not kept it switches the app "
                                                  "to that variant (the same name; `switched` is the acceptor's answer), unless another set accepted that name later; a kept row takes no pick",
                                                  {ControlParamInfo{"set", "string", true, "the set's name"}, ControlParamInfo{"job", "string", true, "the job's name"},
                                                   ControlParamInfo{"seed", "integer", true, "the seed of one of the job's variants"}}});
         service.DescribeMethod("artgen_retry", ControlMethodInfo{"Puts the failed and cancelled jobs of a set (or one job) back to pending; what the earlier try made is forgotten",
                                                                  {ControlParamInfo{"set", "string", true, "the set's name"}, ControlParamInfo{"job", "string", false, "only this job"}}});
-        service.DescribeMethod("artgen_accept_set", ControlMethodInfo{"Accepts the candidate of every job of a finished set into the game, as the job name (a sprite, a clip assets/artgen/<name>.wav "
+        service.DescribeMethod("artgen_accept_set", ControlMethodInfo{"Accepts the candidate of every job of a finished set into the app, as the job name (a sprite, a clip assets/artgen/<name>.wav "
                                                                       "or a model assets/artgen/<name>.glb): the pick, else for images the first variant "
                                                                       "(recorded as the pick); a sound or a model needs a pick on every row. The other variants stay switchable with artgen_pick; a "
                                                                       "kept row, and a row another set accepted under the same name later, "
                                                                       "are skipped; repeatable",
                                                                       {ControlParamInfo{"set", "string", true, "the set name; every job must be done (a sound or a model: and picked)"}}});
         service.DescribeMethod("artgen_keep",
-                               ControlMethodInfo{"Keeps the choice of the live rows of a set (accepted, not kept), or of one job: the game keeps the picked variant for good, the job's other variants "
+                               ControlMethodInfo{"Keeps the choice of the live rows of a set (accepted, not kept), or of one job: the app keeps the picked variant for good, the job's other variants "
                                                  "leave the manifest and switching is refused after. Final: the way back is a new set. Nothing live to keep is invalid_params; a row another set "
                                                  "accepted under the same name later is not kept; refused with artgen_busy while the set has jobs to run",
                                                  {ControlParamInfo{"set", "string", true, "the set name"}, ControlParamInfo{"job", "string", false, "only this job"}}});
         service.DescribeMethod(
             "artgen_more",
-            ControlMethodInfo{"Makes more variants for every done row of a finished set that is not kept, on one fresh seed, appended to the variants it has (the pick and the game are untouched; "
+            ControlMethodInfo{"Makes more variants for every done row of a finished set that is not kept, on one fresh seed, appended to the variants it has (the pick and the app are untouched; "
                               "the new ones are alternatives). Kept, failed, cancelled and full (64 variants) rows are left out and listed in `skipped`; nothing to run is invalid_params. "
                               "A new variant bigger than the frame of an accepted set cannot be switched to",
                               {ControlParamInfo{"set", "string", true, "the set name; refused with artgen_busy while it has jobs to run"},
@@ -1094,7 +1094,7 @@ namespace BECore {
         }
         // Only pictures have a frame, an atlas and a library file
         const bool image = StringView(set->kind) == kKindImage;
-        const Path root = RootPath(_gameRoot);
+        const Path root = RootPath(_appRoot);
         struct Planned {
             size_t row = 0;
             int64_t seed = 0;
@@ -1239,7 +1239,7 @@ namespace BECore {
         if (packFailure) {
             return std::unexpected(MakeError(
                 kAcceptFailedCode,
-                Format("the set '{}': its {} rows are accepted and in the game, but the atlas '{}' is not packed: {}; call artgen_accept_set again or press Pack in the Sprite Library to finish it",
+                Format("the set '{}': its {} rows are accepted and in the app, but the atlas '{}' is not packed: {}; call artgen_accept_set again or press Pack in the Sprite Library to finish it",
                        setName, done.size(), set->atlas, *packFailure)));
         }
         ArtGenAcceptSetAnswer reply;

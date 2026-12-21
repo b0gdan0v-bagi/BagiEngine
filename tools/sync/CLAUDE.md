@@ -1,6 +1,6 @@
 # tools/sync
 
-`pc_sync.py` is the git side of the skill `/sync` (`.claude/skills/sync/SKILL.md`; the branch model: `NEW_GAME.md`, section 1): `main`, the PC branch `<user>/<pc>` and the engine's game branches `<area>/<user>/<pc>`, one repository per run. It reads the state and makes only the moves that cannot lose work (fast-forwards, a version tag, a new branch), so the skill's decisions are tested code and its merges are the skill's; it runs no tests (`alltests` is the owner's, and `/sync merge-games`'). Standard library only, Python 3.10+, macOS and Windows; tests in `tests/` (pytest over real repositories in a temp folder: bare origins of an engine and of a game that carries it as `engine`; no network).
+`pc_sync.py` is the git side of the skill `/sync` (`.claude/skills/sync/SKILL.md`; the branch model: `NEW_APP.md`, section 1): `main`, the PC branch `<user>/<pc>` and the engine's game branches `<area>/<user>/<pc>`, one repository per run. It reads the state and makes only the moves that cannot lose work (fast-forwards, a version tag, a new branch), so the skill's decisions are tested code and its merges are the skill's; it runs no tests (`alltests` is the owner's, and `/sync merge-games`'). Standard library only, Python 3.10+, macOS and Windows; tests in `tests/` (pytest over real repositories in a temp folder: bare origins of an engine and of a game that carries it as `engine`; no network).
 
 ```bash
 python3 tools/sync/pc_sync.py status [--json]                           # the engine, from its main checkout

@@ -3,8 +3,8 @@
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Scene/SceneNode.h>
-#include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
+#include <Games/AppEditorTools.h>
+#include <Games/AppManager.h>
 
 namespace BECore {
 
@@ -51,15 +51,15 @@ namespace BECore {
                 return category.color;
             }
         }
-        if (GameManager::IsInstanceCreated()) {
-            if (const GameToolCategory* category = GameManager::GetInstance().GetEditorTools().FindCategory(meta.category)) {
+        if (AppManager::IsInstanceCreated()) {
+            if (const AppToolCategory* category = AppManager::GetInstance().GetEditorTools().FindCategory(meta.category)) {
                 return category->color;
             }
         }
         auto& warned = WarnedNames();
         if (eastl::find(warned.begin(), warned.end(), meta.category) == warned.end()) {
             warned.push_back(meta.category);
-            LOG_WARNING("Editor: class '{}' names the category '{}', which is not built in and which the active game does not declare", meta.typeName, meta.category);
+            LOG_WARNING("Editor: class '{}' names the category '{}', which is not built in and which the active app does not declare", meta.typeName, meta.category);
         }
         return {};
     }

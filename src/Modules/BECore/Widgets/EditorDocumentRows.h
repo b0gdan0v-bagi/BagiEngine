@@ -10,12 +10,12 @@ namespace BECore {
     class ConfigManager;
     class FileSystem;
 
-    /// Whether @p state is a file of the editor itself and no content of a game: below `config/panels/`, or one of the editor's own configs
-    /// (`EditorConfig`, `WidgetsConfig`, `FieldHelpConfig`, `GameWidgetsConfig`). A function of `path` alone, so a game's file of the same name is
+    /// Whether @p state is a file of the editor itself and no content of an app: below `config/panels/`, or one of the editor's own configs
+    /// (`EditorConfig`, `WidgetsConfig`, `FieldHelpConfig`, `PlayWidgetsConfig`). A function of `path` alone, so an app's file of the same name is
     /// the editor's too
     [[nodiscard]] bool IsEditorOwnedDocument(const EditorDocumentState& state);
 
-    /// The scope of @p state: `Editor` when `IsEditorOwnedDocument`, else `Game`
+    /// The scope of @p state: `Editor` when `IsEditorOwnedDocument`, else `App`
     [[nodiscard]] EditorDocumentScope DocumentScopeOf(const EditorDocumentState& state);
 
     /// A row with the id `<kind>:<name>` and no file

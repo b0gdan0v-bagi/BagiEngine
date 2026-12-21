@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Plays one scenario on two versions of a game and compares what the calls answered (tools/control/CLAUDE.md, "Equivalence of two versions").
+"""Plays one scenario on two versions of an app and compares what the calls answered (tools/control/CLAUDE.md, "Equivalence of two versions").
 
     python3 tools/control/bagi_equivalence.py <exe> <scenario.jsonl> --b-setup swap.jsonl
-    python3 tools/control/bagi_equivalence.py --preset macos-debug --game BagiDemo <scenario.jsonl> --b-flag=--content-overlay=DIR
+    python3 tools/control/bagi_equivalence.py --preset macos-debug --app BagiDemo <scenario.jsonl> --b-flag=--content-overlay=DIR
 
-A side is the game started with the header's flags and its own (--a-flag / --b-flag), and its setup (--a-setup / --b-setup): a scenario file whose calls
+A side is the app started with the header's flags and its own (--a-flag / --b-flag), and its setup (--a-setup / --b-setup): a scenario file whose calls
 are played first and not compared. The scenario's expectations are ignored: side A is what side B is held to.
 Exit code: 0 every call answered the same, 1 the first difference, a failed side or a Warning or Error in a side's log, 2 a bad file or arguments,
 77 skipped (the executable does not exist). Standard library only (through bagi_session.py).
@@ -23,8 +23,8 @@ from typing import Any
 import scenario
 from bagi_control_client import ControlError
 from bagi_play import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, EXIT_USAGE, describe_call, launch, step_lines
-from bagi_session import CONTENT_OVERLAY_FLAG, GameSession, SessionError
-from game_process import DEFAULT_STARTUP_TIMEOUT, preset_executable
+from bagi_session import CONTENT_OVERLAY_FLAG, AppSession, SessionError
+from app_process import DEFAULT_STARTUP_TIMEOUT, preset_executable
 
 import png_diff  # noqa: E402  (after bagi_play, whose imports put tools/shots on sys.path)
 from png_reader import PngError, read_png  # noqa: E402
@@ -63,7 +63,7 @@ class Answer:
 
 @dataclass
 class SideRun:
-    """`failures` is why the side cannot be trusted; `answers` are those of the scenario's calls, up to a lost game."""
+    """`failures` is why the side cannot be trusted; `answers` are those of the scenario's calls, up to a lost app."""
 
     answers: list[Answer] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
@@ -77,24 +77,24 @@ class Difference:
 
 
 def play_side(side: Side, exe: Path, header: scenario.Header, path: Path, calls: list[Call], startup_timeout: float) -> SideRun:
-    """Starts the game as the side says, plays its setup and then the scenario, and quits it."""
+    """Starts the app as the side says, plays its setup and then the scenario, and quits it."""
     run = SideRun()
-    session = GameSession()
+    session = AppSession()
     try:
         try:
             # The side's flags go first: the engine takes the first form of a repeated flag
             description = launch(session, exe, dataclasses.replace(header, flags=[*side.flags, *header.flags]), startup_timeout)
         except SessionError as error:
-            run.failures.append(f"the game did not start: {error}")
+            run.failures.append(f"the app did not start: {error}")
             return run
-        if description.get("game") != header.game:
-            run.failures.append(f"the game that started is {description.get('game')!r}, the scenario names {header.game!r}")
+        if description.get("app") != header.app:
+            run.failures.append(f"the app that started is {description.get('app')!r}, the scenario names {header.app!r}")
             return run
         _play_calls(session, side, path, calls, run)
         try:
             exit_code = session.quit().get("exitCode", 0)
             if exit_code != 0:
-                run.failures.append(f"the game exited with code {exit_code}")
+                run.failures.append(f"the app exited with code {exit_code}")
             run.failures.extend(f"log: {line}" for line in session.log_problems())
         except SessionError as error:
             run.failures.append(str(error))
@@ -103,7 +103,7 @@ def play_side(side: Side, exe: Path, header: scenario.Header, path: Path, calls:
     return run
 
 
-def _play_calls(session: GameSession, side: Side, path: Path, calls: list[Call], run: SideRun) -> None:
+def _play_calls(session: AppSession, side: Side, path: Path, calls: list[Call], run: SideRun) -> None:
     for call in side.setup:
         try:
             session.call(call.step.method, call.step.params)
@@ -219,7 +219,7 @@ def read_calls(path: Path) -> tuple[scenario.Header, list[Call]]:
 
 
 def _absolute_overlay(flag: str) -> str:
-    """`--content-overlay=` from the caller's folder: the game runs in its own one, and an overlay it makes there is empty, so the sides would be equal."""
+    """`--content-overlay=` from the caller's folder: the app runs in its own one, and an overlay it makes there is empty, so the sides would be equal."""
     if not flag.startswith(CONTENT_OVERLAY_FLAG):
         return flag
     folder = Path(flag[len(CONTENT_OVERLAY_FLAG) :]).expanduser()
@@ -233,8 +233,8 @@ def make_side(name: str, flags: list[str], setup_path: Path | None, header: scen
     if setup_path is None:
         return side
     setup_header, side.setup = read_calls(setup_path)
-    if setup_header.game != header.game:
-        raise ValueError(f"the setup {setup_path} is of the game {setup_header.game!r}, the scenario of {header.game!r}")
+    if setup_header.app != header.app:
+        raise ValueError(f"the setup {setup_path} is of the app {setup_header.app!r}, the scenario of {header.app!r}")
     unused = [flag for flag in setup_header.flags if flag not in header.flags and flag not in flags]
     if unused:
         raise ValueError(f"the header flags of a setup are not used, and {setup_path} has {' '.join(unused)}: give them with --{name.lower()}-flag")
@@ -243,9 +243,9 @@ def make_side(name: str, flags: list[str], setup_path: Path | None, header: scen
 
 def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the game executable (unless --preset and --game name it) and the scenario file")
-    parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiDemo")
+    parser.add_argument("paths", nargs="+", metavar="[exe] scenario", help="the app executable (unless --preset and --app name it) and the scenario file")
+    parser.add_argument("--preset", help="the CMake preset that built the app: the executable is build/<preset>/bin/<app>")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiDemo")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     for name in SIDE_NAMES:
         parser.add_argument(f"--{name.lower()}-setup", type=Path, metavar="FILE", help=f"a scenario file whose calls side {name} plays first")
@@ -255,11 +255,11 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the control API after a start")
     args = parser.parse_args(argv)
 
-    by_preset = args.preset is not None or args.game is not None
-    if by_preset and (args.preset is None or args.game is None):
-        parser.error("--preset and --game go together")
+    by_preset = args.preset is not None or args.app is not None
+    if by_preset and (args.preset is None or args.app is None):
+        parser.error("--preset and --app go together")
     if len(args.paths) != (1 if by_preset else 2):
-        parser.error("give the scenario file after the executable, or after --preset and --game (the executable is then not given)")
+        parser.error("give the scenario file after the executable, or after --preset and --app (the executable is then not given)")
     if not (math.isfinite(args.tolerance) and args.tolerance >= 0):
         parser.error("--tolerance is a number of 0 or more")
     for pointer in args.ignore:
@@ -270,7 +270,7 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
         if not pointer:
             parser.error("--ignore of the empty pointer would compare nothing")
     args.scenario = Path(args.paths[-1])
-    args.exe = preset_executable(args.preset, args.game, args.root) if by_preset else Path(args.paths[0])
+    args.exe = preset_executable(args.preset, args.app, args.root) if by_preset else Path(args.paths[0])
     return args
 
 
@@ -293,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"SKIPPED: {args.exe} does not exist")
         return EXIT_SKIPPED
 
-    exe = args.exe.resolve()  # the game runs in its own folder
+    exe = args.exe.resolve()  # the app runs in its own folder
     runs = [play_side(side, exe, header, args.scenario, calls, args.timeout) for side in sides]
     failed = False
     for side, run in zip(sides, runs):

@@ -45,7 +45,7 @@ namespace BECore {
         static constexpr size_t kMaxRequestDepth = 128;
 
         /// Version of the request and response format, reported by the "ping" method
-        static constexpr int kProtocolVersion = 1;
+        static constexpr int kProtocolVersion = 2;
 
         using Handler = MoveOnlyFunction<void(ControlCall&)>;
         using EventSink = MoveOnlyFunction<void(const String&)>;
@@ -273,11 +273,11 @@ namespace BECore {
         }
 
         /// The pause of the game that the deferred calls and the `pause` / `resume` / `step` methods drive; CoreManager attaches its own. None by default (a service on its own, as in a test)
-        void SetPause(GamePause* pause) {
+        void SetPause(PlayPause* pause) {
             _pause = pause;
         }
 
-        [[nodiscard]] GamePause* GetPause() const {
+        [[nodiscard]] PlayPause* GetPause() const {
             return _pause;
         }
 
@@ -434,7 +434,7 @@ namespace BECore {
         uint32_t _pendingFramesLeft = 0;
         double _pendingSeconds = kDefaultStepSeconds;
         bool _manualClock = false;
-        GamePause* _pause = nullptr;
+        PlayPause* _pause = nullptr;
         FieldHelpLookup _fieldHelp;
         ControlServerStatus _serverStatus;
         ControlServerStatus _mcpStatus;

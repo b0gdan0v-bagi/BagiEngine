@@ -6,7 +6,7 @@ The app, its flags, control API and the two measuring modes: `tools/stress/CLAUD
 
 `SpriteField` derives sprite `i` from its index alone (never `std::rand` or the `std::` distributions, whose numbers differ between standard libraries), so a bigger count keeps the first sprites where they are.
 
-- **What a batcher sees** is the atlas and the blend mode. By default consecutive sprites share them, the way a game sorts; `--stress-interleave` changes both on every sprite (the worst case).
+- **What a batcher sees** is the atlas and the blend mode. By default consecutive sprites share them, the way an app sorts; `--stress-interleave` changes both on every sprite (the worst case).
 - **One `IRenderer` call per sprite** for the batcher to gather; `--stress-no-batching` turns the batcher off, the comparison of a GPU backend with and without it.
 - **The atlases** are made at the first update (the renderer can be missing at `OnAttached`) and let go of at `ApplicationCleanUpEvent`, after waiting for the GPU, before the renderer dies.
 
@@ -72,7 +72,7 @@ The 3D load: `count` cubes over a floor, instances of one mesh, in three instanc
 
 ## The `crowd` scene
 
-The animated load, made of what a game would use, so a run pays the update and the draw of real components. All characters show `assets/models/crowd_figure.glb` (`tests/BECore/ModelData/make_sample_glb.py`; BagiDemo ships a byte copy), so the crowd is one instanced draw per pass and the floor another. What a character plays depends on its index alone, so a bigger count keeps what the first ones play.
+The animated load, made of what an app would use, so a run pays the update and the draw of real components. All characters show `assets/models/crowd_figure.glb` (`tests/BECore/ModelData/make_sample_glb.py`; BagiDemo ships a byte copy), so the crowd is one instanced draw per pass and the floor another. What a character plays depends on its index alone, so a bigger count keeps what the first ones play.
 
 - **Levels of detail** (`--stress-lod`, key `lod`): the same figure, skin and clips from `crowd_figure_lod.glb` (the demo has no copy), with lower levels and never dropped (`src/Modules/BECore/Model/CLAUDE.md`): `triangles` says what they save, `drawMs` what choosing them costs.
 - **Two stages of a run:** `updateMs` is the animators (clips, blends, joint matrices); `drawMs` the instances, the joint block and the two passes.
@@ -83,6 +83,6 @@ The animated load, made of what a game would use, so a run pays the update and t
 
 A page has no command line, no stdout a phone can show and nothing to quit to (`StressPage`).
 
-- The flags are the `stress-*` parameters of the address, read by the app and not by `web/shell.html`: no game's page changes, and an address cannot pass an engine flag.
+- The flags are the `stress-*` parameters of the address, read by the app and not by `web/shell.html`: no app's page changes, and an address cannot pass an engine flag.
 - Where a desktop run quits (its line, or the refusal of a 3D scene) the page shows the text over itself with the user agent, which names the device; a wrong flag too, or the scene would never measure.
 - `Present` on a page can wait out the refresh, so `cpu` of a light scene is already a whole interval: devices are compared with the measure `frame`.

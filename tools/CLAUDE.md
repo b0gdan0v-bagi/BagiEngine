@@ -12,28 +12,28 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `qa` | the QA player and monkey (skills `qa`, `qa-loop`) |
 | `stress` | `BagiStress`, the stress app: benchmarks and a control smoke |
 | `demo` | `BagiDemo`, the demo scene of the engine's components, to look at and edit |
-| `player` | `BagiPlayer`, the generic game that runs a project folder of data (`--project=<dir>`) |
+| `player` | `BagiPlayer`, the generic app that runs a project folder of data (`--project=<dir>`) |
 | `shots` | before / after pictures of scenes, PNG diff |
 | `docs` | the check of the guide for people (`docs/guide/`, ctest `BagiGuideCheck`) and the tool that takes its pictures |
 | `sync` | `pc_sync.py`, the git side of the skill `sync` (per-PC branches) |
 | `alltests` | the full test run on demand (skill `alltests`, the deploy gate); a failure files `alltests-<test>` |
 | `changelog` | engine version and changelog fragments |
-| `migrate` | rewrites a game's content files to the engine's format: `migrate.py` builds and runs `BagiMigrate` |
+| `migrate` | rewrites an app's content files to the engine's format: `migrate.py` builds and runs `BagiMigrate` |
 | `schema` | XSDs of the config files and script stubs (LuaLS) from reflection |
 | `textures` | `BagiTextureCook`, the C++ program that cooks the pictures of content roots into KTX2 files (`src/Modules/TextureCook/CLAUDE.md`) |
 | `skeleton` | offline converters into `*.skeleton.xml` (the Spine JSON export and glTF `.glb`) and the script of the sample skeleton (`skeleton/CLAUDE.md`) |
 | `tables` | CSV sheets (a Google Sheet by its link) of balance data to generated, checked XML configs of reflected types (`tables.py fetch` / `import` / `export` / `check`) |
 | `codemod` | moves `eastl::` / `std::` names to the `BECore` aliases; `log`: `LOG_X(Format(...))` to `LOG_X("...", args)` |
-| `dev` | `dev.py`: a game's products from its `dev.json` |
+| `dev` | `dev.py`: an app's products from its `dev.json` |
 | `artgen` | AI art, sounds and 3D models: ComfyUI, presets (skill `artgen`) |
 | `agentremote` | the same narrowed tools for any MCP client over Streamable HTTP, behind a bearer token per user, to a control endpoint or the user's linked editor page; served on this machine or mounted by a host (`agentremote/CLAUDE.md`) |
 | `ccache` | shared cache hits |
 | `runlog` | `runlog.py build\|test`: a build or ctest as usual, recorded in the todo store (slow targets, cache misses, flaky tests) |
-| `sweep` | `build_sweep.py`: old and stale `build/<preset>` folders of the checkouts, workers and games: dry run, then `--apply` |
-| `export` | a package of a game that runs by itself, desktop or web; a game's macOS app (`--app --game`) and the publish of its zip (`app_target.py`); the macOS app or Windows folder of the editor (`--app`; `--chat` opens the macOS one in the Agents workspace, `--zip-name` fixes the zip's name) |
+| `sweep` | `build_sweep.py`: old and stale `build/<preset>` folders of the checkouts, workers and apps: dry run, then `--apply` |
+| `export` | a package of an app that runs by itself, desktop or web; an app's macOS app (`--app --play`) and the publish of its zip (`app_target.py`); the macOS app or Windows folder of the editor (`--app`; `--chat` opens the macOS one in the Agents workspace, `--zip-name` fixes the zip's name) |
 | `web` | the browser build |
-| `webedit` | the edits package of a browser editor and the tool that applies it to a game's checkout |
-| `mobile` | `android_apk.py`: the APK of a game from an `android-*` build, and a run on a device or the emulator |
+| `webedit` | the edits package of a browser editor and the tool that applies it to an app's checkout |
+| `mobile` | `android_apk.py`: the APK of an app from an `android-*` build, and a run on a device or the emulator |
 | `fuzz` | `run_fuzzers.py`, the long libFuzzer runs (`tests/Fuzz/CLAUDE.md`) |
 | `natvis` | debugger views of EASTL |
 | `vscode` | the `bagi-dev` panel (the Todo Workers panel comes from BagiApp: `todo/CLAUDE.md`) |

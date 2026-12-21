@@ -7,7 +7,7 @@
 Two layers in one class:
 
 1. **Slot files**: `WriteSlot` / `ReadSlot` / `Exists` / `Delete` / `List` move bytes in and out of a slot.
-2. **The envelope**: `Save` / `Load` / `Peek` write and read a reflected state inside a file that also says which game wrote it and in which version of its schema.
+2. **The envelope**: `Save` / `Load` / `Peek` write and read a reflected state inside a file that also says which app wrote it and in which version of its schema.
 
 ## Files
 
@@ -25,7 +25,7 @@ Tests: `tests/BECore/Save/SaveStorageTest.cpp` (the notifications, with a fake h
 - **Reads go through the virtual path** `saves/<slot>.save` (`FileSystem::ResolvePath`); a file that `ResolvePath` finds elsewhere (it falls back to the content roots and the working directory) is not a save: the resolved file must be in the save folder. **Writes land in the mounted folder** (`FileSystem` has no write API).
 - **Slot names** are 1 to 64 characters of `[A-Za-z0-9_-]` (`IsValidSlotName`): no dot, slash or space, so a name cannot leave the folder. Every call refuses a bad name with `InvalidSlotName` (`Exists` and `Delete` answer false). Names are case-insensitive where the file system is (Windows, a default macOS volume): `Save` and `save` are one slot there, and `List()` returns the case that is on disk.
 - **Writes are atomic.** `WriteSlot` is the file layer's `WriteFileAtomically` (`File/CLAUDE.md`): `<slot>.save.tmp` is written, synced to the disk (unless the caller asks otherwise, next bullet) and renamed over `<slot>.save`; `kSaveTempExtension` is the layer's `kAtomicTempSuffix`. On any failure the old save stays and the temporary file is removed. `List()` ignores a leftover `.tmp` file, files in subfolders and names that are not slot names; it is sorted by name.
-- **Durability.** `WriteSlot` and both `Save` take a `WriteDurability`. By default (`Synced`) a power loss leaves the old save or the whole new one. `Flushed` skips the disk sync, for a game that saves so often (every move) that the wait would stall frames: the save survives a crash or a kill of the process, but after a power loss or a kernel crash the slot may be old, new or damaged, even if a `Synced` save was there before. Such a game also keeps a `Synced` copy in a slot of another name and loads it when the first is refused.
+- **Durability.** `WriteSlot` and both `Save` take a `WriteDurability`. By default (`Synced`) a power loss leaves the old save or the whole new one. `Flushed` skips the disk sync, for an app that saves so often (every move) that the wait would stall frames: the save survives a crash or a kill of the process, but after a power loss or a kernel crash the slot may be old, new or damaged, even if a `Synced` save was there before. Such an app also keeps a `Synced` copy in a slot of another name and loads it when the first is refused.
 - **Fuzzed.** The slot file goes through `FuzzSaveEnvelope` (`tests/Fuzz/CLAUDE.md`): a damaged file is a `SaveError` with a `detail`, never a read past the end.
 - **Size.** A save file over `ReaderLimits::kMaxBinaryStreamBytes` (16 MiB, the limit of `BinaryDeserializer`; a real save is about 1 KB) is `ReadFailed` before it is allocated (`ReadFileBytes` with that limit; the error `detail` is the layer's sentence naming the path), and `WriteSlot` refuses bytes over it (`WriteFailed`, the old save stays): a save the reader would refuse is not written.
 - **Errors** are `std::expected<..., SaveError>`; `detail` is a sentence for the log, never empty. `NotFound` is a slot without a file, `ReadFailed` a file that exists and cannot be read (a folder in its place, for one), `WriteFailed` a refused write. `Corrupt`, `WrongGame`, `VersionTooNew` and `VersionTooOld` are for the contents of a file and come from the envelope layer.
@@ -36,43 +36,43 @@ A file is a stream of `BinarySerializer` (`Reflection/BinaryFormat.h`) with one 
 
 ```
 save
-├── game     string   the id of the game ("<Game>")
-├── version  u32      the version of the game's state schema when it was written
-└── state    object   filled by the game's reflected Serialize()
+├── game     string   the id of the app ("<App>")
+├── version  u32      the version of the app's state schema when it was written
+└── state    object   filled by the app's reflected Serialize()
 ```
 
-`SaveSchema` is what the game says about itself: `game`, `version` (written now) and `minVersion` (the oldest it still reads). `SaveInfo` is what a file says: `game`, `version`.
+`SaveSchema` is what the app says about itself: `game`, `version` (written now) and `minVersion` (the oldest it still reads). `SaveInfo` is what a file says: `game`, `version`.
 
-**Two version layers.** `BinaryFormat::CurrentVersion` is the container layout (header, tags, sizes): it belongs to the engine and changes only with the byte layout. `version` in the envelope is the game's schema and belongs to the game. They are independent; the second does not touch the first. `CurrentVersion` is 3 (a name table and a pool section; 2 had one string table, 1 names inline): files of versions 1 and 2 are read for good, and a version 3 file is refused by an engine that only knows version 2, so a game rolled back to an older engine loses the saves written after the update. A save holds the hashes of its `PoolString` texts but never trusts one: it is read through `LoadFromBuffer` / `LoadFromView`, which hash every text again (never `LoadContentFile`, the loader of the engine's own cooked files), so a stale hash or a damaged section cannot put a text under the wrong key in the pool. The "stream is valid" step of `Load` is the same for every version.
+**Two version layers.** `BinaryFormat::CurrentVersion` is the container layout (header, tags, sizes): it belongs to the engine and changes only with the byte layout. `version` in the envelope is the app's schema and belongs to the app. They are independent; the second does not touch the first. `CurrentVersion` is 3 (a name table and a pool section; 2 had one string table, 1 names inline): files of versions 1 and 2 are read for good, and a version 3 file is refused by an engine that only knows version 2, so an app rolled back to an older engine loses the saves written after the update. A save holds the hashes of its `PoolString` texts but never trusts one: it is read through `LoadFromBuffer` / `LoadFromView`, which hash every text again (never `LoadContentFile`, the loader of the engine's own cooked files), so a stale hash or a damaged section cannot put a text under the wrong key in the pool. The "stream is valid" step of `Load` is the same for every version.
 
 **`Load` checks in this order**, and calls the reader only when all pass: the stream is valid (`LoadFromView` over the bytes it holds validates it whole; else `Corrupt` with the deserializer's first error as `detail`); there is an object `save` with a readable `game` and `version` (else `Corrupt`); `game` equals `schema.game` (else `WrongGame`); `version <= schema.version` (else `VersionTooNew`); `version >= schema.minVersion` (else `VersionTooOld`); the object `state` exists (else `Corrupt`). After the reader, any error the deserializer recorded (a missing entry read with `Read`, a field of another type) is `Corrupt`. `Save` and `Load` refuse a bad slot name or an uninitialized service before they call the callbacks. `Peek` reads only `game` and `version` (no schema, no `state`): for a list of saves in a load menu.
 
 **Where the bytes are.** `ReadSlot` is the copying form (an owning `Vector`, for a caller that keeps the bytes). `Load` and `Peek` read the slot with `ReadFileBytesScratch` into a `ScratchScope` of the call and load it with `LoadFromView`: the view and `readState` live inside that scope, so no `co_await` may be added to them. A slot over `kMaxScratchSaveBytes` (the config's bound: a scratch chunk stays allocated after the scope) is read to the heap by the same helper; both paths keep the `kMaxBinaryStreamBytes` limit and the `ReadFailed` / `NotFound` answers of `ReadSlot`.
 
-**What a failed `Load` leaves.** A failure before the reader (every kind but `Corrupt` from the state itself) leaves the target untouched. A `Corrupt` from the reader may leave the state partly filled, so a game with something to protect loads into a temporary object and applies it after a success (the loader of a game does).
+**What a failed `Load` leaves.** A failure before the reader (every kind but `Corrupt` from the state itself) leaves the target untouched. A `Corrupt` from the reader may leave the state partly filled, so an app with something to protect loads into a temporary object and applies it after a success (the loader of an app does).
 
-**Version policy.** Added fields need no version: storage is name-keyed, so a field missing from an old file keeps the default of the new type. Raise `version` when the meaning of existing data changes or a field is removed, and raise `minVersion` when the old shape can no longer be read. An older but accepted file loads and `Load` returns its version in `SaveInfo`, so the game can fix the data up after the load (`if (info->version < 2) { state.lives = 3; }`). A newer file is refused rather than guessed at.
+**Version policy.** Added fields need no version: storage is name-keyed, so a field missing from an old file keeps the default of the new type. Raise `version` when the meaning of existing data changes or a field is removed, and raise `minVersion` when the old shape can no longer be read. An older but accepted file loads and `Load` returns its version in `SaveInfo`, so the app can fix the data up after the load (`if (info->version < 2) { state.lives = 3; }`). A newer file is refused rather than guessed at.
 
 ## In the browser
 
-A game calls `SaveGameService::Initialize(PersistentSaveDirectory())`: the path is `kWebSaveDirectory` (`/bagi/saves`) in a browser build and **empty elsewhere** (a game that gets an empty path keeps its own real folder; desktop is unchanged). The service mounts it as `saves` like any folder. The page half is `web/saves.js` (`web/CLAUDE.md`): it mounts IndexedDB (IDBFS) on that path and loads it **before** `main()`, so the first `Initialize` already sees the files; if IndexedDB is refused or silent the folder stays plain memory.
+An app calls `SaveGameService::Initialize(PersistentSaveDirectory())`: the path is `kWebSaveDirectory` (`/bagi/saves`) in a browser build and **empty elsewhere** (an app that gets an empty path keeps its own real folder; desktop is unchanged). The service mounts it as `saves` like any folder. The page half is `web/saves.js` (`web/CLAUDE.md`): it mounts IndexedDB (IDBFS) on that path and loads it **before** `main()`, so the first `Initialize` already sees the files; if IndexedDB is refused or silent the folder stays plain memory.
 
-- **`GetSaveStorageState()`** says what the page made of it: `Persistent`, `NotRemembered` (memory only: gone at reload; also a page without `saves.js`), `NotApplicable` (desktop). A game that wants to warn the player reads it after the start; the engine shows nothing.
-- **`NotifySaveChanged()`** is called by `WriteSlot` and `Delete` after a **success** only. In the browser it asks the page to flush the folder to IndexedDB soon (a debounced sync, also at once when the tab is hidden); it cannot run inside the write, the sync is a timer callback after it, so the rename of a save still holds. Elsewhere the default does nothing. A game that writes into the folder by other means calls it itself.
-- **Main thread only** (asserted in the browser): the build has no `PROXY_TO_PTHREAD`, so the game and the mount are on the browser's main thread. A write from a worker thread is forwarded to it by the syscall layer and would reach the mount, but only the main thread is supported, like the rest of the service.
+- **`GetSaveStorageState()`** says what the page made of it: `Persistent`, `NotRemembered` (memory only: gone at reload; also a page without `saves.js`), `NotApplicable` (desktop). An app that wants to warn the player reads it after the start; the engine shows nothing.
+- **`NotifySaveChanged()`** is called by `WriteSlot` and `Delete` after a **success** only. In the browser it asks the page to flush the folder to IndexedDB soon (a debounced sync, also at once when the tab is hidden); it cannot run inside the write, the sync is a timer callback after it, so the rename of a save still holds. Elsewhere the default does nothing. An app that writes into the folder by other means calls it itself.
+- **Main thread only** (asserted in the browser): the build has no `PROXY_TO_PTHREAD`, so the app and the mount are on the browser's main thread. A write from a worker thread is forwarded to it by the syscall layer and would reach the mount, but only the main thread is supported, like the rest of the service.
 - **Where the data is:** the site's IndexedDB. Clearing the site data clears the saves; one origin's tabs share it (a tab does not see another's writes until reload, and the last flush wins); the quota is the browser's, a failed flush is logged once and retried by the next change. The slot limit (16 MiB) is the only limit the engine adds.
 
 ## What a consumer does with a refused save
 
-The file is input nobody trusts: a player edits it, a disk damages it, an update changes the game. A consumer (the code that turns a `Load` into a live game) keeps these rules; the game's loader and its damage test are the model.
+The file is input nobody trusts: a player edits it, a disk damages it, an update changes the app. A consumer (the code that turns a `Load` into a live app) keeps these rules; the app's loader and its damage test are the model.
 
-- **Load into a temporary, apply after a success.** The live state changes only when `Load` and the game's own checks have both passed, and the apply step cannot fail halfway: a refused save leaves the game exactly as it was.
-- **One message, one log line, never a crash.** Every refusal is a `SaveError` whose `detail` is one short sentence; the game shows or logs it once and goes on. A check the consumer makes after `Load` (a board of 63 letters) is worded by the consumer as `Corrupt`, with its reason in the `detail`.
-- **The game starts clean** (a new game, the menu) when there is nothing usable to load.
+- **Load into a temporary, apply after a success.** The live state changes only when `Load` and the app's own checks have both passed, and the apply step cannot fail halfway: a refused save leaves the app exactly as it was.
+- **One message, one log line, never a crash.** Every refusal is a `SaveError` whose `detail` is one short sentence; the app shows or logs it once and goes on. A check the consumer makes after `Load` (a board of 63 letters) is worded by the consumer as `Corrupt`, with its reason in the `detail`.
+- **The app starts clean** (a new game, the menu) when there is nothing usable to load.
 - **The damaged file is left alone** until the player chooses to save again, so a mistaken refusal (a save of a newer build, a rule too strict) loses nothing. A consumer does not delete or rewrite a file it refused.
-- **A secret never reaches a message or a log**: a `detail` names the slot and the reason, not the contents. The engine caps the text it quotes from a file, in a reader error and in the game id of `WrongGame` (`ReaderLimits`).
+- **A secret never reaches a message or a log**: a `detail` names the slot and the reason, not the contents. The engine caps the text it quotes from a file, in a reader error and in the app id of `WrongGame` (`ReaderLimits`).
 
-## How a game uses it
+## How an app uses it
 
 ```cpp
 // The state: a reflected class. Only BE_REFLECT_FIELD members are saved.
@@ -102,6 +102,6 @@ if (auto info = service.Load("slot1", kSchema, loaded)) {
 }
 ```
 
-The engine keeps one slot of its own in a game's folder: `audio`, the player's sound levels (`Audio/CLAUDE.md`, "The player's levels"); a game does not name a slot of its own so.
+The engine keeps one slot of its own in an app's folder: `audio`, the player's sound levels (`Audio/CLAUDE.md`, "The player's levels"); an app does not name a slot of its own so.
 
 A state that is not a reflected class passes lambdas instead: `service.Save(slot, schema, [&](ISerializer& s) { ... })` and `service.Load(slot, schema, [&](IDeserializer& d) { ... })`; the lambdas see the object `state` as the current scope. A reflected vector of structs by value saves, loads and is edited by the property visitor (the inspector) through the container overloads of `PropertyVisitorDispatch.h`; a type the inspector must not edit keeps a non-template `PropVisit::Visit` overload that does nothing, as `BECore/UI/UIVariant.h` does for `Vector<UIVariant>`.

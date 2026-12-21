@@ -1,6 +1,6 @@
 #include "Time.h"
 
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <cmath>
 
 namespace BECore {

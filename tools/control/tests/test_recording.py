@@ -1,4 +1,4 @@
-"""Recording a session as a scenario file, the pushes the session keeps, and the problems of the game's log (bagi_session.py, game_process.py)."""
+"""Recording a session as a scenario file, the pushes the session keeps, and the problems of the game's log (bagi_session.py, app_process.py)."""
 
 import base64
 
@@ -6,9 +6,9 @@ import pytest
 
 import scenario
 from bagi_control_client import ControlError
-from bagi_session import EVENT_BUFFER_SIZE, GameSession, SessionError
+from bagi_session import EVENT_BUFFER_SIZE, AppSession, SessionError
 from fake_control_server import FakeControlServer, FakeError, QuitServer
-from game_process import log_problems
+from app_process import log_problems
 
 
 class Game:
@@ -23,15 +23,15 @@ class Game:
     def handle(self, method: str, params: dict | None):
         if method == "status":
             return {"frame": 7, "manualClock": True}
-        if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method == "get_state":
-            return {"game": "Fake", "version": self.version, "state": {"board": "x"}}
+            return {"app": "Fake", "version": self.version, "state": {"board": "x"}}
         if method == "perform_action":
             if (params or {}).get("type") == "bad":
                 raise FakeError("illegal_action", "not allowed")
             self.version += self.stride
-            return {"game": "Fake", "version": self.version, "outcome": params}
+            return {"app": "Fake", "version": self.version, "outcome": params}
         if method == "step":
             return {"frame": 8}
         if method == "screenshot":
@@ -60,7 +60,7 @@ def game():
 
 @pytest.fixture
 def session():
-    current = GameSession()
+    current = AppSession()
     yield current
     current.close()
 
@@ -80,7 +80,7 @@ def test_a_recorded_session_has_a_header_and_a_line_per_call(session, game, tmp_
     path = tmp_path / "play.jsonl"
     session.connect(port=game.port)
     answer = session.start_recording(str(path))
-    assert answer["game"] == "Fake" and answer["flags"] == ["--manual-clock"] and answer["path"] == str(path.resolve())
+    assert answer["app"] == "Fake" and answer["flags"] == ["--manual-clock"] and answer["path"] == str(path.resolve())
     assert "note" in answer  # a game that was only connected to may be past its start
     assert session.is_recording
 
@@ -105,7 +105,7 @@ def test_the_internal_calls_of_the_session_are_not_recorded(session, game, tmp_p
     session.connect(port=game.port, record=str(path))
     session.stop_recording()
     assert load(path)[1] == []
-    assert [name for name, _ in game.server.requests] == ["list_games", "status", "list_games", "status"]  # asked, never written
+    assert [name for name, _ in game.server.requests] == ["list_apps", "status", "list_apps", "status"]  # asked, never written
 
 
 def test_version_steps_are_relative_to_the_last_version_seen(session, tmp_path):
@@ -134,7 +134,7 @@ def test_full_mode_records_the_answers_and_reduces_a_screenshot(session, game, t
     text = path.read_text(encoding="utf-8")
     assert "PNG" not in text and "png_base64" not in text
     expects = [step.expect for step in load(path)[1]]
-    assert expects[0] == {"result": {"game": "Fake", "version": 3, "state": {"board": "x"}}}
+    assert expects[0] == {"result": {"app": "Fake", "version": 3, "state": {"board": "x"}}}
     assert expects[1]["versionStep"] == 1 and expects[1]["result"]["outcome"] == {"type": "move"}
     assert expects[2] == {"equal": {"width": 2, "height": 1}}
 
@@ -169,8 +169,8 @@ def test_a_caller_changing_its_params_afterwards_does_not_change_the_recording(s
 
 def test_a_session_error_is_not_recorded(session, tmp_path):
     def handler(method: str, params: dict | None):
-        if method == "list_games":
-            return {"active": "Fake", "games": []}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": []}
         if method == "status":
             return {"manualClock": False}
         raise QuitServer({"bye": True})
@@ -207,7 +207,7 @@ def test_a_launched_game_records_its_flags_and_the_extra_ones(session, fake_game
     assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]  # the fake echoes the flags without "="
     session.quit()
     header = load(path)[0]
-    assert header.flags == ["--headless", "--manual-clock", "--seed=7"] and header.game == "Fake"
+    assert header.flags == ["--headless", "--manual-clock", "--seed=7"] and header.app == "Fake"
 
     session.launch(str(fake_game_exe), headless=False, manual_clock=False, record=str(path))
     session.close()
@@ -223,7 +223,7 @@ def test_a_recording_that_starts_late_says_so(session, fake_game_exe, tmp_path):
 
 
 def test_recording_can_be_misused_only_with_a_clear_message(session, game, tmp_path):
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.start_recording(str(tmp_path / "play.jsonl"))
     session.connect(port=game.port)
     with pytest.raises(SessionError, match="not recording"):
@@ -317,12 +317,12 @@ def test_the_kept_events_are_bounded_and_the_oldest_go_first(session, game):
 
 
 def test_take_event_without_a_game_is_refused(session):
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.take_event(lambda event: True)
 
 
 def test_take_event_reports_a_game_that_is_gone(session):
-    fake = FakeControlServer(lambda method, params: {"active": "Fake", "games": []} if method == "list_games" else {})
+    fake = FakeControlServer(lambda method, params: {"active": "Fake", "apps": []} if method == "list_apps" else {})
     port = fake.start()
     session.connect(port=port)
     fake.stop()
@@ -345,7 +345,7 @@ def test_log_problems_of_a_launched_game(session, fake_game_exe):
 
 def test_log_problems_of_a_game_only_connected_to_is_refused(session, game):
     session.connect(port=game.port)
-    with pytest.raises(SessionError, match="did not start the game"):
+    with pytest.raises(SessionError, match="did not start the app"):
         session.log_problems()
 
 

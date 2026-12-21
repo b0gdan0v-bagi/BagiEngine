@@ -4,23 +4,23 @@
 # Included by cmake/BagiEngine.cmake. Which files a game needs beside it is known only to the build (the names of its libraries,
 # its content roots), so every game executable writes them down for tools/export/ (the format: tools/export/CLAUDE.md).
 #
-#   be_add_export_manifest(<target> GAME_ROOT <dir> [VULKAN_LOADER <file>])
+#   be_add_export_manifest(<target> APP_ROOT <dir> [VULKAN_LOADER <file>])
 #       Writes <binary dir>/export/<target>.json at generate time. VULKAN_LOADER is the loader that the build copies next to
 #       the executable. A web build (ENGINE_TARGET_WEB) names the target and the content roots only: the page holds the rest.
 #       A multi-config generator writes none (one file cannot describe several configurations, and the export builds with the
 #       Ninja presets).
 
 function(be_add_export_manifest TARGET_NAME)
-    cmake_parse_arguments(EXPORT "" "GAME_ROOT;VULKAN_LOADER" "" ${ARGN})
+    cmake_parse_arguments(EXPORT "" "APP_ROOT;VULKAN_LOADER" "" ${ARGN})
     if(CMAKE_CONFIGURATION_TYPES)
         return()
     endif()
-    get_filename_component(_GAME_ROOT "${EXPORT_GAME_ROOT}" ABSOLUTE)
+    get_filename_component(_APP_ROOT "${EXPORT_APP_ROOT}" ABSOLUTE)
     set(_MANIFEST "${CMAKE_BINARY_DIR}/export/${TARGET_NAME}.json")
     set(_COMMON
 "  \"target\": \"${TARGET_NAME}\",
   \"engineRoot\": \"${BAGI_ENGINE_DIR}\",
-  \"gameRoot\": \"${_GAME_ROOT}\"")
+  \"appRoot\": \"${_APP_ROOT}\"")
     if(ENGINE_TARGET_WEB)
         file(GENERATE OUTPUT "${_MANIFEST}" CONTENT "{\n${_COMMON}\n}\n")
         return()

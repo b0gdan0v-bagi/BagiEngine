@@ -68,7 +68,7 @@ class Capabilities:
 
 @dataclass(frozen=True)
 class JobReference:
-    """A reference picture of a job: the bytes, so no provider reads the game's files."""
+    """A reference picture of a job: the bytes, so no provider reads the app's files."""
 
     data: bytes
     sha256: str
@@ -145,7 +145,7 @@ class ProviderSpec:
     capabilities = Capabilities()
     has_workflows = False
 
-    def check_preset(self, data, label, game_root=None):
+    def check_preset(self, data, label, app_root=None):
         """Checks the provider's part of a preset (`workflow`, `kind`, `size`, `negative`, `params`; the shapes of the last three are
         checked already) and returns (kind, settings): what it makes and what Job.settings carries to the provider, opaque to
         everything else."""

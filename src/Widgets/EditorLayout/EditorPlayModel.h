@@ -11,7 +11,7 @@ namespace BECore {
     /**
      * @brief What the Play / Pause / Step and speed buttons of the editor's main toolbar show, and which of them can be pressed
      *
-     * A copy of the engine, which stays the single truth: PlaySession says whether the game runs (@c Stopped while the scenes are edited), GamePause whether
+     * A copy of the engine, which stays the single truth: PlaySession says whether the game runs (@c Stopped while the scenes are edited), PlayPause whether
      * it is paused and Time how fast it runs. The buttons change those (`EditorPlayCommands.h`), never the model. Plain data without an ImGui context, so a
      * test can drive it.
      */

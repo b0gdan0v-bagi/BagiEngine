@@ -18,8 +18,8 @@ from bagi_hints import HINT_GROUPS, hints_for
 GUIDE_DIR = Path(__file__).resolve().parent / "guide"
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
 
-# The profile of a server: LOCAL starts games, EDITOR edits the content of an editor that already runs, APP does that and writes its scripts (never the
-# gateway), NATIVE is the editor's own server, which also runs the editor's commands and plays the game itself
+# The profile of a server: LOCAL starts apps, EDITOR edits the content of an editor that already runs, APP does that and writes its scripts (never the
+# gateway), NATIVE is the editor's own server, which also runs the editor's commands and plays the app itself
 LOCAL = "local"
 EDITOR = "editor"
 APP = "app"
@@ -32,8 +32,8 @@ _ENDINGS = {LOCAL: (LOCAL,), APP: (EDITOR, APP), EDITOR: (EDITOR,), NATIVE: (NAT
 # model cannot play, which the other profiles' texts are true for
 _FIRST_ENDING_ONLY = (NATIVE,)
 
-# Programs a build puts beside the games that are none; test programs end in "Tests"
-NOT_GAMES = ("BagiNativeProgramsTool", "BagiRoomClientProbe", "BagiRoomServer", "BagiRoomStoreCheck")
+# Programs a build puts beside the apps that are none; test programs end in "Tests"
+NOT_APPS = ("BagiNativeProgramsTool", "BagiRoomClientProbe", "BagiRoomServer", "BagiRoomStoreCheck")
 DEFAULT_PRESETS = {"darwin": "macos-debug", "win32": "windows-msvc-debug"}
 
 _INCLUDE = re.compile(r"^<!-- include: (\S+) -->$", re.MULTILINE)
@@ -59,13 +59,13 @@ class GuideError(Exception):
 class Topic:
     summary: str
     # The profile a server needs for it: EDITOR is every server, APP those with the script tools, NATIVE the editor's own server alone, LOCAL only the one
-    # that starts games
+    # that starts apps
     profile: str = EDITOR
 
 
 TOPICS = {
     "start": Topic("what the engine is, how to work with the tools, what needs C++"),
-    "project": Topic("a small game from data alone: the steps from a new folder to playing it", LOCAL),
+    "project": Topic("a small app from data alone: the steps from a new folder to playing it", LOCAL),
     "format": Topic("what a project folder and its manifest hold, and what happens to one of another version"),
     "content": Topic("addresses, reading and editing scenes, UI and physics, checking and saving"),
     "bindings": Topic("events that call methods, written as data: buttons, scene switching, state machines"),
@@ -73,15 +73,15 @@ TOPICS = {
     "animation": Topic("a clip on a node: tracks and keys that move, fade or turn a field over time"),
     "particles": Topic("a burst of particles on a click, and the look of the effect"),
     "audio": Topic("a sound that plays on an action"),
-    "commands": Topic("the editor's command rows (find, run, panels) and playing the game: play, step, status, screenshot, log, stop", NATIVE),
-    "scenes": Topic("the scenes of the game: list them, open one, make a new one, and the question about unsaved edits", NATIVE),
+    "commands": Topic("the editor's command rows (find, run, panels) and playing the app: play, step, status, screenshot, log, stop", NATIVE),
+    "scenes": Topic("the scenes of the app: list them, open one, make a new one, and the question about unsaved edits", NATIVE),
     "nodefiles": Topic("a node file from a node of the scene, placing one, and what is refused", NATIVE),
     "panels": Topic("a panel's fields: read them, set one, then run the panel's button", NATIVE),
     "tools": Topic("what each tool takes and answers: path syntax, value rules, errors", NATIVE),
-    "limits": Topic("what this server cannot do (an import, clicking the game, hearing, C++), and what to tell the person", NATIVE),
+    "limits": Topic("what this server cannot do (an import, clicking the app, hearing, C++), and what to tell the person", NATIVE),
     "calls": Topic("which calls answer at once, which after a frame or two, and which start long work", NATIVE),
     "blender": Topic("a model from the person's open Blender: where to look first, the export settings, importing and placing it", NATIVE),
-    "testing": Topic("playing a game, seeing it, clicking it, reading its log, recording", LOCAL),
+    "testing": Topic("playing an app, seeing it, clicking it, reading its log, recording", LOCAL),
     "errors": Topic("what a refused call means and what to do next"),
 }
 
@@ -225,8 +225,8 @@ def _snippet(text: str) -> str:
     return line.encode("utf-8")[:HOWTO_SNIPPET_BYTES].decode("utf-8", errors="ignore")
 
 
-def built_games(root: Path) -> dict[str, list[str]]:
-    """The game programs under <root>/build/<preset>/bin (and bin/<Config> of a multi-config preset), by preset."""
+def built_apps(root: Path) -> dict[str, list[str]]:
+    """The app programs under <root>/build/<preset>/bin (and bin/<Config> of a multi-config preset), by preset."""
     found: dict[str, set[str]] = {}
     for pattern in ("build/*/bin/*", "build/*/bin/*/*"):
         for path in root.glob(pattern):
@@ -234,7 +234,7 @@ def built_games(root: Path) -> dict[str, list[str]]:
                 name = path.stem if path.suffix == ".exe" else ""
             else:
                 name = path.name if not path.suffix and os.access(path, os.X_OK) else ""
-            if name and path.is_file() and not name.endswith("Tests") and name not in NOT_GAMES:
+            if name and path.is_file() and not name.endswith("Tests") and name not in NOT_APPS:
                 found.setdefault(path.relative_to(root / "build").parts[0], set()).add(name)
     return {preset: sorted(names) for preset, names in sorted(found.items())}
 
@@ -269,10 +269,10 @@ def _hint_list(profile: str) -> str:
 
 
 def _built_list(root: Path) -> str:
-    built = built_games(root)
+    built = built_apps(root)
     if not built:
         preset = DEFAULT_PRESETS.get(sys.platform, "<preset>")
         command = f"cmake --preset {preset} && cmake --build --preset {preset} --target BagiPlayer"
-        return f"## Built on this machine\nNo game is built in {root}: run `{command}` there (`cmake --list-presets` names the presets)."
+        return f"## Built on this machine\nNo app is built in {root}: run `{command}` there (`cmake --list-presets` names the presets)."
     lines = [f'- preset "{preset}": {", ".join(names)}' for preset, names in built.items()]
-    return "\n".join(["## Built on this machine", f"In {root}, for launch_game's `preset` and `game` (a game built elsewhere: its path as `exe`):", *lines])
+    return "\n".join(["## Built on this machine", f"In {root}, for launch_app's `preset` and `app` (an app built elsewhere: its path as `exe`):", *lines])

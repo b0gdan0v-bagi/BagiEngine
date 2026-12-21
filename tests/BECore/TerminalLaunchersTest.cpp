@@ -147,9 +147,9 @@ namespace BECore::Tests {
         EXPECT_EQ(kEditorNoProjectAgentHint.find('"'), StringView::npos);
         EXPECT_EQ(kEditorNoProjectAgentHint.find('\\'), StringView::npos);
         EXPECT_NE(kEditorNoProjectAgentHint.find(kPlainEditorPageUrl), StringView::npos) << "the agent sends the person where the menu does";
-        EXPECT_NE(kEditorNoProjectAgentHint.find("New game"), StringView::npos);
-        EXPECT_EQ(kEditorContentAgentHint.find("New game"), StringView::npos);
-        EXPECT_EQ(kEditorAgentHint.find("New game"), StringView::npos);
+        EXPECT_NE(kEditorNoProjectAgentHint.find("New app"), StringView::npos);
+        EXPECT_EQ(kEditorContentAgentHint.find("New app"), StringView::npos);
+        EXPECT_EQ(kEditorAgentHint.find("New app"), StringView::npos);
     }
 
     TEST(TerminalLaunchersTest, QuoteForShellWrapsInSingleQuotesAndEscapesAnEmbeddedOne) {

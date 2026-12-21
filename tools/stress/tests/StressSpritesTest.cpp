@@ -588,7 +588,7 @@ namespace BECore::Stress::Tests {
 
     TEST_F(StressSpritesTest, AStateComponentShowsTheFieldWithoutTheStressGame) {
         StartSprites();
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         const IntrusivePtr<StressStateComponent> state = AddStateComponent("StressSprites", 60);
         Update();
         Draw();
@@ -606,7 +606,7 @@ namespace BECore::Stress::Tests {
     TEST_F(StressSpritesTest, AGameThatIsNotActiveShowsNothing) {
         StartSprites();
         SetCount(100);
-        GameManager::GetInstance().Shutdown();  // no active game now
+        AppManager::GetInstance().Shutdown();  // no active game now
         Update();
         Draw();
 

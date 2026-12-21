@@ -559,9 +559,9 @@ namespace BECore::Tests {
 
         ExpectTexts(
             raw,
-            {R"json({"id":1,"ok":true,"result":{"results":[{"ok":true,"result":{"pong":true,"protocol":1}},{"ok":true,"result":{"list":3,"text":"quote \" café\n"}},{"error":{"code":"boom","message":"it failed"},"ok":false}],"stopped":2}})json",
-             R"json({"id":2,"ok":true,"result":{"results":[{"ok":true,"result":{"pong":true,"protocol":1}},{"ok":true,"result":{"list":3,"text":"quote \" café\n"}},{"error":{"code":"boom","message":"it failed"},"ok":false},{"ok":true,"result":{"pong":true,"protocol":1}}]}})json",
-             R"json({"id":3,"ok":true,"result":{"results":[{"ok":true,"result":{"pong":true,"protocol":1}}]}})json"});
+            {R"json({"id":1,"ok":true,"result":{"results":[{"ok":true,"result":{"pong":true,"protocol":2}},{"ok":true,"result":{"list":3,"text":"quote \" café\n"}},{"error":{"code":"boom","message":"it failed"},"ok":false}],"stopped":2}})json",
+             R"json({"id":2,"ok":true,"result":{"results":[{"ok":true,"result":{"pong":true,"protocol":2}},{"ok":true,"result":{"list":3,"text":"quote \" café\n"}},{"error":{"code":"boom","message":"it failed"},"ok":false},{"ok":true,"result":{"pong":true,"protocol":2}}]}})json",
+             R"json({"id":3,"ok":true,"result":{"results":[{"ok":true,"result":{"pong":true,"protocol":2}}]}})json"});
     }
 
 }  // namespace BECore::Tests

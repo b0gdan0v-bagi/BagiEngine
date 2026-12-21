@@ -4,7 +4,7 @@ namespace BECore {
 
     class EditorDocuments;
 
-    /// Whether going away now loses work: @p sceneDirty (the scene's edit history, which outlives the panels, so it counts in the Game mode too) or a dirty document of @p documents
+    /// Whether going away now loses work: @p sceneDirty (the scene's edit history, which outlives the panels, so it counts in the Play mode too) or a dirty document of @p documents
     [[nodiscard]] bool HasUnsavedEdits(const EditorDocuments& documents, bool sceneDirty);
 
     /// Allowed while the page is left on purpose with the loss agreed to (a confirmed discard reloads it): nothing is asked then

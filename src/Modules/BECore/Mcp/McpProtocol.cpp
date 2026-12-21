@@ -437,7 +437,7 @@ namespace BECore {
         }
 
         /// `howto`: the guide's hits from the table, and what the editor says of the words. The live part never fails the call: a guard that refuses it,
-        /// a service that is shut down, a Game run with no `editor_commands` or an unreadable reply give the guide's answer alone
+        /// a service that is shut down, a Play run with no `editor_commands` or an unreadable reply give the guide's answer alone
         void CallHowto(const IntrusivePtr<McpTable>& table, StringView id, JsonView arguments, const McpTool& tool, ControlService& service, const IntrusivePtr<ControlClient>& client, McpReplyFn done,
                        McpCallGuard& guard) {
             String refusal;

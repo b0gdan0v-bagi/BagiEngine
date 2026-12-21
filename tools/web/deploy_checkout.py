@@ -78,7 +78,7 @@ def lock(checkout_dir: Path) -> Iterator[None]:
 
 
 def engine_dir_of(checkout: Path) -> Path:
-    """`<checkout>/engine` in a game, the checkout itself in the engine."""
+    """`<checkout>/engine` in an app, the checkout itself in the engine."""
     own = checkout / ENGINE_SUBMODULE
     return own if (own / ENGINE_MARKER).is_file() else checkout
 

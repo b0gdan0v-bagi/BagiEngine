@@ -12,7 +12,7 @@ Exit code: 0 done, 2 refused (wrong arguments, an invalid task, a refused comman
 
 The first fenced `json` block under `## Arena` of `<root>/.claude/rules/arena-project.md`; the root is `--root`, default the current folder. Every path stays below it. An unknown or a missing key is refused by name.
 
-- `game` (`[a-z0-9-]+`): the folder of the game's runs in the runs' home. `adapter`: a `.py` file in a folder of its own (never the root). `tasks`: the folder of the task files. `runTool`: the run tool ("Contract 1"), a list of strings.
+- `app` (`[a-z0-9-]+`): the folder of the game's runs in the runs' home. `adapter`: a `.py` file in a folder of its own (never the root). `tasks`: the folder of the task files. `runTool`: the run tool ("Contract 1"), a list of strings.
 - Optional: `seedRanges` (the game's file of seed ranges already played), `schema` (default `task.schema.json` beside `tasks`), `seedLimit` (seeds lie below it; default 2^32), `scaleShift` (a scaled run plays this far above the real seeds, so they lie below it; at most half of `seedLimit`).
 
 A game commits its schema file and a test that runs `schema --check`; a first task is rehearsed with `start <task> --scale 0.01`. The runs' home (`<home>`) is `~/.bagi-ci/arena`, or `BAGI_ARENA_HOME`.

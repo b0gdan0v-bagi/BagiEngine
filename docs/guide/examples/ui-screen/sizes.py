@@ -13,7 +13,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPOSITORY_ROOT / "tools" / "control"))
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
 # name, width, height (window units), density, safe area (top, right, bottom, left)
 SIZES = [
@@ -28,9 +28,9 @@ parser.add_argument("folder", nargs="?", type=Path, default=Path(__file__).paren
 parser.add_argument("--exe", default=str(REPOSITORY_ROOT / "build" / "macos-debug" / "bin" / "BagiDemo"))
 arguments = parser.parse_args()
 
-with tempfile.TemporaryDirectory(prefix="bagi-ui-screen-") as scratch:  # the game writes into its overlay, so it gets a copy
+with tempfile.TemporaryDirectory(prefix="bagi-ui-screen-") as scratch:  # the app writes into its overlay, so it gets a copy
     overlay = shutil.copytree(arguments.folder, Path(scratch) / "content", ignore=shutil.ignore_patterns("sizes.py"))
-    session = GameSession(client_name="ui-screen-sizes")
+    session = AppSession(client_name="ui-screen-sizes")
     try:
         session.launch(exe=arguments.exe, extra=["--catalog"], content_overlay=str(overlay))
         for name, width, height, density, safe_area in SIZES:

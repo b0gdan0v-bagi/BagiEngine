@@ -52,7 +52,7 @@
             <element type="PanelText" id="noAreas" text="The store lists no area for this token yet" style="Disabled" visible="!todo.hasAreas"/>
             <element type="PanelInput" id="tags" bind="todo.tagsText" hint="Tags, separated by commas" tooltip="Names the store has are used as they are; the others become new tags"/>
             <element type="PanelText" id="tagHint" bind="todo.tagHint" style="Warning" visible="todo.hasTagHint"/>
-            <element type="PanelCheckbox" id="attach" bind="todo.attachContext" text="Attach context" tooltip="Send what the editor knows now (the selected node and asset, the scene, the game, the checkout's commit, the last screenshot, the log's tail) with the entry"/>
+            <element type="PanelCheckbox" id="attach" bind="todo.attachContext" text="Attach context" tooltip="Send what the editor knows now (the selected node and asset, the scene, the app, the checkout's commit, the last screenshot, the log's tail) with the entry"/>
             <element type="PanelSection" id="contextSection" title="Context" icon="info" defaultOpen="true" visible="todo.attachContext">
               <elements>
                 <element type="PanelText" id="contextPreview" bind="todo.contextPreview" mono="true" wrap="true" maxLines="10"/>

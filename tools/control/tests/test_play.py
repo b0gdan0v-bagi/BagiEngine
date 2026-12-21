@@ -13,7 +13,7 @@ from png_reader import PngImage, read_png
 import png_ops  # noqa: E402
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-HEADER = {"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}
+HEADER = {"scenario": 1, "app": "Fake", "flags": ["--headless", "--manual-clock"]}
 ACTION = {"type": "noop"}
 
 
@@ -30,7 +30,7 @@ def play(fake_game_exe: Path, path: Path, *extra: str) -> int:
 def test_a_passing_scenario_exits_zero_and_counts_the_calls(fake_game_exe, tmp_path, capsys):
     path = write(
         tmp_path,
-        {"method": "get_state", "expect": {"equal": {"game": "Fake"}, "pointers": {"/state/flags/0": "--control"}}},
+        {"method": "get_state", "expect": {"equal": {"app": "Fake"}, "pointers": {"/state/flags/0": "--control"}}},
         {"method": "perform_action", "params": ACTION, "expect": {"versionStep": 1, "pointers": {"/outcome/type": "noop"}}},
         {"method": "perform_action", "params": {"type": "bad"}, "expect": {"error": "illegal_action"}},
         {"method": "step", "params": {"frames": 3}, "expect": {"result": {"frame": 3}}},
@@ -57,7 +57,7 @@ def test_a_failing_version_step_names_the_line_the_call_the_expected_and_the_act
 
 def test_a_blank_line_does_not_shift_the_line_number_of_a_failure(fake_game_exe, tmp_path, capsys):
     path = write(tmp_path, {"method": "get_state"})
-    path.write_text(path.read_text() + "\n\n" + json.dumps({"method": "get_state", "expect": {"equal": {"game": "Other"}}}) + "\n")
+    path.write_text(path.read_text() + "\n\n" + json.dumps({"method": "get_state", "expect": {"equal": {"app": "Other"}}}) + "\n")
     assert play(fake_game_exe, path) == EXIT_FAILED
     assert f"FAILED {path}:5  get_state" in capsys.readouterr().out
 
@@ -106,10 +106,10 @@ def test_log_clean_passes_on_a_clean_log(fake_game_exe, tmp_path):
 
 
 def test_a_game_that_is_not_the_one_of_the_header_fails_line_one(fake_game_exe, tmp_path, capsys):
-    path = write(tmp_path, {"method": "get_state"}, header={**HEADER, "game": "Sample"})
+    path = write(tmp_path, {"method": "get_state"}, header={**HEADER, "app": "Sample"})
     assert play(fake_game_exe, path) == EXIT_FAILED
     output = capsys.readouterr().out
-    assert f"FAILED {path}:1" in output and "expected game: Sample" in output and "actual: Fake" in output
+    assert f"FAILED {path}:1" in output and "expected app: Sample" in output and "actual: Fake" in output
 
 
 def test_the_flags_of_the_header_start_the_game(fake_game_exe, tmp_path):
@@ -147,11 +147,11 @@ def test_a_missing_executable_is_skipped(tmp_path, capsys):
 def test_the_game_is_named_by_exe_or_by_preset_and_game_but_not_both(fake_game_exe, tmp_path):
     path = write(tmp_path, {"method": "get_state"})
     with pytest.raises(SystemExit) as refusal:
-        main([str(fake_game_exe), str(path), "--preset", "nothing", "--game", "Fake"])
+        main([str(fake_game_exe), str(path), "--preset", "nothing", "--app", "Fake"])
     assert refusal.value.code == EXIT_USAGE
     with pytest.raises(SystemExit):
         main([str(path)])
-    assert main(["--preset", "no-such-preset", "--game", "Fake", "--root", str(tmp_path), str(path)]) == EXIT_SKIPPED
+    assert main(["--preset", "no-such-preset", "--app", "Fake", "--root", str(tmp_path), str(path)]) == EXIT_SKIPPED
 
 
 def test_a_game_that_goes_away_mid_run_fails_at_the_call(fake_game_exe, tmp_path, capsys):

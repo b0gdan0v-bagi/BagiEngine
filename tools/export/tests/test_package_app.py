@@ -29,8 +29,8 @@ class MacGame(FakeGame):
         super().__init__(root, preset)
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
-        write(self.game_root / "templates" / "empty" / "project.xml")
-        write(self.game_root / "templates" / "empty" / ".secret")
+        write(self.app_root / "templates" / "empty" / "project.xml")
+        write(self.app_root / "templates" / "empty" / ".secret")
         write(self.engine_root / "config" / "shaders" / "Draw.shader")
 
 
@@ -121,8 +121,8 @@ def test_the_package_is_a_bundle_and_its_zip(tmp_path):
         "Resources/bagi-package.txt", "Resources/THIRD_PARTY_NOTICES.txt", "Resources/AppIcon.icns",
         "Resources/content/engine/config/App.xml", "Resources/content/engine/config/shaders/Draw.shader",
         "Resources/content/engine/config/shaders/Layer0.shaderbin", "Resources/content/engine/assets/art/engine.png",
-        "Resources/content/game/config/App.xml", "Resources/content/game/config/shaders/Layer1.shaderbin",
-        "Resources/content/game/assets/art/game.png", "Resources/content/game/templates/empty/project.xml",
+        "Resources/content/app/config/App.xml", "Resources/content/app/config/shaders/Layer1.shaderbin",
+        "Resources/content/app/assets/art/game.png", "Resources/content/app/templates/empty/project.xml",
         "Resources/content/platform/config/ApplicationConfig.xml",
     }
 
@@ -226,7 +226,7 @@ def test_an_executable_that_would_not_find_its_libraries_is_refused(tmp_path):
 def test_a_failed_step_keeps_the_previous_package(tmp_path, failing):
     game = MacGame(tmp_path)
     out = make(game, tmp_path / "out")
-    write(game.game_root / "config" / "New.xml")
+    write(game.app_root / "config" / "New.xml")
     before = tree(tmp_path)
 
     with pytest.raises(PackageError):
@@ -256,10 +256,10 @@ def last_line(capsys) -> str:
     ["--release-url", "https://example.com/latest.json"],
     ["--app", "--release-url", "http://example.com/latest.json"],
     ["--app", "--release-url", "https://example.com/a b"],
-    ["--game"],
-    ["--app", "--game", "--release-url", "https://example.com/latest.json"],
+    ["--play"],
+    ["--app", "--play", "--release-url", "https://example.com/latest.json"],
     ["--chat"],
-    ["--app", "--game", "--chat"],
+    ["--app", "--play", "--chat"],
     ["--zip-name", "a.zip"],
     ["--app", "--zip-name", "dist/a.zip"],
     ["--app", "--zip-name", "a.tar"],
@@ -305,7 +305,7 @@ def test_without_chat_the_app_has_no_editor_config(tmp_path):
 
 def test_chat_is_not_for_a_games_app(tmp_path):
     with pytest.raises(PackageError, match="--chat"):
-        make(make_game(tmp_path), tmp_path / "out", game=True, chat=True)
+        make(make_game(tmp_path), tmp_path / "out", play=True, chat=True)
 
     assert not (tmp_path / "out").exists()
 
@@ -480,7 +480,7 @@ APP = f"{TARGET}.app"
 
 def make_game(root: Path, preset: str = "preset") -> MacGame:
     game = MacGame(root, preset)
-    write(game.game_root / "config" / "ApplicationConfig.xml", APPLICATION_CONFIG)
+    write(game.app_root / "config" / "ApplicationConfig.xml", APPLICATION_CONFIG)
     write(game.engine_root / "config" / "ApplicationConfig.xml", '<root renderer="EngineOnly" path="config/Engine.xml"/>')
     return game
 
@@ -492,7 +492,7 @@ def overlay_of(out: Path) -> str:
 def test_a_game_app_is_named_after_its_target(tmp_path):
     game = make_game(tmp_path)
     roots = []
-    out = make(game, tmp_path / "out", game=True, build_number=lambda root: roots.append(root) or 7)
+    out = make(game, tmp_path / "out", play=True, build_number=lambda root: roots.append(root) or 7)
 
     assert (out / "bagi-package.txt").read_text(encoding="utf-8") == f"{APP}/Contents/MacOS/{TARGET}\n"
     # `app`, not `editor`: the writes stay out of the bundle and go to a folder of the game's own
@@ -504,8 +504,8 @@ def test_a_game_app_is_named_after_its_target(tmp_path):
         "Resources/content/engine/config/App.xml", "Resources/content/engine/config/ApplicationConfig.xml",
         "Resources/content/engine/config/shaders/Draw.shader", "Resources/content/engine/config/shaders/Layer0.shaderbin",
         "Resources/content/engine/assets/art/engine.png",
-        "Resources/content/game/config/App.xml", "Resources/content/game/config/ApplicationConfig.xml",
-        "Resources/content/game/config/shaders/Layer1.shaderbin", "Resources/content/game/assets/art/game.png",
+        "Resources/content/app/config/App.xml", "Resources/content/app/config/ApplicationConfig.xml",
+        "Resources/content/app/config/shaders/Layer1.shaderbin", "Resources/content/app/assets/art/game.png",
         "Resources/content/platform/config/ApplicationConfig.xml",
     }
     plist = plistlib.loads((out / APP / "Contents" / "Info.plist").read_bytes())
@@ -514,41 +514,41 @@ def test_a_game_app_is_named_after_its_target(tmp_path):
     assert plist["CFBundleIconFile"] == "AppIcon"
     assert plist["CFBundleShortVersionString"] == VERSION
     assert plist["CFBundleVersion"] == "7"
-    assert roots == [game.game_root]
+    assert roots == [game.app_root]
     assert "NSDocumentsFolderUsageDescription" not in plist
 
 
 @pytest.mark.parametrize("target, slug", [("BagiDemo", "demo"), ("Chess", "chess"), ("Bagi", "bagi"), ("2048", "game2048")])
 def test_the_bundle_id_of_a_game_comes_from_its_target(target, slug):
-    assert package_app.game_bundle_id(target) == f"dev.bagiengine.{slug}"
+    assert package_app.play_bundle_id(target) == f"dev.bagiengine.{slug}"
 
 
 def test_a_game_app_draws_over_metal_with_the_rest_of_the_games_own_config(tmp_path):
-    overlay = overlay_of(make(make_game(tmp_path), tmp_path / "out", game=True))
+    overlay = overlay_of(make(make_game(tmp_path), tmp_path / "out", play=True))
 
     root = scenes.root_attributes(overlay.encode())
     assert root == {"type": "SDL3ApplicationFabric", "renderer": "SdlGpuRendererBackend", "fallbackRenderer": "SDLRendererBackend",
-                    "path": "config/GameWindow.xml", "mode": "Game"}
+                    "path": "config/GameWindow.xml", "mode": "Play"}
     assert '<clearColor r="1" g="2" b="3" a="255" />' in overlay
     assert '<!-- renderer="NotThisOne" -->' in overlay
 
 
 def test_a_game_without_an_application_config_takes_the_engines(tmp_path):
     game = make_game(tmp_path)
-    (game.game_root / "config" / "ApplicationConfig.xml").unlink()
+    (game.app_root / "config" / "ApplicationConfig.xml").unlink()
 
-    overlay = overlay_of(make(game, tmp_path / "out", game=True))
+    overlay = overlay_of(make(game, tmp_path / "out", play=True))
 
     root = scenes.root_attributes(overlay.encode())
     # A tag that closes itself keeps its slash behind what is added
-    assert (root["path"], root["renderer"], root["mode"]) == ("config/Engine.xml", "SdlGpuRendererBackend", "Game")
-    assert overlay.endswith('mode="Game"/>')
+    assert (root["path"], root["renderer"], root["mode"]) == ("config/Engine.xml", "SdlGpuRendererBackend", "Play")
+    assert overlay.endswith('mode="Play"/>')
 
 
 @pytest.mark.parametrize("config", ["", "<notRoot/>", "<!-- <root/> -->"])
 def test_a_game_whose_application_config_cannot_be_set_is_refused_before_anything_is_written(tmp_path, config):
     game = make_game(tmp_path)
-    path = game.game_root / "config" / "ApplicationConfig.xml"
+    path = game.app_root / "config" / "ApplicationConfig.xml"
     if config:
         path.write_text(config, encoding="utf-8")
     else:
@@ -557,29 +557,29 @@ def test_a_game_whose_application_config_cannot_be_set_is_refused_before_anythin
     before = tree(tmp_path)
 
     with pytest.raises(PackageError, match="ApplicationConfig.xml"):
-        make(game, tmp_path / "out", game=True)
+        make(game, tmp_path / "out", play=True)
 
     assert tree(tmp_path) == before
 
 
 @pytest.mark.parametrize("release", [True, False])
 def test_a_release_game_app_ships_cooked_config_and_a_debug_one_xml(tmp_path, release):
-    out = make(make_game(tmp_path), tmp_path / "out", game=True, release=release)
+    out = make(make_game(tmp_path), tmp_path / "out", play=True, release=release)
 
     packaged = files_of(out / APP / "Contents/Resources/content/engine/config")
     xml = {"App.xml", "ApplicationConfig.xml", "shaders/Draw.shader"}
     cooked = {"App.bin", "shaders/Layer0.shaderbin"}
     assert packaged == (cooked if release else xml | {"shaders/Layer0.shaderbin"})
     # XML in either: the layer above wins over a cooked file below
-    assert 'mode="Game"' in overlay_of(out)
+    assert 'mode="Play"' in overlay_of(out)
 
 
 def test_a_games_own_icon_replaces_the_engines(tmp_path):
     game = make_game(tmp_path)
-    default = make(game, tmp_path / "default", game=True)
-    write(game.game_root / "macos" / "AppIcon.icns", "the game's own")
+    default = make(game, tmp_path / "default", play=True)
+    write(game.app_root / "macos" / "AppIcon.icns", "the game's own")
 
-    own = make(game, tmp_path / "own", game=True)
+    own = make(game, tmp_path / "own", play=True)
 
     packaged = Path(APP) / "Contents/Resources/AppIcon.icns"
     assert (default / packaged).read_bytes() == package_app.DEFAULT_ICON.read_bytes()
@@ -593,7 +593,7 @@ def test_the_command_makes_the_app_of_the_game(tmp_path):
     def runner(command, cwd, env, cancel):
         return 0 if command[0] == "cmake" else tools(command, cwd)
 
-    code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--game",
+    code = export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--play",
                         "--preset", "preset"], runner=runner, system="Darwin", otool=FakeOtool(), security=FakeSecurity())
 
     assert code == 0
@@ -602,7 +602,7 @@ def test_the_command_makes_the_app_of_the_game(tmp_path):
 
 @pytest.mark.parametrize("config, preset", [("release", "macos-release"), ("debug", "macos-debug")])
 def test_a_dry_run_shows_the_plain_build_of_a_game_app(tmp_path, capsys, config, preset):
-    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", "--game", "--dry-run"],
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", "--play", "--dry-run"],
                        system="Darwin")
 
     output = capsys.readouterr().out
@@ -614,7 +614,7 @@ def test_a_dry_run_shows_the_plain_build_of_a_game_app(tmp_path, capsys, config,
 
 @pytest.mark.parametrize("system", ["Windows", "Linux"])
 def test_a_game_app_is_made_on_macos_only(tmp_path, capsys, system):
-    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--game", "--dry-run"],
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--play", "--dry-run"],
                        system=system)
 
     assert code == 1
@@ -630,7 +630,7 @@ def test_the_macos_job_hands_on_the_zip_that_its_export_makes():
 
     args = export.parse_arguments(words[words.index("build"):])
 
-    assert args.app and args.chat and not args.game
+    assert args.app and args.chat and not args.play
     assert job["artifacts"]["package"] == f"{args.out.as_posix()}/{args.zip_name}"
 
 

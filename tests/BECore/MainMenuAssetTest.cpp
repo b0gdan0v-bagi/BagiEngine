@@ -44,7 +44,7 @@ namespace BECore::Tests {
         constexpr const char* kHostName = "##Host";
         constexpr StringView kAlpha = "Alpha";
         constexpr StringView kBeta = "Beta";
-        constexpr StringView kPauseId = "game.pause";
+        constexpr StringView kPauseId = "play.pause";
 
         /// The commands a panel's subscriber would see, with their arguments
         class CommandRecorder : public SubscriptionHolder {
@@ -77,7 +77,7 @@ namespace BECore::Tests {
 
         constexpr CategoryMenu kCategoryMenus[] = {
             {EditorCommandCategory::File, "file"},     {EditorCommandCategory::Edit, "edit"},   {EditorCommandCategory::Scene, "scene"},
-            {EditorCommandCategory::Assets, "assets"}, {EditorCommandCategory::Game, "game"},   {EditorCommandCategory::Agents, "agents"},
+            {EditorCommandCategory::Assets, "assets"}, {EditorCommandCategory::App, "app"},     {EditorCommandCategory::Agents, "agents"},
             {EditorCommandCategory::Build, "build"},   {EditorCommandCategory::Tools, "tools"}, {EditorCommandCategory::View, "view"},
         };
 
@@ -132,7 +132,7 @@ namespace BECore::Tests {
             RemoveDirectory(_settingsDir);
         }
 
-        /// Hosts the shipped asset; a test that skips it plays a game whose `WidgetsConfig.xml` lacks the line
+        /// Hosts the shipped asset; a test that skips it plays an app whose `WidgetsConfig.xml` lacks the line
         void StartWidget() {
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_manager);
@@ -269,11 +269,11 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditLayerDiscard), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, TheFileMenuOffersOpenProjectBesideNewGameWhereTheProgramHasTemplates) {
+    TEST_F(MainMenuAssetTest, TheFileMenuOffersOpenProjectBesideNewAppWhereTheProgramHasTemplates) {
         const ScopedProjectTemplates templates(true);
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("file"));
-        EXPECT_NE(Find("newGame"), nullptr);
+        EXPECT_NE(Find("newApp"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click("openProject"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kProjectOpen), 1u);
     }
@@ -288,7 +288,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("exportEdits"), nullptr);
     }
 
-    TEST_F(MainMenuAssetTest, TheFileMenuOfAPackageThatCannotMakeAGameOffersTheEditorThatCan) {
+    TEST_F(MainMenuAssetTest, TheFileMenuOfAPackageThatCannotMakeAnAppOffersTheEditorThatCan) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(false);
         const ScopedSealedPackage sealed(true);
@@ -296,10 +296,10 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("file"));
 
         EXPECT_NE(Find("getEditor"), nullptr);
-        EXPECT_EQ(Find("newGame"), nullptr);
+        EXPECT_EQ(Find("newApp"), nullptr);
     }
 
-    TEST_F(MainMenuAssetTest, AProgramThatMakesGamesOffersNoDownloadOfAnEditor) {
+    TEST_F(MainMenuAssetTest, AProgramThatMakesAppsOffersNoDownloadOfAnEditor) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         const ScopedSealedPackage sealed(true);
@@ -386,7 +386,7 @@ namespace BECore::Tests {
                 previous = row->minY;
                 ++listed;
             }
-            if (menu.category == EditorCommandCategory::Game) {
+            if (menu.category == EditorCommandCategory::App) {
                 const ImGuiItemRecord* step = Find("step");
                 ASSERT_NE(step, nullptr);
                 EXPECT_LT(step->minY, previous) << "the explicit items come before the rows of the table";
@@ -483,41 +483,41 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewScenes), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, TheGameMenuOpensTheAttachPanel) {
+    TEST_F(MainMenuAssetTest, TheAppMenuOpensTheAttachPanel) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("game"));
-        ASSERT_NO_FATAL_FAILURE(ClickAt(FindRow("Attach to a Running Game")));
+        ASSERT_NO_FATAL_FAILURE(Click("app"));
+        ASSERT_NO_FATAL_FAILURE(ClickAt(FindRow("Attach to a Running App")));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewAttach), 1u);
     }
 
     TEST_F(MainMenuAssetTest, StepOneFrameIsDisabledWhileTheModelCannotStepAndRunsItsCommandOnceItCan) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("game"));
+        ASSERT_NO_FATAL_FAILURE(Click("app"));
         ASSERT_NO_FATAL_FAILURE(Click("step"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameStep), 0u) << "a disabled item gives no click";
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayStep), 0u) << "a disabled item gives no click";
 
         // The click left the menu open
         _host->playModel.Sync(false, true, 1.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("step"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGameStep), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayStep), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, TheGameMenuPlaysAndStopsAndPausesOnlyARunningGame) {
+    TEST_F(MainMenuAssetTest, TheAppMenuPlaysAndStopsAndPausesOnlyARunningApp) {
         ASSERT_NO_FATAL_FAILURE(StartWidget());
-        ASSERT_NO_FATAL_FAILURE(Click("game"));
+        ASSERT_NO_FATAL_FAILURE(Click("app"));
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 0u) << "a disabled item gives no click";
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 0u) << "a disabled item gives no click";
 
         // The click left the menu open
         _host->playModel.Sync(false, false, 1.0);
         Settle();
         ASSERT_NO_FATAL_FAILURE(Click("pause"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePause), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPause), 1u);
 
-        ASSERT_NO_FATAL_FAILURE(Click("game"));
+        ASSERT_NO_FATAL_FAILURE(Click("app"));
         ASSERT_NO_FATAL_FAILURE(Click("playStop"));
-        EXPECT_EQ(_commands.Count(EditorCommandIds::kGamePlay), 1u);
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kPlayPlay), 1u);
     }
 
     TEST_F(MainMenuAssetTest, WithoutALayoutsFolderTheThreeLayoutItemsAreDisabled) {
@@ -637,10 +637,10 @@ namespace BECore::Tests {
         EXPECT_FALSE(before.empty());
 
         const KeyChord moved{ImGuiKey_K, kChordModCtrl};
-        ASSERT_EQ(_host->settings->GetHotkeys().Assign(EditorCommandIds::kGamePause, moved).status, AssignStatus::Assigned);
+        ASSERT_EQ(_host->settings->GetHotkeys().Assign(EditorCommandIds::kPlayPause, moved).status, AssignStatus::Assigned);
         EXPECT_EQ(String(chords.ChordOf(kPauseId)), ToString(moved));
 
-        _host->settings->GetHotkeys().Unbind(EditorCommandIds::kGamePause);
+        _host->settings->GetHotkeys().Unbind(EditorCommandIds::kPlayPause);
         EXPECT_TRUE(chords.ChordOf(kPauseId).empty());
     }
 

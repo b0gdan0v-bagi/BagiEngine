@@ -12,10 +12,10 @@ import pytest
 
 import scenario
 from bagi_control_client import ControlError
-from bagi_session import CALL_TIMEOUT_SECONDS, STEP_SECONDS_PER_FRAME, GameSession, SessionError
+from bagi_session import CALL_TIMEOUT_SECONDS, STEP_SECONDS_PER_FRAME, AppSession, SessionError
 from fake_control_server import FakeControlServer, FakeError, QuitServer
 from fake_game import png_2x1
-from game_process import free_port
+from app_process import free_port
 
 TESTS_DIR = Path(__file__).resolve().parent
 TOOL_DIR = TESTS_DIR.parent
@@ -25,14 +25,14 @@ def echo_handler(method: str, params: dict | None):
     """Answers like a small game; a request is echoed so that a test can see what arrived."""
     if method == "status":
         return {"frame": 7, "manualClock": True}
-    if method == "list_games":
-        return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+    if method == "list_apps":
+        return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
     if method == "get_state":
-        return {"game": "Fake", "version": 3, "state": {"board": "x"}}
+        return {"app": "Fake", "version": 3, "state": {"board": "x"}}
     if method == "perform_action":
         if (params or {}).get("type") == "bad":
             raise FakeError("illegal_action", "not allowed")
-        return {"game": "Fake", "version": 4, "outcome": params}
+        return {"app": "Fake", "version": 4, "outcome": params}
     if method == "step":
         return {"frame": 8, "params": params}
     if method in ("play", "stop"):
@@ -104,7 +104,7 @@ def server():
 
 @pytest.fixture
 def session():
-    game = GameSession()
+    game = AppSession()
     yield game
     game.close()
 
@@ -114,7 +114,7 @@ def requests_of(server: FakeControlServer, method: str) -> list:
 
 
 def test_a_call_without_a_game_is_refused(session):
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.call("get_state")
 
 
@@ -122,8 +122,43 @@ def test_connect_describes_the_game(session, server):
     description = session.connect(port=server.port)
     assert description["port"] == server.port
     assert description["status"] == {"frame": 7, "manualClock": True}
-    assert description["activeGame"] == "Fake"
+    assert description["activeApp"] == "Fake"
     assert session.is_connected
+
+
+def server_refusing_list_apps(code: str) -> FakeControlServer:
+    def handler(method: str, params: dict | None):
+        if method == "list_apps":
+            raise FakeError(code, "refused")
+        return echo_handler(method, params)
+
+    return FakeControlServer(handler)
+
+
+@pytest.mark.parametrize("code", ["unknown_method", "no_active_app"])
+def test_a_server_with_no_app_to_name_is_described_without_one(session, tmp_path, code):
+    fake = server_refusing_list_apps(code)
+    port = fake.start()
+    try:
+        description = session.connect(port=port)
+        assert (description["app"], description["activeApp"], description["apps"]) == (None, None, [])
+        assert description["status"]["frame"] == 7
+        with pytest.raises(SessionError, match="cannot name it"):
+            session.start_recording(str(tmp_path / "scenario.jsonl"))
+        assert not session.is_recording
+    finally:
+        fake.stop()
+
+
+def test_another_refusal_of_list_apps_fails_the_connect(session):
+    fake = server_refusing_list_apps("internal_error")
+    port = fake.start()
+    try:
+        with pytest.raises(ControlError) as refusal:
+            session.connect(port=port)
+        assert refusal.value.code == "internal_error"
+    finally:
+        fake.stop()
 
 
 def test_a_call_passes_the_method_and_the_params_through(session, server):
@@ -176,7 +211,7 @@ def test_screenshot_gives_the_decoded_png_and_its_size(session, server):
 
 
 def test_connecting_to_nothing_says_what_to_do(session):
-    with pytest.raises(SessionError, match="launch_game"):
+    with pytest.raises(SessionError, match="launch_app"):
         session.connect(port=free_port())
     assert not session.is_connected
 
@@ -185,7 +220,7 @@ def test_quit_on_a_connected_game_ends_the_session(session, server):
     session.connect(port=server.port)
     assert session.quit() == {"quitting": True}  # a game that was only connected to has no exit code to report
     assert not session.is_connected
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.call("get_state")
 
 
@@ -193,8 +228,8 @@ def test_the_game_going_away_mid_session_is_a_session_error(session):
     def handler(method: str, params: dict | None):
         if method == "status":
             return {"manualClock": True}
-        if method == "list_games":
-            return {"active": None, "games": []}
+        if method == "list_apps":
+            return {"active": None, "apps": []}
         raise QuitServer({"bye": True})
 
     fake = FakeControlServer(handler)
@@ -213,8 +248,8 @@ def test_a_call_that_takes_too_long_drops_the_connection(session):
     def handler(method: str, params: dict | None):
         if method == "slow":
             time.sleep(0.6)
-        if method == "list_games":
-            return {"active": None, "games": []}
+        if method == "list_apps":
+            return {"active": None, "apps": []}
         return {}
 
     fake = FakeControlServer(handler)
@@ -230,16 +265,16 @@ def test_a_call_that_takes_too_long_drops_the_connection(session):
 
 def test_a_game_that_was_only_connected_to_has_no_log(session, server):
     session.connect(port=server.port)
-    with pytest.raises(SessionError, match="did not start the game"):
-        session.game_log()
+    with pytest.raises(SessionError, match="did not start the app"):
+        session.app_log()
 
 
 def test_launch_runs_the_game_headless_on_the_manual_clock(session, fake_game_exe):
     description = session.launch(str(fake_game_exe))
-    assert description["activeGame"] == "Fake"
+    assert description["activeApp"] == "Fake"
     assert description["status"]["manualClock"] is True
     assert session.call("get_state")["state"]["flags"] == ["--control", "--headless", "--manual-clock"]
-    assert "listening on" in session.game_log()
+    assert "listening on" in session.app_log()
 
 
 def test_launch_can_ask_for_a_window_on_the_real_clock(session, fake_game_exe):
@@ -299,7 +334,7 @@ def test_a_game_that_exits_at_once_is_reported_with_its_log(session, fake_game_e
 
 
 def test_launch_of_a_missing_executable_names_the_path(session, tmp_path):
-    with pytest.raises(SessionError, match="no game executable"):
+    with pytest.raises(SessionError, match="no app executable"):
         session.launch(str(tmp_path / "nothing"))
 
 
@@ -332,12 +367,12 @@ def test_a_safe_area_of_the_wrong_length_is_refused_before_a_call(session, serve
 
 
 def test_set_window_without_a_game_is_refused(session):
-    with pytest.raises(SessionError, match="launch_game or connect"):
+    with pytest.raises(SessionError, match="launch_app or connect"):
         session.set_window(480, 480)
 
 
 EXPECTED_TOOLS = {
-    "launch_game", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_type", "click_at", "scene_click", "game_log", "quit",
+    "launch_app", "connect", "status", "get_state", "list_actions", "perform_action", "set_state", "reset", "step", "screenshot", "ui_tree", "ui_click", "ui_type", "click_at", "scene_click", "app_log", "quit",
     "frame_stats", "profiler_dump", "zone_allocs", "memory_stats", "record_start", "record_stop", "image_diff",
     "log_mark", "log_since", "log_subscribe", "batch", "run_until", "set_window",
     "imgui_find", "imgui_click", "imgui_type", "imgui_key", "editor_state", "pool_strings",
@@ -554,8 +589,8 @@ def test_the_mcp_image_diff_answers_stats_and_an_image_and_errors_as_text(tmp_pa
     def game(method: str, params: dict | None):
         if method == "status":
             return {"frame": 1, "manualClock": True}
-        if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method == "screenshot":
             return {"width": 2, "height": 1, "png_base64": base64.b64encode(png_2x1()).decode("ascii")}
         raise FakeError("unknown_method", method)
@@ -607,7 +642,7 @@ def test_the_mcp_server_records_a_session_as_a_scenario(fake_game_exe, tmp_path)
     async def run() -> None:
         parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(TOOL_DIR / "bagi_mcp.py")])
         async with mcp.Client(parameters) as client:
-            launched = await client.call_tool("launch_game", {"exe": str(fake_game_exe)})
+            launched = await client.call_tool("launch_app", {"exe": str(fake_game_exe)})
             assert not launched.is_error
 
             started = await client.call_tool("record_start", {"path": str(target)})
@@ -633,6 +668,6 @@ def test_the_mcp_server_records_a_session_as_a_scenario(fake_game_exe, tmp_path)
 
     asyncio.run(run())
     header, steps = scenario.load(target)
-    assert header.game == "Fake" and header.flags == ["--headless", "--manual-clock"]
+    assert header.app == "Fake" and header.flags == ["--headless", "--manual-clock"]
     assert [step.method for step in steps] == ["get_state", "perform_action", "perform_action"]
     assert steps[2].expect == {"error": "illegal_action"}

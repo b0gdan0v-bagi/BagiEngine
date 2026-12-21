@@ -6,7 +6,7 @@ The **full test run**: every test of a repository, the `extended` ones the every
 python3 tools/alltests/alltests.py                                # the tip of the local main of this repository
 python3 tools/alltests/alltests.py --commit HEAD                  # another commit (the deploy gate's hint)
 python3 tools/alltests/alltests.py --main-checkout --commit <sha> --wait --show-output   # in a worktree of a pipeline: the .venv and .env are the main checkout's, the output is the page's log
-python3 engine/tools/alltests/alltests.py --repo . --area <area>  # a game, for itself, from its root
+python3 engine/tools/alltests/alltests.py --repo . --area <area>  # an app, for itself, from its root
 python3 tools/alltests/alltests.py --dry-run                      # the same run; neither the store nor the results file is written
 python3 tools/alltests/alltests.py --suite apk                    # a smaller set the repository declares, recorded apart
 .venv/bin/python -m pytest tools/alltests/tests                   # fake cmake, ctest and todo CLI over a repository in a temp folder
@@ -22,7 +22,7 @@ Exit code 0 green, 3 red, 1 an error (nothing recorded), 2 a wrong argument. `--
 
 - **The worktree is detached** at the commit: it holds no branch, so the owner's checkout, `todo-merge` and `sync` can still switch branches. It is updated with `checkout --force`; nothing else in it is anyone's work.
 - **Nothing reads a remote.** The base is the local branch (pushes and pulls are the owner's). Each submodule that is initialised in the repository is cloned from that local copy (hard links) and checked out at the commit the tested commit records; one that is not initialised there is left out, and a recorded commit missing from the local copy is an error that says to update it there.
-- **The venv is linked** from the repository (`.venv`, and `engine/.venv` of a game), as the loop's workers share theirs: without it the configure takes a system Python that may lack the reflection generator's packages.
+- **The venv is linked** from the repository (`.venv`, and `engine/.venv` of an app), as the loop's workers share theirs: without it the configure takes a system Python that may lack the reflection generator's packages.
 - The build is `cmake --preset <p>` and `cmake --build --preset <p>` (every target, so the smoke tests that need the product run), then `ctest --preset <p>-all --output-junit`. The failed names are run once more with `--rerun-failed`: one that passes alone is reported as flaky and is not a failure, as a name that fails under load is not a finding until it fails alone.
 - Skipped tests (exit 77, disabled) are counted and named in the summary line and the result. A skipped test labelled `smoke` makes the run red and is filed: it skips when its product or Python is missing, so a green run would have proved nothing of the product.
 - The JUnit file is read with patterns, not `xml.etree`: a Homebrew Python can lack a working `pyexpat`.
@@ -49,7 +49,7 @@ Exit code 0 green, 3 red, 1 an error (nothing recorded), 2 a wrong argument. `--
 
 Through the todo CLI (`tools/todo/todo.py --actor alltests`, run in the repository, so its `.env` holds the token; `--area` is the area, `engine` by default):
 
-- One entry `alltests-<test>` per test that failed twice (characters outside `[A-Za-z0-9_-]` become `-`; a long name keeps a hash). A failing configure or build is `alltests-build`; more failing tests than `--max-entries` are one entry `alltests-many-failures` that lists them. The store's ids are global, so a run with an `--area` other than `engine` puts the area into every id (`alltests-<area>-<test>`, `alltests-<area>-build`; the same hash rule inside `MAX_ID_LENGTH`): a game's failure never lands in an entry of another repository. The engine's ids stay as they are.
+- One entry `alltests-<test>` per test that failed twice (characters outside `[A-Za-z0-9_-]` become `-`; a long name keeps a hash). A failing configure or build is `alltests-build`; more failing tests than `--max-entries` are one entry `alltests-many-failures` that lists them. The store's ids are global, so a run with an `--area` other than `engine` puts the area into every id (`alltests-<area>-<test>`, `alltests-<area>-build`; the same hash rule inside `MAX_ID_LENGTH`): an app's failure never lands in an entry of another repository. The engine's ids stay as they are.
 - **An entry of another area is never edited.** When the entry of the id exists in an area other than the run's (a name that two areas' ids reach, or an entry filed by hand), the store counts as refusing that entry: the failure is a draft below and one `alltests:` line says whose the entry is.
 - One entry serves the full run and every suite: its body names the preset of the last failing run.
 - The body: the commit, the first commit seen failing, the commits since the newest green ancestor (`git log`; for a suite the newest of its own greens and the full ones), the command that reproduces it and the tail of the second run's output.

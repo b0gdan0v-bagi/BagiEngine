@@ -74,7 +74,7 @@ namespace BECore {
             return;
         }
         if (!backend->Open(_settings._voices + kMusicVoices)) {
-            LOG_WARNING("Audio: the backend did not open an output, the game runs without sound");
+            LOG_WARNING("Audio: the backend did not open an output, the app runs without sound");
             return;
         }
         _backend = std::move(backend);

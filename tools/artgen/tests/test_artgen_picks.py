@@ -184,6 +184,6 @@ def test_given_names_that_do_not_fit_are_refused(names, message):
 
 def test_a_name_the_game_has_is_refused_unless_replaced():
     picks = [pick_of("a")]
-    with pytest.raises(artgen_picks.PicksRefused, match="already in the game.*--replace"):
+    with pytest.raises(artgen_picks.PicksRefused, match="already in the app.*--replace"):
         artgen_picks.check_names(["Rook"], picks, {"rook"})
     assert artgen_picks.check_names(["Rook"], picks, {"rook"}, replace=True) == ["Rook"]

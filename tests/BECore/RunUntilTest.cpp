@@ -1,14 +1,14 @@
+#include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
-#include <Games/GameControl.h>
-#include <Games/GameManager.h>
+#include <Games/AppControl.h>
+#include <Games/AppManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -53,8 +53,8 @@ namespace BECore::Tests {
 
             void SetUp() override {
                 CoreManager::GetTime().Reset();
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
                 RegisterControlBuiltins(service);
                 // Before the hooks of the game layer, so what the test does in a frame is seen by them in that frame
                 service.SetFrameEndHook("test", [this] {
@@ -64,7 +64,7 @@ namespace BECore::Tests {
                         run();
                     }
                 });
-                RegisterGameControl(service);
+                RegisterAppControl(service);
                 service.SetPause(&pause);
                 service.SetManualClock(GetParam() == RunUntilClock::Manual);
                 pause.SetPaused(GetParam() != RunUntilClock::Real);
@@ -72,12 +72,12 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 service.Shutdown();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 CoreManager::GetTime().Reset();
             }
 
             static FakeControllableGame* Fake() {
-                for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+                for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                     if (auto* fake = game->Cast<FakeControllableGame>()) {
                         return fake;
                     }
@@ -153,7 +153,7 @@ namespace BECore::Tests {
             static constexpr double kRealFrameSeconds = 1.0 / 64;
 
             ControlService service;
-            GamePause pause;
+            PlayPause pause;
             Vector<ControlReply> responses;
             int64_t lastId = 0;
             uint64_t actionFrame = 0;
@@ -186,7 +186,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(BoolOf(result, "met").value_or(false));
         EXPECT_EQ(IntOf(result, "frames").value_or(-1), 3);
         EXPECT_EQ(StringOf(result, "reason"), "pointer");
-        EXPECT_EQ(StringOf(result, "game"), "FakeControllable");
+        EXPECT_EQ(StringOf(result, "app"), "FakeControllable");
         EXPECT_EQ(IntOf(result, "version").value_or(-1), 1);
         EXPECT_EQ(IntOf(result, "frame").value_or(-1), 3);
     }
@@ -303,7 +303,7 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, PointerCanNameTheWholeAnswerOrTheVersion) {
-        const JsonView result = RunUntil(RunUntilParams(ConditionPointer("", R"({"game":"FakeControllable","state":{"counter":0},"version":0})")));
+        const JsonView result = RunUntil(RunUntilParams(ConditionPointer("", R"({"app":"FakeControllable","state":{"counter":0},"version":0})")));
 
         ASSERT_TRUE(result.IsObject());
         EXPECT_TRUE(BoolOf(result, "met").value_or(false));
@@ -389,19 +389,19 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, EventNeedsNoActiveGameAndLeavesTheGameOut) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         AtFrame(1, [this] { PublishText("ping"); });
 
         const JsonView result = RunUntil(RunUntilParams(ConditionEvent("ping")));
 
         ASSERT_TRUE(result.IsObject());
         EXPECT_TRUE(BoolOf(result, "met").value_or(false));
-        EXPECT_FALSE(MemberOf(result, "game").IsValid());
+        EXPECT_FALSE(MemberOf(result, "app").IsValid());
         EXPECT_FALSE(MemberOf(result, "version").IsValid());
     }
 
     TEST_P(RunUntilTest, StateChangedOfTheFrameThatEndsTheWaitCounts) {
-        AtFrame(2, [] { ++Fake()->version; });  // the state_changed hook of GameControl runs after this one, in the same frame
+        AtFrame(2, [] { ++Fake()->version; });  // the state_changed hook of AppControl runs after this one, in the same frame
 
         const JsonView result = RunUntil(RunUntilParams(ConditionEvent("state_changed", R"({"version":1})")));
 
@@ -411,15 +411,15 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, WithoutAControllableGamePointerAndVersionMovedFail) {
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
         Post(1, "run_until", RunUntilParams(ConditionPointer("/state", "1")));
         Post(2, "run_until", RunUntilParams(ConditionVersionMoved()));
         service.Drain();
-        EXPECT_EQ(responses[0].ErrorCode(), "no_active_game");
-        EXPECT_EQ(responses[1].ErrorCode(), "no_active_game");
+        EXPECT_EQ(responses[0].ErrorCode(), "no_active_app");
+        EXPECT_EQ(responses[1].ErrorCode(), "no_active_app");
 
-        GameManager::GetInstance().Initialize();
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
+        AppManager::GetInstance().Initialize();
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
         Post(3, "run_until", RunUntilParams(ConditionVersionMoved()));
         service.Drain();
         EXPECT_EQ(responses[2].ErrorCode(), "not_controllable");
@@ -428,12 +428,12 @@ namespace BECore::Tests {
     }
 
     TEST_P(RunUntilTest, TheGameVanishingDuringTheWaitFailsTheCall) {
-        AtFrame(2, [] { GameManager::GetInstance().Shutdown(); });
+        AtFrame(2, [] { AppManager::GetInstance().Shutdown(); });
 
         RunUntil(RunUntilParams(ConditionVersionMoved(), 5));
 
         ASSERT_EQ(responses.size(), 1u);
-        EXPECT_EQ(responses[0].ErrorCode(), "no_active_game");
+        EXPECT_EQ(responses[0].ErrorCode(), "no_active_app");
     }
 
     TEST_P(RunUntilTest, TheAnswerCarriesTheClockOfStep) {
@@ -502,7 +502,7 @@ namespace BECore::Tests {
 
     TEST_P(RunUntilTest, ADroppedServiceGivesTheObserverBackToo) {
         auto owner = MakeUnique<ControlService>();
-        RegisterGameControl(*owner);
+        RegisterAppControl(*owner);
         owner->Post(MakeRequestText(1, "run_until", RunUntilParams(ConditionEvent("never"))), [](String) {});
         owner->Drain();
         ASSERT_EQ(owner->GetPublishObserverCount(), 1u);

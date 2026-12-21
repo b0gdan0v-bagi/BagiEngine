@@ -11,12 +11,12 @@ import pytest
 
 import bagi_guide
 from bagi_project import AGENT_FILES, CONTENT_VERSION_HEADER, PROJECT_AGENT_HEADER, TEMPLATES_DIR, ProjectError, content_version, create_project, engine_version, template_ids
-from bagi_session import GameSession, SessionError
+from bagi_session import AppSession, SessionError
 
 
 @pytest.fixture(name="session")
 def game_session():
-    session = GameSession()
+    session = AppSession()
     yield session
     session.close()
 
@@ -25,14 +25,14 @@ def test_a_new_project_has_a_manifest_its_scenes_and_a_bindings_document(tmp_pat
     made = create_project(tmp_path / "game", 'Jump & "Run"', ["Menu", "Level"])
 
     folder = Path(made["folder"])
-    assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/GameBindings.xml", *AGENT_FILES]
+    assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/AppBindings.xml", *AGENT_FILES]
     manifest = ElementTree.parse(folder / "project.xml").getroot()
     assert manifest.attrib == {"name": 'Jump & "Run"', "startScene": "Menu", "engineVersion": engine_version(), "contentVersion": str(content_version())}
     scenes = ElementTree.parse(folder / "config" / "SceneConfig.xml").getroot()
     assert [scene.get("name") for scene in scenes.iter("scene")] == ["Menu", "Level"]
     for scene in scenes.iter("scene"):
         assert {node.get("name"): node.find("components/component").get("type") for node in scene.iter("node")} == {"Bindings": "BindingsComponent", "Screen": "UICanvasComponent"}
-    assert ElementTree.parse(folder / "config" / "GameBindings.xml").getroot().tag == "Bindings"
+    assert ElementTree.parse(folder / "config" / "AppBindings.xml").getroot().tag == "Bindings"
 
 
 def test_the_scenes_carry_the_content_version_of_the_engine(tmp_path):
@@ -46,8 +46,8 @@ def test_the_scenes_carry_the_content_version_of_the_engine(tmp_path):
 @pytest.mark.parametrize(
     "name, scenes, reason",
     [
-        ("", ["Main"], "name of a game"),
-        ("two\nlines", ["Main"], "name of a game"),
+        ("", ["Main"], "name of an app"),
+        ("two\nlines", ["Main"], "name of an app"),
         ("Game", [], "at least one scene"),
         ("Game", ["Main", "1st"], "'1st'"),
         ("Game", ["A B"], "'A B'"),
@@ -200,7 +200,7 @@ def test_launch_hands_the_project_to_the_game_and_keeps_it_out_of_a_recording(se
     recording = tmp_path / "run.jsonl"
 
     session.launch(str(fake_game_exe), project="game", record=str(recording))
-    assert f"--project={tmp_path.resolve() / 'game'}" in session._game.command  # the fake game does not echo a flag with a value
+    assert f"--project={tmp_path.resolve() / 'game'}" in session._app.command  # the fake game does not echo a flag with a value
     session.quit()
 
     assert json.loads(recording.read_text().splitlines()[0])["flags"] == ["--headless", "--manual-clock"]
@@ -220,6 +220,6 @@ def test_the_server_offers_project_new_and_the_project_of_a_launch():
 
     tools = {tool.name: tool for tool in bagi_mcp.server._tool_manager.list_tools()}  # no public list outside the async protocol
 
-    assert "project" in tools["launch_game"].parameters["properties"]
+    assert "project" in tools["launch_app"].parameters["properties"]
     assert set(tools["project_new"].parameters["required"]) == {"folder", "name"}
     assert all(f'"{template}"' in tools["project_new"].description for template in template_ids())

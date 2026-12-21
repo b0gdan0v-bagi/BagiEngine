@@ -81,7 +81,7 @@ namespace BECore::Tests {
     TEST_F(BindingsDocumentEditTest, TheSampleDocumentOpensToo) {
         ASSERT_NO_FATAL_FAILURE(Open(kSampleFile));
         EXPECT_EQ(Get(kSample, "bindings[0].id"), "\"play\"");
-        EXPECT_EQ(Get(kSample, "bindings[1].call"), "\"game.ShowScene\"");
+        EXPECT_EQ(Get(kSample, "bindings[1].call"), "\"app.ShowScene\"");
         ASSERT_TRUE(Save(kSample).IsOk());
         EXPECT_EQ(ReadFile(File(kSampleFile)), _sample);
     }

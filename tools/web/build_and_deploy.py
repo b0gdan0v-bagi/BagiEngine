@@ -1,27 +1,27 @@
-"""One command from the sources to the Railway service: configure and build the game for the web, package the output, deploy it.
+"""One command from the sources to the Railway service: configure and build the app for the web, package the output, deploy it.
 
-    python tools/web/build_and_deploy.py --game BagiStress --dry-run             # print the commands, run nothing
-    python tools/web/build_and_deploy.py --game BagiStress                       # build and package into dist/
-    python tools/web/build_and_deploy.py --game BagiStress --single-thread       # the page without threads (no COOP / COEP needed)
-    python tools/web/build_and_deploy.py --game BagiStress --deploy --service bagi-web
-    python tools/web/build_and_deploy.py --target mahjong-editor --dry-run       # game, preset and service of web/targets.json
+    python tools/web/build_and_deploy.py --app BagiStress --dry-run             # print the commands, run nothing
+    python tools/web/build_and_deploy.py --app BagiStress                       # build and package into dist/
+    python tools/web/build_and_deploy.py --app BagiStress --single-thread       # the page without threads (no COOP / COEP needed)
+    python tools/web/build_and_deploy.py --app BagiStress --deploy --service bagi-web
+    python tools/web/build_and_deploy.py --target mahjong-editor --dry-run       # app, preset and service of web/targets.json
     python tools/web/build_and_deploy.py --target engine-demo --deploy           # a page of a site: the package goes up as one tar
-    python tools/web/build_and_deploy.py --game BagiStress --preset web-editor   # the editor page, into build/web-editor-dist
+    python tools/web/build_and_deploy.py --app BagiStress --preset web-editor   # the editor page, into build/web-editor-dist
 
-Run it from the root of the project that has the web presets (the engine, or a game that carries it); `--source-dir` names another.
+Run it from the root of the project that has the web presets (the engine, or an app that carries it); `--source-dir` names another.
 The steps, in order:
-  0. cmake --preset <host> and cmake --build --preset <host> --target <game>Cook, <host> being the release preset of this OS: the page
+  0. cmake --preset <host> and cmake --build --preset <host> --target <app>Cook, <host> being the release preset of this OS: the page
      has no shader tools, so a desktop build cooks the shaders (shader_cook.py); --shader-dir FOLDER names a cook that exists and
      leaves the step out
   1. cmake --preset <preset> -DENGINE_WEB_SHADER_DIR=<the cooked folder>   (needs the Emscripten SDK of the engine: python CI/scripts/setup_emsdk.py)
-  2. cmake --build --preset <preset> --target <game>
-  3. package.py build/<preset>/bin <dist> --game <game> (with --single-thread when the page is the single-thread one, and with
-     --app <source>/web/app.json when the game has that file: its web app manifest and icons; --app FILE names another)
+  2. cmake --build --preset <preset> --target <app>
+  3. package.py build/<preset>/bin <dist> --app <app> (with --single-thread when the page is the single-thread one, and with
+     --web-app <source>/web/app.json when the app has that file: its web app manifest and icons; --web-app FILE names another)
   4. with --deploy: the deploy gate first (a green full test run of HEAD of the source and no uncommitted change besides dist/ and
      the staging, tools/alltests; --skip-alltests passes it, --dry-run only reports it), then stage Dockerfile, serve.py and
      dist/ in one folder and run `railway up <folder> --path-as-root --service <name> --detach` in it (the Railway CLI, logged in and the project linked with
      `railway link`, or RAILWAY_TOKEN of the project; the service must exist and its settings (builder Dockerfile, health check
-     /healthz) come from the game's Railway IaC file, not from the upload: tools/web/CLAUDE.md). A target's `project` and
+     /healthz) come from the app's Railway IaC file, not from the upload: tools/web/CLAUDE.md). A target's `project` and
      `environment` go to every railway command as --project and --environment, unless RAILWAY_TOKEN is set (railway_flags).
      A target that names a `site` and a `page` has no Railway step: the deploy gate as above, then the package folder is written as one
      tar, `bagi-ci drive put` puts it on the Google Drive and `POST https://<site>/api/v1/builds/<page>/drive` tells the site (site_upload.py)
@@ -31,7 +31,7 @@ An editor page (a web-editor* preset, or a package whose manifest.json says `edi
 packages into build/web-editor-dist, --deploy of an editor page needs the service named (--service or the target), and before the
 staging `railway variable list` of that service must show Basic auth or sign-in with SIGNIN_ALLOW (serve.editor_door). An answer that
 fails or cannot be read is a refusal, no option skips the check, and nothing of the answer is printed.
---target NAME takes the game, preset and service from <source>/web/targets.json (deploy_targets.py) and refuses every free option of
+--target NAME takes the app, preset and service from <source>/web/targets.json (deploy_targets.py) and refuses every free option of
 the command line (REFUSED_WITH_TARGET); only --deploy, --dry-run, --source-dir, --status-file and --checkout-dir go with it.
 --fetch (implied by --target) builds in a checkout of its own instead of the working copy (deploy_checkout.py): a detached worktree of
 the project's repository at origin/<base> under ~/.cache/bagi-web-deploy (BAGI_WEB_DEPLOY_HOME moves it, --checkout-dir names another),
@@ -78,7 +78,7 @@ import shader_cook  # noqa: E402
 
 PACKAGE_SCRIPT = "package.py"
 STAGED_FILES = ("Dockerfile", "serve.py")
-DEFAULT_GAME = "BagiStress"
+DEFAULT_APP = "BagiStress"
 DEFAULT_PRESET = "web-release"
 DEFAULT_SERVICE = "bagi-web"
 # The Emscripten SDK of the machine, in the folder of the version this engine pins (CI/scripts/setup_emsdk.py installs it). The presets'
@@ -89,7 +89,7 @@ SDK_FILES = (setup_emsdk.TOOLCHAIN_FILE, setup_emsdk.COMPILER_DRIVER, setup_emsd
 # alltests.py: 0 green, 3 red (a result is recorded), 1 an error (nothing is recorded)
 ALLTESTS_EXIT_RED = 3
 SETUP_EMSDK_SCRIPT = Path("CI") / "scripts" / "setup_emsdk.py"
-SDK_MISSING_MESSAGE = "the Emscripten SDK is not installed: run: python CI/scripts/setup_emsdk.py (in a game: python engine/CI/scripts/setup_emsdk.py)"
+SDK_MISSING_MESSAGE = "the Emscripten SDK is not installed: run: python CI/scripts/setup_emsdk.py (in an app: python engine/CI/scripts/setup_emsdk.py)"
 # The suffix of the presets of the single-thread page (CMakePresets.json: web-release-single-thread, web-debug-single-thread)
 SINGLE_THREAD_SUFFIX = "-single-thread"
 # The web build writes the page into build/<preset>/bin (cmake/BagiEngine.cmake, "Output Directories"); the single-thread presets have a
@@ -107,11 +107,11 @@ RAILWAY_TOKEN_VARIABLE = "RAILWAY_TOKEN"
 # The options of a hand run that --target refuses: a target is the whole description of a deploy, and an agent that starts it must not
 # be able to add arguments (attribute of the parsed arguments -> the flag)
 REFUSED_WITH_TARGET = {
-    "game": "--game", "preset": "--preset", "service": "--service", "single_thread": "--single-thread", "build_dir": "--build-dir",
-    "app": "--app", "dist": "--dist", "stage_dir": "--stage-dir", "skip_alltests": "--skip-alltests", "alltests_results": "--alltests-results",
+    "app": "--app", "preset": "--preset", "service": "--service", "single_thread": "--single-thread", "build_dir": "--build-dir",
+    "web_app": "--web-app", "dist": "--dist", "stage_dir": "--stage-dir", "skip_alltests": "--skip-alltests", "alltests_results": "--alltests-results",
     "shader_dir": shader_cook.SHADER_DIR_OPTION,
 }
-# The game's own web app settings (package.py --app); the file is optional
+# The app's own web app settings (package.py --web-app); the file is optional
 APP_FILE = Path("web") / "app.json"
 # What the site says about a switched page (docs/builds.md of the site); nothing else of its answer is printed or recorded
 ANSWER_KEYS = ("page", "game", "threads", "editor", "commits", "uploadedAt", "bytes")
@@ -146,7 +146,7 @@ class Step(NamedTuple):
 
 
 def resolve_target(args: argparse.Namespace, source_dir: Path) -> None:
-    """Fills game, preset and service: from the target of --target (refusing the free options), else from the options and defaults."""
+    """Fills app, preset and service: from the target of --target (refusing the free options), else from the options and defaults."""
     args.target_info = None
     args.site = args.page = args.access = None
     # The project that runs the script owns the .env with the upload token, not the fetched checkout; from a worktree of it (a job of
@@ -155,7 +155,7 @@ def resolve_target(args: argparse.Namespace, source_dir: Path) -> None:
     # The default service is the page the testers play, so an editor page goes only to a service somebody named
     args.service_named = bool(args.service) or args.target is not None
     if args.target is None:
-        args.game = args.game or DEFAULT_GAME
+        args.app = args.app or DEFAULT_APP
         args.preset = args.preset or DEFAULT_PRESET
         if args.deploy and is_editor_preset(args.preset) and not args.service_named:
             raise DeployError(f"--deploy of an editor page ({args.preset}) needs --service: the default {DEFAULT_SERVICE} is the release page's")
@@ -165,7 +165,7 @@ def resolve_target(args: argparse.Namespace, source_dir: Path) -> None:
     if refused:
         raise DeployError(f"--target takes no free options (the target holds them), remove: {', '.join(refused)}")
     target = deploy_targets.find(source_dir, args.target)
-    args.game, args.preset, args.service = target.game, target.preset, target.service
+    args.app, args.preset, args.service = target.app, target.preset, target.service
     args.fetch = True
     args.target_info = target
     if target.kind == deploy_targets.KIND_SITE:
@@ -201,7 +201,7 @@ def head_commit(folder: Path) -> str | None:
 
 
 def engine_of(project: Path) -> Path:
-    """The engine a project builds with: `<project>/engine` of a game, else the project itself."""
+    """The engine a project builds with: `<project>/engine` of an app, else the project itself."""
     return project / "engine" if (project / "engine" / "tools" / "web" / PACKAGE_SCRIPT).is_file() else project
 
 
@@ -224,14 +224,14 @@ def railway_flags(target: deploy_targets.Target | None, environ) -> list[str]:
     return ["--project", target.project, "--environment", target.environment]
 
 
-def package_command(project: Path, preset: str, game: str, build_dir: Path, dist: Path, tools_dir: Path = TOOLS_DIR,
-                    app: Path | None = None, commits: bool = True) -> list[str]:
-    """package.py of `tools_dir` for the page that `preset` built into `build_dir`: `app` (else the project's web/app.json when it has
+def package_command(project: Path, preset: str, app: str, build_dir: Path, dist: Path, tools_dir: Path = TOOLS_DIR,
+                    web_app: Path | None = None, commits: bool = True) -> list[str]:
+    """package.py of `tools_dir` for the page that `preset` built into `build_dir`: `web_app` (else the project's web/app.json when it has
     one), the commits of `project` unless `commits` is off, and --single-thread when the preset's page is."""
-    command = [sys.executable, str(tools_dir / PACKAGE_SCRIPT), str(build_dir), str(dist), "--game", game]
-    app_file = app or (project / APP_FILE if (project / APP_FILE).is_file() else None)
+    command = [sys.executable, str(tools_dir / PACKAGE_SCRIPT), str(build_dir), str(dist), "--app", app]
+    app_file = web_app or (project / APP_FILE if (project / APP_FILE).is_file() else None)
     if app_file:
-        command += ["--app", str(app_file)]
+        command += ["--web-app", str(app_file)]
     if commits:
         command += commit_arguments(project)
     if preset.endswith(SINGLE_THREAD_SUFFIX):
@@ -247,13 +247,13 @@ def plan_commands(args: argparse.Namespace, source_dir: Path, dist: Path, stage_
     shader_cook.ShaderCookError when this machine has no desktop preset to cook the shaders and --shader-dir names none."""
     preset = resolve_preset(args)
     build_dir = args.build_dir or source_dir / output_folder(preset)
-    package = package_command(source_dir, preset, args.game, build_dir, dist, tools_dir, args.app)
-    cook, shader_dir = shader_cook.plan(source_dir, args.game, args.shader_dir)
+    package = package_command(source_dir, preset, args.app, build_dir, dist, tools_dir, args.web_app)
+    cook, shader_dir = shader_cook.plan(source_dir, args.app, args.shader_dir)
     steps = [Step([sys.executable, str(setup_sdk)], source_dir)] if setup_sdk else []
     steps += [Step(command, source_dir) for command in cook]
     steps += [
         Step(["cmake", "--preset", preset, f"{shader_cook.WEB_SHADER_DIR_DEFINITION}{shader_dir}"], source_dir),
-        Step(["cmake", "--build", "--preset", preset, "--target", args.game], source_dir),
+        Step(["cmake", "--build", "--preset", preset, "--target", args.app], source_dir),
         Step(package, source_dir, stage="package"),
     ]
     if args.deploy and not args.site:
@@ -427,15 +427,15 @@ def fail(status: deploy_status.Status, message: str, code: int) -> int:
 def run(argv: list[str] | None = None, emsdk_dir: Path = EMSDK_DIR, which=shutil.which, runner=subprocess.run, gate=alltests_results.check,
         checkout=deploy_checkout.prepare, changes=alltests_results.uncommitted, upload=site_upload.upload,
         release_tag=publish_gate.release_tag) -> int:
-    parser = argparse.ArgumentParser(description="Build the game for the web, package it and deploy it to a Railway service or a page of a site.")
-    parser.add_argument("--target", help="a named target of <source>/web/targets.json: game, preset and the Railway service or the site page come from it, and no free option is allowed")
-    parser.add_argument("--game", help=f"the game target (default: {DEFAULT_GAME})")
+    parser = argparse.ArgumentParser(description="Build the app for the web, package it and deploy it to a Railway service or a page of a site.")
+    parser.add_argument("--target", help="a named target of <source>/web/targets.json: app, preset and the Railway service or the site page come from it, and no free option is allowed")
+    parser.add_argument("--app", help=f"the app target (default: {DEFAULT_APP})")
     parser.add_argument("--preset", help=f"the web preset (default: {DEFAULT_PRESET})")
     parser.add_argument("--source-dir", type=Path, help="the project with CMakePresets.json (default: the current folder)")
     parser.add_argument("--single-thread", action="store_true", help=f"build the page without threads: the preset gets the suffix {SINGLE_THREAD_SUFFIX}, the page is built into build/<preset>/bin")
     parser.add_argument("--build-dir", type=Path, help="the folder the build writes the page to (default: <source>/build/<preset>/bin, e.g. build/web-release/bin)")
-    parser.add_argument("--shader-dir", type=Path, help="a folder a desktop cook wrote (<desktop build>/cooked/<game>): its shaders go into the page and no cook is run (default: this OS's release preset cooks <game>Cook first)")
-    parser.add_argument("--app", type=Path, help=f"the game's web app settings for package.py (default: <source>/{APP_FILE.as_posix()} when it exists)")
+    parser.add_argument("--shader-dir", type=Path, help="a folder a desktop cook wrote (<desktop build>/cooked/<app>): its shaders go into the page and no cook is run (default: this OS's release preset cooks <app>Cook first)")
+    parser.add_argument("--web-app", type=Path, help=f"the app's web app settings for package.py (default: <source>/{APP_FILE.as_posix()} when it exists)")
     parser.add_argument("--dist", type=Path, help=f"the packaged folder (default: <source>/{DIST_FOLDER.as_posix()}, of a {EDITOR_PRESET_PREFIX}* preset <source>/{EDITOR_DIST_FOLDER.as_posix()})")
     parser.add_argument("--stage-dir", type=Path, help=f"the folder `railway up` runs in (default: <source>/{STAGE_FOLDER.as_posix()})")
     parser.add_argument("--deploy", action="store_true", help="after packaging, run `railway up`, or for a site page upload the package to it")

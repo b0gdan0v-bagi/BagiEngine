@@ -111,7 +111,7 @@ namespace BECore::Tests {
         for (const StringView argument : {"plan", "stop", "cancel", "dismiss"}) {
             EXPECT_EQ(FindLongCommand("artgen.setup", argument), nullptr) << String(argument).c_str();
         }
-        EXPECT_EQ(FindLongCommand("game.play", {}), nullptr);
+        EXPECT_EQ(FindLongCommand("play.play", {}), nullptr);
     }
 
     TEST_F(EditorLongRowTest, ALongRowAnswersStartedWithTheValuesAfterTheFrame) {
@@ -193,7 +193,7 @@ namespace BECore::Tests {
         const ControlReply noKind = Call("editor_command", R"({"id":"export.start"})");
         ASSERT_TRUE(noKind.IsOk()) << noKind.Text().data();
         EXPECT_EQ(BoolOf(noKind.Result(), "started"), true);
-        EXPECT_FALSE(MemberOf(noKind.Result(), "job").IsValid()) << "no model registered the kind (the Game mode): no job";
+        EXPECT_FALSE(MemberOf(noKind.Result(), "job").IsValid()) << "no model registered the kind (the Play mode): no job";
 
         FakeJobKind kind;
         const ControlJobKindHandle handle = service.Jobs().RegisterKind("export", kind);
@@ -204,7 +204,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(EditorLongRowTest, AShortRowAnswersNeitherStartedNorWatch) {
-        const ControlReply reply = Call("editor_command", R"({"id":"game.play"})");
+        const ControlReply reply = Call("editor_command", R"({"id":"play.play"})");
         ASSERT_TRUE(reply.IsOk()) << reply.Text().data();
         EXPECT_EQ(BoolOf(reply.Result(), "ran"), true);
         EXPECT_FALSE(MemberOf(reply.Result(), "started").IsValid());
@@ -218,7 +218,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(watch.IsValid());
         EXPECT_EQ(watch.Size(), FindLongCommand("export.start", {})->watch.size());
         EXPECT_TRUE(MemberOf(Call("editor_commands", R"({"id":"artgen.run"})").Result(), "watch").IsValid()) << "long for the argument generate";
-        EXPECT_FALSE(MemberOf(Call("editor_commands", R"({"id":"game.play"})").Result(), "watch").IsValid());
+        EXPECT_FALSE(MemberOf(Call("editor_commands", R"({"id":"play.play"})").Result(), "watch").IsValid());
     }
 
 }  // namespace BECore::Tests

@@ -45,7 +45,7 @@ namespace BECore::Tests {
             ArtGenPreset preset;
             preset.name = "wood";
             preset.title = "Wood";
-            preset.source = "game";
+            preset.source = "app";
             preset.data = WoodText(changes);
             return preset;
         }
@@ -132,7 +132,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(form.FindParam("cfg")), ArtGenInputValue::FromNumber(6.5));
         EXPECT_EQ(form.ToJsonText(), WoodText()) << "a key the form does not show is kept";
         EXPECT_FALSE(form.IsDirty());
-        EXPECT_EQ(form.GetBaseSource(), "game");
+        EXPECT_EQ(form.GetBaseSource(), "app");
     }
 
     TEST(ArtGenPresetFormTest, ADataTextInAnotherOrderAndLayoutIsTheSameContent) {
@@ -179,7 +179,7 @@ namespace BECore::Tests {
         form.MarkSaved();
         EXPECT_FALSE(form.IsDirty());
         EXPECT_EQ(form.GetBaseName(), "oak");
-        EXPECT_EQ(form.GetBaseSource(), "game");
+        EXPECT_EQ(form.GetBaseSource(), "app");
     }
 
     TEST(ArtGenPresetFormTest, NewAndDuplicateAreUnsavedUntilSaved) {

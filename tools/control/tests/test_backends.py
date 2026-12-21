@@ -13,7 +13,7 @@ from png_reader import PngImage, read_png
 import png_ops  # noqa: E402
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-HEADER = {"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}
+HEADER = {"scenario": 1, "app": "Fake", "flags": ["--headless", "--manual-clock"]}
 SHOT = {"method": "screenshot", "params": {"maxSize": 400}, "expect": {"reference": {"png": "references/none.png"}}}
 
 
@@ -94,8 +94,8 @@ def test_only_one_requested_profile_says_so_and_exits_zero(fake_game_exe, tmp_pa
 
 def test_the_gpu_profiles_run_in_a_hidden_window_and_the_browser_is_only_listed(fake_game_exe, tmp_path, monkeypatch, capsys):
     launches = []
-    original = bagi_backends.GameSession.launch
-    monkeypatch.setattr(bagi_backends.GameSession, "launch", lambda self, *a, **k: launches.append((k["headless"], list(k["extra"]))) or original(self, *a, **k))
+    original = bagi_backends.AppSession.launch
+    monkeypatch.setattr(bagi_backends.AppSession, "launch", lambda self, *a, **k: launches.append((k["headless"], list(k["extra"]))) or original(self, *a, **k))
     path = write(tmp_path, SHOT, header={**HEADER, "flags": [*HEADER["flags"], "--seed=1"]})
     assert run(fake_game_exe, path, tmp_path / "out", "--backends", "software,vulkan,sdl-gpu-api,browser") == EXIT_PASSED
     output = capsys.readouterr().out
@@ -141,7 +141,7 @@ def test_a_missing_executable_is_skipped(tmp_path, capsys):
 
 
 def test_the_game_of_the_header_is_checked(fake_game_exe, tmp_path, capsys):
-    path = write(tmp_path, SHOT, header={**HEADER, "game": "Other"})
+    path = write(tmp_path, SHOT, header={**HEADER, "app": "Other"})
     assert run(fake_game_exe, path, tmp_path / "out") == EXIT_PASSED
     output = capsys.readouterr().out
-    assert output.count("not available: the game that started is 'Fake'") == 2
+    assert output.count("not available: the app that started is 'Fake'") == 2

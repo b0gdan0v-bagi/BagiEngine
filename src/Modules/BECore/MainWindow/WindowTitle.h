@@ -14,7 +14,7 @@ namespace BECore {
      * @brief The title of the main window.
      *
      * Editor mode: "<Game> — BagiEngine Editor", or "BagiEngine Editor" with no game.
-     * Game mode: @p configTitle when the game's own SDLWindowConfig sets one, else the game's name, else "BagiEngine".
+     * Play mode: @p configTitle when the game's own SDLWindowConfig sets one, else the game's name, else "BagiEngine".
      *
      * @param configTitle the `title` of SDLWindowConfig (empty when the config sets none)
      * @param gameName GetName() of the game the program is on, running or not (empty when there is none)

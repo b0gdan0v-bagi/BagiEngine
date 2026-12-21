@@ -4,7 +4,7 @@
 
 | Door | Variables | What a visitor sees |
 |------|-----------|---------------------|
-| Open | none | the game |
+| Open | none | the app |
 | Basic | `BASIC_AUTH_USER`, `BASIC_AUTH_PASSWORD` | the browser's password box (`CLAUDE.md`, "The headers of `serve.py`") |
 | Sign-in | `PUBLIC_URL`, `SESSION_SECRET`, the client of one provider or more, optional `SIGNIN_ALLOW`, `SIGNIN_GUESTS`, `SESSION_DAYS` | `/signin`: a button per provider, and "Play without signing in" unless `SIGNIN_GUESTS=0` or `SIGNIN_ALLOW` is set |
 
@@ -35,7 +35,7 @@ A room server signs nobody in; the page tells it who a player is with a short-li
 - **On** with `BAGI_ROOMS_TICKET_SECRET` and `ACCOUNT_ID_SECRET`, off with neither (`/ticket` is then a path like any other). The server does not start with one of them only, with one shorter than 32 characters, without sign-in, or with two of the three secrets (these and `SESSION_SECRET`) equal; the message holds no value. The start line says `tickets on` or `tickets off`. Both values are taken byte for byte: no space or newline is trimmed.
 - **`BAGI_ROOMS_TICKET_SECRET`** signs the tickets and is set to the same value on the room server. It may be rotated on both services together: only the tickets still outstanding die.
 - **`ACCOUNT_ID_SECRET`** makes the account id from the provider and the `sub`, and stays on the page. **Never change or lose it:** every account would become a new one.
-- **`GET /ticket`** answers 200 `{"ticket": ..., "expires": <unix seconds>}` (`no-store`): a new single-use ticket, good for 120 seconds, so the game asks right before it hosts or joins. 401 without a session; 403 for a guest; 401 `sign in again` for a session made before the cookie kept the `sub` (it stays signed in, and gets tickets after the next sign-in); 429 with `Retry-After` above 120 tickets an hour for one account. There is no CORS header: only a page of this origin can read the answer. No ticket, account id, `sub` or email is logged.
+- **`GET /ticket`** answers 200 `{"ticket": ..., "expires": <unix seconds>}` (`no-store`): a new single-use ticket, good for 120 seconds, so the app asks right before it hosts or joins. 401 without a session; 403 for a guest; 401 `sign in again` for a session made before the cookie kept the `sub` (it stays signed in, and gets tickets after the next sign-in); 429 with `Retry-After` above 120 tickets an hour for one account. There is no CORS header: only a page of this origin can read the answer. No ticket, account id, `sub` or email is logged.
 - Whoever the door lets in with an account gets tickets, so with `SIGNIN_ALLOW` only the listed ones do.
 
 ## What a room server keeps
@@ -50,7 +50,7 @@ A room server with a database (`tools/rooms/README.md`, "Records of players") ke
 
 An account id is also in the server's memory while its room lives or a write about it waits. No log line of the server holds an account id, a ticket or a record.
 
-**Deletion from the game** is the player's own: `delete_account` with a fresh ticket removes the account's records of every game of that database (a game has to offer it).
+**Deletion from the app** is the player's own: `delete_account` with a fresh ticket removes the account's records of every game of that database (a game has to offer it).
 
 **Deletion on a request by mail.** Neither service keeps a table from emails to account ids, so the person has to bring theirs: they sign in to the page, open `https://<page domain>/ticket` and send the answer. The `a` in the payload of its `ticket` is the account id; the ticket has expired long before the mail is read, so it lets nobody in. What came by mail is typed at the prompt, never into a command line, and only an id of the right form comes out:
 

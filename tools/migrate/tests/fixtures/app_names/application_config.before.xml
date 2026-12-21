@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- The game's own file replaces the engine's whole one -->
+<root
+  type="SDL3ApplicationFabric"
+  renderer="VulkanRendererBackend"
+  path="config/SDLWindowConfig.xml"
+  mode="Game">
+  <clearColor r="30" g="30" b="30" a="255" />
+</root>

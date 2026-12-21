@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from fake_control_server import FakeControlServer, FakeError
-from game_process import free_port
+from app_process import free_port
 
 pytest.importorskip("mcp")
 
@@ -22,7 +22,7 @@ from agentremote_link import WINDOW_S  # noqa: E402
 from agentremote_tokens import TokenStore  # noqa: E402
 from gateway_client import ACCEPT, TIMEOUT_S, answered, call_body, post, use  # noqa: E402
 
-HANDSHAKE_METHODS = ("status", "list_games", "client_hello")
+HANDSHAKE_METHODS = ("status", "list_apps", "client_hello")
 
 
 class Editor:
@@ -39,8 +39,8 @@ class Editor:
     def _handle(self, method: str, params: dict | None):
         if method == "status":
             return {"frame": 1, "manualClock": True}
-        if method == "list_games":
-            return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+        if method == "list_apps":
+            return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
         if method == "scene_remove_node":
             raise FakeError("node_not_found", f"no node at '{(params or {}).get('node')}'")
         if method == "scene_tree" and self.hold:

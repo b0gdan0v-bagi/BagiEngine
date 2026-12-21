@@ -22,15 +22,15 @@ from png_reader import PngImage  # noqa: E402
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 PICTURE = png_ops.encode_png(PngImage(8, 8, 3, [bytes([10, 20, 30]) * 8] * 8))
-HANDSHAKE_METHODS = ("status", "list_games", "client_hello")
+HANDSHAKE_METHODS = ("status", "list_apps", "client_hello")
 JOIN_WAIT_S = 120.0
 
 
 def game(method: str, params: dict | None):
     if method == "status":
         return {"frame": 1, "manualClock": True}
-    if method == "list_games":
-        return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+    if method == "list_apps":
+        return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
     if method == "scene_remove_node" and (params or {}).get("node") == "Nothing":
         raise FakeError("node_not_found", "no node at 'Nothing'")
     if method == "editor_selection":

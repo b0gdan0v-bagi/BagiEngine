@@ -113,7 +113,7 @@ def test_random_failures_shrink_to_exactly_the_needed_items():
 
 # --- bagi_play.py --shrink ---
 
-HEADER = {"scenario": 1, "game": "Fake", "flags": ["--headless", "--manual-clock"]}
+HEADER = {"scenario": 1, "app": "Fake", "flags": ["--headless", "--manual-clock"]}
 
 
 def write(tmp_path, *lines, name="long.jsonl"):
@@ -126,7 +126,7 @@ def test_shrink_writes_the_shortest_scenario_that_still_fails(fake_game_exe, tmp
     bad = {"method": "perform_action", "params": {"type": "bad"}, "expect": {"error": "game_over"}}
     path = write(
         tmp_path,
-        {"method": "get_state", "expect": {"equal": {"game": "Fake"}}},
+        {"method": "get_state", "expect": {"equal": {"app": "Fake"}}},
         {"method": "perform_action", "params": {"type": "noop"}, "expect": {"versionStep": 1}},
         {"method": "step", "params": {"frames": 2}},
         {"method": "perform_action", "params": {"type": "noop"}, "expect": {"versionStep": 1}},
@@ -142,7 +142,7 @@ def test_shrink_writes_the_shortest_scenario_that_still_fails(fake_game_exe, tmp
     output = capsys.readouterr().out
     assert "10 calls" in output and "1 call" in output and "probes" in output
     header, steps = scenario.load(out)
-    assert header.game == "Fake" and header.flags == HEADER["flags"]
+    assert header.app == "Fake" and header.flags == HEADER["flags"]
     assert [(step.method, step.params, step.expect) for step in steps] == [("perform_action", {"type": "bad"}, {"error": "game_over"})]
     assert main([str(fake_game_exe), str(out)]) == EXIT_FAILED  # and the short file fails the same way
 

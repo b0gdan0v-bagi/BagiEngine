@@ -1,7 +1,7 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/PlaySession.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
@@ -47,7 +47,7 @@ namespace BECore::Tests {
         EXPECT_EQ(model.GetState(), EditorPlayState::Stopped) << "nothing of the Play is remembered";
     }
 
-    /// The `game.*` commands over the engine's own session, pause and clock
+    /// The `play.*` commands over the engine's own session, pause and clock
     class EditorPlayCommandsTest : public ::testing::Test {
     protected:
         static void SetUpTestSuite() {
@@ -75,32 +75,32 @@ namespace BECore::Tests {
         }
 
         static void StartPlay() {
-            Run(EditorCommandIds::kGamePlay);
+            Run(EditorCommandIds::kPlayPlay);
             Session().ApplyRequests(RunMode::Editor);
         }
     };
 
     TEST_F(EditorPlayCommandsTest, PlayRequestsAPlayWhileEditingAndAStopWhilePlaying) {
-        Run(EditorCommandIds::kGamePlay);
+        Run(EditorCommandIds::kPlayPlay);
         EXPECT_TRUE(Session().IsEditing()) << "a widget only asks";
         Session().ApplyRequests(RunMode::Editor);
         EXPECT_FALSE(Session().IsEditing());
         EXPECT_EQ(ReadEditorPlayModel().GetState(), EditorPlayState::Playing);
         EXPECT_TRUE(Session().IsSaveBlocked()) << "the editor asked for this Play";
 
-        Run(EditorCommandIds::kGamePlay);
+        Run(EditorCommandIds::kPlayPlay);
         EXPECT_FALSE(Session().IsEditing());
         Session().ApplyRequests(RunMode::Editor);
         EXPECT_TRUE(Session().IsEditing());
     }
 
     TEST_F(EditorPlayCommandsTest, PauseStepAndSpeedDoNothingWhileEditing) {
-        Run(EditorCommandIds::kGamePause);
+        Run(EditorCommandIds::kPlayPause);
         EXPECT_FALSE(CoreManager::GetPause().IsPaused());
         CoreManager::GetPause().SetPaused(true);
-        Run(EditorCommandIds::kGamePause);
-        Run(EditorCommandIds::kGameStep);
-        Run(EditorCommandIds::kGameTimeScale, "2");
+        Run(EditorCommandIds::kPlayPause);
+        Run(EditorCommandIds::kPlayStep);
+        Run(EditorCommandIds::kPlayTimeScale, "2");
         EXPECT_TRUE(CoreManager::GetPause().IsPaused());
         EXPECT_EQ(CoreManager::GetPause().GetPendingSteps(), 0u);
         EXPECT_DOUBLE_EQ(CoreManager::GetTime().GetTimeScale(), Time::kNormalTimeScale);
@@ -108,16 +108,16 @@ namespace BECore::Tests {
 
     TEST_F(EditorPlayCommandsTest, PauseTogglesARunningGameAndAStepNeedsThePause) {
         StartPlay();
-        Run(EditorCommandIds::kGameStep);
+        Run(EditorCommandIds::kPlayStep);
         EXPECT_EQ(CoreManager::GetPause().GetPendingSteps(), 0u);
 
-        Run(EditorCommandIds::kGamePause);
+        Run(EditorCommandIds::kPlayPause);
         EXPECT_TRUE(CoreManager::GetPause().IsPaused());
-        Run(EditorCommandIds::kGameStep);
-        Run(EditorCommandIds::kGameStep);
+        Run(EditorCommandIds::kPlayStep);
+        Run(EditorCommandIds::kPlayStep);
         EXPECT_EQ(CoreManager::GetPause().GetPendingSteps(), 2u);
 
-        Run(EditorCommandIds::kGamePause);
+        Run(EditorCommandIds::kPlayPause);
         EXPECT_FALSE(CoreManager::GetPause().IsPaused());
     }
 
@@ -125,16 +125,16 @@ namespace BECore::Tests {
         StartPlay();
         CoreManager::GetControlService().SetManualClock(true);
         CoreManager::GetPause().SetPaused(true);
-        Run(EditorCommandIds::kGamePause);
+        Run(EditorCommandIds::kPlayPause);
         EXPECT_TRUE(CoreManager::GetPause().IsPaused());
     }
 
     TEST_F(EditorPlayCommandsTest, TheSpeedIsTheNumberOfTheArgumentAndAnythingElseChangesNothing) {
         StartPlay();
-        Run(EditorCommandIds::kGameTimeScale, "0.5");
+        Run(EditorCommandIds::kPlayTimeScale, "0.5");
         EXPECT_DOUBLE_EQ(CoreManager::GetTime().GetTimeScale(), kHalfSpeed);
         for (const StringView argument : {"", "fast", "2x", "0", "-1", "1000", "nan", "inf"}) {
-            Run(EditorCommandIds::kGameTimeScale, argument);
+            Run(EditorCommandIds::kPlayTimeScale, argument);
             EXPECT_DOUBLE_EQ(CoreManager::GetTime().GetTimeScale(), kHalfSpeed) << "'" << String(argument).c_str() << "'";
         }
     }

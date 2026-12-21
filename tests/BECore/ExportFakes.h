@@ -131,13 +131,13 @@ namespace BECore::Tests {
             });
         }
 
-        void Apply(ExportPanelModel& model) {
+        /// Everything but the scenes: the model then reads them from AppManager
+        void ApplyWithoutGameScenes(ExportPanelModel& model) {
             model.SetLauncher(launcher);
             model.SetLogPath(logPath);
             model.SetCommandLine(commandLine);
             model.SetFileSystem(files);
             model.SetDocuments(documents);
-            model.SetGameScenes([this](Vector<PoolString>& names) { names.insert(names.end(), askedScenes.begin(), askedScenes.end()); });
             model.SetFolderOpener([this](StringView url) -> std::expected<void, String> {
                 openedUrl.assign(url.data(), url.size());
                 if (!openerRefusal.empty()) {
@@ -145,6 +145,11 @@ namespace BECore::Tests {
                 }
                 return {};
             });
+        }
+
+        void Apply(ExportPanelModel& model) {
+            ApplyWithoutGameScenes(model);
+            model.SetGameScenes([this](Vector<PoolString>& names) { names.insert(names.end(), askedScenes.begin(), askedScenes.end()); });
         }
 
         /// The scene file of the content root, with an empty scene of each of @p names

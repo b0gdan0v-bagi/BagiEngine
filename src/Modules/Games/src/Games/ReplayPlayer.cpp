@@ -2,7 +2,7 @@
 
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/IControllableGame.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore {
 
@@ -23,7 +23,7 @@ namespace BECore {
             return mismatch;
         }
 
-        /// The text of an entry is JSON a tape accepted when the file was read; one made by hand that is not is refused like a call the game refused
+        /// The text of an entry is JSON a tape accepted when the file was read; one made by hand that is not is refused like a call the app refused
         std::expected<JsonView, ReplayMismatch> TapeEntryText(size_t index, const ReplayEntry& entry, const String& text, JsonTape& tape) {
             if (const auto parsed = tape.Parse(StringView(text)); !parsed) {
                 return std::unexpected(MakeRefused(index, entry, MakeControlError(ControlErrors::kInvalidParams, Format("the entry holds no JSON: {}", parsed.error().message))));
@@ -31,7 +31,7 @@ namespace BECore {
             return JsonView(tape, 0);
         }
 
-        /// Runs @p write on a writer over @p text (cleared first) and tapes what it wrote; the error is what the game answered, or `internal_error` for an incomplete value
+        /// Runs @p write on a writer over @p text (cleared first) and tapes what it wrote; the error is what the app answered, or `internal_error` for an incomplete value
         template <typename TWrite>
         std::expected<JsonView, ControlError> WriteAndTape(String& text, JsonTape& tape, TWrite&& write) {
             text.clear();
@@ -40,10 +40,10 @@ namespace BECore {
                 return std::unexpected(std::move(written.error()));
             }
             if (!writer.IsComplete()) {
-                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the game answered with no complete value"));
+                return std::unexpected(MakeControlError(ControlErrors::kInternalError, "the app answered with no complete value"));
             }
             if (const auto parsed = tape.Parse(StringView(text)); !parsed) {
-                return std::unexpected(MakeControlError(ControlErrors::kInternalError, Format("the game wrote no readable value: {}", parsed.error().message)));
+                return std::unexpected(MakeControlError(ControlErrors::kInternalError, Format("the app wrote no readable value: {}", parsed.error().message)));
             }
             return JsonView(tape, 0);
         }
@@ -62,13 +62,13 @@ namespace BECore {
         return {};
     }
 
-    std::expected<void, ReplayError> ReplayPlayer::Load(StringView text, StringView gameName) {
+    std::expected<void, ReplayError> ReplayPlayer::Load(StringView text, StringView appName) {
         auto parsed = ParseReplay(text);
         if (!parsed) {
             return std::unexpected(std::move(parsed.error()));
         }
-        if (StringView(parsed->header.game) != gameName) {
-            return std::unexpected(ReplayError{1, Format("the file is of the game '{}', the active game is '{}'", parsed->header.game, gameName)});
+        if (StringView(parsed->header.app) != appName) {
+            return std::unexpected(ReplayError{1, Format("the file is of the app '{}', the active app is '{}'", parsed->header.app, appName)});
         }
         _replay = std::move(*parsed);
         _next = 0;
@@ -88,16 +88,16 @@ namespace BECore {
         return IsDone() ? ReplayGap{} : _replay.entries[_next].gap;
     }
 
-    ReplayStep ReplayPlayer::ApplyReset(IControllableGame& game, size_t index, const ReplayEntry& entry) {
+    ReplayStep ReplayPlayer::ApplyReset(IControllableApp& app, size_t index, const ReplayEntry& entry) {
         const auto params = TapeEntryText(index, entry, entry.params, _paramsTape);
         if (!params) {
             return std::unexpected(params.error());
         }
-        if (auto reset = game.Reset(*params); !reset) {
+        if (auto reset = app.Reset(*params); !reset) {
             return std::unexpected(MakeRefused(index, entry, std::move(reset.error())));
         }
-        // A game that took another seed than the file asks for plays another game from here on
-        const auto start = WriteAndTape(_actualText, _actualTape, [&](JsonWriter& writer) { return game.WriteReplayStart(writer); });
+        // An app that took another seed than the file asks for plays another session from here on
+        const auto start = WriteAndTape(_actualText, _actualTape, [&](JsonWriter& writer) { return app.WriteReplayStart(writer); });
         if (!start) {
             return std::unexpected(MakeRefused(index, entry, start.error()));
         }
@@ -110,12 +110,12 @@ namespace BECore {
         return {};
     }
 
-    ReplayStep ReplayPlayer::ApplyAction(IControllableGame& game, size_t index, const ReplayEntry& entry) {
+    ReplayStep ReplayPlayer::ApplyAction(IControllableApp& app, size_t index, const ReplayEntry& entry) {
         const auto params = TapeEntryText(index, entry, entry.params, _paramsTape);
         if (!params) {
             return std::unexpected(params.error());
         }
-        const auto outcome = WriteAndTape(_actualText, _actualTape, [&](JsonWriter& writer) { return game.PerformAction(*params, writer); });
+        const auto outcome = WriteAndTape(_actualText, _actualTape, [&](JsonWriter& writer) { return app.PerformAction(*params, writer); });
         if (!outcome) {
             return std::unexpected(MakeRefused(index, entry, outcome.error()));
         }
@@ -135,18 +135,18 @@ namespace BECore {
         return {};
     }
 
-    ReplayStep ReplayPlayer::ApplyState(IControllableGame& game, size_t index, const ReplayEntry& entry) {
+    ReplayStep ReplayPlayer::ApplyState(IControllableApp& app, size_t index, const ReplayEntry& entry) {
         const auto params = TapeEntryText(index, entry, entry.params, _paramsTape);
         if (!params) {
             return std::unexpected(params.error());
         }
-        if (auto loaded = game.SetState(*params); !loaded) {
+        if (auto loaded = app.SetState(*params); !loaded) {
             return std::unexpected(MakeRefused(index, entry, std::move(loaded.error())));
         }
         return {};
     }
 
-    ReplayStep ReplayPlayer::Apply(IControllableGame& game) {
+    ReplayStep ReplayPlayer::Apply(IControllableApp& app) {
         ASSERT(!IsDone());
         const size_t index = _next;
         const ReplayEntry& entry = _replay.entries[index];
@@ -154,13 +154,13 @@ namespace BECore {
         ReplayStep step;
         switch (entry.op) {
             case ReplayOp::Reset:
-                step = ApplyReset(game, index, entry);
+                step = ApplyReset(app, index, entry);
                 break;
             case ReplayOp::Action:
-                step = ApplyAction(game, index, entry);
+                step = ApplyAction(app, index, entry);
                 break;
             case ReplayOp::State:
-                step = ApplyState(game, index, entry);
+                step = ApplyState(app, index, entry);
                 break;
         }
         if (step) {

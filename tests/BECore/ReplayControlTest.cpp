@@ -4,7 +4,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/ReplayTestGame.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/ControlledCalls.h>
@@ -15,9 +15,9 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/ApplicationEvents.h>
-#include <Games/GameControl.h>
-#include <Games/GameManager.h>
-#include <Games/GameText.h>
+#include <Games/AppControl.h>
+#include <Games/AppManager.h>
+#include <Games/AppText.h>
 #include <Games/ReplayControl.h>
 #include <Games/ReplayFile.h>
 #include <Games/SessionRecorder.h>
@@ -39,13 +39,13 @@ namespace BECore::Tests {
                 _arguments.assign(arguments.begin(), arguments.end());
                 CoreManager::GetTime().Reset();
                 ReplayTestGame::RestartSeedCounter();
-                GameManager::GetInstance().Initialize();
-                GameManager::GetInstance().SwitchTo("ReplayTest"_intern);
+                AppManager::GetInstance().Initialize();
+                AppManager::GetInstance().SwitchTo("ReplayTest"_intern);
             }
 
             void TearDown() override {
                 SessionRecorder::DestroyInstance();
-                GameManager::GetInstance().Shutdown();
+                AppManager::GetInstance().Shutdown();
                 CoreManager::GetCommandLine().Set(_arguments);
                 CoreManager::GetTime().Reset();
                 RemoveFileIfPresent(_path);
@@ -119,7 +119,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(started.IsOk());
         const JsonView startedResult = started.Result();
         ASSERT_TRUE(startedResult.IsObject());
-        EXPECT_EQ(StringOf(startedResult, "game"), "ReplayTest");
+        EXPECT_EQ(StringOf(startedResult, "app"), "ReplayTest");
         EXPECT_EQ(StringOf(startedResult, "path"), PathText());
 
         ASSERT_TRUE(Call("reset", R"({"seed":9})").IsOk());
@@ -146,7 +146,7 @@ namespace BECore::Tests {
     TEST_F(ReplayControlTest, TheRecordingAnswersHaveExactlyTheirKeys) {
         const ControlReply started = Call("record_start", PathParams());
         ASSERT_TRUE(started.IsOk());
-        EXPECT_EQ(KeysOf(started.Result()), (Vector<String>{"game", "path"}));
+        EXPECT_EQ(KeysOf(started.Result()), (Vector<String>{"app", "path"}));
 
         ASSERT_TRUE(Call("reset", R"({"seed":9})").IsOk());
         const ControlReply stopped = Call("record_stop");
@@ -176,11 +176,11 @@ namespace BECore::Tests {
     }
 
     TEST_F(ReplayControlTest, AGameThatIsNotReplayableAnswersUnsupportedAndOneThatIsNotControllableNot) {
-        GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
-        ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), "FakeControllable"_intern);
+        AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
+        ASSERT_EQ(AppManager::GetInstance().GetActive()->GetName(), "FakeControllable"_intern);
         EXPECT_EQ(Call("record_start", PathParams()).ErrorCode(), "unsupported");
-        GameManager::GetInstance().SwitchTo("FakePlain"_intern);
-        ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), "FakePlain"_intern);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
+        ASSERT_EQ(AppManager::GetInstance().GetActive()->GetName(), "FakePlain"_intern);
         EXPECT_EQ(Call("record_start", PathParams()).ErrorCode(), "not_controllable");
         EXPECT_FALSE(SessionRecorder::GetInstance().IsRecording());
         EXPECT_FALSE(PathExists(_path));
@@ -219,11 +219,11 @@ namespace BECore::Tests {
         ASSERT_TRUE(Call("reset", R"({"seed":2})").IsOk());
         EXPECT_EQ(SessionRecorder::GetInstance().Stop(), 1u);
 
-        EXPECT_EQ(ParseRecording().header.game, "ReplayTest");
+        EXPECT_EQ(ParseRecording().header.app, "ReplayTest");
     }
 
     TEST_F(ReplayControlTest, TheRecordFlagOnAGameThatCannotRecordLeavesNoRecording) {
-        GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+        AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
         const String flag = Format("--record={}", PathText());
         CoreManager::GetCommandLine().Set(Vector<String>{flag});
 
@@ -234,22 +234,22 @@ namespace BECore::Tests {
     }
 
     // The default game of the test binary is the first registered one, which this test does not choose: it holds the flag to what that game can do
-    TEST_F(ReplayControlTest, InitializeReadsTheRecordFlagForTheDefaultGame) {
-        GameManager::GetInstance().Shutdown();
+    TEST_F(ReplayControlTest, InitializeReadsTheRecordFlagForTheDefaultApp) {
+        AppManager::GetInstance().Shutdown();
         const String flag = Format("--record={}", PathText());
         CoreManager::GetCommandLine().Set(Vector<String>{flag});
 
-        GameManager::GetInstance().Initialize();
+        AppManager::GetInstance().Initialize();
 
-        ASSERT_NE(GameManager::GetInstance().GetActive(), nullptr);
-        EXPECT_EQ(SessionRecorder::GetInstance().IsRecording(), GameManager::GetInstance().GetActive()->GetName() == "ReplayTest"_intern);
+        ASSERT_NE(AppManager::GetInstance().GetActive(), nullptr);
+        EXPECT_EQ(SessionRecorder::GetInstance().IsRecording(), AppManager::GetInstance().GetActive()->GetName() == "ReplayTest"_intern);
     }
 
     TEST_F(ReplayControlTest, ShutdownClosesARecordingThatRuns) {
         ASSERT_TRUE(Call("record_start", PathParams()).IsOk());
         ASSERT_TRUE(Call("reset", R"({"seed":2})").IsOk());
 
-        GameManager::GetInstance().Shutdown();
+        AppManager::GetInstance().Shutdown();
 
         EXPECT_FALSE(SessionRecorder::GetInstance().IsRecording());
         EXPECT_EQ(ParseRecording().entries.size(), 1u);
@@ -278,7 +278,7 @@ namespace BECore::Tests {
             void SetUp() override {
                 ReplayControlTest::SetUp();
                 RegisterControlBuiltins(_service);
-                RegisterGameControl(_service);
+                RegisterAppControl(_service);
                 _service.SetPause(&_pause);
                 _service.SetManualClock(true);
                 _pause.SetPaused(true);
@@ -290,7 +290,7 @@ namespace BECore::Tests {
             }
 
             static ReplayTestGame& Game() {
-                return *GameManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
+                return *AppManager::GetInstance().GetActive()->Cast<ReplayTestGame>();
             }
 
             /// One frame of game time on the game, the way an application loop passes it
@@ -301,7 +301,7 @@ namespace BECore::Tests {
 
             /// reset, roll, arm, a wait of the lock, roll, set_state, roll: the arm / timer gap is in the file (6 entries, 3 frames of gaps)
             String RecordSession() {
-                EXPECT_TRUE(SessionRecorder::GetInstance().Start(PathText(), *GameManager::GetInstance().GetActive(), "session").has_value());
+                EXPECT_TRUE(SessionRecorder::GetInstance().Start(PathText(), *AppManager::GetInstance().GetActive(), "session").has_value());
                 EXPECT_TRUE(ControlledReset(Game(), JsonDoc(R"({"seed":21})")).has_value());
                 Frame();
                 EXPECT_TRUE(ControlledAction(Game(), JsonDoc(R"({"type":"roll"})")).has_value());
@@ -354,7 +354,7 @@ namespace BECore::Tests {
             }
 
             ControlService _service;
-            GamePause _pause;
+            PlayPause _pause;
             Vector<ControlReply> _responses;
         };
 
@@ -426,7 +426,7 @@ namespace BECore::Tests {
 
     TEST_F(ReplayPlayControlTest, AGapLongerThanOneStepIsSteppedInChunks) {
         constexpr int kGapFrames = static_cast<int>(kMaxStepFrames) + 4;
-        WriteFile(Format("{{\"replay\":1,\"game\":\"ReplayTest\",\"engine\":\"x\"}}\n"
+        WriteFile(Format("{{\"replay\":1,\"app\":\"ReplayTest\",\"engine\":\"x\"}}\n"
                          "{{\"op\":\"reset\",\"params\":{{\"seed\":1}},\"gap\":{{\"frames\":0,\"seconds\":0}}}}\n"
                          "{{\"op\":\"action\",\"params\":{{\"type\":\"roll\"}},\"gap\":{{\"frames\":{},\"seconds\":0}}}}\n",
                          kGapFrames));
@@ -454,10 +454,10 @@ namespace BECore::Tests {
         PostReplay(1, R"({})");
         PostReplay(2, R"({"path":""})");
         PostReplay(3, PathParamsOf(String((_path / "no" / "such.jsonl").View())));
-        WriteFile("{\"replay\":1,\"game\":\"ReplayTest\",\"engine\":\"x\"}\n{\"op\":\"jump\",\"params\":{},\"gap\":{\"frames\":0,\"seconds\":0}}\n");
+        WriteFile("{\"replay\":1,\"app\":\"ReplayTest\",\"engine\":\"x\"}\n{\"op\":\"jump\",\"params\":{},\"gap\":{\"frames\":0,\"seconds\":0}}\n");
         PostReplay(4, PathParams());
         _service.Drain();
-        WriteFile("{\"replay\":1,\"game\":\"Other\",\"engine\":\"x\"}\n");
+        WriteFile("{\"replay\":1,\"app\":\"Other\",\"engine\":\"x\"}\n");
         PostReplay(5, PathParams());
         _service.Drain();
 
@@ -482,7 +482,7 @@ namespace BECore::Tests {
 
     TEST_F(ReplayPlayControlTest, AReplayIsRefusedWhileARecordingRunsAndForAGameThatIsNotReplayable) {
         RecordSession();
-        ASSERT_TRUE(SessionRecorder::GetInstance().Start((_path.Parent() / "replay_other.jsonl").View(), *GameManager::GetInstance().GetActive()).has_value());
+        ASSERT_TRUE(SessionRecorder::GetInstance().Start((_path.Parent() / "replay_other.jsonl").View(), *AppManager::GetInstance().GetActive()).has_value());
         PostReplay(1, PathParams());
         _service.Drain();
         ASSERT_EQ(_responses.size(), 1u);
@@ -490,7 +490,7 @@ namespace BECore::Tests {
         SessionRecorder::GetInstance().Stop();
         RemoveFileIfPresent(_path.Parent() / "replay_other.jsonl");
 
-        GameManager::GetInstance().SwitchTo("FakeControllable"_intern);
+        AppManager::GetInstance().SwitchTo("FakeControllable"_intern);
         PostReplay(2, PathParams());
         _service.Drain();
         ASSERT_EQ(_responses.size(), 2u);

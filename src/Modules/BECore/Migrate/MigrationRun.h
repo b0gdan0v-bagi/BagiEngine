@@ -3,12 +3,12 @@
 #include <BECore/File/Path.h>
 #include <BECore/Types/Types.h>
 
-/// A migration over the content files of a folder: `CLAUDE.md` of this folder
+/// A migration over the content files and documents of a folder: `CLAUDE.md` of this folder
 namespace BECore::Migrate {
 
     class MigrationRegistry;
 
-    /// Every content file is current, or was written
+    /// Every file is current, or was written
     inline constexpr int kMigrationExitOk = 0;
     /// A check found a file that needs a step
     inline constexpr int kMigrationExitPending = 1;
@@ -32,12 +32,14 @@ namespace BECore::Migrate {
     };
 
     /**
-     * @brief Migrates the content files and the project manifests below @p root
+     * @brief Migrates the content files, the documents and the project manifests below @p root
      *
-     * A content file is an `*.xml` with a `config` folder in its path whose root element IsContentRoot() takes. Outside `config`
+     * A content file is an `*.xml` with a `config` folder in its path whose root element IsContentRoot() takes; a document is
+     * one there with a root a step rewrites that carries no version. Outside `config`
      * the scan leaves out build folders, what belongs to other tools, the originals a migration kept and, at the root, an engine
      * submodule. Every file is processed in memory before one is written; a file is written only when every step of it
-     * succeeded, a manifest only when the content files below it did.
+     * succeeded, a manifest only when the content files and documents below it did. A renamed document is written under its new name
+     * and the old file removed, unless that name is taken.
      */
     [[nodiscard]] MigrationRunReport RunMigration(const Path& root, const MigrationRegistry& registry, const MigrationRunOptions& options = {});
 

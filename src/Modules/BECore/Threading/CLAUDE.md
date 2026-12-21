@@ -27,7 +27,7 @@ The engine's own lock and thread types, in the PCH (`namespace BECore`): `Mutex`
 
 - `Profiler/Profiler.cpp` (`g_backendMutex`, `constinit`), `Profiler/Backends/ChromeTraceBackend.*` and `Profiler/Ring/FrameRingBackend.*` (their mutexes and guards) are marked `//-NoStd: the profiler cannot profile itself (Threading/CLAUDE.md)`.
 - No hit, so no marker: `std::thread::id` and `std::this_thread` (an identity, sleeping; the main thread names itself with `BE_PROFILE_THREAD_ORDER("Main", 0)` in `Application`), `std::once_flag` / `std::call_once` (`Utils/EnumUtils.h`: not a lock a thread waits on in the sense of this layer), the vendored zones (`todo-project.md`).
-- The game repositories run the same check with a baseline of their own: a game's raw locks and threads are its hits until it moves them to these types or lists them.
+- The app repositories run the same check with a baseline of their own: an app's raw locks and threads are its hits until it moves them to these types or lists them.
 
 ## Tests
 

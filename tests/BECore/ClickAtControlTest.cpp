@@ -182,7 +182,7 @@ namespace BECore::Tests {
         PlaySession& session = CoreManager::GetPlaySession();
 
         session.BeginEditing();
-        EXPECT_EQ(Call(At(200.0, 150.0)).ErrorCode(), "no_active_game");
+        EXPECT_EQ(Call(At(200.0, 150.0)).ErrorCode(), "no_active_app");
         EXPECT_EQ(recorder.Total(), 0u);
         EXPECT_EQ(recorder.downs, 0);
 

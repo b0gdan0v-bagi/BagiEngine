@@ -13,7 +13,7 @@ namespace BECore {
 
         /// What the accept wrote, for an error text: the PNG, or the sprites in general when no PNG is named
         String WrittenText(StringView pngForMessage) {
-            return pngForMessage.empty() ? String("the sprites are in the game") : Format("the PNG is in '{}'", pngForMessage);
+            return pngForMessage.empty() ? String("the sprites are in the app") : Format("the PNG is in '{}'", pngForMessage);
         }
 
     }  // namespace
@@ -101,7 +101,7 @@ namespace BECore {
         auto& files = CoreManager::GetFileSystem();
         const Path assetsDir = files.GetMountedPath(MountPoints::assets);
         if (assetsDir.Empty()) {
-            return fail(String("the game has no assets folder"));
+            return fail(String("the app has no assets folder"));
         }
         auto& library = CoreManager::GetTextureLibrary();
         auto resolve = [&files](StringView path) { return files.ResolvePath(path); };

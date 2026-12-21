@@ -20,7 +20,7 @@ function Level:onAction(event)
     end
     self:settle()
     if won then
-        bagi.root("game"):ShowSceneNamed("Menu")
+        bagi.root("app"):ShowSceneNamed("Menu")
     end
 end
 

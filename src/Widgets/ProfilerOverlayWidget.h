@@ -36,10 +36,10 @@ namespace BECore {
     }
 
     /**
-     * @brief The Game-mode profiler overlay: the last frame's statistics and a bar per frame of the recent frame times, drawn by the
+     * @brief The Play-mode profiler overlay: the last frame's statistics and a bar per frame of the recent frame times, drawn by the
      * engine (a translucent rect and text of the default font), so it needs no ImGui.
      *
-     * Ctrl+Shift+P shows and hides it (Profiler/ProfilerToggle.h), read from the raw SDL event. Listed last in GameWidgetsConfig.xml,
+     * Ctrl+Shift+P shows and hides it (Profiler/ProfilerToggle.h), read from the raw SDL event. Listed last in PlayWidgetsConfig.xml,
      * so it draws over the scene in DrawScreen(). Its draws are left out of the frame statistics (ScopedRenderCountersPause). In a
      * plain Release build (no editor, no profiler) the chord is ignored and nothing is drawn.
      *

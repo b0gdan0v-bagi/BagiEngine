@@ -19,7 +19,7 @@ def module():
 
 
 def answer(scene, scenes=SCENES):
-    return {"game": "Stress", "version": 1, "state": {"scene": scene, "count": 20, "language": "en", "maxCount": 1_000_000, "scenes": scenes}}
+    return {"app": "Stress", "version": 1, "state": {"scene": scene, "count": 20, "language": "en", "maxCount": 1_000_000, "scenes": scenes}}
 
 
 def set_count(count):
@@ -40,7 +40,7 @@ def test_the_wheel_and_the_reload_are_offered_on_the_scene(module):
     assert all(move.kind == KIND_CLICK for move in moves)
     wheels = [move for move in moves if move.method == "wheel_at"]
     reloads = [move for move in moves if move.method == "call_method"]
-    assert [move.params for move in reloads] == [{"root": "game", "method": "ReloadRmlUiDocuments"}]
+    assert [move.params for move in reloads] == [{"root": "app", "method": "ReloadRmlUiDocuments"}]
     # Both axes, both signs, and the flipped direction, each once
     assert len({(move.params["dx"], move.params["dy"], move.params["flipped"]) for move in wheels}) == len(wheels)
     assert {(move.params["dx"] != 0, move.params["dy"] != 0) for move in wheels} == {(True, False), (False, True)}

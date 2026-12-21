@@ -7,7 +7,7 @@ It pours the objects of the 2D scene and of the 3D scene with the button, presse
 plays the example folder of the page (docs/guide/examples/physics/) over the demo. The folder it makes for that example is removed by --cleanup (what ctest
 passes to every script) after a pass, so a failed run leaves it to look at.
 
-Exit code: 0 every claim held, 1 one did not (an assert), 77 the game is not built (ctest reads it as skipped).
+Exit code: 0 every claim held, 1 one did not (an assert), 77 the app is not built (ctest reads it as skipped).
 Standard library only; Python 3.10 or later.
 """
 
@@ -19,9 +19,9 @@ from pathlib import Path
 ENGINE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
-from bagi_session import GameSession  # noqa: E402
+from bagi_session import AppSession  # noqa: E402
 
-DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
+DEFAULT_APP = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
 CLEANUP_FLAG = "--cleanup"
 FRAME_SECONDS = 1 / 60
@@ -37,29 +37,29 @@ PORTION_2D = "PhysicsPortion"
 SMALL_WINDOW = "320x180"
 EXAMPLE = ENGINE_ROOT / "docs" / "guide" / "examples" / "physics"
 MODELS = ["demo_crystal.glb", "demo_terrain.glb"]
-# A headless game has no 3D renderer, so a scene with a model says so once
+# A headless app has no 3D renderer, so a scene with a model says so once
 NO_3D = "cannot draw in 3D"
 
 
-def objects_of(session: GameSession, field: str, prefix: str) -> list[dict]:
+def objects_of(session: AppSession, field: str, prefix: str) -> list[dict]:
     """The nodes the field poured, oldest first: `scene_tree` gives each an id that stays with it, since several share a name."""
     nodes = session.call("scene_tree", {"node": field})["nodes"]
     return [node for node in nodes if node["path"].count("/") == field.count("/") + 1 and node["name"].startswith(prefix)]
 
 
-def position_of(session: GameSession, node: dict) -> dict:
+def position_of(session: AppSession, node: dict) -> dict:
     return session.call("scene_get", {"node": node["id"], "component": "TransformComponent"})["fields"]
 
 
-def check_log(session: GameSession, allowed_text: str | None) -> None:
-    session.quit()  # the game's stdout is block-buffered: a Warning is in its log for sure only after it has exited
+def check_log(session: AppSession, allowed_text: str | None) -> None:
+    session.quit()  # the app's stdout is block-buffered: a Warning is in its log for sure only after it has exited
     problems = [line for line in session.log_problems() if allowed_text is None or allowed_text not in line]
     print("log problems:", problems)
     assert problems == []
 
 
 def pour_in_3d(exe: Path) -> None:
-    session = GameSession()
+    session = AppSession()
     try:
         session.launch(exe=str(exe), extra=["--physics3d"])
         session.step(2, FRAME_SECONDS)
@@ -101,7 +101,7 @@ def pour_in_3d(exe: Path) -> None:
 
 
 def pour_in_2d(exe: Path) -> None:
-    session = GameSession()
+    session = AppSession()
     try:
         # A small window: the 2D scene draws on the CPU here, and the cost of a frame is its pixels
         session.launch(exe=str(exe), extra=["--physics"], window=SMALL_WINDOW)
@@ -129,7 +129,7 @@ def pour_in_2d(exe: Path) -> None:
 def play_the_example(exe: Path, cleanup: bool) -> None:
     """The folder of the page, laid out as the page says, and what the page says happens to its crystal and ball."""
     folder = Path(tempfile.mkdtemp(prefix="bagi-physics-"))
-    session = GameSession()
+    session = AppSession()
     try:
         shutil.copytree(EXAMPLE / "config", folder / "config")
         (folder / "assets" / "models").mkdir(parents=True)
@@ -162,9 +162,9 @@ def play_the_example(exe: Path, cleanup: bool) -> None:
 
 def main() -> int:
     arguments = [argument for argument in sys.argv[1:] if argument != CLEANUP_FLAG]
-    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_GAME)
+    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_APP)
     if not exe.is_file():
-        print(f"skipped: no game at {exe.name}")
+        print(f"skipped: no app at {exe.name}")
         return EXIT_SKIPPED
     pour_in_2d(exe)
     pour_in_3d(exe)

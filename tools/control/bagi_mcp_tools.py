@@ -85,8 +85,8 @@ ARTGEN_TOOLS = ("generate_image", "generate_status", "accept_image")
 SCRIPT_TOOLS = ("script_guide", "script_run")
 
 # What the agent may ask for besides editing: the editor's selection and the Viewport's picture (control methods of the same names),
-# a picture of a variant of the current art run and the game's docs (bagi_mcp_files.py)
-CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "game_docs")
+# a picture of a variant of the current art run and the app's docs (bagi_mcp_files.py)
+CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot", "view_variant", "app_docs")
 # The editor's selection and the Viewport's picture (control methods of the same names): the context every served profile has
 EDITOR_CONTEXT_TOOLS = ("editor_selection", "viewport_screenshot")
 
@@ -97,11 +97,11 @@ COMMAND_TOOLS = ("editor_commands", "editor_command", "editor_panels", "editor_p
 # The long operations a command started (control methods of the same names, `control-jobs-api.md`): a job is no scene edit, so none of them writes or ends a group
 JOB_TOOLS = ("job_status", "job_cancel", "job_list")
 
-# The content files by kind, a file of this machine brought into `assets/`, one of the game's deleted and the check of a model file (control methods of the same names, registered
+# The content files by kind, a file of this machine brought into `assets/`, one of the app's deleted and the check of a model file (control methods of the same names, registered
 # with `asset_open` by the Asset Inspector widget): none is a scene edit, so none writes the scene or ends a group. Editor-only: the gateway serves no such method
 ASSET_TOOLS = ("asset_list", "asset_import", "asset_delete", "model_check")
 
-# Playing, looking at the game and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
+# Playing, looking at the app and its log: control methods of the same names. Never `quit`, `call_method`, `set_property`, `batch`, `pause`, `resume`,
 # `set_time_scale`, `record_*` or `log_subscribe`: nothing here is safe to hand to an agent without a stop rule or a stream the MCP does not have
 EDITOR_RUN_TOOLS = ("play", "stop", "step", "status", "screenshot", "ui_tree", "ui_click", "click_at", "log_mark", "log_since")
 
@@ -138,7 +138,7 @@ APP_TOOLS = (
 
 # The tools the editor's own server does not serve (the art run, the script runner, the file tools of bagi_mcp_artgen.py, _scripts.py and _files.py): with the
 # tools of the local server and APP_TOOLS they are every tool a text of the editor's own server could name wrongly (test_export_mcp.py)
-SIDECAR_ONLY_TOOLS = ("script_run", "game_docs", "view_variant", "generate_image", "generate_status", "accept_image")
+SIDECAR_ONLY_TOOLS = ("script_run", "app_docs", "view_variant", "generate_image", "generate_status", "accept_image")
 
 # Every built-in tool of Claude Code that reads or writes files, runs a program, reaches the network or starts another agent
 DENIED_BUILT_INS = (

@@ -103,7 +103,7 @@ namespace BECore {
         void HandleStatus(ControlCall& call, const ControlService& service) {
             // A line logged earlier in this frame is still in the ring buffer: handlers run outside Flush(), on the thread that flushes
             LogEvent::Flush();
-            const GamePause* pause = service.GetPause();
+            const PlayPause* pause = service.GetPause();
             ControlStatusAnswer answer;
             static_cast<ControlClock&>(answer) = ControlClock::Read();
             answer.engineVersion = TextView(kEngineVersion);
@@ -134,7 +134,7 @@ namespace BECore {
 
         /// `pause` and `resume`: the pause is the one the editor drives too. The manual clock is a pause that only `step` lifts frames out of, so it is always paused
         void HandlePause(ControlCall& call, const ControlService& service) {
-            GamePause* pause = service.GetPause();
+            PlayPause* pause = service.GetPause();
             if (pause == nullptr) {
                 call.Fail(ControlErrors::kInternalError, "this service has no pause to drive");
                 return;
@@ -146,7 +146,7 @@ namespace BECore {
         }
 
         void HandleResume(ControlCall& call, const ControlService& service) {
-            GamePause* pause = service.GetPause();
+            PlayPause* pause = service.GetPause();
             if (pause == nullptr) {
                 call.Fail(ControlErrors::kInternalError, "this service has no pause to drive");
                 return;
@@ -485,16 +485,16 @@ namespace BECore {
                                                 {{"name", "string", true, Format("1 to {} bytes without control characters", kMaxControlClientNameBytes)}},
                                                 /*quiet=*/true});
         service.DescribeMethod("ping", {"Answers pong and the protocol version", {}, /*quiet=*/true});
-        service.DescribeMethod("status", {"The frame clock, whether the clock is manual, whether the game is paused, the totals of warnings and errors logged since the start, the window (size, "
-                                          "density, safe area, output, user scale), the run mode that runs (Editor or Game), the play state and engineVersion",
+        service.DescribeMethod("status", {"The frame clock, whether the clock is manual, whether the app is paused, the totals of warnings and errors logged since the start, the window (size, "
+                                          "density, safe area, output, user scale), the run mode that runs (Editor or Play), the play state and engineVersion",
                                           {},
                                           /*quiet=*/true});
         service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one",
                                         {{"frames", "integer", false, Format("Frames to run, 1 to {} (default 1)", kMaxStepFrames)},
                                          {"dt", "number", false, Format("Seconds each frame lasts, 0 to {} (default 1/60)", Time::kMaxFrameTime)}},
                                         /*quiet=*/true});
-        service.DescribeMethod("pause", {"Holds the game from the next frame", {}});
-        service.DescribeMethod("resume", {"Lets the game run again (refused with the manual clock)", {}});
+        service.DescribeMethod("pause", {"Holds the app from the next frame", {}});
+        service.DescribeMethod("resume", {"Lets the app run again (refused with the manual clock)", {}});
         service.DescribeMethod("list_methods", {"Lists the methods with their summaries and parameters", {}, /*quiet=*/true});
         service.DescribeMethod("log_mark", {"A mark for log_since and the totals of warnings and errors so far", {}, /*quiet=*/true});
         service.DescribeMethod(

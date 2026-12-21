@@ -53,7 +53,7 @@ def subject(monkeypatch):
 
 
 def run(game, *extra, preset="wood", count="3"):
-    return ci_generate.main(["--game-root", str(game), "--preset", preset, "--count", count, "--generator", "fake", *extra])
+    return ci_generate.main(["--app-root", str(game), "--preset", preset, "--count", count, "--generator", "fake", *extra])
 
 
 def out_of(game):
@@ -86,7 +86,7 @@ def test_extra_images_grow_the_total_only(game, subject, capsys, monkeypatch):
 def test_the_subject_reaches_the_provenance_verbatim_from_a_subprocess(game, tmp_path):
     env = dict(os.environ, **{ci_generate.SUBJECT_ENV: SUBJECT})
     done = subprocess.run(
-        [sys.executable, str(ARTGEN_DIR / "ci_generate.py"), "--game-root", str(game), "--preset", "wood", "--count", "1",
+        [sys.executable, str(ARTGEN_DIR / "ci_generate.py"), "--app-root", str(game), "--preset", "wood", "--count", "1",
          "--seed", "1", "--generator", "fake"],
         env=env, capture_output=True, text=True, timeout=120,
     )
@@ -149,7 +149,7 @@ def test_the_subject_file_reaches_the_provenance_verbatim_from_a_subprocess(game
     path = write_subject_file(tmp_path, SUBJECT + "\n\nbody")
     env = {key: value for key, value in os.environ.items() if key != ci_generate.SUBJECT_ENV}
     done = subprocess.run(
-        [sys.executable, str(ARTGEN_DIR / "ci_generate.py"), "--game-root", str(game), "--preset", "wood", "--count", "1",
+        [sys.executable, str(ARTGEN_DIR / "ci_generate.py"), "--app-root", str(game), "--preset", "wood", "--count", "1",
          "--seed", "1", "--generator", "fake", "--subject-file", str(path)],
         env=env, capture_output=True, text=True, timeout=120,
     )
@@ -360,7 +360,7 @@ def test_a_run_that_made_nothing_fails(game, subject, monkeypatch):
 
 
 def run_comfyui(game, *extra, preset="wood", count="2"):
-    return ci_generate.main(["--game-root", str(game), "--preset", preset, "--count", count, *extra])
+    return ci_generate.main(["--app-root", str(game), "--preset", preset, "--count", count, *extra])
 
 
 def test_a_comfyui_that_is_down_is_started_for_the_run_and_stopped_after(game, comfyui, capsys):
@@ -495,7 +495,7 @@ def silent_machine(tmp_path, monkeypatch):
 
 def test_the_real_status_of_a_missing_install_is_not_installed(game, subject, silent_machine, capsys):
     root, url = silent_machine
-    assert ci_generate.main(["--game-root", str(game), "--preset", "wood", "--count", "1", "--url", url]) == ci_generate.EXIT_FAILED
+    assert ci_generate.main(["--app-root", str(game), "--preset", "wood", "--count", "1", "--url", url]) == ci_generate.EXIT_FAILED
     assert "not installed" in capsys.readouterr().err
 
 
@@ -510,7 +510,7 @@ def test_the_real_status_of_an_installed_comfyui_that_is_down_asks_for_a_start(g
         raise artgen_setup.SetupError("no window for a test")
 
     monkeypatch.setattr(artgen_setup, "start", refuse)
-    assert ci_generate.main(["--game-root", str(game), "--preset", "wood", "--count", "1", "--url", url]) == ci_generate.EXIT_FAILED
+    assert ci_generate.main(["--app-root", str(game), "--preset", "wood", "--count", "1", "--url", url]) == ci_generate.EXIT_FAILED
     assert started == [(root, url)] and "no window for a test" in capsys.readouterr().err
 
 

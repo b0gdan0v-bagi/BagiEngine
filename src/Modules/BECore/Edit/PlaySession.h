@@ -11,7 +11,7 @@ namespace BECore {
     /// Edit: the scenes are edited and the game does not run. Play: it runs
     CORE_ENUM(PlayState, uint8_t, Edit, Play)
 
-    /// What starts and stops the game for a PlaySession: GameManager, which BECore cannot know
+    /// What starts and stops the game for a PlaySession: AppManager, which BECore cannot know
     class IPlayHost {
     public:
         IPlayHost() = default;
@@ -72,7 +72,7 @@ namespace BECore {
         }
 
         /**
-         * @brief Does what was requested, then follows the run mode: Game plays what is edited, and a Play that the editor shows cannot be saved
+         * @brief Does what was requested, then follows the run mode: the Play mode plays what is edited, and a Play that the editor shows cannot be saved
          *
          * Once a frame, at a point where scenes may be replaced.
          */

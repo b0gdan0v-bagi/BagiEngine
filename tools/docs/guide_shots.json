@@ -8,7 +8,7 @@
       "steps": [
         ["step", {"frames": 60, "dt": 0.016}]
       ],
-      "about": "BagiDemo in Game mode after one second: the scene, with the fountain running"
+      "about": "BagiDemo in Play mode after one second: the scene, with the fountain running"
     },
     {
       "name": "demo-editor",

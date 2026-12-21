@@ -9,7 +9,7 @@ namespace BECore {
 
         constexpr StringView kStem = "UIStrings";
 
-        constexpr StringView kSaveNote = "the running game keeps the strings it loaded until it starts again";
+        constexpr StringView kSaveNote = "the running app keeps the strings it loaded until it starts again";
 
         const XmlShape& StringShape() {
             static const XmlShape shape{.attributes = {{.name = "key", .required = true}, {.name = "text"}}};

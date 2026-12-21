@@ -8,7 +8,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Widgets/EditorDocuments.h>
 #include <EASTL/algorithm.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <Generated/ExportPanelModel.gen.hpp>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_misc.h>
@@ -37,9 +37,11 @@ namespace BECore {
             return {};
         }
 
-        void ReadRegisteredGameScenes(Vector<PoolString>& names) {
-            for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
-                names.push_back(game->GetSceneName());
+        void ReadRegisteredAppScenes(Vector<PoolString>& names) {
+            for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
+                if (const PoolString scene = game->GetSceneName(); !scene.Empty()) {
+                    names.push_back(scene);
+                }
             }
         }
 
@@ -90,7 +92,7 @@ namespace BECore {
 
     }  // namespace
 
-    ExportPanelModel::ExportPanelModel() : _folderOpener(&OpenWithSystem), _gameScenes(&ReadRegisteredGameScenes) {
+    ExportPanelModel::ExportPanelModel() : _folderOpener(&OpenWithSystem), _gameScenes(&ReadRegisteredAppScenes) {
         SyncView();
     }
 
@@ -275,7 +277,7 @@ namespace BECore {
         }
         const Vector<String> arguments = BuildPackageRunLaunch(EnginePython(), _script, _view.resultFolder);
         if (const auto started = Launcher().StartDetached({arguments.data(), arguments.size()}); !started) {
-            ShowProblem(Format("Could not run the game: {}", started.error()));
+            ShowProblem(Format("Could not run the app: {}", started.error()));
         } else {
             _viewStale = true;
         }
@@ -445,9 +447,9 @@ namespace BECore {
             row.locked = first || isAsked;
             row.included = row.locked || eastl::find(_excluded.begin(), _excluded.end(), name) == _excluded.end();
             if (first) {
-                row.tooltip = "The game opens on the first scene, so it is always exported";
+                row.tooltip = "The app opens on the first scene, so it is always exported";
             } else if (isAsked) {
-                row.tooltip = "The game asks for this scene, so it is always exported";
+                row.tooltip = "The app asks for this scene, so it is always exported";
             }
             row.name = std::move(name);
         }

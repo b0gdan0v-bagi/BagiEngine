@@ -13,7 +13,7 @@ from fake_control_server import FakeControlServer, FakeError
 
 TOOL_DIR = Path(__file__).resolve().parent.parent
 
-HANDSHAKE_METHODS = ("status", "list_games", "client_hello")
+HANDSHAKE_METHODS = ("status", "list_apps", "client_hello")
 
 # (tool, arguments the model gives, method that reaches the game, exact params of that request)
 ROWS = [
@@ -37,7 +37,7 @@ ROWS = [
     ("scene_find", {"component": "SpriteRendererComponent", "field": "visible", "value": False}, "scene_find", {"component": "SpriteRendererComponent", "field": "visible", "value": False}),
     ("scene_find", {"component": "TextComponent", "field": "text", "value": "Play"}, "scene_find", {"component": "TextComponent", "field": "text", "value": "Play"}),
     ("scene_find", {"component": "TransformComponent", "field": "x", "value": 1.5}, "scene_find", {"component": "TransformComponent", "field": "x", "value": 1.5}),
-    # the tool says `component` as its neighbours do; the control method keeps its `type` (protocol version 1)
+    # the tool says `component` as its neighbours do; the control method keeps its `type`
     ("scene_add_component", {"node": "Cell", "component": "SpriteRendererComponent"}, "scene_add_component", {"node": "Cell", "type": "SpriteRendererComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent"}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent"}),
     ("scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}, "scene_remove_component", {"node": "Cell", "component": "TransformComponent", "index": 0}),
@@ -79,7 +79,7 @@ ROWS = [
     ("content_validate", {"cook": False}, "content_validate", {"cook": False}),
     ("content_validate", {"project": True}, "content_validate", {"project": True}),
     ("content_validate", {"project": False, "cook": True}, "content_validate", {"project": False, "cook": True}),
-    ("doc_list", {}, "doc_list", {"scope": "game"}),
+    ("doc_list", {}, "doc_list", {"scope": "app"}),
     ("doc_list", {"kind": "uiDocument", "scope": "all"}, "doc_list", {"kind": "uiDocument", "scope": "all"}),
     ("doc_open", {"path": "config/nodes/Tile.xml"}, "doc_open", {"path": "config/nodes/Tile.xml"}),
     ("doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}, "doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}),
@@ -124,10 +124,10 @@ ROWS = [
         {"document": "scene:Main", "path": "layer", "node": "Board", "component": "C", "index": 2},
     ),
     ("doc_save", {"document": "uiDocument:assets/ui/main.ui.xml"}, "doc_save", {"document": "uiDocument:assets/ui/main.ui.xml"}),
-    ("get_property", {"root": "game", "path": "count"}, "get_property", {"root": "game", "path": "count"}),
-    ("set_property", {"root": "game", "path": "count", "value": 3}, "set_property", {"root": "game", "path": "count", "value": 3}),
-    ("call_method", {"root": "game", "method": "Reset"}, "call_method", {"root": "game", "method": "Reset"}),
-    ("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 4}}, "call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 4}}),
+    ("get_property", {"root": "app", "path": "count"}, "get_property", {"root": "app", "path": "count"}),
+    ("set_property", {"root": "app", "path": "count", "value": 3}, "set_property", {"root": "app", "path": "count", "value": 3}),
+    ("call_method", {"root": "app", "method": "Reset"}, "call_method", {"root": "app", "method": "Reset"}),
+    ("call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": 4}}, "call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": 4}}),
     ("list_types", {}, "list_types", {}),
     ("list_types", {"base": "IComponent", "recursive": False, "creatable": True}, "list_types", {"base": "IComponent", "recursive": False, "creatable": True}),
     (
@@ -165,8 +165,8 @@ REFUSALS = [
 def game(method: str, params: dict | None):
     if method == "status":
         return {"frame": 1, "manualClock": True}
-    if method == "list_games":
-        return {"active": "Fake", "games": [{"name": "Fake", "controllable": True}]}
+    if method == "list_apps":
+        return {"active": "Fake", "apps": [{"name": "Fake", "controllable": True}]}
     if method == "edit_begin" and (params or {}).get("label") == "refused":
         raise FakeError("edit_open", "an edit group is open")
     if method == "doc_open" and (params or {}).get("path") == "config/Missing.xml":

@@ -27,8 +27,10 @@ namespace BECore::Migrate {
         Vector<MigrationFailure> failures;
         /// The file could not be parsed or versioned: the line for the user, the file named
         Optional<String> error;
-        /// The text to write: only of a file that came through and changes
+        /// The text to write: only of a file that came through and changes, or takes another name
         Optional<String> after;
+        /// The name the file takes in its folder, when a step renames it
+        Optional<String> renamedTo;
         /// Of a project manifest: what its stamp changes, for the report
         Optional<String> manifestStamp;
 
@@ -43,6 +45,14 @@ namespace BECore::Migrate {
      * The first step that fails ends the run over the file, which then has no new text.
      */
     [[nodiscard]] MigrationFileResult ProcessContentFile(StringView rel, StringView bytes, const MigrationRegistry& registry);
+
+    /**
+     * @brief Runs `documents` of every step of every track over a file that carries no version, and stamps nothing
+     *
+     * `applied` holds the steps that changed, renamed or reported something; `after` is there only when the text or the name
+     * changes. A later step sees the new name. The first step that fails ends the run over the file, which then has no new text.
+     */
+    [[nodiscard]] MigrationFileResult ProcessDocumentFile(StringView rel, StringView bytes, const MigrationRegistry& registry);
 
     /**
      * @brief The stamp of a project manifest, which no step edits

@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- A ball of the 3D physics scene, which DemoPhysics3DFieldComponent pours. The picture is the model assets/models/demo_ball.glb (a sphere of 0.35 m radius, the engine has no sphere shape); the collider
      is the exact sphere of that radius and does not read the renderer -->
-<node contentVersion="8" name="DemoBall3D">
+<node contentVersion="9" name="DemoBall3D">
   <components>
     <component type="TransformComponent" />
     <component type="ModelRendererComponent" model="assets/models/demo_ball.glb" />

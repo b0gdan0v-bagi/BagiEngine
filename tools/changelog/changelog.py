@@ -241,7 +241,7 @@ def validate_fragment(fragment: Fragment, *, complete: bool) -> list[str]:
         problems.append("`Bump: patch` with a Breaking section: breaking raises MINOR")
     for bullet in breaking:
         if not ADAPT_RE.search(bullet):
-            problems.append(f"Breaking bullet without `{ADAPT_MARK} <how a game follows>.`: {bullet.splitlines()[0]!r}")
+            problems.append(f"Breaking bullet without `{ADAPT_MARK} <how an app follows>.`: {bullet.splitlines()[0]!r}")
     return problems
 
 
@@ -526,7 +526,7 @@ def git(repo: Path, *args: str) -> str:
 
 
 def superproject_pointer(repo: Path) -> str:
-    """The commit the superproject of `repo` records for it (the pointer of a game's `engine/`)."""
+    """The commit the superproject of `repo` records for it (the pointer of an app's `engine/`)."""
     superproject = git(repo, "rev-parse", "--show-superproject-working-tree")
     if not superproject:
         raise ChangelogError(f"`pointer`: {repo} is not a submodule of another repository")
@@ -895,8 +895,8 @@ def build_parser() -> argparse.ArgumentParser:
     driver = command("merge-driver", "the git merge driver (%%O %%A %%B %%P): merged text of the header or CHANGELOG.md into the file of our side")
     for name in ("base", "ours", "theirs", "path"):
         driver.add_argument(name)
-    breaking = commands.add_parser("breaking", help="what the entries merged after a point change for a game: Breaking and Migration (read-only, no fetch)")
-    breaking.add_argument("--repo", "--root", dest="root", default=str(ENGINE_ROOT), help="the engine repository ('engine' in a game; default: the one this tool is in)")
+    breaking = commands.add_parser("breaking", help="what the entries merged after a point change for an app: Breaking and Migration (read-only, no fetch)")
+    breaking.add_argument("--repo", "--root", dest="root", default=str(ENGINE_ROOT), help="the engine repository ('engine' in an app; default: the one this tool is in)")
     breaking.add_argument("--since", required=True, help="a commit, a version `0.3.0`, or `pointer` (the commit the superproject records for the repository)")
     breaking.add_argument("--json", action="store_true")
     breaking.add_argument("--all", action="store_true", help="list every entry, not only those with Breaking or Migration")

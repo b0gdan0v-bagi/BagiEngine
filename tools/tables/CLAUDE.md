@@ -1,12 +1,12 @@
 # tools/tables
 
-Balance data lives in a spreadsheet; the engine reads XML. This tool turns the CSV sheets of a game into **generated, checked** XML configs of reflected types, checks that nobody edited them by hand and that they are not older than the sheets, and writes sheets back from configs. Standard library only (3.10+); tests in `tools/tables/tests` (pytest) and `tests/BECore/ConfigTableFixtureTest.cpp` (the engine reads the golden files of the Heroes and the roster sets). The tool never knows a game type: every check is made against the schema JSON of the game (`tools/schema/export_schema.py`).
+Balance data lives in a spreadsheet; the engine reads XML. This tool turns the CSV sheets of an app into **generated, checked** XML configs of reflected types, checks that nobody edited them by hand and that they are not older than the sheets, and writes sheets back from configs. Standard library only (3.10+); tests in `tools/tables/tests` (pytest) and `tests/BECore/ConfigTableFixtureTest.cpp` (the engine reads the golden files of the Heroes and the roster sets). The tool never knows an app type: every check is made against the schema JSON of the app (`tools/schema/export_schema.py`).
 
 | File | Purpose |
 |------|---------|
 | `tables.py` | The commands `fetch`, `import`, `export` and `check`; `build_documents` is the one pipeline of `import` and of the stale check; `main(argv)` is importable, so tests call it without a subprocess |
 | `fetch.py` | One sheet from its Google export link: the URL, the opener (http and https only), one `FetchError` message per kind of failure |
-| `schema_source.py` | The schema for `import`: a JSON file, or a built game asked through `tools/schema/export_schema.py` |
+| `schema_source.py` | The schema for `import`: a JSON file, or a built app asked through `tools/schema/export_schema.py` |
 | `manifest.py` | The manifest: `ConfigSpec`, `TableSpec` (with `refs`, `children`, `parent`, `key`, `gid`), `Manifest` (the configs and the spreadsheet id) and their refusals |
 | `table_tree.py` | The manifest against the schema: for each table its element type, columns, id, referenced tables and child tables (`Table`, `ConfigTree`) |
 | `table_export.py` | A config read back into the cells of its sheets (`export_config`), the inverse of `table_import` and `xml_out`; `ExportError` names the place in the XML |
@@ -19,12 +19,12 @@ Balance data lives in a spreadsheet; the engine reads XML. This tool turns the C
 
 ```bash
 python3 engine/tools/tables/tables.py fetch  --manifest tables.json --csv-dir sheets [--spreadsheet ID] [--base-url URL] [--timeout SECONDS]
-python3 engine/tools/tables/tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --game G [--root R])
+python3 engine/tools/tables/tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --app G [--root R])
 python3 engine/tools/tables/tables.py export --manifest tables.json --out-dir config --csv-dir sheets (the schema source of `import`) [--force]
 python3 engine/tools/tables/tables.py check  --manifest tables.json --out-dir config [--csv-dir sheets (the schema source of `import`)]
 ```
 
-`import` takes the schema from exactly one source. `--exe` or `--preset P --game G` (the executable `build/<P>/bin/<G>` of the repository `R`, default the engine's) start the built game and ask it (`--startup-timeout`); a game that is not built, does not start, refuses `schema` or gives another schema version is exit 2 with what to do, never a skip: a tool that writes configs does not skip. `check` prints `ok <path>` for each good config and is the entry point of a game's CI: `be_add_game_tables_check(NAME <ctest name> MANIFEST <file> OUT_DIR <dir> [CSV_DIR <dir> SCHEMA <file>])` in the game's CMakeLists registers it as a ctest entry (`cmake/BagiEngine.cmake`; `CSV_DIR` and `SCHEMA` come together and switch on the stale check below, a game commits its schema file made by `tools/schema/export_schema.py`).
+`import` takes the schema from exactly one source. `--exe` or `--preset P --app G` (the executable `build/<P>/bin/<G>` of the repository `R`, default the engine's) start the built app and ask it (`--startup-timeout`); an app that is not built, does not start, refuses `schema` or gives another schema version is exit 2 with what to do, never a skip: a tool that writes configs does not skip. `check` prints `ok <path>` for each good config and is the entry point of an app's CI: `be_add_app_tables_check(NAME <ctest name> MANIFEST <file> OUT_DIR <dir> [CSV_DIR <dir> SCHEMA <file>])` in the app's CMakeLists registers it as a ctest entry (`cmake/BagiEngine.cmake`; `CSV_DIR` and `SCHEMA` come together and switch on the stale check below, an app commits its schema file made by `tools/schema/export_schema.py`).
 
 Exit 0 ok, 1 errors in the data, a hand-edited or stale config, a sheet in the way of `export` or a sheet that could not be fetched, 2 a bad command line, manifest, schema, sheet file or config file that is missing or not XML.
 
@@ -63,7 +63,7 @@ The root element is named like the root type (`schema_to_xsd.py` binds a file by
 
 **The stale check.** `check --csv-dir <sheets>` with a schema source also runs the import of the sheets in memory (`build_documents`, the same code as `import`, so the two cannot disagree) and reports a config whose bytes differ ("stale"): the hash finds a hand edit and cannot see a sheet that changed without a re-import. A sheet with an error is reported as the import reports it, exit 1; without `--csv-dir` the schema arguments are a usage error (exit 2), and `check` without them is as before, so the existing CI entries stay.
 
-**A generated config is never edited by hand, the table is.** A game keeps `tables.json` and the CSV in its own repository and runs the tool there; the engine's own configs are not generated by it. The hook `.claude/hooks/bagi-content-guard.py` denies a Write, Edit or MultiEdit of any existing `.xml` whose first 4 KB hold `GENERATED by tools/tables` (the one thing it blocks; a test pins that the marker is part of `HEADER_PREFIX`); a write through Bash is not seen.
+**A generated config is never edited by hand, the table is.** An app keeps `tables.json` and the CSV in its own repository and runs the tool there; the engine's own configs are not generated by it. The hook `.claude/hooks/bagi-content-guard.py` denies a Write, Edit or MultiEdit of any existing `.xml` whose first 4 KB hold `GENERATED by tools/tables` (the one thing it blocks; a test pins that the marker is part of `HEADER_PREFIX`); a write through Bash is not seen.
 
 ## Google Sheets
 
@@ -75,7 +75,7 @@ A sheet in a locale with a decimal comma (`1,5`) is refused by the import with a
 
 ## Export
 
-`export` is the way from a config back to sheets, for a game whose data began as XML and for taking a config to a designer. It reads the XML **config** (generated or hand-written, never the old CSV) by the same manifest and schema as the import and writes one CSV per table (children too) in `--csv-dir`, columns in the schema's order with a nested object as dotted columns; notes are not written.
+`export` is the way from a config back to sheets, for an app whose data began as XML and for taking a config to a designer. It reads the XML **config** (generated or hand-written, never the old CSV) by the same manifest and schema as the import and writes one CSV per table (children too) in `--csv-dir`, columns in the schema's order with a nested object as dotted columns; notes are not written.
 
 - **The rule: a value is exported only when the import reads the cell back as the same value**, so export then import gives the same config. What cannot be written is an error `<file>.xml: <place>: <message>` (the place is a path such as `units[3]/levels[1]/@hp`), all errors of all configs are listed and nothing is written: a text the import would trim, split or refuse (a leading space, `;` in a list item, `=` in a map key, an empty text that is present, a value outside its `range`), an attribute or element no column or child table claims (a field the tool cannot import, a typo), an empty list or object element, a root that is not the manifest's type, a `<!DOCTYPE`. A value in another spelling comes back in the import's form (`TRUE` of a sheet is `true`, `+5` is `5`), so a hand-written config exports too.
 - **A sheet that exists is replaced only with `--force`** (exit 1 and a list otherwise): the designer's notes and the order of the columns are not in the config and are lost. A config file that is missing or not XML is exit 2.

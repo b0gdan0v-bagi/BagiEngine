@@ -63,7 +63,7 @@ namespace BECore {
     /**
      * @brief A hidden-information card game for four seats: the test and demo game of the room server, not for a product.
      *
-     * The Rooms tests, the socket scenarios and the smoke test of `BagiRoomServer --test-games` play it. A product game brings its own
+     * The Rooms tests, the socket scenarios and the smoke test of `BagiRoomServer --test-apps` play it. A product game brings its own
      * ISeatedGame and its own server `main`.
      *
      * Each seat holds three secret cards with the unique ids `c<seat>_<n>` (n 0..2). On its turn a seat plays one of its
@@ -120,7 +120,7 @@ namespace BECore {
         uint64_t _version = 0;
     };
 
-    /// The negative control: the same game whose view also carries every hand ("allHands"). A leak check must catch it. `--test-games` registers it beside `cards`
+    /// The negative control: the same game whose view also carries every hand ("allHands"). A leak check must catch it. `--test-apps` registers it beside `cards`
     class LeakyDemoCardGame : public DemoCardGame {
     public:
         std::expected<UniquePtr<SeatedView>, ControlError> GetSeatView(int seat) const override;

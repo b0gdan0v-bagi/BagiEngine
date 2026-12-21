@@ -174,7 +174,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(Root() / "config/nodes/Box.xml"), file);
     }
 
-    TEST_F(ContentValidateProjectTest, InTheGameModeOnlyTheScenesAreCheckedAndTheAnswerSaysSo) {
+    TEST_F(ContentValidateProjectTest, InThePlayModeOnlyTheScenesAreCheckedAndTheAnswerSaysSo) {
         ASSERT_NO_FATAL_FAILURE(StartProject(kBrokenSprite, /*editor=*/false));
 
         const ContentValidateAnswer answer = Validate(kProject);

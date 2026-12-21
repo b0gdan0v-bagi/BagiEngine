@@ -1,1 +1,1 @@
-Whether this editor has File, New game... is the row `project.new`: read `editor_commands(id="project.new")` and its `available` before you name a menu item to the person, and when it is not available say so and do not look for another way to make a project.
+Whether this editor has File, New app... is the row `project.new`: read `editor_commands(id="project.new")` and its `available` before you name a menu item to the person, and when it is not available say so and do not look for another way to make a project.

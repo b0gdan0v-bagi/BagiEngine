@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""The APK of a game: build the Android Release, sign it with the game's own key, and with --publish put it on a page of the engine's
+"""The APK of an app: build the Android Release, sign it with the app's own key, and with --publish put it on a page of the engine's
 site for the accounts the owner approved there. The CI runs it as the `apk` and `publish-apk` jobs of pipeline `demo` of `pipelines.toml`.
 
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo                         # the APK stays in build/android-release/apk
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android  # gated by alltests, then uploaded
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file  # the file of TODO_PUBLISH_FILE
 
-Run in the root of the game's repository (the engine's for BagiDemo): a CI job runs in a clean worktree of its own
+Run in the root of the app's repository (the engine's for BagiDemo): a CI job runs in a clean worktree of its own
 (`git clean -ffdx` each time), so the key and the secrets are read from outside it, from the `.env` of the owner's checkout (the main
 worktree of the same repository, found through git) or the environment (`--env-dir` names another folder):
 
-    BAGI_APK_KEYSTORE          the keystore file (relative to that checkout, or absolute, `~` allowed); one key per game
+    BAGI_APK_KEYSTORE          the keystore file (relative to that checkout, or absolute, `~` allowed); one key per app
     BAGI_APK_KEY_ALIAS         the key's alias in it
     BAGI_APK_STORE_PASSWORD    the keystore's password
     BAGI_APK_KEY_PASSWORD      the key's password (default: the keystore's)
@@ -104,12 +104,12 @@ def _value(name: str, env_dir: Path, environ: Mapping[str, str]) -> str | None:
 
 
 def read_secrets(env_dir: Path, environ: Mapping[str, str] = os.environ) -> Secrets:
-    """The key of the game from the environment or `<env_dir>/.env`; a missing one is named with where it was looked for."""
+    """The key of the app from the environment or `<env_dir>/.env`; a missing one is named with where it was looked for."""
     where = f"the environment or {env_dir / site_upload.ENV_FILE}"
     values = {name: _value(name, env_dir, environ) for name in (KEYSTORE, KEY_ALIAS, STORE_PASSWORD, KEY_PASSWORD)}
     missing = [name for name in (KEYSTORE, KEY_ALIAS, STORE_PASSWORD) if not values[name]]
     if missing:
-        raise TargetError(f"no {', '.join(missing)} in {where}: each game signs with its own key (tools/mobile/CLAUDE.md, 'Build targets')")
+        raise TargetError(f"no {', '.join(missing)} in {where}: each app signs with its own key (tools/mobile/CLAUDE.md, 'Build targets')")
     keystore = Path(values[KEYSTORE]).expanduser()
     if not keystore.is_absolute():
         keystore = env_dir / keystore
@@ -171,12 +171,12 @@ def run_cmake(root: Path, target: str, shader_dir: Path | None = None,
 def build_signed_apk(root: Path, target: str, secrets: Secrets, *, package: str | None, label: str | None, orientation: str,
                      code: int, name: str, sdk: str | None) -> Path:
     tools = android_apk.find_tools(sdk)
-    game = android_apk.read_build(root / "build" / PRESET / "android" / f"{target}.json")
+    app = android_apk.read_build(root / "build" / PRESET / "android" / f"{target}.json")
     out = root / "build" / PRESET / "apk" / f"{target}.apk"
-    options = android_apk.ApkOptions(out=out, package=package or android_apk.default_package(target), label=label or game.target,
+    options = android_apk.ApkOptions(out=out, package=package or android_apk.default_package(target), label=label or app.target,
                                      version_code=code, version_name=name, orientation=orientation, strip=True)
     signing = android_apk.Signing(secrets.keystore, secrets.alias, secrets.store_password, secrets.key_password)
-    android_apk.build_apk(game, options, tools, signing)
+    android_apk.build_apk(app, options, tools, signing)
     if out.stat().st_size > android_apk.MAX_APK_BYTES:
         raise TargetError(f"{out} is {out.stat().st_size} bytes, more than the {android_apk.MAX_APK_BYTES} the todo store takes")
     check_notices(out)
@@ -196,16 +196,16 @@ def publish(apk: Path, site: str, page: str, env_dir: Path, environ: Mapping[str
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--target", required=True, help="the game's CMake target (BagiDemo, BagiMahjong)")
+    parser.add_argument("--target", required=True, help="the app's CMake target (BagiDemo, BagiMahjong)")
     parser.add_argument("--publish", metavar="PAGE",
                         help=f"also upload the APK to this app page of the site (gated by the test suite {TEST_SUITE} where the repository declares it, else the full run)")
     parser.add_argument("--publish-file", nargs="?", const="", metavar="APK",
                         help=f"publish this ready APK (no path: ${PUBLISH_FILE_VARIABLE}) instead of building one; needs --publish")
     parser.add_argument("--shader-dir", type=Path, help=f"a folder a desktop cook wrote (<desktop build>/cooked/<target>): its shaders go into the APK and no cook is run (default: this OS's {shader_cook.COOK_CONFIG} preset cooks <target>{shader_cook.COOK_SUFFIX} first)")
     parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
-    parser.add_argument("--area", default="engine", help="the todo area of the test run a build or --publish-file starts (a game names its own)")
+    parser.add_argument("--area", default="engine", help="the todo area of the test run a build or --publish-file starts (an app names its own)")
     parser.add_argument("--site", default=DEFAULT_SITE)
-    parser.add_argument("--package", help="the Android package name (default dev.bagi.<game>)")
+    parser.add_argument("--package", help="the Android package name (default dev.bagi.<app>)")
     parser.add_argument("--label", help="the name under the icon (default the target)")
     parser.add_argument("--orientation", default="landscape", choices=sorted(android_apk.ORIENTATIONS))
     parser.add_argument("--env-dir", type=Path, help="the folder of the .env with the key (default the repository's main checkout)")

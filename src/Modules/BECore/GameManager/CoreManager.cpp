@@ -72,7 +72,7 @@
 #include <BECore/Text/FontAtlasLibrary.h>
 #include <BECore/Time/FrameDemand.h>
 #include <BECore/Time/FrameWake.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Tutorial/TutorialControl.h>
 #include <BECore/Tutorial/TutorialHub.h>
@@ -122,7 +122,7 @@ namespace BECore {
           _uiVars(MakeUnique<UIVars>()), _uiStrings(MakeUnique<UIStrings>()), _uiThemes(MakeUnique<UIThemes>()), _tutorials(MakeUnique<TutorialHub>()), _actionsLibrary(MakeUnique<ActionsLibrary>()),
           _drawWriteLedger(MakeUnique<DrawWriteLedger>()), _shaderCache(MakeUnique<ShaderCache>()), _shaderLibrary(MakeUnique<ShaderLibrary>()),
           _shaderReloader(MakeUnique<ShaderReloader>(*_shaderLibrary, &FindShaderReplacementRefusal)), _textureLibrary(MakeUnique<TextureLibrary>()), _fontAtlasLibrary(MakeUnique<FontAtlasLibrary>()),
-          _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<GamePause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
+          _uiBoxTextureCache(MakeUnique<UIBoxTextureCache>()), _time(MakeUnique<Time>()), _pause(MakeUnique<PlayPause>()), _lifecycle(MakeUnique<AppLifecycle>()), _device(MakeUnique<Device>()),
           _tweenManager(MakeUnique<TweenManager>(*_frameDemand)), _frameStats(MakeUnique<FrameStatsCollector>()), _poolStringMonitor(MakeUnique<PoolStringMonitor>(Details::GetProcessPoolStorage())),
           _controlService(MakeUnique<ControlService>()) {}
 
@@ -251,8 +251,8 @@ namespace BECore {
         const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneUndoControl(*_controlService, activeScene, *_sceneEditHistory, {_contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterSceneGroupControl(*_controlService, activeScene, *_sceneEditHistory);
-        // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
-        RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
+        // The editor draws the scene into the viewport's target, so only the Play mode shows it on the screen
+        RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Play; });
         RegisterSceneClickControl(*_controlService, activeScene);
         RegisterSceneSaveControl(
             *_controlService, activeScene, [] { return &GetConfigManager(); },
@@ -358,7 +358,7 @@ namespace BECore {
         }
         {
             BE_PROFILE_SCOPE("Draw screen");
-            _widgetManager->DrawScreenAll();  // Game: SceneRenderWidget draws the scene into the back buffer
+            _widgetManager->DrawScreenAll();  // Play: SceneRenderWidget draws the scene into the back buffer
         }
         {
             BE_PROFILE_SCOPE("Draw widgets");
@@ -391,7 +391,7 @@ namespace BECore {
         }
         {
             BE_PROFILE_SCOPE("Scene update");
-            BE_MEM_TAG(Game);
+            BE_MEM_TAG(App);
             const FrameStatsCollector::StageScope sceneUpdate(*_frameStats, FrameStage::SceneUpdate);
             _sceneManager->UpdateAll();  // game logic before UI
         }

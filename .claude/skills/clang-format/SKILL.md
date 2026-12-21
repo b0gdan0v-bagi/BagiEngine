@@ -9,7 +9,7 @@ Applies the `.clang-format` in the root of `<R>` to its C/C++ sources. Only proj
 
 ## Rules file first
 
-Read `.claude/rules/build-project.md` of the repository you run in before anything else. This skill is the same text in the engine repository and in a game that carries the engine as the submodule `engine/`; the rules file says what differs (section "Format"). Terms (defined there): `<engine>` (`.` in the engine repository, `engine` in a game: the folder with `CI/`), `<R>` (the repository to format: `.` by default, `engine` only for engine work done from a game checkout, then run everything from `engine/` with `<engine>` = `.`), `<py>` (the Python interpreter, field `Python`).
+Read `.claude/rules/build-project.md` of the repository you run in before anything else. This skill is the same text in the engine repository and in an app that carries the engine as the submodule `engine/`; the rules file says what differs (section "Format"). Terms (defined there): `<engine>` (`.` in the engine repository, `engine` in an app: the folder with `CI/`), `<R>` (the repository to format: `.` by default, `engine` only for engine work done from an app checkout, then run everything from `engine/` with `<engine>` = `.`), `<py>` (the Python interpreter, field `Python`).
 
 ## When to Use
 
@@ -28,7 +28,7 @@ From the root of the repository you work in:
 <py> <engine>/CI/scripts/format_sources.py --all --root <R>
 ```
 
-The script uses only the Python standard library: no venv is needed to run it (`uv run python ...` works too). `--root <R>` makes it use the `.clang-format`, the `.clang-format-ignore` and the sources of `<R>`; **without `--root` the script works on the engine: never leave it out in a game** (in the engine repository `--root .` is the default and does no harm). Paths are relative to `<R>`.
+The script uses only the Python standard library: no venv is needed to run it (`uv run python ...` works too). `--root <R>` makes it use the `.clang-format`, the `.clang-format-ignore` and the sources of `<R>`; **without `--root` the script works on the engine: never leave it out in an app** (in the engine repository `--root .` is the default and does no harm). Paths are relative to `<R>`.
 
 ## Requirements
 

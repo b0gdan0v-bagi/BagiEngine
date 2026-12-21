@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<PanelAsset id="Paths" title="Game" titleBind="game.title" open="false">
+  <elements>
+    <element type="PanelSection" id="section" title="game.title" openBind="game.expanded" visible="!game.hidden and game.mode == game">
+      <elements>
+        <element type="PanelText" id="text" bind="game.name" tooltipBind="game.hint"/>
+        <element type="PanelFields" id="fields" bind="game"/>
+        <element type="PanelProgress" id="progress" bind="game.progress" textBind="game.progressText"/>
+        <element type="PanelCheckbox" id="check" bind="game.on" labelBind="game.label" enableWhen="game.count &lt; 3 or !game.busy"/>
+        <element type="PanelCombo" id="combo" bind="game.pick" items="game.choices" itemField="game.name" enableField="game.on" previewBind="game.preview"/>
+        <element type="PanelButton" id="button" command="game.playAgain" argument="game.name" fill="Accent" fillWhen="game.on and panel.game.ready" enableWhen="panel.map[&quot;game.x&quot;] or game.map[&quot;game.x&quot;]"/>
+        <element type="PanelTable" id="table" source="game.rows" visible="panel.ready or game.count &gt;= 1">
+          <columns>
+            <item id="name" field="game.name" enableField="game.on" tooltipField="game.hint"/>
+          </columns>
+        </element>
+      </elements>
+    </element>
+    <element type="PanelTabs" id="tabs">
+      <elements>
+        <element type="PanelTab" id="tab" title="Tab" selectedBind="game.tab" selectRequestBind="game.tabRequest"/>
+      </elements>
+    </element>
+    <element type="PanelPopup" id="popup" title="Popup" open="game.popupOpen and game.count != 0"/>
+    <element type="PanelText" id="untouched" bind="gameplay.name" visible="games.ready and panel.game"/>
+  </elements>
+</PanelAsset>

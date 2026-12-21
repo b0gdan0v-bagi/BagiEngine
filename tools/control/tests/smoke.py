@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Smoke test of the control API: starts a game executable with --control and checks what every game answers, over WebSocket.
+"""Smoke test of the control API: starts an app executable with --control and checks what every app answers, over WebSocket.
 
-    python tools/control/tests/smoke.py --exe <path of a built game, e.g. BagiStress>
-    python tools/control/tests/smoke.py --preset macos-debug --game BagiStress     # build/macos-debug/bin/BagiStress
+    python tools/control/tests/smoke.py --exe <path of a built app, e.g. BagiStress>
+    python tools/control/tests/smoke.py --preset macos-debug --app BagiStress     # build/macos-debug/bin/BagiStress
 
-The game is started twice, once on the real clock and once with --manual-clock (game time moves only on `step`). The default
-scenario is game-neutral: it uses no game rules (the methods `ping`, `list_games`, `status`, `step`, `frame_stats`, `zone_allocs`,
+The app is started twice, once on the real clock and once with --manual-clock (game time moves only on `step`). The default
+scenario is app-neutral: it uses no app rules (the methods `ping`, `list_apps`, `status`, `step`, `frame_stats`, `zone_allocs`,
 `memory_stats`, the answer to garbage and to an unknown method, a screenshot, the UI tree, the scene by path, the log marks, `batch`,
-`run_until` and `set_window`), so it fits any game that implements the control API.
-A game with rules brings its own script that imports the helpers of this file and calls run_smoke() with its scenarios
-(BagiEngine-Chess has one: tests/control_smoke.py; `be_add_game_control_tests(<exe> SCRIPT <file>)` runs it). The game runs
+`run_until` and `set_window`), so it fits any app that implements the control API.
+An app with rules brings its own script that imports the helpers of this file and calls run_smoke() with its scenarios
+(BagiEngine-Chess has one: tests/control_smoke.py; `be_add_app_control_tests(<exe> SCRIPT <file>)` runs it). The app runs
 --headless (no window, drawn in memory); --window runs it in a real window instead (it needs a display; a screenshot may then be smaller than
-asked, `set_window` is only `not_headless`, and the scenario that starts the game with `--window=` / `--density=` is skipped, as the game refuses
+asked, `set_window` is only `not_headless`, and the scenario that starts the app with `--window=` / `--density=` is skipped, as the app refuses
 them without `--headless`).
 Exit code: 0 passed, 1 failed, 77 skipped (the executable does not exist; ctest reads 77 as "skipped").
 """
@@ -30,7 +30,7 @@ from typing import Callable
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
-from game_process import PORT_TAKEN_MARKER, free_port, log_tail, preset_executable  # noqa: E402
+from app_process import PORT_TAKEN_MARKER, free_port, log_tail, preset_executable  # noqa: E402
 from png_reader import PngError, PngImage, read_png  # noqa: E402
 
 EXIT_PASSED = 0
@@ -43,9 +43,9 @@ IDLE_CHECK_SECONDS = 0.3  # how long the manual clock is watched not moving
 DEFAULT_STEP_SECONDS = 1.0 / 60.0
 DEFAULT_SCREENSHOT_SIZE = 1024
 SMALL_SCREENSHOT_SIZE = 200
-MIN_SCREENSHOT_COLORS = 3  # a picture of a game is not flat: a background and at least two more colours
+MIN_SCREENSHOT_COLORS = 3  # a picture of an app is not flat: a background and at least two more colours
 RUN_UNTIL_FRAMES = 3
-BOARD_COLORS = 5  # for the script of a game that draws a board (tiles, background, frame): at least this many colours
+BOARD_COLORS = 5  # for the script of an app that draws a board (tiles, background, frame): at least this many colours
 CLOCK_TOLERANCE = 1e-6
 PIXEL_TOLERANCE = 0.5  # of a length that went through a float scale and back
 WINDOW_SIZE = 480  # window units of the size the window step sets, a width and a height
@@ -54,9 +54,9 @@ NOTCH_TOP = 40.0  # window units of the safe-area inset the window step sets at 
 SCREENSHOT_LIMIT = 4096  # the longest side `screenshot` can be asked for: no shrinking of a picture of the window step
 BAD_USER_SCALE = 100.0
 TRANSFORM = "TransformComponent"
-UNUSED_NODE_ID = 2**63 - 1  # the largest id the wire takes, far past what a game makes
+UNUSED_NODE_ID = 2**63 - 1  # the largest id the wire takes, far past what an app makes
 WINDOW_FLAGS_SCENARIO = ["--manual-clock", f"--window={WINDOW_SIZE}x{WINDOW_SIZE}", f"--density={HIGH_DENSITY:g}"]
-HEADLESS_ONLY_FLAGS = ("--window=", "--density=")  # the game stops at start-up when it gets one without --headless
+HEADLESS_ONLY_FLAGS = ("--window=", "--density=")  # the app stops at start-up when it gets one without --headless
 
 
 class SmokeFailure(Exception):
@@ -64,7 +64,7 @@ class SmokeFailure(Exception):
 
 
 class PortTaken(SmokeFailure):
-    """The game could not bind its control port: free_port() hands the number back before the game binds it, so another process may have taken it in between."""
+    """The app could not bind its control port: free_port() hands the number back before the app binds it, so another process may have taken it in between."""
 
 
 def check(condition: bool, message: str) -> None:
@@ -86,11 +86,11 @@ def expect_error(code: str, action: Callable[[], object], description: str) -> N
 
 
 def connect(process: subprocess.Popen, port: int, timeout: float) -> BagiControlClient:
-    """Retries until the game listens; fails at once when the game exits instead."""
+    """Retries until the app listens; fails at once when the app exits instead."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise SmokeFailure(f"the game exited with code {process.returncode} before the control API was up")
+            raise SmokeFailure(f"the app exited with code {process.returncode} before the control API was up")
         client = BagiControlClient(port=port, timeout=timeout)
         try:
             client.connect()
@@ -132,17 +132,17 @@ def receive_response(client: BagiControlClient) -> dict:
 
 
 def play_basics(client: BagiControlClient) -> None:
-    """The part of the scenario that does not depend on the clock or on the game's rules: the common methods and the garbage handling."""
+    """The part of the scenario that does not depend on the clock or on the app's rules: the common methods and the garbage handling."""
     pong = client.call("ping")
     check(pong.get("pong") is True and isinstance(pong.get("protocol"), int), f"ping answered {pong}")
 
-    games = client.call("list_games")
-    check(games.get("active") is not None, "no game is active")
-    check(any(game["name"] == games["active"] for game in games["games"]), f"the active game is not in the list: {games}")
+    apps = client.call("list_apps")
+    check(apps.get("active") is not None, "no app is active")
+    check(any(app["name"] == apps["active"] for app in apps["apps"]), f"the active app is not in the list: {apps}")
 
     expect_error("unknown_method", lambda: client.call("no_such_method"), "an unknown method")
-    if client.call("status")["runMode"] == "Game":
-        expect_error("not_editor", lambda: client.call("doc_list"), "doc_list in the Game mode")
+    if client.call("status")["runMode"] == "Play":
+        expect_error("not_editor", lambda: client.call("doc_list"), "doc_list in the Play mode")
 
     # What is not a request is answered, and the connection stays usable
     client.send_text("this is not json")
@@ -156,7 +156,7 @@ def check_state_push(client: BagiControlClient, action_outcome: dict) -> None:
     """The push that follows an action: the same version and the same state that get_state gives."""
     event = wait_for_event(client, "state_changed", action_outcome["version"])
     data = event["data"]
-    check(data["game"] == action_outcome["game"], f"state_changed is about the game '{data['game']}', the action was in '{action_outcome['game']}'")
+    check(data["app"] == action_outcome["app"], f"state_changed is about the app '{data['app']}', the action was in '{action_outcome['app']}'")
     check(data["state"] == client.call("get_state")["state"], "state_changed carries another state than get_state")
 
 
@@ -177,7 +177,7 @@ def check_screenshot_size(image: PngImage, limit: int, exact: bool) -> None:
 
 
 def check_screenshot_basics(client: BagiControlClient, exact: bool = True) -> None:
-    """What a screenshot has to be on either clock: a picture of the game that is not flat, and not larger than asked.
+    """What a screenshot has to be on either clock: a picture of the app that is not flat, and not larger than asked.
 
     A picture is never scaled up. `exact` says the output is larger than the sizes asked for here, as a headless one is, so the longer side is the one asked for.
     """
@@ -218,7 +218,7 @@ def find_ui_element(tree: dict, name: str) -> dict | None:
 
 
 def check_ui_tree(client: BagiControlClient) -> None:
-    """The in-game UI over the control API: the visible canvases of the active scene (a game may have none) are laid out and the validator finds nothing."""
+    """The in-app UI over the control API: the visible canvases of the active scene (an app may have none) are laid out and the validator finds nothing."""
     client.call("step", {"frames": 2})
     tree = client.call("ui_tree")
     check(isinstance(tree.get("scene"), str) and isinstance(tree.get("canvases"), list), f"ui_tree has no scene and canvases: {tree}")
@@ -226,7 +226,7 @@ def check_ui_tree(client: BagiControlClient) -> None:
     check(all((canvas["laidOut"] or not canvas["visible"]) and not canvas["issues"] for canvas in tree["canvases"]), f"a canvas has layout issues: {tree}")
     expect_error("not_found", lambda: client.call("ui_click", {"name": "NoSuchElement"}), "a click on an element that does not exist")
     expect_error("invalid_params", lambda: client.call("ui_click", {}), "a click without a name")
-    # Outside the window: no target or canvas covers it, so nothing takes the press and the game gets it
+    # Outside the window: no target or canvas covers it, so nothing takes the press and the app gets it
     clicked = client.call("click_at", {"x": -10, "y": -10})
     check(clicked["consumed"] is False, f"click_at outside the window was consumed: {clicked}")
     expect_error("invalid_params", lambda: client.call("click_at", {"x": "left", "y": 1}), "a click at a point that is not a number")
@@ -254,7 +254,7 @@ def check_scene_methods(client: BagiControlClient) -> None:
 
 
 def check_scene_shape(client: BagiControlClient, tree: dict) -> None:
-    """A node (under a name the program knows, when the tree lists one) with a component, both taken away again, which leaves `tree` as it was; in the Game mode
+    """A node (under a name the program knows, when the tree lists one) with a component, both taken away again, which leaves `tree` as it was; in the Play mode
     a name no program holds is refused."""
     name = next((node["name"] for node in tree["nodes"] if node["name"].strip()), None)
     if name is not None:
@@ -265,7 +265,7 @@ def check_scene_shape(client: BagiControlClient, tree: dict) -> None:
         client.call("scene_remove_node", node)
         after = client.call("scene_tree")
         check(after == tree, f"a node added and removed left the tree changed: {tree} became {after}")
-    if client.call("status")["runMode"] == "Game":
+    if client.call("status")["runMode"] == "Play":
         expect_error("interning", lambda: client.call("scene_add_node", {"name": f"smoke-{uuid.uuid4().hex}"}), "a node of a name no program holds")
 
 
@@ -276,7 +276,7 @@ def safe_area_of(top: float) -> dict:
 def check_screen_canvases_follow(client: BagiControlClient, window: dict) -> None:
     """Every laid-out Screen canvas of `ui_tree` is the output of the window: bounds times scale are its pixels, the safe area keeps the top inset, an element's outputRect is its rect times the scale.
 
-    The elements may overflow a small window (that is the layout of the game, `issues` says so), so the checks are of the canvas and of the units.
+    The elements may overflow a small window (that is the layout of the app, `issues` says so), so the checks are of the canvas and of the units.
     """
     width, height, density = window["outputWidth"], window["outputHeight"], window["density"]
     for canvas in client.call("ui_tree")["canvases"]:
@@ -343,7 +343,7 @@ def check_window_control(client: BagiControlClient, headless: bool) -> None:
 
 
 def check_window_flags(client: BagiControlClient, headless: bool) -> None:
-    """A game started with --window=WxH --density=D has that window at once."""
+    """An app started with --window=WxH --density=D has that window at once."""
     window = client.call("status")["window"]
     check((window["width"], window["height"], window["density"]) == (WINDOW_SIZE, WINDOW_SIZE, HIGH_DENSITY), f"the start flags gave the window {window}")
     size = round(WINDOW_SIZE * HIGH_DENSITY)
@@ -355,7 +355,7 @@ def check_window_flags(client: BagiControlClient, headless: bool) -> None:
 
 
 def check_log_and_batch(client: BagiControlClient) -> None:
-    """The log counts and marks, and `batch` with its stop at the first error: nothing here depends on the game's rules."""
+    """The log counts and marks, and `batch` with its stop at the first error: nothing here depends on the app's rules."""
     counts = client.call("status")["log"]
     check(all(isinstance(counts.get(name), int) for name in ("warnings", "errors")), f"status.log has no two counts: {counts}")
 
@@ -376,12 +376,12 @@ def check_log_and_batch(client: BagiControlClient) -> None:
 
 
 def check_run_until(client: BagiControlClient, manual_clock: bool) -> None:
-    """`run_until` ends at its limit when nothing moves the state; a game that cannot be read answers what `get_state` does."""
-    games = client.call("list_games")
-    active = next(game for game in games["games"] if game["name"] == games["active"])
+    """`run_until` ends at its limit when nothing moves the state; an app that cannot be read answers what `get_state` does."""
+    apps = client.call("list_apps")
+    active = next(app for app in apps["apps"] if app["name"] == apps["active"])
     condition = {"versionMoved": True}
     if not active["controllable"]:
-        expect_error("not_controllable", lambda: client.call("run_until", {"condition": condition}), "run_until of a game that is not controllable")
+        expect_error("not_controllable", lambda: client.call("run_until", {"condition": condition}), "run_until of an app that is not controllable")
         return
     expect_error("invalid_params", lambda: client.call("run_until", {"condition": {}}), "run_until without a condition")
     expect_error("invalid_params", lambda: client.call("run_until", {"condition": condition, "maxFrames": 0}), "run_until of no frames")
@@ -485,9 +485,9 @@ SCENARIOS = [
 
 
 def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient, bool], None], headless: bool, startup_timeout: float, shutdown_timeout: float, port: int) -> None:
-    """Runs the game with the control API and the scenario, then quits it. Raises when anything fails; the log goes with it."""
+    """Runs the app with the control API and the scenario, then quits it. Raises when anything fails; the log goes with it."""
     with tempfile.TemporaryDirectory() as temp_dir:
-        log_path = Path(temp_dir) / "game.log"
+        log_path = Path(temp_dir) / "app.log"
         with open(log_path, "wb") as log:
             process = subprocess.Popen(
                 [str(exe), "--control", f"--control-port={port}", *(["--headless"] if headless else []), *flags],
@@ -508,12 +508,12 @@ def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient, boo
                 try:
                     code = process.wait(timeout=shutdown_timeout)
                 except subprocess.TimeoutExpired:
-                    raise SmokeFailure(f"the game did not exit in {shutdown_timeout} s after quit")
-                check(code == 0, f"the game exited with code {code} after quit")
+                    raise SmokeFailure(f"the app did not exit in {shutdown_timeout} s after quit")
+                check(code == 0, f"the app exited with code {code} after quit")
             except (SmokeFailure, ControlError, ConnectionClosed, OSError) as error:
                 tail = log_tail(log_path)
                 failure = PortTaken if PORT_TAKEN_MARKER in tail else SmokeFailure  # the one failure that play_with_retry retries
-                raise failure(f"{error}\n--- game log (tail) ---\n{tail}") from error
+                raise failure(f"{error}\n--- app log (tail) ---\n{tail}") from error
             finally:
                 if process.poll() is None:
                     process.kill()
@@ -521,7 +521,7 @@ def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient, boo
 
 
 def play_with_retry(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient, bool], None], headless: bool, startup_timeout: float, shutdown_timeout: float, port: int, name: str) -> None:
-    """play() on `port` (0: a free one). When the game reports that it could not bind a port that free_port() chose, tries once more on another one.
+    """play() on `port` (0: a free one). When the app reports that it could not bind a port that free_port() chose, tries once more on another one.
 
     Any other failure is not retried, and neither is a port given on the command line.
     """
@@ -530,34 +530,34 @@ def play_with_retry(exe: Path, flags: list[str], scenario: Callable[[BagiControl
     except PortTaken:
         if port:
             raise
-        print(f"{name}: the port was taken by another process before the game could bind it; retrying once on another port", flush=True)
+        print(f"{name}: the port was taken by another process before the app could bind it; retrying once on another port", flush=True)
         play(exe, flags, scenario, headless, startup_timeout, shutdown_timeout, free_port())
 
 
 def run_smoke(description: str, scenarios: list[tuple[str, list[str], Callable[[BagiControlClient, bool], None]]]) -> int:
-    """Parses the command line and plays every scenario (name, extra game flags, function(client, headless)) in a fresh game."""
+    """Parses the command line and plays every scenario (name, extra app flags, function(client, headless)) in a fresh app."""
     parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--exe", type=Path, help="the game executable (or --preset and --game)")
-    parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiStress")
+    parser.add_argument("--exe", type=Path, help="the app executable (or --preset and --app)")
+    parser.add_argument("--preset", help="the CMake preset that built the app: the executable is build/<preset>/bin/<app>")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiStress")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
     parser.add_argument("--port", type=int, default=0, help="control port (default: a free one for every run)")
-    parser.add_argument("--window", action="store_true", help="run the game in a real window instead of --headless (needs a display)")
+    parser.add_argument("--window", action="store_true", help="run the app in a real window instead of --headless (needs a display)")
     parser.add_argument("--startup-timeout", type=float, default=30.0, help="seconds to wait for the control API")
-    parser.add_argument("--shutdown-timeout", type=float, default=15.0, help="seconds to wait for the game to exit after quit")
+    parser.add_argument("--shutdown-timeout", type=float, default=15.0, help="seconds to wait for the app to exit after quit")
     args = parser.parse_args()
 
-    by_preset = args.preset is not None or args.game is not None
-    if (args.exe is not None) == by_preset or (by_preset and (args.preset is None or args.game is None)):
-        parser.error("give the executable either as --exe, or as --preset together with --game")
+    by_preset = args.preset is not None or args.app is not None
+    if (args.exe is not None) == by_preset or (by_preset and (args.preset is None or args.app is None)):
+        parser.error("give the executable either as --exe, or as --preset together with --app")
     if args.exe is None:
-        args.exe = preset_executable(args.preset, args.game, args.root)
+        args.exe = preset_executable(args.preset, args.app, args.root)
 
     if not args.exe.is_file():
         print(f"SKIPPED: {args.exe} does not exist")
         return EXIT_SKIPPED
 
-    exe = args.exe.resolve()  # the game runs with its own directory as the working directory
+    exe = args.exe.resolve()  # the app runs with its own directory as the working directory
     for name, flags, scenario in scenarios:
         if args.window and any(flag.startswith(HEADLESS_ONLY_FLAGS) for flag in flags):
             print(f"{name}: skipped, a real window takes no --window / --density", flush=True)

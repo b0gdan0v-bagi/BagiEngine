@@ -25,7 +25,7 @@ from agentremote_fuzz import (
 from agentremote_link import TabLimits
 from agentremote_tokens import TokenStore
 from bagi_control_client import ConnectionClosed, ControlError
-from bagi_session import GameSession, SessionError
+from bagi_session import AppSession, SessionError
 
 LINK_CORPUS_DIR = CORPUS_DIR / "link"
 FINDING_PREFIX = "agentremote-fuzz-link-"
@@ -41,7 +41,7 @@ OTHER_PLACEHOLDER = b"@OTHER@"
 ID_PLACEHOLDER = b'"@ID@"'  # a JSON string, so a line with it can be changed as JSON
 CALL_HEADER = b"x-call"
 CALL_ARGUMENTS = {"scene_add_node": {"name": "A"}}
-HANDSHAKE_METHODS = ("client_hello", "list_games", "status")
+HANDSHAKE_METHODS = ("client_hello", "list_apps", "status")
 BOB_TOOL = "history"
 BOB_ANSWER = "the second user's own tab"
 # Small, so that mutations reach the refusals of a long message and of a flood
@@ -49,7 +49,7 @@ LIMITS = TabLimits(page_message_bytes=4096, unasked_per_minute=4)
 ITERATION_SHARE = 5  # a link input makes several round trips, so it gets this share of the run's iterations
 HEAD_SHARE = 0.2
 PIECES = (
-    b"@CHANNEL@ ", b"0 ", b"@OTHER@ ", b'"@ID@"', b'{"id":"@ID@","ok":true,"result":', b'"ok":false', b'"event":"x",', b'"games":', b'"active":',
+    b"@CHANNEL@ ", b"0 ", b"@OTHER@ ", b'"@ID@"', b'{"id":"@ID@","ok":true,"result":', b'"ok":false', b'"event":"x",', b'"apps":', b'"active":',
     b'{"bagiControlLink":1}', b"\\ud800", b"[" * 900 + b"]" * 900,
 )  # fmt: skip
 
@@ -132,7 +132,7 @@ class SecondUser:
             channel, request = asked
             if request["method"] not in HANDSHAKE_METHODS:
                 return call, channel, request["id"]
-            result = {"active": "Fake", "games": [{"name": "Fake"}]} if request["method"] == "list_games" else {}
+            result = {"active": "Fake", "apps": [{"name": "Fake"}]} if request["method"] == "list_apps" else {}
             self.socket.send(channel + b" " + json.dumps({"id": request["id"], "ok": True, "result": result}).encode("utf-8"))
 
     async def answer(self, call: asyncio.Task, channel: bytes, request_id: int) -> None:
@@ -209,7 +209,7 @@ async def play(app, alice_token: str, bob: SecondUser, data: bytes) -> tuple[boo
 @contextlib.contextmanager
 def watched_client(failures: list[str]):
     """A tab's client raises its own errors only: anything else from a connect or a call is noted, though the SDK would turn it into a tool error."""
-    originals = {name: getattr(GameSession, name) for name in ("connect", "call")}
+    originals = {name: getattr(AppSession, name) for name in ("connect", "call")}
 
     def watched(original):
         def run(self, *args, **kwargs):
@@ -224,12 +224,12 @@ def watched_client(failures: list[str]):
         return run
 
     for name, original in originals.items():
-        setattr(GameSession, name, watched(original))
+        setattr(AppSession, name, watched(original))
     try:
         yield
     finally:
         for name, original in originals.items():
-            setattr(GameSession, name, original)
+            setattr(AppSession, name, original)
 
 
 def mutate_message(rng: random.Random, line: bytes, tools: list) -> bytes:

@@ -40,8 +40,8 @@ def test_the_batch_breaks_and_the_uploads_are_means() -> None:
 
 def test_a_gpu_backend_runs_in_a_hidden_window() -> None:
     exe = Path("game")
-    assert "--headless" in headless_frames.game_command(exe, 1, "software", ())
-    command = headless_frames.game_command(exe, 1, "vulkan", ("--x",))
+    assert "--headless" in headless_frames.app_command(exe, 1, "software", ())
+    command = headless_frames.app_command(exe, 1, "vulkan", ("--x",))
     assert "--headless" not in command
     assert {"--hidden-window", "--backend=vulkan", "--x", "--manual-clock"} <= set(command)
 

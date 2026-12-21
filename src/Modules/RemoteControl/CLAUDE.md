@@ -6,15 +6,15 @@ The WebSocket transport, both halves, an HTTP client, a small HTTP server of the
 
 - **Server half:** `WebSocketListener` (accept thread, connections, limits, handshake policy). The control API's server (`WebSocketServer`) is a listener on `127.0.0.1` whose `onMessage` is `ControlService::Post()` (the text passes as it is; checking is the control service's, `BECore/Control/CLAUDE.md`), posted as the connection's `ControlClient` (opened in `onOpen`, closed in `onClosed`; `.claude/rules/control-activity.md`), and whose event sink is a broadcast. A loopback development tool, off by default: `--control` (`Control/CLAUDE.md`, "Starting the API").
 - **Client half:** `WebSocketClient` (`ws://`, and `wss://` through `Tls/`, `Tls/CLAUDE.md`).
-- Players use the same transport: `RoomServer` takes the server half, a game's `RoomClient` the client half.
+- Players use the same transport: `RoomServer` takes the server half, an app's `RoomClient` the client half.
 
-Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); without it `--control` stops the game with `Control API: not available in this build`. Module order: after `TaskSystem`, before `SDL`; links `BECoreModule` and `EventsModule` only (plus the platform socket and TLS libraries); no static initializers, so no `WHOLE_ARCHIVE`.
+Built only with `ENGINE_WITH_REMOTE_CONTROL` (default ON, OFF on the web); without it `--control` stops the app with `Control API: not available in this build`. Module order: after `TaskSystem`, before `SDL`; links `BECoreModule` and `EventsModule` only (plus the platform socket and TLS libraries); no static initializers, so no `WHOLE_ARCHIVE`.
 
 **Where to look:** the header of each class holds its contract. The handshake, the frame parser, the HTTP request and response readers and `Sha1` have no sockets, so protocol rules are tested there.
 
 ## Security
 
-The control API can play, reset and quit the game, so the default `HandshakePolicy::loopbackOnly` admits only the person at this machine:
+The control API can play, reset and quit the app, so the default `HandshakePolicy::loopbackOnly` admits only the person at this machine:
 
 - Binds `127.0.0.1` only. No token: any local process can connect (accepted: off by default).
 - `Host` must be `127.0.0.1`, `localhost` or `[::1]` (port allowed): defeats DNS rebinding (403).
@@ -68,7 +68,7 @@ One text message is one request, one response is one text message, JSON (`Contro
 - A response is queued by the `ReplyFn`, which holds an `IntrusivePtr` of the connection, so replying after the client left is safe.
 - **Zones** (profile build): `WS read` (the parser's `Feed` and `Pop` of one chunk, never the blocking `Receive`), `WS dispatch`, `WS encode` (a `Queue*` call and `WebSocketSharedFrame::MakeText`), `WS write` (one frame's `SendAll`: a slow client shows there). The writer's wait on its queue is outside every zone.
 - **Stop:** `Stop()` joins all threads and no handler runs after it, so **a handler never calls `Stop()`**, and a blocking handler is woken by its owner first. Call the control server's `Stop()` **before** `ControlService::Shutdown()` (`Application::Cleanup()` does; the event sink is removed first). `Start()` and `Stop()` belong to one thread (the control server's: the main one).
-- **Client:** a reader and a writer thread, and **nothing is called back: the owner polls the events with `PollEvent()` on its own thread**, so a game component needs no lock. Each queued event is followed by `WakeMainLoop()` (`BECore/Time/CLAUDE.md`, "Wakes"). The connection's life, limits and close rules: `WebSocketClient.h`.
+- **Client:** a reader and a writer thread, and **nothing is called back: the owner polls the events with `PollEvent()` on its own thread**, so an app component needs no lock. Each queued event is followed by `WakeMainLoop()` (`BECore/Time/CLAUDE.md`, "Wakes"). The connection's life, limits and close rules: `WebSocketClient.h`.
 
 ## Using it
 

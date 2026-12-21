@@ -1,0 +1,147 @@
+#include "AppPanelAssetModel.h"
+
+#include <Games/AppManager.h>
+#include <Games/IApp.h>
+#include <Generated/AppPanelAssetModel.gen.hpp>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/Icons/IconsLucide.h>
+#include <imgui.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The index a button passes as text; none for anything that is not a plain number
+        Optional<size_t> ParseIndex(StringView text) {
+            return StringUtils::ParseNumber<size_t>(text);
+        }
+
+    }  // namespace
+
+    IApp* AppChoice::Get() const {
+        return _fixed ? _app : AppManager::GetInstance().GetActive();
+    }
+
+    void AppChoice::Fix(IApp* app) {
+        _app = app;
+        _fixed = true;
+    }
+
+    TypedRef AppPanelAssetModel::GetObject() {
+        return TypedRef::Of(_view);
+    }
+
+    void AppPanelAssetModel::SetApp(IApp* app) {
+        _choice.Fix(app);
+        Refresh();
+    }
+
+    void AppPanelAssetModel::Update() {
+        Refresh();
+    }
+
+    void AppPanelAssetModel::Refresh() {
+        _model.Sync(_choice.Get());
+        // The model compares with its own copy of the filter and does nothing when it is the same
+        _model.SetFilter(_view.filter);
+        if (!_viewBuilt || _model.GetVersion() != _builtVersion) {
+            RebuildView();
+        }
+    }
+
+    bool AppPanelAssetModel::RunCommand(StringView id, StringView argument) {
+        const auto is = [id](PoolString command) { return id == command.ToStringView(); };
+        const bool reset = is(EditorCommandIds::kAppPanelReset);
+        const bool perform = is(EditorCommandIds::kAppPanelPerform);
+        const bool call = is(EditorCommandIds::kAppPanelCall);
+        const bool copyState = is(EditorCommandIds::kAppPanelCopyState);
+        if (!reset && !perform && !call && !copyState) {
+            return false;
+        }
+        // The app may have changed since the last Update; the model must not act on an app that is gone
+        Refresh();
+        if (reset) {
+            _model.Reset();
+        } else if (copyState) {
+            ImGui::SetClipboardText(_model.GetStateText().c_str());
+        } else if (const Optional<size_t> index = ParseIndex(argument)) {
+            if (perform) {
+                _model.Perform(*index);
+            } else if (*index < _view.methods.size()) {
+                _model.Call(*index, StringView(_view.methods[*index].arguments));
+            }
+        }
+        Refresh();
+        return true;
+    }
+
+    void AppPanelAssetModel::RebuildView() {
+        const IApp* app = _model.GetApp();
+        const bool controllable = _model.IsControllable();
+        const Vector<AppPanelAction>& actions = _model.GetActions();
+        const Vector<size_t>& visible = _model.GetVisibleActions();
+        const Vector<AppPanelMethod>& methods = _model.GetMethods();
+
+        _view.hasApp = app != nullptr;
+        _view.isControllable = controllable;
+        _view.notControllable = app != nullptr && !controllable;
+        _view.showMethods = !methods.empty();
+        _view.hasResult = !_model.GetLastResult().empty();
+        _view.resultOk = _view.hasResult && !_model.IsLastResultError();
+        _view.resultError = _view.hasResult && _model.IsLastResultError();
+        _view.noActionsLegal = controllable && actions.empty();
+        _view.noActionMatches = controllable && !actions.empty() && visible.empty();
+        _view.showActionsList = !visible.empty();
+
+        _view.appName.clear();
+        if (app != nullptr) {
+            _view.appName.append(ICON_LC_GAMEPAD_2 " ");
+            const StringView name = _model.GetAppName().ToStringView();
+            _view.appName.append(name.data(), name.size());
+        }
+        _view.versionText.clear();
+        if (controllable) {
+            _view.versionText = Format("v{}", _model.GetStateVersion());
+        }
+        _view.countText = Format("{} / {}", visible.size(), actions.size());
+        _view.lastResult = _model.GetLastResult();
+        _view.stateText = _model.GetStateText();
+
+        _view.actions.resize(visible.size());
+        for (size_t i = 0; i < visible.size(); ++i) {
+            _view.actions[i].label = actions[visible[i]].label;
+            _view.actions[i].index = static_cast<uint32_t>(visible[i]);
+        }
+
+        // What the user typed for a method stays while the app and its methods stay
+        if (_methodsApp != app || _view.methods.size() != methods.size()) {
+            _methodsApp = app;
+            _view.methods.clear();
+            _view.methods.resize(methods.size());
+        }
+        for (size_t i = 0; i < methods.size(); ++i) {
+            AppPanelMethodRow& row = _view.methods[i];
+            row.signature = methods[i].signature;
+            row.callable = methods[i].callable;
+            row.hasParams = methods[i].hasParams;
+            row.index = static_cast<uint32_t>(i);
+        }
+
+        _builtVersion = _model.GetVersion();
+        _viewBuilt = true;
+    }
+
+    TypedRef ActiveAppSourceModel::GetObject() {
+        IApp* app = _choice.Get();
+        return app != nullptr ? TypedRef::Of(*app) : TypedRef{};
+    }
+
+    bool ActiveAppSourceModel::RunCommand(StringView /*id*/, StringView /*argument*/) {
+        return false;
+    }
+
+    void ActiveAppSourceModel::SetApp(IApp* app) {
+        _choice.Fix(app);
+    }
+
+}  // namespace BECore

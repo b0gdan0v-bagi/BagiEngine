@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Asks a game executable for the engine's verdict on every `.glb` of its content roots.
+"""Asks an app executable for the engine's verdict on every `.glb` of its content roots.
 
-A game loads a model only when a scene names it, so without this a file the importer refuses is found at play time. The
+An app loads a model only when a scene names it, so without this a file the importer refuses is found at play time. The
 verdict is `<exe> --check-model=<file>` (src/Modules/BECore/Model/CLAUDE.md), one process per file.
 
     python3 CI/scripts/check_models.py --exe <exe> --root . --root tools/demo          (the engine)
-    python3 engine/CI/scripts/check_models.py --exe <exe> --root engine --root .       (a game)
+    python3 engine/CI/scripts/check_models.py --exe <exe> --root engine --root .       (an app)
 
 Every `.glb` under `<root>/assets/` is checked. Exit code 0 when every file was read (warnings are printed and never fail,
 and a root with no model is fine), 1 when a file was refused or got no verdict, 77 when the executable does not exist.
@@ -38,7 +38,7 @@ def models_of(roots: list[str]) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--exe", required=True, help="the game executable that judges the files")
+    parser.add_argument("--exe", required=True, help="the app executable that judges the files")
     parser.add_argument("--root", action="append", required=True, help="a content root; repeat for each one")
     args = parser.parse_args(argv)
     # A path or a sentence of the importer may hold what a cp1252 console cannot encode

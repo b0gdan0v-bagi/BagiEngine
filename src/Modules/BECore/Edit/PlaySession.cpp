@@ -9,7 +9,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
-#include <BECore/Time/GamePause.h>
+#include <BECore/Time/PlayPause.h>
 #include <BECore/Time/Time.h>
 #include <BECore/UI/UIVars.h>
 
@@ -84,7 +84,7 @@ namespace BECore {
             }
         }
         if (!inEditor) {
-            Play(false);  // the Game mode has nothing to edit with: it runs the scenes as they are
+            Play(false);  // the Play mode has nothing to edit with: it runs the scenes as they are
         } else if (_state == PlayState::Play) {
             _shownByEditor = true;
         }

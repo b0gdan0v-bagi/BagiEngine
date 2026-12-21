@@ -2,11 +2,11 @@
 
 You will take a small settings screen, a title, a toggle, a slider, a choice of language and an OK button, and change it four ways: a different canvas size, other words, other colours and a window shaped like a phone. You will see the engine check the screen on the sizes you ask for and tell you which control is too small to touch. Every block below is an excerpt of the example folder `docs/guide/examples/ui-screen/`, so you can open its files next to this page.
 
-You need the build from [Run the demo](run-the-demo.md) and the habit of the overlay folder from [Your first scene](first-scene.md). No C++ is written here: a screen is data, and the part of the game that answers its buttons is game code (the page says where).
+You need the build from [Run the demo](run-the-demo.md) and the habit of the overlay folder from [Your first scene](first-scene.md). No C++ is written here: a screen is data, and the part of the app that answers its buttons is app code (the page says where).
 
 ## Which way a screen is written
 
-The engine has one in-game UI, and it is its own: a **canvas** (`UICanvasComponent`) on a node holds a tree of elements, and the engine lays the tree out for the window it is in. The same tree can be written three ways:
+The engine has one in-app UI, and it is its own: a **canvas** (`UICanvasComponent`) on a node holds a tree of elements, and the engine lays the tree out for the window it is in. The same tree can be written three ways:
 
 - as XML, in the scene file or in a `.ui.xml` file. The demo's `Panel` node is written this way;
 - as HTML and CSS, in a `.ui.html` file with style sheets beside it. A compiler turns it into the XML of the same tree before anything else happens. This page uses this form, because designers and coding models already know the notation;
@@ -16,7 +16,7 @@ The first two are the default. The reason is the checks. The engine's own tools 
 
 ## Copy the example and run it
 
-The example is a folder laid out like a game's content. Copy it into a folder of your own and give that folder to the demo, as you did in the first scene:
+The example is a folder laid out like an app's content. Copy it into a folder of your own and give that folder to the demo, as you did in the first scene:
 
 <!-- command -->
 ```bash
@@ -77,10 +77,10 @@ The screen is HTML. The part with the toggle, the slider and the language choice
 
 From `docs/guide/examples/ui-screen/assets/ui/settings.ui.html`.
 
-- `id` is the name of the element. The engine's tools, the editor and your game code find an element by it, so give every element you care about an `id`.
+- `id` is the name of the element. The engine's tools, the editor and your app code find an element by it, so give every element you care about an `id`.
 - `data-widget` makes a control of a plain `div`: `toggle` is a row with a caption and a switch, `slider` a draggable bar. A `button` is a button.
-- `data-action` is the name of what happens when the control is used. The screen does not do it; the game listens for the name (see the next section).
-- `data-bind` names a **variable** that the control shows. The game sets the variable, and the control follows it.
+- `data-action` is the name of what happens when the control is used. The screen does not do it; the app listens for the name (see the next section).
+- `data-bind` names a **variable** that the control shows. The app sets the variable, and the control follows it.
 - `{#settings.title}` is a word from the string table (see Words below).
 
 The style sheet is CSS with a few engine words. The rules for the plate, the buttons and the portrait window:
@@ -142,7 +142,7 @@ From `tools/demo/config/SceneConfig.xml`. The `data-bind` is its `bind`, the `da
 
 ## A control owns no state
 
-Click the toggle with the mouse and nothing seems to happen: the switch does not move. That is on purpose. A control only reports the action; **the game decides** what the answer is and sets the variable that the control is bound to. Then the control follows the variable. So a screen cannot disagree with the game.
+Click the toggle with the mouse and nothing seems to happen: the switch does not move. That is on purpose. A control only reports the action; **the app decides** what the answer is and sets the variable that the control is bound to. Then the control follows the variable. So a screen cannot disagree with the app.
 
 You can see it over the control API. This script starts the demo with your folder and clicks `Sound` the way a player would:
 
@@ -152,7 +152,7 @@ import os
 import sys
 
 sys.path.insert(0, "tools/control")
-from bagi_session import GameSession
+from bagi_session import AppSession
 
 def find(element, name):
     if element.get("name") == name:
@@ -162,7 +162,7 @@ def find(element, name):
             return found
 
 
-session = GameSession()
+session = AppSession()
 try:
     session.launch(exe="build/macos-debug/bin/BagiDemo", extra=["--catalog"], content_overlay=os.path.expanduser("~/bagi-ui-screen"))
     session.step(3)
@@ -182,9 +182,9 @@ Save it as a file and run it from the root of the repository with `python3`. It 
 checked: False
 ```
 
-The click was taken by the element and it answered with the action name, `SettingsSound`, and a value. The toggle is still unchecked after the frames that followed, because no game code answered it. The demo's own panel does: the file `tools/demo/config/DemoBindings.xml` answers the action of its toggle and sets the variable ([Input actions](input-actions.md) shows it). A screen of your game gets such an answer of your game, in data or in C++; this page has none.
+The click was taken by the element and it answered with the action name, `SettingsSound`, and a value. The toggle is still unchecked after the frames that followed, because no app code answered it. The demo's own panel does: the file `tools/demo/config/DemoBindings.xml` answers the action of its toggle and sets the variable ([Input actions](input-actions.md) shows it). A screen of your app gets such an answer of your app, in data or in C++; this page has none.
 
-The text field is the one exception: it writes its bound variable itself, at every key, because a caret cannot wait for the game to answer each one. The demo's panel has one:
+The text field is the one exception: it writes its bound variable itself, at every key, because a caret cannot wait for the app to answer each one. The demo's panel has one:
 
 <!-- source: tools/demo/config/SceneConfig.xml -->
 ```xml
@@ -196,11 +196,11 @@ The text field is the one exception: it writes its bound variable itself, at eve
 </element>
 ```
 
-In HTML the same field is `<input data-bind="demoName" placeholder="Your name" maxlength="16">`. A click gives it the keyboard; `Enter`, `Escape` or a click outside gives it back. With `data-action` (`action` in XML), `Enter` sends that name, and the game reads the variable.
+In HTML the same field is `<input data-bind="demoName" placeholder="Your name" maxlength="16">`. A click gives it the keyboard; `Enter`, `Escape` or a click outside gives it back. With `data-action` (`action` in XML), `Enter` sends that name, and the app reads the variable.
 
 ## Words
 
-Every text on the screen is a `{#key}`. The table of words is a file of the game:
+Every text on the screen is a `{#key}`. The table of words is a file of the app:
 
 <!-- source: docs/guide/examples/ui-screen/config/UIStrings.xml -->
 ```xml
@@ -220,9 +220,9 @@ Every text on the screen is a `{#key}`. The table of words is a file of the game
 
 From `docs/guide/examples/ui-screen/config/UIStrings.xml`. The file has a second `language`, `ru`, with the same keys. `default` is the language the screen starts in, and the one it falls back to for a key that another language lacks. The names of the languages are written in themselves in both, so a player who has the wrong language on can still find the right button.
 
-The editor can edit this file too: **Assets > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running game. Its **Save** changes only what you edited, so the order and the comments of the file stay.
+The editor can edit this file too: **Assets > String Table** shows every key with one column per language, marks a word that a language lacks and switches the language of the running app. Its **Save** changes only what you edited, so the order and the comments of the file stay.
 
-In your copy, change `default="en"` to `default="ru"` and run: the title is `Настройки`, the sound is `Звук`, OK is `Готово`. A game changes the language while it runs (`UIStrings::SetLanguage`, which the language buttons ask for with their action `SettingsLanguage`); the file only decides where it starts. Nothing in this example answers `SettingsLanguage`, so its two language buttons do nothing here.
+In your copy, change `default="en"` to `default="ru"` and run: the title is `Настройки`, the sound is `Звук`, OK is `Готово`. An app changes the language while it runs (`UIStrings::SetLanguage`, which the language buttons ask for with their action `SettingsLanguage`); the file only decides where it starts. Nothing in this example answers `SettingsLanguage`, so its two language buttons do nothing here.
 
 A key that no language has is shown as the key, and the engine says so. Change `{#settings.ok}` in `settings.ui.html` to `{#settings.okay}` and run: the button reads `settings.okay`, and the log has
 
@@ -235,7 +235,7 @@ Put the key back before the next step.
 
 ## Colours
 
-The plate and the OK button take their colours by name, `var(--plate)` and `var(--ok)`, not as numbers. The names are **tokens** of a theme table, a second file of the game:
+The plate and the OK button take their colours by name, `var(--plate)` and `var(--ok)`, not as numbers. The names are **tokens** of a theme table, a second file of the app:
 
 <!-- source: docs/guide/examples/ui-screen/config/UIThemes.xml -->
 ```xml
@@ -252,18 +252,18 @@ The plate and the OK button take their colours by name, `var(--plate)` and `var(
 </UIThemes>
 ```
 
-From `docs/guide/examples/ui-screen/config/UIThemes.xml`. The `<contrast>` line says that `ok` has to stand out from `plate` by a ratio of 1.2 in every theme; nothing draws from it, the tools and a game's checks read it. Change `default="night"` to `default="day"` and run: the plate is a blue (it was dark grey) and the OK button a brighter green. The sky behind them does not change, because it is a quad of the scene and not a colour of the theme. A game switches themes while it runs, as it switches languages. The editor can edit this file too: **Assets > Theme Editor** has a swatch for each token, recolours the running game as you change it, and shows the contrast of the `<contrast>` pairs.
+From `docs/guide/examples/ui-screen/config/UIThemes.xml`. The `<contrast>` line says that `ok` has to stand out from `plate` by a ratio of 1.2 in every theme; nothing draws from it, the tools and an app's checks read it. Change `default="night"` to `default="day"` and run: the plate is a blue (it was dark grey) and the OK button a brighter green. The sky behind them does not change, because it is a quad of the scene and not a colour of the theme. An app switches themes while it runs, as it switches languages. The editor can edit this file too: **Assets > Theme Editor** has a swatch for each token, recolours the running app as you change it, and shows the contrast of the `<contrast>` pairs.
 
 ## Is it right on a phone
 
-A window the shape of a phone is the test a desktop screen fails first. You do not need a phone: a headless game has a window the control API can resize, with a density and a notch. The example folder has a script that does it for four windows and asks the engine for what its validator found:
+A window the shape of a phone is the test a desktop screen fails first. You do not need a phone: a headless app has a window the control API can resize, with a density and a notch. The example folder has a script that does it for four windows and asks the engine for what its validator found:
 
 <!-- command -->
 ```bash
 python3 docs/guide/examples/ui-screen/sizes.py $HOME/bagi-ui-screen
 ```
 
-Without the folder it checks the example itself. It starts `BagiDemo` with a copy of the folder (the game writes into its content folder, so the copy keeps yours), sets each size with `set_window`, steps a frame and reads `ui_tree`. It prints:
+Without the folder it checks the example itself. It starts `BagiDemo` with a copy of the folder (the app writes into its content folder, so the copy keeps yours), sets each size with `set_window`, steps a frame and reads `ui_tree`. It prints:
 
 <!-- illustration: the output of the script on the unchanged example; the scale and the issues are what the engine's validator reports -->
 ```text
@@ -287,9 +287,9 @@ phone, sideways  844x390 @3  scale 1.79  issues: none
 small phone      320x480 @2  scale 1.20  issues: none
 ```
 
-The small phone is clean, at a price you can read in the first line: the floor holds for every window, so the desktop screen is 1.2 times larger than its design as well. A smaller floor between the two is a choice you make for your game. Put `0.7` back when you want to go on with the example.
+The small phone is clean, at a price you can read in the first line: the floor holds for every window, so the desktop screen is 1.2 times larger than its design as well. A smaller floor between the two is a choice you make for your app. Put `0.7` back when you want to go on with the example.
 
-A game keeps this check in a test, so that a change that breaks a size fails `ctest` and not a player. The example has one: `GuideExamplesTest` (`tests/BECore/GuideExamplesTest.cpp`) loads the folder and runs its canvas over the engine's size matrix, `ValidateOnMatrix` (ten shapes of window, with and without a notch, each scale mode), once for every language of the table; it also asks that no word is cut. The matrix is run at the user scale 1.0: this screen has a plate of a fixed height, and at the larger scale a user may set for reading, it does not fit a small window. A screen of your game decides what it promises.
+An app keeps this check in a test, so that a change that breaks a size fails `ctest` and not a player. The example has one: `GuideExamplesTest` (`tests/BECore/GuideExamplesTest.cpp`) loads the folder and runs its canvas over the engine's size matrix, `ValidateOnMatrix` (ten shapes of window, with and without a notch, each scale mode), once for every language of the table; it also asks that no word is cut. The matrix is run at the user scale 1.0: this screen has a plate of a fixed height, and at the larger scale a user may set for reading, it does not fit a small window. A screen of your app decides what it promises.
 
 The editor can show the same thing as a picture. Its viewport has a size picker with phone shapes and an `Overlays` menu that draws the touch targets and the validator's findings on the screen (`src/Modules/BECore/UI/CLAUDE.md`, "Editor preview"). It reads the same element tree as the validator.
 
@@ -306,6 +306,6 @@ The line names the screen, the style sheet, the line in it and the property. The
 
 ## What you did
 
-You ran a screen of the engine's own canvas, written in HTML and CSS, from a folder of content: the same tree the XML spells, which is why the tools can read and check it. You saw that a control reports an action and the game answers it, changed the words and the colours of the screen by changing two files, and asked the engine whether it fits a phone, a notch and a high density, and why one size does not.
+You ran a screen of the engine's own canvas, written in HTML and CSS, from a folder of content: the same tree the XML spells, which is why the tools can read and check it. You saw that a control reports an action and the app answers it, changed the words and the colours of the screen by changing two files, and asked the engine whether it fits a phone, a notch and a high density, and why one size does not.
 
 Next: [A prefab and its overrides](prefab.md), a scene node written once and used many times with changes of its own.

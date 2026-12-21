@@ -317,7 +317,7 @@ def test_a_preset_that_asks_for_a_cleanup_is_refused_before_anything_without_ble
             return super().open(job)
 
     preset = artgen_preset.find_preset("toy", cleaning_game)
-    request = artgen_service.Request(preset, "rook", out_dir=tmp_path / "out", seed=7, game_root=cleaning_game)
+    request = artgen_service.Request(preset, "rook", out_dir=tmp_path / "out", seed=7, app_root=cleaning_game)
     with pytest.raises(RequestError, match="asks for a cleanup in Blender and none is found.*--blender.*blenderProgram"):
         artgen_service.generate(request, Watching())
     assert opened == [] and not (tmp_path / "out").exists()
@@ -463,7 +463,7 @@ def test_clean_refuses_what_it_can_see_is_wrong_with_exit_2(glb, tmp_path, place
 
 def test_generate_takes_the_blender_of_the_flag_else_the_settings(cleaning_game, tmp_path, capsys):
     blender = blender_in(tmp_path)
-    flags = ["--generator", "fake", "--game-root", str(cleaning_game), "--preset", "toy", "--subject", "rook", "--count", "1", "--seed", "7"]
+    flags = ["--generator", "fake", "--app-root", str(cleaning_game), "--preset", "toy", "--subject", "rook", "--count", "1", "--seed", "7"]
     assert artgen.main(["generate", *flags, "--blender", str(blender)]) == 0
     assert (cleaning_game / "artgen" / "out" / "rook_7.glb").read_bytes() == CLEANED
     (cleaning_game / "artgen" / "out" / "rook_7.glb").unlink()

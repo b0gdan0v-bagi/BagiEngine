@@ -9,7 +9,7 @@
 
 namespace BECore {
 
-    /// The lines of the Game overlay for @p stats (the last frame) and the heap @p totals; @p allocTracking: whether the build counts
+    /// The lines of the Play mode overlay for @p stats (the last frame) and the heap @p totals; @p allocTracking: whether the build counts
     /// allocations (AllocTracker::kEnabled). Pure, so a test reads the text without a renderer
     [[nodiscard]] Vector<String> FormatOverlayLines(const FrameStats& stats, const AllocTotals& totals, bool allocTracking);
 

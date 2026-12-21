@@ -18,7 +18,7 @@ namespace BECore {
             const String context = source.GatherJson();
             call.Reply([&context](JsonWriter& writer) { writer.Raw(context); });
         });
-        service.DescribeMethod(kMethod, {"The context the Todo tab attaches to a new entry: the selected node and asset, the scene, the game, the engine branch and commit, the last Viewport "
+        service.DescribeMethod(kMethod, {"The context the Todo tab attaches to a new entry: the selected node and asset, the scene, the app, the engine branch and commit, the last Viewport "
                                          "capture's path and the log tail. Read only; keys with no value are left out",
                                          {},
                                          /*quiet=*/true});

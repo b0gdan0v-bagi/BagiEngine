@@ -17,7 +17,7 @@ namespace BECore {
     namespace {
 
         constexpr const char* kNothingToTakeBack = "there is nothing to take back";
-        constexpr const char* kNotWhilePlaying = "the game runs: a node file is changed while the scenes are edited";
+        constexpr const char* kNotWhilePlaying = "the app runs: a node file is changed while the scenes are edited";
         constexpr const char* kOtherScene = "the apply was made in another scene";
         constexpr const char* kFileMoved = "the node file changed since the apply";
 

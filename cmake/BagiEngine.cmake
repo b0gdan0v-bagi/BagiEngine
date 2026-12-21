@@ -9,8 +9,8 @@
 # It is include()d, not add_subdirectory()'d, on purpose: the compile definitions, exception flags
 # and output directories set here must apply to the game's targets as well.
 #
-# Public API (defined below): be_add_module, be_add_game_reflection, be_add_game_executable, be_add_headless_executable, be_deploy_vulkan_loader,
-# be_add_game_tests, be_add_game_control_tests, be_add_game_tables_check, be_add_game_scenario_tests, be_link_engine, be_force_include_pch.
+# Public API (defined below): be_add_module, be_add_app_reflection, be_add_app_executable, be_add_headless_executable, be_deploy_vulkan_loader,
+# be_add_app_tests, be_add_app_control_tests, be_add_app_tables_check, be_add_app_scenario_tests, be_link_engine, be_force_include_pch.
 # =============================================================================
 include_guard(GLOBAL)
 
@@ -216,8 +216,8 @@ endif()
 # =============================================================================
 # Added after the exception options above on purpose: gtest then inherits the same
 # -fno-exceptions / ENGINE_NO_EXCEPTIONS as the test translation units.
-option(ENGINE_BUILD_TESTS "Build the gtest executables (BagiEngineTests and the game test executables)" ON)
-# How be_add_game_tests registers a gtest executable with ctest (the function's comment says why shards are the default)
+option(ENGINE_BUILD_TESTS "Build the gtest executables (BagiEngineTests and the app test executables)" ON)
+# How be_add_app_tests registers a gtest executable with ctest (the function's comment says why shards are the default)
 option(ENGINE_TESTS_PER_CASE "One ctest entry and process per gtest case instead of ENGINE_TEST_SHARDS shards" OFF)
 set(ENGINE_TEST_SHARDS 16 CACHE STRING "ctest entries (gtest shards) per gtest executable")
 if(NOT ENGINE_TEST_SHARDS MATCHES "^[1-9][0-9]*$")
@@ -400,7 +400,7 @@ endif()
 
 # The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
 # and tests/CMakeLists.txt the tests that include their headers
-set(BE_EDITOR_WIDGET_FOLDERS "ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|GamePanel|McpConnect|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Todo|Viewport")
+set(BE_EDITOR_WIDGET_FOLDERS "AppPanel|ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|McpConnect|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Todo|Viewport")
 
 # =============================================================================
 # Python Virtual Environment Detection
@@ -555,7 +555,7 @@ endfunction()
 # core with WHOLE_ARCHIVE (be_link_engine without WITH_RUNTIME: no renderer, no SDL runtime) and GamesModule. LINK adds the
 # program's own modules as ordinary static libraries. It reuses the PCH of BECoreModule like every other target.
 # Its third-party notices are <Name>.notices.txt next to it (cmake/BagiNotices.cmake, PER_TARGET: it shares the folder with games).
-# NOTICES (default <top-level source dir>/THIRD_PARTY_NOTICES.md when it exists): the game's own table for that file.
+# NOTICES (default <top-level source dir>/THIRD_PARTY_NOTICES.md when it exists): the app's own table for that file.
 function(be_add_headless_executable NAME)
     cmake_parse_arguments(ARG "" "NOTICES" "SOURCES;LINK" ${ARGN})
 
@@ -582,10 +582,10 @@ function(be_add_headless_executable NAME)
 
     be_deploy_runtime_libs(${NAME})
 
-    be_game_notices_table(_GAME_NOTICES "${CMAKE_SOURCE_DIR}" "${ARG_NOTICES}")
+    be_app_notices_table(_APP_NOTICES "${CMAKE_SOURCE_DIR}" "${ARG_NOTICES}")
     set(_NOTICES_ARGS "")
-    if(_GAME_NOTICES)
-        set(_NOTICES_ARGS GAME_NOTICES "${_GAME_NOTICES}")
+    if(_APP_NOTICES)
+        set(_NOTICES_ARGS APP_NOTICES "${_APP_NOTICES}")
     endif()
     be_add_third_party_notices(${NAME} PER_TARGET ${_NOTICES_ARGS})
 endfunction()
@@ -632,7 +632,7 @@ endfunction()
 # Find Python for the reflection code generator
 find_package(Python3 COMPONENTS Interpreter)
 
-# Engine target whose reflected classes are the base for every game (factory bases such as IComponent, IGame)
+# Engine target whose reflected classes are the base for every game (factory bases such as IComponent, IApp)
 set(BAGI_ENGINE_REFLECTION_TARGET BECoreModule)
 
 if(Python3_FOUND)
@@ -698,7 +698,7 @@ if(Python3_FOUND)
 
     # add_reflection_target(<Target>)
     # Engine-side reflection. Dirs are read from CI/meta_generator/reflection_targets.json for <Target>.
-    # Do not use it for game modules (see be_add_game_reflection): the file lists engine directories only.
+    # Do not use it for game modules (see be_add_app_reflection): the file lists engine directories only.
     #
     # This will:
     #   1. Run meta_generator.py with caching (only re-parses changed files)
@@ -708,12 +708,12 @@ if(Python3_FOUND)
         _be_run_meta_generator(${TARGET_NAME} --target ${TARGET_NAME} --project-root ${BAGI_ENGINE_DIR})
     endfunction()
 
-    # be_add_game_reflection(<Target> [SOURCE_DIRS <dirs>...] [INCLUDE_DIRS <dirs>...])
+    # be_add_app_reflection(<Target> [SOURCE_DIRS <dirs>...] [INCLUDE_DIRS <dirs>...])
     # Reflection for a game module. Scans SOURCE_DIRS (default <current dir>/src) for BE_CLASS / BE_REFLECT_FIELD;
-    # the engine's reflected headers are parsed as reference only, so factory bases such as IComponent or IGame
+    # the engine's reflected headers are parsed as reference only, so factory bases such as IComponent or IApp
     # are known and the game's classes register with them. Generated files go to the shared Generated/ dir.
     # INCLUDE_DIRS (default <current dir>/src) are used to compute the #include path of the game's headers.
-    function(be_add_game_reflection TARGET_NAME)
+    function(be_add_app_reflection TARGET_NAME)
         cmake_parse_arguments(ARG "" "" "SOURCE_DIRS;INCLUDE_DIRS" ${ARGN})
         if(NOT ARG_SOURCE_DIRS)
             set(ARG_SOURCE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -741,8 +741,8 @@ else()
         message(WARNING "add_reflection_target: Skipped (Python3 not found)")
     endfunction()
 
-    function(be_add_game_reflection TARGET_NAME)
-        message(WARNING "be_add_game_reflection: Skipped (Python3 not found)")
+    function(be_add_app_reflection TARGET_NAME)
+        message(WARNING "be_add_app_reflection: Skipped (Python3 not found)")
     endfunction()
 endif()
 
@@ -777,7 +777,7 @@ if(ENGINE_WITH_WEBGL)
     add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/WebGl)
 endif()
 
-# Game infrastructure (IGame, GameManager). Concrete games live outside the engine and register through it.
+# Game infrastructure (IApp, AppManager). Concrete games live outside the engine and register through it.
 add_subdirectory(${BAGI_ENGINE_DIR}/src/Modules/Games)
 
 # The Luau binding of BECore/Scripting and ScriptComponent; be_link_engine() links it into every executable
@@ -875,20 +875,20 @@ function(be_deploy_vulkan_loader TARGET_NAME)
     endif()
 endfunction()
 
-# be_link_content_roots(<target> ENGINE <dir> [GAME <dir>])
+# be_link_content_roots(<target> ENGINE <dir> [APP <dir>])
 # The absolute content roots of a desktop executable, in the one source that may name this checkout: a generated file of a tiny
 # static library <target>ContentRoots (no PCH, no forced include, so its compile costs nothing) that defines
-# BagiContentRoots::kEngine / kGame, read by src/main.cpp and tests/Common/EngineEnvironment.cpp. They used to be -D defines
+# BagiContentRoots::kEngine / kApp, read by src/main.cpp and tests/Common/EngineEnvironment.cpp. They used to be -D defines
 # on every source of the target, which made every object's cache key depend on the checkout path (cmake/BagiCompilerCache.cmake).
 function(be_link_content_roots TARGET_NAME)
-    cmake_parse_arguments(ARG "" "ENGINE;GAME" "" ${ARGN})
+    cmake_parse_arguments(ARG "" "ENGINE;APP" "" ${ARGN})
     set(ROOTS_TARGET ${TARGET_NAME}ContentRoots)
     set(ROOTS_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/${ROOTS_TARGET}.cpp")
     set(ROOTS_DECLARATIONS "extern const char* const kEngine;\n")
     set(ROOTS_DEFINITIONS "const char* const kEngine = R\"BagiRoot(${ARG_ENGINE})BagiRoot\";\n")
-    if(ARG_GAME)
-        string(APPEND ROOTS_DECLARATIONS "extern const char* const kGame;\n")
-        string(APPEND ROOTS_DEFINITIONS "const char* const kGame = R\"BagiRoot(${ARG_GAME})BagiRoot\";\n")
+    if(ARG_APP)
+        string(APPEND ROOTS_DECLARATIONS "extern const char* const kApp;\n")
+        string(APPEND ROOTS_DEFINITIONS "const char* const kApp = R\"BagiRoot(${ARG_APP})BagiRoot\";\n")
     endif()
     # file(GENERATE) leaves the file alone when its content is the same, so a reconfigure does not rebuild it
     file(GENERATE OUTPUT "${ROOTS_SOURCE}" CONTENT
@@ -901,16 +901,16 @@ ${ROOTS_DECLARATIONS}${ROOTS_DEFINITIONS}}  // namespace BagiContentRoots
     target_link_libraries(${TARGET_NAME} PRIVATE ${ROOTS_TARGET})
 endfunction()
 
-# be_add_game_executable(<Name> [GAME_ROOT <dir>] [NOTICES <file>] [SOURCES <files>...] [MODULES <targets>...])
-# Executable for one game: the engine's main.cpp, the engine runtime (WHOLE_ARCHIVE) and the game's modules
-# (WHOLE_ARCHIVE too, otherwise their IGame/IComponent registrations are dropped by the linker).
-# GAME_ROOT (default: current dir) is the game's content root with config/ and assets/ on top of the engine's. On the desktop the
+# be_add_app_executable(<Name> [APP_ROOT <dir>] [NOTICES <file>] [SOURCES <files>...] [MODULES <targets>...])
+# Executable for one app: the engine's main.cpp, the engine runtime (WHOLE_ARCHIVE) and the app's modules
+# (WHOLE_ARCHIVE too, otherwise their IApp/IComponent registrations are dropped by the linker).
+# APP_ROOT (default: current dir) is the app's content root with config/ and assets/ on top of the engine's. On the desktop the
 # roots reach main.cpp through be_link_content_roots; on the web they are virtual paths (-D defines, cmake/BagiWeb.cmake).
-# NOTICES (default <GAME_ROOT>/THIRD_PARTY_NOTICES.md when it exists): the game's own table for the third-party notices file (cmake/BagiNotices.cmake).
-function(be_add_game_executable NAME)
-    cmake_parse_arguments(ARG "" "GAME_ROOT;NOTICES" "SOURCES;MODULES" ${ARGN})
-    if(NOT ARG_GAME_ROOT)
-        set(ARG_GAME_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
+# NOTICES (default <APP_ROOT>/THIRD_PARTY_NOTICES.md when it exists): the app's own table for the third-party notices file (cmake/BagiNotices.cmake).
+function(be_add_app_executable NAME)
+    cmake_parse_arguments(ARG "" "APP_ROOT;NOTICES" "SOURCES;MODULES" ${ARGN})
+    if(NOT ARG_APP_ROOT)
+        set(ARG_APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
     endif()
 
     set(ENGINE_MAIN ${BAGI_ENGINE_DIR}/src/main.cpp)
@@ -942,11 +942,11 @@ function(be_add_game_executable NAME)
     )
     if(ENGINE_TARGET_WEB)
         # An HTML page with the content as a preloaded package; the roots are virtual paths (cmake/BagiWeb.cmake)
-        be_web_configure_target(${NAME} GAME_ROOT ${ARG_GAME_ROOT})
+        be_web_configure_target(${NAME} APP_ROOT ${ARG_APP_ROOT})
     elseif(ENGINE_TARGET_ANDROID)
         # The content goes into the APK (tools/mobile/android_apk.py), so nothing names the checkout; the cook needs the host to run the game
     else()
-        be_link_content_roots(${NAME} ENGINE "${BAGI_ENGINE_DIR}" GAME "${ARG_GAME_ROOT}")
+        be_link_content_roots(${NAME} ENGINE "${BAGI_ENGINE_DIR}" APP "${ARG_APP_ROOT}")
 
         # <Name>Cook: the release content of this executable, cooked and verified by the executable itself (the layout hash is the one of
         # the types linked into it: src/Modules/BECore/Cook/CLAUDE.md). Not in ALL, so no developer preset runs it. The web page takes
@@ -961,11 +961,11 @@ function(be_add_game_executable NAME)
 
     be_deploy_runtime_libs(${NAME})
 
-    # The licence notices of the release: the engine's table plus the game's own (default <GAME_ROOT>/THIRD_PARTY_NOTICES.md)
-    be_game_notices_table(_GAME_NOTICES "${ARG_GAME_ROOT}" "${ARG_NOTICES}")
+    # The licence notices of the release: the engine's table plus the app's own (default <APP_ROOT>/THIRD_PARTY_NOTICES.md)
+    be_app_notices_table(_APP_NOTICES "${ARG_APP_ROOT}" "${ARG_NOTICES}")
     set(_NOTICES_ARGS "")
-    if(_GAME_NOTICES)
-        set(_NOTICES_ARGS GAME_NOTICES "${_GAME_NOTICES}")
+    if(_APP_NOTICES)
+        set(_NOTICES_ARGS APP_NOTICES "${_APP_NOTICES}")
     endif()
     be_add_third_party_notices(${NAME} ${_NOTICES_ARGS})
     if(ENGINE_BUILD_TESTS AND Python3_FOUND)
@@ -973,8 +973,8 @@ function(be_add_game_executable NAME)
         be_third_party_notices_file(_NOTICES_FILE ${NAME})
         set(_NOTICES_VERIFY ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/third_party_notices_bundle.py verify
             --root ${BAGI_ENGINE_DIR} --bundle "${_NOTICES_FILE}" --skip-missing ${BE_NOTICES_PLATFORM_ARGS})
-        if(_GAME_NOTICES)
-            list(APPEND _NOTICES_VERIFY --game-notices "${_GAME_NOTICES}")
+        if(_APP_NOTICES)
+            list(APPEND _NOTICES_VERIFY --app-notices "${_APP_NOTICES}")
         endif()
         add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
         set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)
@@ -982,7 +982,7 @@ function(be_add_game_executable NAME)
         # --check-model is a mode of a desktop build only. The script globs when it runs, so a model added later needs no configure
         if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE)
             add_test(NAME ${NAME}ModelCheck COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/CI/scripts/check_models.py
-                --exe $<TARGET_FILE:${NAME}> --root ${BAGI_ENGINE_DIR} --root ${ARG_GAME_ROOT})
+                --exe $<TARGET_FILE:${NAME}> --root ${BAGI_ENGINE_DIR} --root ${ARG_APP_ROOT})
             set_tests_properties(${NAME}ModelCheck PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600 LABELS smoke)
         endif()
     endif()
@@ -997,9 +997,9 @@ function(be_add_game_executable NAME)
 
     if(ENGINE_TARGET_ANDROID)
         be_third_party_notices_file(_ANDROID_NOTICES ${NAME})
-        be_android_configure_target(${NAME} GAME_ROOT "${ARG_GAME_ROOT}" NOTICES_FILE "${_ANDROID_NOTICES}")
+        be_android_configure_target(${NAME} APP_ROOT "${ARG_APP_ROOT}" NOTICES_FILE "${_ANDROID_NOTICES}")
     else()
-        be_add_export_manifest(${NAME} GAME_ROOT "${ARG_GAME_ROOT}" VULKAN_LOADER "${_EXPORT_VULKAN_LOADER}")
+        be_add_export_manifest(${NAME} APP_ROOT "${ARG_APP_ROOT}" VULKAN_LOADER "${_EXPORT_VULKAN_LOADER}")
     endif()
 
     if(MSVC AND BAGI_NATVIS_FILES)
@@ -1031,7 +1031,7 @@ if(ENGINE_BUILD_TESTS)
     # leaves out extended, the label of an entry that only the full run (<preset>-all) needs; a game marks its own entry so in
     # set_tests_properties.
 
-    # be_add_game_tests(<Name> SOURCES <files>... [LINK <targets>...] [WHOLE_ARCHIVE <targets>...] [SHARDS <n>] [PROPERTIES <name> <value>...])
+    # be_add_app_tests(<Name> SOURCES <files>... [LINK <targets>...] [WHOLE_ARCHIVE <targets>...] [SHARDS <n>] [PROPERTIES <name> <value>...])
     # gtest executable on top of BagiEngineTestSupport, registered with ctest as SHARDS (default ENGINE_TEST_SHARDS) entries
     # <Name>.Shard<k>: gtest's own sharding (GTEST_TOTAL_SHARDS / GTEST_SHARD_INDEX in the entry's environment) deals the
     # cases out by index, so the cases of one slow suite land in different shards and a shard is a few seconds. Starting the engine
@@ -1054,12 +1054,12 @@ if(ENGINE_BUILD_TESTS)
     # truncates it). A test that cannot keep to this gets RUN_SERIAL (alone in the run) or a RESOURCE_LOCK
     # (not beside the tests with the same lock) in set_tests_properties; none of the engine's gtest cases
     # needs either.
-    function(be_add_game_tests NAME)
+    function(be_add_app_tests NAME)
         cmake_parse_arguments(ARG "" "SHARDS" "SOURCES;LINK;WHOLE_ARCHIVE;PROPERTIES" ${ARGN})
         if(NOT DEFINED ARG_SHARDS)
             set(ARG_SHARDS ${ENGINE_TEST_SHARDS})
         elseif(NOT ARG_SHARDS MATCHES "^[1-9][0-9]*$")
-            message(FATAL_ERROR "be_add_game_tests(${NAME}): SHARDS must be a positive integer, not '${ARG_SHARDS}'")
+            message(FATAL_ERROR "be_add_app_tests(${NAME}): SHARDS must be a positive integer, not '${ARG_SHARDS}'")
         endif()
 
         add_executable(${NAME} ${ARG_SOURCES})
@@ -1080,7 +1080,7 @@ if(ENGINE_BUILD_TESTS)
         be_link_engine(${NAME})
         target_link_libraries(${NAME} PRIVATE BagiEngineTestSupport SDLModule GamesModule ${ARG_LINK})
         # Modules whose components must be creatable by name from a scene file (the registration is a static initializer that a plain link drops
-        # when no test names the class), the way be_add_game_executable links the game's modules
+        # when no test names the class), the way be_add_app_executable links the game's modules
         foreach(MODULE ${ARG_WHOLE_ARCHIVE})
             target_link_libraries(${NAME} PRIVATE $<LINK_LIBRARY:WHOLE_ARCHIVE,${MODULE}>)
         endforeach()
@@ -1115,7 +1115,7 @@ if(ENGINE_BUILD_TESTS)
         endforeach()
     endfunction()
 
-    # be_add_game_control_tests(<ExeTarget> [SCRIPT <file>])
+    # be_add_app_control_tests(<ExeTarget> [SCRIPT <file>])
     # ctest entry <ExeTarget>ControlSmoke: starts the game executable with the control API on a free port and plays a
     # short scenario over WebSocket, once on the real clock and once with --manual-clock (the default is the game-neutral
     # smoke tools/control/tests/smoke.py: the common methods, no game rules; a game with rules passes its own SCRIPT with
@@ -1130,13 +1130,13 @@ if(ENGINE_BUILD_TESTS)
     # it is not RUN_SERIAL, which would stop every other test while it runs. TIMEOUT 120 covers the usual run (a few
     # seconds) and one retry with a wide margin; a stuck game is cut off by the script's own limits (30 s
     # startup, 15 s shutdown) or by this one.
-    function(be_add_game_control_tests EXE_TARGET)
+    function(be_add_app_control_tests EXE_TARGET)
         cmake_parse_arguments(ARG "" "SCRIPT" "" ${ARGN})
         if(NOT ARG_SCRIPT)
             set(ARG_SCRIPT ${BAGI_ENGINE_DIR}/tools/control/tests/smoke.py)
         endif()
         if(NOT Python3_FOUND)
-            message(WARNING "be_add_game_control_tests(${EXE_TARGET}): Python3 not found, the control smoke test is not registered")
+            message(WARNING "be_add_app_control_tests(${EXE_TARGET}): Python3 not found, the control smoke test is not registered")
             return()
         endif()
 
@@ -1151,14 +1151,14 @@ if(ENGINE_BUILD_TESTS)
         )
     endfunction()
 
-    # be_add_game_cook_test(<ExeTarget>)
+    # be_add_app_cook_test(<ExeTarget>)
     # ctest entry <ExeTarget>CookVerify: the executable cooks the content of its own roots into a folder of its own under the build
     # folder and reads the result back against the XML (--cook-verify), so a config of the game that the cook cannot read, or reads
     # differently from the XML, fails here and not on the release machine (src/Modules/BECore/Cook/CLAUDE.md). The test needs the types
     # of the executable and nothing of a window, a GPU or a port: no RESOURCE_LOCK. Call it from the game's CMakeLists, never from the
     # engine's tests/. A missing executable is a skip: the script prints the line SKIP_REGULAR_EXPRESSION matches (cmake -P cannot
     # return 77, the code the siblings skip with)
-    function(be_add_game_cook_test EXE_TARGET)
+    function(be_add_app_cook_test EXE_TARGET)
         set(TEST_NAME ${EXE_TARGET}CookVerify)
         add_test(NAME ${TEST_NAME}
             COMMAND ${CMAKE_COMMAND}
@@ -1172,28 +1172,28 @@ if(ENGINE_BUILD_TESTS)
         )
     endfunction()
 
-    # be_add_game_tables_check(NAME <ctest name> MANIFEST <file> OUT_DIR <dir> [CSV_DIR <dir> SCHEMA <file>])
+    # be_add_app_tables_check(NAME <ctest name> MANIFEST <file> OUT_DIR <dir> [CSV_DIR <dir> SCHEMA <file>])
     # ctest entry <NAME>: tools/tables/tables.py check, which holds that every config the manifest names is the file its generator
     # wrote (tools/tables/CLAUDE.md), so a hand edit of a generated config fails here and names the file. With CSV_DIR and SCHEMA
     # (both or neither: the stale check needs the schema) it also imports the sheets in memory and fails when a config is not what they
     # give now, so a sheet changed without a re-import is caught; a game commits its schema file (tools/schema/export_schema.py). It
     # reads files only and starts no process of the game: no RESOURCE_LOCK, no label (cheap, so in the everyday run). A relative
     # MANIFEST, OUT_DIR, CSV_DIR or SCHEMA is taken from the calling CMakeLists. Call it from the game's CMakeLists, as the control tests.
-    function(be_add_game_tables_check)
+    function(be_add_app_tables_check)
         cmake_parse_arguments(ARG "" "NAME;MANIFEST;OUT_DIR;CSV_DIR;SCHEMA" "" ${ARGN})
         foreach(required NAME MANIFEST OUT_DIR)
             if(NOT ARG_${required})
-                message(FATAL_ERROR "be_add_game_tables_check: ${required} is required")
+                message(FATAL_ERROR "be_add_app_tables_check: ${required} is required")
             endif()
         endforeach()
         if(ARG_CSV_DIR AND NOT ARG_SCHEMA)
-            message(FATAL_ERROR "be_add_game_tables_check(${ARG_NAME}): CSV_DIR needs SCHEMA (the stale check imports the sheets)")
+            message(FATAL_ERROR "be_add_app_tables_check(${ARG_NAME}): CSV_DIR needs SCHEMA (the stale check imports the sheets)")
         endif()
         if(ARG_SCHEMA AND NOT ARG_CSV_DIR)
-            message(FATAL_ERROR "be_add_game_tables_check(${ARG_NAME}): SCHEMA needs CSV_DIR (the stale check reads the sheets)")
+            message(FATAL_ERROR "be_add_app_tables_check(${ARG_NAME}): SCHEMA needs CSV_DIR (the stale check reads the sheets)")
         endif()
         if(NOT Python3_FOUND)
-            message(WARNING "be_add_game_tables_check(${ARG_NAME}): Python3 not found, the tables check is not registered")
+            message(WARNING "be_add_app_tables_check(${ARG_NAME}): Python3 not found, the tables check is not registered")
             return()
         endif()
 
@@ -1211,11 +1211,11 @@ if(ENGINE_BUILD_TESTS)
         set_tests_properties(${ARG_NAME} PROPERTIES TIMEOUT 60)
     endfunction()
 
-    # be_add_game_scenario_tests(<ExeTarget> DIR <folder> [INVARIANTS <module>])
+    # be_add_app_scenario_tests(<ExeTarget> DIR <folder> [INVARIANTS <module>])
     # One ctest entry <ExeTarget>Scenario.<file name without extension> per *.jsonl file of DIR (relative to the calling
     # CMakeLists): a scenario file (a recorded control session, tools/control/CLAUDE.md, "Scenario files") that
     # tools/control/bagi_play.py plays against the game executable. A new file shows up at the next build (the glob is
-    # CONFIGURE_DEPENDS), with no CMake edit. Same rules as be_add_game_control_tests: call it from the game's CMakeLists,
+    # CONFIGURE_DEPENDS), with no CMake edit. Same rules as be_add_app_control_tests: call it from the game's CMakeLists,
     # a missing executable is a skip (77), a folder without files registers nothing. The scenarios share the lock of the
     # smoke test: each starts a game with the control API, and one lock keeps the games of one ctest run apart while the
     # unit tests run beside them (a port is chosen free per run; the player retries once when it was taken in between).
@@ -1224,13 +1224,13 @@ if(ENGINE_BUILD_TESTS)
     # module's invariants after every call. A defect whose scenario has no `expect` that fails (a version that goes back,
     # a game's invariant) stays fixed too, which bagi_play alone does not see. The replay starts a fresh game from the
     # scenario header, so the header's flags must hold --headless and --manual-clock. Without INVARIANTS nothing changes.
-    function(be_add_game_scenario_tests EXE_TARGET)
+    function(be_add_app_scenario_tests EXE_TARGET)
         cmake_parse_arguments(ARG "" "DIR;INVARIANTS" "" ${ARGN})
         if(NOT ARG_DIR)
-            message(FATAL_ERROR "be_add_game_scenario_tests(${EXE_TARGET}): DIR is required")
+            message(FATAL_ERROR "be_add_app_scenario_tests(${EXE_TARGET}): DIR is required")
         endif()
         if(NOT Python3_FOUND)
-            message(WARNING "be_add_game_scenario_tests(${EXE_TARGET}): Python3 not found, the scenario tests are not registered")
+            message(WARNING "be_add_app_scenario_tests(${EXE_TARGET}): Python3 not found, the scenario tests are not registered")
             return()
         endif()
 
@@ -1238,7 +1238,7 @@ if(ENGINE_BUILD_TESTS)
         if(ARG_INVARIANTS)
             cmake_path(ABSOLUTE_PATH ARG_INVARIANTS BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} NORMALIZE OUTPUT_VARIABLE INVARIANTS_MODULE)
             if(NOT EXISTS ${INVARIANTS_MODULE})
-                message(FATAL_ERROR "be_add_game_scenario_tests(${EXE_TARGET}): INVARIANTS file ${INVARIANTS_MODULE} does not exist")
+                message(FATAL_ERROR "be_add_app_scenario_tests(${EXE_TARGET}): INVARIANTS file ${INVARIANTS_MODULE} does not exist")
             endif()
         endif()
         file(GLOB SCENARIO_FILES CONFIGURE_DEPENDS "${SCENARIO_DIR}/*.jsonl")

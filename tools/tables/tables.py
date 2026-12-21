@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Turns the CSV sheets of a game's balance tables into generated, checked XML configs of reflected types, and checks that nobody edited them.
+"""Turns the CSV sheets of an app's balance tables into generated, checked XML configs of reflected types, and checks that nobody edited them.
 
     tables.py fetch  --manifest tables.json --csv-dir sheets [--spreadsheet ID] [--base-url URL] [--timeout SECONDS]
-    tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --game G [--root R])
+    tables.py import --manifest tables.json --csv-dir sheets --out-dir config  (--schema schema.json | --exe BUILT_GAME | --preset P --app G [--root R])
     tables.py export --manifest tables.json --out-dir config --csv-dir sheets  (the schema source of `import`) [--force]
     tables.py check  --manifest tables.json --out-dir config  [--csv-dir sheets  (the schema source of `import`)]
 
 `fetch` downloads every sheet of the manifest from the Google spreadsheet it names (shared as "Anyone with the link: Viewer") into the CSV folder, all or
 none, so the folder is the offline copy `import` reads; `import` never touches the network. `import` checks every cell against the schema of the
-game, a JSON file or the built game asked for it (`tools/schema/export_schema.py`, `--startup-timeout SECONDS`; this tool never knows a game type),
+app, a JSON file or the built app asked for it (`tools/schema/export_schema.py`, `--startup-timeout SECONDS`; this tool never knows an app type),
 lists every error as `<sheet>!<cell> (<column>): <message>` (up to MAX_ERRORS) and writes nothing when there is one. `check` reads the generated
 header of each config of the manifest, prints `ok <path>` for a good one and reports a missing file, a missing header or a body that no longer
 matches its hash; with `--csv-dir` and a schema source it also imports the sheets in memory and reports a config that is not what they give now
@@ -17,7 +17,7 @@ config files of the manifest and writes one CSV sheet per table, in the cell for
 value (every other value, and every attribute or element no column claims, is an error named `<file>.xml: <place in the XML>: <message>`); a sheet
 that already exists is replaced only with `--force`, since the designer's notes and column order are not in the config. Exit code: 0 ok, 1 errors in
 the data (a config `export` cannot write as sheets, a sheet in the way), a hand-edited or stale config or a sheet that could not be fetched, 2 a bad
-command line (`--csv-dir` without a schema source or the reverse is one), manifest, schema (also a game that cannot give it), sheet file or config
+command line (`--csv-dir` without a schema source or the reverse is one), manifest, schema (also an app that cannot give it), sheet file or config
 file that is missing or not XML. Standard library only.
 """
 
@@ -31,7 +31,7 @@ from csv_table import SheetError, read_sheet, write_sheet
 from fetch import FetchError, fetch_sheet, sheet_url
 from manifest import ManifestError, load_manifest, read_manifest, walk_specs
 from schema_model import Schema, SchemaError
-from schema_source import DEFAULT_STARTUP_TIMEOUT, load_schema_file, schema_from_game, schema_from_preset
+from schema_source import DEFAULT_STARTUP_TIMEOUT, load_schema_file, schema_from_app, schema_from_preset
 from table_export import ConfigFileError, ExportError, export_config
 from table_import import DataError, TableRows, link_rows, read_table
 from table_tree import ConfigTree, resolve_tables
@@ -221,28 +221,28 @@ def _print_errors(errors: Sequence[object], outcome: str) -> None:
 def _add_schema_arguments(parser: argparse.ArgumentParser) -> None:
     """The ways to name the schema, the same for every command that needs one."""
     parser.add_argument("--schema", type=Path, help="the JSON of tools/schema/export_schema.py")
-    parser.add_argument("--exe", type=Path, help="a built game, started to give its schema")
-    parser.add_argument("--preset", help="the CMake preset that built the game (with --game): the executable is <root>/build/<preset>/bin/<game>")
-    parser.add_argument("--game", help="the executable name for --preset, e.g. BagiMahjong")
+    parser.add_argument("--exe", type=Path, help="a built app, started to give its schema")
+    parser.add_argument("--preset", help="the CMake preset that built the app (with --app): the executable is <root>/build/<preset>/bin/<app>")
+    parser.add_argument("--app", help="the executable name for --preset, e.g. BagiMahjong")
     parser.add_argument("--root", type=Path, help="the repository whose build folder --preset means (default: the engine's)")
-    parser.add_argument("--startup-timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the game's control API (ignored with --schema)")
+    parser.add_argument("--startup-timeout", type=float, default=DEFAULT_STARTUP_TIMEOUT, help="seconds to wait for the app's control API (ignored with --schema)")
 
 
 def _names_schema(args: argparse.Namespace) -> bool:
-    return any(value is not None for value in (args.schema, args.exe, args.preset, args.game, args.root))
+    return any(value is not None for value in (args.schema, args.exe, args.preset, args.app, args.root))
 
 
 def _schema_loader(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Callable[[], Schema]:
     """The one way the command line names the schema, as a call that gets it; any other combination is a usage error."""
-    by_preset = args.preset is not None or args.game is not None or args.root is not None
+    by_preset = args.preset is not None or args.app is not None or args.root is not None
     if (args.schema is not None) + (args.exe is not None) + by_preset != 1:
-        parser.error("give the schema in exactly one way: --schema FILE, --exe PATH, or --preset P --game G")
+        parser.error("give the schema in exactly one way: --schema FILE, --exe PATH, or --preset P --app G")
     if by_preset:
-        if args.preset is None or args.game is None:
-            parser.error("--preset and --game go together")
-        return lambda: schema_from_preset(args.preset, args.game, args.root, args.startup_timeout)
+        if args.preset is None or args.app is None:
+            parser.error("--preset and --app go together")
+        return lambda: schema_from_preset(args.preset, args.app, args.root, args.startup_timeout)
     if args.exe is not None:
-        return lambda: schema_from_game(args.exe, args.startup_timeout)
+        return lambda: schema_from_app(args.exe, args.startup_timeout)
     return lambda: load_schema_file(args.schema)
 
 

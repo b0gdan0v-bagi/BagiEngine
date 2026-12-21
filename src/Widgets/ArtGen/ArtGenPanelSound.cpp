@@ -120,8 +120,8 @@ namespace BECore {
         if (_soundAcceptStale || view.replaceClip != _tipReplaceClip || (view.replaceClip && view.clipPath != _tipClipPath)) {
             _tipReplaceClip = view.replaceClip;
             _tipClipPath = view.clipPath;
-            view.acceptTip = view.replaceClip ? Format("Process the sound and write it over the game's clip {} + .artgen.json. Both are in git. Then reload what plays it.", view.clipPath)
-                                              : Format("Process the sound and write it into the game as a 16-bit WAV: {} + .artgen.json. Both are in git. Then reload what plays it.",
+            view.acceptTip = view.replaceClip ? Format("Process the sound and write it over the app's clip {} + .artgen.json. Both are in git. Then reload what plays it.", view.clipPath)
+                                              : Format("Process the sound and write it into the app as a 16-bit WAV: {} + .artgen.json. Both are in git. Then reload what plays it.",
                                                        ArtGenGameFile(kPlaceholderName, kKindAudio));
         }
         if (_soundAcceptStale) {

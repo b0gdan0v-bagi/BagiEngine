@@ -46,7 +46,7 @@ namespace BECore::Migrate {
                 return std::unexpected(Format("{}: the step '{}' has the track '{}': letters, digits, _ and - only", where, step.name, step.track));
             }
             if (ofGame && step.track == kEngineTrack) {
-                return std::unexpected(Format("{}: the track '{}' is the engine's; a game's steps declare a track of their own", where, kEngineTrack));
+                return std::unexpected(Format("{}: the track '{}' is the engine's; an app's steps declare a track of their own", where, kEngineTrack));
             }
             if (step.run == nullptr) {
                 return std::unexpected(Format("{}: the step '{}' has no function", where, step.name));

@@ -1,7 +1,7 @@
 """The comparison of two pictures for the screenshot tools (`tools/shots/CLAUDE.md`): the share of changed pixels, the boxes around them and a
 difference map. Standard library only.
 
-Pure: it reads decoded `PngImage`s and returns numbers, text and pictures, with no file, process or knowledge of any game. Rows that are
+Pure: it reads decoded `PngImage`s and returns numbers, text and pictures, with no file, process or knowledge of any app. Rows that are
 byte-equal are skipped without a pixel loop, so a large picture with a small change is cheap.
 """
 

@@ -63,14 +63,14 @@ class WebGamePageTest(unittest.TestCase):
         self.assertNotIn("controlClock", web_game.page_url("http://127.0.0.1:5000/", web_game.Flags(), "t", 5001))
 
     def test_the_shells_end_lines_decide_the_exit_code(self):
-        self.assertEqual(web_game.console_outcome("The game ended"), web_game.EXIT_ENDED)
-        self.assertEqual(web_game.console_outcome("The game ended (exit status 3)"), web_game.EXIT_FAILED)
-        self.assertEqual(web_game.console_outcome("The game aborted: unreachable"), web_game.EXIT_FAILED)
-        self.assertIsNone(web_game.console_outcome("[Info] [12:00:00.000] The game ended the round"))
+        self.assertEqual(web_game.console_outcome("The app ended"), web_game.EXIT_ENDED)
+        self.assertEqual(web_game.console_outcome("The app ended (exit status 3)"), web_game.EXIT_FAILED)
+        self.assertEqual(web_game.console_outcome("The app aborted: unreachable"), web_game.EXIT_FAILED)
+        self.assertIsNone(web_game.console_outcome("[Info] [12:00:00.000] The app ended the round"))
 
     def test_the_lines_are_the_ones_the_shell_prints(self):
         shell = (web_game.ENGINE_ROOT / "web" / "shell.html").read_text(encoding="utf-8")
-        self.assertIn('console.log("The game ended" + (failedExit ? " (exit status " + status + ")" : ""));', shell)
+        self.assertIn('console.log("The app ended" + (failedExit ? " (exit status " + status + ")" : ""));', shell)
         self.assertIn(f'console.error("{web_game.ABORTED_PREFIX}" + text);', shell)
 
 

@@ -43,12 +43,12 @@ ImGui's vertex colours are sRGB values, so on an sRGB swapchain they would come 
 
 ## Checking by hand
 
-`BagiStressControlSmoke` draws in hidden windows, unvalidated. Run `BagiStress` (or a game) with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (see "Looking at the pixels") and read stderr:
+`BagiStressControlSmoke` draws in hidden windows, unvalidated. Run `BagiStress` (or an app) with `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (see "Looking at the pixels") and read stderr:
 
 - Maximize, restore, minimize and drag-resize (slowly and fast, both axes): the picture refills the window with no stretch, no frozen frame, no validation errors, no CPU spin while minimized, no crash on exit.
 - GPU time: on `BagiStress --control --hidden-window --backend=vulkan`, `frame_stats` has `gpuMs` above 0 in frames with a value, growing with `--stress-count`; a vsynced trivial scene stays far below the frame period.
-- HiDPI (also move the window between a Retina and another display): the swapchain is twice the window size in units and follows the display, the picture is sharp; a click on a board cell, a canvas button and, in a game with a view size, a tile hits the right target, also at the edges of the window.
-- Editor mode (Ctrl+Shift+E, Debug build): a docked panel and a floating window show the same `ImGuiTheme` colours, a viewport picture is as bright as in the game, and on Retina panels and fonts are not doubled.
+- HiDPI (also move the window between a Retina and another display): the swapchain is twice the window size in units and follows the display, the picture is sharp; a click on a board cell, a canvas button and, in an app with a view size, a tile hits the right target, also at the edges of the window.
+- Editor mode (Ctrl+Shift+E, Debug build): a docked panel and a floating window show the same `ImGuiTheme` colours, a viewport picture is as bright as in the app, and on Retina panels and fonts are not doubled.
 
 ## Offscreen
 
@@ -70,7 +70,7 @@ ImGui's vertex colours are sRGB values, so on an sRGB swapchain they would come 
 
 ## Looking at the pixels
 
-The control API's `screenshot` shows the window's frame ("Capture"). For pictures that owe nothing to it, `python3 tools/stress/qa/vulkan_look.py --exe <BagiStress> --scene rmlui --count 60 --out <dir outside the repository>` runs the game in a window (needs a display) with the SDK's validation and screenshot layers and prints the validation lines and the picture files.
+The control API's `screenshot` shows the window's frame ("Capture"). For pictures that owe nothing to it, `python3 tools/stress/qa/vulkan_look.py --exe <BagiStress> --scene rmlui --count 60 --out <dir outside the repository>` runs the app in a window (needs a display) with the SDK's validation and screenshot layers and prints the validation lines and the picture files.
 
 ## Build
 

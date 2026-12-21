@@ -216,7 +216,7 @@ namespace BECore::Tests {
     TEST(SeatedGameTest, ACardOfAnotherSeatIsIllegal) {
         FakeSeatedGame game = MakeStartedGame();
         const auto result = PerformText(game, 0, CardActionText(game.GetHand(1).front()));
-        EXPECT_EQ(ErrorCode(result), GameControlErrors::kIllegalAction.data());
+        EXPECT_EQ(ErrorCode(result), AppControlErrors::kIllegalAction.data());
         EXPECT_EQ(game.GetHand(1).size(), 3u);
         EXPECT_EQ(game.GetHand(0).size(), 3u);
         EXPECT_EQ(game.GetPlayCount(), 0);
@@ -504,7 +504,7 @@ namespace BECore::Tests {
         EXPECT_EQ(ErrorCode(game.GetSeatActions(-1)), SeatedGameErrors::kInvalidSeat.data());
         EXPECT_EQ(ErrorCode(PerformText(game, -1, CardActionText("c0_0"))), SeatedGameErrors::kInvalidSeat.data());
         EXPECT_EQ(ErrorCode(PerformText(game, 1, CardActionText("c1_0"))), SeatedGameErrors::kNotYourTurn.data());
-        EXPECT_EQ(ErrorCode(PerformText(game, 0, CardActionText("c3_0"))), GameControlErrors::kIllegalAction.data());
+        EXPECT_EQ(ErrorCode(PerformText(game, 0, CardActionText("c3_0"))), AppControlErrors::kIllegalAction.data());
         EXPECT_EQ(ErrorCode(PerformText(game, 0, "{}")), ControlErrors::kInvalidParams.data());
         EXPECT_EQ(game.GetPlayCount(), 0);
     }

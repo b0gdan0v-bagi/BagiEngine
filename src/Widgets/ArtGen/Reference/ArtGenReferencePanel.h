@@ -34,7 +34,7 @@ namespace BECore {
 
     private:
         /// Loads the picture of the slot when it is not the loaded one; the strings are compared, nothing is made in a steady frame
-        void SyncThumbnail(const String& gameRoot, const String& image);
+        void SyncThumbnail(const String& appRoot, const String& image);
         /// The loaded picture on its checkerboard, or an empty frame while it loads
         void DrawLoadedPicture();
 

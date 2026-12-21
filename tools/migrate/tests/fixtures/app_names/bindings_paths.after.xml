@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Every attribute that holds a path or a formula; what is inside a string literal stays, and so does a path that only passes through the name -->
+<Bindings>
+  <context ui="BindingUi" app="MyGame" view="TableFacts"/>
+  <formulas>
+    <formula name="rich" expr="app.score &gt; 100 &amp;&amp;app.coins > view.game.coins"/>
+    <formula name="title" expr="select(app.over, 'game.over', &apos;game.on&apos;)"/>
+  </formulas>
+  <bindings>
+    <binding id="scored" on="app.scored" when="app.score > 0" call="app.Show" args="'game.score', app.score, event.game.id"/>
+    <binding on="ui.counter.changed" call="ui.SetVar" args='&apos;game.x&apos;, "game.y", app.z'/>
+    <binding on="ActionEvent" when='mygame.ready &amp;&amp; game_.ready &amp;&amp; (app.ready)' call="app.board.Start" args="-app.step"/>
+  </bindings>
+  <machines>
+    <machine id="screen" initial="menu">
+      <states>
+        <state id="menu">
+          <enter><action call="app.ShowMenu" args="true" when="!app.over"/></enter>
+          <transitions>
+            <transition to="menu" on="app.again" when="app.over"/>
+          </transitions>
+        </state>
+      </states>
+    </machine>
+  </machines>
+</Bindings>

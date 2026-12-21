@@ -1,10 +1,10 @@
 """What the monkey may do next: pure functions over control answers, with no process and no I/O.
 
     moves = candidate_moves(session.listed_actions(), tree, methods, start, kinds)
-    moves, findings = run_monkey_moves(invariants, state, moves)    # the game's own say (bagi_qa_checks)
+    moves, findings = run_monkey_moves(invariants, state, moves)    # the app's own say (bagi_qa_checks)
     move = pick(random.Random(seed), moves)
 
-The walk has to depend only on the seed and the game's answers (`tools/qa/CLAUDE.md`, "The monkey"): the candidates are sorted before a pick and
+The walk has to depend only on the seed and the app's answers (`tools/qa/CLAUDE.md`, "The monkey"): the candidates are sorted before a pick and
 `pick` uses `rng.random()` and integer arithmetic, because `choice` and `choices` change between Python releases. Standard library only.
 """
 
@@ -69,8 +69,8 @@ def candidate_moves(
 
 
 def usable_moves(moves: Iterable[Move], kinds: Collection[str] | None = None) -> list[Move]:
-    """The moves of a list the game's `monkey_moves` returned, cut down to what the walk can take: the sorted, unique moves of a kind that `WEIGHTS`
-    weighs above 0 and `kinds` allows (None: all), so a kind the game invents, or one the user excluded, is dropped and a set-built list is repeatable.
+    """The moves of a list the app's `monkey_moves` returned, cut down to what the walk can take: the sorted, unique moves of a kind that `WEIGHTS`
+    weighs above 0 and `kinds` allows (None: all), so a kind the app invents, or one the user excluded, is dropped and a set-built list is repeatable.
     """
     return _sorted_unique(move for move in moves if WEIGHTS.get(move.kind, 0) > 0 and (kinds is None or move.kind in kinds))
 

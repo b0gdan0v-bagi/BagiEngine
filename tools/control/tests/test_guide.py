@@ -52,7 +52,7 @@ def test_every_topic_loads_and_its_includes_resolve(profile):
 def test_an_included_file_is_the_one_the_engine_runs_without_its_comments():
     text = bagi_guide.read("bindings", EDITOR)
 
-    assert 'call="game.ShowScene"' in text and '<machine id="tweens"' in text
+    assert 'call="app.ShowScene"' in text and '<machine id="tweens"' in text
     assert "<!--" not in text and "<?xml" not in text
 
 
@@ -139,7 +139,7 @@ def test_every_server_says_what_the_format_of_a_project_is(profile):
 def test_the_format_names_the_new_game_menu_only_with_the_command_check(profile):
     text = bagi_guide.read("format", profile)
 
-    assert "File, New game" in text and "demo's" in text and "https://engine.bagiz.dev/editor-macos/" in text
+    assert "File, New app" in text and "demo's" in text and "https://engine.bagiz.dev/editor-macos/" in text
     # only the editor's own server has the tool editor_commands to name
     assert ('editor_commands(id="project.new")' in text and "`available`" in text) == (profile == NATIVE)
 
@@ -162,14 +162,14 @@ def program(path: Path) -> None:
     path.chmod(0o755)
 
 
-def test_the_built_games_are_the_programs_of_each_preset_without_tests_and_engine_tools(tmp_path):
+def test_the_built_apps_are_the_programs_of_each_preset_without_tests_and_engine_tools(tmp_path):
     suffix = ".exe" if sys.platform == "win32" else ""
     for name in ("Chess", "ChessTests", "BagiRoomServer"):
         program(tmp_path / "build" / "fast" / "bin" / f"{name}{suffix}")
     program(tmp_path / "build" / "multi" / "bin" / "Debug" / f"Chess{suffix}")
     (tmp_path / "build" / "fast" / "bin" / "libvulkan.dylib").write_bytes(b"")
 
-    assert bagi_guide.built_games(tmp_path) == {"fast": ["Chess"], "multi": ["Chess"]}
+    assert bagi_guide.built_apps(tmp_path) == {"fast": ["Chess"], "multi": ["Chess"]}
 
 
 def test_with_nothing_built_the_start_topic_says_what_to_build(monkeypatch, tmp_path):
@@ -177,7 +177,7 @@ def test_with_nothing_built_the_start_topic_says_what_to_build(monkeypatch, tmp_
 
     text = bagi_guide.read("start", LOCAL)
 
-    assert "No game is built" in text and "cmake --build --preset" in text and os.fspath(tmp_path) in text
+    assert "No app is built" in text and "cmake --build --preset" in text and os.fspath(tmp_path) in text
 
 
 def test_the_guide_needs_no_game_over_stdio():
@@ -227,7 +227,7 @@ def served_tools(monkeypatch):
 def test_no_served_description_sends_the_model_to_a_file_of_the_repository(served):
     for server, tools in served.items():
         for name, tool in tools.items():
-            if name == "game_docs":
+            if name == "app_docs":
                 continue  # it reads the game's own docs, which this server gives
             found = REPOSITORY_REFERENCE.search(tool.description or "")
             assert not found, f"{name} on the {server} server: {found[0]}"
@@ -266,29 +266,29 @@ def test_the_hints_of_the_command_table_say_what_to_do():
     assert explain(ControlError("panel_closed", "the panel is closed")).splitlines()[1] == HINTS["panel_closed"]
 
 
-def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_model_to_launch_game(served):
+def test_the_errors_of_the_editors_own_tools_have_a_hint_and_none_sends_its_model_to_launch_app(served):
     tools = served["app"]
     parameters = {name for tool in tools.values() for name in tool.input_schema.get("properties", {})}
     for name in ("play", "stop", "screenshot", "editor_command"):
         for code in CODE.findall(tools[name].description or ""):
             if code not in tools and code not in parameters:
                 assert code in HINTS or code in SELF_EXPLANATORY, f"{name}: {code}"
-    for code in ("not_editor", "no_active_game"):
-        assert "launch_game" not in HINTS[code] or LOCAL_ONLY in HINTS[code], code
+    for code in ("not_editor", "no_active_app"):
+        assert "launch_app" not in HINTS[code] or LOCAL_ONLY in HINTS[code], code
 
 
 def test_the_errors_topic_is_the_table_of_hints_of_its_server():
     for profile in (LOCAL, APP, EDITOR, NATIVE):
         text = bagi_guide.read("errors", profile)
         assert all(f"- `{code}`: {hint}" in text for code, hint in hints_for(profile == NATIVE).items()), profile
-    assert "launch_game" in bagi_guide.read("errors", EDITOR)
-    assert "launch_game" not in bagi_guide.read("errors", NATIVE)
+    assert "launch_app" in bagi_guide.read("errors", EDITOR)
+    assert "launch_app" not in bagi_guide.read("errors", NATIVE)
 
 
 def test_the_native_hints_are_the_shared_codes_and_name_no_tool_the_native_server_lacks(served):
     others = set().union(*(set(tools) for name, tools in served.items() if name != "app"))
     lacking = others - set(served["app"])
-    assert {"launch_game", "ui_type", "edit_begin", "reset", "schema", "list_actions"} <= lacking
+    assert {"launch_app", "ui_type", "edit_begin", "reset", "schema", "list_actions"} <= lacking
 
     assert NATIVE_HINTS.keys() <= HINTS.keys()
     assert hints_for(False) is HINTS and hints_for(True).keys() == HINTS.keys()
@@ -334,7 +334,7 @@ def test_a_refused_call_over_stdio_keeps_the_code_line_and_says_what_to_do():
     def game(method: str, params: dict | None):
         if method == "scene_get":
             raise FakeError("node_not_found", "no node at 'Nothing'")
-        return {"games": []} if method == "list_games" else {}
+        return {"apps": []} if method == "list_apps" else {}
 
     fake = FakeControlServer(game)
     port = fake.start()
@@ -449,8 +449,8 @@ def test_the_calls_topic_tells_the_three_classes_and_follows_long_work_with_a_bo
 def test_the_native_start_tells_how_to_tell_the_kind_of_game():
     text = bagi_guide.read("start", NATIVE)
 
-    assert "gameType" in text and "ProjectGame" in text and "C++ game" in text
-    assert "gameType" in bagi_guide.read("tools", NATIVE)
+    assert "appType" in text and "ProjectGame" in text and "C++ app" in text
+    assert "appType" in bagi_guide.read("tools", NATIVE)
 
 
 def test_the_colour_example_and_the_empty_selection_are_in_the_tools_and_content_topics():
@@ -463,7 +463,7 @@ def test_the_colour_example_and_the_empty_selection_are_in_the_tools_and_content
 def test_the_bindings_topic_says_who_sets_a_text_variable_and_for_which_game():
     text = bagi_guide.read("bindings", EDITOR)
 
-    assert "{score}" in text and "C++ game" in text and "data-only game" in text and "ProjectGame" in text
+    assert "{score}" in text and "C++ app" in text and "data-only app" in text and "ProjectGame" in text
 
 
 def test_the_hints_of_the_panel_tools_say_what_to_do():

@@ -25,6 +25,29 @@ namespace BECore::Migrate {
         constexpr StringView kRepositoryMark = ".git";
         constexpr StringView kEngineMark = "tools/migrate/migrate.py";
 
+        /// The files of a `config` folder that carry no version and a step may rewrite
+        struct DocumentKind {
+            StringView root;
+            /// Empty: any name; a `<root>` config is told apart by its name alone
+            StringView fileName;
+        };
+
+        constexpr Array<DocumentKind, 8> kDocumentKinds{
+            DocumentKind{"Bindings", ""},
+            DocumentKind{"PanelAsset", ""},
+            DocumentKind{"root", "GamesConfig.xml"},
+            DocumentKind{"root", "ApplicationConfig.xml"},
+            DocumentKind{"root", "GameWidgetsConfig.xml"},
+            DocumentKind{"root", "WidgetsConfig.xml"},
+            DocumentKind{"root", "GameParticlePresets.xml"},
+            DocumentKind{"root", "GameFieldHelpConfig.xml"},
+        };
+
+        bool IsDocument(StringView rootName, StringView fileName) {
+            return eastl::any_of(kDocumentKinds.begin(), kDocumentKinds.end(),
+                                 [rootName, fileName](const DocumentKind& kind) { return kind.root == rootName && (kind.fileName.empty() || kind.fileName == fileName); });
+        }
+
         struct ScannedFile {
             Path path;
             String rel;  ///< Below the root, `/` between the names
@@ -33,13 +56,16 @@ namespace BECore::Migrate {
         /// In the order of the folders, a folder's own files before the folders in it
         struct Scan {
             Vector<ScannedFile> content;
+            Vector<ScannedFile> documents;
             Vector<ScannedFile> manifests;
         };
+
+        CORE_ENUM(ProcessedKind, uint8_t, Content, Document, Manifest)
 
         struct Processed {
             MigrationFileResult result;
             Path path;
-            bool isManifest = false;
+            ProcessedKind kind = ProcessedKind::Content;
         };
 
         bool IsFolder(const Path& path) {
@@ -154,8 +180,13 @@ namespace BECore::Migrate {
                 const auto relOf = [&folder](const String& name) { return folder.rel.empty() ? name : Format("{}/{}", folder.rel, name); };
                 for (const String& name : files) {
                     const Path file = folder.path / name;
-                    if (folder.inConfig && StringView(name).ends_with(kContentExtension) && IsContentRoot(RootNameOf(file))) {
-                        scan.content.push_back({file, relOf(name)});
+                    if (folder.inConfig && StringView(name).ends_with(kContentExtension)) {
+                        const String rootName = RootNameOf(file);
+                        if (IsContentRoot(rootName)) {
+                            scan.content.push_back({file, relOf(name)});
+                        } else if (IsDocument(rootName, name)) {
+                            scan.documents.push_back({file, relOf(name)});
+                        }
                     }
                     if (StringView(name) == kProjectManifestFile && RootNameOf(file) == kProjectManifestElement) {
                         scan.manifests.push_back({file, relOf(name)});
@@ -172,19 +203,44 @@ namespace BECore::Migrate {
             return scan;
         }
 
-        /// The content files, then the manifests: a manifest is stamped only after what is below it
+        using ProcessFunction = MigrationFileResult (*)(StringView, StringView, const MigrationRegistry&);
+
+        Processed ProcessOne(const ScannedFile& file, ProcessedKind kind, ProcessFunction process, const MigrationRegistry& registry) {
+            Processed entry;
+            entry.path = file.path;
+            entry.kind = kind;
+            if (const auto bytes = ReadTextFile(file.path.View())) {
+                entry.result = process(file.rel, *bytes, registry);
+            } else {
+                entry.result.rel = file.rel;
+                entry.result.error = Format("{}: cannot be read: {}", file.rel, bytes.error());
+            }
+            return entry;
+        }
+
+        /// Whether the name is in use, by a link that points nowhere too: opening such a link would write where it points
+        bool IsTaken(const Path& path) {
+            return GetFileInfo(path.View()).has_value() || IsSymbolicLink(path.View());
+        }
+
+        /// A rename onto a file that exists would lose it
+        void RefuseTakenName(Processed& entry) {
+            MigrationFileResult& result = entry.result;
+            if (result.renamedTo && IsTaken(entry.path.Parent() / *result.renamedTo)) {
+                result.error = Format("{}: cannot be renamed to {}: a file of that name exists", result.rel, *result.renamedTo);
+                result.after.reset();
+            }
+        }
+
+        /// The manifests come last: one is stamped only after what is below it
         Vector<Processed> ProcessFiles(const Scan& scan, const MigrationRegistry& registry) {
             Vector<Processed> processed;
             for (const ScannedFile& file : scan.content) {
-                Processed entry;
-                entry.path = file.path;
-                if (const auto bytes = ReadTextFile(file.path.View())) {
-                    entry.result = ProcessContentFile(file.rel, *bytes, registry);
-                } else {
-                    entry.result.rel = file.rel;
-                    entry.result.error = Format("{}: cannot be read: {}", file.rel, bytes.error());
-                }
-                processed.push_back(std::move(entry));
+                processed.push_back(ProcessOne(file, ProcessedKind::Content, &ProcessContentFile, registry));
+            }
+            for (const ScannedFile& file : scan.documents) {
+                processed.push_back(ProcessOne(file, ProcessedKind::Document, &ProcessDocumentFile, registry));
+                RefuseTakenName(processed.back());
             }
             for (const ScannedFile& file : scan.manifests) {
                 const auto bytes = ReadTextFile(file.path.View());
@@ -192,7 +248,7 @@ namespace BECore::Migrate {
                     continue;
                 }
                 if (Optional<MigrationFileResult> result = ProcessManifest(file.rel, *bytes, registry)) {
-                    processed.push_back({std::move(*result), file.path, true});
+                    processed.push_back({std::move(*result), file.path, ProcessedKind::Manifest});
                 }
             }
             return processed;
@@ -206,24 +262,38 @@ namespace BECore::Migrate {
             return line == 0 ? String(rel) : Format("{}:{}", rel, line);
         }
 
-        void ReportChanges(const MigrationFileResult& result, String& output) {
+        void ReportChanges(const Processed& processed, String& output) {
+            const MigrationFileResult& result = processed.result;
             if (result.manifestStamp) {
                 AppendFormat(output, "{}: {}\n", result.rel, *result.manifestStamp);
             }
             for (const MigrationApplied& applied : result.applied) {
                 const size_t count = applied.notes.size();
-                AppendFormat(output, "{}: {} to {} ({}): {}\n", result.rel, applied.step.fromVersion, applied.step.fromVersion + 1, applied.step.name,
-                             count == 0 ? String("no element changed") : Counted(count, "element"));
+                const String changed = count == 0 ? String("no element changed") : Counted(count, "element");
+                if (processed.kind == ProcessedKind::Document) {
+                    AppendFormat(output, "{}: {}: {}\n", result.rel, applied.step.name, changed);
+                } else {
+                    AppendFormat(output, "{}: {} to {} ({}): {}\n", result.rel, applied.step.fromVersion, applied.step.fromVersion + 1, applied.step.name, changed);
+                }
                 for (const MigrationNote& note : applied.notes) {
                     AppendFormat(output, "  {}: {}\n", Place(result.rel, note.line), note.text);
                 }
             }
+            if (result.renamedTo) {
+                AppendFormat(output, "{}: renamed to {}\n", result.rel, *result.renamedTo);
+            }
         }
 
-        void ReportPending(const MigrationFileResult& result, String& output) {
+        void ReportPending(const Processed& processed, String& output) {
+            const MigrationFileResult& result = processed.result;
             String steps = result.manifestStamp.value_or(String());
             for (const MigrationApplied& applied : result.applied) {
-                AppendFormat(steps, "{}{} to {}", steps.empty() ? "" : ", ", applied.step.fromVersion, applied.step.fromVersion + 1);
+                const StringView separator = steps.empty() ? "" : ", ";
+                if (processed.kind == ProcessedKind::Document) {
+                    AppendFormat(steps, "{}{}", separator, applied.step.name);
+                } else {
+                    AppendFormat(steps, "{}{} to {}", separator, applied.step.fromVersion, applied.step.fromVersion + 1);
+                }
             }
             AppendFormat(output, "{}: needs migration ({})\n", result.rel, steps);
         }
@@ -238,11 +308,6 @@ namespace BECore::Migrate {
             if (!result.failures.empty()) {
                 AppendFormat(errors, "{}: not changed: a step failed\n", result.rel);
             }
-        }
-
-        /// Whether the name is in use, by a link that points nowhere too: opening such a link would write where it points
-        bool IsTaken(const Path& path) {
-            return GetFileInfo(path.View()).has_value() || IsSymbolicLink(path.View());
         }
 
         /// On the disk before the call returns; nothing stays of a copy that failed
@@ -300,11 +365,13 @@ namespace BECore::Migrate {
             return WriteNewFile(candidate, *bytes);
         }
 
-        /// Puts the new text of a file where the options say
+        /// Puts the new text of a file where the options say, under its new name when it has one: the old file goes after that
         std::expected<void, String> WriteResult(const Processed& processed, const MigrationRunOptions& options) {
             const String& text = *processed.result.after;
+            const Optional<String>& renamedTo = processed.result.renamedTo;
             if (options.out) {
-                if (auto written = WriteFileAtomically((*options.out / processed.result.rel).View(), text, WriteDurability::Flushed); !written) {
+                const Path rel(processed.result.rel);
+                if (auto written = WriteFileAtomically((*options.out / (renamedTo ? rel.Parent() / *renamedTo : rel).View()).View(), text, WriteDurability::Flushed); !written) {
                     return std::unexpected(Format("cannot be written: {}", written.error()));
                 }
                 return {};
@@ -312,13 +379,23 @@ namespace BECore::Migrate {
             if (options.check) {
                 return {};
             }
+            const Path target = renamedTo ? processed.path.Parent() / *renamedTo : processed.path;
+            // Two files of a run may want one name
+            if (renamedTo && IsTaken(target)) {
+                return std::unexpected(Format("cannot be renamed to {}: a file of that name exists", *renamedTo));
+            }
             if (options.backup) {
                 if (auto kept = BackUp(processed.path, *options.backup / processed.result.rel); !kept) {
                     return std::unexpected(Format("cannot be backed up, so it is not changed: {}", kept.error()));
                 }
             }
-            if (auto written = WriteFileAtomically(processed.path.View(), text); !written) {
+            if (auto written = WriteFileAtomically(target.View(), text); !written) {
                 return std::unexpected(Format("cannot be written: {}", written.error()));
+            }
+            if (renamedTo) {
+                if (auto removed = RemoveFile(processed.path.View()); !removed) {
+                    return std::unexpected(Format("is written as {} and cannot be removed: {}", *renamedTo, removed.error()));
+                }
             }
             return {};
         }
@@ -352,11 +429,13 @@ namespace BECore::Migrate {
         size_t changed = 0;
         size_t current = 0;
         size_t failed = 0;
+        size_t documents = 0;
         size_t manifests = 0;
         Vector<StringView> unfinished;
         for (const Processed& entry : processed) {
             const MigrationFileResult& result = entry.result;
-            manifests += entry.isManifest ? 1 : 0;
+            documents += entry.kind == ProcessedKind::Document ? 1 : 0;
+            manifests += entry.kind == ProcessedKind::Manifest ? 1 : 0;
             if (!result.Ok()) {
                 ++failed;
                 unfinished.push_back(result.rel);
@@ -367,15 +446,15 @@ namespace BECore::Migrate {
                 ++current;
                 continue;
             }
-            if (entry.isManifest && HasUnfinishedBelow(result.rel, unfinished)) {
+            if (entry.kind == ProcessedKind::Manifest && HasUnfinishedBelow(result.rel, unfinished)) {
                 ++failed;
-                AppendFormat(report.errors, "{}: not stamped: a content file of its project failed\n", result.rel);
+                AppendFormat(report.errors, "{}: not stamped: a file of its project failed\n", result.rel);
                 continue;
             }
             if (options.check) {
-                ReportPending(result, report.output);
+                ReportPending(entry, report.output);
             } else {
-                ReportChanges(result, report.output);
+                ReportChanges(entry, report.output);
             }
             if (const auto written = WriteResult(entry, options); !written) {
                 ++failed;
@@ -387,7 +466,10 @@ namespace BECore::Migrate {
         }
 
         const StringView verb = options.check ? "need migration" : (options.out ? "would change" : "changed");
-        String found = Counted(processed.size() - manifests, "content file");
+        String found = Counted(processed.size() - documents - manifests, "content file");
+        if (documents > 0) {
+            AppendFormat(found, ", {}", Counted(documents, "document"));
+        }
         if (manifests > 0) {
             AppendFormat(found, ", {}", Counted(manifests, "project manifest"));
         }

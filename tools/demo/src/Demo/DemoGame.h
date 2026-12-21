@@ -2,7 +2,7 @@
 
 #include <Demo/DemoGameControl.h>
 #include <Events/SubscriptionHolder.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
 
 namespace BECore::InputEvents {
     struct ActionEvent;
@@ -11,11 +11,11 @@ namespace BECore::InputEvents {
 namespace BECore::Demo {
 
     /**
-     * @brief The IGame of BagiDemo: no rules, only which scene shows (and the object count of a stress scene, which is the scene's own state): at the start the demo's own, with DemoBoardNames::flag
+     * @brief The IApp of BagiDemo: no rules, only which scene shows (and the object count of a stress scene, which is the scene's own state): at the start the demo's own, with DemoBoardNames::flag
      * the board's or with DemoPhysicsNames::flag or DemoPhysics3DNames::flag a physics one, then the one its dropdown or the control API asks for. Everything else the demo does is a component of a
      * scene, so what a person edits in the editor is what runs.
      */
-    class DemoGame : public IGame, public SubscriptionHolder {
+    class DemoGame : public IApp, public SubscriptionHolder {
         BE_CLASS(DemoGame)
     public:
         DemoGame() = default;
@@ -25,7 +25,7 @@ namespace BECore::Demo {
         PoolString GetSceneName() const override;
         void Start() override;
         void Stop() override;
-        IControllableGame* AsControllable() override {
+        IControllableApp* AsControllable() override {
             return &_control;
         }
 

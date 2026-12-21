@@ -46,7 +46,7 @@ def test_recording_loads_and_matches_the_call_count(qa_game_exe, out_dir):
     session.act(INC)
     session.finish()
     header, steps = scenario.load(session.scenario_path)
-    assert header.game == "Fake" and header.flags == ["--headless", "--manual-clock"] == session.flags
+    assert header.app == "Fake" and header.flags == ["--headless", "--manual-clock"] == session.flags
     assert len(steps) == session.calls
     assert [step.method for step in steps].count("perform_action") == 1
     assert steps[0].method == "step"
@@ -73,7 +73,7 @@ def test_late_warning_after_quit_says_so(qa_game_exe, out_dir, monkeypatch):
     assert session.findings == []
     session.finish()
     (finding,) = session.findings
-    assert finding.name == "generic.log_warning" and "after the game quit" in finding.message and finding.details["late"]
+    assert finding.name == "generic.log_warning" and "after the app quit" in finding.message and finding.details["late"]
 
 
 def test_ui_issue_is_found_at_the_ui_tree_call(qa_game_exe, out_dir, monkeypatch):
@@ -224,7 +224,7 @@ def test_a_lost_game_is_reported_and_the_session_still_finishes(qa_game_exe, out
 
 def test_launch_of_a_missing_game_is_a_session_error(out_dir, tmp_path):
     session = QaSession(out_dir, "a charter")
-    with pytest.raises(SessionError, match="no game executable"):
+    with pytest.raises(SessionError, match="no app executable"):
         session.launch(exe=str(tmp_path / "Missing"))
     assert session.session_errors
     with pytest.raises(SessionError):

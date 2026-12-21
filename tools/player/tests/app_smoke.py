@@ -10,7 +10,7 @@
 
 The package runs as on a friend's machine: started where a double click starts it (`/` for the app, the package's own folder for the flat
 one), with an empty PATH, no VULKAN_SDK and no Python, its per-user folders in a temp folder. An older copy of the sample opens, is
-migrated and backed up, the program logs a newer release of a `file://` address, the MCP server answers with its token, "New game"
+migrated and backed up, the program logs a newer release of a `file://` address, the MCP server answers with its token, "New app"
 without a project makes one from a template of the package, that and a save leave the package byte for byte (the app with its signature
 intact), and the app draws over Metal in a hidden window. The app made with `--chat` is not clicked at all: it must open the Chat workspace
 of the Desktop layout with no MCP server listening. A package that exists is never written to: its copy gets the release address.
@@ -41,7 +41,7 @@ import package_app  # noqa: E402
 import package_desktop  # noqa: E402
 import package_windows  # noqa: E402
 import player_smoke  # noqa: E402  (also puts tools/control on the path)
-from game_process import GameLaunchError, GameProcess, free_port  # noqa: E402
+from app_process import AppLaunchError, AppProcess, free_port  # noqa: E402
 from png_reader import read_png  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, MIN_SCREENSHOT_COLORS, SmokeFailure, check  # noqa: E402
 
@@ -169,7 +169,7 @@ def running(package: Package, work: Path, flags: list[str], run_mode: str = EDIT
     port = free_port()
     log = work / "user" / "engine.log"
     log.unlink(missing_ok=True)
-    with GameProcess([str(package.executable), "--control", f"--control-port={port}", *flags], cwd=package.start_folder) as process:
+    with AppProcess([str(package.executable), "--control", f"--control-port={port}", *flags], cwd=package.start_folder) as process:
         client = process.connect(port)
         try:
             status = client.call("status")
@@ -311,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
         except Skipped as reason:
             print(f"SKIPPED: {reason}")
             return EXIT_SKIPPED
-        except (SmokeFailure, GameLaunchError, package_desktop.PackageError) as error:
+        except (SmokeFailure, AppLaunchError, package_desktop.PackageError) as error:
             print(f"FAILED: {error}")
             return EXIT_FAILED
     print("PASSED")

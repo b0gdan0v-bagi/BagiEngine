@@ -342,6 +342,24 @@ namespace BECore::Migrate {
         _attributes.push_back({std::move(lead), String(name), "=", EscapeXmlAttribute(value), '"'});
     }
 
+    bool XmlTextElement::SetRaw(StringView name, StringView raw) {
+        Attribute* attribute = FindAttribute(name);
+        if (attribute == nullptr || raw.find(attribute->quote) != StringView::npos || raw.find('<') != StringView::npos) {
+            return false;
+        }
+        attribute->raw = String(raw);
+        return true;
+    }
+
+    bool XmlTextElement::RenameAttribute(StringView name, StringView to) {
+        Attribute* attribute = FindAttribute(name);
+        if (attribute == nullptr || Has(to)) {
+            return false;
+        }
+        attribute->name = String(to);
+        return true;
+    }
+
     bool XmlTextElement::Remove(StringView name) {
         const Attribute* attribute = FindAttribute(name);
         if (attribute == nullptr) {

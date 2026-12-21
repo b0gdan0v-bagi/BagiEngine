@@ -1,14 +1,14 @@
 """
-The picks of a CI run into the game, through the editor's own Accept (tools/artgen/ci/CLAUDE.md). Standard library only.
+The picks of a CI run into the app, through the editor's own Accept (tools/artgen/ci/CLAUDE.md). Standard library only.
 
 The editor's Accept takes a variant of a run in work: its file and provenance exactly as a service reported them, wherever they lie.
 `import_picks()` plays the service's side of the editor's documented contract (src/Widgets/ArtGen/CLAUDE.md, "The contract") for the
 downloaded files, one run per preset and kind: `artgen_generate` with the pick's own preset content as a draft (so the editor reads
 the `accept` and `atlas` settings the CI run used), `artgen_poll` to take the request, `artgen_image` per pick, `artgen_done`, then
-`artgen_accept` per pick. Nothing is generated and the bridge is not involved; the game's files are written by the editor.
+`artgen_accept` per pick. Nothing is generated and the bridge is not involved; the app's files are written by the editor.
 
-`launch_editor()` starts the game's own Debug editor, headless on the manual clock, in a throw-away `BAGI_EDITOR_DIR`: the person's
-running editor is never used, since two editors on one game would write the same files.
+`launch_editor()` starts the app's own Debug editor, headless on the manual clock, in a throw-away `BAGI_EDITOR_DIR`: the person's
+running editor is never used, since two editors on one app would write the same files.
 """
 
 import contextlib
@@ -52,7 +52,7 @@ def groups_of(picks):
 
 
 def failed(error, accepted, what):
-    done = f"accepted before (they stay in the game): {', '.join(accepted)}" if accepted else "nothing was accepted"
+    done = f"accepted before (they stay in the app): {', '.join(accepted)}" if accepted else "nothing was accepted"
     code = f" ({error.code})" if isinstance(error, ControlError) else ""
     message = error.message if isinstance(error, ControlError) else str(error)
     return ImportFailed(f"the editor refused {what}{code}: {message}; {done}")
@@ -107,17 +107,17 @@ def import_picks(editor, picks, names, report=None, wait_s=REQUEST_WAIT_S, sleep
 
 
 @contextlib.contextmanager
-def launch_editor(exe, game_root):
-    """Yields a `GameSession` of the game's Debug editor, started headless on the manual clock with its per-user files in a
-    temporary folder. A PicksRefused for a build without the editor or an editor on another game than `game_root` (it writes into
-    its own game). The editor is asked to quit when the block ends, and killed when it ends with an error."""
+def launch_editor(exe, app_root):
+    """Yields a `AppSession` of the app's Debug editor, started headless on the manual clock with its per-user files in a
+    temporary folder. A PicksRefused for a build without the editor or an editor on another app than `app_root` (it writes into
+    its own app). The editor is asked to quit when the block ends, and killed when it ends with an error."""
     import headless_check
-    from bagi_session import GameSession, SessionError
+    from bagi_session import AppSession, SessionError
 
     exe = Path(exe).expanduser().resolve()
     if not exe.is_file():
-        raise PicksRefused(f"there is no game executable at {exe}: build the game's Debug editor first")
-    session = GameSession()
+        raise PicksRefused(f"there is no app executable at {exe}: build the app's Debug editor first")
+    session = AppSession()
     with headless_check.temporary_editor_directory():
         try:
             try:
@@ -125,10 +125,10 @@ def launch_editor(exe, game_root):
             except SessionError as error:
                 raise ImportFailed(f"the editor did not start: {error}") from error
             if description["status"]["runMode"] != RUN_MODE_EDITOR:
-                raise PicksRefused(f"{exe.name} has no editor: build the game's Debug editor (a preset with BE_WITH_EDITOR)")
-            root = Path(session.call("artgen_state")["gameRoot"])
-            if root.resolve() != Path(game_root).resolve():
-                raise PicksRefused(f"{exe.name} works on the game {root}, not {Path(game_root).resolve()}: the editor writes into its own game")
+                raise PicksRefused(f"{exe.name} has no editor: build the app's Debug editor (a preset with BE_WITH_EDITOR)")
+            root = Path(session.call("artgen_state")["appRoot"])
+            if root.resolve() != Path(app_root).resolve():
+                raise PicksRefused(f"{exe.name} works on the app {root}, not {Path(app_root).resolve()}: the editor writes into its own app")
             yield session
             session.quit()
         finally:

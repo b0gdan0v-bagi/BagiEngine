@@ -3,21 +3,21 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/EngineVersion.h>
-#include <Games/IControllableGame.h>
-#include <Games/IGame.h>
+#include <Games/IApp.h>
+#include <Games/IControllableApp.h>
 
 namespace BECore {
 
-    std::expected<void, ControlError> SessionRecorder::Start(StringView path, IGame& game, StringView title) {
+    std::expected<void, ControlError> SessionRecorder::Start(StringView path, IApp& app, StringView title) {
         if (_recording) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "a recording is already running"));
         }
-        const IControllableGame* control = game.AsControllable();
+        const IControllableApp* control = app.AsControllable();
         if (control == nullptr) {
-            return std::unexpected(MakeControlError(GameControlErrors::kNotControllable, Format("the game '{}' cannot be controlled from outside", game.GetName().ToStringView())));
+            return std::unexpected(MakeControlError(AppControlErrors::kNotControllable, Format("the app '{}' cannot be controlled from outside", app.GetName().ToStringView())));
         }
         if (!control->IsReplayable()) {
-            return std::unexpected(MakeControlError(GameControlErrors::kUnsupported, Format("the game '{}' is not replayable", game.GetName().ToStringView())));
+            return std::unexpected(MakeControlError(AppControlErrors::kUnsupported, Format("the app '{}' is not replayable", app.GetName().ToStringView())));
         }
         if (path.empty()) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, "'path' is empty"));
@@ -34,7 +34,7 @@ namespace BECore {
         _started = false;
         _warnedDropped = false;
         _entryCount = 0;
-        const ReplayHeader header{String(game.GetName().ToStringView()), String(kEngineVersion), String(title)};
+        const ReplayHeader header{String(app.GetName().ToStringView()), String(kEngineVersion), String(title)};
         _line = FormatReplayHeader(header);
         _line.push_back('\n');
         if (!WriteLineAndFlush()) {

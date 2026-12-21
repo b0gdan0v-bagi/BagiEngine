@@ -2,26 +2,26 @@
 
 ## Overview
 
-Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `web-release` / `web-debug` (threaded, the default) and `web-*-single-thread`, `.claude/rules/cmake-rules.md`; the page is `web/shell.html`). Standard library only (Python 3.10+; `brotli` when it imports). Nothing here names a game apart from `BagiStress` as the default. The real build is checked by the browser smoke (`tests/CLAUDE.md`).
+Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `web-release` / `web-debug` (threaded, the default) and `web-*-single-thread`, `.claude/rules/cmake-rules.md`; the page is `web/shell.html`). Standard library only (Python 3.10+; `brotli` when it imports). Nothing here names an app apart from `BagiStress` as the default. The real build is checked by the browser smoke (`tests/CLAUDE.md`).
 
 | File | Purpose |
 |------|---------|
-| `package.py` | A web build's `<game>.html` / `.js` / `.wasm` / `.data` into a folder to serve: the page becomes `index.html`, each file gets `.gz` (and `.br` with `brotli`), `manifest.json` is `{game, threads, files, [commits], [editor]}`; also `third-party-notices.txt`, `manifest.webmanifest` and `icons/` ("The web app file"). Files an earlier run left that the manifest no longer lists are deleted, so the output folder must not be, hold or sit in the build folder (`PackageError`) |
+| `package.py` | A web build's `<app>.html` / `.js` / `.wasm` / `.data` into a folder to serve: the page becomes `index.html`, each file gets `.gz` (and `.br` with `brotli`), `manifest.json` is `{game, threads, files, [commits], [editor]}`; also `third-party-notices.txt`, `manifest.webmanifest` and `icons/` ("The web app file"). Files an earlier run left that the manifest no longer lists are deleted, so the output folder must not be, hold or sit in the build folder (`PackageError`) |
 | `serve.py` | The static server of the Railway service. **One file that imports nothing of this repository** (the image copies only it; a test checks it). Settings from options and the environment (`PORT`, `COOP_COEP`, `BASIC_AUTH_*`, the sign-in of `ACCESS.md`, `MATCH_*`): "The headers of `serve.py`, and why", "Match logs" |
-| `build_and_deploy.py` | The one command of a deploy: build the preset, `package.py` (with the game's `web/app.json`), and with `--deploy` the staging and `railway up`, or the upload of a site page: `DEPLOY.md` |
-| `shader_cook.py` | The cook of the shaders a page takes: the release preset of this OS configures and builds `<Game>Cook`, and the folder `build/<preset>/cooked/<Game>` goes to the page's configure as `-DENGINE_WEB_SHADER_DIR=`. `build_and_deploy.py`, `web_target.py` and `tools/export/export.py` call it; `--shader-dir <folder>` leaves the cook out (the folder is made absolute and checked: `check_cooked`). `<Game>` is the game of `web/targets.json`, which has to be the name of its desktop target too |
+| `build_and_deploy.py` | The one command of a deploy: build the preset, `package.py` (with the app's `web/app.json`), and with `--deploy` the staging and `railway up`, or the upload of a site page: `DEPLOY.md` |
+| `shader_cook.py` | The cook of the shaders a page takes: the release preset of this OS configures and builds `<App>Cook`, and the folder `build/<preset>/cooked/<App>` goes to the page's configure as `-DENGINE_WEB_SHADER_DIR=`. `build_and_deploy.py`, `web_target.py` and `tools/export/export.py` call it; `--shader-dir <folder>` leaves the cook out (the folder is made absolute and checked: `check_cooked`). `<App>` is the `app` of `web/targets.json`, which has to be the name of its desktop target too |
 | `web_target.py` | The commands of the jobs `web`, `preview`, `publish-workplace`, `publish-web` of pipeline `demo` (`pipelines.toml`), or a hand run: builds this folder as it is into `build/web-target/<name>.tar`; `--publish-file` sends exactly that tar behind the test gate: `DEPLOY.md` |
 | `site_upload.py` | The upload of a package to a site page, of an APK or of a macOS app zip to an app page through the Google Drive: `bagi-ci drive put`, then a JSON POST (`DEPLOY.md`). The token goes into one header and into no message; only the POST is retried (502/503/504 or a broken connection, about 2 minutes), never `put`. `upload_put` is the old PUT, kept until the site drops it |
-| `web_game.py` | A packaged web Debug page started like a game executable (`BAGI_WEB_DIST`): control bridge plus headless Chromium or WebKit, so the control tools drive a browser game (`.claude/rules/control-web-link.md`) |
+| `web_game.py` | A packaged web Debug page started like an app executable (`BAGI_WEB_DIST`): control bridge plus headless Chromium or WebKit, so the control tools drive a browser app (`.claude/rules/control-web-link.md`) |
 | `wasm_size/` | What takes the size of a `.wasm` by section, namespace, class and function: `wasm_size/wasm_size.py tree`, `report`, `compare`, `size`. Own `CLAUDE.md`; its tests are pytest |
 | `Dockerfile` | `python:3.12-slim` with `serve.py` and `dist/`, no isolation switch (the default decides), user `nobody`. Railway settings are not here (`DEPLOY.md`) |
 | `tests/web_smoke.py`, `tests/web_gl_tests.py` | The browser smoke and the WebGL renderer's gtest page in a headless browser (`tests/CLAUDE.md`) |
 
 ## The package
 
-- The four files are the same for both configurations: emcc 4.0.23 writes no `<game>.worker.js`.
-- `.data` holds `config/` and `assets/` of the engine, the game and the web overlay, plus the game's `web/config/`. It is packed at **link time**: every content file is in `LINK_DEPENDS`, and a sorted list per folder in a stamp under `web-content/`, so an edited file relinks by its time and an added or deleted one by the stamp.
-- **Shaders come from a desktop cook.** The page has no `slangc`, so `config/shaders` holds the `.shaderbin` files of `-DENGINE_WEB_SHADER_DIR=<desktop build>/cooked/<Game>` (or of `ENGINE_WEB_COOKED_DIR`) and the descriptors, and no `.slang` source; a configure with neither variable stops (`cmake/BagiWeb.cmake`).
+- The four files are the same for both configurations: emcc 4.0.23 writes no `<app>.worker.js`.
+- `.data` holds `config/` and `assets/` of the engine, the app and the web overlay, plus the app's `web/config/`. It is packed at **link time**: every content file is in `LINK_DEPENDS`, and a sorted list per folder in a stamp under `web-content/`, so an edited file relinks by its time and an added or deleted one by the stamp.
+- **Shaders come from a desktop cook.** The page has no `slangc`, so `config/shaders` holds the `.shaderbin` files of `-DENGINE_WEB_SHADER_DIR=<desktop build>/cooked/<App>` (or of `ENGINE_WEB_COOKED_DIR`) and the descriptors, and no `.slang` source; a configure with neither variable stops (`cmake/BagiWeb.cmake`).
 - **`-O2` stays the default** (`BE_WEB_OPTIMIZATION`): `-Oz` saves a little download and costs run time.
 - **The page needs WebAssembly SIMD** (Chrome 91, Firefox 89, Safari 16.4): Box2D's solver is SIMD in every page.
 - A Debug `.wasm` is tens of MB; brotli 11 takes minutes on it, so package it with a Python without `brotli`.
@@ -37,11 +37,11 @@ Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `
 | Access: open, Basic (both `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD`, else no start) or sign-in (`ACCESS.md`); everything but `/healthz` is behind it; no secret is printed | Railway puts no password on a service; secrets are service variables, never files, so every service gets the same image |
 | `..`, encoded separators, backslash, NUL, a link out of the root -> 404 | The path is checked in segments before the file system is touched |
 | Only `GET` / `HEAD` (else 405, connection closed); `Server: BagiWebServe` | No Python version on the wire |
-| COOP `same-origin` + COEP `require-corp` on every answer. Decided by the switch, then `COOP_COEP`, then `threads` of `manifest.json`, then **on**; the start line prints the decision | A pthread wasm needs `SharedArrayBuffer`, which only an isolated page gets. The single-thread build is served without them, so it runs on a host that cannot send them. Unknown means on: a missing header costs a game that does not start |
+| COOP `same-origin` + COEP `require-corp` on every answer. Decided by the switch, then `COOP_COEP`, then `threads` of `manifest.json`, then **on**; the start line prints the decision | A pthread wasm needs `SharedArrayBuffer`, which only an isolated page gets. The single-thread build is served without them, so it runs on a host that cannot send them. Unknown means on: a missing header costs an app that does not start |
 
 ## The editor page
 
-A page with the editor (preset `web-editor`, packaged into `build/web-editor-dist`, never `dist/`) can change everything. The link writes `<game>.editor`, which `package.py` turns into `"editor": true`; it refuses a folder whose manifest says the other kind. **One rule** (`serve.editor_door`): Basic, or sign-in with `SIGNIN_ALLOW`; `serve.py` does not start an editor root without it except on loopback with no `RAILWAY_*` marker, and `--deploy` checks the service's variables first (`DEPLOY.md`, "The editor page"). Nothing of that answer is printed: it holds secrets.
+A page with the editor (preset `web-editor`, packaged into `build/web-editor-dist`, never `dist/`) can change everything. The link writes `<app>.editor`, which `package.py` turns into `"editor": true`; it refuses a folder whose manifest says the other kind. **One rule** (`serve.editor_door`): Basic, or sign-in with `SIGNIN_ALLOW`; `serve.py` does not start an editor root without it except on loopback with no `RAILWAY_*` marker, and `--deploy` checks the service's variables first (`DEPLOY.md`, "The editor page"). Nothing of that answer is printed: it holds secrets.
 
 ## Match logs (`/matches/`)
 
@@ -64,15 +64,15 @@ Off unless `MATCH_STORE` names a folder. A page posts a match log to its own ser
 
 ## The web app file
 
-`<source>/web/app.json` belongs to the game (the engine has none). Optional keys: `name`, `short_name`, `orientation` (`any`, `landscape`, `portrait`), `background_color`, `theme_color`, `icons` (PNG paths relative to the file, none outside its folder). Without icons `package.py` makes flat 192 and 512 PNGs, because Chrome does not install a page without icons. The page links the manifest with `crossorigin="use-credentials"`: behind Basic a request without credentials gets 401.
+`<source>/web/app.json` belongs to the app (the engine has none). Optional keys: `name`, `short_name`, `orientation` (`any`, `landscape`, `portrait`), `background_color`, `theme_color`, `icons` (PNG paths relative to the file, none outside its folder). Without icons `package.py` makes flat 192 and 512 PNGs, because Chrome does not install a page without icons. The page links the manifest with `crossorigin="use-credentials"`: behind Basic a request without credentials gets 401.
 
 ## The page and the isolation
 
 **Threaded is the default, and the headers follow it** through `threads` of `manifest.json`, not a guess from file names. The shell cannot know its build, so `be_web_generate_shell` writes a copy of `web/shell.html` with `@BAGI_WEB_THREADS@` into the build folder. The threaded copy tests `crossOriginIsolated` and `SharedArrayBuffer` and, when either is missing, names the two headers (and a secure context when that is the cause) instead of starting the module, whose own error is cryptic.
 
-Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" / "stopped" (`onAbort`, page errors and `unhandledrejection`, because emcc's package loader is an async function nobody awaits); "The game has ended" after Quit (emsdk 4.0.23 calls `Module.onExit` with no status).
+Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" / "stopped" (`onAbort`, page errors and `unhandledrejection`, because emcc's package loader is an async function nobody awaits); "The app has ended" after Quit (emsdk 4.0.23 calls `Module.onExit` with no status).
 
-**Fullscreen and the home-screen app.** The page names no game; it links `manifest.webmanifest`, the touch icon and the app meta tags. A fullscreen button shows when the API exists and the page is not installed; on a coarse pointer the first touch asks for fullscreen once (`?fullscreen=0` turns it off), then locks the manifest's `orientation`. No API, a refusal or an installed app never stop the game: the code runs after the WebGL test in a `try`, every promise handled, or `unhandledrejection` would show "could not be loaded".
+**Fullscreen and the home-screen app.** The page names no app; it links `manifest.webmanifest`, the touch icon and the app meta tags. A fullscreen button shows when the API exists and the page is not installed; on a coarse pointer the first touch asks for fullscreen once (`?fullscreen=0` turns it off), then locks the manifest's `orientation`. No API, a refusal or an installed app never stop the app: the code runs after the WebGL test in a `try`, every promise handled, or `unhandledrejection` would show "could not be loaded".
 
 ## Problem reports
 
@@ -90,4 +90,4 @@ Other messages of the shell: "WebGL 2 is not available"; "could not be loaded" /
 
 ## Tests
 
-`python -m unittest discover tools/web/tests` from the engine root (in a game from `engine/`; pytest runs them too). Servers start on port 0; deploy tests hand a fake runner to `build_and_deploy.run`, so no `railway`, `docker`, `cmake` or emsdk runs; node and browser cases skip when those are missing. `docker build` of the staging is a manual check.
+`python -m unittest discover tools/web/tests` from the engine root (in an app from `engine/`; pytest runs them too). Servers start on port 0; deploy tests hand a fake runner to `build_and_deploy.run`, so no `railway`, `docker`, `cmake` or emsdk runs; node and browser cases skip when those are missing. `docker build` of the staging is a manual check.

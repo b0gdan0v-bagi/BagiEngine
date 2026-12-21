@@ -1,8 +1,8 @@
 """
 Style presets (tools/artgen/CLAUDE.md, "Presets"): load and check them.
 
-A preset is a JSON file of the game, `<game root>/artgen/presets/<name>.json`, or one of the engine's starters in `tools/artgen/presets/`
-(the game's of the same name wins), or a draft the editor sends inline: all three go through `parse_preset`. It names a provider
+A preset is a JSON file of the app, `<app root>/artgen/presets/<name>.json`, or one of the engine's starters in `tools/artgen/presets/`
+(the app's of the same name wins), or a draft the editor sends inline: all three go through `parse_preset`. It names a provider
 (artgen_providers.py), which checks its own part of the preset; the rest is the same for every provider and checked here.
 """
 
@@ -48,7 +48,7 @@ DURATION_INPUT = "duration"
 # What a preset is called on disk and in a request: a safe file name on every platform
 PRESET_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 DRAFT = "draft"
-SOURCE_GAME = "game"
+SOURCE_APP = "app"
 SOURCE_ENGINE = "engine"
 
 
@@ -70,7 +70,7 @@ class Preset:
     height: int | None = None
     params: dict = field(default_factory=dict)
     file_hash: str = ""
-    source: str = SOURCE_GAME  # game, engine or draft
+    source: str = SOURCE_APP  # app, engine or draft
     data: dict = field(default_factory=dict)  # the preset as written, for the form and the provenance
     kind: str = KIND_IMAGE  # what the preset makes
     reference: dict | None = None  # the checked `reference` of the file (artgen_reference.parse_reference), None when it has none
@@ -95,9 +95,9 @@ def read_json(path):
         raise PresetError(f"{path}: {error}") from error
 
 
-def folders(game_root, kind, engine_folder):
-    """Where files of a kind are looked up, as (folder, source): the game's before the engine's."""
-    return ([(Path(game_root) / "artgen" / kind, SOURCE_GAME)] if game_root else []) + [(engine_folder, SOURCE_ENGINE)]
+def folders(app_root, kind, engine_folder):
+    """Where files of a kind are looked up, as (folder, source): the app's before the engine's."""
+    return ([(Path(app_root) / "artgen" / kind, SOURCE_APP)] if app_root else []) + [(engine_folder, SOURCE_ENGINE)]
 
 
 def content_hash(data):
@@ -134,7 +134,7 @@ def _parse_cleanup(value, label):
     return dict(value)
 
 
-def parse_preset(data, name, game_root=None, label=None, path=None, source=SOURCE_GAME, file_hash=None):
+def parse_preset(data, name, app_root=None, label=None, path=None, source=SOURCE_APP, file_hash=None):
     """Checks a preset's content (from a file or a draft of the editor) and makes the Preset. `label` names it in every error."""
     import artgen_providers  # a provider's module builds on this one
 
@@ -155,7 +155,7 @@ def parse_preset(data, name, game_root=None, label=None, path=None, source=SOURC
     if not isinstance(params, dict):
         raise PresetError(f"{label}: \"params\" must be an object")
     spec = artgen_providers.spec_of(data.get(PROVIDER_KEY, DEFAULT_PROVIDER), label)
-    kind, settings = spec.check_preset(data, label, game_root)
+    kind, settings = spec.check_preset(data, label, app_root)
     if kind == KIND_MODEL:
         for key in MODEL_REFUSED_KEYS:
             if key in data:
@@ -209,40 +209,40 @@ def parse_preset(data, name, game_root=None, label=None, path=None, source=SOURC
     )
 
 
-def load_preset(path, game_root=None, source=SOURCE_GAME):
+def load_preset(path, app_root=None, source=SOURCE_APP):
     path = Path(path)
     data = read_json(path)
-    return parse_preset(data, path.stem, game_root, path=path, source=source, file_hash=hashlib.sha256(path.read_bytes()).hexdigest())
+    return parse_preset(data, path.stem, app_root, path=path, source=source, file_hash=hashlib.sha256(path.read_bytes()).hexdigest())
 
 
-def preset_path(name, game_root=None):
-    """The file of a preset by name, the game's before the engine's, with its source; None when neither has it."""
+def preset_path(name, app_root=None):
+    """The file of a preset by name, the app's before the engine's, with its source; None when neither has it."""
     if not PRESET_NAME.match(name or ""):
         return None
-    for folder, source in folders(game_root, "presets", ENGINE_PRESETS):
+    for folder, source in folders(app_root, "presets", ENGINE_PRESETS):
         path = folder / f"{name}.json"
         if path.is_file():
             return path, source
     return None
 
 
-def find_preset(name, game_root=None):
-    found = preset_path(name, game_root)
+def find_preset(name, app_root=None):
+    found = preset_path(name, app_root)
     if found is None:
-        raise PresetError(f"no preset '{name}' in the game's artgen/presets/ or the engine's")
-    return load_preset(found[0], game_root, source=found[1])
+        raise PresetError(f"no preset '{name}' in the app's artgen/presets/ or the engine's")
+    return load_preset(found[0], app_root, source=found[1])
 
 
-def find_presets(game_root=None):
-    """Every preset the game can use, by name: the game's, then the engine's starters it does not override. A broken one is its
+def find_presets(app_root=None):
+    """Every preset the app can use, by name: the app's, then the engine's starters it does not override. A broken one is its
     PresetError (with `.source` and, when the file is JSON, `.data`), not skipped silently."""
     found = {}
-    for folder, source in folders(game_root, "presets", ENGINE_PRESETS):
+    for folder, source in folders(app_root, "presets", ENGINE_PRESETS):
         for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
             if path.stem in found or not PRESET_NAME.match(path.stem):
                 continue
             try:
-                found[path.stem] = load_preset(path, game_root, source=source)
+                found[path.stem] = load_preset(path, app_root, source=source)
             except PresetError as error:
                 error.source = source
                 try:

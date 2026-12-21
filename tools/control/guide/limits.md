@@ -5,21 +5,21 @@ When the person asks for one of these, say so and say what they do themselves. D
 ## Files, scenes and projects
 <!-- keywords: cannot, limits, import, new file, project, quit -->
 
-- A file of this machine comes into the assets with `asset_import` (topic `content`, recipe "Bring a file in"): a picture, sound, font or model (a `.glb` is read by the engine's import first, `model_check` checks one without importing), never a replacement of a file; `asset_delete` removes a file of the game's `assets/` that nothing uses, and only one you made or were asked to remove. Another kind of file, and a file you do not have a path to, is the person's: ask them.
+- A file of this machine comes into the assets with `asset_import` (topic `content`, recipe "Bring a file in"): a picture, sound, font or model (a `.glb` is read by the engine's import first, `model_check` checks one without importing), never a replacement of a file; `asset_delete` removes a file of the app's `assets/` that nothing uses, and only one you made or were asked to remove. Another kind of file, and a file you do not have a path to, is the person's: ask them.
 - No creating a screen or a config from nothing: doc_open edits only a file that exists. Make the nodes of the scene instead, or ask the person to create the file. A node file only from a node of the scene (`sceneEditor.newNodeFile`, topic `nodefiles`).
 - No new project, no quitting the editor and no opening another project: those rows are the person's.
-- The demo's editor app has no projects at all: nothing to make, open or export (`editor_commands(id="project.new")` says `available: false`). What is saved goes to this editor's own local folder for this engine version only, and an update starts again from the shipped content, so tell the person when they want to keep a result. A game of their own is made in the plain BagiEngine editor, a separate program: its Mac app is at https://engine.bagiz.dev/editor-macos/ for approved accounts of that site, and the demo editor's File, Get the editor to make a game... opens that page.
+- The demo's editor app has no projects at all: nothing to make, open or export (`editor_commands(id="project.new")` says `available: false`). What is saved goes to this editor's own local folder for this engine version only, and an update starts again from the shipped content, so tell the person when they want to keep a result. An app of their own is made in the plain BagiEngine editor, a separate program: its Mac app is at https://engine.bagiz.dev/editor-macos/ for approved accounts of that site, and the demo editor's File, Get the editor to make an app... opens that page.
 - The manifest is a document (`doc_open(path="project.xml")`, topic `format`): its name, start scene and description, not the stamped versions, and not under `--content-overlay`. A bindings document that exists takes rules (topic `bindings`); none creates one, but you can point a `BindingsComponent` at it.
 
-## The running game
-<!-- keywords: click, type, press, play, cannot type, game input, hear, sound -->
+## The running app
+<!-- keywords: click, type, press, play, cannot type, app input, hear, sound -->
 
-- You can play(), step(), ui_click(), click_at(), ui_tree(), screenshot() and log_since(): you click the running game, see it and read its log. You cannot type into it or press a key: say what the person should type, and read the effect after they did.
+- You can play(), step(), ui_click(), click_at(), ui_tree(), screenshot() and log_since(): you click the running app, see it and read its log. You cannot type into it or press a key: say what the person should type, and read the effect after they did.
 - You cannot hear a sound: say which clip, bus and action you set and ask the person to listen.
 
 ## Making and changing things
-<!-- keywords: generate art, picture, new component, action, game state, c++, script input -->
+<!-- keywords: generate art, picture, new component, action, app state, c++, script input -->
 
 - No tool generates a picture or a sound. The Generate panel's rows (`editor_commands(group="artgen")`) work through a service the person sets up; ask the person whether to use it.
-- No new component type, action or game state for a client: that is C++. A data-only game gets its rules from bindings and scripts, a C++ game from its own code (topic `start`, recipe "Which game is open").
+- No new component type, action or app state for a client: that is C++. A data-only app gets its rules from bindings and scripts, a C++ app from its own code (topic `start`, recipe "Which app is open").
 - A script hears no key, swipe or gamepad: use a button (`UIInputClicker`) or a node with a `ClickableComponent`, which send an action.

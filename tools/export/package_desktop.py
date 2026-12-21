@@ -1,4 +1,4 @@
-"""Assembles a built desktop game into a folder that runs by itself, from the manifest its build wrote. Standard library only.
+"""Assembles a built desktop app into a folder that runs by itself, from the manifest its build wrote. Standard library only.
 
 The layout, the manifest and the safety rules: tools/export/CLAUDE.md. The command line is export.py.
 """
@@ -20,7 +20,7 @@ import scenes
 MARKER_NAME = "bagi-package.txt"
 CONTENT_FOLDER = "content"
 ENGINE_FOLDER = "engine"
-GAME_FOLDER = "game"
+APP_FOLDER = "app"
 
 MOUNT_FOLDERS = ("config", "assets")
 NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
@@ -50,7 +50,7 @@ class Library:
 class Manifest:
     executable: Path
     engine_root: Path
-    game_root: Path
+    app_root: Path
     notices: Path
     libraries: tuple[Library, ...]
 
@@ -62,12 +62,12 @@ def read_manifest(path: Path) -> Manifest:
         manifest = Manifest(
             executable=Path(data["executable"]),
             engine_root=Path(data["engineRoot"]),
-            game_root=Path(data["gameRoot"]),
+            app_root=Path(data["appRoot"]),
             notices=Path(data["notices"]),
             libraries=tuple(Library(Path(entry["source"]), entry["name"]) for entry in data["libraries"]),
         )
     except FileNotFoundError as error:
-        raise PackageError(f"no export manifest {path}: the target is not a game executable of a Ninja build") from error
+        raise PackageError(f"no export manifest {path}: the target is not an app executable of a Ninja build") from error
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise PackageError(f"cannot read the export manifest {path}: {error!r}") from error
     for file in (manifest.executable, manifest.notices, *(library.source for library in manifest.libraries)):
@@ -106,7 +106,7 @@ def _sibling(folder: Path, suffix: str) -> Path:
 
 
 def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, build_dir: Path) -> None:
-    """Refuses an output folder whose replacement could delete something of the owner's, or that a build or the game would read.
+    """Refuses an output folder whose replacement could delete something of the owner's, or that a build or the app would read.
 
     `out` is resolved. Nothing is written."""
     for protected in (project_dir, *content_roots):
@@ -126,7 +126,7 @@ def _skipped(_folder: str, names: list[str]) -> list[str]:
 
 
 def copy_content(root: Path, packaged: Path, checkpoint: Callable[[], None], folders: Sequence[str] = MOUNT_FOLDERS) -> None:
-    """Makes `packaged` and copies into it the `folders` of the content root `root`, without what no game reads."""
+    """Makes `packaged` and copies into it the `folders` of the content root `root`, without what no app reads."""
     def copy_file(source: str, target: str) -> None:
         checkpoint()
         shutil.copyfile(source, target)
@@ -145,7 +145,7 @@ def _assemble(manifest: Manifest, folder: Path, checkpoint: Callable[[], None]) 
     for library in manifest.libraries:
         shutil.copy(library.source, folder / library.name)
     shutil.copyfile(manifest.notices, folder / NOTICES_NAME)
-    for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.game_root)):
+    for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
         copy_content(root, folder / CONTENT_FOLDER / name, checkpoint)
 
 
@@ -154,7 +154,7 @@ def cooked_layers(executable: Path, content: Path, runner: Runner) -> Iterator[l
     """Has the packaged `executable` cook the packaged `content` and gives, per layer, its config/ and the cooked folder of it.
     The cooked folders are gone when the block ends."""
     # The cook numbers the layers it sees, lowest first: a root without config/ is none
-    configs = [content / name / "config" for name in (ENGINE_FOLDER, GAME_FOLDER)]
+    configs = [content / name / "config" for name in (ENGINE_FOLDER, APP_FOLDER)]
     configs = [config for config in configs if config.is_dir()]
     with tempfile.TemporaryDirectory(prefix=COOK_TEMP_PREFIX) as cooked_root:
         # In the temp folder: the cook of a game leaves a log file in its working directory, which is no part of a package
@@ -223,11 +223,11 @@ def package(manifest_file: Path, out_dir: Path, *, release: bool, project_dir: P
     manifest = read_manifest(manifest_file)
     out = out_dir.resolve()
     # The manifest lies in <build folder>/export/
-    check_output(out, (manifest.engine_root, manifest.game_root), project_dir, manifest_file.resolve().parent.parent)
+    check_output(out, (manifest.engine_root, manifest.app_root), project_dir, manifest_file.resolve().parent.parent)
     with partial_package(out) as partial:
         _assemble(manifest, partial, checkpoint)
         if excluded_scenes:
-            layers = [partial / CONTENT_FOLDER / name / "config" for name in (ENGINE_FOLDER, GAME_FOLDER)]
+            layers = [partial / CONTENT_FOLDER / name / "config" for name in (ENGINE_FOLDER, APP_FOLDER)]
             scenes.exclude_scenes(layers, excluded_scenes)
         if release:
             cook_content(partial / manifest.executable.name, partial / CONTENT_FOLDER, runner)

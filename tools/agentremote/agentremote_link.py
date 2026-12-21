@@ -322,7 +322,7 @@ class TabClient(BagiControlClient):
     """
 
     def __init__(self, hub: TabHub, user: str, host: str = "", port: int = 0, timeout: float = DEFAULT_TIMEOUT, name: str | None = None) -> None:
-        super().__init__(host, port, timeout=timeout, name=name)  # GameSession hands every client a host and a port; a tab has none
+        super().__init__(host, port, timeout=timeout, name=name)  # AppSession hands every client a host and a port; a tab has none
         self._hub = hub
         self._user = user
         self._tab: _Tab | None = None

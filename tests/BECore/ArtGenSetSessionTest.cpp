@@ -191,7 +191,7 @@ namespace BECore::Tests {
         void SetUp() override {
             _root = TestTempDirectory("artgen_set_session");
             MakeEmptyDirectory(_root);
-            session.SetGameRoot(_root.View());
+            session.SetAppRoot(_root.View());
             session.RegisterControl(service);
             session.SetAcceptor(&FakeAcceptor);
             session.SetSoundAcceptor(&FakeSoundAcceptor);
@@ -343,9 +343,9 @@ namespace BECore::Tests {
 
         /// What a restart does to the sets: they are read from the disk again
         void ReloadFromDisk() {
-            const String root = session.GetGameRoot();
-            session.SetGameRoot("");
-            session.SetGameRoot(root);
+            const String root = session.GetAppRoot();
+            session.SetAppRoot("");
+            session.SetAppRoot(root);
         }
 
         /// Marks a row as kept in the manifest on disk, without cutting its variants as Keep does (what a manifest from before Keep holds), and reads it back
@@ -723,7 +723,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(RequestOf(Poll()).IsValid());
 
         ArtGenSession restarted([this] { return now; });
-        restarted.SetGameRoot(_root.View());
+        restarted.SetAppRoot(_root.View());
         const ArtGenSet* set = restarted.FindSet("crash");
         ASSERT_NE(set, nullptr);
         EXPECT_EQ(set->jobs[0].state, ArtGenSetJobState::Done);
@@ -741,7 +741,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(Enqueue("keep", "a").has_value());
         ASSERT_TRUE(RequestOf(Poll()).IsValid());
         // The panel calls this at every switch of the run mode; a reload would turn the running job into Cancelled
-        session.SetGameRoot(_root.View());
+        session.SetAppRoot(_root.View());
         EXPECT_EQ(StateOf(Require(session.FindSet("keep")), 0), ArtGenSetJobState::Running);
     }
 
@@ -1133,7 +1133,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenSetSessionTest, ASetOfAGameWhoseRootHasANonAsciiNameKeepsRelativeFilesAndAcceptsAll) {
         const Path parent = _root;
         _root = parent / "caf\xC3\xA9 game";
-        session.SetGameRoot(_root.View());
+        session.SetAppRoot(_root.View());
         ASSERT_TRUE(Enqueue("pieces", "rook: a rook\nknight: a knight").has_value());
         ASSERT_TRUE(PathExists(_root / "artgen" / "out" / "pieces" / "manifest.json"));
 
@@ -3232,7 +3232,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(RequestOf(Poll()).IsValid());
 
         ArtGenSession restarted([this] { return now; });
-        restarted.SetGameRoot(_root.View());
+        restarted.SetAppRoot(_root.View());
         const ArtGenSet* set = restarted.FindSet("m");
         ASSERT_NE(set, nullptr);
         EXPECT_FALSE(restarted.IsBusy());

@@ -28,7 +28,7 @@ namespace BECore {
         constexpr StringView kElementsField = "elements";
         constexpr StringView kPartsField = "components";
 
-        constexpr const char* kNotWhilePlaying = "the game runs: a node file is changed while the scenes are edited";
+        constexpr const char* kNotWhilePlaying = "the app runs: a node file is changed while the scenes are edited";
         constexpr const char* kItemIsGone = "the node no longer differs from its node file there";
         constexpr const char* kNodeIsGone = "the node is no longer in the scene";
         constexpr const char* kNotInScene = "the thing is no longer in the scene";

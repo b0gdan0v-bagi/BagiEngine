@@ -1,6 +1,6 @@
 """
 The picks of a CI run on this machine (tools/artgen/ci/CLAUDE.md): `fetch()` has `bagi-ci` download them, `find()` reads what it laid
-down, the name functions give each pick the name it takes into the game. Standard library only.
+down, the name functions give each pick the name it takes into the app. Standard library only.
 
 `bagi-ci picks <run> --into <folder>` lays `<folder>/<job>/<artifact>/<path>` with the provenance `<name>.artgen.json` beside each
 file; the token, Google Drive and the sha256 check are the program's own, nothing of them is here and there is no HTTP. Every name
@@ -149,7 +149,7 @@ def derive_names(picks, taken):
 
 def check_names(names, picks, taken, replace=False):
     """The names of `--name a,b,c` as the list to use: one per pick in the order of `find`, each a name the editor accepts, none
-    twice, none that the game already has unless `replace`. A PicksRefused otherwise."""
+    twice, none that the app already has unless `replace`. A PicksRefused otherwise."""
     if len(names) != len(picks):
         raise PicksRefused(f"{len(picks)} picks need {len(picks)} names, got {len(names)}")
     held = {name.casefold() for name in taken}
@@ -161,14 +161,14 @@ def check_names(names, picks, taken, replace=False):
             raise PicksRefused(f"the name '{name}' is given twice")
         seen.add(name.casefold())
         if name.casefold() in held and not replace:
-            raise PicksRefused(f"'{name}' is already in the game ({pick.path.name} would replace it): pick another name or pass --replace")
+            raise PicksRefused(f"'{name}' is already in the app ({pick.path.name} would replace it): pick another name or pass --replace")
     return list(names)
 
 
-def taken_names(game_root):
-    """What the game already calls its sprites and the pictures, sounds and models of `assets/artgen`: the sprite names of
+def taken_names(app_root):
+    """What the app already calls its sprites and the pictures, sounds and models of `assets/artgen`: the sprite names of
     `config/TextureLibrary.xml` and the stems of `assets/artgen/*.png`, `*.wav` and `*.glb`."""
-    root = Path(game_root)
+    root = Path(app_root)
     names = set()
     library = root / LIBRARY_FILE
     if library.is_file():

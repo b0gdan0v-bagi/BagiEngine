@@ -401,7 +401,7 @@ def upload(site: str, page: str, tar_path: Path, sha256: str, token: str, *, con
     the site's JSON answer of a 200. `connect(site, timeout=timeout)` makes the connection (a test hands a plain one to a local server).
     A redirect is not followed, so the token goes only to `site`. Any other status is an UploadError with the status and the site's
     `detail`. `access` (`open`, `approved` or `owner`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
-    closed game never lands on an open page by a mistake of either side.
+    closed app never lands on an open page by a mistake of either side.
     A 502, 503 or 504 and a connection that cannot be made or broke repeat the POST on a new connection after each of `retry_waits`
     seconds (`sleep(seconds)` waits; `()` means one try only); the Drive step is not repeated. The error of the last try is raised,
     with the number of tries. A timeout, any other status and every local error end the upload at once. `which` and `runner` stand for
@@ -420,7 +420,7 @@ def upload_put(site: str, page: str, tar_path: Path, sha256: str, token: str, *,
     makes the connection (a test hands a plain one to a local server). The body is streamed from the file with a known Content-Length,
     never chunked; a redirect is not followed, so the token goes only to `site`. Any other status is an UploadError with the status and
     the site's `detail`. `access` (`open`, `approved` or `owner`) goes as `X-Expected-Access`: the site refuses (422) a page whose rule differs, so a
-    closed game never lands on an open page by a mistake of either side.
+    closed app never lands on an open page by a mistake of either side.
     A 502, 503 or 504 and a connection that cannot be made or broke are tried again, each time from the first byte on a new connection,
     after each of `retry_waits` seconds (`sleep(seconds)` waits; `()` means one try only); the error of the last try is raised, with the
     number of tries. A timeout, any other status and every local error end the upload at once."""

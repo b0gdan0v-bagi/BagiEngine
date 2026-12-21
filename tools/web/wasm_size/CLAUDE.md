@@ -1,6 +1,6 @@
 # wasm_size
 
-What takes the size of a web build's `.wasm`: by section and, under `code`, by namespace, class and function. Standard library only (Python 3.10+), nothing here names a game. Its own folder because `tools/web/CLAUDE.md` is at its budget; the tests are **pytest** (`.venv/bin/python -m pytest tools/web/wasm_size/tests`; the other tests of `tools/web` are unittest).
+What takes the size of a web build's `.wasm`: by section and, under `code`, by namespace, class and function. Standard library only (Python 3.10+), nothing here names an app. Its own folder because `tools/web/CLAUDE.md` is at its budget; the tests are **pytest** (`.venv/bin/python -m pytest tools/web/wasm_size/tests`; the other tests of `tools/web` are unittest).
 
 | File | Purpose |
 |------|---------|
@@ -15,7 +15,7 @@ What takes the size of a web build's `.wasm`: by section and, under `code`, by n
 
 ## Names
 
-- **Release has none in the file:** emcc's link strips the `name` section, so a Release link writes the map `<Game>.html.symbols` (`--emit-symbol-map`, `cmake/BagiWeb.cmake`; one `index:name` per line, index = function index of the `.wasm`, imports included). It sits beside the page and is never packaged, so the download does not change. `wasm_size.py` finds it beside the `.wasm` (`.html.symbols`, `.symbols`, `.js.symbols`).
+- **Release has none in the file:** emcc's link strips the `name` section, so a Release link writes the map `<App>.html.symbols` (`--emit-symbol-map`, `cmake/BagiWeb.cmake`; one `index:name` per line, index = function index of the `.wasm`, imports included). It sits beside the page and is never packaged, so the download does not change. `wasm_size.py` finds it beside the `.wasm` (`.html.symbols`, `.symbols`, `.js.symbols`).
 - **Debug has them:** it links with `-g`, so the `name` section stays (32 MB in a 206 MB file) and is the fallback. With neither, functions are `func[<index>]` under `(unnamed)` and the command warns once to build a Release web preset again.
 - **The demangler is the SDK's `llvm-cxxfilt`** (then `llvm-cxxfilt` / `c++filt` on `PATH`), not our own: an Itanium demangler is large and a machine that builds a page has the SDK. Without one the names stay mangled under `(not demangled)` and the command warns once.
 
@@ -40,7 +40,7 @@ What takes the size of a web build's `.wasm`: by section and, under `code`, by n
 - **The diff mode is the same page, chosen by the data:** `diffFormat: 1` instead of `format: 1` (`compare --html`); one template and two scripts, no second page. Tiles are sized by the size change and coloured by its sign.
 - **Names are data:** a function name can hold `<`, quotes or `</script>`, so the page script puts a name into the DOM by `textContent` or a property, never into markup, and `report.py` escapes the JSON for the script element.
 - **Tested:** `report_layout.js` under node (`test_report_layout.py`, skipped without node), `report_page.js` in a fake `document` under node (`test_report_page.py`) and, with the Playwright venv installed, in headless Chromium by `tests/report_smoke.py` (clicks, zoom, the tree, the search; the same test file runs it). The look (colours, labels, the nesting depth) is checked by eye.
-- **To look at it:** `python3 tools/web/wasm_size/wasm_size.py report build/web-release/bin/<Game>.wasm --html /tmp/size.html`, then open the file. With no symbol map beside the `.wasm` (a file linked before the map was written) the functions are `func[<index>]`.
+- **To look at it:** `python3 tools/web/wasm_size/wasm_size.py report build/web-release/bin/<App>.wasm --html /tmp/size.html`, then open the file. With no symbol map beside the `.wasm` (a file linked before the map was written) the functions are `func[<index>]`.
 
 ## The `/perf` metric
 

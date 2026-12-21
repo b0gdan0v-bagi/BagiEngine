@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""A game in a browser page that is started like a game executable: for `smoke.py`-style harnesses, `bagi_play.py` and the QA tools.
+"""An app in a browser page that is started like an app executable: for `smoke.py`-style harnesses, `bagi_play.py` and the QA tools.
 
     BAGI_WEB_DIST=<dist> tools/web/web_game.py --control [--control-port=N] [--headless] [--manual-clock] [--window=WxH] [--density=D]
 
 It serves a dist folder (tools/web/package.py) of a web Debug build, runs the control bridge (tools/control/bagi_bridge.py) on the
-control port and opens the page, which dials the bridge: the control API is then on that port, as of a desktop game. The page's
+control port and opens the page, which dials the bridge: the control API is then on that port, as of a desktop app. The page's
 console goes to stdout. --window and --density size the browser's viewport; any other flag is refused. Contract and limits:
 .claude/rules/control-web-link.md.
 
@@ -13,7 +13,7 @@ BAGI_WEB_BROWSER (`chromium`, the default, or `webkit`), BAGI_WEB_HEADED (non-em
 Needs Playwright; when this interpreter has none, the script starts again under the machine's Playwright venv
 (CI/scripts/setup_web_venv.py, which installs it).
 
-Exit code: 0 the game ended (after `quit`); 1 the page did not load, aborted, threw, crashed or was closed, or the port is taken;
+Exit code: 0 the app ended (after `quit`); 1 the page did not load, aborted, threw, crashed or was closed, or the port is taken;
 2 a wrong command line or BAGI_WEB_BROWSER; 77 no dist, no Playwright or no browser.
 """
 
@@ -52,8 +52,8 @@ PUMP_MILLISECONDS = 100  # how often the console and page events of the browser 
 UNLINK_TIMEOUT_SECONDS = 5.0  # for the page's last answer to reach the bridge before the browser is closed
 
 # The lines web/shell.html prints from the runtime's onExit and onAbort
-ENDED_LINE = re.compile(r"^The game ended(?: \(exit status (-?\d+)\))?$")
-ABORTED_PREFIX = "The game aborted: "
+ENDED_LINE = re.compile(r"^The app ended(?: \(exit status (-?\d+)\))?$")
+ABORTED_PREFIX = "The app aborted: "
 
 _WINDOW = re.compile(r"([0-9]{1,5})x([0-9]{1,5})")
 
@@ -176,7 +176,7 @@ def play(playwright, browser_name: str, headed: bool, url: str, flags: Flags, er
             outcomes.append(outcome)
 
     def lost(why: str) -> None:
-        # The [Fatal] tag makes the line a finding for whoever reads the log of the "game" (game_process.log_problems)
+        # The [Fatal] tag makes the line a finding for whoever reads the log of the "game" (app_process.log_problems)
         if not outcomes:
             say(f"[Fatal] web_game: {why}")
             outcomes.append(EXIT_FAILED)

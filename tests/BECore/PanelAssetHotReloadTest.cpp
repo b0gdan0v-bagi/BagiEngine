@@ -1,8 +1,8 @@
+#include <BECore/AppControlTest.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/JsonWriter.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
-#include <BECore/GameControlTest.h>
 #include <BECore/PanelHotReloadProbe.h>
 #include <BECore/RefCounted/New.h>
 #include <Common/AllocCheck.h>
@@ -13,8 +13,8 @@
 #include <Common/TestFiles.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
-#include <Games/GameEditorTools.h>
-#include <Games/GameManager.h>
+#include <Games/AppEditorTools.h>
+#include <Games/AppManager.h>
 #include <Generated/PanelHotReloadProbe.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
@@ -734,33 +734,33 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The widget while the games run: `GameManager` is initialized, so its registry is empty and inactive until a test makes a game active, and is empty again at the end
-    class PanelAssetGameCommandTest : public PanelAssetHotReloadTest {
+    /// The widget while the games run: `AppManager` is initialized, so its registry is empty and inactive until a test makes a game active, and is empty again at the end
+    class PanelAssetAppCommandTest : public PanelAssetHotReloadTest {
     protected:
         void SetUp() override {
             PanelAssetHotReloadTest::SetUp();
-            GameManager::GetInstance().Initialize();
+            AppManager::GetInstance().Initialize();
         }
 
         void TearDown() override {
             PanelAssetHotReloadTest::TearDown();
-            GameManager::GetInstance().Shutdown();
+            AppManager::GetInstance().Shutdown();
         }
 
         static void SwitchTo(PoolString game) {
-            GameManager::GetInstance().SwitchTo(game);
+            AppManager::GetInstance().SwitchTo(game);
         }
 
         /// Makes the fake game active, with a command `deal` when @p withDeal
         static void ActivateFake(bool withDeal) {
             SwitchTo("FakePlain"_intern);
-            for (const IntrusivePtr<IGame>& game : GameManager::GetInstance().GetAll()) {
+            for (const IntrusivePtr<IApp>& game : AppManager::GetInstance().GetAll()) {
                 if (auto* fake = game->Cast<FakeControllableGame>()) {
-                    fake->editorTools = [withDeal](GameEditorTools& tools) {
+                    fake->editorTools = [withDeal](AppEditorTools& tools) {
                         if (!withDeal) {
                             return;
                         }
-                        GameToolCommand deal;
+                        AppToolCommand deal;
                         deal.name = "deal";
                         deal.run = [](JsonView, JsonWriter& result) -> std::expected<void, ControlError> {
                             result.Null();
@@ -782,7 +782,7 @@ namespace BECore::Tests {
         CommandRecorder _recorder;
     };
 
-    TEST_F(PanelAssetGameCommandTest, AButtonNamingAnActiveGamesCommandIsValidAndItsClickEmitsTheMethodId) {
+    TEST_F(PanelAssetAppCommandTest, AButtonNamingAnActiveGamesCommandIsValidAndItsClickEmitsTheMethodId) {
         ActivateFake(true);
         ASSERT_NO_FATAL_FAILURE(Start(Format(kGameAsset, kDeal)));
 
@@ -793,7 +793,7 @@ namespace BECore::Tests {
         EXPECT_EQ(StringView(_recorder.ids.front()), kDeal);
     }
 
-    TEST_F(PanelAssetGameCommandTest, AnEditorCommandStillEmitsItsOwnRowWhileAGameIsActive) {
+    TEST_F(PanelAssetAppCommandTest, AnEditorCommandStillEmitsItsOwnRowWhileAGameIsActive) {
         ActivateFake(true);
         ASSERT_NO_FATAL_FAILURE(Start(Asset("Plain", "Go")));
 
@@ -803,7 +803,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_recorder.ids.front(), "fileChanges.rescan");
     }
 
-    TEST_F(PanelAssetGameCommandTest, AnActiveGameThatLacksTheNameIsAnIssueAndTheLastGoodAssetStays) {
+    TEST_F(PanelAssetAppCommandTest, AnActiveGameThatLacksTheNameIsAnIssueAndTheLastGoodAssetStays) {
         ActivateFake(false);
         ASSERT_NO_FATAL_FAILURE(Start(Asset("Good", "Go")));
         const float clean = ContentHeight();
@@ -817,10 +817,10 @@ namespace BECore::Tests {
         EXPECT_TRUE(TryLocate(ButtonId("Go")).has_value()) << "the last good asset is not drawn below the banner";
     }
 
-    TEST_F(PanelAssetGameCommandTest, WithNoGameTheNameIsAnIssueUntilAGameThatRegistersItStarts) {
+    TEST_F(PanelAssetAppCommandTest, WithNoGameTheNameIsAnIssueUntilAGameThatRegistersItStarts) {
         // The scenes are being edited: no game is active
-        GameManager::GetInstance().Shutdown();
-        ASSERT_FALSE(GameManager::GetInstance().GetEditorTools().IsActive());
+        AppManager::GetInstance().Shutdown();
+        ASSERT_FALSE(AppManager::GetInstance().GetEditorTools().IsActive());
         ASSERT_NO_FATAL_FAILURE(Start(Format(kGameAsset, kDeal)));
         ASSERT_EQ(_widget->GetHolder().Issues().size(), 1U);
         EXPECT_NE(_widget->GetHolder().Issues().front().message.find("unknown command"), String::npos);
@@ -828,7 +828,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_recorder.ids.empty());
 
         const uint32_t before = _widget->GetHolder().Version();
-        GameManager::GetInstance().Initialize();
+        AppManager::GetInstance().Initialize();
         ActivateFake(true);
         Settle();
         EXPECT_TRUE(_widget->GetHolder().Issues().empty());
@@ -845,7 +845,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(_recorder.ids.empty()) << "the game that registered the command is gone";
     }
 
-    TEST_F(PanelAssetGameCommandTest, AnAssetWithEditorCommandsOnlyIsNotReadAgainWhenTheRegistryMoves) {
+    TEST_F(PanelAssetAppCommandTest, AnAssetWithEditorCommandsOnlyIsNotReadAgainWhenTheRegistryMoves) {
         ASSERT_NO_FATAL_FAILURE(Start(Asset("Plain", "Go")));
         const uint32_t before = _widget->GetHolder().Version();
 
@@ -857,7 +857,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_widget->GetHolder().Version(), before);
     }
 
-    TEST_F(PanelAssetGameCommandTest, AModelMadeAsAGameWouldIsCreatedFromTheAssetAndDrawnBesideAGameCommandButton) {
+    TEST_F(PanelAssetAppCommandTest, AModelMadeAsAGameWouldIsCreatedFromTheAssetAndDrawnBesideAGameCommandButton) {
         GameStylePanelModel::created = 0;
         ActivateFake(true);
         ASSERT_NO_FATAL_FAILURE(Start(Format(kGameAsset, kDeal)));

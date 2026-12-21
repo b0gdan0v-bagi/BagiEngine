@@ -19,7 +19,7 @@ Built only with `ENGINE_WITH_REMOTE_CONTROL` (a store is for a server). Module o
 
 ## SQLite
 
-The system's library, found by CMake; nothing is vendored (`THIRD_PARTY_NOTICES.md`, "System libraries of the room server"). `BE_ROOMSTORE_SQLITE` is 1 or 0: without SQLite the module builds and `MakeRoomStore` refuses `sqlite:`, so a game builds on a machine that has none. It is for development and tests.
+The system's library, found by CMake; nothing is vendored (`THIRD_PARTY_NOTICES.md`, "System libraries of the room server"). `BE_ROOMSTORE_SQLITE` is 1 or 0: without SQLite the module builds and `MakeRoomStore` refuses `sqlite:`, so an app builds on a machine that has none. It is for development and tests.
 
 - WAL with `synchronous = FULL`: a record that was reported as stored stays.
 - A write transaction is `BEGIN IMMEDIATE`, and the connection has a busy timeout: a second process on the file (an operator's deletion beside a running server) waits for the lock instead of failing at its commit.
@@ -28,7 +28,7 @@ The system's library, found by CMake; nothing is vendored (`THIRD_PARTY_NOTICES.
 
 ## Postgres
 
-The system's libpq, for production: only with `ENGINE_WITH_POSTGRES` (`BE_ROOMSTORE_POSTGRES`; the preset of the server image), and no header but the `.cpp` sees it. A game or a developer without libpq builds everything else, and `MakeRoomStore` refuses `postgres://`. A URL that libpq cannot read is refused there too; one that it reads but cannot reach is not.
+The system's libpq, for production: only with `ENGINE_WITH_POSTGRES` (`BE_ROOMSTORE_POSTGRES`; the preset of the server image), and no header but the `.cpp` sees it. An app or a developer without libpq builds everything else, and `MakeRoomStore` refuses `postgres://`. A URL that libpq cannot read is refused there too; one that it reads but cannot reach is not.
 
 - **Every wait is bounded on this side** (the non-blocking calls of libpq and `poll`): a database that keeps its connection and answers nothing would otherwise hold the worker, and so the stop of the server, for ever. The server-side limits set in each transaction only free what a given-up call left behind. The lookup of the host's name is the one wait outside it: the system's resolver bounds that.
 - One transaction per write, under one advisory lock for all writers: without it two applies would each add to the record the other had read, and a match being written would put back what a deletion removed. `READ COMMITTED` is set by the store, since a database's default may be stricter and would then read from before the lock.

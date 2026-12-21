@@ -6,9 +6,9 @@ You need the build from [Run the demo](run-the-demo.md). No C++ is written here:
 
 ## Where the file goes
 
-A scene lives in `config/SceneConfig.xml`. The engine has one, and every game can have its own: a game's file of the same name replaces the engine's whole file, it is not merged. (A game of your own: [NEW_GAME.md](../../NEW_GAME.md).)
+A scene lives in `config/SceneConfig.xml`. The engine has one, and every app can have its own: an app's file of the same name replaces the engine's whole file, it is not merged. (An app of your own: [NEW_APP.md](../../NEW_APP.md).)
 
-To try a scene without a game of your own, give the demo a folder that holds your file. It is read before the demo's own, as a game's file would be:
+To try a scene without an app of your own, give the demo a folder that holds your file. It is read before the demo's own, as an app's file would be:
 
 <!-- command -->
 ```bash
@@ -33,7 +33,7 @@ Make `$HOME/bagi-first-scene/config/SceneConfig.xml`. Write the skeleton; where 
 <!-- source: docs/guide/examples/first-scene/config/SceneConfig.xml -->
 ```xml
 <?xml version="1.0"?>
-<SceneManager contentVersion="8">
+<SceneManager contentVersion="9">
   <scenes>
 ...
     <scene type="Scene" name="DemoScene" viewWidth="1280" viewHeight="720">
@@ -51,10 +51,10 @@ Run it. The window is plain dark grey: a scene with no nodes draws nothing.
 
 What the lines say:
 
-- `SceneManager` holds the scenes of the game. The first one is active when the game starts; the game then asks for a scene by name, and the demo asks for `DemoScene` when it starts with `--catalog`.
-- `contentVersion` is the version of the format of content files. Copy the number from the demo's file; when the format changes, a tool in `tools/migrate/` brings a game's files up to date.
+- `SceneManager` holds the scenes of the app. The first one is active when the app starts; the app then asks for a scene by name, and the demo asks for `DemoScene` when it starts with `--catalog`.
+- `contentVersion` is the version of the format of content files. Copy the number from the demo's file; when the format changes, a tool in `tools/migrate/` brings an app's files up to date.
 - `viewWidth` and `viewHeight` give the scene its own size in view units. Every position and size below is in these units, and the engine scales the whole view to the window. So the scene looks the same in a small and in a large window.
-- `name` identifies the scene. Keep `DemoScene` for the demo with `--catalog`: with another name the log says `SceneManager: scene 'DemoScene' not found` (the scene still shows, as the first one). A game names its scene in its own `IGame`.
+- `name` identifies the scene. Keep `DemoScene` for the demo with `--catalog`: with another name the log says `SceneManager: scene 'DemoScene' not found` (the scene still shows, as the first one). An app names its scene in its own `IApp`.
 
 ## 2. A background
 
@@ -138,7 +138,7 @@ From `docs/guide/examples/first-scene/config/SceneConfig.xml`. Add it after `Tit
 </sprite>
 ```
 
-From `tools/demo/config/TextureLibrary.xml`. A game keeps its own `TextureLibrary.xml` for its pictures; an id that is not in a library draws nothing.
+From `tools/demo/config/TextureLibrary.xml`. An app keeps its own `TextureLibrary.xml` for its pictures; an id that is not in a library draws nothing.
 
 `fit` says what to do when the picture and the box are not the same shape: `Contain` keeps the proportions of the picture and centres it in the box, `Stretch` (the default) fills the box.
 
@@ -170,6 +170,6 @@ Open `Root` in the hierarchy of the Scene Editor tab: `Sky`, `Title` and `Gem` a
 
 ## What you did
 
-You wrote the data of a scene: nodes with a place and a box, and a quad, a text or a sprite on each. The layer sets the order, the view units make it independent of the window, and a game's own `config/` files replace the engine's of the same name.
+You wrote the data of a scene: nodes with a place and a box, and a quad, a text or a sprite on each. The layer sets the order, the view units make it independent of the window, and an app's own `config/` files replace the engine's of the same name.
 
 Next: [A UI screen](ui-screen.md), which uses the same nodes for buttons and panels.

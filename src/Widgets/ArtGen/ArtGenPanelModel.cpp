@@ -107,7 +107,7 @@ namespace BECore {
         Subscribe<SceneSelectionChangedEvent, &ArtGenPanelModel::OnSelectionChanged>(this);
         Subscribe<ArtGenVariantDropEvent, &ArtGenPanelModel::OnVariantDropped>(this);
         ArtGenSession& session = GetSession();
-        session.SetGameRoot(CoreManager::GetFileSystem().GetRootPath().View());
+        session.SetAppRoot(CoreManager::GetFileSystem().GetRootPath().View());
         session.SetAcceptor(&AcceptForControl);
         session.SetSoundAcceptor(&AcceptSoundForControl);
         session.SetModelAcceptor(&AcceptModelForControl);

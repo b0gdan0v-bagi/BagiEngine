@@ -161,11 +161,11 @@ namespace BECore {
         }
     }
 
-    ArtGenReference ArtGenReferenceOfFile(StringView gameRoot, StringView realPath, StringView mode) {
+    ArtGenReference ArtGenReferenceOfFile(StringView appRoot, StringView realPath, StringView mode) {
         ArtGenReference reference;
         reference.mode = String(mode);
         const String file = Slashed(realPath);
-        const String root = SlashedRoot(gameRoot);
+        const String root = SlashedRoot(appRoot);
         const StringView fileView(file.data(), file.size());
         if (!root.empty() && fileView.size() > root.size() + 1 && fileView.substr(0, root.size()) == StringView(root.data(), root.size()) && fileView[root.size()] == '/') {
             const StringView inside = fileView.substr(root.size() + 1);
@@ -178,11 +178,11 @@ namespace BECore {
         return reference;
     }
 
-    Optional<ArtGenReference> ArtGenReferenceOfVariant(StringView gameRoot, StringView kind, StringView realPath) {
+    Optional<ArtGenReference> ArtGenReferenceOfVariant(StringView appRoot, StringView kind, StringView realPath) {
         if (kind != kImageKind || realPath.empty()) {
             return std::nullopt;
         }
-        return ArtGenReferenceOfFile(gameRoot, realPath);
+        return ArtGenReferenceOfFile(appRoot, realPath);
     }
 
     ArtGenReference ArtGenReferenceOfSprite(StringView name, StringView mode) {
@@ -192,14 +192,14 @@ namespace BECore {
         return reference;
     }
 
-    Optional<ArtGenReference> ArtGenReferenceOfTypedPath(StringView gameRoot, StringView text, StringView mode) {
+    Optional<ArtGenReference> ArtGenReferenceOfTypedPath(StringView appRoot, StringView text, StringView mode) {
         const StringView path = Unwrapped(text);
         if (path.empty()) {
             return std::nullopt;
         }
         const String slashed = Slashed(path);
         if (IsAbsolute(StringView(slashed.data(), slashed.size()))) {
-            return ArtGenReferenceOfFile(gameRoot, slashed, mode);
+            return ArtGenReferenceOfFile(appRoot, slashed, mode);
         }
         ArtGenReference reference;
         reference.mode = String(mode);
@@ -220,12 +220,12 @@ namespace BECore {
         return ArtGenReferenceModeOf(mode).defaultWeight;
     }
 
-    String ArtGenReferenceFilePath(StringView gameRoot, StringView image) {
+    String ArtGenReferenceFilePath(StringView appRoot, StringView image) {
         const String file = Slashed(image);
-        if (IsAbsolute(StringView(file.data(), file.size())) || gameRoot.empty()) {
+        if (IsAbsolute(StringView(file.data(), file.size())) || appRoot.empty()) {
             return file;
         }
-        const String root = SlashedRoot(gameRoot);
+        const String root = SlashedRoot(appRoot);
         return Format("{}/{}", root, file);
     }
 

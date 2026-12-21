@@ -66,7 +66,7 @@ namespace BECore {
         }
         for (const TutorialStep& step : tutorial->steps) {
             if (!step.situation.name.Empty() && !_host.HasTutorialSituation(step.situation.name)) {
-                String message = Format("Tutorial '{}', step '{}': the game has no situation '{}'", tutorialId, step.id.ToStringView(), step.situation.name.ToStringView());
+                String message = Format("Tutorial '{}', step '{}': the app has no situation '{}'", tutorialId, step.id.ToStringView(), step.situation.name.ToStringView());
                 return std::unexpected(TutorialError{TutorialStatus::missing_situation, std::move(message)});
             }
         }
@@ -216,7 +216,7 @@ namespace BECore {
         if (_host.PrepareTutorialSituation(step.situation.name, step.situation.argument) || version != _version) {
             return {};
         }
-        String message = Format("Tutorial '{}', step '{}': the game could not prepare the situation '{}'", tutorial.id.ToStringView(), step.id.ToStringView(), step.situation.name.ToStringView());
+        String message = Format("Tutorial '{}', step '{}': the app could not prepare the situation '{}'", tutorial.id.ToStringView(), step.id.ToStringView(), step.situation.name.ToStringView());
         LOG_ERROR("{}", message);
         Stop();
         return std::unexpected(TutorialError{TutorialStatus::situation_failed, std::move(message)});

@@ -132,8 +132,8 @@ namespace BECore::Tests {
         EXPECT_TRUE(FindAgentRefusal("remote.detach").has_value());
     }
 
-    TEST(PanelAccessTest, TheNewGamePanelAndTheLayoutDialogsAreRefused) {
-        EXPECT_TRUE(FindPanelRefusal(FakePanel("NewGamePanel", "project.new")).has_value());
+    TEST(PanelAccessTest, TheNewAppPanelAndTheLayoutDialogsAreRefused) {
+        EXPECT_TRUE(FindPanelRefusal(FakePanel("NewAppPanel", "project.new")).has_value());
         EXPECT_TRUE(FindPanelRefusal(FakePanel("EditorDialogsPanel", "")).has_value()) << "a host of dialogs has no open command: only its name finds it";
     }
 

@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- The scenes of the sample project: Menu, the start scene, and Level, a physics world -->
-<SceneManager contentVersion="8">
+<SceneManager contentVersion="9">
   <scenes>
     <scene type="Scene" name="Menu" viewWidth="1280" viewHeight="720">
       <nodes>

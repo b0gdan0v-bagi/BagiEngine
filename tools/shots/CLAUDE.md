@@ -1,15 +1,15 @@
 # tools/shots
 
-Before / after pictures of a game's scenes for the todo loop, and a text diff of them: the reviewer of a slice that changes how something looks has the picture-level facts the layout tests miss. Standard library only, Python 3.10+. The engine knows no game: which scenes exist and how to take them is the **screenshot set** in the game's `.claude/rules/qa-project.md`. The tool **informs and never gates**: nothing here fails a review or stops the loop (the agents' reading rules are in `.claude/agents/todo-reviewer.md`).
+Before / after pictures of an app's scenes for the todo loop, and a text diff of them: the reviewer of a slice that changes how something looks has the picture-level facts the layout tests miss. Standard library only, Python 3.10+. The engine knows no app: which scenes exist and how to take them is the **screenshot set** in the app's `.claude/rules/qa-project.md`. The tool **informs and never gates**: nothing here fails a review or stops the loop (the agents' reading rules are in `.claude/agents/todo-reviewer.md`).
 
 | File | Purpose |
 |------|---------|
 | `shots.py` | the command line: `scenes`, `capture`, `diff` |
 | `png_diff.py` | the pure comparison of two decoded pictures (`compare`, `describe`, `diff_map`, `image_diff`): no I/O, no process |
 | `png_ops.py` | the picture operations: `crop`, `to_channels`, `scale_to` (bilinear), `fit_within`, `encode_png`; `inside_git_work_tree` (the one `git` call, shared with `shots.py` and the MCP tool) |
-| `tests/` | pytest (`write_png` of `conftest.py` makes a picture; a fake game command makes the files) |
+| `tests/` | pytest (`write_png` of `conftest.py` makes a picture; a fake app command makes the files) |
 
-The PNG reader is `tools/control/tests/png_reader.py` (the game's `ui_shots.py` imports it from there too): `png_ops.py` puts that folder on `sys.path`, so it is not copied and not moved.
+The PNG reader is `tools/control/tests/png_reader.py` (the app's `ui_shots.py` imports it from there too): `png_ops.py` puts that folder on `sys.path`, so it is not copied and not moved.
 
 ```bash
 python3 <engine>/tools/shots/shots.py scenes [--root DIR]
@@ -18,7 +18,7 @@ python3 <engine>/tools/shots/shots.py diff DIR [--tolerance N] [--root DIR]
 .venv/bin/python -m pytest tools/shots/tests                  # in the engine
 ```
 
-Run from the checkout root (`--root` otherwise). Exit code: 0 done, 1 an error (an unknown scene or size, `--out` inside a git work tree, a failed build or run, a picture missing after the run, a missing `before` / `after` folder), 77 skipped (no rules file or no section; the game's command exited 77, i.e. its executable is missing). `diff` exits 0 whatever the pictures show.
+Run from the checkout root (`--root` otherwise). Exit code: 0 done, 1 an error (an unknown scene or size, `--out` inside a git work tree, a failed build or run, a picture missing after the run, a missing `before` / `after` folder), 77 skipped (no rules file or no section; the app's command exited 77, i.e. its executable is missing). `diff` exits 0 whatever the pictures show.
 
 - `scenes` prints `sizes:`, `default size:` and one `name: about` per scene. The scene names come from here only; nobody guesses them.
 - `capture` checks the scenes and sizes against the set, builds `targets` with `cmake --build --preset` (skipped by `--no-build` or when `targets` is empty), deletes the `*.png` already in `DIR/<label>/` (a leftover would hide a scene that was not written), runs `command` **once per size** (the scenes of that size joined by commas; 300 s each), then checks that every requested scene has a file in `DIR/<label>/` whose name contains the scene's name. `--out` must be outside every git work tree: a picture is never committed.
@@ -28,9 +28,9 @@ Run from the checkout root (`--root` otherwise). Exit code: 0 done, 1 an error (
 
 `~/.claude/plans/todo-loop-<plan id>-shots/` with `before/`, `after/` and `diff.txt` (the plan id of `todo-loop`: the branch id, `-s<K>` for a later slice of a through entry). Outside every repository and not in the todo store (it holds text), so on another machine the folder is simply not there. A slice takes shots only when its plan has a `**Shots:**` line (`.claude/agents/todo-architect.md`): the conductor takes `before` at the slice start, the reviewer takes `after` and the diff, developers take none.
 
-## The screenshot set of a game
+## The screenshot set of an app
 
-A `## Screenshots` section of `.claude/rules/qa-project.md` (the template with the form of the block is the engine's file of that name; the pictures a `/qa` session takes itself are `tools/qa/CLAUDE.md`) with one fenced `json` block (the first after the heading; the same idea as the benchmark set of `.claude/rules/perf-project.md`, `tools/perf/CLAUDE.md`). A game without the section has no screenshots, and the loop goes on without them.
+A `## Screenshots` section of `.claude/rules/qa-project.md` (the template with the form of the block is the engine's file of that name; the pictures a `/qa` session takes itself are `tools/qa/CLAUDE.md`) with one fenced `json` block (the first after the heading; the same idea as the benchmark set of `.claude/rules/perf-project.md`, `tools/perf/CLAUDE.md`). An app without the section has no screenshots, and the loop goes on without them.
 
 | Key | Meaning |
 |-----|---------|
@@ -52,7 +52,7 @@ A `## Screenshots` section of `.claude/rules/qa-project.md` (the template with t
 }
 ```
 
-What the game's `command` must do:
+What the app's `command` must do:
 
 - Write `*.png` files into `{out}/{label}/`: one per scene of `{scenes}` at `{window}`, **small** (the long side about 640), and nothing else there. A file name holds the scene's name and the same name is written for the same scene and size in every run: **the name is the pairing key** of `diff`, so `before` and `after` must agree.
 - Be deterministic: the same seed and the manual clock, so the same build renders the same pixels (the diff's default tolerance is 0). Remove any temporary file it makes.

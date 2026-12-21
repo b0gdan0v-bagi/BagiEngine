@@ -12,11 +12,11 @@ namespace BECore {
     struct FieldDesc;
     struct TypeInfo;
 
-    /// One of the two help files: `config/FieldHelpConfig.xml` and `config/GameFieldHelpConfig.xml`
-    CORE_ENUM(FieldHelpFile, uint8_t, Engine, Game)
+    /// One of the two help files: `config/FieldHelpConfig.xml` and `config/AppFieldHelpConfig.xml`
+    CORE_ENUM(FieldHelpFile, uint8_t, Engine, App)
 
     /// What answered a description: a help file, the field's own `tooltip` attribute or nothing
-    CORE_ENUM(FieldHelpSource, uint8_t, None, Engine, Game, Attribute)
+    CORE_ENUM(FieldHelpSource, uint8_t, None, Engine, App, Attribute)
 
     struct FieldHelpAnswer {
         /// Empty exactly when `source` is None; valid until the next change or reload of the table
@@ -58,12 +58,12 @@ namespace BECore {
         /**
          * @brief The description of a field of the component class @p component
          *
-         * The classes are asked from @p component up its reflected parents, so an entry of a class wins over one of a parent; for one class the game's
+         * The classes are asked from @p component up its reflected parents, so an entry of a class wins over one of a parent; for one class the app's
          * entry wins over the engine's. With no entry the field's `tooltip` attribute answers. An entry with no text is none.
          */
         [[nodiscard]] FieldHelpAnswer Find(StringView component, StringView field) const;
 
-        /// The file whose entry for exactly this class and field answers, the game's before the engine's; none when neither has one with a text
+        /// The file whose entry for exactly this class and field answers, the app's before the engine's; none when neither has one with a text
         [[nodiscard]] Optional<FieldHelpFile> HolderOf(StringView component, StringView field) const;
 
         /// Whether the entries of @p file differ from what the last `Reload` read or a later `Save` wrote
@@ -78,7 +78,7 @@ namespace BECore {
         /**
          * @brief Writes the whole file, its entries sorted by class and field (comments of the file are lost), where `FileSystem::WriteTarget` puts it
          *
-         * A file that is in no layer yet is made in the top layer of `config` (the game's) or, for the engine's, in the bottom one.
+         * A file that is in no layer yet is made in the top layer of `config` (the app's) or, for the engine's, in the bottom one.
          * A file that cannot be read, now or at the last `Reload`, is not written: the error says why.
          */
         [[nodiscard]] std::expected<void, String> Save(FieldHelpFile file);

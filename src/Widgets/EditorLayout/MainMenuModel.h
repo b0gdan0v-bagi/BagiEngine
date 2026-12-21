@@ -44,7 +44,7 @@ namespace BECore {
      * never scans on a draw and a layout saved or deleted elsewhere shows the next time the menu opens. `layouts.load` hands the name to the host
      * (`IEditorLayoutHost::LoadLayout`), `layouts.delete` removes the file; both do nothing for an empty name or a layout that is not saved. It also drives the
      * process's `ReleaseCheck` and `AppUpdater` and answers `help.openRelease`, `help.updateApp` and `help.cancelUpdate`. The other commands of the menus (quit, undo and redo, the panels,
-     * `game.pause`) are the editor's, not the model's.
+     * `play.pause`) are the editor's, not the model's.
      */
     class MainMenuModel : public IPanelModel {
         BE_CLASS(MainMenuModel)

@@ -4,9 +4,9 @@
 # Included by cmake/BagiEngine.cmake. Depends on nothing else of the engine setup (CI/scripts/tests/test_notices_cmake.py
 # includes this file alone into a throwaway project), only on the Python3 package a caller has found.
 #
-#   be_add_third_party_notices(<target> [GAME_NOTICES <file>] [PER_TARGET])
+#   be_add_third_party_notices(<target> [APP_NOTICES <file>] [PER_TARGET])
 #       After <target> is linked, CI/scripts/third_party_notices_bundle.py writes the notices of the engine's THIRD_PARTY_NOTICES.md
-#       (and of <file>, a game's own table of the same format, its paths relative to the folder of <file>) next to the product:
+#       (and of <file>, an app's own table of the same format, its paths relative to the folder of <file>) next to the product:
 #         desktop           <the folder of the executable>/THIRD_PARTY_NOTICES.txt
 #         macOS app bundle  <X.app>/Contents/Resources/THIRD_PARTY_NOTICES.txt (a target with MACOSX_BUNDLE)
 #         web               <the folder of the page>/<target>.notices.txt (tools/web/package.py publishes it)
@@ -21,8 +21,8 @@
 #   be_third_party_notices_file(<var> <target> [PER_TARGET])
 #       Sets <var> to the generator expression of the file be_add_third_party_notices writes for <target> (the ctest entry reads it).
 #
-#   be_game_notices_table(<var> <default folder> <file>)
-#       Sets <var> to the absolute path of the game's own table for a product: <file> (a relative one is taken from the calling
+#   be_app_notices_table(<var> <default folder> <file>)
+#       Sets <var> to the absolute path of the app's own table for a product: <file> (a relative one is taken from the calling
 #       folder), or, when <file> is empty, <default folder>/THIRD_PARTY_NOTICES.md if it exists. Empty without such a table and for the
 #       engine's own, which is never taken as a game's.
 #
@@ -38,7 +38,7 @@ if(ENGINE_TARGET_WEB)
     set(BE_NOTICES_PLATFORM_ARGS --platform web)
 endif()
 
-function(be_game_notices_table OUT_VAR DEFAULT_DIR TABLE)
+function(be_app_notices_table OUT_VAR DEFAULT_DIR TABLE)
     if(NOT TABLE AND EXISTS "${DEFAULT_DIR}/THIRD_PARTY_NOTICES.md")
         set(TABLE "${DEFAULT_DIR}/THIRD_PARTY_NOTICES.md")
     endif()
@@ -66,7 +66,7 @@ function(be_third_party_notices_file OUT_VAR TARGET_NAME)
 endfunction()
 
 function(be_add_third_party_notices TARGET_NAME)
-    cmake_parse_arguments(ARG "PER_TARGET" "GAME_NOTICES" "" ${ARGN})
+    cmake_parse_arguments(ARG "PER_TARGET" "APP_NOTICES" "" ${ARGN})
 
     if(NOT Python3_FOUND)
         message(WARNING "be_add_third_party_notices(${TARGET_NAME}): Python3 not found, the third-party notices file is not written")
@@ -79,16 +79,16 @@ function(be_add_third_party_notices TARGET_NAME)
     be_third_party_notices_file(_OUT ${TARGET_NAME} ${_PER_TARGET})
 
     set(_DEPENDS "${BE_NOTICES_ENGINE_DIR}/THIRD_PARTY_NOTICES.md" "${BE_NOTICES_SCRIPT}")
-    set(_GAME_ARGS "")
-    if(ARG_GAME_NOTICES)
-        get_filename_component(_GAME_NOTICES "${ARG_GAME_NOTICES}" ABSOLUTE)
-        get_filename_component(_GAME_ROOT "${_GAME_NOTICES}" DIRECTORY)
-        list(APPEND _GAME_ARGS --game-notices "${_GAME_NOTICES}" --game-root "${_GAME_ROOT}")
-        list(APPEND _DEPENDS "${_GAME_NOTICES}")
+    set(_APP_ARGS "")
+    if(ARG_APP_NOTICES)
+        get_filename_component(_APP_NOTICES "${ARG_APP_NOTICES}" ABSOLUTE)
+        get_filename_component(_APP_ROOT "${_APP_NOTICES}" DIRECTORY)
+        list(APPEND _APP_ARGS --app-notices "${_APP_NOTICES}" --app-root "${_APP_ROOT}")
+        list(APPEND _DEPENDS "${_APP_NOTICES}")
     endif()
 
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
-        COMMAND ${Python3_EXECUTABLE} "${BE_NOTICES_SCRIPT}" build --root "${BE_NOTICES_ENGINE_DIR}" --out "${_OUT}" ${BE_NOTICES_PLATFORM_ARGS} ${_GAME_ARGS}
+        COMMAND ${Python3_EXECUTABLE} "${BE_NOTICES_SCRIPT}" build --root "${BE_NOTICES_ENGINE_DIR}" --out "${_OUT}" ${BE_NOTICES_PLATFORM_ARGS} ${_APP_ARGS}
         COMMENT "Writing the third-party notices of ${TARGET_NAME}"
         VERBATIM)
     set_property(TARGET ${TARGET_NAME} APPEND PROPERTY LINK_DEPENDS ${_DEPENDS})

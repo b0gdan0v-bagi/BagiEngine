@@ -51,7 +51,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
-            SetMode(RunMode::Game);
+            SetMode(RunMode::Play);
             CoreManager::GetWidgetManager().SetWidgetLoader({});
         }
 
@@ -147,18 +147,18 @@ namespace BECore::Tests {
         EXPECT_FALSE(collected[0].dirty) << "the earlier source wins";
     }
 
-    TEST_F(EditorStateControlTest, GameTypeIsTheReflectedTypeOfTheGameRoot) {
+    TEST_F(EditorStateControlTest, AppTypeIsTheReflectedTypeOfTheAppRoot) {
         EditorStateDocument game;
-        _service.Roots().Register("game", ControlRoot{[&game] { return TypedRef::Of(game); }});
+        _service.Roots().Register("app", ControlRoot{[&game] { return TypedRef::Of(game); }});
 
         const ControlReply reply = Call();
 
         ASSERT_TRUE(reply.IsOk());
-        EXPECT_EQ(StringOf(reply.Result(), "gameType"), "EditorStateDocument");
+        EXPECT_EQ(StringOf(reply.Result(), "appType"), "EditorStateDocument");
     }
 
-    TEST_F(EditorStateControlTest, GameTypeIsLeftOutWithoutAnObjectOfTheGameRoot) {
-        _service.Roots().Register("game", ControlRoot{[] { return TypedRef{}; }});
+    TEST_F(EditorStateControlTest, AppTypeIsLeftOutWithoutAnObjectOfTheAppRoot) {
+        _service.Roots().Register("app", ControlRoot{[] { return TypedRef{}; }});
 
         const ControlReply reply = Call();
 
@@ -166,8 +166,8 @@ namespace BECore::Tests {
         EXPECT_EQ(reply.Result().Raw(), R"({"anyDirty":false,"documents":[]})");
     }
 
-    TEST_F(EditorStateControlTest, TheGameModeAnswersNotEditor) {
-        SetMode(RunMode::Game);
+    TEST_F(EditorStateControlTest, ThePlayModeAnswersNotEditor) {
+        SetMode(RunMode::Play);
 
         const ControlReply reply = Call();
 
@@ -175,10 +175,10 @@ namespace BECore::Tests {
         EXPECT_EQ(reply.ErrorCode(), "not_editor");
     }
 
-    TEST_F(EditorStateControlTest, TheGameModeWithAGameRootStillAnswersNotEditor) {
+    TEST_F(EditorStateControlTest, ThePlayModeWithAnAppRootStillAnswersNotEditor) {
         EditorStateDocument game;
-        _service.Roots().Register("game", ControlRoot{[&game] { return TypedRef::Of(game); }});
-        SetMode(RunMode::Game);
+        _service.Roots().Register("app", ControlRoot{[&game] { return TypedRef::Of(game); }});
+        SetMode(RunMode::Play);
 
         const ControlReply reply = Call();
 

@@ -1,4 +1,4 @@
-"""Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_game_control_tests`).
+"""Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_app_control_tests`).
 
 Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9), `--headless --control --manual-clock`, and drives
 it over the control API: the state, `set_count` shown in the next frame (`frame_stats` draw calls and the `Stress objects` counter),
@@ -6,9 +6,9 @@ the bad values, screenshots that are not flat, `set_language` rewording the `ui`
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
 `wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no 3D error and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
-`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Game mode's of the same game; after `play` a `scene_save` is `save_failed`, the Game menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `GameSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
+`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Play mode's of the same game; after `play` a `scene_save` is `save_failed`, the App menu opens the App panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
-Unlike smoke.py's `run_smoke` this script drives the process through `GameProcess`, because the check of the game's log needs the log's
+Unlike smoke.py's `run_smoke` this script drives the process through `AppProcess`, because the check of the game's log needs the log's
 path and `smoke.play` keeps it to itself. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
@@ -31,8 +31,8 @@ sys.path.insert(0, str(ENGINE_DIR / "tools" / "schema"))
 
 from bagi_control_client import BagiControlClient, ConnectionClosed, ControlError  # noqa: E402
 import bagi_qa_editor as editor  # noqa: E402
-from bagi_session import GameSession, SessionError  # noqa: E402
-from game_process import BACKEND_UNAVAILABLE_MARKER, PORT_TAKEN_MARKER, GameLaunchError, GameProcess, build_game_command, free_port, preset_executable  # noqa: E402
+from bagi_session import AppSession, SessionError  # noqa: E402
+from app_process import BACKEND_UNAVAILABLE_MARKER, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port, preset_executable  # noqa: E402
 from schema_to_luals import build_stubs  # noqa: E402
 from schema_to_xsd import Binding, check_files, convert_config_dir, find_xmllint  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check, check_scene_methods, check_window_control, expect_error, take_screenshot  # noqa: E402
@@ -88,8 +88,8 @@ INSPECTED_CONFIG = "config/LoggerConfig.xml"
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 NO_EDITOR_WARNING = "this build has no editor"  # the one Warning a build without the editor logs for --editor
-GAME_PANEL_WINDOW = "Game"  # the window of "Game Panel" in the Game menu: its title is `Game###GamePanel`
-ACTION_FILTER = "##gameActionFilter"  # the InputText that narrows the action buttons of the Game panel
+APP_PANEL_WINDOW = "App"  # the window of "App Panel" in the App menu: its title is `App###AppPanel`
+ACTION_FILTER = "##appActionFilter"  # the InputText that narrows the action buttons of the App panel
 FILTER_TEXT = "count"  # keeps `set_count ...` and drops `set_scene ...`
 CLICKED_ACTION_TYPE = "set_count"  # a listed action whose button is labelled `set_count count=N` (the Console's syntax); the listed counts depend on the current one
 RUN_NUMBER_MAX = 1000  # the range of the field `runNumber` of StressGame
@@ -101,7 +101,7 @@ ENGINE_CONFIG_BINDINGS = {
     "AssertHandlersConfig": Binding("AssertHandlerManager"),
     "TestsConfig": Binding("TestList"),
     "WidgetsConfig": Binding("WidgetList"),
-    "GameWidgetsConfig": Binding("WidgetList"),
+    "PlayWidgetsConfig": Binding("WidgetList"),
     "SDLWindowConfig": Binding("SDLWindowConfig", "window"),
     "AudioConfig": Binding("AudioSettings"),
 }
@@ -127,7 +127,7 @@ def stress_state(client: BagiControlClient) -> dict:
 def check_state(client: BagiControlClient, scene: str, count: int) -> None:
     state = stress_state(client)
     check(state["scene"] == scene and state["count"] == count, f"get_state shows {state['scene']} {state['count']}, expected {scene} {count}")
-    check(client.call("list_games")["active"] == "Stress", f"list_games does not say Stress: {client.call('list_games')}")
+    check(client.call("list_apps")["active"] == "Stress", f"list_apps does not say Stress: {client.call('list_apps')}")
     frame = settle(client)
     check(frame["counters"].get(OBJECTS_COUNTER) == count, f"the counter '{OBJECTS_COUNTER}' is {frame['counters'].get(OBJECTS_COUNTER)}, the count is {count}")
 
@@ -329,8 +329,8 @@ def share_of_color(image: object, color: tuple[int, ...], tolerance: int) -> flo
 def scenario_gpu_editor(client: BagiControlClient) -> None:
     """The editor on a GPU backend, where ImGui writes into an sRGB target: its empty panels have the theme's colour, not the lighter one of a colour encoded twice. A build without the editor skips."""
     run_mode = client.call("status")["runMode"]
-    if run_mode == "Game":
-        print("gpu editor: SKIPPED, status.runMode is Game (the build has no editor)", flush=True)
+    if run_mode == "Play":
+        print("gpu editor: SKIPPED, status.runMode is Play (the build has no editor)", flush=True)
         return
     check(run_mode == "Editor", f"status.runMode is '{run_mode}' with --editor")
     client.call("step", {"frames": EDITOR_FRAMES})
@@ -373,7 +373,7 @@ def scenario_scenes(client: BagiControlClient) -> None:
     frame = settle(client)
     check(stress_state(client)["scene"] == "ui" and frame["drawCalls"] > 0, f"after set_scene ui the frame drew {frame['drawCalls']}")
     check_ui_tree(client, "StressUi")
-    check(client.call("list_games")["active"] == "Stress", "list_games lost the game after set_scene")
+    check(client.call("list_apps")["active"] == "Stress", "list_apps lost the game after set_scene")
 
 
 def rmlui_counters(client: BagiControlClient) -> dict[str, float]:
@@ -431,7 +431,7 @@ def scenario_rmlui(client: BagiControlClient) -> None:
     check(rmlui_counter(client, "scroll x") < right, "a flipped wheel to the right did not scroll x back")
 
     reloads = rmlui_counter(client, "reloads")
-    client.call("call_method", {"root": "game", "method": "ReloadRmlUiDocuments"})
+    client.call("call_method", {"root": "app", "method": "ReloadRmlUiDocuments"})
     client.call("step", {"frames": SETTLE_FRAMES})
     check(rmlui_counter(client, "reloads") == reloads + 1, f"the reloads counter is {rmlui_counter(client, 'reloads')} after one request")
     check(rmlui_counter(client, "scroll x") == 0 and rmlui_counter(client, "scroll y") == 0, "the panel is still scrolled after a reload")
@@ -467,16 +467,16 @@ def named(items: list[dict], name: str, what: str) -> dict:
 
 
 def check_stress_game_description(client: BagiControlClient) -> None:
-    listed = client.call("list_types", {"base": "IGame"})["types"]
-    check([entry["name"] for entry in listed] == ["StressGame"], f"list_types IGame: {[entry['name'] for entry in listed]}")
+    listed = client.call("list_types", {"base": "IApp"})["types"]
+    check([entry["name"] for entry in listed] == ["StressGame"], f"list_types IApp: {[entry['name'] for entry in listed]}")
     expect_error("unknown_type", lambda: client.call("list_types", {"base": "NoSuchType"}), "list_types of an unknown base")
     expect_error("unknown_type", lambda: client.call("describe_type", {"name": "NoSuchType"}), "describe_type of an unknown type")
     expect_error("invalid_params", lambda: client.call("describe_type", {"name": 7}), "describe_type with a number as the name")
     expect_error("invalid_params", lambda: client.call("describe_type", {"name": "StressGame", "extras": ["methods"]}), "describe_type with an argument it does not take")
-    expect_error("invalid_params", lambda: client.call("list_types", {"base": "IGame", "limit": 0}), "list_types with a limit of 0")
+    expect_error("invalid_params", lambda: client.call("list_types", {"base": "IApp", "limit": 0}), "list_types with a limit of 0")
 
     described = client.call("describe_type", {"name": "StressGame"})
-    check(described["parent"] == "IGame" and described["bases"] == ["IGame"], f"describe_type StressGame: parent {described['parent']}, bases {described['bases']}")
+    check(described["parent"] == "IApp" and described["bases"] == ["IApp"], f"describe_type StressGame: parent {described['parent']}, bases {described['bases']}")
     check("methods" not in described and "fields" not in described, "the default describe_type carries the extras")
     own_fields = [field for field in described["allFields"] if field["owner"] == "StressGame"]
     run_number = named(own_fields, "runNumber", "the own fields of StressGame")
@@ -495,21 +495,21 @@ def check_stress_game_description(client: BagiControlClient) -> None:
 
 
 def check_properties(client: BagiControlClient) -> None:
-    first = client.call("get_property", {"root": "game", "path": "runNumber"})
-    check(first == {"root": "game", "path": "runNumber", "value": 0}, f"get_property runNumber: {first}")
-    written = client.call("set_property", {"root": "game", "path": "runNumber", "value": 42})
+    first = client.call("get_property", {"root": "app", "path": "runNumber"})
+    check(first == {"root": "app", "path": "runNumber", "value": 0}, f"get_property runNumber: {first}")
+    written = client.call("set_property", {"root": "app", "path": "runNumber", "value": 42})
     check(written["value"] == 42, f"set_property answered {written}, not the value read back")
-    check(client.call("get_property", {"root": "game", "path": "runNumber"})["value"] == 42, "the written runNumber was not read back")
+    check(client.call("get_property", {"root": "app", "path": "runNumber"})["value"] == 42, "the written runNumber was not read back")
 
-    expect_error("out_of_range", lambda: client.call("set_property", {"root": "game", "path": "runNumber", "value": RUN_NUMBER_MAX + 1}), "runNumber over its range")
-    expect_error("type_mismatch", lambda: client.call("set_property", {"root": "game", "path": "runNumber", "value": "seven"}), "a text for a number")
-    expect_error("invalid_params", lambda: client.call("set_property", {"root": "game", "path": "runNumber", "value": None}), "a null value")
-    expect_error("read_only", lambda: client.call("set_property", {"root": "game", "path": "stateVersion", "value": 1}), "the read-only stateVersion")
-    expect_error("not_found", lambda: client.call("get_property", {"root": "game", "path": "noSuchField"}), "a path that does not exist")
-    expect_error("invalid_path", lambda: client.call("get_property", {"root": "game", "path": "[["}), "a bad path")
+    expect_error("out_of_range", lambda: client.call("set_property", {"root": "app", "path": "runNumber", "value": RUN_NUMBER_MAX + 1}), "runNumber over its range")
+    expect_error("type_mismatch", lambda: client.call("set_property", {"root": "app", "path": "runNumber", "value": "seven"}), "a text for a number")
+    expect_error("invalid_params", lambda: client.call("set_property", {"root": "app", "path": "runNumber", "value": None}), "a null value")
+    expect_error("read_only", lambda: client.call("set_property", {"root": "app", "path": "stateVersion", "value": 1}), "the read-only stateVersion")
+    expect_error("not_found", lambda: client.call("get_property", {"root": "app", "path": "noSuchField"}), "a path that does not exist")
+    expect_error("invalid_path", lambda: client.call("get_property", {"root": "app", "path": "[["}), "a bad path")
     expect_error("unknown_root", lambda: client.call("get_property", {"root": "nowhere", "path": "runNumber"}), "an unknown root")
     expect_error("invalid_params", lambda: client.call("get_property", {"path": "runNumber"}), "get_property without a root")
-    check(client.call("get_property", {"root": "game", "path": "runNumber"})["value"] == 42, "a refused write changed runNumber")
+    check(client.call("get_property", {"root": "app", "path": "runNumber"})["value"] == 42, "a refused write changed runNumber")
 
 
 def described_state(state: dict) -> str:
@@ -518,41 +518,41 @@ def described_state(state: dict) -> str:
 
 
 def check_methods(client: BagiControlClient) -> None:
-    described = client.call("call_method", {"root": "game", "method": "Describe"})
-    check(described == {"root": "game", "method": "Describe", "result": described_state(stress_state(client))}, f"Describe answered {described}")
+    described = client.call("call_method", {"root": "app", "method": "Describe"})
+    check(described == {"root": "app", "method": "Describe", "result": described_state(stress_state(client))}, f"Describe answered {described}")
 
     version = client.call("get_state")["version"]
-    outcome = client.call("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": REFLECTION_COUNT * 2}})
+    outcome = client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": REFLECTION_COUNT * 2}})
     check("result" not in outcome, f"SetObjectCount answered a result: {outcome}")
     frame = settle(client)
     state = stress_state(client)
     check(state["count"] == REFLECTION_COUNT * 2, f"SetObjectCount did not change the count: {state}")
     check(frame["counters"].get(OBJECTS_COUNTER) == REFLECTION_COUNT * 2, f"the counter '{OBJECTS_COUNTER}' is {frame['counters'].get(OBJECTS_COUNTER)} after SetObjectCount")
     check(client.call("get_state")["version"] > version, "SetObjectCount did not move the state version")
-    check(client.call("call_method", {"root": "game", "method": "Describe"})["result"] == described_state(state), "Describe does not follow get_state after SetObjectCount")
-    check(client.call("get_property", {"root": "game", "path": "stateVersion"})["value"] == client.call("get_state")["version"], "stateVersion is not the state version")
+    check(client.call("call_method", {"root": "app", "method": "Describe"})["result"] == described_state(state), "Describe does not follow get_state after SetObjectCount")
+    check(client.call("get_property", {"root": "app", "path": "stateVersion"})["value"] == client.call("get_state")["version"], "stateVersion is not the state version")
 
     version = client.call("get_state")["version"]
     for bad, description in (("many", "a text"), (-1, "a negative count"), (1.5, "a fraction")):
-        expect_error("bad_arguments", lambda bad=bad: client.call("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": bad}}), f"SetObjectCount with {description}")
-    expect_error("bad_arguments", lambda: client.call("call_method", {"root": "game", "method": "SetObjectCount"}), "SetObjectCount without its count")
-    expect_error("bad_arguments", lambda: client.call("call_method", {"root": "game", "method": "SetObjectCount", "arguments": {"count": 5, "extra": 1}}), "SetObjectCount with an argument it has not")
+        expect_error("bad_arguments", lambda bad=bad: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": bad}}), f"SetObjectCount with {description}")
+    expect_error("bad_arguments", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount"}), "SetObjectCount without its count")
+    expect_error("bad_arguments", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": {"count": 5, "extra": 1}}), "SetObjectCount with an argument it has not")
     check(stress_state(client)["count"] == REFLECTION_COUNT * 2 and client.call("get_state")["version"] == version, "a refused call changed the state")
-    expect_error("unknown_function", lambda: client.call("call_method", {"root": "game", "method": "NoSuchMethod"}), "an unknown method")
+    expect_error("unknown_function", lambda: client.call("call_method", {"root": "app", "method": "NoSuchMethod"}), "an unknown method")
     expect_error("unknown_root", lambda: client.call("call_method", {"root": "nowhere", "method": "Describe"}), "a call on an unknown root")
-    expect_error("invalid_params", lambda: client.call("call_method", {"root": "game", "method": "SetObjectCount", "arguments": [1]}), "arguments that are not an object")
+    expect_error("invalid_params", lambda: client.call("call_method", {"root": "app", "method": "SetObjectCount", "arguments": [1]}), "arguments that are not an object")
 
 
 def check_schema(client: BagiControlClient) -> dict:
     schema = client.call("schema")
     check(schema["version"] == 1, f"schema version {schema['version']}")
     stress_game = named(schema["types"], "StressGame", "the types of the schema")
-    check(stress_game["parent"] == "IGame" and stress_game["creatable"] is True, f"StressGame in the schema: parent {stress_game['parent']}, creatable {stress_game['creatable']}")
-    named(schema["types"], "IGame", "the types of the schema")
-    games = [entry for entry in schema["factories"] if entry["base"] == "IGame"]
-    check(len(games) == 1 and "StressGame" in games[0]["derived"], f"IGame as a factory base: {games}")
-    game_root = named(schema["roots"], "game", "the roots of the schema")
-    check(game_root.get("type") == "StressGame", f"the root game is of the type {game_root.get('type')}")
+    check(stress_game["parent"] == "IApp" and stress_game["creatable"] is True, f"StressGame in the schema: parent {stress_game['parent']}, creatable {stress_game['creatable']}")
+    named(schema["types"], "IApp", "the types of the schema")
+    games = [entry for entry in schema["factories"] if entry["base"] == "IApp"]
+    check(len(games) == 1 and "StressGame" in games[0]["derived"], f"IApp as a factory base: {games}")
+    app_root = named(schema["roots"], "app", "the roots of the schema")
+    check(app_root.get("type") == "StressGame", f"the root game is of the type {app_root.get('type')}")
     names = [entry["name"] for entry in schema["types"]]
     check(names == sorted(names), "the types of the schema are not sorted by name")
     check(not keys_named(schema, "hash"), "the schema carries a hash")
@@ -562,7 +562,7 @@ def check_schema(client: BagiControlClient) -> dict:
 def check_script_stubs(schema: dict) -> None:
     """The script stubs made from the live schema (`tools/schema`) type the game's root and name its methods."""
     lines = [line.strip() for line in build_stubs(schema).splitlines()]
-    expected = ("---@class StressGame : IGame", "---@field runNumber integer", "function StressGame:SetObjectCount(count) end", '---@overload fun(name: "game"): StressGame')
+    expected = ("---@class StressGame : IApp", "---@field runNumber integer", "function StressGame:SetObjectCount(count) end", '---@overload fun(name: "app"): StressGame')
     for text in expected:
         check(any(line.startswith(text) for line in lines), f"the script stubs have no line '{text}'")
 
@@ -578,7 +578,7 @@ def check_config_files(schema: dict) -> None:
         covered = len(results) - len(uncovered)
         print(f"reflection: config/*.xml against the schema: {covered} covered, {len(uncovered)} not covered ({', '.join(sorted(uncovered))})", flush=True)
         check(uncovered == ENGINE_CONFIG_BY_HAND, f"the config files without an XSD are {sorted(uncovered)}, expected {sorted(ENGINE_CONFIG_BY_HAND)}: " + "; ".join(f"{result.stem}: {result.reason}" for result in results if result.xsd is None))
-        # The editor's widgets are not reflected in a build without the editor, and such a build only ever runs the Game mode, which never reads this file
+        # The editor's widgets are not reflected in a build without the editor, and such a build only ever runs the Play mode, which never reads this file
         editor_built = any(entry["name"] == EDITOR_WIDGET_TYPE for entry in schema["types"])
         checked = [result for result in results if editor_built or result.stem != EDITOR_WIDGETS_CONFIG]
         findings = check_files(checked, ENGINE_CONFIG_DIR)
@@ -607,8 +607,8 @@ def editor_flags(count: int, editor: bool) -> list[str]:
     return [f"--window={width}x{height}", "--stress-scene=sprites", f"--stress-count={count}", *(["--editor"] if editor else [])]
 
 
-def game_picture(exe: Path) -> object:
-    """A screenshot of the same game and window in the Game run mode, from a fresh process."""
+def play_picture(exe: Path) -> object:
+    """A screenshot of the same game and window in the Play run mode, from a fresh process."""
     pictures: list[object] = []
 
     def shoot(client: BagiControlClient) -> None:
@@ -659,35 +659,35 @@ def imgui_click(client: BagiControlClient, label: str) -> dict:
     return client.call("imgui_input", {"events": [{"type": "click", "x": item["x"] + item["width"] / 2, "y": item["y"] + item["height"] / 2}]})
 
 
-def check_game_panel_window(client: BagiControlClient, shown: bool, when: str) -> None:
-    windows = imgui_matches(client, label=GAME_PANEL_WINDOW, kind="window")
-    check(bool(windows) == shown, f"the Game panel is {'missing' if shown else 'still there'} {when}")
+def check_app_panel_window(client: BagiControlClient, shown: bool, when: str) -> None:
+    windows = imgui_matches(client, label=APP_PANEL_WINDOW, kind="window")
+    check(bool(windows) == shown, f"the App panel is {'missing' if shown else 'still there'} {when}")
     if shown:
-        check(windows[0]["width"] > 0 and windows[0]["height"] > 0, f"the Game panel has an empty rect {windows[0]}")
+        check(windows[0]["width"] > 0 and windows[0]["height"] > 0, f"the App panel has an empty rect {windows[0]}")
 
 
 def drive_editor_panels(client: BagiControlClient) -> None:
-    """The editor as a person uses it, through imgui_find and imgui_input: the Game menu opens the Game panel, a chord closes and opens it, its filter takes text,
-    and a click on an action changes the game and the picture (.claude/rules/control-imgui-api.md)."""
+    """The editor as a person uses it, through imgui_find and imgui_input: the App menu opens the App panel, a chord closes and opens it, its filter takes text,
+    and a click on an action changes the app and the picture (.claude/rules/control-imgui-api.md)."""
     check(imgui_matches(client, label="No Such Item") == [], "a name that is not there is not an empty list")
-    check_game_panel_window(client, False, "before anyone opened it")
-    check(not imgui_matches(client, label="Game Panel"), "a menu item is listed while its menu is closed")
+    check_app_panel_window(client, False, "before anyone opened it")
+    check(not imgui_matches(client, label="App Panel"), "a menu item is listed while its menu is closed")
 
-    menu = imgui_click(client, "Game")
-    check(menu["wantCaptureMouse"], "ImGui did not take the click on the Game menu")
-    imgui_click(client, "Game Panel")
-    check_game_panel_window(client, True, "after Game, Game Panel")
-    check(not imgui_matches(client, label="Game Panel"), "the Game menu is still open after its item was clicked")
+    menu = imgui_click(client, "App")
+    check(menu["wantCaptureMouse"], "ImGui did not take the click on the App menu")
+    imgui_click(client, "App Panel")
+    check_app_panel_window(client, True, "after App, App Panel")
+    check(not imgui_matches(client, label="App Panel"), "the App menu is still open after its item was clicked")
 
     chord = [{"type": "key", "key": "G", "mods": ["ctrl", "shift"]}]
     client.call("imgui_input", {"events": chord})
     client.call("step", {"frames": editor.PANEL_CLOSE_FRAMES})
-    check_game_panel_window(client, False, "after the chord Ctrl+Shift+G")
+    check_app_panel_window(client, False, "after the chord Ctrl+Shift+G")
     client.call("imgui_input", {"events": chord})
-    check_game_panel_window(client, True, "after the chord Ctrl+Shift+G again")
+    check_app_panel_window(client, True, "after the chord Ctrl+Shift+G again")
     expect_error("invalid_params", lambda: client.call("imgui_input", {"events": [{"type": "key", "key": "NoSuchKey"}]}), "an unknown key")
 
-    check(imgui_click(client, ACTION_FILTER)["wantTextInput"], "the filter field of the Game panel did not take the focus")
+    check(imgui_click(client, ACTION_FILTER)["wantTextInput"], "the filter field of the App panel did not take the focus")
     check(client.call("imgui_input", {"events": [{"type": "text", "text": FILTER_TEXT}]})["wantTextInput"], "ImGui lost the focus of the filter while it took the text")
     check(not imgui_matches(client, label="set_scene scene=ui"), "the filter left an action that has no '" + FILTER_TEXT + "' in it")
 
@@ -721,13 +721,13 @@ def check_starts_editing(client: BagiControlClient) -> None:
     """A fresh editor edits its scenes: the game is selected, not running, so nothing answers for it until `play`."""
     status = client.call("status")
     check(status.get("playState") == "Edit", f"status.playState is {status.get('playState')!r} in a fresh editor")
-    games = client.call("list_games")
+    games = client.call("list_apps")
     check("active" not in games, f"a fresh editor runs a game: {games}")
-    expect_error("no_active_game", lambda: client.call("get_state"), "get_state in a fresh editor")
+    expect_error("no_active_app", lambda: client.call("get_state"), "get_state in a fresh editor")
 
 
 def play_and_stop_the_panels(client: BagiControlClient) -> None:
-    """The panels over a running game: its scene cannot be saved, the Game panel acts on it, and `stop` leaves the editor with nothing to save."""
+    """The panels over a running game: its scene cannot be saved, the App panel acts on it, and `stop` leaves the editor with nothing to save."""
     check(client.call("play")["playState"] == "Play", "play did not answer Play")
     check_state(client, "sprites", SPRITES_COUNT)
     expect_error("save_failed", lambda: client.call("scene_save"), "scene_save while the game plays")
@@ -738,10 +738,10 @@ def play_and_stop_the_panels(client: BagiControlClient) -> None:
 
 
 def scenario_editor(client: BagiControlClient, exe: Path, overlay: Path) -> None:
-    """The Editor run mode headless: the picture is the whole window, not the game alone, and `editor_state` names the overlay's file. A build without the editor runs Game and the scenario skips itself."""
+    """The Editor run mode headless: the picture is the whole window, not the app alone, and `editor_state` names the overlay's file. A build without the editor runs Play and the scenario skips itself."""
     run_mode = client.call("status")["runMode"]
-    if run_mode == "Game":
-        print("editor: SKIPPED, status.runMode is Game (the build has no editor)", flush=True)
+    if run_mode == "Play":
+        print("editor: SKIPPED, status.runMode is Play (the build has no editor)", flush=True)
         return
     check(run_mode == "Editor", f"status.runMode is '{run_mode}' with --editor")
     check_starts_editing(client)
@@ -749,7 +749,7 @@ def scenario_editor(client: BagiControlClient, exe: Path, overlay: Path) -> None
     shot = take_screenshot(client, {"maxSize": max(EDITOR_WINDOW)})
     check((shot.width, shot.height) == EDITOR_WINDOW, f"the screenshot of the editor is {shot.width}x{shot.height}, the window is {EDITOR_WINDOW[0]}x{EDITOR_WINDOW[1]}")
     check(len(shot.colors()) >= MIN_SHOT_COLORS, f"the screenshot of the editor has {len(shot.colors())} colours: it is flat")
-    check(shot.rows != game_picture(exe).rows, "the screenshot of the editor is the picture of the Game run mode")
+    check(shot.rows != play_picture(exe).rows, "the screenshot of the editor is the picture of the Play run mode")
     scene_hash = file_hash(STRESS_SCENE_FILE)
     check_editor_state(client, overlay)
     check(file_hash(STRESS_SCENE_FILE) == scene_hash, f"the run changed {STRESS_SCENE_FILE}")
@@ -760,11 +760,11 @@ def scenario_editor(client: BagiControlClient, exe: Path, overlay: Path) -> None
     check(file_hash(STRESS_SCENE_FILE) == scene_hash and not (overlay / EDITOR_SCENE_PATH).exists(), "a Play of the editor wrote a scene file")
 
 
-def editor_session_error(session: GameSession, error: Exception) -> SmokeFailure:
-    return SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{session.game_log()}")
+def editor_session_error(session: AppSession, error: Exception) -> SmokeFailure:
+    return SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{session.app_log()}")
 
 
-def launch_cycle_editor(session: GameSession, exe: Path, overlay: Path) -> dict:
+def launch_cycle_editor(session: AppSession, exe: Path, overlay: Path) -> dict:
     """The editor of the cycle step; once more when the free port was lost to another process."""
     for attempt in range(2):
         try:
@@ -776,7 +776,7 @@ def launch_cycle_editor(session: GameSession, exe: Path, overlay: Path) -> dict:
     raise AssertionError("unreachable")
 
 
-def check_config_editor_docked(session: GameSession) -> None:
+def check_config_editor_docked(session: AppSession) -> None:
     """The Config Editor stacks under the Scene Editor in the left column; a layout file that knows the window by an old name leaves it floating."""
     scene = session.imgui_find(kind="window", label=editor.SCENE_EDITOR)["matches"]
     config = [match for match in session.imgui_find(kind="window", label_contains=CONFIG_EDITOR_WINDOW)["matches"] if match["label"].endswith(CONFIG_EDITOR_WINDOW)]
@@ -788,7 +788,7 @@ def check_config_editor_docked(session: GameSession) -> None:
     print("editor cycle: the Config Editor is docked under the Scene Editor", flush=True)
 
 
-def drive_editor_cycle(session: GameSession, overlay: Path, scene_hash: str) -> None:
+def drive_editor_cycle(session: AppSession, overlay: Path, scene_hash: str) -> None:
     check(editor.dirty(session) is False and editor.any_dirty(session) is False, "a fresh editor reports unsaved changes")
     session.step(EDITOR_FRAMES)
     check_config_editor_docked(session)
@@ -813,14 +813,14 @@ def drive_editor_cycle(session: GameSession, overlay: Path, scene_hash: str) -> 
 
 
 def scenario_editor_cycle(exe: Path) -> None:
-    """An edit makes the scene dirty, Save clears it and writes the overlay's copy, the checkout is never written. Its own editor, not `play`: the moves need the helpers of a `GameSession`. A build without the editor skips."""
+    """An edit makes the scene dirty, Save clears it and writes the overlay's copy, the checkout is never written. Its own editor, not `play`: the moves need the helpers of a `AppSession`. A build without the editor skips."""
     scene_hash = file_hash(STRESS_SCENE_FILE)
-    session = GameSession()
+    session = AppSession()
     try:
         with temporary_editor_directory(), temporary_folder() as overlay:
             run_mode = (launch_cycle_editor(session, exe, overlay).get("status") or {}).get("runMode")
-            if run_mode == "Game":
-                print("editor cycle: SKIPPED, status.runMode is Game (the build has no editor)", flush=True)
+            if run_mode == "Play":
+                print("editor cycle: SKIPPED, status.runMode is Play (the build has no editor)", flush=True)
                 return
             check(run_mode == "Editor", f"status.runMode is '{run_mode}' with --editor")
             drive_editor_cycle(session, overlay, scene_hash)
@@ -908,13 +908,13 @@ SCENARIOS: list[tuple[str, list[str], Callable[..., None]]] = [  # `editor` take
 
 def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], None], port: int, tolerated: tuple[str, ...] = (), headless: bool = True) -> None:
     """One fresh game: the scenario, `quit`, a clean exit and a log with no problems (a line with one of the `tolerated` texts is not one). Raises SmokeFailure (PortTaken text in the message when the port was lost) and BackendUnavailable (the game logged that the backend of `flags` cannot start)."""
-    process = GameProcess(build_game_command(exe, port, headless=headless, manual_clock=True, extra=flags), cwd=exe.parent)
+    process = AppProcess(build_app_command(exe, port, headless=headless, manual_clock=True, extra=flags), cwd=exe.parent)
     try:
         process.start()
         try:
             try:
                 client = process.connect(port, STATUS_STARTUP_TIMEOUT)
-            except GameLaunchError as error:
+            except AppLaunchError as error:
                 if BACKEND_UNAVAILABLE_MARKER in str(error):
                     raise BackendUnavailable(next(line for line in str(error).splitlines() if BACKEND_UNAVAILABLE_MARKER in line)) from error
                 raise
@@ -930,7 +930,7 @@ def play(exe: Path, flags: list[str], scenario: Callable[[BagiControlClient], No
             check(code == 0, f"the game exited with code {code} after quit")
             problems = [line for line in process.log_problems() if not any(text in line for text in tolerated)]
             check(not problems, "the game's log has problems:\n" + "\n".join(problems))
-        except (SmokeFailure, ControlError, ConnectionClosed, GameLaunchError, OSError, KeyError) as error:
+        except (SmokeFailure, ControlError, ConnectionClosed, AppLaunchError, OSError, KeyError) as error:
             raise SmokeFailure(f"{error!r}\n--- game log (tail) ---\n{process.log_tail()}") from error
     finally:
         process.stop(0)

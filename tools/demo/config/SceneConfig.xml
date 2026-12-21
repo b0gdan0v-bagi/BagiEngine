@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<SceneManager contentVersion="8">
+<SceneManager contentVersion="9">
   <scenes>
     <!-- The showcase: the scene made to look good on a first launch, a diorama of the 3D renderer with no 2D layer but the switcher. Four people play mahjong in a dim
          room under one lamp, the camera circling the table in a minute (DemoOrbitComponent). The models are showcase_*.glb, made in Blender (tools/demo/CLAUDE.md,

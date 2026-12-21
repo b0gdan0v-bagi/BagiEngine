@@ -4,7 +4,7 @@ Items on a board, assembled from data. Namespace `BECore`.
 
 ## The board and its view
 
-A game keeps the rules and publishes a `BoardView` (`BoardView.h`); `ItemBoardComponent` makes the scene look like it. The class comments hold the contracts.
+An app keeps the rules and publishes a `BoardView` (`BoardView.h`); `ItemBoardComponent` makes the scene look like it. The class comments hold the contracts.
 
 - **The view is the whole picture**, applied at once by `Show()`: no add or remove call, nothing remembered by the game about the nodes. What a player must not see is not in the view: the engine hides nothing.
 - **A key names an item** from view to view and keeps its instance; a handle, a node or a placement is read by the key.
@@ -19,28 +19,28 @@ A game keeps the rules and publishes a `BoardView` (`BoardView.h`); `ItemBoardCo
 
 A move is data: the board's `moves` are rules (`ItemMoves.h`) of two zones, and a view that gives an item another slot makes it travel by the first rule that matches. A row closing up is a rule of a zone to itself; no rule means the item is simply there.
 
-- **Only a view moves an item** (and the end of a grab). What the scene changed (a zone dragged, resized, flipped or written, a woken board, another prefab of the board) places a resting item at once and moves the target of a moving one, which keeps its time. So `Show()` first catches up with the scene: a layout the game writes right before it flies nothing.
+- **Only a view moves an item** (and the end of a grab). What the scene changed (a zone dragged, resized, flipped or written, a woken board, another prefab of the board) places a resting item at once and moves the target of a moving one, which keeps its time. So `Show()` first catches up with the scene: a layout the app writes right before it flies nothing.
 - **Moves are the board's own run-time state**, not tweens: stepped by the scene's update (so a pause holds them), retargeted in place, asking the loop for frames while any runs. `SetDurationScale()` is the speed of these and of the transitions of the states.
 - **A new item may come from somewhere** (`BoardViewItem::from`, `fromIndex`): a draw from a wall, a tile out of a hidden hand, where the former key is gone.
 - **An item in the air** has `flightLayer` added to the layers of all its nodes, so its parts keep their order; its shadow falls over the resting items only as far as the lift takes it above their layer.
 - **A key that is gone leaves late** when its view begins moves: the instance stays in its place of the draw order, so a captured piece waits under the one that takes it. Its key is free at once.
-- **`itemArrived` reports landings only**, never a snap, a move that another slot cut off or one of an instance that is leaving: a game that waits asks `IsMoving()` after `Show()` and waits only then. `Show()` emits nothing; the reports come from the update, `FinishMoves()` and a board falling asleep (which has no update to move in), after the board is consistent.
+- **`itemArrived` reports landings only**, never a snap, a move that another slot cut off or one of an instance that is leaving: an app that waits asks `IsMoving()` after `Show()` and waits only then. `Show()` emits nothing; the reports come from the update, `FinishMoves()` and a board falling asleep (which has no update to move in), after the board is consistent.
 
 ### Grab
 
 `GrabItem()`, `CarryItem()` and `ReleaseItem()` let code hold an item out of its slot: what a drag is made of. The contract is on the methods.
 
-- **The view stays the only truth.** A view that gives a held item another slot takes it back, and moves it from where it was carried; so a game that answers a drop by publishing at once gets the flight from the drop point, and one that answers later gets the item back first. A released item that no rule moves is simply on its slot.
+- **The view stays the only truth.** A view that gives a held item another slot takes it back, and moves it from where it was carried; so an app that answers a drop by publishing at once gets the flight from the drop point, and one that answers later gets the item back first. A released item that no rule moves is simply on its slot.
 - **Another slot means another zone or index**, not another place: a row that shifts as items come and go does not tear an item out of the hand.
 - A grab is run-time state of the board like a move: not reflected, and never stepped, so a pause or `FinishMoves()` has nothing to do with it.
 
 ### Gestures
 
-`ItemGesturesComponent`, on the board node, turns the pointer into what a game reacts to. Its `rules` (`ItemGestureRule`, `ItemGesture.h`) say where a tap, a drag and a hover are taken; the class comment holds the contract of each.
+`ItemGesturesComponent`, on the board node, turns the pointer into what an app reacts to. Its `rules` (`ItemGestureRule`, `ItemGesture.h`) say where a tap, a drag and a hover are taken; the class comment holds the contract of each.
 
 - **The whole board is one pointer target**, with one place in the draw order and one place for the capture, shaped by the hit test and the rules: a point no rule covers goes through. A pointer target authored below the board node is therefore asked before the board.
 - **Out go member events** (`tapped`, `lifted`, `dropped`, `cancelled`, each with an `ItemGesture`) for bindings, which filter by `event.action`; a tap and a drop also emit the action of the rule, so that sounds and tutorials hear it. Keys travel as numbers: a text made of a key would grow the string pool without end.
-- **The game answers a drop by publishing** the view ("Grab"); the component moves no item itself beyond carrying it.
+- **The app answers a drop by publishing** the view ("Grab"); the component moves no item itself beyond carrying it.
 - **A press can be lost without a release** (`UIInput` forgets it when a target re-registers because the draw order moved), so every update asks whether it is still held.
 
 ### View states
@@ -60,9 +60,9 @@ A face is data: `ItemFaceComponent` on a node of the item prefab turns the `face
 
 ### Refresh and life
 
-- **At every update of its scene** the board compares what its items were placed from (the zones: which, in what order, name, layout version, area, place against the board) with what is there, and places them again on a difference. So a drag in the editor, a `scene_set` and a view variant need no call from the game. Only writes that come with `OnPropertyWritten()` or a setter are seen in a layout's own fields.
+- **At every update of its scene** the board compares what its items were placed from (the zones: which, in what order, name, layout version, area, place against the board) with what is there, and places them again on a difference. So a drag in the editor, a `scene_set` and a view variant need no call from the app. Only writes that come with `OnPropertyWritten()` or a setter are seen in a layout's own fields.
 - **The size of an item** is read when it is placed; a later write of the root's box alone places nothing again.
-- **An instance taken away** (a client removed or moved its node) is forgotten and, the view still naming it, made anew. A Play Stop replaces the board with it: the game publishes again.
+- **An instance taken away** (a client removed or moved its node) is forgotten and, the view still naming it, made anew. A Play Stop replaces the board with it: the app publishes again.
 - **A sleeping board** hides its items, keeps taking views and moves nothing; it places them anew when woken.
 - **A removed board component** leaves its items behind (the class comment): there is no hook at a removal.
 
@@ -85,22 +85,22 @@ A bindings document (`Bindings/CLAUDE.md`) is all that stands between a model an
 
 ## Seeing the state
 
-The control method `board_state` (`BoardControl.h`; the shape is in `BoardControlAnswers.h`) tells for every board of the active scene its zones and the items it shows, placed in scene units, so a client taps one with `click_at` in `space: scene`. It reads what the board was shown, so what a game keeps out of its view is nowhere in it. There is no method that drags: the control API has no pointer drag, so drags are tried in gtest.
+The control method `board_state` (`BoardControl.h`; the shape is in `BoardControlAnswers.h`) tells for every board of the active scene its zones and the items it shows, placed in scene units, so a client taps one with `click_at` in `space: scene`. It reads what the board was shown, so what an app keeps out of its view is nowhere in it. There is no method that drags: the control API has no pointer drag, so drags are tried in gtest.
 
 ## Edit-mode preview
 
 While scenes are edited a board can show fake items where its zones ask for them (`BoardPreview.h`; the class comment of the board says what a preview is to code).
 
 - **Driven from outside:** no scene updates run while scenes are edited, and a draw must not change the tree, so whoever shows edited scenes calls `SyncBoardPreviews()` outside both, and once more with `editing` false when editing ends.
-- **Made as a view is** (the same `Apply`), so places, faces and the draw order are what a game would get; the items are generated nodes, so no file, copy or undo holds one.
-- **It is not a view of the game.** A Play runs the very board that stands in a preview, so a model must find nothing there: the reads answer nothing, and the first `Show()` or scene update takes the items away at once.
-- **The data is the zone's** (`previewCount`, `previewFace`, `previewPrefab`): authored for the editor and ignored by a game.
+- **Made as a view is** (the same `Apply`), so places, faces and the draw order are what an app would get; the items are generated nodes, so no file, copy or undo holds one.
+- **It is not a view of the app.** A Play runs the very board that stands in a preview, so a model must find nothing there: the reads answer nothing, and the first `Show()` or scene update takes the items away at once.
+- **The data is the zone's** (`previewCount`, `previewFace`, `previewPrefab`): authored for the editor and ignored by an app.
 - **A pick of a preview item means its zone** (`FindPreviewZoneNode()`): an edit of the item itself, a generated node, would be lost.
 - **The gizmos only draw:** which quads stand for a selected board or zone node is `AppendBoardOutlines()` (`BoardSlots.h`), the geometry a hit test uses, so it is tested without an editor; the viewport (`ViewportZoneGizmos`) gives them their look.
 
 ## Zones
 
-A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. A game derives its own layout from the base (one with run-time state of its own: `tests/BECore/GuideBoardExampleZone.h`, which `docs/guide/board.md` excerpts); each layout's contract is on its class.
+A zone is a component of a node that answers where the item of a slot stands: `ItemZoneComponent`, with `RowZoneComponent`, `GridZoneComponent`, `StackZoneComponent` and `RingZoneComponent`. An app derives its own layout from the base (one with run-time state of its own: `tests/BECore/GuideBoardExampleZone.h`, which `docs/guide/board.md` excerpts); each layout's contract is on its class.
 
 - **The answer is an `ItemPlacement`** in the box space of the zone's node: the centre of the item's box (+z above the plane), a turn, a scale and a place in the zone's draw order (empty: the slot's index). It is never a rectangle, so a turned and, later, a three-dimensional item fit it.
 - **A zone knows only its query** (`ItemSlotQuery`: index, count, area, item size), its fields and its own run-time state. It sees no board, no item and no transform: where the zone's node stands, turned and scaled, is composed by whoever places the item.

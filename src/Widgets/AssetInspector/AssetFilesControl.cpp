@@ -256,7 +256,7 @@ namespace BECore {
                 return;
             }
             if (!StringView(*path).starts_with(kAssetsRoot)) {
-                call.Fail(kInvalidParams, Format("'{}' is not under assets/: asset_delete removes files of the game's assets only", ShownClientText(*path)));
+                call.Fail(kInvalidParams, Format("'{}' is not under assets/: asset_delete removes files of the app's assets only", ShownClientText(*path)));
                 return;
             }
             const FileSystem& files = widget.GetHost().Files();
@@ -317,7 +317,7 @@ namespace BECore {
             }
             const Path file = absolute ? Path(*source) : widget.GetHost().Files().ResolvePath(*source);
             if (file.Empty()) {
-                call.Fail(AssetFilesControlErrors::kSourceNotFound, Format("'{}' is not a file of the game", *source));
+                call.Fail(AssetFilesControlErrors::kSourceNotFound, Format("'{}' is not a file of the app", *source));
                 return;
             }
             const std::expected<Vector<uint8_t>, AssetImportError> bytes = ReadImportSource(file.View());
@@ -350,17 +350,17 @@ namespace BECore {
                                               {"name", "string", false, "A substring of the file name, case ignored"},
                                               {"limit", "integer", false, "1 to 500, default 200; total and truncated say how many matched"}},
                                              /*quiet=*/true});
-        service.DescribeMethod(kImportMethod, {"Copies a picture, sound, font or model from this machine into the game's assets, with a sprite entry for a picture if asked; never replaces a file; a "
+        service.DescribeMethod(kImportMethod, {"Copies a picture, sound, font or model from this machine into the app's assets, with a sprite entry for a picture if asked; never replaces a file; a "
                                                "model the engine's import refuses is unsupported_asset",
                                                {{"source", "string", true, "The absolute path of an existing file on this machine"},
                                                 {"folder", "string", false, "Virtual: assets or assets/<part>/...; default assets/textures, fonts, sounds or models by the kind"},
                                                 {"name", "string", false, "The new file's name without the extension; default the source's"},
                                                 {"sprite", "string", false, "A picture only: the name of a TextureLibrary entry that shows the whole file"}}});
-        service.DescribeMethod(kDeleteMethod, {"Deletes a file of the game's assets for good, with no undo; refused while saved content or a script names it, while a document is unsaved, "
-                                               "or for a file that is not the game's own",
+        service.DescribeMethod(kDeleteMethod, {"Deletes a file of the app's assets for good, with no undo; refused while saved content or a script names it, while a document is unsaved, "
+                                               "or for a file that is not the app's own",
                                                {{"path", "string", true, "The virtual path under assets/, as asset_list or script_list gives it"}}});
         service.DescribeMethod(kModelCheckMethod, {"What the engine's own import makes of a .glb: its counts and warnings, or the sentence that refuses it; imports and writes nothing",
-                                                   {{"source", "string", true, "The absolute path of a .glb on this machine, or a virtual path of the game such as assets/models/rock.glb"}},
+                                                   {{"source", "string", true, "The absolute path of a .glb on this machine, or a virtual path of the app such as assets/models/rock.glb"}},
                                                    /*quiet=*/true});
     }
 

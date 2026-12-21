@@ -30,7 +30,7 @@ namespace BECore {
         /// The named layouts; null when the system gives no per-user folder
         [[nodiscard]] virtual LayoutStore* GetLayouts() = 0;
 
-        /// The state behind the main toolbar's buttons; null when the host has none. The host copies it from the engine, which the `game.*` commands change, so a
+        /// The state behind the main toolbar's buttons; null when the host has none. The host copies it from the engine, which the `play.*` commands change, so a
         /// model only reads it
         [[nodiscard]] virtual const EditorPlayModel* GetPlayModel() const = 0;
 

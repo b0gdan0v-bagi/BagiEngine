@@ -192,7 +192,7 @@ namespace BECore {
                 return Refuse(AssetImportCode::InvalidParams, Format("A sprite entry is for a picture, and '{}' is a {}", PathFilename(source), EnumUtils<AssetKind>::ToString(kind)));
             }
             if (library == nullptr) {
-                return Refuse(AssetImportCode::InvalidParams, String("The game has no sprite library to take a sprite entry"));
+                return Refuse(AssetImportCode::InvalidParams, String("The app has no sprite library to take a sprite entry"));
             }
             if (!IsValidSpriteName(request.sprite)) {
                 return Refuse(AssetImportCode::InvalidParams, Format("The sprite name '{}' is made of A-Z a-z 0-9 _ -, at most {} long", request.sprite, kMaxSpriteNameLength));
@@ -222,7 +222,7 @@ namespace BECore {
         const Path mountRoot = fileSystem.GetMountedPath(MountPoints::assets.ToPoolString());
         Path target = fileSystem.PathInTopLayer(path);
         if (mountRoot.Empty() || target.Empty()) {
-            return Refuse(AssetImportCode::ImportFailed, String("The game has no assets folder to write into"));
+            return Refuse(AssetImportCode::ImportFailed, String("The app has no assets folder to write into"));
         }
         if (!target.IsUnder(mountRoot) || IsReachedThroughLink(target, mountRoot)) {
             return Refuse(AssetImportCode::ImportFailed, Format("'{}' would be written through a symbolic link or outside the assets folder {}", path, mountRoot.View()));

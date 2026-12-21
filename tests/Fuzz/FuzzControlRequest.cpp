@@ -28,7 +28,7 @@
 #include <Fuzz/FuzzProbeAccess.h>
 #include <Fuzz/FuzzTargets.h>
 #include <Fuzz/MemoryDocuments.h>
-#include <Games/GameControl.h>
+#include <Games/AppControl.h>
 
 namespace BECore::Fuzz {
 
@@ -136,7 +136,7 @@ namespace BECore::Fuzz {
 
         ControlService service;
         RegisterControlBuiltins(service);
-        RegisterGameControl(service);
+        RegisterAppControl(service);
         const auto activeScene = [&scenes] {
             if (!scenes) {
                 scenes = MakeScene();

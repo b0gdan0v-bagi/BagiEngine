@@ -28,7 +28,7 @@
 #include <Common/UIInputEvents.h>
 #include <CoreSDL/ImageFile.h>
 #include <Demo/DemoNames.h>
-#include <Games/GameManager.h>
+#include <Games/AppManager.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Demo::Tests {
@@ -87,11 +87,11 @@ namespace BECore::Demo::Tests {
             BECore::Tests::EngineEnvironment::UseSceneManager(_manager);
             ASSERT_NO_FATAL_FAILURE(UseBindings());
 
-            GameManager::GetInstance().Initialize();
-            // BagiDemo's GamesConfig.xml names the default; the test environment mounts no config of the demo, and StressGame is registered too
-            GameManager::GetInstance().SwitchTo(DemoNames::game);
-            ASSERT_NE(GameManager::GetInstance().GetActive(), nullptr);
-            ASSERT_EQ(GameManager::GetInstance().GetActive()->GetName(), DemoNames::game);
+            AppManager::GetInstance().Initialize();
+            // BagiDemo's AppsConfig.xml names the default; the test environment mounts no config of the demo, and StressGame is registered too
+            AppManager::GetInstance().SwitchTo(DemoNames::game);
+            ASSERT_NE(AppManager::GetInstance().GetActive(), nullptr);
+            ASSERT_EQ(AppManager::GetInstance().GetActive()->GetName(), DemoNames::game);
         }
 
         /// Adds `--catalog` to the command line of the case, which comes after a scene's own flag in the game's choice and so never overrides it
@@ -175,7 +175,7 @@ namespace BECore::Demo::Tests {
                 CoreManager::GetCommandLine().Set({_argumentsBeforeTheCatalog->data(), _argumentsBeforeTheCatalog->size()});
                 _argumentsBeforeTheCatalog.reset();
             }
-            GameManager::GetInstance().Shutdown();
+            AppManager::GetInstance().Shutdown();
             BECore::Tests::EngineEnvironment::UseSceneManager({});
             _manager.Reset();
             CoreManager::GetFontAtlasLibrary().Clear();

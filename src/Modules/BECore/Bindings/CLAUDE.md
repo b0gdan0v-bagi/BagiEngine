@@ -1,6 +1,6 @@
 # Bindings: events that call methods, described in data
 
-A game writes "on this event, when this holds, call this method" in a `<Bindings>` document instead of a C++ handler. Nothing here knows a game: the levels, the events and the methods are found by the reflection. The shipped example is the demo's `tools/demo/config/DemoBindings.xml`.
+An app writes "on this event, when this holds, call this method" in a `<Bindings>` document instead of a C++ handler. Nothing here knows an app: the levels, the events and the methods are found by the reflection. The shipped example is the demo's `tools/demo/config/DemoBindings.xml`.
 
 | File | Holds |
 |------|-------|
@@ -37,7 +37,7 @@ A game writes "on this event, when this holds, call this method" in a `<Bindings
 
 ## Editing a document
 
-The editor's `doc_*` methods open any file whose document element is `Bindings`, whatever its stem: `BindingsLibrary.cpp` registers an `EditableConfig<BindingsDocument>` by root element (`Cook/CLAUDE.md`, "Editable configs") and a `ConfigCheck<BindingsDocument>` that runs `LinkBindings`. The check is kept by type, so a game's own `CookableConfig<BindingsDocument>` gets it too. `doc_save` refuses a document that does not link (`save_failed` with the problems, the file untouched, the edits kept) and `content_validate` lists the same problems; the types a document names must be registered in the editor's program, so the editor of a game that lacks one reads the file as text.
+The editor's `doc_*` methods open any file whose document element is `Bindings`, whatever its stem: `BindingsLibrary.cpp` registers an `EditableConfig<BindingsDocument>` by root element (`Cook/CLAUDE.md`, "Editable configs") and a `ConfigCheck<BindingsDocument>` that runs `LinkBindings`. The check is kept by type, so an app's own `CookableConfig<BindingsDocument>` gets it too. `doc_save` refuses a document that does not link (`save_failed` with the problems, the file untouched, the edits kept) and `content_validate` lists the same problems; the types a document names must be registered in the editor's program, so the editor of an app that lacks one reads the file as text.
 
 - `bindings` and `machines` are lists of the root, written `<binding>` and `<machine>`; `states`, `enter`, `exit` and `transitions` of a machine added whole are written `item`, which the reader takes as well.
 - `context` and `formulas` are accessor types without members: a path cannot name them (`not_a_value`) and `doc_put` of either is refused. The rules, machines and states are the editable part, and a save keeps the `<context>` and the `<formulas>` as written.
@@ -85,7 +85,7 @@ The editor's `doc_*` methods open any file whose document element is `Bindings`,
 - Deliveries inside one another are bounded by `kMaxBindingDepth` (a call that emits the event it answers); the one beyond is dropped, with one error per runner.
 - In a steady run the runner itself allocates nothing: a delivery, an `Update()`, a `Refresh()` that finds nothing new.
 - `Counts` and `MachineStatus` are what there is to see of a run. The host is also told of every state a machine enters, since an event may move one when no update follows.
-- `Inherit` takes the machines of an older runner over where they are, without enter actions: a document read again must not repeat what a state did to the game.
+- `Inherit` takes the machines of an older runner over where they are, without enter actions: a document read again must not repeat what a state did to the app.
 
 ### Machines at run time
 
@@ -110,7 +110,7 @@ A level that still has no object after the first update is warned about once.
 
 The document is read at attach and again at the update after a change of the config or of the field `document`. A refused one leaves the running one. The same document read again keeps every machine whose current state it still has (`Inherit`).
 
-`Use(linked)` and `UseConfigs(configs)` are for tests, which mount no config of a game.
+`Use(linked)` and `UseConfigs(configs)` are for tests, which mount no config of an app.
 
 ## The `ui` object
 
@@ -127,20 +127,20 @@ A canvas or element name that finds nothing is one warning.
 
 ## Sources
 
-`GetBindingSources()` is a `PanelDataSources` of its own (`Widgets/PanelAssets/CLAUDE.md`, "Reading a bound value"): the owner of an object registers it under the name a document uses for the level and keeps the handle. The runner does not read it: its host decides where the object of a level comes from. The engine registers one source, `game`: the active game by its most derived type (`Games/CLAUDE.md`).
+`GetBindingSources()` is a `PanelDataSources` of its own (`Widgets/PanelAssets/CLAUDE.md`, "Reading a bound value"): the owner of an object registers it under the name a document uses for the level and keeps the handle. The runner does not read it: its host decides where the object of a level comes from. The engine registers one source, `app`: the active app by its most derived type (`Games/CLAUDE.md`).
 
 ## Seeing the state
 
 - The control method `bindings_state` answers `{sets: [{node, document, loaded, machines: [{id, started, state?, transitions, ignored}], bindings: [{id?, calls, skips}]}]}`: one set per `BindingsComponent` of the active scene, `node` being its node's path. No scene or no component is an empty `sets`.
 - The read-only field `machines` of the component (`{machine, state}`) shows the same states to the inspector, `scene_get` and `get_property`. It is written as a state is entered, so it is current without an update, and it is no part of a scene file.
 
-## Checking a game's files
+## Checking an app's files
 
-`CheckBindingsFolder(configFolder)` reads and links every `*.xml` below the folder whose document element is `Bindings` and returns the problems. A game calls it from one test: the types its documents name are registered in its test executable, and the sources need not be there, since the link needs the types alone.
+`CheckBindingsFolder(configFolder)` reads and links every `*.xml` below the folder whose document element is `Bindings` and returns the problems. An app calls it from one test: the types its documents name are registered in its test executable, and the sources need not be there, since the link needs the types alone.
 
 ## Cooking
 
-A game registers `CookableConfig<BindingsDocument>` for each stem, with strict values as the read has them (`Cook/CLAUDE.md`, "Registering a config"). The cook runs none of the link checks: `CheckBindingsFolder` is what finds a wrong name before a release.
+An app registers `CookableConfig<BindingsDocument>` for each stem, with strict values as the read has them (`Cook/CLAUDE.md`, "Registering a config"). The cook runs none of the link checks: `CheckBindingsFolder` is what finds a wrong name before a release.
 
 ## Errors
 

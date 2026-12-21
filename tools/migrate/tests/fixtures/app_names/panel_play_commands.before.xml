@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<PanelAsset id="Bar">
+  <elements>
+    <element type="PanelButton" id="play" command="game.play"/>
+    <element type="PanelButton" id="pause" command="game.pause"/>
+    <element type="PanelButton" id="step" repeat="true" command="game.step"/>
+    <element type="PanelButton" id="half" command="game.timeScale" argument="0.5"/>
+    <element type="PanelInput" id="speed" submitCommand="game.timeScale"/>
+    <element type="PanelButton" id="own" command="game.playAgain"/>
+    <element type="PanelText" id="title" text="game.play"/>
+  </elements>
+</PanelAsset>

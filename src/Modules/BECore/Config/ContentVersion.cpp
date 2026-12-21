@@ -4,7 +4,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kMigrateCommand = "python3 engine/tools/migrate/migrate.py <your game folder>";
+        constexpr StringView kMigrateCommand = "python3 engine/tools/migrate/migrate.py <your app folder>";
 
     }  // namespace
 

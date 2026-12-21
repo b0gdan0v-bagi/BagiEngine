@@ -20,7 +20,7 @@ namespace BECore {
         constexpr StringView kElementComponentBase = "UIComponent";
         constexpr StringView kCutNote = "(cut here: ask script_guide for one type)\n";
 
-        constexpr StringView kRootsHead = "## This game's API\n\n"
+        constexpr StringView kRootsHead = "## This app's API\n\n"
                                           "Call script_guide with `type` for the types of the fields and the methods of one of these, or of a type they name.\n\n"
                                           "### Roots of `bagi.root(name)`\n\n";
         constexpr StringView kEventsHead = "\n### Global events of `self:on(name, handler)`, with the fields of `event`\n\n";
@@ -33,7 +33,7 @@ namespace BECore {
         constexpr StringView kElementComponentsHead = "\nComponents of an element (`components[i]`), with their fields:\n\n";
         constexpr StringView kComponentsHead = "\n### Components of `self:component(name)` and `self:find(path, name)`, with their fields\n\n";
         /// A root has a type only while it resolves to an object, which the game's does not while the scene is edited
-        constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IGame names the games)";
+        constexpr StringView kNoRootType = "(no object while the scene is edited, so no type here; list_types with base IApp names the apps)";
         constexpr StringView kNoFields = "(no fields)";
 
         constexpr StringView kAny = "any";
@@ -364,7 +364,7 @@ namespace BECore {
         const Vector<const TypeSchemaEntry*> chain = Chain(type, types);
         if (chain.empty()) {
             return std::unexpected(
-                MakeControlError(ReflectionControlErrors::kUnknownType, Format("there is no type '{}' in this game; call script_guide with no type for the list", ShownClientText(type))));
+                MakeControlError(ReflectionControlErrors::kUnknownType, Format("there is no type '{}' in this app; call script_guide with no type for the list", ShownClientText(type))));
         }
         String blocks;
         for (const TypeSchemaEntry* const entry : chain) {
