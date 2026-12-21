@@ -19,7 +19,7 @@ export.py serve --dir <web package> [--port <p>] [--open] [--cancel-on-stdin-clo
 
 ## Serving a web package
 
-`serve` listens on `127.0.0.1` (`--port`, default 0: a free one) through `make_server` of `tools/web/serve.py`, with the isolation headers `manifest.json` asks for and nothing else of that server: the `BASIC_AUTH_*`, sign-in and match store of the environment are not read. It prints `== serve: http://127.0.0.1:<port>/` once it listens and with `--open` then opens that address in the system browser (a browser that does not open is a line, not a failure). It lives until cancelled ("Cancel") and so ends with `== export cancelled`; there is no `== export ok:`. A folder without the marker, or a desktop package, is refused, as `run` refuses a web one. On Windows a taken `--port` may not be refused (`SO_REUSEADDR`).
+`serve` listens on `127.0.0.1` (`--port`, default 0: a free one) through `make_server` of `tools/web/serve.py`, with the isolation headers `manifest.json` asks for and nothing else of that server: the `BASIC_AUTH_*`, sign-in and match store of the environment are not read. It prints `== serve: http://127.0.0.1:<port>/` once it listens and with `--open` then opens that address in the system browser. It lives until cancelled ("Cancel") and so ends with `== export cancelled`; there is no `== export ok:`. A folder without the marker, or a desktop package, is refused.
 
 ## Output
 
@@ -73,11 +73,11 @@ The order of the steps matters:
 
 1. Copy. 2. Delete every search path of the binaries that is not relative (`install_name_tool`): the build's point into the checkout, where the friend's machine has nothing and the builder's would hide a missing library; a dependency that is neither a system library nor in `Contents/MacOS` is refused. 3. Sign the binaries ("Signing"), libraries first: the system kills a program changed after its signature. 4. Run the app's executable `--cook=<temp> --cook-verify` and copy only the `.shaderbin` files beside their sources, because a friend's machine has no `slangc` or `spirv-cross`; the configs stay XML, which the editor's panels edit. 5. Only then write `content/platform/config/`, which the cook must not read: `macos/config/` (Metal through `SdlGpuRendererBackend`: the window is made without `SDL_WINDOW_VULKAN`, nothing creates a Vulkan instance, so the bundle carries `libvulkan.1.dylib` only because the executable links it and no driver (no MoltenVK); the smokes hide every driver), with `--release-url` `ReleaseConfig.xml` (the address and the build of this package, the number of `CFBundleVersion`: `src/Widgets/EditorLayout/CLAUDE.md`, "The check for a newer release") and with `--chat`, `EditorConfig.xml`. 6. Sign the bundle with the same identity, verify it, zip it.
 
-**`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--play`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Chat"`, so the app opens the Chat workspace of the Desktop layout (the chat windows and the Viewport); nothing is connected until a chat begins (its Begin button starts the MCP server first when it is off) (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). It is an option, not the default: the guide's editor app and its smoke tests use the Desktop layout's menus. `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of `BagiEngine-<engine version>-macos-arm64.zip`, so a CI job can name the file it hands on.
+**`--chat` and `--zip-name`** (macOS, the editor's app; refused on Windows and, for `--chat`, with `--play`): `--chat` (the name stays) writes `content/platform/config/EditorConfig.xml` with `workspace="Chat"`, so the app opens the Chat workspace of the Desktop layout (the chat windows and the Viewport); nothing is connected until a chat begins (its Begin button starts the MCP server first when it is off) (`src/Widgets/EditorLayout/CLAUDE.md`, "The choice"). `--zip-name` is the zip's file name, ending `.zip`, no folder, instead of `BagiEngine-<engine version>-macos-arm64.zip`, so a CI job can name the file it hands on.
 
-**Versions in `Info.plist`** (the editor's and an app's macOS app): `CFBundleShortVersionString` is the engine version, which people see; `CFBundleVersion` is the commit count of HEAD (`git rev-list --count`) of the app's repository (the engine's for the editor), the rule of the APK's version code (`tools/mobile/apk_target.py`). The site orders a page's apps by it, refuses one that is not a whole number above its newest and names the file after it, so a dotted version is refused (422). Outside a git checkout it is 1.
+**Versions in `Info.plist`** (the editor's and an app's macOS app): `CFBundleShortVersionString` is the engine version in the editor's app and the app's own `version` of the manifest (`VERSION` of `be_add_app_executable`, default the engine's) in an app's macOS app, which people see; `CFBundleVersion` is the commit count of HEAD (`git rev-list --count`) of the app's repository (the engine's for the editor), the rule of the APK's version code (`tools/mobile/apk_target.py`). The site orders a page's apps by it, refuses one that is not a whole number above its newest and names the file after it, so a dotted version is refused (422). Outside a git checkout it is 1.
 
-The safety of the output folder and the output lines are those of the other packages. `Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
+`Info.plist` is written by hand: `plistlib` needs `pyexpat` ("Scenes left out").
 
 ## Signing
 
@@ -101,7 +101,7 @@ A macOS app is signed with the certificate "BagiEngine Mac" of the keychain, or 
 
 **Bundle ids:** an app's macOS app `dev.bagiengine.<target>` ("An app's macOS app"); the editor's app `dev.bagiengine.editor`, except a target in `EDITOR_BUNDLE_IDS` of `package_app.py`: `BagiDemo` gets `dev.bagi.demoeditor` (the site's page `demo-macos` expects it), `BagiPlayer` gets `dev.bagi.editor` (page `editor-macos`), so the two apps share no settings or permissions on a Mac. A page's id gets a row there, never a guess from the name.
 
-**The icon** of either app is `<app root>/macos/AppIcon.icns` when the app has one, else `macos/AppIcon.icns` here, copied before the bundle is signed.
+**The icon** of either app is `<app root>/macos/AppIcon.icns` when the app has one, else `macos/AppIcon.icns` here, copied before the bundle is signed. The Windows executable gets its icon and its version resource from the build (`cmake/BagiWindowsResource.cmake`): `<app root>/windows/AppIcon.ico`, else `windows/AppIcon.ico` here, made once from the macOS icon's PNG sizes up to 256 px.
 
 ctest `BagiDemoAppSmoke` runs the demo's app (`tools/demo/CLAUDE.md`, "Tests").
 
@@ -129,7 +129,7 @@ Refused, with the old package kept: an unknown name, the first scene (the app op
 
 ## Manifest
 
-`<build folder>/export/<Target>.json`, written at generate time for every app executable of a Ninja build (`cmake/BagiExport.cmake`). A web one has `target`, `engineRoot` and `appRoot`. A desktop one has also `executable`, `notices` and `libraries`, a list of `{source, name}`: `name` is the file name the executable asks the system's loader for, which is not always the name of the source file. Every file it names must exist, else the target is not built.
+`<build folder>/export/<Target>.json`, written at generate time for every app executable of a Ninja build (`cmake/BagiExport.cmake`). A web one has `target`, `engineRoot` and `appRoot`. A desktop one has also `version` (the app's, `x.y.z`; a manifest of an older build lacks it, and the app's macOS app then takes the engine's), `executable`, `notices` and `libraries`, a list of `{source, name}`: `name` is the file name the executable asks the system's loader for, which is not always the name of the source file. Every file it names must exist, else the target is not built.
 
 ## Safety of the output folder
 

@@ -1,6 +1,7 @@
 """The Windows package of the editor: the folder and its zip, the imports it refuses, the command that makes and starts it.
 The cook and the reader of the imports are stood in for, so these run on any host."""
 
+import json
 import zipfile
 from pathlib import Path
 
@@ -24,9 +25,11 @@ class WindowsGame(FakeGame):
         super().__init__(root, preset)
         self.executable = self.executable.rename(self.executable.with_name(f"{TARGET}.exe"))
         self.library = self.library.rename(self.library.with_name("vulkan-1.dll"))
-        manifest = self.manifest.read_text(encoding="utf-8").replace(f"bin/{TARGET}\"", f"bin/{TARGET}.exe\"")
-        self.manifest.write_text(manifest.replace("libfake.2.0.dylib", "vulkan-1.dll").replace("libfake.2.dylib", "vulkan-1.dll"),
-                                 encoding="utf-8")
+        # Through the data: a path of a Windows host has backslashes in the JSON text
+        data = json.loads(self.manifest.read_text(encoding="utf-8"))
+        data["executable"] = str(self.executable)
+        data["libraries"] = [{"source": str(self.library), "name": "vulkan-1.dll"}]
+        self.manifest.write_text(json.dumps(data), encoding="utf-8")
         header = "".join(f"#define BE_ENGINE_VERSION_{name} {number}\n" for name, number in zip(("MAJOR", "MINOR", "PATCH"), (1, 2, 3)))
         write(self.engine_root / "src/Modules/BECore/Utils/EngineVersion.h", header)
         write(self.app_root / "templates" / "empty" / "project.xml")

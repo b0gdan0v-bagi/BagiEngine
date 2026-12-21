@@ -42,6 +42,11 @@ def files_of(folder: Path) -> set[str]:
     return {name for name, data in tree(folder).items() if data is not None}
 
 
+def test_the_manifest_has_the_version_of_the_app_when_the_build_wrote_one(tmp_path):
+    assert package_desktop.read_manifest(FakeGame(tmp_path / "new", version="2.0.1").manifest).version == "2.0.1"
+    assert package_desktop.read_manifest(FakeGame(tmp_path / "old").manifest).version is None
+
+
 def test_the_package_holds_the_program_its_libraries_and_the_content(tmp_path):
     game = FakeGame(tmp_path)
     for skipped in ("config/imgui.ini", "config/.hidden", "assets/.cache/a.png", "assets/art/a.artgen.json"):

@@ -17,6 +17,23 @@ include_guard(GLOBAL)
 # Root of the engine checkout (this file lives in <engine>/cmake)
 get_filename_component(BAGI_ENGINE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
+# The engine version, from the three #define lines that tools/changelog/changelog.py writes; the default VERSION of an app. The header
+# is a configure dependency, so a bump reconfigures and the resource and the manifest follow
+set(_BAGI_VERSION_HEADER "${BAGI_ENGINE_DIR}/src/Modules/BECore/Utils/EngineVersion.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_BAGI_VERSION_HEADER}")
+file(STRINGS "${_BAGI_VERSION_HEADER}" _BAGI_VERSION_LINES REGEX "^#define BE_ENGINE_VERSION_(MAJOR|MINOR|PATCH) ")
+foreach(_PART MAJOR MINOR PATCH)
+    foreach(_LINE ${_BAGI_VERSION_LINES})
+        if(_LINE MATCHES "^#define BE_ENGINE_VERSION_${_PART} ([0-9]+)")
+            set(_BAGI_VERSION_${_PART} ${CMAKE_MATCH_1})
+        endif()
+    endforeach()
+endforeach()
+if("${_BAGI_VERSION_MAJOR}" STREQUAL "" OR "${_BAGI_VERSION_MINOR}" STREQUAL "" OR "${_BAGI_VERSION_PATCH}" STREQUAL "")
+    message(FATAL_ERROR "No engine version in ${_BAGI_VERSION_HEADER}")
+endif()
+set(BAGI_ENGINE_VERSION "${_BAGI_VERSION_MAJOR}.${_BAGI_VERSION_MINOR}.${_BAGI_VERSION_PATCH}")
+
 # =============================================================================
 # C++ Standard Configuration
 # =============================================================================
@@ -33,6 +50,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/BagiPlatformOptions.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/BagiNotices.cmake)
 # The manifest the export of a desktop game reads (be_add_export_manifest)
 include(${CMAKE_CURRENT_LIST_DIR}/BagiExport.cmake)
+# The version and the icon of a Windows executable (be_add_windows_resource)
+include(${CMAKE_CURRENT_LIST_DIR}/BagiWindowsResource.cmake)
 # The shared library a game becomes on Android and the description tools/mobile/android_apk.py packs into an APK
 include(${CMAKE_CURRENT_LIST_DIR}/BagiAndroid.cmake)
 # ccache in front of the compiler when it is installed (before the first target, so every target gets the launcher)
@@ -927,7 +946,7 @@ function(be_target_serves_control TARGET_NAME OUT_VAR)
     endif()
 endfunction()
 
-# be_add_app_executable(<Name> [CONTROL_SERVER] [APP_ROOT <dir>] [NOTICES <file>] [SOURCES <files>...] [MODULES <targets>...])
+# be_add_app_executable(<Name> [CONTROL_SERVER] [VERSION <x.y.z>] [APP_ROOT <dir>] [NOTICES <file>] [SOURCES <files>...] [MODULES <targets>...])
 # Executable for one app: the engine's main.cpp, the engine runtime (WHOLE_ARCHIVE) and the app's modules
 # (WHOLE_ARCHIVE too, otherwise their IApp/IComponent registrations are dropped by the linker).
 # APP_ROOT (default: current dir) is the app's content root with config/ and assets/ on top of the engine's. On the desktop the
@@ -935,8 +954,15 @@ endfunction()
 # NOTICES (default <APP_ROOT>/THIRD_PARTY_NOTICES.md when it exists): the app's own table for the third-party notices file (cmake/BagiNotices.cmake).
 # CONTROL_SERVER: the app serves the control API (--control, --mcp) also in a release build, as a tool does; without it a release build refuses
 # them (Application::SetControlServerAllowed, BagiAppTraits::kControlServer). The target property BAGI_CONTROL_SERVER holds the declaration.
+# VERSION (x.y.z, default the engine's): the version of the app, in the export manifest, in the version resource of a Windows executable
+# (cmake/BagiWindowsResource.cmake) and in the macOS app that tools/export makes of it.
 function(be_add_app_executable NAME)
-    cmake_parse_arguments(ARG "CONTROL_SERVER" "APP_ROOT;NOTICES" "SOURCES;MODULES" ${ARGN})
+    cmake_parse_arguments(ARG "CONTROL_SERVER" "APP_ROOT;NOTICES;VERSION" "SOURCES;MODULES" ${ARGN})
+    if(NOT ARG_VERSION)
+        set(ARG_VERSION "${BAGI_ENGINE_VERSION}")
+    elseif(NOT ARG_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+        message(FATAL_ERROR "be_add_app_executable(${NAME}): VERSION '${ARG_VERSION}' is not x.y.z")
+    endif()
     if(NOT ARG_APP_ROOT)
         set(ARG_APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
     endif()
@@ -980,6 +1006,9 @@ function(be_add_app_executable NAME)
             set(_CONTROL_SERVER_ARG CONTROL_SERVER)
         endif()
         be_link_content_roots(${NAME} ENGINE "${BAGI_ENGINE_DIR}" APP "${ARG_APP_ROOT}" ${_CONTROL_SERVER_ARG})
+        if(WIN32)
+            be_add_windows_resource(${NAME} VERSION "${ARG_VERSION}" APP_ROOT "${ARG_APP_ROOT}")
+        endif()
 
         # <Name>Cook: the release content of this executable, cooked and verified by the executable itself (the layout hash is the one of
         # the types linked into it: src/Modules/BECore/Cook/CLAUDE.md). Not in ALL, so no developer preset runs it. The web page takes
@@ -1041,7 +1070,7 @@ function(be_add_app_executable NAME)
         be_third_party_notices_file(_ANDROID_NOTICES ${NAME})
         be_android_configure_target(${NAME} APP_ROOT "${ARG_APP_ROOT}" NOTICES_FILE "${_ANDROID_NOTICES}")
     else()
-        be_add_export_manifest(${NAME} APP_ROOT "${ARG_APP_ROOT}" VULKAN_LOADER "${_EXPORT_VULKAN_LOADER}")
+        be_add_export_manifest(${NAME} APP_ROOT "${ARG_APP_ROOT}" VERSION "${ARG_VERSION}" VULKAN_LOADER "${_EXPORT_VULKAN_LOADER}")
     endif()
 
     if(MSVC AND BAGI_NATVIS_FILES)

@@ -170,6 +170,11 @@ def engine_version(engine_root: Path) -> str:
         raise PackageError(f"cannot read the engine version: {error}") from error
 
 
+def app_version(manifest: Manifest) -> str:
+    """The version of the app the manifest describes, the engine's for a manifest that has none."""
+    return manifest.version or engine_version(manifest.engine_root)
+
+
 def commit_count(root: Path) -> int:
     """CFBundleVersion: the number of commits of HEAD of the repository holding `root`, the rule of the APK's version code
     (tools/mobile/apk_target.py). The site orders a page's apps by it and refuses one that is not a whole number above its newest,
@@ -333,7 +338,8 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
     if chat and play:
         raise PackageError("--chat is the editor's: an app's macOS app only starts the app")
     manifest = package_desktop.read_manifest(manifest_file)
-    version = engine_version(manifest.engine_root)
+    # The editor's app is the engine's product; an app's own macOS app carries the app's version
+    version = app_version(manifest) if play else engine_version(manifest.engine_root)
     build = build_number(manifest.app_root if play else manifest.engine_root)
     # Read before anything is written, so a game without a usable file is refused at once
     play_config = play_application_config(manifest) if play else b""

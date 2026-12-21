@@ -53,6 +53,8 @@ class Manifest:
     app_root: Path
     notices: Path
     libraries: tuple[Library, ...]
+    # The app's version (be_add_app_executable VERSION); None in the manifest of a build from before the key
+    version: str | None = None
 
 
 def read_manifest(path: Path) -> Manifest:
@@ -65,6 +67,7 @@ def read_manifest(path: Path) -> Manifest:
             app_root=Path(data["appRoot"]),
             notices=Path(data["notices"]),
             libraries=tuple(Library(Path(entry["source"]), entry["name"]) for entry in data["libraries"]),
+            version=data.get("version"),
         )
     except FileNotFoundError as error:
         raise PackageError(f"no export manifest {path}: the target is not an app executable of a Ninja build") from error
