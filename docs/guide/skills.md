@@ -29,7 +29,7 @@ An app keeps no copy of the skills. It links the engine's by symlink, and the sc
 | [`todo-db`](../../.claude/skills/todo-db/SKILL.md) | reads and edits the store: list, show, history, the dashboard |
 | [`todo-loop`](../../.claude/skills/todo-loop/SKILL.md) | works entries one by one, each on its own branch, and leaves the result in `review` (the page [The todo loop](todo-loop.md)) |
 | [`todo-loop-parallel`](../../.claude/skills/todo-loop-parallel/SKILL.md) | starts a loop in every worker folder at once, shows how they are doing, and stops them |
-| [`todo-dispatch`](../../.claude/skills/todo-dispatch/SKILL.md) | advises which entry each free worker takes next, by the owner's preferences, and starts them |
+| [`todo-dispatch`](../../.claude/skills/todo-dispatch/SKILL.md) | advises which entry each free worker takes next, by the owner's preferences, and starts them; with a saved pick link, only the entries of that list |
 | [`todo-merge`](../../.claude/skills/todo-merge/SKILL.md) | shows a report, asks, and merges a reviewed branch into the base |
 
 ### Find problems
