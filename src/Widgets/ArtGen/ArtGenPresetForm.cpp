@@ -365,7 +365,7 @@ namespace BECore {
             }
         }
         _baseName = String(name);
-        _baseSource = "game";
+        _baseSource = "app";
         Touch();
     }
 

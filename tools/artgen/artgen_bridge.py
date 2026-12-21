@@ -205,7 +205,7 @@ class Bridge:
         if self.app_root:
             for name, preset in artgen_preset.find_presets(self.app_root).items():
                 if isinstance(preset, Exception):
-                    entry = {"name": name, "title": name, "source": getattr(preset, "source", "game"), "error": str(preset)}
+                    entry = {"name": name, "title": name, "source": getattr(preset, "source", "app"), "error": str(preset)}
                     if isinstance(getattr(preset, "data", None), dict):
                         entry["preset"] = preset.data
                         provider = preset.data.get(artgen_preset.PROVIDER_KEY, artgen_preset.DEFAULT_PROVIDER)

@@ -36,10 +36,10 @@ namespace BECore::Tests {
 
         /// Two presets (the game's `wood` with its content, the engine's `sprite`) and two workflows (one broken)
         constexpr StringView kCatalogPoll =
-            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"app","title":"wood"},)"
             R"({"name":"sprite","preset":{"preset":1,"prompt":"{subject}","workflow":"sdxl_cutout"},"source":"engine","title":"sprite"}],"state":"ready",)"
             R"("workflows":[{"inputs":{"sampler":{"choices":["euler","ddim"],"default":"euler"},"steps":{"default":25}},"name":"sdxl_basic","source":"engine"},)"
-            R"({"error":"no inputs","name":"broken","source":"game"}]})";
+            R"({"error":"no inputs","name":"broken","source":"app"}]})";
 
         /// A bridge that lists its providers: a free local one and a paid cloud one without a key, a preset of each
         constexpr StringView kProvidersPoll =
@@ -725,7 +725,7 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenSessionTest, APaidPresetHasItsPriceAndItsExtraFilesAndASaveOfTheSameContentKeepsThem) {
         const StringView content = R"({"preset":1,"prompt":"a {subject}","regenerate":{"extra":3},"workflow":"sdxl_basic"})";
-        const String poll = Format(R"({{"presets":[{{"name":"coin","preset":{},"price":{{"perImage":0.04}},"source":"game"}},{{"name":"free"}}],"state":"ready"}})", content);
+        const String poll = Format(R"({{"presets":[{{"name":"coin","preset":{},"price":{{"perImage":0.04}},"source":"app"}},{{"name":"free"}}],"state":"ready"}})", content);
         Call("artgen_poll", poll);
         EXPECT_EQ(Require(session.FindPreset("coin")).price, Optional<double>(0.04));
         EXPECT_EQ(Require(session.FindPreset("coin")).priceFacts.regenerateExtra, 3);
@@ -845,7 +845,7 @@ namespace BECore::Tests {
 
         const ArtGenPreset* shown = session.FindPreset("sprite");
         ASSERT_NE(shown, nullptr);
-        EXPECT_EQ(shown->source, "game");
+        EXPECT_EQ(shown->source, "app");
         EXPECT_EQ(shown->title, "Mine");
         EXPECT_EQ(BoolOf(Call("artgen_poll", kCatalogPoll).Result(), "refresh"), Optional<bool>(true));
         EXPECT_FALSE(Call("artgen_poll", kCatalogPoll).Result().Find("refresh").has_value()) << "asked once";

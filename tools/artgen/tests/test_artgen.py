@@ -134,8 +134,8 @@ def test_find_presets_reports_a_broken_one(game):
     assert isinstance(found["zbroken"], artgen_preset.PresetError)
     starters = ["icon", "icon_gemini", "sfx", "sprite", "sprite_gemini"]  # the editor's panel opens on the first
     assert list(artgen_preset.find_presets(game / "missing")) == starters, "a game without presets gets the engine's starters"
-    assert found["wood"].source == "game" and found["sprite"].source == "engine"
-    assert found["zbroken"].source == "game" and found["zbroken"].data["workflow"] == "nope"
+    assert found["wood"].source == "app" and found["sprite"].source == "engine"
+    assert found["zbroken"].source == "app" and found["zbroken"].data["workflow"] == "nope"
 
 
 def test_every_engine_starter_preset_loads():
@@ -147,7 +147,7 @@ def test_every_engine_starter_preset_loads():
 def test_a_game_preset_wins_over_the_engine_starter_of_its_name(game):
     write_preset(game, "sprite", {**PRESET, "title": "Ours"})
     found = artgen_preset.find_presets(game)
-    assert found["sprite"].title == "Ours" and found["sprite"].source == "game"
+    assert found["sprite"].title == "Ours" and found["sprite"].source == "app"
     assert artgen_preset.find_preset("sprite", game).title == "Ours"
     assert artgen_preset.find_preset("icon", game).source == "engine"
     with pytest.raises(artgen_preset.PresetError, match="no preset 'nope'"):
@@ -197,7 +197,7 @@ def test_a_game_workflow_is_listed_as_the_games_and_a_broken_one_as_its_error(ga
     shutil.copy(artgen_comfyui.ENGINE_WORKFLOWS / "sdxl_basic.inputs.json", folder / "sdxl_basic.inputs.json")
     (folder / "lonely.json").write_text("{}", encoding="utf-8")
     found = artgen_comfyui.find_workflows(game)
-    assert found["sdxl_basic"].source == "game" and found["sdxl_cutout"].source == "engine"
+    assert found["sdxl_basic"].source == "app" and found["sdxl_cutout"].source == "engine"
     assert isinstance(found["lonely"], artgen_preset.PresetError)
 
 
@@ -937,7 +937,7 @@ def test_cli_presets_lists_a_preset_without_a_workflow(stub, game, capsys):
     assert listed["stubbed"]["provider"] == "stub" and listed["wood"]["provider"] == "comfyui"
     assert artgen.main(["presets", "--app-root", str(game)]) == artgen.EXIT_OK
     lines = capsys.readouterr().out.splitlines()
-    assert "stubbed: stubbed (stub, game)" in lines and "wood: Test (comfyui, sdxl_basic, game)" in lines
+    assert "stubbed: stubbed (stub, app)" in lines and "wood: Test (comfyui, sdxl_basic, app)" in lines
 
 
 # --- the command line

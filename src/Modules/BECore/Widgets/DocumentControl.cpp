@@ -135,7 +135,7 @@ namespace BECore {
                     return Optional<EditorDocumentScope>(scope);
                 }
             }
-            return Refused(ControlErrors::kInvalidParams, Format("'{}' is no document scope: game, editor or {}", ShownClientText(*name), kAllScopes));
+            return Refused(ControlErrors::kInvalidParams, Format("'{}' is no document scope: app, editor or {}", ShownClientText(*name), kAllScopes));
         }
 
         /// The answer's view of @p state, which outlives it
@@ -536,7 +536,7 @@ namespace BECore {
         const ControlParamInfo index{"index", "integer", false, "Which component of that type, from 0; only with 'component'"};
         service.DescribeMethod("doc_list", {"The documents of the editor and the content files that open as documents, with their unsaved and open flags",
                                             {{"kind", "string", false, "Only the documents of this kind: the 'kind' of a row, as editor_state names it"},
-                                             {"scope", "string", false, "'game' for the content of the product, 'editor' for the editor's own files, 'all' (the default) for both"}},
+                                             {"scope", "string", false, "'app' for the content of the app, 'editor' for the editor's own files, 'all' (the default) for both"}},
                                             /*quiet=*/true});
         service.DescribeMethod(
             "doc_open", {"Opens a content file for the other doc methods; opening an open one keeps its edits", {{"path", "string", true, "The virtual path of the file, as the 'path' of doc_list"}}});

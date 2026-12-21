@@ -79,7 +79,7 @@ ROWS = [
     ("content_validate", {"cook": False}, "content_validate", {"cook": False}),
     ("content_validate", {"project": True}, "content_validate", {"project": True}),
     ("content_validate", {"project": False, "cook": True}, "content_validate", {"project": False, "cook": True}),
-    ("doc_list", {}, "doc_list", {"scope": "game"}),
+    ("doc_list", {}, "doc_list", {"scope": "app"}),
     ("doc_list", {"kind": "uiDocument", "scope": "all"}, "doc_list", {"kind": "uiDocument", "scope": "all"}),
     ("doc_open", {"path": "config/nodes/Tile.xml"}, "doc_open", {"path": "config/nodes/Tile.xml"}),
     ("doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}, "doc_get", {"document": "config:Foo", "path": "sinks[0].minLevel"}),

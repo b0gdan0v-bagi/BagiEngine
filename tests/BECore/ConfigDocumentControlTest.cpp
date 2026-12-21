@@ -189,7 +189,7 @@ namespace BECore::Tests {
         EXPECT_EQ(_model->GetDocumentSource().Find("config:DocShaped"), nullptr);
     }
 
-    TEST_F(ConfigDocumentControlTest, TheScopeSeparatesTheEditorsOwnFilesFromTheGamesContent) {
+    TEST_F(ConfigDocumentControlTest, TheScopeSeparatesTheEditorsOwnFilesFromTheAppsContent) {
         WriteFile(_root / "config" / "panels" / "ConsolePanel.xml", ReadShippedConfig("panels/ConsolePanel.xml"));
         WriteFile(_root / "config" / "EditorConfig.xml", ReadShippedConfig("EditorConfig.xml"));
         ASSERT_NO_FATAL_FAILURE(Start());
@@ -206,17 +206,17 @@ namespace BECore::Tests {
         };
 
         const Vector<String> editor = {"config:ConsolePanel editor", "config:EditorConfig editor"};
-        const Vector<String> game = {"config:AudioConfig game", "config:DocTextConfig game", "config:LoggerConfig game"};
+        const Vector<String> app = {"config:AudioConfig app", "config:DocTextConfig app", "config:LoggerConfig app"};
         EXPECT_EQ(rows(R"({"scope":"editor"})"), editor);
-        EXPECT_EQ(rows(R"({"scope":"game"})"), game);
-        Vector<String> everything = game;
+        EXPECT_EQ(rows(R"({"scope":"app"})"), app);
+        Vector<String> everything = app;
         everything.insert(everything.end(), editor.begin(), editor.end());
         eastl::sort(everything.begin(), everything.end());
         EXPECT_EQ(rows({}), everything);
         EXPECT_EQ(rows(R"({"scope":"all"})"), everything);
         EXPECT_EQ(Call("doc_list", R"({"scope":"Editor"})").ErrorCode(), "invalid_params");
         EXPECT_EQ(Call("doc_list", R"({"scope":1})").ErrorCode(), "invalid_params");
-        EXPECT_EQ(StringOf(Call("doc_open", kOpenAudio).Result(), "scope"), "game");
+        EXPECT_EQ(StringOf(Call("doc_open", kOpenAudio).Result(), "scope"), "app");
     }
 
     TEST_F(ConfigDocumentControlTest, AClientReadsWritesAndSavesOneLineOfAConfig) {

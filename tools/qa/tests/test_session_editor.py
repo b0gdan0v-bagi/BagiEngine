@@ -121,7 +121,7 @@ def test_an_editor_that_edits_has_no_state_to_check_and_the_next_play_starts_its
     session.call("play")  # the game of this Play answers a version below the last one's
     session.act(INC)
     finished = session.finish()
-    assert session.findings == [] and session.game == "Fake"
+    assert session.findings == [] and session.app == "Fake"
     assert scenario.load(finished.scenario)[0].app == "Fake"  # recorded from a launch that ran no game
 
 

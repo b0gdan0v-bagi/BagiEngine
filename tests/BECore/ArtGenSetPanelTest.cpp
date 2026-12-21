@@ -35,7 +35,7 @@ namespace BECore::Tests {
 
         /// The default provider not installed and a paid cloud one without a key, a preset of each; the paid row has its price and extra files
         constexpr StringView kPaidPoll =
-            R"({"presets":[{"name":"wood","preset":{"preset":1,"prompt":"{subject}","workflow":"w"},"source":"game","title":"wood"},)"
+            R"({"presets":[{"name":"wood","preset":{"preset":1,"prompt":"{subject}","workflow":"w"},"source":"app","title":"wood"},)"
             R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","regenerate":{"extra":2}},"price":{"perImage":0.04},"provider":"gemini","source":"engine","title":"cloud"}],)"
             R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"not_installed","reason":"no ComfyUI","workflows":true},)"
             R"({"name":"gemini","title":"Gemini","state":"no_key","reason":"set GEMINI_API_KEY","workflows":false,"price":{"perImage":0.05},)"

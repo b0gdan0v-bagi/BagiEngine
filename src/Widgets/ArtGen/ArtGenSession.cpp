@@ -446,11 +446,11 @@ namespace BECore {
         if (auto written = WriteFileAtomically(path, FormatArtGenPresetFile(preset)); !written) {
             return std::unexpected(written.error());
         }
-        // Shown at once as the game's own; the service checks it at the look the next poll asks for
+        // Shown at once as the app's own; the service checks it at the look the next poll asks for
         ArtGenPreset saved;
         saved.name = String(name);
         saved.title = GetParamString(preset, "title").value_or(saved.name);
-        saved.source = "game";
+        saved.source = "app";
         saved.provider = ArtGenProviderOfContent(preset);
         saved.kind = KindOfContent(preset);
         saved.data = String(presetText);
@@ -723,7 +723,7 @@ namespace BECore {
             ArtGenPreset preset;
             preset.name = StringOr(item, "name");
             preset.title = StringOr(item, "title", StringView(preset.name.data(), preset.name.size()));
-            preset.source = StringOr(item, "source", "game");
+            preset.source = StringOr(item, "source", "app");
             preset.kind = StringOr(item, "kind", "image");
             preset.provider = StringOr(item, "provider", kArtGenDefaultProvider);
             preset.error = StringOr(item, "error");

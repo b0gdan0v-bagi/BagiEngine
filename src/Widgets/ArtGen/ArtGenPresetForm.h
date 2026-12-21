@@ -16,7 +16,7 @@ namespace BECore {
     /// A workflow the game can use (tools/artgen/artgen_comfyui.py `Workflow.describe`); a broken one carries its error
     struct ArtGenWorkflow {
         String name;
-        String source;  // "game" or "engine"
+        String source;  // "app" or "engine"
         String kind;    // what it makes: "image", "audio" or "model"
         String error;
         Vector<ArtGenWorkflowInput> inputs;
@@ -29,7 +29,7 @@ namespace BECore {
         [[nodiscard]] bool IsReferenceVariant() const;
     };
 
-    /// A style preset the service reported: the game's file, an engine starter (`source` "engine"), or a broken file with its error. `data`
+    /// A style preset the service reported: the app's file, an engine starter (`source` "engine"), or a broken file with its error. `data`
     /// is the preset's JSON as written, compact with the keys in byte order (empty when the file is not JSON)
     struct ArtGenPreset {
         String name;
@@ -91,7 +91,7 @@ namespace BECore {
         void Duplicate();
         /// Back to the content it was loaded with (nothing for a new one)
         void Revert();
-        /// The content now written to `<game>/artgen/presets/<name>.json`: it is the saved state, of the game
+        /// The content now written to `<app>/artgen/presets/<name>.json`: it is the saved state, of the app
         void MarkSaved();
 
         /// The preset file's document as compact text with the keys in byte order: the keys of the form on top of `_extra`, the keys of the file that
@@ -102,7 +102,7 @@ namespace BECore {
         [[nodiscard]] bool HasBase() const {
             return !_baseName.empty();
         }
-        /// The name it was loaded with (empty for New / Duplicate) and its source ("game", "engine")
+        /// The name it was loaded with (empty for New / Duplicate) and its source ("app", "engine")
         [[nodiscard]] const String& GetBaseName() const {
             return _baseName;
         }

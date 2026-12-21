@@ -36,19 +36,19 @@ namespace BECore::Tests {
         /// Four presets (the game's `wood` and `odd`, whose reference cannot be read, the engine's `sprite`, a broken one) and three workflows (a reference
         /// variant of the first and a broken one)
         constexpr StringView kCatalogPoll =
-            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"app","title":"wood"},)"
             R"({"name":"sprite","preset":{"preset":1,"prompt":"{subject}","title":"Sprite","workflow":"sdxl_basic"},"source":"engine","title":"sprite"},)"
             R"({"error":"no workflow 'x'","name":"broken","title":"broken"},)"
-            R"({"name":"odd","preset":{"preset":1,"prompt":"x","reference":5,"workflow":"sdxl_basic"},"source":"game","title":"odd"}],"state":"ready",)"
+            R"({"name":"odd","preset":{"preset":1,"prompt":"x","reference":5,"workflow":"sdxl_basic"},"source":"app","title":"odd"}],"state":"ready",)"
             R"("workflows":[{"inputs":{"height":{"default":768},"sampler":{"choices":["euler","ddim"],"default":"euler"},"steps":{"default":25},"width":{"default":1024}},)"
             R"("name":"sdxl_basic","source":"engine"},)"
             R"({"inputs":{"height":{"default":768},"reference_image":{"default":""},"width":{"default":1024}},"name":"sdxl_basic_ref","source":"engine"},)"
-            R"({"error":"no inputs","name":"broken","source":"game"}]})";
+            R"({"error":"no inputs","name":"broken","source":"app"}]})";
 
         /// Two providers: the default one with workflows, and a cloud one with its own form (two sizes, one input, no negative, no reference weight,
         /// no `structure` mode, three pictures at most) and a starter of it
         constexpr StringView kProvidersPoll =
-            R"({"generator":"fake","presets":[{"name":"wood","preset":{"negative":"blurry","params":{"steps":30},"preset":1,"prompt":"carved {subject}","size":[640,640],"title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"negative":"blurry","params":{"steps":30},"preset":1,"prompt":"carved {subject}","size":[640,640],"title":"Wood","workflow":"sdxl_basic"},"source":"app","title":"wood"},)"
             R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","title":"Cloud"},"provider":"gemini","source":"engine","title":"cloud"}],)"
             R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"ready","workflows":true,"capabilities":{"kinds":["image","audio"],"referenceModes":["init","style","structure"],)"
             R"("referenceWeight":true,"maxReferences":1,"negative":true,"localSetup":true}},)"
@@ -60,9 +60,9 @@ namespace BECore::Tests {
         /// ComfyUI that is not installed beside a paid cloud provider that is ready: a free starter, a paid one with its row's price and extra
         /// files, and one of a provider the list lacks
         constexpr StringView kPaidPoll =
-            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"app","title":"wood"},)"
             R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","regenerate":{"extra":2},"title":"Cloud"},"price":{"perImage":0.04},"provider":"gemini","source":"engine","title":"cloud"},)"
-            R"({"name":"alien","preset":{"preset":1,"prompt":"{subject}","provider":"elsewhere"},"provider":"elsewhere","source":"game","title":"alien"}],)"
+            R"({"name":"alien","preset":{"preset":1,"prompt":"{subject}","provider":"elsewhere"},"provider":"elsewhere","source":"app","title":"alien"}],)"
             R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"not_installed","reason":"no ComfyUI","workflows":true,"capabilities":{"kinds":["image","audio"],"localSetup":true}},)"
             R"({"name":"gemini","title":"Gemini","state":"ready","reason":"","workflows":false,"capabilities":{"kinds":["image"],"referenceModes":["init"],"maxReferences":1},)"
             R"("price":{"perImage":0.05},"spend":{"today":0.25,"perRun":0.5,"perDay":2.0}}],"reason":"no ComfyUI","state":"not_installed",)"
@@ -85,7 +85,7 @@ namespace BECore::Tests {
 
         /// The game's preset `crate` of a workflow that makes models
         constexpr StringView kModelPoll =
-            R"({"generator":"fake","presets":[{"kind":"model","name":"crate","preset":{"preset":1,"prompt":"a {subject}","title":"Crate","workflow":"mesh_basic"},"source":"game","title":"crate"}],)"
+            R"({"generator":"fake","presets":[{"kind":"model","name":"crate","preset":{"preset":1,"prompt":"a {subject}","title":"Crate","workflow":"mesh_basic"},"source":"app","title":"crate"}],)"
             R"("state":"ready","workflows":[{"inputs":{},"kind":"model","name":"mesh_basic","source":"engine"}]})";
 
         /// A report of the service about the setup or run @p id with the members @p members

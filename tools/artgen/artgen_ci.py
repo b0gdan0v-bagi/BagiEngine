@@ -50,7 +50,7 @@ def local_presets(app_root):
     """The names of the game's own presets that a CI machine can run: not broken, made by a provider set up on the machine."""
     return sorted(
         name for name, preset in artgen_preset.find_presets(app_root).items()
-        if not isinstance(preset, Exception) and preset.source == artgen_preset.SOURCE_GAME and _is_local(preset)
+        if not isinstance(preset, Exception) and preset.source == artgen_preset.SOURCE_APP and _is_local(preset)
     )
 
 
@@ -65,7 +65,7 @@ def why_not_offered(app_root, name):
         return "does not exist"
     if isinstance(preset, Exception):
         return "is broken"
-    if preset.source != artgen_preset.SOURCE_GAME:
+    if preset.source != artgen_preset.SOURCE_APP:
         return "is only a starter of the engine, not a preset of the game"
     return None if _is_local(preset) else "is paid, and a paid provider cannot run from the CI"
 

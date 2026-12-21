@@ -21,10 +21,10 @@ namespace BECore {
     /// enum would not write
     [[nodiscard]] PoolString EditorDocumentKindName(EditorDocumentKind kind);
 
-    /// Whose a document is: the game's content, or the editor's own (its panels' layouts and its configs); `doc_list` tells them apart
-    CORE_ENUM(EditorDocumentScope, uint8_t, Game, Editor)
+    /// Whose a document is: the app's content, or the editor's own (its panels' layouts and its configs); `doc_list` tells them apart
+    CORE_ENUM(EditorDocumentScope, uint8_t, App, Editor)
 
-    /// The name of @p scope on the wire (`game`, `editor`)
+    /// The name of @p scope on the wire (`app`, `editor`)
     [[nodiscard]] PoolString EditorDocumentScopeName(EditorDocumentScope scope);
 
     /// One document of an editor panel as `editor_state` reports it (`.claude/rules/control-editor-api.md`)

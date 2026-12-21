@@ -30,7 +30,7 @@ REPORT_JSON = "report.json"
 DRAFTS_FOLDER = "bugs"
 REPRO_FOLDER = "repro"  # the scenarios `bagi_qa.py shrink` writes by default, one per finding name
 REPRO_PLAN_SUFFIX = "-repro"
-REPORT_VERSION = 1
+REPORT_VERSION = 2
 
 ID_PREFIX = "bug-"
 ID_LIMIT = 40  # characters of an id: the store's ids are short
@@ -59,7 +59,7 @@ class Report:
     """What a session came to. `bugs` and `known` are the findings split by the game's `KNOWN_DEVIATIONS`; paths are file names relative to `out_dir`."""
 
     charter: str
-    game: str
+    app: str
     flags: list[str]
     calls: int
     steps: int
@@ -79,7 +79,7 @@ class Report:
         return {
             "version": REPORT_VERSION,
             "charter": self.charter,
-            "game": self.game,
+            "app": self.app,
             "flags": self.flags,
             "calls": self.calls,
             "steps": self.steps,
@@ -99,7 +99,7 @@ class Report:
     def from_dict(value: dict[str, Any], out_dir: Path | None = None) -> "Report":
         return Report(
             value["charter"],
-            value["game"],
+            value["app"],
             list(value["flags"]),
             value["calls"],
             value["steps"],
@@ -139,7 +139,7 @@ def build_report(session: Any) -> Report:
 
     return Report(
         session.charter,
-        session.game or "unknown",
+        session.app or "unknown",
         list(session.flags),
         session.calls,
         session.steps,
@@ -172,7 +172,7 @@ def occurrences(group: Sequence[Finding]) -> int:
 
 def render_markdown(report: Report) -> str:
     lines = [f"# QA report: {_one_line(report.charter)}", ""]
-    lines.append(f"- Game: {report.game}; flags: {' '.join(report.flags) or 'none'}")
+    lines.append(f"- App: {report.app}; flags: {' '.join(report.flags) or 'none'}")
     lines.append(f"- Calls: {report.calls} ({report.steps} steps, {report.actions} actions, {report.refused} refused); recording: `{report.scenario}`")
     if report.invariants:
         lines.append(f"- Invariants: `{report.invariants}`")
@@ -410,7 +410,7 @@ def _body(group: Sequence[Finding], report: Report, identifier: str, repro_name:
     canvas = f"; canvas `{finding.details['canvas']}`" if "canvas" in finding.details else ""
     count = occurrences(group)
     lines = [
-        f"**Where:** the game `{report.game}`, found by a QA session (charter: {_one_line(report.charter)}){call}{canvas}.",
+        f"**Where:** the app `{report.app}`, found by a QA session (charter: {_one_line(report.charter)}){call}{canvas}.",
         "",
         f"**What is wrong:** expected {EXPECTED.get(finding.kind, 'the check to hold')}; actual: {_one_line(finding.message).rstrip('.')}."
         + (f" It showed {count} times in the session, the first after call {finding.call_index}." if count > 1 else ""),
@@ -457,7 +457,7 @@ def _repro_markdown(finding: Finding, identifier: str, cut: bool, text: str, rep
     lines = [
         f"# Reproduction of {identifier}",
         "",
-        f"The finding `{finding.name}` of the game `{report.game}` shows when the scenario below is played"
+        f"The finding `{finding.name}` of the app `{report.app}` shows when the scenario below is played"
         + f". Save the block as `{name}.jsonl`; `<engine>` is the engine folder (`engine/` in a game) and `<executable>` the built game.",
         "",
         "```",

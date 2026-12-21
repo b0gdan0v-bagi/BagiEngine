@@ -746,10 +746,10 @@ def content_validate(document: str | None = None, cook: bool | None = None, proj
 def doc_list(kind: str | None = None, scope: str | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 
-    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material). scope keeps `game` (the product's content, the default here), `editor` (the
+    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material). scope keeps `app` (the app's content, the default here), `editor` (the
     editor's own panel configs) or `all`. Editor run mode only. Errors: not_editor, invalid_params.
     """
-    return session.call("doc_list", {"scope": "game" if scope is None else scope, **given(kind=kind)})
+    return session.call("doc_list", {"scope": "app" if scope is None else scope, **given(kind=kind)})
 
 
 @server.tool()

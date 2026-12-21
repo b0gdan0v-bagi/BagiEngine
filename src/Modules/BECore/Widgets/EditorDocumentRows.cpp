@@ -57,7 +57,7 @@ namespace BECore {
     }
 
     EditorDocumentScope DocumentScopeOf(const EditorDocumentState& state) {
-        return IsEditorOwnedDocument(state) ? EditorDocumentScope::Editor : EditorDocumentScope::Game;
+        return IsEditorOwnedDocument(state) ? EditorDocumentScope::Editor : EditorDocumentScope::App;
     }
 
     EditorDocumentState MakeDocumentRow(EditorDocumentKind kind, StringView name, bool dirty) {

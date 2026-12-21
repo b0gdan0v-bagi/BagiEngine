@@ -48,7 +48,7 @@ DURATION_INPUT = "duration"
 # What a preset is called on disk and in a request: a safe file name on every platform
 PRESET_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 DRAFT = "draft"
-SOURCE_GAME = "game"
+SOURCE_APP = "app"
 SOURCE_ENGINE = "engine"
 
 
@@ -70,7 +70,7 @@ class Preset:
     height: int | None = None
     params: dict = field(default_factory=dict)
     file_hash: str = ""
-    source: str = SOURCE_GAME  # game, engine or draft
+    source: str = SOURCE_APP  # app, engine or draft
     data: dict = field(default_factory=dict)  # the preset as written, for the form and the provenance
     kind: str = KIND_IMAGE  # what the preset makes
     reference: dict | None = None  # the checked `reference` of the file (artgen_reference.parse_reference), None when it has none
@@ -97,7 +97,7 @@ def read_json(path):
 
 def folders(app_root, kind, engine_folder):
     """Where files of a kind are looked up, as (folder, source): the game's before the engine's."""
-    return ([(Path(app_root) / "artgen" / kind, SOURCE_GAME)] if app_root else []) + [(engine_folder, SOURCE_ENGINE)]
+    return ([(Path(app_root) / "artgen" / kind, SOURCE_APP)] if app_root else []) + [(engine_folder, SOURCE_ENGINE)]
 
 
 def content_hash(data):
@@ -134,7 +134,7 @@ def _parse_cleanup(value, label):
     return dict(value)
 
 
-def parse_preset(data, name, app_root=None, label=None, path=None, source=SOURCE_GAME, file_hash=None):
+def parse_preset(data, name, app_root=None, label=None, path=None, source=SOURCE_APP, file_hash=None):
     """Checks a preset's content (from a file or a draft of the editor) and makes the Preset. `label` names it in every error."""
     import artgen_providers  # a provider's module builds on this one
 
@@ -209,7 +209,7 @@ def parse_preset(data, name, app_root=None, label=None, path=None, source=SOURCE
     )
 
 
-def load_preset(path, app_root=None, source=SOURCE_GAME):
+def load_preset(path, app_root=None, source=SOURCE_APP):
     path = Path(path)
     data = read_json(path)
     return parse_preset(data, path.stem, app_root, path=path, source=source, file_hash=hashlib.sha256(path.read_bytes()).hexdigest())

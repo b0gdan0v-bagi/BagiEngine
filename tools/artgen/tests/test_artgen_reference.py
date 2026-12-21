@@ -446,7 +446,7 @@ def test_a_game_workflow_with_its_own_map_runs_through_the_mapped_one(game):
     write_workflow(game, "mine", base_graph, base_inputs)
     preset = preset_with(game, workflow="mine", params={})
     reference = use_of(preset, app_root=game)
-    assert reference.workflow.name == "variant" and reference.workflow.source == "game"
+    assert reference.workflow.name == "variant" and reference.workflow.source == "app"
     assert graph_of(preset, "x", 1, reference=reference)["3"]["inputs"]["steps"] == 99
 
 

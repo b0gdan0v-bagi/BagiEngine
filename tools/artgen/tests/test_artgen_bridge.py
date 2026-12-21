@@ -87,7 +87,7 @@ def test_the_first_poll_learns_the_game_and_the_next_reports_its_presets(game):
     assert editor.polls[0]["state"] == GeneratorState.READY and editor.polls[0]["presets"] == []
     bridge.tick()
     presets = {p["name"]: p for p in editor.polls[1]["presets"]}
-    assert presets["wood"]["title"] == "Wood" and presets["wood"]["source"] == "game"
+    assert presets["wood"]["title"] == "Wood" and presets["wood"]["source"] == "app"
     assert presets["wood"]["preset"]["prompt"] == "a {subject}"
     assert "no workflow 'nope'" in presets["broken"]["error"] and presets["broken"]["preset"]["workflow"] == "nope"
     assert presets["sprite"]["source"] == "engine", "the engine's starters come after the game's"

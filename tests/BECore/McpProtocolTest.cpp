@@ -377,17 +377,17 @@ namespace BECore::Tests {
     }
 
     TEST_F(McpProtocolTest, ADefaultOfTheRowIsSentUnlessTheClientGaveTheArgument) {
-        const String row = ToolRow("probe", "call", R"(,"defaults":{"scope":"game"})", R"({"kind":{"type":"string"},"scope":{"type":"string"}})");
+        const String row = ToolRow("probe", "call", R"(,"defaults":{"scope":"app"})", R"({"kind":{"type":"string"},"scope":{"type":"string"}})");
         ASSERT_NO_FATAL_FAILURE(UseNextTable(row));
         Record("probe");
         CallTool("probe", R"({"kind":"config"})");
-        EXPECT_EQ(_recorded, R"({"kind":"config","scope":"game"})");
+        EXPECT_EQ(_recorded, R"({"kind":"config","scope":"app"})");
 
         CallTool("probe", R"({"scope":"all"})");
         EXPECT_EQ(_recorded, R"({"scope":"all"})");
 
         CallTool("probe", R"({"scope":null})");
-        EXPECT_EQ(_recorded, R"({"scope":"game"})");
+        EXPECT_EQ(_recorded, R"({"scope":"app"})");
     }
 
     TEST_F(McpProtocolTest, ATableRefusesADefaultThatIsNoText) {

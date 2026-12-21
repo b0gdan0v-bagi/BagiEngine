@@ -44,7 +44,7 @@ namespace BECore::Tests {
         constexpr StringView kTestModel = "model=\"ArtGenPanelTestModel\"";
         /// The game's preset `wood`, the engine's starter `sprite`, a broken one, and one workflow
         constexpr StringView kCatalogPoll =
-            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"app","title":"wood"},)"
             R"({"name":"sprite","preset":{"preset":1,"prompt":"{subject}","title":"Sprite","workflow":"sdxl_basic"},"source":"engine","title":"sprite"},)"
             R"({"error":"no workflow 'x'","name":"broken","title":"broken"}],"state":"ready",)"
             R"("workflows":[{"inputs":{"height":{"default":768},"sampler":{"choices":["euler","ddim"],"default":"euler"},"width":{"default":1024}},)"
@@ -52,12 +52,12 @@ namespace BECore::Tests {
 
         /// kCatalogPoll with a second workflow after the preset's
         constexpr StringView kTwoWorkflowsPoll =
-            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"}],"state":"ready",)"
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","title":"Wood","workflow":"sdxl_basic"},"source":"app","title":"wood"}],"state":"ready",)"
             R"("workflows":[{"inputs":{},"name":"sdxl_basic","source":"engine"},{"inputs":{},"name":"sdxl_inpaint","source":"engine"}]})";
 
         /// The default provider and a cloud one with listed sizes, an input of its own, no negative and no reference weight; a starter of each
         constexpr StringView kProvidersPoll =
-            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","reference":{"image":"knight.png","mode":"style"},"title":"Wood","workflow":"sdxl_basic"},"source":"game","title":"wood"},)"
+            R"({"generator":"fake","presets":[{"name":"wood","preset":{"preset":1,"prompt":"carved {subject}","reference":{"image":"knight.png","mode":"style"},"title":"Wood","workflow":"sdxl_basic"},"source":"app","title":"wood"},)"
             R"({"name":"cloud","preset":{"preset":1,"prompt":"{subject}","provider":"gemini","reference":{"image":"knight.png","mode":"style"},"title":"Cloud"},"provider":"gemini","source":"engine","title":"cloud"}],)"
             R"("providers":[{"name":"comfyui","title":"ComfyUI","state":"ready","workflows":true,"capabilities":{"kinds":["image"],"referenceModes":["init","style","structure"],)"
             R"("referenceWeight":true,"maxReferences":1,"negative":true,"localSetup":true}},)"
@@ -68,7 +68,7 @@ namespace BECore::Tests {
 
         /// The game's preset `crate` of a workflow that makes models
         constexpr StringView kModelPoll =
-            R"({"generator":"fake","presets":[{"kind":"model","name":"crate","preset":{"preset":1,"prompt":"a {subject}","title":"Crate","workflow":"mesh_basic"},"source":"game","title":"crate"}],)"
+            R"({"generator":"fake","presets":[{"kind":"model","name":"crate","preset":{"preset":1,"prompt":"a {subject}","title":"Crate","workflow":"mesh_basic"},"source":"app","title":"crate"}],)"
             R"("state":"ready","workflows":[{"inputs":{},"kind":"model","name":"mesh_basic","source":"engine"}]})";
 
         int gModelAccepts = 0;

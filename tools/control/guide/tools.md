@@ -198,7 +198,7 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 
 Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path, scope}]}` sorted by id.
 
-- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). `scope` keeps `game` (the product's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
+- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). `scope` keeps `app` (the app's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open

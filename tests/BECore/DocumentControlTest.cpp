@@ -181,7 +181,7 @@ namespace BECore::Tests {
 
         const ControlReply reply = Call("doc_open", R"({"path":"config/App.xml"})");
 
-        EXPECT_EQ(reply.Result().Raw(), R"({"dirty":false,"file":"/memory/config/App.xml","id":"config:App","kind":"config","name":"App","open":true,"path":"config/App.xml","scope":"game"})");
+        EXPECT_EQ(reply.Result().Raw(), R"({"dirty":false,"file":"/memory/config/App.xml","id":"config:App","kind":"config","name":"App","open":true,"path":"config/App.xml","scope":"app"})");
         EXPECT_TRUE(Call("doc_get", R"({"document":"config:App","path":"i32"})").IsOk());
     }
 
