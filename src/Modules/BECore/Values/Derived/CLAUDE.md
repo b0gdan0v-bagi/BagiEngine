@@ -34,4 +34,4 @@ A counter nobody bumps is a value that never rebuilds; a counter that goes down 
 
 A result that is a `ValueType` of one formula: `CachedValue` runs the program and keeps the result. `Derived` is for anything else, or for a result of several values and C++.
 
-What stays the game's: the content of its screens (a game's HUD and plates drop their own keys for `Derived` values over a `Context`); the engine has no template language for a derived text.
+What stays the app's: the content of its screens (an app's HUD and plates drop their own keys for `Derived` values over a `Context`); the engine has no template language for a derived text.

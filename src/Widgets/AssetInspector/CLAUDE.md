@@ -10,9 +10,9 @@ The window of one asset, opened by a double click in the Asset Browser. Editor o
 
 `AssetInspectorRegistry` says which type a file gets. A type is an id, an `AssetKind` or a file name suffix (`.deck.json`), and a factory.
 
-- **Lookup:** the longest suffix the file name ends in (ASCII case ignored) wins over the kind. Of two registrations for the same suffix or the same kind the later wins, and a registered one wins over a built-in, so a game replaces the engine's. A file no type takes has a window with the common part alone.
+- **Lookup:** the longest suffix the file name ends in (ASCII case ignored) wins over the kind. Of two registrations for the same suffix or the same kind the later wins, and a registered one wins over a built-in, so an app replaces the engine's. A file no type takes has a window with the common part alone.
 - **Built-in types** are added by one function in `AssetInspectorRegistry.cpp` that the first lookup calls (a static initializer in a file nothing refers to is dropped by the linker). One is a built-in of a suffix (`.skeleton.xml`, `AddBuiltInSuffix`) and adds no extension to the Asset Browser, which `RegisterSuffix` would.
-- **A game's kind of file** is registered from a static initializer or at start-up, under `#if BE_WITH_EDITOR`, in a module that links `RuntimeModule`; the translation unit must be linked in, as for a field drawer (`src/Widgets/FieldDrawers/CLAUDE.md`, "A game's drawer"):
+- **An app's kind of file** is registered from a static initializer or at start-up, under `#if BE_WITH_EDITOR`, in a module that links `RuntimeModule`; the translation unit must be linked in, as for a field drawer (`src/Widgets/FieldDrawers/CLAUDE.md`, "An app's drawer"):
 
 ```cpp
 const bool _registeredDeck = [] {
@@ -49,7 +49,7 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 
 ## Windows
 
-`AssetInspectorWidget` (`<widget type="AssetInspectorWidget"/>` of `WidgetsConfig.xml`; a game with its own file adds the line, or a double click does nothing) draws them.
+`AssetInspectorWidget` (`<widget type="AssetInspectorWidget"/>` of `WidgetsConfig.xml`; an app with its own file adds the line, or a double click does nothing) draws them.
 
 - **Order in `WidgetsConfig.xml`:** after `ImGuiWidget`, the Config Editor and the Asset Browser. Widgets die last created first, so the inspectors die while the ImGui context and the Config Editor's model they use are alive.
 - **A window** docks like any other; a new one floats, cascaded. Its ImGui id is the asset's path (`###AssetInspector/<virtual path>`), so ImGui keeps its place per asset; open windows are not opened again after a restart or a mode switch. A second open brings it to the front, selecting its tab in a dock. In a paged layout (Phone, Chat) a window fills the area under the bar, never docks and keeps its title bar and close button (`BeginPhonePage`, role `Floating`).
@@ -97,7 +97,7 @@ They edit nothing, and what they cannot load is a warning line (`AssetInspectorT
 
 - **Texture** (`TextureAssetInspector`): the picture on a checker, its size, and the sprites that use it (`ForEachSpriteOfTexture`: drawn from it, or packed into an atlas with it as the source). They are read from the live library in every frame, with no copy, so unsaved edits of the Sprite Library show. The handle is a `SpriteTextureCache`, which waits for the renderer before it lets go of an evicted picture.
 - **Sound** (`SoundAssetInspector`): length, rate and channels, Play and Stop on `AudioBus::Ui` of the core's `AudioManager`, and a line while that bus or the master is muted. It stops its sound on a change of the file and in its destructor.
-- **Font** (`FontAssetInspector`): the family and a sample the person can change, at a few sizes, laid out and rasterized in output pixels as a game's text is, one `ImDrawList::AddImage` per glyph. Its `FontAtlas`es are its own, because `FontAtlasLibrary` keeps an atlas as long as the renderer: a closed window and a changed file free their pages, after `IRenderer::WaitIdle`. A lost device (`RenderEvents::DeviceResetEvent`) and another renderer free them too, since nothing else makes a page again; another pixel density only adds atlases. With no renderer there is no sample.
+- **Font** (`FontAssetInspector`): the family and a sample the person can change, at a few sizes, laid out and rasterized in output pixels as an app's text is, one `ImDrawList::AddImage` per glyph. Its `FontAtlas`es are its own, because `FontAtlasLibrary` keeps an atlas as long as the renderer: a closed window and a changed file free their pages, after `IRenderer::WaitIdle`. A lost device (`RenderEvents::DeviceResetEvent`) and another renderer free them too, since nothing else makes a page again; another pixel density only adds atlases. With no renderer there is no sample.
 - **UI document** (`UIDocumentAssetInspector` over the pure `UIDocumentPreview`): the screen of a `.ui.xml` or `.ui.html`, landscape or portrait, fitted and never above 100%. The preview is a `UICanvasLayout` with the default canvas settings (a document names no canvas) and the engine's `UIEnvironment` with no window: no scene, component or input, so what the screen reads (`UIVars`, `UIStrings`, the theme, the user scale) is the editor's, and a region no one publishes leaves its element to the parent. It shows the screen settled, so a paused or unmoved game clock cannot freeze a transition half way.
   - It draws into an `IRenderTarget` of its own, in every frame in which the window shows, from the widget's `Update`: there nothing has drawn into the back buffer yet, which Vulkan requires of an offscreen pass. The view transform and the opacity are put back.
   - A target is released only before the frame names it (a change of shape or renderer in `Render`) or between frames (the inspector's destructor), so no draw data keeps a dead one. A renderer that makes none is asked once per shape.

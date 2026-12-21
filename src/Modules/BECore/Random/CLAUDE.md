@@ -1,10 +1,10 @@
 # Random (BECore)
 
-`Rng` (`Random/Rng.h`, header only, no allocation, no `<random>`): a deterministic counter-based generator whose numbers are the same on every platform, compiler and optimization level. It is for what has to replay: a save that carries its generator, a recorded session, a bot arena, a scenario test. Anything that only needs "some" randomness (a debug colour, a particle jitter) does not need it. **One generator per game session**: a subsystem that wants its own stream takes the next number of the session's, so a replay has one thing to restore.
+`Rng` (`Random/Rng.h`, header only, no allocation, no `<random>`): a deterministic counter-based generator whose numbers are the same on every platform, compiler and optimization level. It is for what has to replay: a save that carries its generator, a recorded session, a bot arena, a scenario test. Anything that only needs "some" randomness (a debug colour, a particle jitter) does not need it. **One generator per app session**: a subsystem that wants its own stream takes the next number of the session's, so a replay has one thing to restore.
 
 ## State and save
 
-`Rng` is `uint64_t seed` and `uint64_t counter`: 16 bytes, no padding, trivially copyable, standard layout (`static_assert`ed in the tests). A game saves it with `memcpy` (the bytes are the format; there is no reflected `Serialize`) and a restored copy continues with the same numbers. Draw `n` (1-based) does not depend on the earlier ones, so `At(n)` reads any draw without moving, and `Skip(n)` jumps; a replay may start in the middle.
+`Rng` is `uint64_t seed` and `uint64_t counter`: 16 bytes, no padding, trivially copyable, standard layout (`static_assert`ed in the tests). An app saves it with `memcpy` (the bytes are the format; there is no reflected `Serialize`) and a restored copy continues with the same numbers. Draw `n` (1-based) does not depend on the earlier ones, so `At(n)` reads any draw without moving, and `Skip(n)` jumps; a replay may start in the middle.
 
 ## The algorithm is the contract
 

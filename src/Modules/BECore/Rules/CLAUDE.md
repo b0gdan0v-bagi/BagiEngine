@@ -1,6 +1,6 @@
 # Rules (BECore)
 
-Selector rules baked into dense tables, for a game's "who x what x how" interaction tables (a piece against a piece, a verb against a kind, a combo of two specials). Written as one cell per combination such a table is a spaghetti of exceptions and grows with the square of the kinds; written as a few rules with selectors (`*`, a kind, a tag and its subtree) it stays small, but then "what happens in this cell" is hidden. So the rules are *the source* and the table is a **derived, visible artifact**: `Bake` decides every cell once, a conflict is a load error that names both rules, `Explain` says why a cell holds its value, and `ExportText` prints the whole table for a golden file whose diff is the review. Pure data: no scene, no services, no reflection (so no content-format step), no `std::` types outside the `expected` boundary.
+Selector rules baked into dense tables, for an app's "who x what x how" interaction tables (a piece against a piece, a verb against a kind, a combo of two specials). Written as one cell per combination such a table is a spaghetti of exceptions and grows with the square of the kinds; written as a few rules with selectors (`*`, a kind, a tag and its subtree) it stays small, but then "what happens in this cell" is hidden. So the rules are *the source* and the table is a **derived, visible artifact**: `Bake` decides every cell once, a conflict is a load error that names both rules, `Explain` says why a cell holds its value, and `ExportText` prints the whole table for a golden file whose diff is the review. Pure data: no scene, no services, no reflection (so no content-format step), no `std::` types outside the `expected` boundary.
 
 | File | What |
 |------|------|
@@ -12,7 +12,7 @@ Selector rules baked into dense tables, for a game's "who x what x how" interact
 
 ## Tags
 
-`TagTree::Add("a.b")` creates `a` and `a.b` (idempotent). A path is 1..`kMaxTagDepth` non-empty segments of `[A-Za-z0-9_]`, at most `kMaxTagNameLength` characters in all; a tree holds at most `kMaxTagCount` tags (implied ancestors count) whose full names take at most `kMaxTagNameBlob` bytes (one NUL each). Anything else is an error that names the tag and the limit and leaves the tree unchanged. The limits are those of the baked form, a fixed block of about 11 KB that a game keeps in its content blob: a vocabulary is tens to hundreds of tags, and a game's own limits are these values. `Bake()` numbers the tags by a depth-first preorder walk with the children in the order of their **first `Add`**: a tag and its whole subtree are the contiguous range `[id, id + subtree size - 1]` (`Range`; `DescendantRange` leaves out the tag), so "is this tag under that one" is two comparisons. Declaring `a.x`, `b`, `a.y` numbers `a=0, a.x=1, a.y=2, b=3`. This order is a contract: the ids and the order of `OfTags` values follow it. `Add` after `Bake` is a contract violation. An axis keeps its own copy of the tree.
+`TagTree::Add("a.b")` creates `a` and `a.b` (idempotent). A path is 1..`kMaxTagDepth` non-empty segments of `[A-Za-z0-9_]`, at most `kMaxTagNameLength` characters in all; a tree holds at most `kMaxTagCount` tags (implied ancestors count) whose full names take at most `kMaxTagNameBlob` bytes (one NUL each). Anything else is an error that names the tag and the limit and leaves the tree unchanged. The limits are those of the baked form, a fixed block of about 11 KB that an app keeps in its content blob: a vocabulary is tens to hundreds of tags, and an app's own limits are these values. `Bake()` numbers the tags by a depth-first preorder walk with the children in the order of their **first `Add`**: a tag and its whole subtree are the contiguous range `[id, id + subtree size - 1]` (`Range`; `DescendantRange` leaves out the tag), so "is this tag under that one" is two comparisons. Declaring `a.x`, `b`, `a.y` numbers `a=0, a.x=1, a.y=2, b=3`. This order is a contract: the ids and the order of `OfTags` values follow it. `Add` after `Bake` is a contract violation. An axis keeps its own copy of the tree.
 
 `Parent(tag)` is the id of the parent, `kNoTag` (never a tag) for a root. `ResolveTag(path)` is the id of one exact path; `Resolve(pattern)` is the id range a pattern stands for. Both return `std::expected<..., String>` and the error names the path or pattern (an unknown name too, also the prefix of `x.*`); `*` is only the whole pattern or the whole last segment after a dot (`a.*.b`, `a*`, `a.**` are errors).
 
@@ -22,7 +22,7 @@ Selector rules baked into dense tables, for a game's "who x what x how" interact
 | `x.*` | `Range(id)`: the subtree **with** `x` (unlike `DescendantRange`), so a row for `match.*` also takes a tag that is exactly `match`; a leaf gives `{id, id}` |
 | `*` | every tag; empty on an empty tree |
 
-**The baked form.** `TagTree::FillBaked(BakedTagTree&)` (the tree must be baked) writes a POD block: no pointers or containers, trivially copyable and standard layout, so a game memcpy's it into a content blob. The whole block is zeroed first, so the same tree gives byte-equal blocks. It answers `Count`, `Parent`, `Name` (a view into the blob), `Find`, `Range`, `DescendantRange`, `Depth`, `ResolveTag` and `Resolve` as the tree does (one shared implementation), allocating nothing on success; an id that is not a tag gives `kNoTag`, an empty name or an empty range, never an assert. `Find` scans the names (load time, not a frame); `Depth` follows the parent chain and stops past `kMaxTagDepth` (a corrupt blob with a cycle). The other accessors trust the block: a loader of an untrusted one calls `IsValid()` once, before any of them (false for a block that would be read out of bounds; it does not prove the block came from a `TagTree`).
+**The baked form.** `TagTree::FillBaked(BakedTagTree&)` (the tree must be baked) writes a POD block: no pointers or containers, trivially copyable and standard layout, so an app memcpy's it into a content blob. The whole block is zeroed first, so the same tree gives byte-equal blocks. It answers `Count`, `Parent`, `Name` (a view into the blob), `Find`, `Range`, `DescendantRange`, `Depth`, `ResolveTag` and `Resolve` as the tree does (one shared implementation), allocating nothing on success; an id that is not a tag gives `kNoTag`, an empty name or an empty range, never an assert. `Find` scans the names (load time, not a frame); `Depth` follows the parent chain and stops past `kMaxTagDepth` (a corrupt blob with a cycle). The other accessors trust the block: a loader of an untrusted one calls `IsValid()` once, before any of them (false for a block that would be read out of bounds; it does not prove the block came from a `TagTree`).
 
 | Field | Content |
 |-------|---------|
@@ -30,7 +30,7 @@ Selector rules baked into dense tables, for a game's "who x what x how" interact
 | `parent[]`, `subtreeEnd[]` | per id: the parent (`kNoTag` for a root), the last id of the subtree |
 | `nameOffset[]`, `names[]` | per id: the offset of the full dotted name in the blob, where the names follow in id order, a NUL after each |
 
-The arrays are sized by `kMaxTagCount` and `kMaxTagNameBlob`; the same-name-twice check of a game's loader is not the engine's (`Add` is idempotent).
+The arrays are sized by `kMaxTagCount` and `kMaxTagNameBlob`; the same-name-twice check of an app's loader is not the engine's (`Add` is idempotent).
 
 ## Axes and selectors
 
@@ -67,7 +67,7 @@ Several overridden rules are joined with `, `; a cell no rule won ends with `<- 
 
 ## The export format (pinned)
 
-`ExportText(name, valueToText, options)` returns the table for a golden file; `valueToText` is any callable `String(const Value&)`, called once per distinct value and for the default. A game's snapshots depend on the format, so **a change needs a note here**.
+`ExportText(name, valueToText, options)` returns the table for a golden file; `valueToText` is any callable `String(const Value&)`, called once per distinct value and for the default. An app's snapshots depend on the format, so **a change needs a note here**.
 
 ```
 # rules <name>: <axis>[<count>] x <axis>[<count>] x ...
@@ -77,10 +77,10 @@ Several overridden rules are joined with `, `; a cell no rule won ends with `<- 
 
 One line per cell **a rule won**, in row-major order; every line, the last too, ends with `\n`. A newline in a value text (also the default's) is written as the two characters `\n`; nothing else is escaped. Nothing depends on the machine or on the order the rules were added in. With `options.withRules` each cell line ends with ` <- #<rule> <origin>` (no origin: ` <- #<rule>`); it is off by default because rule numbers move when a rule is added and a golden file wants the table only.
 
-## How a game uses it
+## How an app uses it
 
-One `RuleTable` per interaction table, built from the game's own content (a loader that passes selector texts and an origin such as `file:line`). A baked table is what the game looks up at run time. The game's test bakes the table, `ExportText`s it and compares with a golden file in its `tests/`; a changed rule shows up in review as the diff of exactly the cells it wins. A load error (`RuleError::message`) goes to the author as it is.
+One `RuleTable` per interaction table, built from the app's own content (a loader that passes selector texts and an origin such as `file:line`). A baked table is what the app looks up at run time. The app's test bakes the table, `ExportText`s it and compares with a golden file in its `tests/`; a changed rule shows up in review as the diff of exactly the cells it wins. A load error (`RuleError::message`) goes to the author as it is.
 
-Left out: reading rules from XML or another content format (the game's loader), ordered first-match rows with conditions, the linter extras (unused tags, `Transform` cycles, level analysis) and a diff tool.
+Left out: reading rules from XML or another content format (the app's loader), ordered first-match rows with conditions, the linter extras (unused tags, `Transform` cycles, level analysis) and a diff tool.
 
 Tests: `tests/BECore/TagTreeTest.cpp`, `BakedTagTreeTest.cpp`, `RuleAxisTest.cpp`, `RuleBakerTest.cpp`, `RuleTableTest.cpp`, `RuleReportTest.cpp`; the helper `RuleTestSupport.h` has a brute-force winner written from the definition and a 100 x 8 x 20 fixture of about 300 rules.

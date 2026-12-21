@@ -12,7 +12,7 @@ A `ScriptHandle` is a slot and a generation; no address leaves the host, and a r
 
 | Handle | From | The object is |
 |--------|------|---------------|
-| root | `Root(name)`, the same name gives the same handle | what the root resolves to at **each** access: a restarted game is the new game |
+| root | `Root(name)`, the same name gives the same handle | what the root resolves to at **each** access: a restarted app is the new app |
 | attached | `Attach(TypedRef)` by the C++ owner of the object | the given one; the owner calls `Detach` before it dies |
 | followed | `Follow(IScriptObject)`, for an object that may die while a script holds it | what `Resolve()` gives at each access; empty is `stale_handle`. The host keeps the reference until `Detach` |
 | child | `Child(parent, path)`, or a `Get` of an object held by value | found under the parent at each access, again by path when the parent's object is of another type |

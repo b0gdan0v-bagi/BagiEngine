@@ -15,13 +15,13 @@ cmake --build --preset macos-profile --target BagiStress BagiEngineTests
 
 `macos-profile-editor` is the same build with the editor, for the ImGui Profiler panel (Ctrl+Shift+E to the editor, then Ctrl+Shift+P). The editor draws the scene into the viewport's offscreen target under ImGui, so its frame is not the Game frame: measure in `macos-profile` or with Tracy.
 
-## A Chrome trace of a game run
+## A Chrome trace of an app run
 
 ```bash
 build/macos-profile/bin/BagiStress --trace=trace.json
 ```
 
-The file is written when the game ends (relative to the working folder). Open it in https://ui.perfetto.dev (drag the file in) or `chrome://tracing`. Each thread is a track; frame marks are the vertical lines; counters are graphs; a zone's `args` hold its file, line and (with allocation tracking) the allocations it made.
+The file is written when the app ends (relative to the working folder). Open it in https://ui.perfetto.dev (drag the file in) or `chrome://tracing`. Each thread is a track; frame marks are the vertical lines; counters are graphs; a zone's `args` hold its file, line and (with allocation tracking) the allocations it made.
 
 A headless run with the manual clock gives a trace of exactly N frames: `--headless --control --manual-clock --trace=trace.json`, then a `step` of N frames and `quit` through the control API (`tools/control/`).
 
@@ -36,9 +36,9 @@ Ctrl+Shift+E to the editor, then Ctrl+Shift+P opens the Profiler panel. Zones ne
 - **Zone table:** calls, total, self, mean, max, p95 and allocations over the frame, the last 60 frames or the ring; sortable, filterable, "Timeline" jumps to the slowest call.
 - **Spikes:** frames above a threshold (ms or times the median) are frozen with their zones; open one in the timeline. "Write frozen frames" writes them (or, with none, the selected frame) as a Chrome trace that Perfetto and `tools/perf/trace_summary.py` read.
 
-## In the game: the overlay and its trace
+## In the app: the overlay and its trace
 
-In a build with the profiler (or the editor) Ctrl+Shift+P shows the overlay over the game (the zones and the export need the profiler: in an editor-only build the overlay shows the frame lines): the last frame, the six zones with the largest self time per frame (over the last 60 frames, refreshed twice a second) and a bar per frame. Ctrl+Shift+T, or a click on the line `Save trace`, saves the last 10 seconds of the ring: a file `profiler-trace.json` in the working folder, in the browser a download. The overlay says `Saved profiler-trace.json (N frames)` under its text. Read the file in Perfetto (ui.perfetto.dev, "Open trace file") or with `python3 tools/perf/trace_summary.py profiler-trace.json`: the file has real `Frame` marks, so the summary gives frame times and the zones by self time. The overlay's own work is one block, `Profiler overlay`, on the timeline.
+In a build with the profiler (or the editor) Ctrl+Shift+P shows the overlay over the app (the zones and the export need the profiler: in an editor-only build the overlay shows the frame lines): the last frame, the six zones with the largest self time per frame (over the last 60 frames, refreshed twice a second) and a bar per frame. Ctrl+Shift+T, or a click on the line `Save trace`, saves the last 10 seconds of the ring: a file `profiler-trace.json` in the working folder, in the browser a download. The overlay says `Saved profiler-trace.json (N frames)` under its text. Read the file in Perfetto (ui.perfetto.dev, "Open trace file") or with `python3 tools/perf/trace_summary.py profiler-trace.json`: the file has real `Frame` marks, so the summary gives frame times and the zones by self time. The overlay's own work is one block, `Profiler overlay`, on the timeline.
 
 ## The stats build: Release and the browser
 
@@ -47,11 +47,11 @@ In a build with the profiler (or the editor) Ctrl+Shift+P shows the overlay over
 ```bash
 cmake --preset macos-release-stats
 cmake --build --preset macos-release-stats --target BagiStress
-# the browser (a game's page: the engine has no web executable of its own)
+# the browser (an app's page: the engine has no web executable of its own)
 python CI/scripts/setup_emsdk.py                       # once per machine
-cmake --build --preset macos-release --target <Game>Cook     # the page has no shader tools: a desktop build cooks them
-cmake --preset web-release-stats -DENGINE_WEB_SHADER_DIR=build/macos-release/cooked/<Game>
-cmake --build --preset web-release-stats --target <Game>
+cmake --build --preset macos-release --target <App>Cook     # the page has no shader tools: a desktop build cooks them
+cmake --preset web-release-stats -DENGINE_WEB_SHADER_DIR=build/macos-release/cooked/<App>
+cmake --build --preset web-release-stats --target <App>
 python tools/web/package.py build/web-release-stats/bin dist
 python tools/web/serve.py --root dist                  # http://localhost:8080
 ```
@@ -71,7 +71,7 @@ Open the page, press Ctrl+Shift+P for the overlay and Ctrl+Shift+T to save the l
 
 ## Who allocates in a steady frame
 
-In `macos-profile`, with the game running (`--headless --control --manual-clock`), call `zone_allocs` with `reset: true`, `step` some frames, then `zone_allocs` again. `zones` says which zone allocates; `names` says through which container (`zone`, `name`, `allocs`, `bytes`, innermost zone, most bytes first). The default names split by kind (`"EASTL vector"`, `"EASTL basic_string"`); when one zone holds several vectors, name the suspect:
+In `macos-profile`, with the app running (`--headless --control --manual-clock`), call `zone_allocs` with `reset: true`, `step` some frames, then `zone_allocs` again. `zones` says which zone allocates; `names` says through which container (`zone`, `name`, `allocs`, `bytes`, innermost zone, most bytes first). The default names split by kind (`"EASTL vector"`, `"EASTL basic_string"`); when one zone holds several vectors, name the suspect:
 
 ```cpp
 _cells.get_allocator().set_name("Board cells");  // a literal: the table keys the name by its address
@@ -95,7 +95,7 @@ The numbers ranked `xml-load-scratch` (done): what `pugixml` and the global `new
 
 ## Tracy
 
-For a live view (zones, frames, plots, allocations with call stacks, while the game runs):
+For a live view (zones, frames, plots, allocations with call stacks, while the app runs):
 
 ```bash
 cmake --preset macos-profile-tracy
@@ -114,7 +114,7 @@ In Tracy every `Mutex` and `SharedMutex` is a lockable named after its `BE_LOCK_
 - **Backends:** Vulkan only. SDL (`SDL_Renderer`, SDL GPU) has no timestamp query and the web has neither, so they report 0, as does a Vulkan device without timestamps (one info line at start-up).
 - **Lag:** the value is read when the frame slot comes round again, so it belongs to the frame two before the one that carries it. Skip the first frames after a change of the load.
 - **0 means no value, not no work.** Average over the frames that have one. KosmicKrisp (Mesa on Metal) often answers with an earlier frame's timestamps when frames follow each other closely; the backend drops those, so on a light load most frames have no value.
-- **Which driver on macOS:** the instance asks for no portability drivers, so the loader hides MoltenVK and the game runs the other driver the SDK installs, KosmicKrisp; `VK_LOADER_DEBUG=driver` prints which.
+- **Which driver on macOS:** the instance asks for no portability drivers, so the loader hides MoltenVK and the app runs the other driver the SDK installs, KosmicKrisp; `VK_LOADER_DEBUG=driver` prints which.
 
 ### CPU-bound or GPU-bound
 
@@ -131,7 +131,7 @@ Measure uncapped, so that no display paces the frame: `--hidden-window` turns vs
 
 - **With vsync** (a window on the screen) a frame lasts a display period whatever the load, and the waiting sits in `Wait` (Vulkan) or `Present` (SDL, the browser): a large one says nothing about the GPU. Hold `workMs` and `gpuMs` against the frame budget, or measure uncapped.
 - **`gpuMs` of the newest frames:** it is two frames old and a 0 is no value (above). The line's `gpuMs` and `gpuMsP50` take the frames that have one, which on KosmicKrisp may be few of them, the fewer the lighter the load; with none they read 0.
-- **SDL** (`sdl-gpu`) has neither `gpuMs` nor `Wait`. `presentMs` holds the wait for the GPU and the drawable **and** CPU work (the queued geometry is uploaded and submitted there), so a large one does not by itself mean GPU-bound. Move the pixels and not the calls (`--stress-sprite-size`; a game: its large layers smaller, or a smaller window in its config) and see whether `presentMs` follows; or run the same scene on Vulkan; or record the Metal trace below. The headless software renderer rasterizes on the CPU inside `Present`: it has no GPU side at all.
+- **SDL** (`sdl-gpu`) has neither `gpuMs` nor `Wait`. `presentMs` holds the wait for the GPU and the drawable **and** CPU work (the queued geometry is uploaded and submitted there), so a large one does not by itself mean GPU-bound. Move the pixels and not the calls (`--stress-sprite-size`; an app: its large layers smaller, or a smaller window in its config) and see whether `presentMs` follows; or run the same scene on Vulkan; or record the Metal trace below. The headless software renderer rasterizes on the CPU inside `Present`: it has no GPU side at all.
 - **The check of a verdict** is to move one side: a GPU-bound frame gets shorter with fewer or smaller pixels, a CPU-bound one with fewer objects at the same pixels.
 
 ### Tools outside the engine
@@ -145,7 +145,7 @@ The engine has no per-pass GPU zones; what happens inside the GPU's frame is rea
 
 ### Metal System Trace (macOS)
 
-Comes with Xcode and records both GPU backends: `--backend=vulkan` (KosmicKrisp runs on Metal) and `--backend=sdl-gpu`, for which it is the only GPU time. The run has to end by itself (`--stress-frames`; a game: a `quit` over the control API), and `--time-limit` stops one that does not.
+Comes with Xcode and records both GPU backends: `--backend=vulkan` (KosmicKrisp runs on Metal) and `--backend=sdl-gpu`, for which it is the only GPU time. The run has to end by itself (`--stress-frames`; an app: a `quit` over the control API), and `--time-limit` stops one that does not.
 
 ```bash
 cd build/macos-release/bin
@@ -157,7 +157,7 @@ xcrun xctrace export --input /tmp/gpu.trace --output /tmp/gpu.xml \
     --xpath '/trace-toc/run[@number="1"]/data/table[@schema="metal-gpu-intervals"]'
 ```
 
-`--target-stdout -` shows the game's own line beside the recording; `--toc` lists the tables of the trace. `metal-gpu-intervals` is XML with one row per interval the GPU worked, of **every process** on the machine: keep those whose `process` is the game. A row has `start`, `duration` (ns), `channel-name` (`Vertex`, `Fragment`, `Compute`), `frame-number` and `event-label`. The rows with a frame number are the encoders of that frame, labelled with their names (Vulkan: `MTL4 Render Command` and `MTL4 Compute Command`; SDL: `SDL metal renderer backbuffer`); rows labelled `GPU Execution` carry none. A value that repeats is written once with an `id` and then as `ref="<id>"`, so resolve the references before adding durations up. The `.trace` opens in Instruments for the timeline.
+`--target-stdout -` shows the app's own line beside the recording; `--toc` lists the tables of the trace. `metal-gpu-intervals` is XML with one row per interval the GPU worked, of **every process** on the machine: keep those whose `process` is the app. A row has `start`, `duration` (ns), `channel-name` (`Vertex`, `Fragment`, `Compute`), `frame-number` and `event-label`. The rows with a frame number are the encoders of that frame, labelled with their names (Vulkan: `MTL4 Render Command` and `MTL4 Compute Command`; SDL: `SDL metal renderer backbuffer`); rows labelled `GPU Execution` carry none. A value that repeats is written once with an `id` and then as `ref="<id>"`, so resolve the references before adding durations up. The `.trace` opens in Instruments for the timeline.
 
 ## Marking code
 
@@ -200,11 +200,11 @@ Counting allocations costs nothing measurable on one thread (the replacement cal
 Use them on a `macos-profile` or Release build when the zones show a slow stage but not why, or for code without zones.
 
 - **macOS, Instruments Time Profiler:** `xcrun xctrace record --template 'Time Profiler' --launch -- build/macos-profile/bin/BagiStress`, then open the `.trace` in Instruments. Allocations: the `Allocations` template. An `os_signpost` backend that would show the zones inside Instruments is not built (a later entry may add it).
-- **macOS, `sample`** (nothing to install; a Release build keeps the function names, an inlined function counts in its caller). A game without a window, uncapped:
+- **macOS, `sample`** (nothing to install; a Release build keeps the function names, an inlined function counts in its caller). An app without a window, uncapped:
 
   ```bash
   cd build/macos-release/bin
-  ./BagiStress --control --control-port=0 --hidden-window --backend=vulkan --stress-scene=sprites --stress-count=500000 > /tmp/game.log 2>&1 &
+  ./BagiStress --control --control-port=0 --hidden-window --backend=vulkan --stress-scene=sprites --stress-count=500000 > /tmp/app.log 2>&1 &
   sleep 8   # the scene is built and the frames are steady
   sample $! 10 -mayDie -file /tmp/sample.txt
   kill $!

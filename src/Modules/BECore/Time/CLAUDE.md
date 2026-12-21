@@ -38,7 +38,7 @@ A wait is no long frame: after it `FrameStatsCollector::LoopWaited` and `BE_PROF
 
 Besides what the tables below name, a frame is asked for by `AppLifecycle::EnterForeground` and by a frame in which the version of `UIStrings`, `UIThemes` or `UIVars` or the active scene moved. Pointers (`UIInput`, injected ones too) and keys (`SDLEventsProvider`) are `NoteInput`.
 
-**A game opts in** with `<framePacing mode="OnDemand"/>` in its `config/ApplicationConfig.xml` (`Application/FramePacingSettings.h`; `--frames=always|on-demand` overrides the mode for one run). Then a component that asks for nothing is not run at all, whatever it would have found:
+**An app opts in** with `<framePacing mode="OnDemand"/>` in its `config/ApplicationConfig.xml` (`Application/FramePacingSettings.h`; `--frames=always|on-demand` overrides the mode for one run). Then a component that asks for nothing is not run at all, whatever it would have found:
 
 - what moves by itself says `Need` in each update while it moves, or holds a token;
 - what waits says `WakeAtGameTime` and compares `Time::GetTotalTime()`, or awaits a `DelayGame*` task ("Time over a wait");
@@ -46,11 +46,11 @@ Besides what the tables below name, a frame is asked for by `AppLifecycle::Enter
 
 ## A UI that moves by time
 
-What the in-game UI moves with no input says, in the draw that shows it, `WakeAtGameTime` of the next moment that matters, and a new feature of that kind does the same. A run that is on (a state blend, `UIElement::FollowState`; a canvas or element transition) names the present game time, which is the next frame in which game time moves; the frame after the run draws its end and lays a leaving element out of the picture. What happens only later (the tooltip's hover delay, long press and linger, `UITooltip::Tracker::GetNextChangeTime`) names that moment, and the loop sleeps until then. A game deadline and not a `Need`, because these run on game time: in a paused game they stand, and a `Need` said by their draw would keep it at the full rate.
+What the in-app UI moves with no input says, in the draw that shows it, `WakeAtGameTime` of the next moment that matters, and a new feature of that kind does the same. A run that is on (a state blend, `UIElement::FollowState`; a canvas or element transition) names the present game time, which is the next frame in which game time moves; the frame after the run draws its end and lays a leaving element out of the picture. What happens only later (the tooltip's hover delay, long press and linger, `UITooltip::Tracker::GetNextChangeTime`) names that moment, and the loop sleeps until then. An app deadline and not a `Need`, because these run on game time: in a paused app they stand, and a `Need` said by their draw would keep it at the full rate.
 
 ## Time over a wait
 
-Game time does not jump over a sleep; it moves over one only as far as somebody awaits it. Each sleeping wait ends with `Time::SkipWait(now, plan.awaitedGameSeconds)`, where the awaited seconds are those left to the nearest game deadline **when that wait began** (none while the game is paused). It adds no frame, no delta and no fixed step, and the next `Tick()` measures at most one nominal frame. A **paced** wait calls none of this: the next frame measures it as any other.
+Game time does not jump over a sleep; it moves over one only as far as somebody awaits it. Each sleeping wait ends with `Time::SkipWait(now, plan.awaitedGameSeconds)`, where the awaited seconds are those left to the nearest app deadline **when that wait began** (none while the app is paused). It adds no frame, no delta and no fixed step, and the next `Tick()` measures at most one nominal frame. A **paced** wait calls none of this: the next frame measures it as any other.
 
 So a component that adds up `deltaTime` does not see a sleep. A wait is measured on `Time::GetTotalTime()`, with `WakeAtGameTime` said in every frame until it is reached.
 
@@ -64,7 +64,7 @@ So a component that adds up `deltaTime` does not see a sleep. A wait is measured
 |---------|----------------|------|
 | Platform events | the waiter's own (`SDL/CLAUDE.md`, `SDLFrameWaiter`) | any event that waits, a window's too, is a reason for a frame |
 | Pause | no | a step that is due is work; while paused or editing, game time stands |
-| Tasks | from other threads (`TaskSystem/CLAUDE.md`, "A main loop that waits") | queued work, the nearest deadline of each clock; counted only while frames run the tasks, so not in a paused game |
+| Tasks | from other threads (`TaskSystem/CLAUDE.md`, "A main loop that waits") | queued work, the nearest deadline of each clock; counted only while frames run the tasks, so not in a paused app |
 | Control API | `ControlService::Post` and the client notices, any thread | `HasQueuedRequests` (posted, or held behind a barrier) is work; `HasPendingCall` (a deferred call: `step`, `screenshot`, `run_until`, `replay`; a parked call, `job_status` with `wait`) needs every frame |
 | File watcher | every post, any thread (`FileSystem/CLAUDE.md`, "FileWatcher") | the time to the next settled change; the interval of a backend that must be ticked; whether an `Update` delivered |
 | Audio | no | a track that streams (an `Update` on a timer, no frame); a track that fades (every frame, unless paused) |

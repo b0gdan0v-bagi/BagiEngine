@@ -13,7 +13,7 @@
 
 - **Three ways to name a text.** `Intern(StringView)` is for names from data. `"text"_intern` is for a constant. A **named constant** is a member of a structure, `static constexpr auto name = "text"_intern;`, in an anonymous namespace of the `.cpp` (`struct Ids`), or in a header when two files need the text (`MountPoints`, `ConfigNames`), so a typo is a compile error and one text has one place; a namespace of `inline constexpr` constants counts too. A loose `_intern` is a one-off inside a function, at most two in a file; `tests/` and `tools/*/tests` are exempt from these two rules, not from the ban.
 - **The ban.** `Intern` and `Find` with an array argument (a literal or a `char` buffer) are deleted templates; the parameter's name in the compiler's note is the hint. A deliberately runtime text or a buffer is `Intern(StringView(buf))`; "was it interned" is `Find(StringView{"text"})`, since `"text"_intern` would intern it.
-- **The check** `CI/scripts/check_pool_strings.py` (ctest `BagiPoolStrings`) holds these rules, also for literal spellings that still compile. `CI/pool_strings_allowlist.txt` holds the exceptions, each with a reason; a row that matches nothing fails, so the list only shrinks. A game runs the script from `engine/` with its own `--allowlist`.
+- **The check** `CI/scripts/check_pool_strings.py` (ctest `BagiPoolStrings`) holds these rules, also for literal spellings that still compile. `CI/pool_strings_allowlist.txt` holds the exceptions, each with a reason; a row that matches nothing fails, so the list only shrinks. An app runs the script from `engine/` with its own `--allowlist`.
 
 ## Storage (`PoolStringStorage.h`)
 

@@ -1,6 +1,6 @@
 # cmake/ — the engine setup and the build options
 
-`BagiEngine.cmake` is the engine setup and the `be_*` functions games build on; `BagiPlatformOptions.cmake` the platform options; `BagiWeb.cmake` the Emscripten side. A change to any `*.cmake` needs a configure. The option table and the rules for preset files: `.claude/rules/cmake-rules.md`.
+`BagiEngine.cmake` is the engine setup and the `be_*` functions apps build on; `BagiPlatformOptions.cmake` the platform options; `BagiWeb.cmake` the Emscripten side. A change to any `*.cmake` needs a configure. The option table and the rules for preset files: `.claude/rules/cmake-rules.md`.
 
 ## Presets
 
@@ -8,15 +8,15 @@
 |----|---------|
 | macOS | `macos-debug`, `macos-release` (Clang + Ninja), `macos-release-editor`; `macos-profile` (profiler and allocation tracking, no editor), `macos-profile-tracy`, `macos-profile-editor`, `macos-release-stats` (`src/Modules/BECore/Profiler/HowToProfile.md`); `macos-rmlui-debug` / `-release`; `macos-asan`, `macos-tsan`, `macos-coverage`, `macos-time-trace` and `macos-fuzz`, `macos-fuzz-shipped` (the sections below) |
 | Windows | `windows-clang-{debug,release}` (default), `windows-clang-profile-editor`, `windows-clang-release-stats`, `windows-clang-asan`; `windows-msvc-{debug,release,release-editor}` are fallbacks (their PDBs break parallel builds now and then: `LNK1103`, `C1090`) |
-| Linux | `linux-server-release`, only for the room server, built in the Docker image of `tools/rooms/Dockerfile` with Postgres (`tools/rooms/README.md`); no game or test is built or checked on Linux. It keeps `CMAKE_POSITION_INDEPENDENT_CODE=OFF`: SDL_image would turn it ON, and the executables then fail against the PCH of the libraries ("is pie differs") |
+| Linux | `linux-server-release`, only for the room server, built in the Docker image of `tools/rooms/Dockerfile` with Postgres (`tools/rooms/README.md`); no app or test is built or checked on Linux. It keeps `CMAKE_POSITION_INDEPENDENT_CODE=OFF`: SDL_image would turn it ON, and the executables then fail against the PCH of the libraries ("is pie differs") |
 | Android | `android-debug`, `android-release`, `android-release-stats` (no tests, no editor); the APK takes the shaders of a desktop cook: `mobile/CLAUDE.md` |
 | Web | `web-release`, `web-debug` (threaded: the page needs cross-origin isolation, which `tools/web/serve.py` and the Docker image send), their `-single-thread` and `-stats` variants, `web-editor` (the only one with the editor). Build only, no tests. The toolchain file finds the Emscripten SDK that `CI/scripts/setup_emsdk.py` installs once per machine; without it configure stops and names that command. The browser side: `tools/web/CLAUDE.md` |
 
 Per-machine settings go in `CMakeUserPresets.json` (git-ignored). Without presets: `cmake -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++`.
 
-**Output goes under the binary dir of the build**: executables and shared libraries in `build/<preset>/bin`, static libraries in `build/<preset>/lib`, so presets sit side by side and nothing needs deleting when you switch. A game gets the same below its own `build/`. Switching `BE_WITH_EDITOR` inside one preset still needs the rebuild of "The editor option".
+**Output goes under the binary dir of the build**: executables and shared libraries in `build/<preset>/bin`, static libraries in `build/<preset>/lib`, so presets sit side by side and nothing needs deleting when you switch. An app gets the same below its own `build/`. Switching `BE_WITH_EDITOR` inside one preset still needs the rebuild of "The editor option".
 
-`BagiMigrate` (`tools/migrate/`) is added by `BagiEngine.cmake` after the modules, so a game has it too; it is in every default build but the web's and Android's.
+`BagiMigrate` (`tools/migrate/`) is added by `BagiEngine.cmake` after the modules, so an app has it too; it is in every default build but the web's and Android's.
 
 ## The Windows toolchain
 
@@ -55,7 +55,7 @@ The commands, test preset settings and limits: `.claude/rules/build-project.md`,
 - `macos-asan` is the ordinary Debug toolchain with asserts and expects ON. `macos-tsan` is `RelWithDebInfo`, so that the tests end in time. TSan does not model `std::atomic_thread_fence`: read a report on a seqlock with that in mind.
 - **Suppressions of ASan and UBSan are compile-time** (`sanitizers/ignorelist.txt`, Clang only: GCC gets none), because the runtime `suppressions=` does not apply to a build that does not recover. **Those of TSan are run-time** (`sanitizers/tsan.supp`): a report fails the process only at its end. Both hold only what a vendored library owns and cannot pass, as their headers say; an engine finding is fixed. A change to the ignore list rebuilds everything.
 - `windows-clang-asan` is one static world (static release CRT, static SDL, no DLL): ASan's runtime for `/MD` fails every DLL link and the static one refuses a `/MD` object.
-- A game that includes the engine's presets gets these; `${fileDir}` in a test preset is the engine's folder, which is how a game finds `tsan.supp`.
+- An app that includes the engine's presets gets these; `${fileDir}` in a test preset is the engine's folder, which is how an app finds `tsan.supp`.
 - Apple clang has no libFuzzer runtime, so `macos-fuzz` uses Homebrew LLVM; the compiler paths, sysroot and linker flags it needs are in its `fuzz` mixin (an Intel prefix goes into `CMakeUserPresets.json`). Never put Homebrew LLVM on `PATH` for `cmake --preset`.
 - Asserts and expects stay ON in `macos-fuzz`: an assertion an input reaches is a finding. `macos-fuzz-shipped` turns them OFF in Release, so the code after a compiled-out `ASSERT` meets the bad input.
 

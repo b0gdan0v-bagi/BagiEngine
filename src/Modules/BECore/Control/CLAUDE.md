@@ -2,7 +2,7 @@
 
 ## Overview
 
-The core of the external control API: a program or a model sends commands, the engine runs them on the main thread. No transport and no game knowledge here. A transport (the `RemoteControl` module) feeds `ControlService::Post()`; modules register the methods (see "Methods"). Tools: `tools/control/CLAUDE.md`; fuzz targets: `tests/Fuzz/CLAUDE.md`.
+The core of the external control API: a program or a model sends commands, the engine runs them on the main thread. No transport and no app knowledge here. A transport (the `RemoteControl` module) feeds `ControlService::Post()`; modules register the methods (see "Methods"). Tools: `tools/control/CLAUDE.md`; fuzz targets: `tests/Fuzz/CLAUDE.md`.
 
 One service: `CoreManager::GetControlService()`. Not to be guessed from the names:
 
@@ -23,7 +23,7 @@ push      {"event": "state_changed", "data": {"app": "Stress", "version": 12, "s
 
 The `id` is echoed as written; an unparsable request gets `"id": null`. Error codes are strings and part of the protocol (`ControlErrors`); a method adds its own. `ping` reports `ControlService::kProtocolVersion`: bump it on an incompatible format (version 2 renamed the game words of version 1 to app).
 
-`state_changed` (`Games/CLAUDE.md`) is sent at the end of the frame in which the state version of the active game moved, whoever moved it; `data` is what `get_state` answers. A subscribed global event is pushed as `{"event": <type name>, "data": <its fields>}`, an event of an object as `{"event": "object_event", "data": {"data", "event", "path", "root"}}`, both to every client. A subscription of a dead object ends **silently** (`EventControl.h`).
+`state_changed` (`Games/CLAUDE.md`) is sent at the end of the frame in which the state version of the active app moved, whoever moved it; `data` is what `get_state` answers. A subscribed global event is pushed as `{"event": <type name>, "data": <its fields>}`, an event of an object as `{"event": "object_event", "data": {"data", "event", "path", "root"}}`, both to every client. A subscription of a dead object ends **silently** (`EventControl.h`).
 
 ## Frame and threads
 
@@ -43,7 +43,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 - Every transport keeps the request limit (`ControlService::kMaxRequestBytes`). Nesting past `kMaxRequestDepth` is refused before the tape, because handling recurses once per level.
 - There is no DOM: **JSON is written with `JsonWriter`** and read through a `JsonTape` (`.claude/rules/json-tape.md`). A document that is passed on or kept is text (`WriteJsonSorted`, or `JsonMemberMap`: unknown keys are kept and written back; never a hot path). A type with only `Serialize` goes through `WriteSerializedMember` / `WriteSerializedObject` (it allocates, never a hot path).
 - `JsonStreamSerializer` (the result of `call_method`, the data of an event push) and `JsonDeserializer` are one format: `Reflection/CLAUDE.md`, "JSON shapes of the reflection pair"; members come in write order. The type registry as JSON (`SchemaExport`): same file, "Schema export".
-- A plain answer is a reflected struct of arena types and `TextView`s, a local of the handler or of `done`, passed to `call.ReplyObject(answer)` (`Reflection/CLAUDE.md`, "Answers on the scratch arena"); an answer with the clock derives `ControlClock`. A foreign JSON value in it (the client's `id`, a game's document) is a `JsonPayload` member: `Streamed` for a document written straight into the writer, `Text` for ready text.
+- A plain answer is a reflected struct of arena types and `TextView`s, a local of the handler or of `done`, passed to `call.ReplyObject(answer)` (`Reflection/CLAUDE.md`, "Answers on the scratch arena"); an answer with the clock derives `ControlClock`. A foreign JSON value in it (the client's `id`, an app's document) is a `JsonPayload` member: `Streamed` for a document written straight into the writer, `Text` for ready text.
 - A hand-written object writes its keys in **alphabetical (byte) order** (`id`, `ok`, `result`): clients may rely on it.
 - The `const String&` a `ControlReplyFn` gets is valid for the call only: a reply function that keeps the text copies it.
 
@@ -54,7 +54,7 @@ The `id` is echoed as written; an unparsable request gets `"id": null`. Error co
 | | Real clock (default) | Manual clock (`--manual-clock`) |
 |---|---|---|
 | Frames | run all the time; `Time::Tick` measures them | run only while the pause has a step due; `Time::Advance` sets their length |
-| `step` | waits for `N` frames; `dt` is ignored (a game that is **paused** makes `N` stepped frames of `dt`) | makes `N` frames of `dt` seconds, then answers |
+| `step` | waits for `N` frames; `dt` is ignored (an app that is **paused** makes `N` stepped frames of `dt`) | makes `N` frames of `dt` seconds, then answers |
 | Between steps | | the idle cycle: input, `Drain()`, a short wait for requests. The window stays alive and `quit` still works |
 
 A call that defers frames for another reason (`screenshot`: one frame of `dt` 0) uses the same machinery.
@@ -103,7 +103,7 @@ Params, answers and codes are in the file each row names (a rule is in `.claude/
 | `Values/Explain/ValueExplainControl` | `explain_value`; `Values/Explain/CLAUDE.md` |
 | `Widgets/EditorLayout/EditorCommandControl` | `editor_commands`, `editor_command`; `control-editor-api.md` |
 | `Widgets/PanelAssets/PanelRootControl` | `editor_panels`, `editor_panel_set`: a panel's model by its asset, no root; `control-editor-api.md` |
-| `Games/AppControl` | `list_apps`, `switch_app`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay`; `Games/CLAUDE.md`, `run_until`: `control-qa-api.md`. The params of `perform_action` and `set_state` are the game's |
+| `Games/AppControl` | `list_apps`, `switch_app`, `reset`, `get_state`, `list_actions`, `perform_action`, `set_state`, `run_until`, `record_start`, `record_stop`, `replay`; `Games/CLAUDE.md`, `run_until`: `control-qa-api.md`. The params of `perform_action` and `set_state` are the app's |
 
 ## Adding a method
 

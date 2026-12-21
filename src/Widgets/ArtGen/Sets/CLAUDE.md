@@ -16,7 +16,7 @@ A set is **active** while a job is `Pending` or `Running` (`IsActive`); a failed
 
 ## The manifest
 
-`<game root>/artgen/out/<set>/manifest.json`, format `kArtGenManifestFormat`. Only `WriteManifest` writes it, at every change of a job (keys in byte order, the draft's text as it is); `ReadArtGenSet` reads it.
+`<app root>/artgen/out/<set>/manifest.json`, format `kArtGenManifestFormat`. Only `WriteManifest` writes it, at every change of a job (keys in byte order, the draft's text as it is); `ReadArtGenSet` reads it.
 
 ```
 {"manifest": 1, "set", "created", "kind" ("image"|"audio"|"model"), "preset", "presetData" (a draft's content, else null),
@@ -28,13 +28,13 @@ A set is **active** while a job is `Pending` or `Running` (`IsActive`); a failed
 
 - `processing` is the frame of an image set (`ArtGenSetProcessing`), null until the first Accept all ("Accept all"); a manifest without the key reads as null.
 - `atlas` is the group an image set's sprites join (`artgen_enqueue`'s, else the preset's; only an image set has one) and `reference` the picture every job's run starts from or is styled after (`Reference/CLAUDE.md`). Both are taken at enqueue, never changed, and additive, so the format stays: an older manifest reads as none, an older editor ignores the key. A malformed `reference` is an error that names it and its key.
-- A job with `accepted` and not `kept` is **live**: the game holds its pick and the other variants are alternatives to switch to. `kept` is written always; a manifest from before it existed has `accepted` without the key and reads as **kept**, so nothing becomes live by itself.
+- A job with `accepted` and not `kept` is **live**: the app holds its pick and the other variants are alternatives to switch to. `kept` is written always; a manifest from before it existed has `accepted` without the key and reads as **kept**, so nothing becomes live by itself.
 - `file` and `provenance` are relative to the set folder with `/`, so the folder can be moved.
 - Reading is checked: a wrong type, a bad or duplicate job name, an unknown job state, a `pick` that is not a seed of the job's variants or another `manifest` number is an error that says where, never an abort; unknown keys are ignored, so a later writer of the same format can add keys; of two equal keys the first is read, a UTF-8 BOM is skipped; a job without `more` reads as none.
 
 ## On disk
 
-`<game root>/artgen/out/<set>/<job>/<job>_<seed>.<ext>` (+ `.artgen.json`) and `<set>/manifest.json`. The folder is git-ignored in a game and kept for review; nothing deletes a set.
+`<app root>/artgen/out/<set>/<job>/<job>_<seed>.<ext>` (+ `.artgen.json`) and `<set>/manifest.json`. The folder is git-ignored in an app and kept for review; nothing deletes a set.
 
 - A bad set name is refused by `WriteManifest`, so no path leaves `artgen/out/`. A new set never takes a folder that exists (`NewSetFolderFree`), with or without a manifest, so it writes into no other set's files, nor over a manifest that did not parse.
 - `LoadSets`: **the folder's name is the set's name**. A job that was `Pending` or `Running` comes back `Cancelled` in memory; the file is not rewritten until the next change. A manifest that does not read or a folder with an invalid name is skipped with one warning and never touched.
@@ -58,7 +58,7 @@ The session runs the sets through the one run it already has; the service's poll
 
 ## Accept all
 
-`ArtGenSession::AcceptSet` (`artgen_accept_set`) writes a **candidate of every job** into the game under the **job's name**, through the acceptors of the single Accept (a sound as the clip `assets/artgen/<name>.wav` with default settings, a model as `assets/artgen/<name>.glb`; no node). The candidate is the pick, else, for images only, the first variant: a sound or a model needs a pick on every row, because only a person listens or looks. The set is checked as a whole first, and a refusal touches nothing: it is not active, every row that is neither kept nor replaced has a candidate and is not failed or cancelled (a job cannot be dropped, it is retried first), and every row to write has a valid name, the candidate's file of the set's kind and its provenance when the manifest names one (the file system is asked, the manifest is not trusted).
+`ArtGenSession::AcceptSet` (`artgen_accept_set`) writes a **candidate of every job** into the app under the **job's name**, through the acceptors of the single Accept (a sound as the clip `assets/artgen/<name>.wav` with default settings, a model as `assets/artgen/<name>.glb`; no node). The candidate is the pick, else, for images only, the first variant: a sound or a model needs a pick on every row, because only a person listens or looks. The set is checked as a whole first, and a refusal touches nothing: it is not active, every row that is neither kept nor replaced has a candidate and is not failed or cancelled (a job cannot be dropped, it is retried first), and every row to write has a valid name, the candidate's file of the set's kind and its provenance when the manifest names one (the file system is asked, the manifest is not trusted).
 
 Then the rows go in order. An image set runs inside the session's accept batch (`ArtGenLibraryBatch`): the library is saved once after the last file and the group's pack, only then does each row get its pick and `accepted`, and the manifest is written once, so it never names a row whose library entry a failed save rolled back (that failure marks no row). A sound set marks per row. A failure halfway names the row, its position and the rows done, and stops: the marks of the rows done stay, and **calling it again is the repair** (an accept replaces the same name). A **kept** or **replaced** row is skipped, not refused (`{job, kept: true}`, `{job, replacedBy: <set>}`), so the other rows still go in. A row already live is written again from its current pick.
 
@@ -69,9 +69,9 @@ Then the rows go in order. An image set runs inside the session's accept batch (
 - **Legacy.** A set with an accepted row and no `processing` (`IsLegacyAccepted`) keeps writing full frames, so its rows never differ in scale.
 - **`frameOf`** (`artgen_enqueue`) copies another set's `processing` into the new set: a one-row replacement set would otherwise get a frame of its own and its object would come out as big as a king.
 
-**Live rows and switching.** `PickVariant` (`artgen_pick`) on a live row **switches**: it checks the variant and its files, writes it under `accepted.as`, and only then sets `pick` and `accepted.date`, so a failed write leaves the manifest as it was (after a library failure with the PNG already in, the message says the game's file was replaced). On a row that is not accepted a pick is bookkeeping only. A switch does not check that the set is idle.
+**Live rows and switching.** `PickVariant` (`artgen_pick`) on a live row **switches**: it checks the variant and its files, writes it under `accepted.as`, and only then sets `pick` and `accepted.date`, so a failed write leaves the manifest as it was (after a library failure with the PNG already in, the message says the app's file was replaced). On a row that is not accepted a pick is bookkeeping only. A switch does not check that the set is idle.
 
-**Replaced rows.** The game has one file per name, so two sets can hold a live row under the same name: the set whose row of that name and kind has the later `accepted.date` owns the file (`FindNewerOwner`; `NewAcceptDate` makes a new date strictly later, a tie in an older manifest goes to the set later in the list). The other row, live or kept, is **replaced by** that set: a switch or a Keep of it is refused naming the set, because either would overwrite the newer candidate or record a seed the game does not hold. Keep all skips such rows.
+**Replaced rows.** The app has one file per name, so two sets can hold a live row under the same name: the set whose row of that name and kind has the later `accepted.date` owns the file (`FindNewerOwner`; `NewAcceptDate` makes a new date strictly later, a tie in an older manifest goes to the set later in the list). The other row, live or kept, is **replaced by** that set: a switch or a Keep of it is refused naming the set, because either would overwrite the newer candidate or record a seed the app does not hold. Keep all skips such rows.
 
 ## Keep
 
@@ -82,5 +82,5 @@ Then the rows go in order. An image set runs inside the session's accept batch (
 `ArtGenSetPanel` keeps no state of a set and calls the session functions the control methods call, so the two cannot differ.
 
 - **Queue** takes the preset of the form above the tabs (a draft unless saved and unchanged) with the Set tab's own count and seed, not the Generate tab's, and for an image preset the reference slot.
-- **A click on a variant** picks it; on a live row it **switches** the game, so the scene follows at once. A kept or replaced row's cells ignore the click but stay drag sources (a drop never touches the manifest). A click on a model variant also shows it (`../Model3D/CLAUDE.md`, "Sets").
+- **A click on a variant** picks it; on a live row it **switches** the app, so the scene follows at once. A kept or replaced row's cells ignore the click but stay drag sources (a drop never touches the manifest). A click on a model variant also shows it (`../Model3D/CLAUDE.md`, "Sets").
 - **Pictures live with the rows on screen.** A row loads them when the list clipper shows it and evicts them in the frame it is not drawn; all go when another set is selected, the tab is hidden or the panel dies. The clipper needs every row at the height of a full one.

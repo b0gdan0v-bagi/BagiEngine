@@ -4,7 +4,7 @@
 
 ## `SdlGpuRendererBackend`
 
-An `IRenderer` chosen by `renderer="SdlGpuRendererBackend"` or `--backend=sdl-gpu-api`; every game executable links the module whole. It draws 2D and makes textures, render targets and an `IGpuDevice`, in a window ("Window", with "ImGui") or without one (`BagiSdlGpuTests`).
+An `IRenderer` chosen by `renderer="SdlGpuRendererBackend"` or `--backend=sdl-gpu-api`; every app executable links the module whole. It draws 2D and makes textures, render targets and an `IGpuDevice`, in a window ("Window", with "ImGui") or without one (`BagiSdlGpuTests`).
 
 ## 2D draws
 
@@ -90,7 +90,7 @@ The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream 
 
 ## Video and drivers
 
-- A device needs the SDL video subsystem on a video driver that can serve it. The backend takes a reference on it, and starts it when nothing has: on Apple with `SDL_HINT_MAC_BACKGROUND_APP` (no Dock icon, no focus taken), elsewhere on the video driver `offscreen` (not tried on Linux or Windows). The hints are put back afterwards. A process whose video subsystem is already on `dummy` (a `--headless` game) gets `NoDriver`.
+- A device needs the SDL video subsystem on a video driver that can serve it. The backend takes a reference on it, and starts it when nothing has: on Apple with `SDL_HINT_MAC_BACKGROUND_APP` (no Dock icon, no focus taken), elsewhere on the video driver `offscreen` (not tried on Linux or Windows). The hints are put back afterwards. A process whose video subsystem is already on `dummy` (a `--headless` app) gets `NoDriver`.
 - Metal needs the `cocoa` video driver, so a logged-in macOS session.
 - SDL's Vulkan driver loads the loader itself and does not find the vendored one next to an executable on macOS: whoever wants it names it in `SDL_HINT_VULKAN_LIBRARY` (`tests/SdlGpu/SdlGpuTestSupport.h`).
 
@@ -98,7 +98,7 @@ The `RenderEvents::ImGui*Event` are served in a window alone, with the upstream 
 
 `BagiStressControlSmoke` sees no window on the screen. After a change of the window or of ImGui, run `BagiStress` or `BagiDemo` with `--backend=sdl-gpu-api`:
 
-- The window cases and the editor of `../Vulkan/CLAUDE.md`, "Checking by hand": resize and minimize, a high-density display, a docked panel and a floating window of the same colour, the viewport as bright as the game, Ctrl+Shift+E there and back.
+- The window cases and the editor of `../Vulkan/CLAUDE.md`, "Checking by hand": resize and minimize, a high-density display, a docked panel and a floating window of the same colour, the viewport as bright as the app, Ctrl+Shift+E there and back.
 - Against Vulkan: `tools/control/bagi_backends.py <exe> <scenario> --out <folder> --backends vulkan,sdl-gpu-api` (`tools/control/CLAUDE.md`).
 
 ## SDL asserts instead of answering

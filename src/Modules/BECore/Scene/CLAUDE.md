@@ -18,7 +18,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 - **Node file:** its document element is one inline-style `<node>`, not a reference; its `<children>` may hold references (nesting, cycles and limits: `Overrides/CLAUDE.md`, "Nesting"). The file's node replaces the reference in place, so the order of references is the scene, draw and input order.
 - **Overrides of an instance** ride on the reference (`Overrides/CLAUDE.md`); a migration that rewrites components treats those too.
 - **Where the file is found:** the layers of `config` from the top; the first with `<ref>.xml` or `<ref>.bin` wins whatever the extension, and both in one layer drop the reference with an error (`Config/CLAUDE.md`, "Binary configs").
-- **Errors never stop a game:** a bad reference, override or node file is one `LOG_ERROR`; that element is dropped, the rest loads.
+- **Errors never stop an app:** a bad reference, override or node file is one `LOG_ERROR`; that element is dropped, the rest loads.
 - **The expansion is done on a copy:** `ConfigManager`'s cached document keeps its references (the file as it is: `LoadSceneDocument`).
 - A node file made from a live node: `NodeFileEdit/CLAUDE.md`.
 
@@ -33,7 +33,7 @@ Scene graph: `SceneManager` → `Scene` → `SceneNode` → `IComponent`, reflec
 
 ## The scene list
 
-- **`SceneConfig.xml` is the list** of a C++ game and of a data game alike; `project.xml` has `startScene` and no scenes. A C++ game loads a new scene at its next start, and code that switches by a name constant must learn the name.
+- **`SceneConfig.xml` is the list** of a C++ app and of a data app alike; `project.xml` has `startScene` and no scenes. A C++ app loads a new scene at its next start, and code that switches by a name constant must learn the name.
 
 ## Node file documents
 
@@ -95,7 +95,7 @@ A field that names another object is a reference of `Reflection/ObjectRef.h`: a 
 - **A load and an insert** (`Scene::Initialize`, `InsertNode`, so `InstantiateNode` and `DuplicateNode` too) link all the new nodes, check their references (`FindReferenceProblems`) and only then attach, so every id is found from the first `OnAttached`. A target may not be attached yet (no scene, components with no node): read it, add nothing to it and take nothing out of it. Whoever puts back nodes one at a time (undo, a Stop, a changed node file) holds a `Scene::ReferenceCheckHold`, which checks them together at its end.
 - **Hard and soft.** A hard reference that names nothing is one `LOG_ERROR` with the node, the field path and the text, and so is an id written twice in one scope. A hard asset is loaded then and held (`AssetRef::Get()`). A load does not look at a soft reference (`content_validate` reports one that names nothing); `SoftAssetRef::Request()` loads in the background.
 - **A copy** (`DuplicateNode`) gets free ids derived from those of the original (`<id>-2`) in the scope the two share, and its references into the original point into the copy. Ids below an instance stay: the copy of the instance is their scope.
-- **`MakeReferenceText`** is how an edit makes a text: it gives the missing ids (random, never from a game's seeded generator, so an edit does not move a replay) and answers nothing when the text would not resolve back.
+- **`MakeReferenceText`** is how an edit makes a text: it gives the missing ids (random, never from an app's seeded generator, so an edit does not move a replay) and answers nothing when the text would not resolve back.
 
 ## View size
 
@@ -110,11 +110,11 @@ A scene says how big its picture is in scene units (`<scene viewWidth="840" view
 
 ## Adding a component
 
-1. Class in `Components/` (or a game module's) deriving `IComponent`, reflected as `.claude/rules/reflection-module.md` says. One quad and one sprite renderer per node count.
+1. Class in `Components/` (or an app module's) deriving `IComponent`, reflected as `.claude/rules/reflection-module.md` says. One quad and one sprite renderer per node count.
 2. Subscribe in `OnAttached()` ("Component lifecycle"). `SubscribeInScene` in `Initialize()` joins the list when added at runtime but takes the channel path when read from a file.
 
 ## Gotchas
 
 - **Update events are lists, input events are global.** `SubscribeInScene` of `SceneUpdateEvent`, `SceneFixedUpdateEvent` or `SceneSimulationEvent` registers in a list of the scene (`SceneUpdateList.h`) that `Scene::Update()` runs when the scene was active at its start. Last registered first. A handler may add and remove nodes and components: an added one runs from the next pass. A fixed step is the fixed pass, then the simulation pass. `MouseButtonDownEvent` and `ActionEvent` are global: `SubscribeInScene` filters them by `IsActive()`, plain `Subscribe` makes an inactive scene react.
-- A component that reads a model owned by its `IApp` does nothing unless `AppManager::GetActive()` is that game.
+- A component that reads a model owned by its `IApp` does nothing unless `AppManager::GetActive()` is that app.
 - Do not keep `SceneNode*` / `IComponent*` across scene edits; hold `IntrusivePtr` or look up again.

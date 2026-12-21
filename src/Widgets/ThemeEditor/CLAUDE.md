@@ -1,6 +1,6 @@
 # The theme editor
 
-The editor's view of `config/UIThemes.xml` (the format and what the game makes of it: `.claude/rules/ui-controls.md`, "Themes"). Editor code: the folder is built with `BE_WITH_EDITOR` only.
+The editor's view of `config/UIThemes.xml` (the format and what the app makes of it: `.claude/rules/ui-controls.md`, "Themes"). Editor code: the folder is built with `BE_WITH_EDITOR` only.
 
 ## The document
 
@@ -19,7 +19,7 @@ The editor's view of `config/UIThemes.xml` (the format and what the game makes o
 `ThemeEditorPanelModel` (no ImGui) reads the file of the loaded config `UIThemes` itself; with no such config, a cooked one or a text that does not parse the view has a line instead of themes.
 
 - **The running table follows the edits** (`CoreManager::GetUIThemes()`): `SetColor` calls `UIThemes::Set`, so an open screen recolours at its next draw, in a theme that is not current too once it is chosen. The model remembers each colour and theme it put there; **Revert, a reload and the end of the model** give those the file's value again (`Set`), or take them out (`Remove`, `RemoveTheme`) when the file lacks them, and touch nothing else. A theme the file has after Save stays.
-- **The shown theme is the table's current theme.** A choice in the panel is `UIThemes::SetTheme` (the live preview), the panel follows the game's own switch, and Revert and the end of the model put back the theme that was current before the panel chose one, unless the game chose another since. The contrast table is the shown theme's, from the document's colours with the default theme as fallback; a pair naming a token no theme has says so, and only a pair below its minimum counts in `failingCount`.
+- **The shown theme is the table's current theme.** A choice in the panel is `UIThemes::SetTheme` (the live preview), the panel follows the app's own switch, and Revert and the end of the model put back the theme that was current before the panel chose one, unless the app chose another since. The contrast table is the shown theme's, from the document's colours with the default theme as fallback; a pair naming a token no theme has says so, and only a pair below its minimum counts in `failingCount`.
 - **Save** is refused when the bytes on disk are no longer those read (the patch is of those bytes), and while `editor_state` lists the file as another editor's unsaved one (its own row is left out of that question). It writes through `ConfigManager::SaveConfigText`, then reads the file again.
 - **Someone else changes the file** (a `ConfigChangedEvent` with other bytes on disk): the edits are dropped, the file is read again, every colour of it is put into the table (nothing else reloads `UIThemes`) and the view says so. With no file watch the change is found by Save, Revert or the next opening.
 - **Commands** run only while the panel is open: `themeEditor.save`, `themeEditor.revert`, `themeEditor.duplicate` (the name is `newThemeName`; the copy becomes the shown theme) and `themeEditor.setColor` (the argument is a token and a colour in any text form of `UIText::ParseColor`, `panel #223344`).

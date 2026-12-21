@@ -1,4 +1,4 @@
-# How an in-game UI screen is authored: the data for the decision
+# How an in-app UI screen is authored: the data for the decision
 
 Stage 5 of the UI plan in the local plan store. This file holds what was measured; the owner's decision is the last section. Status: **all three candidates are built and measured** (A and B on the element tree, C as a separate host). "Reading the data" reads the numbers; it does not choose.
 
@@ -70,7 +70,7 @@ What is **outside** the subset (reported when it appears, never silent) and what
 
 Findings while writing B:
 
-1. **A wrapper `div` must not take clicks.** A full-screen `div` that only groups elements would swallow every click of the game under it. The compile makes a group take clicks only with a visible background or `pointer-events: auto`.
+1. **A wrapper `div` must not take clicks.** A full-screen `div` that only groups elements would swallow every click of the app under it. The compile makes a group take clicks only with a visible background or `pointer-events: auto`.
 2. **A `div` with loose text is a label,** and an element with only inline children and no text of its own is a container.
 3. **Specificity bites a model the way it bites a web developer:** `#Reset { background }` beats `button:hover { background }`.
 4. **Centering has no CSS spelling that the engine can take**, so the front-end adds one non-CSS property, `anchor`, and two engine-only ones for text auto-fit.
@@ -87,7 +87,7 @@ Findings while writing B:
 6. **RmlUi culls elements outside the window; the element tree does not.** The first version of the benchmark compared that, not the formats.
 7. **Silent gaps.** What the render interface does not implement draws nothing without a message. A check of "does this screen use only what the host supports" does not exist (B's report is what the other path offers).
 8. **The font engine brings FreeType** (resolved in stage 6.2: `RmlUiFontEngine` over the engine's `Font`, no FreeType; this was true of the build measured here). Without a system FreeType the library does not build (`RMLUI_FONT_ENGINE=none` plus a `FontEngineInterface` over `FontAtlas` is the alternative, six methods, not tried). One face is loaded (`TextConfig.xml`'s default font); weights and fallback faces are not set up.
-9. **Text binding is RmlUi's own** (`data-model` and `{{ }}`): the host exposes `UIVars` as the struct `vars` through a small custom `VariableDefinition`, so game code is unchanged and a screen says `{{vars.score}}` where the others say `{score}`.
+9. **Text binding is RmlUi's own** (`data-model` and `{{ }}`): the host exposes `UIVars` as the struct `vars` through a small custom `VariableDefinition`, so app code is unchanged and a screen says `{{vars.score}}` where the others say `{score}`.
 10. **Textures:** `<img src>` takes a file path, not a `TextureLibrary` sprite name; a sprite from an atlas would need a decorator or a host-side lookup. The three screens use none.
 11. **Tool support:** nothing in the scene editor, the validator or `ui_tree` reaches into a document; its tests need a context with a renderer double (`RecordingRenderer` records geometry for that, `RmlUiHostTest`).
 
@@ -97,10 +97,10 @@ Findings while writing B:
 - **What C costs, measured:** +1.97 MB of executable (+38%), +4.7 MB of heap per 1,000 elements (7.5 times the element tree), a layout 16 to 37 times slower (still under a millisecond in Release for 1,001 elements, relaid out on every window change), a system dependency (FreeType), a render interface to finish for Vulkan (not started) and to keep complete for features (nothing is reported when one is missing), and a second DOM that the engine's tooling cannot see (no validator, no editor view, no `ui_tree`). Its draw is cheaper in calls (1,250 against 4,780) and its text is cheaper to make the first time in Release (1.05 ms against 3.1).
 - **What C buys:** the controls of stage 6 that A and B would build one by one (`UIScrollView`, slider, toggle, progress bar, focus and gamepad navigation, animation, `UITextInput` being the largest) exist in RmlUi, with their CSS.
 - **The decision is between building those controls (the plan estimates each) and living with a second DOM.** Nothing measured says one is wrong: the measurements say what each costs.
-- If the owner chooses now: the data supports **A as the base with B as an optional second loader** (nothing but a loader depends on B, and a screen written in HTML compiles to the XML it stands for), and **RmlUi kept as the optional module it is** (off by default, nothing in the engine depends on it), to be taken up again when Mahjong, the consumer of stage 6 in the roadmap, needs a control that is more than a week of work on the element tree, or when the Vulkan backend gets `DrawGeometry`. The alternative the data also supports is to **make C the path for screens with scrolling, text input or animation** and keep A and B for HUDs and menus, since the seam (a scene component, `UIInput`, `ActionEvent`, `UIVars`) already allows both in one game.
+- If the owner chooses now: the data supports **A as the base with B as an optional second loader** (nothing but a loader depends on B, and a screen written in HTML compiles to the XML it stands for), and **RmlUi kept as the optional module it is** (off by default, nothing in the engine depends on it), to be taken up again when Mahjong, the consumer of stage 6 in the roadmap, needs a control that is more than a week of work on the element tree, or when the Vulkan backend gets `DrawGeometry`. The alternative the data also supports is to **make C the path for screens with scrolling, text input or animation** and keep A and B for HUDs and menus, since the seam (a scene component, `UIInput`, `ActionEvent`, `UIVars`) already allows both in one app.
 
 ## Decision
 
-**2026-11-02, the owner: A with B, and RmlUi for the screens that need scrolling, text input or animation.** HUDs and menus stay on the element tree, written as `.ui.xml` or as `.ui.html` + CSS (B is a second loader onto the same tree). A screen with a scrolling list, a text field or an animation is an `.rml` document in `RmlUiDocumentComponent`. The seam (a scene component, `UIInput`, `ActionEvent`, `UIVars`) lets one game use both.
+**2026-11-02, the owner: A with B, and RmlUi for the screens that need scrolling, text input or animation.** HUDs and menus stay on the element tree, written as `.ui.xml` or as `.ui.html` + CSS (B is a second loader onto the same tree). A screen with a scrolling list, a text field or an animation is an `.rml` document in `RmlUiDocumentComponent`. The seam (a scene component, `UIInput`, `ActionEvent`, `UIVars`) lets one app use both.
 
 What this asks of the code, in the UI plan (local plan store), stage 6: the Vulkan `DrawGeometry` (RmlUi showed on the SDL backend only when this was written; done in stage 6.1), the font engine (FreeType from the system today), hot reload of documents, and on the element tree only the small controls that a screen asks for. `UIScrollView`, `UITextInput`, UI animation, grid layout and focus navigation are **not** built on the element tree: they are RmlUi's.

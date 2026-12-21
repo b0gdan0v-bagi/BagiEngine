@@ -107,7 +107,7 @@ function Door:onAction(event) end                                          -- ev
 ```
 
 - The handler is `fn(self, event)`; `event` is a new table of the payload's reflected fields (`PushLuauTable`), a copy: writing it changes nothing.
-- It is called while the component is enabled and its scene active; an event that arrives otherwise, or in a spent frame ("Limits"), is lost, not queued. Unlike a hook it also runs while the game is paused, when something emits then.
+- It is called while the component is enabled and its scene active; an event that arrives otherwise, or in a spent frame ("Limits"), is lost, not queued. Unlike a hook it also runs while the app is paused, when something emits then.
 - The subscriptions end with the instance, before its `stop` and at its error, so a subscription belongs in `start`; a restart subscribes anew. A handler may end its own instance.
 - What can be subscribed is what `EventSubscriptions` can (`Events/CLAUDE.md`), with its names as the error codes; a failing handler is an error of the instance, as of a hook.
 
@@ -128,7 +128,7 @@ bagi.set(player, "slots[0]", 3)
 
 An error is the string `<chunk>:<line>: <ScriptStatus name>: <message>`, caught by `pcall`. A run error that reaches C++ is `<chunk>:<line>: message` followed by the stack trace; an error value with no position, or that is no string, gets the line that raised it.
 
-An editor completes and type-checks scripts from LuaLS stubs of the running game's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above:
+An editor completes and type-checks scripts from LuaLS stubs of the running app's schema (`tools/schema/CLAUDE.md`), so a change of this API or of the value table changes `tools/schema/schema_to_luals.py` and `ScriptGuide.cpp`, which writes the same annotations, too, and the script guide of the MCP servers `tools/control/guide/scripts.md`, which also retells the lifecycle, the events and the errors above:
 
 ```bash
 python3 tools/schema/export_schema.py --preset macos-debug --app BagiStress --out build/schema.json

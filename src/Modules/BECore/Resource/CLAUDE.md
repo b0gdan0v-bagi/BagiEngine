@@ -2,7 +2,7 @@
 
 ## Overview
 
-Loading, caching and lifetime of game assets: blocking, task (`Task<T>`) and background (`Request`) loading, a reference-counted cache and pluggable loaders. The headers carry one or two sentences of contract per call; the usage example is under "ResourceManager API" and `XmlResource` with `XmlResourceLoader` is the reference pair; this file records the rules and the non-obvious parts.
+Loading, caching and lifetime of app assets: blocking, task (`Task<T>`) and background (`Request`) loading, a reference-counted cache and pluggable loaders. The headers carry one or two sentences of contract per call; the usage example is under "ResourceManager API" and `XmlResource` with `XmlResourceLoader` is the reference pair; this file records the rules and the non-obvious parts.
 
 ## Architecture
 
@@ -27,7 +27,7 @@ IResource (RefCountedAtomic, BE_CLASS(IResource, FACTORY_BASE))
 
 - `ResourceState` (`CORE_ENUM`): `Unloaded` → `Loading` → `Loaded` or `Failed`.
 - `ResourceHandle<T>` wraps `IntrusivePtr<T>`: explicit `bool` for validity, `->` / `*`.
-- `TextureLibrary` (`CoreManager::GetTextureLibrary()`) maps sprite names to texture path + source rect. It is loaded from `TextureLibrary.xml` (the active game's `config/`, the engine ships none) after `ConfigManager`; a missing file leaves the library empty until the first save makes it, and `SpriteRendererComponent` and the texture editor use it. See "TextureLibrary" below.
+- `TextureLibrary` (`CoreManager::GetTextureLibrary()`) maps sprite names to texture path + source rect. It is loaded from `TextureLibrary.xml` (the active app's `config/`, the engine ships none) after `ConfigManager`; a missing file leaves the library empty until the first save makes it, and `SpriteRendererComponent` and the texture editor use it. See "TextureLibrary" below.
 
 ## TextureLibrary
 
@@ -73,7 +73,7 @@ One asset file holds the data of several consumers, so a headless run does not l
 ```cpp
 Task<void> LoadAssets() {
     auto& rm = CoreManager::GetResourceManager();
-    auto xml = co_await rm.LoadAsync<XmlResource>("config/game.xml");
+    auto xml = co_await rm.LoadAsync<XmlResource>("config/app.xml");
     if (xml && xml->GetState() == ResourceState::Loaded) {
         // use xml->GetRoot()
     }
@@ -82,7 +82,7 @@ Task<void> LoadAssets() {
 
 ## Background requests
 
-`Request<T>(path)` gives an `AsyncHandle<T>`, which leaves `IsLoading()` only in `ResourceManager::Update()` (`CoreManager`, every frame before the logic). **The frame it does so in depends on the machine, so game rules and replays must not branch on it.** Main thread only. A `Load` of a pending path does not wait: its object wins. A load is an `IResourceLoadJob` (`Decode` on the pool, `Finish` on the main thread); `<assets uploadKBPerFrame>` of `ApplicationConfig.xml` bounds what a frame finishes.
+`Request<T>(path)` gives an `AsyncHandle<T>`, which leaves `IsLoading()` only in `ResourceManager::Update()` (`CoreManager`, every frame before the logic). **The frame it does so in depends on the machine, so app rules and replays must not branch on it.** Main thread only. A `Load` of a pending path does not wait: its object wins. A load is an `IResourceLoadJob` (`Decode` on the pool, `Finish` on the main thread); `<assets uploadKBPerFrame>` of `ApplicationConfig.xml` bounds what a frame finishes.
 
 A `SpriteRendererComponent` with `loadInBackground` requests its texture and fills its box with `<assets><placeholder r g b a/>` until it is delivered (a sheared box draws nothing). `SetTexture`, a new path and a detach drop the request.
 

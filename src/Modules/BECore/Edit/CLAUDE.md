@@ -50,11 +50,11 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 
 ## The edit journal
 
-`SceneEditHistory::GetJournal()` keys every field and structure change that went through the history. A write that is no step (a draw, a component's `Update`, a Play) is not in it: that is what tells an edit from a value the game wrote. It is fed at the commit points, not scanned from `GetSteps()`, which lose steps at the cap and at a swap. The element lists of a canvas are keyed by the component, since an element is renamed after it is added and a name key would miss it. A step's undo takes out the keys it was the first to add, redo puts them back. A revert journals nothing and `ForgetEdit`s its key, which its undo does not bring back: that value may be code's. `Bind` to another scene and `Clear` empty it, `DropSteps` keeps it; a trial has its own.
+`SceneEditHistory::GetJournal()` keys every field and structure change that went through the history. A write that is no step (a draw, a component's `Update`, a Play) is not in it: that is what tells an edit from a value the app wrote. It is fed at the commit points, not scanned from `GetSteps()`, which lose steps at the cap and at a swap. The element lists of a canvas are keyed by the component, since an element is renamed after it is added and a name key would miss it. A step's undo takes out the keys it was the first to add, redo puts them back. A revert journals nothing and `ForgetEdit`s its key, which its undo does not bring back: that value may be code's. `Bind` to another scene and `Clear` empty it, `DropSteps` keeps it; a trial has its own.
 
 ## A changed node file
 
-`NodeFileSync` takes a changed node file (seen by the `FileWatcher`, a changed config, a saved document, a restore) into the instances of the loaded scenes while those are edited. A request waits for the edit state (a Play takes it after its Stop, the Play mode never), since a running game holds their objects. A generated instance is left to its maker.
+`NodeFileSync` takes a changed node file (seen by the `FileWatcher`, a changed config, a saved document, a restore) into the instances of the loaded scenes while those are edited. A request waits for the edit state (a Play takes it after its Stop, the Play mode never), since a running app holds their objects. A generated instance is left to its maker.
 
 - **Made from, not on disk.** `NodeFileImages` (`BECore/Scene/`) keeps the `<node>` the instances were made from; whatever makes or compares an authored instance reads through it, so a save ahead of the apply writes no old value as an override. A file that no longer loads keeps its image.
 - **The unit** is the first instance on a path from the root with a changed file in its live subtree or in what its node file loads as. Its difference is what a save would write against the images, read with the new files, so an override written with the file's own value follows the file.
@@ -74,9 +74,9 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 
 ## Play session
 
-A Play runs the game on the edited scenes and throws away what it did to them. `PlaySession` (`CoreManager::GetPlaySession()`) does the way both ways; the game is behind `IPlayHost`, since BECore knows no game.
+A Play runs the app on the edited scenes and throws away what it did to them. `PlaySession` (`CoreManager::GetPlaySession()`) does the way both ways; the app is behind `IPlayHost`, since BECore knows no app.
 
-- **States.** A session starts in `Play` with nothing to go back to, so a game that never meets an editor just runs. `BeginEditing()` puts it in `Edit`; `Stop()` ends only a Play that `Play()` began.
+- **States.** A session starts in `Play` with nothing to go back to, so an app that never meets an editor just runs. `BeginEditing()` puts it in `Edit`; `Stop()` ends only a Play that `Play()` began.
 - **Play:** captures the scenes, opens a trial of the history, says `Play`, sends `ScenesCapturedEvent`, then `StartPlay()`. Which scene runs is the host's choice (`IApp::PlaysOpenScene()`); Stop returns to the one that was active at Play.
 - **Stop, in this order:** `ScenesWillRestoreEvent` (every holder of a pointer into a scene drops it), `Edit`, `StopPlay()`; tweens cleared without callbacks, sounds and music stopped, `UIVars` cleared, time scale and pause released (the manual clock keeps its own); scenes restored, trial dropped (a partial restore marks the history changed outside), `ScenesRestoredEvent`.
 - **The save** is blocked (`IsSaveBlocked()`) from a Play that an editor started or showed until its Stop is done; `SaveSceneToConfig` refuses then, which covers every caller.

@@ -62,7 +62,7 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 - **When it sends:** only while the panel is open, the oldest `Waiting` entry, when the session is signed in and idle; an offline try waits before the next (`todo.sendNow` and `todo.refresh` skip the wait). The order of the sources in the asset matters: `todo` comes first so that the model that sends wins the frame's one request slot, `workers` last since it asks the store for nothing.
 - **A chat window's File button** (`TodoNewEntryRequestEvent`) fills the form and never opens the panel: the person opens it.
 - **The preview** is rebuilt on events only; the pointers of the selection events are valid for the event only, so the handler just sets a flag.
-- **The default area** (`ChooseDefaultArea`: the one named like the active game first) is offered until the person chooses one; an offline tab with no area ever read can still queue.
+- **The default area** (`ChooseDefaultArea`: the one named like the active app first) is offered until the person chooses one; an offline tab with no area ever read can still queue.
 
 ## The Entries tab
 
@@ -75,8 +75,8 @@ What the person filed and the store has not taken is the outbox (`TodoOutbox`): 
 
 ## The Workers tab
 
-`TodoWorkersModel` is a read-only table of `worker.py list --json --store --usage` (`tools/todo/CLAUDE.md`), only where `tools/todo/worker.py` lies beside the engine (a checkout, or a game's `engine/`); else the tab is not drawn. **It starts nothing but that command.**
+`TodoWorkersModel` is a read-only table of `worker.py list --json --store --usage` (`tools/todo/CLAUDE.md`), only where `tools/todo/worker.py` lies beside the engine (a checkout, or an app's `engine/`); else the tab is not drawn. **It starts nothing but that command.**
 
 - **The read** is a `ChildProcess` the main thread only polls, one at a time, with a timeout and a cap. The program is `python` on Windows, `python3` elsewhere (`$BAGI_PYTHON` wins), **never `EnginePython()`** (`pythonw` has no standard output). The child's output is never logged.
-- **Whose store:** the working directory is the checkout root, or a game's own when the script lies in its `engine/`, so the CLI reads that checkout's `.env`. Its token is the checkout's, never the editor's sign-in.
+- **Whose store:** the working directory is the checkout root, or an app's own when the script lies in its `engine/`, so the CLI reads that checkout's `.env`. Its token is the checkout's, never the editor's sign-in.
 - **It asks** only while the panel is open and the tab shown; hiding the tab or closing the panel ends a running child. A failed read keeps the old rows.

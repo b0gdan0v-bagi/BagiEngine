@@ -4,13 +4,13 @@
 
 The `Rooms` hub on the network: a WebSocket server that feeds every text message of a client to `RoomHub` and sends what the hub says back. `Rooms` is the logic and the protocol (`Rooms/CLAUDE.md`), `RemoteControl` the transport (`WebSocketListener`, `RemoteControl/CLAUDE.md`); this module is the glue between them and knows no game. Namespace `BECore`; no static initializers, so it is linked as an ordinary static library (`RoomServerModule`; `BagiEngineTests` links it). Built only with `ENGINE_WITH_REMOTE_CONTROL` (the web build has no sockets). Module order: after `Rooms`.
 
-Its `CMakeLists.txt` also builds the executable `BagiRoomServer` and registers the ctest entries `BagiRoomServerSmoke` (`tools/rooms/CLAUDE.md`) and `BagiRoomServerHostile` ("Threat model"); in a game's build, which does not build the executable, `ctest` lists it as skipped (exit code 77): expected.
+Its `CMakeLists.txt` also builds the executable `BagiRoomServer` and registers the ctest entries `BagiRoomServerSmoke` (`tools/rooms/CLAUDE.md`) and `BagiRoomServerHostile` ("Threat model"); in an app's build, which does not build the executable, `ctest` lists it as skipped (exit code 77): expected.
 
 Where to look first: `RoomWebSocketServer.h` and `RoomServerSettings.h` (the server and everything it is configured with), `RoomServerArgs.h` (environment and flags), `RoomServerMain.h` (`RunRoomServer`). `DemoCardGame.h` is the card game of the tests and of `--test-apps`, not for a product; its answers are reflected structs, so `src/Modules/RoomServer/src/RoomServer` is in `source_dirs` / `scan_dirs` of `BECoreModule` in `CI/meta_generator/reflection_targets.json`.
 
 ## A server main
 
-A game's own server is a `main` that fills a `SeatedGameRegistry` and calls `RunRoomServer(registry, args)`; `server/main.cpp` (outside `src/`, so the module glob does not take it) is the model: `be_add_headless_executable(<Name> SOURCES main.cpp LINK RoomServerModule ...)`, the engine core with no window and no `Application`. `args` comes from `LoadRoomServerArgs(argc, argv)` or is filled by hand. `RunRoomServer` makes a console log sink in code (a server has no `LoggerConfig.xml`), prints `BagiRoomServer listening on ws://<address>:<port>` to stdout, flushed (a program that starts the server waits for that line), and ends with exit code 0 on SIGINT or SIGTERM (1 when it cannot listen). `BagiRoomServer` registers `cards` and `cards-leaky` only with `--test-apps`; without it the registry is empty and it exits 1.
+An app's own server is a `main` that fills a `SeatedGameRegistry` and calls `RunRoomServer(registry, args)`; `server/main.cpp` (outside `src/`, so the module glob does not take it) is the model: `be_add_headless_executable(<Name> SOURCES main.cpp LINK RoomServerModule ...)`, the engine core with no window and no `Application`. `args` comes from `LoadRoomServerArgs(argc, argv)` or is filled by hand. `RunRoomServer` makes a console log sink in code (a server has no `LoggerConfig.xml`), prints `BagiRoomServer listening on ws://<address>:<port>` to stdout, flushed (a program that starts the server waits for that line), and ends with exit code 0 on SIGINT or SIGTERM (1 when it cannot listen). `BagiRoomServer` registers `cards` and `cards-leaky` only with `--test-apps`; without it the registry is empty and it exits 1.
 
 Run: `build/<preset>/bin/BagiRoomServer --test-apps --port 0`.
 
@@ -62,7 +62,7 @@ The server is public and every byte of a client is untrusted; each limit has a r
 
 ## Hosting
 
-- The Docker image of `tools/rooms/Dockerfile` (a game reuses it with `--build-arg SERVER_TARGET`) and the platform notes are in `tools/rooms/README.md`; `tools/rooms/docker_check.py` is its check.
+- The Docker image of `tools/rooms/Dockerfile` (an app reuses it with `--build-arg SERVER_TARGET`) and the platform notes are in `tools/rooms/README.md`; `tools/rooms/docker_check.py` is its check.
 - **TLS is not here**: the server speaks plain `ws://`; `wss://` is the proxy's job. Behind a proxy every client has the proxy's address, so the image sets `BAGI_ROOMS_MAX_PER_ADDRESS=0` and no trusted proxy hops (a header any client can send is a lie unless the proxy is known to set it): the owner turns the per-address rules on with `BAGI_ROOMS_TRUSTED_PROXY_HOPS` once the platform is known to append the real client as the last entry.
 - IPv4 only (`Socket`). Linux is built and run in the Docker image (the gtest executables are not built there, so the stuck-client shutdown tests rely on macOS socket buffer sizes and are unchecked on Linux). Windows is not run: the Winsock branch of `Socket.cpp` is written and unchecked.
 

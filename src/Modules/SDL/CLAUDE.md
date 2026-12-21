@@ -17,7 +17,7 @@ The web (Emscripten) has no Vulkan: its window config and renderer come from the
 
 ## Headless and screenshots
 
-`--headless` (`ApplicationOptions::headless`; `Control/CLAUDE.md`) runs a game with no window at all:
+`--headless` (`ApplicationOptions::headless`; `Control/CLAUDE.md`) runs an app with no window at all:
 
 - `SDLMainWindow` sets `SDL_HINT_VIDEO_DRIVER` to `dummy` before `SDL_Init` (reset on `Destroy()`) and takes `SDL_WINDOW_VULKAN` out of the flags. Its size is the configured one, or that of `--window` / `--density` / `set_window` (`.claude/rules/control-window-api.md`).
 - The fabric ignores `renderer` and creates `SDLRendererBackend`, which asks SDL for the `software` renderer. The texture loader follows the renderer.
@@ -53,14 +53,14 @@ Pixels leave a renderer through `IRenderer::RequestCapture()` / `RequestTargetCa
 `SDLEventsProvider::ConvertSDLEvent` emits each SDL event raw as `SDLEventWrapper` (ImGui reads those), then converts it into `SDLEvents` (`Events/SDLEvents.h`):
 
 - **Capture by ImGui:** mouse and finger events are kept back while an ImGui context exists and `WantCaptureMouse`, key and text events while `WantCaptureKeyboard`.
-- **Mouse and fingers** go through `UIInput` (`BECore/Input/CLAUDE.md`, which has its rules and "Pointers and touch"): it is the one door for mouse input, of the provider and of `ViewportWidget`, and only an event nobody consumed is emitted for game code.
+- **Mouse and fingers** go through `UIInput` (`BECore/Input/CLAUDE.md`, which has its rules and "Pointers and touch"): it is the one door for mouse input, of the provider and of `ViewportWidget`, and only an event nobody consumed is emitted for app code.
 - **Keys and text:** no `KeyDownEvent` while a field has the text focus; Cmd+V (Apple) / Ctrl+V (else) also calls `Clipboard::RequestPaste()`. Text goes to the text focus, else to `TextInputEvent`, and only while text input is on (`StartTextInput`: no autocorrect, no capitals).
 - **Window:** a close of the main window also emits `QuitEvent`. `SafeAreaChangedEvent` has no payload: read `IMainWindow::GetSafeArea()`.
 - **Device and app:** a render reset emits the raw `RenderDeviceResetEvent`, then the backend's `DeviceResetEvent` and `DeviceRestoredEvent`. App events and `SDLK_AC_BACK` go to `AppLifecycle` (`mobile/CLAUDE.md`; Back blurs a focused field instead).
 
 **Mouse positions are in output pixels**, not scene units (`Scene::ScreenToSceneX/Y` maps them): SDL reports window units, and the provider multiplies positions and relative motion by `IMainWindow::GetPixelDensity()` before `UIInput` sees them, read per event because a window can move to another display. The raw `SDLEventWrapper` that ImGui reads stays in window units (ImGui scales itself), as does the viewport-local position of `ViewportWidget`.
 
-**While the game is paused or the scenes are edited** (`PlaySession::DropsGameInput()`; the manual clock is a pause) the provider drops the game-bound mouse (so `UIInput` sees nothing), key and text events (a focused field's too): dropped, not queued, so such a click never fires later. A release is dropped like the rest, so a canvas that took a press before the pause keeps it until the next click. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) still works. `ViewportWidget::ForwardMouse` drops too and forgets a press begun before.
+**While the app is paused or the scenes are edited** (`PlaySession::DropsGameInput()`; the manual clock is a pause) the provider drops the app-bound mouse (so `UIInput` sees nothing), key and text events (a focused field's too): dropped, not queued, so such a click never fires later. A release is dropped like the rest, so a canvas that took a press before the pause keeps it until the next click. Kept: the raw `SDLEventWrapper` (ImGui, `Ctrl+Shift+E` and `Ctrl+Shift+P` read it), `QuitEvent` and the window, safe-area and orientation events. `UIInput` itself is not gated: input injected by the control API (`ui_click`, `click_at`) still works. `ViewportWidget::ForwardMouse` drops too and forgets a press begun before.
 
 **Window metrics** (`IMainWindow`): `GetWidth()` / `GetHeight()` and `GetSafeArea()` are in window units, `GetPixelDensity()` is output pixels per window unit (2 on a Retina display; both renderer backends follow the window's pixel size), `GetDisplayScale()` is the user's display scale. A real window's values are read live and fall back to the config's size or the neutral values of `IMainWindow` when SDL cannot tell. A headless `SDLMainWindow` answers a display scale of 1, and a density of 1 and the whole window as the safe area until set.
 
@@ -69,11 +69,11 @@ Pixels leave a renderer through `IRenderer::RequestCapture()` / `RequestTargetCa
 The browser build (`ENGINE_TARGET_WEB`, presets `web-release` / `web-debug` and their `-single-thread` variants) uses this module with SDL3 built static (`ENGINE_STATIC_SDL`, the target `SDL3-shared` is an interface shim over `SDL3::SDL3-static`). It runs in headless Chromium and Edge (`tools/web/CLAUDE.md`).
 
 - **Threads.** The default web build is threaded (`TaskSystem/CLAUDE.md`, "Browser"), so the page must be cross-origin isolated (`tools/web/CLAUDE.md`, "The page and the isolation").
-- **Renderer.** The overlay names `WebGlRendererBackend` (`../WebGl/CLAUDE.md`). `SDLRendererBackend` (`opengles2`) serves a game whose overlay names it, and asks for vsync, else the loop runs on `setTimeout(0)`, not `requestAnimationFrame`.
+- **Renderer.** The overlay names `WebGlRendererBackend` (`../WebGl/CLAUDE.md`). `SDLRendererBackend` (`opengles2`) serves an app whose overlay names it, and asks for vsync, else the loop runs on `setTimeout(0)`, not `requestAnimationFrame`.
 - **Canvas size.** `SDLMainWindow` adds `SDL_WINDOW_OPENGL`, else SDL's GLES2 renderer recreates the window and drops the page handlers; `WebCanvas` then keeps the window at the size of the page. SDL looks for `#canvas`; the shell's canvas has `touch-action: none`.
 - **Fullscreen of the page.** The shell asks for fullscreen on `document.documentElement`, not the canvas and not `SDL_SetWindowFullscreen`. SDL's `fullscreenchange` handler reports the desktop-mode size without resizing the canvas; ours runs after it and puts the page size back (not when the fullscreen element is a `CANVAS`).
 - **Safe area.** SDL's driver answers the whole window, so `WebCanvas` reads `env(safe-area-inset-*)` of the page (the shell's `viewport-fit=cover` makes them non-zero).
-- **Text input.** SDL types a hardware keyboard and opens no on-screen one. Where the pointer is coarse `SDLWebTextInput` focuses a hidden `<input>` over the field, keeps what it types from SDL's window handlers and queues it for a sink (the game's field or an editor field); its listeners wake the loop. Platforms and limits: `.claude/rules/ui-text-field.md`.
+- **Text input.** SDL types a hardware keyboard and opens no on-screen one. Where the pointer is coarse `SDLWebTextInput` focuses a hidden `<input>` over the field, keeps what it types from SDL's window handlers and queues it for a sink (the app's field or an editor field); its listeners wake the loop. Platforms and limits: `.claude/rules/ui-text-field.md`.
 - **Posting data.** `SDLWebPost` calls `window.bagiWebPost` (`web/shell.html`): `start` returns an id (0 = refused), `poll` -1 pending, 0 failed, else the HTTP status once. The body is read from a `HEAPU8.slice` copy (a view of shared memory is refused; `SDLWebDownload` copies for the same reason). Limits: `SDLWebPost.h`.
 - **EM_ASM** code is stringized as written: keep it between `// clang-format off/on`.
 - **Not checked:** the fullscreen, safe area, posting and keyboard glue (compiled, not run), a real phone, a real GPU, Firefox and Safari.

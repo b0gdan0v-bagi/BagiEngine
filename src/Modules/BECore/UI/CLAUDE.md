@@ -1,6 +1,6 @@
 # UI Module Guidelines
 
-In-game UI drawn through `IRenderer`, in both backends and run modes. ImGui is not involved (it is the tool UI: `.claude/rules/widgets-module.md`). Authoring decision: `AuthoringDecision.md`.
+In-app UI drawn through `IRenderer`, in both backends and run modes. ImGui is not involved (it is the tool UI: `.claude/rules/widgets-module.md`). Authoring decision: `AuthoringDecision.md`.
 
 **Adaptivity is the foundation.** Window size, aspect, orientation, safe area, pixel density and user scale are inputs of every layout; **every screen must pass `ValidateOnMatrix` before it is done**.
 
@@ -8,7 +8,7 @@ A screen is a `UIElement` tree owned by a `UICanvasComponent`, which feeds the p
 
 ## Where to read
 
-Each file below loads by itself when a file of its area is read; read it by path when you write a screen from a game.
+Each file below loads by itself when a file of its area is read; read it by path when you write a screen from an app.
 
 | Task | Read |
 |------|------|
@@ -30,7 +30,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 - **Opacity is paint only.** `UIElement::opacity` and `UICanvasComponent::_opacity` fade a subtree (the tooltip plate is outside the canvas's); an element at 0 is still laid out, hit and in `ui_tree`. The children of an open popup get the canvas opacity, not their ancestors'.
 - **Draw only in `OnDraw()`**, input only through `UIInput`; `OnDraw()` adds or removes no nodes or components.
 - `CoreManager` declares `_uiInput` and `_uiEnvironment` before `_sceneManager`: a canvas unregisters from `UIInput` in its destructor.
-- **Widgets own no game state** (the text field alone writes its bound variable). A choice group, a dropdown, a toggle and a slider only emit `ActionEvent(action, value)`; the game applies it and sets the bound `UIVars` variable (game → `UIVars` → widget), so the screen cannot disagree with the game; a widget keeps UI state only (hover, press, an open list), never the choice. Publish **ids** in variables, **words** in the string table.
+- **Widgets own no app state** (the text field alone writes its bound variable). A choice group, a dropdown, a toggle and a slider only emit `ActionEvent(action, value)`; the app applies it and sets the bound `UIVars` variable (app → `UIVars` → widget), so the screen cannot disagree with the app; a widget keeps UI state only (hover, press, an open list), never the choice. Publish **ids** in variables, **words** in the string table.
 - `UIVars` and `UIStrings` are global: a test clears them in `TearDown`.
 - **Numbers from a file are hostile.** What reaches the pure geometry (layout, nine-slice, scaler, box mesh) is bounded by `UIGeometryBounds.h`, so no rect, bound or vertex is NaN or infinite; `UIBoxMesh` draws nothing past the bounds and caps what one call appends. Fuzzed by `UiGeometry` (`tests/Fuzz/CLAUDE.md`). The limits of the HTML + CSS parsers and compiler: `ui-web.md`, "Limits".
 
@@ -46,7 +46,7 @@ Each file below loads by itself when a file of its area is read; read it by path
 
 - **A scene with view variants** (`Scene/CLAUDE.md`, "View size") picks its view before any canvas lays out, so after a switch `bounds` are the new view and the canvas `variants` choose again.
 - **`extendToOutput`** (`SceneView` only; ignored with a warning on the others): `bounds` are the whole output in scene units, with a negative origin where the fitted view leaves bars; `viewBounds` is the view inside them; `transform` stays the scene's fit, so scene points do not move. Everything that lays out (anchors, `x` / `y`, `contentBounds`, `OutsideCanvas`, the variants) uses `bounds`.
-- **Regions** are named rects the game publishes with `SetRegion` (`ui-layout.md`, "Named regions"); not saved, no `Invalidate()`.
+- **Regions** are named rects the app publishes with `SetRegion` (`ui-layout.md`, "Named regions"); not saved, no `Invalidate()`.
 - **Draw order** is the scene's (layer, then scene order); **input order** is the same, topmost asked first, so a canvas interleaves with the scene's pointer targets by what is drawn on top (`Input/CLAUDE.md`). `OnPointerLeave` clears hover, tooltip and pointer-over, not a held press.
 - **Input:** a canvas consumes a mouse event on a hit-testable element (`blocksInput`, or `IsInteractive()`: the `interactive` field or a `UIInputClicker`) by the last draw's layout; hover over one is consumed except a drag that began elsewhere; a press it took is followed to its release; a `modal` canvas consumes everything while shown; hidden, `inputEnabled` off and inactive-scene canvases consume nothing, nor does a disabled one, which also forgets its pointer state and popups and is off screen to `ui_tree` and the editor (pick, outline, drag, overlays). Hit testing: child before parent, later sibling first; children are not clipped. The editor's `UICanvasLayout::PickElement` walks the same way but also finds an element that only draws, never the root.
 - **Popups** (a dropdown's list): out of the flow, with no rect while closed; open, drawn after the whole tree and hit-tested before it. A left press anywhere else closes the popup and is **consumed** with its release. One popup per canvas (the newest wins).
@@ -57,11 +57,11 @@ Each file below loads by itself when a file of its area is read; read it by path
 
 ## Editor preview
 
-`ViewportWidget` previews other shapes (presets, devices, a custom size) without resizing the window: a device or custom size renders the target at exactly that size, so canvases lay out for the real size. The viewport's mouse is the game's input, in target pixels (in the input mode `Edit` the game gets no press). In its scene pass it holds `UIEnvironment`'s safe-area and pixel-density overrides, so canvases never see the window's metrics. The target size picks the scene's view variant; a combo forces one through `Scene::SetViewOverride`.
+`ViewportWidget` previews other shapes (presets, devices, a custom size) without resizing the window: a device or custom size renders the target at exactly that size, so canvases lay out for the real size. The viewport's mouse is the app's input, in target pixels (in the input mode `Edit` the app gets no press). In its scene pass it holds `UIEnvironment`'s safe-area and pixel-density overrides, so canvases never see the window's metrics. The target size picks the scene's view variant; a combo forces one through `Scene::SetViewOverride`.
 
 The "Overlays" popup draws safe area, view and canvas bounds, regions, and touch targets (red under `minTouchSize` by the validator's rule); `ViewportUIDebug` adds how the layout came about, the validator's findings in place and in the window "UI Findings". Findings are cached; their key includes `UIStrings`, as a language switch runs no layout. RmlUi documents are in none of the overlays.
 
-**Other shapes** (`ViewportUIShapes`): the selected element's rect is outlined in each checked device; `UIElementShapes` lays the live canvas out for each and gives it back whole. Limits: only a `Screen` canvas; regions are what the game published for the live shape, so an element under one is `approximate` (dashed); a shape does not choose another scene view.
+**Other shapes** (`ViewportUIShapes`): the selected element's rect is outlined in each checked device; `UIElementShapes` lays the live canvas out for each and gives it back whole. Limits: only a `Screen` canvas; regions are what the app published for the live shape, so an element under one is `approximate` (dashed); a shape does not choose another scene view.
 
 The choice (shape, safe area, overlays; not the forced view) is an editor setting in `preferences.json`, never in `Scene::Serialize`.
 
@@ -83,4 +83,4 @@ The pure parts of these tools (`UIRectEdit`, `UIAnchorPresets`, `UIPreview*`, `U
 
 ## Not done
 
-Fonts and shape values as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons, a tooltip style per game (`UITooltip`'s constants), a hover command in the control API. Button sounds, keyboard / gamepad navigation, scrolling, clipping, a vertical or range slider, a drag over the control API, OS language detection, plural forms, hot reload.
+Fonts and shape values as theme tokens: a numeric token needs a new grammar in every length field. Regions in the HTML + CSS front-end. A round hit test for round buttons, a tooltip style per app (`UITooltip`'s constants), a hover command in the control API. Button sounds, keyboard / gamepad navigation, scrolling, clipping, a vertical or range slider, a drag over the control API, OS language detection, plural forms, hot reload.

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Every file under `config/` (the engine's and the game's layers) is loaded once at start-up and read through `ConfigManager`. pugixml sits behind thin wrappers; reflected objects are filled by the serialization layer (`.claude/rules/reflection-module.md`).
+Every file under `config/` (the engine's and the app's layers) is loaded once at start-up and read through `ConfigManager`. pugixml sits behind thin wrappers; reflected objects are filled by the serialization layer (`.claude/rules/reflection-module.md`).
 
 ## Components
 
@@ -17,8 +17,8 @@ Every file under `config/` (the engine's and the game's layers) is loaded once a
 Read configs through `CoreManager::GetConfigManager()`; do not load engine configs with `LoadFromVirtualPath()`.
 
 - `Initialize()` loads every `.xml` and `.bin` of every layer of the `config` mount point, recursively and in parallel, and blocks.
-- The key is the **file stem**. The upper layer wins and replaces the **whole** file, never merged: a game's `SceneConfig.xml` replaces the engine's. Two files of one extension and stem in one layer: which wins depends on the OS listing.
-- A node file (under `nodes/` of its layer, `Scene/CLAUDE.md`, "Node files") loads as a config too but **yields its stem** to any file outside `nodes/`, since a looked-up name means a config. One that yields is not in `GetAllConfigNames()`, so prefix node files with the game name.
+- The key is the **file stem**. The upper layer wins and replaces the **whole** file, never merged: an app's `SceneConfig.xml` replaces the engine's. Two files of one extension and stem in one layer: which wins depends on the OS listing.
+- A node file (under `nodes/` of its layer, `Scene/CLAUDE.md`, "Node files") loads as a config too but **yields its stem** to any file outside `nodes/`, since a looked-up name means a config. One that yields is not in `GetAllConfigNames()`, so prefix node files with the app name.
 - `SaveConfig` writes to the file the config was read from, the layer that won; with a content overlay into `FileSystem::WriteTarget` of it (`FileSystem/CLAUDE.md`), the original copied there first to keep the layout.
 - `GetConfig` returns an invalid `XmlNode` for an unknown name: check it.
 - Editor calls: `SaveConfig`, `SaveConfigText` (writes the caller's bytes, for text already patched), `ReloadConfig` and `CreateConfig`. The last one is for the first save of a file a product does not ship, into the top layer; a file that is there but did not load is never written over. After any reload, a file changed on disk included, an `XmlNode` held from before is fetched again.
@@ -34,7 +34,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 
 ## Content root documents
 
-`LoadContentRoots(registry)` adds the documents of the content roots (`Cook/CLAUDE.md`, "The read of a content document") as configs named `<root>/<type folder>/<id>`; a stem has no `/`, so no name meets a real config. The Config Editor calls it, `Initialize()` does not, so a game pays nothing. A source document is an XML config like any other (`SaveConfig` writes the content overlay), a cooked one a read-only binary config. They are not watched: `ReloadConfig` reads an edit from disk.
+`LoadContentRoots(registry)` adds the documents of the content roots (`Cook/CLAUDE.md`, "The read of a content document") as configs named `<root>/<type folder>/<id>`; a stem has no `/`, so no name meets a real config. The Config Editor calls it, `Initialize()` does not, so an app pays nothing. A source document is an XML config like any other (`SaveConfig` writes the content overlay), a cooked one a read-only binary config. They are not watched: `ReloadConfig` reads an edit from disk.
 
 ## Hot reload and `ConfigChangedEvent`
 
@@ -51,7 +51,7 @@ Read configs through `CoreManager::GetConfigManager()`; do not load engine confi
 - A caller of `CreateDeserializer` or `OpenDeserializer` whose document holds `Value` fields opens its own `ValueLinkScope(name)`.
 - `SetStrictValues(true)` is opt-in for a config whose bad boolean or number must be an error and not a zero (`ApplicationConfig`).
 
-**Findings of a config load:** a read through `CreateDeserializer` reports an unknown key, a missing `required` field and a value outside `range` as `LOG_WARNING` `Config 'X': path: message`, so a typo never silently does nothing. `--strict-config` makes them errors, and also what a read would pass over, such as a repeated element (`reflection-module.md`, "Serialization"). A reader that drives the deserializer itself calls `FinishLoad()` before it logs; one that takes keys of the same file beside the reflected struct calls `NoteKnownKey`. Never switch the mode off to silence a config. A game checks its own files with `ExpectConfigFilesClean` (`tests/Common/ConfigFilesCheck.h`).
+**Findings of a config load:** a read through `CreateDeserializer` reports an unknown key, a missing `required` field and a value outside `range` as `LOG_WARNING` `Config 'X': path: message`, so a typo never silently does nothing. `--strict-config` makes them errors, and also what a read would pass over, such as a repeated element (`reflection-module.md`, "Serialization"). A reader that drives the deserializer itself calls `FinishLoad()` before it logs; one that takes keys of the same file beside the reflected struct calls `NoteKnownKey`. Never switch the mode off to silence a config. An app checks its own files with `ExpectConfigFilesClean` (`tests/Common/ConfigFilesCheck.h`).
 
 A list of factory objects (widgets, runtime tests, log sinks, assert handlers) is a reflected holder with one `Vector<IntrusivePtr<Base>>` field read by `MakeFromConfig<Holder>`, not a `type` loop with your own `AbstractFactory` call. The loader skips `enabled="false"` and an element without `type`, reports an unknown `type`, and drops an element whose `Initialize` returns `false`, where the base declares one.
 
@@ -69,7 +69,7 @@ A list of factory objects (widgets, runtime tests, log sinks, assert handlers) i
 
 A **content file** is a `config/` file whose root is `SceneManager` or `node` (`IsContentRoot`, `ContentVersion.h`). Its root carries `contentVersion="N"`; no attribute is version 1. The engine reads exactly one number, `kContentVersion`: a format change old files cannot satisfy adds a step to `Migrate/Steps/` and bumps it (`Migrate/CLAUDE.md`). Other files carry no version; a step that rewrites some takes them as documents (`Migrate/CLAUDE.md`, "Steps").
 
-- Files are never upgraded in memory: a loader compares and refuses, and the tool stamps them, a game's together with the engine's.
+- Files are never upgraded in memory: a loader compares and refuses, and the tool stamps them, an app's together with the engine's.
 - `LoadSceneManagerFromConfig()` gives an older, newer or malformed `SceneConfig` one `LOG_ERROR` and an empty `SceneManager`; `MakeFileSystemNodeLoader` drops such a node file. `LoadSceneManager(XmlNode, ...)` and `MakeDirectoryNodeLoader` do not check, so inline XML of tests needs no stamp; `CheckContentVersion` is the pure check.
 - The stamp is not part of the scene: node expansion removes it from the inserted copy, and the editor's save keeps the `SceneConfig` root as it is.
-- A game's own steps use `contentVersion.<track>`, which no engine loader reads; its test runs the tool with `--check`, and `ExpectContentFilesAtCurrentVersion` (`tests/Common/ContentFilesCheck.h`) checks a folder.
+- An app's own steps use `contentVersion.<track>`, which no engine loader reads; its test runs the tool with `--check`, and `ExpectContentFilesAtCurrentVersion` (`tests/Common/ContentFilesCheck.h`) checks a folder.

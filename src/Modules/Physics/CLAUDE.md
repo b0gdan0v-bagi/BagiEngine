@@ -2,7 +2,7 @@
 
 ## Overview
 
-2D physics over Box2D and 3D over Jolt (`src/Physics/Jolt/CLAUDE.md`) through the same components. **Only this module and its tests include Box2D and Jolt** (`PRIVATE` links): the headers a game uses include neither, those that do are in `Internal/`. BECore knows nothing of this module.
+2D physics over Box2D and 3D over Jolt (`src/Physics/Jolt/CLAUDE.md`) through the same components. **Only this module and its tests include Box2D and Jolt** (`PRIVATE` links): the headers an app uses include neither, those that do are in `Internal/`. BECore knows nothing of this module.
 
 Ropes (`RopeComponent`) are of the 3D world only: `src/Physics/Jolt/Rope/CLAUDE.md`.
 
@@ -80,7 +80,7 @@ The pause and the single step: `PhysicsSimulation.h`. Besides it:
 
 ## Debug draw
 
-`PhysicsDebugDraw`: a process switch, off by default; the world of a scene's kind draws over it, in-game UI included (3D: `Jolt/CLAUDE.md`).
+`PhysicsDebugDraw`: a process switch, off by default; the world of a scene's kind draws over it, in-app UI included (3D: `Jolt/CLAUDE.md`).
 
 - Layers: shape outlines in Box2D's colours, which tell type and sleep apart; contacts; AABBs; joints.
 - In 2D it draws outside the draw counters, so the frame statistics stay those of the scene.

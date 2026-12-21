@@ -1,6 +1,6 @@
 # TextureCook: cooked textures
 
-A tool of the machine that makes the content: it needs the Basis Universal encoder, so it is a desktop module and no game executable links it (`EXCLUDE_FROM_ALL`: built for what links it). The reader is part of the game: `CoreSDL/CookedTexture.h`.
+A tool of the machine that makes the content: it needs the Basis Universal encoder, so it is a desktop module and no app executable links it (`EXCLUDE_FROM_ALL`: built for what links it). The reader is part of the app: `CoreSDL/CookedTexture.h`.
 
 ## The file
 
@@ -23,12 +23,12 @@ A level smaller than a block, or with a side that is no multiple of 4, is padded
 
 ```bash
 cmake --build --preset macos-debug --target BagiTextureCook
-build/macos-debug/bin/BagiTextureCook engine . [--force]   # a game, from its root; the engine alone: `.`
+build/macos-debug/bin/BagiTextureCook engine . [--force]   # an app, from its root; the engine alone: `.`
 ```
 
-The roots are content roots, the lowest layer first; the pictures the texture loaders read under each `<root>/assets/` are cooked (`CookTextureFolders()`, `TextureCook/TextureFolderCook.h`). Nothing runs it: a game runs it before an export, and whether it commits the cooked files is its choice.
+The roots are content roots, the lowest layer first; the pictures the texture loaders read under each `<root>/assets/` are cooked (`CookTextureFolders()`, `TextureCook/TextureFolderCook.h`). Nothing runs it: an app runs it before an export, and whether it commits the cooked files is its choice.
 
-- **The library** is `config/TextureLibrary.xml` of the highest root that has one, as a game's file wins at run time. It says a picture's mip limit and, with `compress="false"`, that it stays as it is.
+- **The library** is `config/TextureLibrary.xml` of the highest root that has one, as an app's file wins at run time. It says a picture's mip limit and, with `compress="false"`, that it stays as it is.
 - **Stays RGBA8**, reported with the reason: opted out, or a side that is no multiple of 4 (WebGL and Direct3D take block textures of whole blocks only).
 - **Only its own files** (a KTX2 with `BagiSource`, `HasCookedSourceKey()`) are written over or removed. It removes one whose picture is gone or stays RGBA8 now; a foreign file in the place of a cooked one fails that picture.
 - A file whose key is current is left alone; a damaged one is cooked again. A write goes through a temporary file and a rename.
@@ -43,4 +43,4 @@ The same program cooks the skies of the 3D lighting (`CookEnvironments()`, `Text
 
 Each becomes `<source>.env` beside it (`CookedEnvironmentPath()`). The key is `EnvironmentSourceKey()` of the bytes of every file the source reads (a skybox: its XML, then the six faces), so a changed face cooks again. The rules are those of "The folder cook": a current file is `UpToDate`, `--force` cooks again, a file in the place that is not the cook's own (`HasEnvironmentSourceKey()`) fails its source and is left, an `.env` whose source is gone is `Removed`, a source that fails (unreadable, not twice as wide as high, a bake refusal) is a `Failed` line with the reason and the others go on. A sky smaller than the default has fewer levels (a 16 x 8 sky has five). `TextureLibrary.xml` has no say, and `KeptRgba8` is not used.
 
-The loader is `LoadEnvironmentTexture()` for `EnvironmentComponent`: it trusts an `.env` as the cook wrote it and never reads the source, so a release ships the `.env` alone; a missing one is one error that names this tool, and the scene draws with the flat ambient light. An `.env` is generated: the game decides whether to commit it, as it does the `.ktx2` files. A sky is baked on the CPU, which takes seconds for 1024 wide in a Debug build.
+The loader is `LoadEnvironmentTexture()` for `EnvironmentComponent`: it trusts an `.env` as the cook wrote it and never reads the source, so a release ships the `.env` alone; a missing one is one error that names this tool, and the scene draws with the flat ambient light. An `.env` is generated: the app decides whether to commit it, as it does the `.ktx2` files. A sky is baked on the CPU, which takes seconds for 1024 wide in a Debug build.

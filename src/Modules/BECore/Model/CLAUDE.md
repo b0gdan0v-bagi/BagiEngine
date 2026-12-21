@@ -2,7 +2,7 @@
 
 An animated 3D model, read from binary glTF 2.0: its data on the CPU and its form on the GPU ("On the GPU"). The reader is the engine's own, over `JsonTape`: no vendored library, the engine's types, no exceptions. The conventions of glTF (right-handed, Y up, counter-clockwise front faces) are the engine's (`Math/CLAUDE.md`), so nothing is converted.
 
-A game loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, any `.glb` path, also `LoadAsync`); `ImportGlb()` is the same without files and services. A file that does not load is a `Failed` resource with no content and one log line that says why.
+An app loads one as a `ModelResource` through `ResourceManager` (`ModelLoader`, any `.glb` path, also `LoadAsync`); `ImportGlb()` is the same without files and services. A file that does not load is a `Failed` resource with no content and one log line that says why.
 
 ## Reload of a changed file (`ModelHotReload.h`)
 
@@ -10,7 +10,7 @@ In the editor a `.glb` of `assets/` that the watcher reports, or one handed to `
 
 ## The engine's verdict on a file (`ModelCheckCommand.h`)
 
-`<exe> --check-model=<file>` is a mode of every game executable for tools that have no editor: it is `ImportGlb()` itself, so what it passes the game loads. It prints one JSON line (`CheckModelFile()` says what is in it) and exits before any window, GPU, content or control server. The check over bytes is `InspectModel()` (`ImportGlb()` + `CountModel()` to a `ModelReport`): `CheckModelFile()` and the asset import of `Widgets/AssetBrowser` both call it, so a file one passes the other passes. ctest `<Name>ModelCheck` of a desktop game executable asks it about every `.glb` of the content roots (`CI/scripts/check_models.py`). Exit 0: read; 1: refused; 2: no verdict (the flag is wrong or the file cannot be read; stderr says why, stdout is empty). Desktop only.
+`<exe> --check-model=<file>` is a mode of every app executable for tools that have no editor: it is `ImportGlb()` itself, so what it passes the app loads. It prints one JSON line (`CheckModelFile()` says what is in it) and exits before any window, GPU, content or control server. The check over bytes is `InspectModel()` (`ImportGlb()` + `CountModel()` to a `ModelReport`): `CheckModelFile()` and the asset import of `Widgets/AssetBrowser` both call it, so a file one passes the other passes. ctest `<Name>ModelCheck` of a desktop app executable asks it about every `.glb` of the content roots (`CI/scripts/check_models.py`). Exit 0: read; 1: refused; 2: no verdict (the flag is wrong or the file cannot be read; stderr says why, stdout is empty). Desktop only.
 
 ## Untrusted bytes
 

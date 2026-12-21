@@ -77,12 +77,12 @@ What is hit is what the picture shows, to the precision of a box:
 **3D shapes of a system** (`SceneSystem::FindPickShape()`: the colliders of a 3D physics world) stand for what is drawn:
 
 - A renderer whose node has a solid shape that takes part is hit where the ray enters **the shape**, not its boxes; `SpatialHit::component` stays the renderer. A sensor, or a shape that takes no part, leaves the boxes.
-- A shape on a node with no enabled mesh or model renderer is hit itself. `SpatialPickKind::Pointer` (targets, `scene_click`) takes it only where its node has its own enabled `PointerTarget3DComponent`, an authored click zone: an invisible wall covers nothing in a game. `SpatialPickKind::Editor` takes every one, and a sensor only where nothing else is hit.
+- A shape on a node with no enabled mesh or model renderer is hit itself. `SpatialPickKind::Pointer` (targets, `scene_click`) takes it only where its node has its own enabled `PointerTarget3DComponent`, an authored click zone: an invisible wall covers nothing in an app. `SpatialPickKind::Editor` takes every one, and a sensor only where nothing else is hit.
 - `ScenePick::PickAt()` (the editor viewport's click and rubber-band start, `scene_pick`) asks the Editor kind where no 2D candidate is.
 
 ## Pointer targets
 
-`PointerTarget3DComponent` is the `PointerTargetComponent` of 3D: the same callbacks, press and hover (`Input/CLAUDE.md`, "The walk"); a game derives from it. `Clickable3DComponent` (`actionName`) emits an action on a press and takes nothing while the name is empty.
+`PointerTarget3DComponent` is the `PointerTargetComponent` of 3D: the same callbacks, press and hover (`Input/CLAUDE.md`, "The walk"); an app derives from it. `Clickable3DComponent` (`actionName`) emits an action on a press and takes nothing while the name is empty.
 
 - It is asked after every 2D handler, whatever its 2D layer, since all of them are drawn over the 3D. No 2D clip or shape applies to it, and a 2D quad without a target does not stop a click.
 - The target of a mesh or model is the first enabled one on its node or above, so one target serves a tile built of several meshes.
@@ -106,7 +106,7 @@ Textures and material files are loaded at the attach and on `OnPropertyWritten()
 
 ## Moving a node
 
-A game tweens a 3D node through its `TransformComponent` on `CoreManager::GetTweens()` (game time): `Start<Vec3>` with `SetPosition` / `SetScale`, `Start<Quat>` with `SetRotation`. The setter holds the component by `IntrusivePtr` (`Animation/CLAUDE.md`).
+An app tweens a 3D node through its `TransformComponent` on `CoreManager::GetTweens()` (game time): `Start<Vec3>` with `SetPosition` / `SetScale`, `Start<Quat>` with `SetRotation`. The setter holds the component by `IntrusivePtr` (`Animation/CLAUDE.md`).
 
 ## What it holds on the renderer
 
