@@ -3,9 +3,10 @@ The picks of a CI run into the app, through the editor's own Accept (tools/artge
 
 The editor's Accept takes a variant of a run in work: its file and provenance exactly as a service reported them, wherever they lie.
 `import_picks()` plays the service's side of the editor's documented contract (src/Widgets/ArtGen/CLAUDE.md, "The contract") for the
-downloaded files, one run per preset and kind: `artgen_generate` with the pick's own preset content as a draft (so the editor reads
-the `accept` and `atlas` settings the CI run used), `artgen_poll` to take the request, `artgen_image` per pick, `artgen_done`, then
-`artgen_accept` per pick. Nothing is generated and the bridge is not involved; the app's files are written by the editor.
+downloaded files (a model's from where `artgen_picks` found it), one run per preset and kind (models that cannot share a run get a
+further one): `artgen_generate` with the pick's own preset content as a draft (so the editor reads the `accept` and `atlas` settings
+the CI run used), `artgen_poll` to take the request, `artgen_image` per pick, `artgen_done`, then `artgen_accept` per pick. Nothing
+is generated and the bridge is not involved; the app's files are written by the editor.
 
 `launch_editor()` starts the app's own Debug editor, headless on the manual clock, in a throw-away `BAGI_EDITOR_DIR`: the person's
 running editor is never used, since two editors on one app would write the same files.
@@ -35,20 +36,34 @@ class ImportFailed(PicksError):
     """The editor refused or failed a step; the message names what it said and which picks were accepted before (they stay)."""
 
 
+def _clash(members, pick):
+    """Why `pick` cannot be of the run of `members`, None when it can."""
+    for _, other in members:
+        if other.preset_data != pick.preset_data:
+            return f"{other.path.name} and {pick.path.name} were made by different contents of the preset '{pick.preset}': take them in two steps"
+        if other.seed == pick.seed:
+            return f"{other.path.name} and {pick.path.name} have the same seed {pick.seed}: the editor finds a picture by it"
+    return None
+
+
 def groups_of(picks):
-    """The picks as `[(preset name, kind), [(index into picks, pick), ...]]` in the order of `picks`. A group is one run of the
-    editor: it has one draft, and its seeds are the keys the editor finds a variant by. A PicksRefused for two files of one group whose
-    preset content differs or whose seed is the same."""
-    groups = {}
+    """The picks as `[((preset name, kind), [(index into picks, pick), ...])]` in the order of `picks`. A group is one run of the
+    editor: it has one draft, and its seeds are the keys the editor finds a variant by. Models that cannot share a run go into a
+    further one, since the marks of one folder of pictures cannot be taken in two steps; a PicksRefused for two pictures or sounds
+    of one group whose preset content differs or whose seed is the same."""
+    groups = []
     for index, pick in enumerate(picks):
-        members = groups.setdefault((pick.preset, pick.kind), [])
-        for _, other in members:
-            if other.preset_data != pick.preset_data:
-                raise PicksRefused(f"{other.path.name} and {pick.path.name} were made by different contents of the preset '{pick.preset}': take them in two steps")
-            if other.seed == pick.seed:
-                raise PicksRefused(f"{other.path.name} and {pick.path.name} have the same seed {pick.seed}: the editor finds a picture by it")
-        members.append((index, pick))
-    return list(groups.items())
+        key = (pick.preset, pick.kind)
+        for members in (members for other, members in groups if other == key):
+            clash = _clash(members, pick)
+            if clash is None:
+                members.append((index, pick))
+                break
+            if pick.kind != artgen_picks.KIND_MODEL:
+                raise PicksRefused(clash)
+        else:
+            groups.append((key, [(index, pick)]))
+    return groups
 
 
 def failed(error, accepted, what):

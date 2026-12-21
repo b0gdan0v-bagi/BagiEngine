@@ -342,7 +342,7 @@ namespace BECore::Demo::Tests {
         const auto lamps = All<DirectionalLightComponent>();
         ASSERT_EQ(lamps.size(), 1u);
         EXPECT_TRUE(lamps.front()->_castShadow);
-        EXPECT_EQ(CountEnabled(All<PointLightComponent>()) + CountEnabled(All<SpotLightComponent>()), 3u) << "the lamp's cone, the coal and the phone";
+        EXPECT_EQ(CountEnabled(All<PointLightComponent>()) + CountEnabled(All<SpotLightComponent>()), 4u) << "the lamp's cone, the coal, the phone and the paper lantern";
         EXPECT_NE(Node("CoalGlow").GetComponent<AnimationPlayerComponent>(), nullptr);
     }
 

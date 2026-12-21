@@ -13,12 +13,16 @@ from pathlib import Path
 ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
+import artgen_blender  # noqa: E402
+import artgen_store  # noqa: E402
 import ci_generate  # noqa: E402
+import fake_blender  # noqa: E402
 
 EXIT_VARIABLE = "FAKE_BAGI_CI_EXIT"
 SOURCE_VARIABLE = "FAKE_BAGI_CI_SOURCE"
 LOG_VARIABLE = "FAKE_BAGI_CI_LOG"
 LAYOUT = Path("generate") / "art"
+MODEL_PRESET = {"preset": 1, "workflow": "trellis2_model", "prompt": "{subject}", "cleanup": {}}
 
 PROGRAM = f"""
 import json, os, shutil, sys
@@ -58,6 +62,26 @@ def make_source(folder, runs, app_root=None):
         )
         assert code == ci_generate.EXIT_OK
         shutil.copytree(out, folder, dirs_exist_ok=True)
+    return folder
+
+
+def make_model_source(folder, monkeypatch, objects, count=1, seed=5):
+    """Makes into `folder` the pictures of a model run over the fake generator and the stand-in Blender, the models being in the
+    store of this test (`<store>/<folder>_game/12/`); `objects` is a list of `(name, subject)`. The models beside their provenance
+    are in `<folder>-models`. Returns `folder`."""
+    folder = Path(folder)
+    app_root = folder.parent / f"{folder.name}_game"
+    presets = app_root / "artgen" / "presets"
+    presets.mkdir(parents=True)
+    (presets / "toy.json").write_text(json.dumps(MODEL_PRESET), encoding="utf-8")
+    blender = fake_blender.install(folder.parent / f"{folder.name}_blender")
+    monkeypatch.setattr(artgen_blender, "find_blender", lambda explicit=None: explicit or blender.program)
+    monkeypatch.setenv(artgen_store.RUN_ENV, "12")
+    listed = folder.parent / f"{folder.name}_subjects.txt"
+    listed.write_text("toys\n\nsubjects:\n" + "".join(f"- {name}: {text}\n" for name, text in objects), encoding="utf-8")
+    code = ci_generate.main(["--app-root", str(app_root), "--preset", "toy", "--count", str(count), "--seed", str(seed),
+                             "--subject-file", str(listed), "--out", str(folder), "--generator", "fake"], environ={})
+    assert code == ci_generate.EXIT_OK
     return folder
 
 

@@ -1,0 +1,9 @@
+{
+  "preset": 1,
+  "title": "3D model from text (TRELLIS.2)",
+  "workflow": "trellis2_model",
+  "prompt": "{subject}, a single game object, one object, centered, full view, three-quarter view, clean silhouette, soft studio light, plain light grey background",
+  "negative": "blurry, low quality, watermark, text, frame, border, several objects, cropped, cut off",
+  "params": {"steps": 25, "cfg": 7.0, "faces": 100000, "texture": 1024},
+  "cleanup": {}
+}

@@ -38,6 +38,37 @@ Entry: `neutral-app-names`. Bump: minor. Content version: 9.
 
 - `python3 engine/tools/migrate/migrate.py <app folder>`: step 8 to 9 rewrites bindings documents, panel assets, `ApplicationConfig.xml` and `.jsonl` scenarios and replays, and renames `GamesConfig.xml`, `GameWidgetsConfig.xml`, `GameParticlePresets.xml` and `GameFieldHelpConfig.xml`.
 
+## 0.60.3 - 2026-12-21 - Art generation: 3D models are picked on the CI page
+
+Entry: `artgen-ci-models`. Bump: patch.
+
+### Added
+
+- A model preset in the CI pipeline `artgen` hands on three results: pictures of the models to mark, a Blender scene and the `.glb` files. The models stay on the machine in `<BAGI_CI_HOME or ~/.bagi-ci>/artgen/<game>/<run>/`; a raw file is deleted once its cleanup passed.
+- The pipeline `artgen-folder` does the same for a finished folder of models in `~/.bagi-ci/artgen/inbox/`.
+- `artgen.py accept --ci-run N` takes the model of a marked picture and checks its sha256; `--models DIR` names the folder of the models on another PC.
+- `artgen.py views` and `artgen.py scene` make the pictures and the scene of a folder by hand.
+
+### Changed
+
+- `artgen.py pipeline --check` fails for a game with a model preset of its own until its `pipelines.toml` holds the new block. Adapt: print it again with `artgen.py pipeline`; a game without a model preset changes nothing.
+
+## 0.60.2 - 2026-12-21 - Art generation: a Blender scene of a batch of models
+
+Entry: `artgen-model-scene`. Bump: patch.
+
+### Added
+
+- `tools/artgen/model3d/model_scene.py` builds one `.blend` with every model of a folder on a grid, a row per object, labelled and with textures scaled down and packed.
+
+## 0.60.1 - 2026-12-21 - Art generation: pictures of 3D models
+
+Entry: `artgen-model-previews`. Bump: patch.
+
+### Added
+
+- `tools/artgen/model3d/model_views.py` renders one `.glb` or a folder of them in headless Blender: a four-view PNG and a `.artgen.json` per model.
+
 ## 0.60.0 - 2026-12-21 - Math: Vec2/Vec3/Vec4/Mat4/Quat are float only; no double-precision twins for a scientific app's reflected fields
 
 Entry: `math-double-primitives`. Bump: minor.
@@ -55,6 +86,15 @@ Entry: `math-double-primitives`. Bump: minor.
 
 - `MathType` and `ScriptValue` have four new alternatives (`Vec2d`, `Vec3d`, `Vec4d`, `Quatd`). Adapt: a game's own
   exhaustive `switch` over `MathType` or visitor over `ScriptValue` handles them.
+
+## 0.59.7 - 2026-12-20 - Art generation: a local 3D model generator: TRELLIS.2 through ComfyUI on a Windows PC with an NVIDIA GPU
+
+Entry: `artgen-model-trellis`. Bump: patch.
+
+### Added
+
+- `artgen_setup.py install --model` installs the models of the kind `model` on `windows-nvidia`: TRELLIS.2 (int8, MIT) and its image encoder DINOv3 ViT-L (DINOv3 License, its text copied beside the weights), about 8.5 GB; other platforms refuse the kind. Adapt: nothing; a game that wants local 3D models runs `install --model` on its Windows PC.
+- The workflow `trellis2_model` (SDXL picture, BiRefNet background removal, TRELLIS.2 at 512, `.glb`) and the starter engine preset `model`; `artgen.py --generate model` and the health check report the kind. Adapt: nothing; a game may copy the preset into its own `artgen/presets/`.
 
 ## 0.59.6 - 2026-12-20 - Physics 3D: a rope / soft body component over Jolt whose ends follow bones of an animated model
 

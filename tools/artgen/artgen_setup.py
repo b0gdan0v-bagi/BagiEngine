@@ -7,7 +7,7 @@ it would download and where (size, licence), asks, then installs with progress a
 matches the manifest is left alone, so a second run only checks. It never overwrites or deletes what it did not create.
 
     python tools/artgen/artgen_setup.py detect            the platform key and the GPUs seen
-    python tools/artgen/artgen_setup.py install [--root DIR] [--yes] [--dry-run] [--json] [--skip-models] [--audio] [--style] [--structure]
+    python tools/artgen/artgen_setup.py install [--root DIR] [--yes] [--dry-run] [--json] [--skip-models] [--audio] [--style] [--structure] [--model]
     python tools/artgen/artgen_setup.py start [--wait S] [-- ARGS]  ComfyUI in the background on the address of local.json
     python tools/artgen/artgen_setup.py start --auto-stop [--idle S]  the same, and a watchdog stops the ComfyUI this call started
                                                           after S idle seconds (default 600; nothing running or queued)
@@ -182,20 +182,29 @@ KIND_IMAGE = "image"
 KIND_AUDIO = "audio"
 KIND_STYLE = "style"
 KIND_STRUCTURE = "structure"
-# The kinds an install adds to the image ones, each by the flag of its own name (`--audio`, `--style`, `--structure`; all may be given).
+KIND_MODEL = "model"
+# The kinds an install adds to the image ones, each by the flag of its own name (`--audio`, `--style`, `--structure`, `--model`; all may be given).
 OPTIONAL_KINDS = {
     KIND_AUDIO: "also the sound effects model (Stable Audio Open: gated, needs HF_TOKEN)",
     KIND_STYLE: "also the style reference: the IP-Adapter models and its custom node (about 3.4 GB, git at a pinned commit)",
     KIND_STRUCTURE: "also the structure reference: the canny ControlNet for SDXL (about 2.5 GB)",
+    KIND_MODEL: "also the 3D models: TRELLIS.2 and its DINOv3 encoder (about 8.5 GB; the Windows PC with an NVIDIA GPU only)",
 }
+LICENCE_SUFFIX = ".LICENSE.md"
 HF_API = "https://huggingface.co/api/models"
 CUSTOM_NODES_DIR = "custom_nodes"
 RESTART_NOTE = "restart ComfyUI after the install: it loads a custom node only when it starts"
 
 
 def model_kind(model):
-    """What a model or a custom node of the manifest is for: `image` (the default), `audio`, `style` or `structure`."""
+    """What a model or a custom node of the manifest is for: `image` (the default), `audio`, `style`, `structure` or `model`."""
     return model.get("kind", KIND_IMAGE)
+
+
+def licence_path(dest):
+    """Where the licence text a model's `licenceText` names is copied beside its weights: ComfyUI lists no `.md` as a model."""
+    dest = Path(dest)
+    return dest.with_name(dest.stem + LICENCE_SUFFIX)
 
 
 def custom_node_path(root, node):
@@ -253,11 +262,17 @@ def gated_sha256(model, token, opener=None):
 def make_plan(manifest, key, root, skip_models=False, kinds=(KIND_IMAGE,), git_head=read_git_head):
     """The steps of an install of platform `key` into `root`, or SetupError when something there is not this tool's. `kinds` picks the
     models and the custom nodes: the image ones by default, `audio` adds the sound effects model (gated: it needs a token, `hf_token`),
-    `style` the IP-Adapter models and its custom node, `structure` the canny ControlNet model (no custom node). A custom node is `present`
-    when its folder is a checkout of the pinned commit."""
+    `style` the IP-Adapter models and its custom node, `structure` the canny ControlNet model (no custom node), `model` the 3D models.
+    A custom node is `present` when its folder is a checkout of the pinned commit. A model with `platforms` is installed only on those:
+    asked for elsewhere, its kind is refused rather than tried (the owner runs it on one PC that the others reach)."""
     root = Path(root)
     comfy = manifest["comfyui"]
     var = variant(manifest, key)
+    for kind in kinds:
+        only = sorted({p for m in manifest["models"] if model_kind(m) == kind for p in m.get("platforms", [key])})
+        if only and key not in only:
+            raise SetupError(f"the kind '{kind}' is installed only on {', '.join(only)}: run it on that PC, which this machine reaches "
+                             "through the todo service (entry comfyui-remote-via-todo)")
     steps = []
     version = installed_version(root)
     marker = read_marker(root)
@@ -462,6 +477,8 @@ class Installer:
                 model = self._model(step)
                 download(model["url"], step.dest, model["size"], self._expected_sha(model, step.dest), self._progress(index), cancel=self.cancel,
                          token=self.token if model.get("gated") else None)
+            if step.kind == "model" and step.state in ("verify", "download"):
+                self._licence_text(self._model(step), step.dest)
             self.emit({"event": "step_done", "index": index, "what": step.what})
         var = variant(self.manifest, self.key)
         if var["kind"] == "portable" and START_BAT.is_file() and installed_version(self.root):
@@ -484,6 +501,16 @@ class Installer:
 
     def _model(self, step):
         return next(m for m in self.manifest["models"] if str(model_path(self.root, m)) == step.dest)
+
+    def _licence_text(self, model, dest):
+        """A licence that requires its text to travel with the weights (DINOv3's §1.b.i) gets it beside them, from this repository;
+        a hand-edited copy there is replaced, as the text is the manifest's, not the owner's."""
+        if not model.get("licenceText"):
+            return
+        source = ARTGEN_DIR / model["licenceText"]
+        if not source.is_file():
+            raise SetupError(f"the licence text {source} of {model['name']} is missing from this checkout")
+        shutil.copyfile(source, licence_path(dest))
 
     def _expected_sha(self, model, dest):
         """The manifest's hash; for a gated model whose hash the manifest cannot hold yet (Hugging Face hides it without access), the

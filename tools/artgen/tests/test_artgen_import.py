@@ -2,6 +2,7 @@
 fake `bagi-ci`: one run per preset and kind, the pick's own files and seeds reach the editor's Accept, the names are the checked ones."""
 
 import contextlib
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -345,3 +346,42 @@ def test_a_missing_executable_is_refused(tmp_path, game):
     with pytest.raises(artgen_picks.PicksRefused, match="no app executable"):
         with artgen_import.launch_editor(tmp_path / "nope.exe", game):
             pytest.fail("the block must not run")
+
+
+# Marked pictures of 3D models
+
+@pytest.fixture
+def marked(tmp_path, monkeypatch):
+    return fake_bagi_ci.make_model_source(tmp_path / "marked", monkeypatch, [("chair", "a wooden chair"), ("lamp", "a brass lamp")])
+
+
+def test_models_that_cannot_share_a_run_go_into_a_further_one(marked, editor):
+    chair, lamp = artgen_picks.find(marked)
+    other_preset = dataclasses.replace(lamp, preset_data={**lamp.preset_data, "prompt": "another"})
+    same_seed = dataclasses.replace(lamp, seed=chair.seed)
+    picks = [chair, other_preset, same_seed, lamp]
+    assert [[index for index, _ in members] for _, members in artgen_import.groups_of(picks)] == [[0, 3], [1], [2]]
+    artgen_import.import_picks(editor, picks, ["a", "b", "c", "d"])
+    assert [[variant["seed"] for variant in run["variants"]] for run in editor.runs] == [[chair.seed, lamp.seed], [lamp.seed], [chair.seed]]
+    assert [name for name, _, _ in editor.accepts] == ["a", "d", "b", "c"]
+
+
+def test_accept_of_marked_pictures_hands_the_editor_the_models(cli, editor, marked, monkeypatch, capsys):
+    monkeypatch.setenv(fake_bagi_ci.SOURCE_VARIABLE, str(marked))
+    assert cli() == artgen.EXIT_OK
+    lines = capsys.readouterr().out.splitlines()
+    assert "chair <- generate/art/chair_5.png (a wooden chair, toy)" in lines
+    assert "accepted lamp: assets/artgen/lamp.glb, 4 triangles" in lines
+    picture_folder = Path(editor.accepts[0][2]["provenance"]).parent
+    assert [(variant["kind"], Path(variant["path"]).name, Path(variant["provenance"])) for _, _, variant in editor.accepts] == [
+        ("model", "chair_5.glb", picture_folder / "chair_5.artgen.json"), ("model", "lamp_6.glb", picture_folder / "lamp_6.artgen.json")]
+
+
+def test_accept_takes_the_models_of_a_named_folder_and_refuses_a_missing_one_before_the_editor(cli, editor, marked, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv(fake_bagi_ci.SOURCE_VARIABLE, str(marked))
+    monkeypatch.setenv("BAGI_CI_HOME", str(tmp_path / "another machine"))
+    assert cli() == artgen.EXIT_USAGE and cli.launched == []
+    assert "not there" in capsys.readouterr().err
+    models = marked.with_name(marked.name + "-models")
+    assert cli("--models", str(models)) == artgen.EXIT_OK
+    assert [Path(variant["path"]) for _, _, variant in editor.accepts] == [(models / "chair_5.glb").resolve(), (models / "lamp_6.glb").resolve()]

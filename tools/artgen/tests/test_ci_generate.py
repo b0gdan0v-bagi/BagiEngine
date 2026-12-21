@@ -13,8 +13,12 @@ import pytest
 ARTGEN_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ARTGEN_DIR))
 
+import artgen_blender  # noqa: E402
+import artgen_ci_models  # noqa: E402
 import artgen_setup  # noqa: E402
+import artgen_store  # noqa: E402
 import ci_generate  # noqa: E402
+import fake_blender  # noqa: E402
 from artgen_generators import FakeGenerator, GenerationError, GeneratorState  # noqa: E402
 
 PROGRESS_LINE = re.compile(r"^\[(\d+)/(\d+)\] ", re.MULTILINE)
@@ -565,3 +569,149 @@ def test_a_list_of_more_pictures_than_a_run_holds_is_refused(game, tmp_path, cap
     file = listed(tmp_path, *[f"o{index}: thing" for index in range(8)])
     assert run(game, "--subject-file", file, count="64") == ci_generate.EXIT_REFUSED
     assert "500" in capsys.readouterr().err
+
+
+# --- 3D models
+
+
+@pytest.fixture
+def toys(game, monkeypatch):
+    """The game with a model preset too, on the run 12 of the CI."""
+    write_preset(game, "toy", {"preset": 1, "workflow": "trellis2_model", "prompt": "{subject}", "cleanup": {}})
+    monkeypatch.setenv(artgen_store.RUN_ENV, "12")
+    return game
+
+
+@pytest.fixture
+def blender(tmp_path, monkeypatch):
+    """`blender(**behaviour)` puts a stand-in in the place of this machine's Blender."""
+
+    def put(**behaviour):
+        made = fake_blender.install(tmp_path / "blender", **behaviour)
+        monkeypatch.setattr(artgen_blender, "find_blender", lambda explicit=None: explicit or made.program)
+        return made
+
+    return put
+
+
+def store_of():
+    return artgen_store.root() / "game" / "12"
+
+
+def names_of(folder):
+    return sorted(path.name for path in folder.iterdir())
+
+
+def test_a_model_run_leaves_the_store_and_the_three_folders(toys, subject, blender, capsys):
+    blender()
+    assert run(toys, "--seed", "5", preset="toy", count="2") == ci_generate.EXIT_OK
+    models = ["white_knight_5.artgen.json", "white_knight_5.glb", "white_knight_6.artgen.json", "white_knight_6.glb"]
+    assert names_of(store_of()) == models  # no raw file: both cleanups passed
+    out = out_of(toys)
+    assert names_of(out) == ["white_knight_5.artgen.json", "white_knight_5.png", "white_knight_6.artgen.json", "white_knight_6.png"]
+    assert names_of(artgen_ci_models.scene_folder(out)) == ["models.blend"]
+    assert names_of(artgen_ci_models.models_folder(out)) == models
+    record = json.loads((out / "white_knight_5.artgen.json").read_text(encoding="utf-8"))
+    assert record["modelFile"]["path"] == "game/12/white_knight_5.glb" and record["subject"] == "white knight"
+    said = capsys.readouterr().out
+    assert PROGRESS_LINE.findall(said) == [("1", "2"), ("2", "2")]  # the generation's only
+    assert "pictures: [1/2] white_knight_5: 4 triangles" in said.splitlines()
+    assert "scene: [2/2] white_knight_6" in said.splitlines()
+    assert "made 2 images, 2 pass their checks" in said.splitlines()
+
+
+def test_a_failed_cleanup_keeps_its_raw_file_in_the_store_only(toys, subject, blender):
+    blender(bad_clean=["white_knight_5"])
+    assert run(toys, "--seed", "5", preset="toy", count="2") == ci_generate.EXIT_OK
+    assert [path.name for path in store_of().glob("*.raw.glb")] == ["white_knight_5.raw.glb"]
+    assert not list(artgen_ci_models.models_folder(out_of(toys)).glob("*.raw.glb"))
+
+
+class Breaks(FakeGenerator):
+    """Makes one file, then raises `error` for every other."""
+
+    def __init__(self, error):
+        super().__init__()
+        self.error = error
+
+    def render(self, job, seed, on_progress=None, cancel=None):
+        if self.seeds:
+            raise self.error
+        return super().render(job, seed, on_progress, cancel)
+
+
+@pytest.mark.parametrize("error, code, handed_on", [
+    (KeyboardInterrupt(), ci_generate.EXIT_CANCELLED, False),
+    (GenerationError("no output"), ci_generate.EXIT_OK, True),
+], ids=["cancelled", "ended-early"])
+def test_raw_files_go_however_the_generation_ends(toys, subject, blender, monkeypatch, error, code, handed_on):
+    blender()
+    generator = Breaks(error)
+    monkeypatch.setattr(ci_generate.artgen, "generator_for", lambda args, provider: generator)
+    assert run(toys, "--seed", "5", preset="toy", count="4") == code
+    assert names_of(store_of()) == ["white_knight_5.artgen.json", "white_knight_5.glb"]
+    assert out_of(toys).exists() == handed_on
+
+
+def test_blender_gets_the_models_after_comfyui_is_taken_down(toys, comfyui, blender, monkeypatch):
+    blender()
+    before, hand_on = [], artgen_ci_models.hand_on
+
+    def watched(*args):
+        before.extend(call[0] for call in comfyui.calls)
+        return hand_on(*args)
+
+    monkeypatch.setattr(artgen_ci_models, "hand_on", watched)
+    assert run_comfyui(toys, preset="toy", count="1") == ci_generate.EXIT_OK
+    assert before == ["start", "stop"]
+
+
+def test_a_list_of_models_is_made_under_their_names(toys, tmp_path, blender):
+    stand_in = blender()
+    file = listed(tmp_path, "- cup: a cup", "- lamp: a lamp")
+    assert run(toys, "--subject-file", file, "--seed", "5", preset="toy", count="2") == ci_generate.EXIT_OK
+    models = ["cup_5.glb", "cup_6.glb", "lamp_7.glb", "lamp_8.glb"]
+    assert sorted(path.name for path in artgen_ci_models.models_folder(out_of(toys)).glob("*.glb")) == models
+    assert sorted(path.stem for path in out_of(toys).glob("*.png")) == [Path(name).stem for name in models]
+    assert ("blender_scene.py", models) in stand_in.runs()
+
+
+def test_a_model_run_without_one_picture_fails_and_keeps_the_models(toys, subject, blender, capsys):
+    blender(bad_views=["white_knight_5"])
+    assert run(toys, "--seed", "5", preset="toy", count="1") == ci_generate.EXIT_FAILED
+    assert "holds no mesh" in capsys.readouterr().err
+    assert (store_of() / "white_knight_5.glb").is_file()
+
+
+@pytest.mark.parametrize("case, message", [
+    ("mixed", "not both"), ("no-blender", "Blender"), ("scene", "not empty"), ("models", "not empty"),
+])
+def test_a_model_run_that_cannot_hand_on_is_refused_before_anything(toys, tmp_path, blender, monkeypatch, capsys, case, message):
+    stand_in = blender()
+    extra = []
+    if case == "mixed":
+        extra = ["--subject-file", listed(tmp_path, "- cup: a cup", "- card [wood]: a card")]
+    else:
+        monkeypatch.setenv(ci_generate.SUBJECT_ENV, "cup")
+    if case == "no-blender":
+        monkeypatch.setattr(artgen_blender, "find_blender", lambda explicit=None: None)
+    taken = None
+    if case in ("scene", "models"):
+        taken = {"scene": artgen_ci_models.scene_folder, "models": artgen_ci_models.models_folder}[case](out_of(toys))
+        taken.mkdir(parents=True)
+        (taken / "earlier").write_bytes(b"x")
+    assert run(toys, *extra, preset="toy") == ci_generate.EXIT_REFUSED
+    assert message in capsys.readouterr().err
+    assert not out_of(toys).exists() and not artgen_store.root().exists() and stand_in.runs() == []
+
+
+@pytest.mark.parametrize("has_model_preset", [True, False])
+def test_a_picture_run_says_none_only_where_the_pipeline_declares_models(game, subject, has_model_preset):
+    if has_model_preset:
+        write_preset(game, "toy", {"preset": 1, "workflow": "trellis2_model", "prompt": "{subject}"})
+    assert run(game, count="1") == ci_generate.EXIT_OK
+    out = out_of(game)
+    beside = [artgen_ci_models.scene_folder(out), artgen_ci_models.models_folder(out)]
+    assert names_of(out.parent) == (["ci", "ci-models", "ci-scene"] if has_model_preset else ["ci"])
+    assert all(names_of(folder) == ["none.txt"] for folder in beside if folder.exists())
+    assert not artgen_store.root().exists()

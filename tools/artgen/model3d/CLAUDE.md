@@ -61,9 +61,46 @@ The other direction from a generator: a person edits a model of an app in their 
 
 **The panel** ("Bagi" in the sidebar of the 3D view) links through a file browser (a file under an app's `assets/`; the name may be new), unlinks, exports and shows the last result. **Export on save** is the scene's `bagi_live`, off until the person turns it on and kept in the `.blend`; it publishes the scene on screen after each save. The save itself is never stopped: a refusal is in the panel and a popup.
 
+## Pictures of a model
+
+A `.glb` has no picture to pick it by; this makes one, with no engine program:
+
+```bash
+python3 tools/artgen/model3d/model_views.py <file.glb|folder> --out <folder> [--blender P]
+```
+
+`artgen.py views` is the same command.
+
+Exit 0: every model has its picture; 1: at least one failed, the others are made; 2: refused before Blender starts (no such source, no model in it, no Blender, the output folder). `make_views()` is the same without argument parsing: it answers instead of exiting and raises nothing.
+
+- **Selection:** the given file, or every `.glb` under the folder at any depth, never the generator's `*.raw.glb`. No provenance is needed. The picture is `<stem>.png` with `<stem>.artgen.json` beside it, in the model's subfolder mirrored under `--out`.
+- **`--out` may not hold the models:** the sidecar has the file name of a model's own provenance and would replace it, so a folder that holds `<stem>.glb` is refused. The sources are never written.
+- **The picture:** a three-quarter view from above on top; side, back and top (front at the bottom) below. The front is the glTF's +Z as the file stands: nothing is guessed from the mesh. The importer's bone shapes are not part of the model; its materials and textures are shown as imported.
+- **The sidecar** is the model's `.artgen.json` with its keys unchanged, plus `modelFile: {file, sha256, triangles, bounds}` (measured in Blender, `bounds` in glTF axes); a provenance that is missing or no object leaves `modelFile` alone. Its `kind` stays the model's: a marked picture stands for its model ("Picks of a CI run").
+- **A failed model** has no picture, not even an earlier run's. A Blender that dies or stalls on a model fails that one and is started again for the rest; one that never gets to a model fails them all.
+
+## A scene of a batch
+
+```bash
+python3 tools/artgen/model3d/model_scene.py <folder> --out <file.blend> [--texture-size N] [--blender P]
+```
+
+`artgen.py scene` is the same command.
+
+One `.blend` with every model of a folder side by side, to turn them over by eye. Exit 0: the scene is written with at least one model, and the ones that failed are listed on stderr. Exit 1: Blender failed or no model could be placed; nothing is written and an earlier file of that name stays. Exit 2: refused before Blender starts (no such folder, no `.glb` in it, `--out` not a `.blend`, a texture size under 1, no Blender). `--out` has no default, since the folder may be read only. `build_scene()` of the same file is the call without a command line: it answers `{ok, placed, failed, error}` and raises nothing.
+
+- **Which files:** every `.glb` at any depth except `*.raw.glb`; no provenance is needed. The sources are only read.
+- **Names:** a label is its file's stem, the name a picture of that model goes by. The object is the provenance's `name`, else the stem without its trailing `_<seed>`. Files of one stem in different folders are all placed, under the same label.
+- **Grid:** a row per object, rows by name, the variants of a row by the numbers of their stems. Every model has the same longest side of its bounding box and stands on the floor, its label lying before it. All keep the glTF forward axis as imported: a model's front cannot be told from its mesh.
+- **The scene:** a collection per object, so that hiding it hides the row; a model under an empty named after its label, which alone is moved and scaled, so its own transforms and clips stay. A light and a camera, and the file opens in Material Preview over the whole grid. Every texture is packed into the file, scaled to `--texture-size` in the scene only, so that the batch fits into the GPU's memory.
+- **A failed model** (the import raises or brings no mesh) is named, its label stays in a warning colour and the others are placed.
+- It only shows: marks are made on the CI page (`../ci/CLAUDE.md`), and nothing in the scene takes a pick.
+
+`model_scene.py` runs on the system Python and decides every number of the layout and the view; `blender_scene.py` runs inside Blender and builds what the job file says, so the layout is tested without Blender.
+
 ## Picks of a CI run
 
-A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.
+A model is picked by its picture, or as a `.glb` file with its provenance; either is named and accepted by `name` like a sound (`../ci/CLAUDE.md`, "Taking the picks"). Its name may not be that of a model already in `assets/artgen`.
 
 ## A stock model
 
