@@ -1,7 +1,8 @@
 """
-The `artgen` pipeline of a game's pipelines.toml (tools/artgen/ci/CLAUDE.md): `block()` writes it from the game's presets and
-`check()` says what of an existing file no longer fits the presets or the script, so a game's own test can hold it (`artgen.py
-pipeline --check`). Standard library only; reading TOML needs Python 3.11 (`tomllib`), writing does not.
+The `artgen` pipeline of a game's pipelines.toml (tools/artgen/ci/CLAUDE.md): `block()` writes it from the game's presets (with a
+model preset, `artgen-folder` too) and `check()` says what of an existing file no longer fits the presets or the scripts, so a
+game's own test can hold it (`artgen.py pipeline --check`). Standard library only; reading TOML needs Python 3.11 (`tomllib`),
+writing does not.
 
 The block has two forms. In the env form the param `subject` is free text and the job `generate` reads it from `env.ARTGEN_SUBJECT`.
 With a `todo_tag` the param carries `todo = { area = "artgen", tag = ... }` (a typed text or `todo:<id>` of an open entry): its raw
@@ -50,6 +51,11 @@ PARAM_USE = re.compile(r"\$\{params\.([^}]*)\}")
 PIPELINE_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 GATE_TEXT = "Mark the good ones. Approve ends the picking."
 ARTIFACT = {"path": CI_OUT, "kind": "images"}
+# What a run of 3D models hands on, by the names of the pipeline's `artifacts` (artgen_ci_models.py)
+MODEL_ARTIFACTS = {"art": ARTIFACT, "scene": CI_SCENE_OUT, "models": CI_MODELS_OUT}
+# The second pipeline of a game with a model preset is named after the first; its one param is the folder of the inbox
+FOLDER_PIPELINE_SUFFIX = "-folder"
+FOLDER_PARAM = "${params.folder}"
 
 
 class PipelineError(Exception):
@@ -99,9 +105,61 @@ def _tag_problem(tag):
     return None if isinstance(tag, str) and TODO_TAG.fullmatch(tag) else f"the todo tag must be 1 to 40 of a-z 0-9 - and start with a letter or a digit, not {tag!r}"
 
 
+def _toml(artifact):
+    """An entry of `artifacts` as the file writes it: a path, or a table of one."""
+    if isinstance(artifact, str):
+        return _quote(artifact)
+    return "{ " + ", ".join(f"{key} = {_quote(value)}" for key, value in artifact.items()) + " }"
+
+
+def _job_lines(base, title, own, step, artifacts):
+    """The jobs of a pipeline of this module: `generate` on the machine with ComfyUI and Blender, then the gate `pick`. `own` are the
+    lines of `generate` that the pipelines differ in."""
+    declared = ", ".join(f"{name} = {_toml(artifact)}" for name, artifact in artifacts.items())
+    return [
+        f"[{base}.jobs.generate]",
+        f"title = {_quote(title)}",
+        f"runs-on = {_array([MACHINE_LABEL])}",
+        f"timeout-minutes = {TIMEOUT_MINUTES}",
+        *own,
+        f"steps = [{_quote(step)}]",
+        f"artifacts = {{ {declared} }}",
+        "",
+        f"[{base}.jobs.pick]",
+        'title = "Pick the good ones"',
+        'needs = ["generate"]',
+        f"gate = {_quote(GATE_TEXT)}",
+        "",
+    ]
+
+
+def _head_lines(base, title):
+    return [
+        f"[{base}]",
+        f"title = {_quote(title)}",
+        'priority = "low"',
+        f"pictures-days = {PICTURES_DAYS}",
+        "",
+    ]
+
+
+def _folder_lines(base, title, engine_dir):
+    """The pipeline that hands on the models of a folder of the machine's inbox (ci_folder.py)."""
+    return [
+        *_head_lines(base, f"{title}: pictures of the 3D models of a folder of the inbox, pick the good ones"),
+        f"[{base}.params.folder]",
+        'title = "Folder (its name in the inbox of the model store on the machine)"',
+        'default = ""',
+        "",
+        *_job_lines(base, "Make the pictures and the scene", [f"env = {{ {FOLDER_ENV} = {_quote(FOLDER_PARAM)} }}"],
+                    f"${{python}} {engine_dir}/{FOLDER_SCRIPT} --game-root .", MODEL_ARTIFACTS),
+    ]
+
+
 def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, title=None, todo_tag=None):
     """The TOML of the pipeline `pipeline` for the game at `game_root`: one preset option per local preset of the game. With
-    `todo_tag` the subject is a todo param of the area TODO_AREA and that tag, read from its file (the module docstring)."""
+    `todo_tag` the subject is a todo param of the area TODO_AREA and that tag, read from its file (the module docstring). A game
+    with a model preset gets the scene and the models as artifacts too, and the pipeline of a folder of the inbox after it."""
     if not PIPELINE_NAME.match(pipeline):
         raise PipelineError(f"the pipeline name must be 1 or more of A-Z a-z 0-9 _ -, not {pipeline!r}")
     if todo_tag is not None and _tag_problem(todo_tag):
@@ -121,12 +179,10 @@ def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, t
         subject_extra = [f"todo = {{ area = {_quote(TODO_AREA)}, tag = {_quote(todo_tag)} }}"]
         job_subject = []
         step = f"{step} {SUBJECT_FILE_ARGS}"
-    return "\n".join([
-        f"[{base}]",
-        f"title = {_quote(f'{title}: generate art or sounds on the GPU, pick the good ones')}",
-        'priority = "low"',
-        f"pictures-days = {PICTURES_DAYS}",
-        "",
+    models = bool(model_presets(game_root))
+    made = "art, sounds or 3D models" if models else "art or sounds"
+    lines = [
+        *_head_lines(base, f"{title}: generate {made} on the GPU, pick the good ones"),
         f"[{base}.params.preset]",
         'title = "Preset (the game\'s ComfyUI presets)"',
         f"default = {_quote(presets[0])}",
@@ -142,20 +198,11 @@ def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, t
         f"default = {_quote(DEFAULT_COUNT)}",
         f"options = {_array(COUNT_OPTIONS)}",
         "",
-        f"[{base}.jobs.generate]",
-        'title = "Generate on ComfyUI"',
-        f"runs-on = {_array([MACHINE_LABEL])}",
-        f"timeout-minutes = {TIMEOUT_MINUTES}",
-        *job_subject,
-        f"steps = [{_quote(step)}]",
-        f"artifacts = {{ art = {{ path = {_quote(ARTIFACT['path'])}, kind = {_quote(ARTIFACT['kind'])} }} }}",
-        "",
-        f"[{base}.jobs.pick]",
-        'title = "Pick the good ones"',
-        'needs = ["generate"]',
-        f"gate = {_quote(GATE_TEXT)}",
-        "",
-    ])
+        *_job_lines(base, "Generate on ComfyUI", job_subject, step, MODEL_ARTIFACTS if models else {"art": ARTIFACT}),
+    ]
+    if models:
+        lines += _folder_lines(f"{base}{FOLDER_PIPELINE_SUFFIX}", title, engine_dir)
+    return "\n".join(lines)
 
 
 def _table(parent, key):
@@ -210,11 +257,38 @@ def _check_steps(job, key, problems, todo=False, reads_file=False):
     return steps
 
 
-def _check_generate(job, key, engine_dir, problems, todo=False):
+def _check_machine(job, key, problems):
     if MACHINE_LABEL not in (job.get("runs-on") if isinstance(job.get("runs-on"), list) else []):
         problems.append(f"{key}.runs-on: must hold \"{MACHINE_LABEL}\", the machine with ComfyUI")
     if type(job.get("timeout-minutes")) is not int:
         problems.append(f"{key}.timeout-minutes: missing (a run must end)")
+    if "long-run" in job:
+        problems.append(f"{key}.long-run: a generation is a job of the CI, not a long run")
+
+
+def _check_artifacts(job, key, models, problems):
+    """`models`: the job hands on 3D models, so each of MODEL_ARTIFACTS under its name and nothing else; without, the images under
+    any name."""
+    artifacts = _table(job, "artifacts")
+    if not artifacts:
+        problems.append(f"{key}.artifacts: missing, the images are not handed on")
+    elif not models:
+        for name, artifact in artifacts.items():
+            if artifact != ARTIFACT:
+                problems.append(f"{key}.artifacts.{name}: must be {_toml(ARTIFACT)}")
+    else:
+        for name, artifact in MODEL_ARTIFACTS.items():
+            if name not in artifacts:
+                problems.append(f"{key}.artifacts.{name}: missing, must be {_toml(artifact)}")
+            elif artifacts[name] != artifact:
+                problems.append(f"{key}.artifacts.{name}: must be {_toml(artifact)}")
+        for name in artifacts:
+            if name not in MODEL_ARTIFACTS:
+                problems.append(f"{key}.artifacts.{name}: is not one of {', '.join(MODEL_ARTIFACTS)}")
+
+
+def _check_generate(job, key, engine_dir, models, problems, todo=False):
+    _check_machine(job, key, problems)
     if todo:
         if SUBJECT_ENV in (_table(job, "env") or {}):
             problems.append(f"{key}.env.{SUBJECT_ENV}: must be absent: a second naming of a todo param would carry `todo:<id>`, the text is in {SUBJECT_FILE_PARAM}")
@@ -226,23 +300,62 @@ def _check_generate(job, key, engine_dir, problems, todo=False):
         problems.append(f"{key}.steps: no step runs {script}")
     if todo and not any(SUBJECT_FILE_ARGS in step for step in steps):
         problems.append(f"{key}.steps: no step has `{SUBJECT_FILE_ARGS}`: the todo param is read from its file")
-    artifacts = _table(job, "artifacts")
-    if not artifacts:
-        problems.append(f"{key}.artifacts: missing, the images are not handed on")
-    else:
-        for name, artifact in artifacts.items():
-            if artifact != ARTIFACT:
-                problems.append(f"{key}.artifacts.{name}: must be {{ path = \"{ARTIFACT['path']}\", kind = \"{ARTIFACT['kind']}\" }}")
-    if "long-run" in job:
-        problems.append(f"{key}.long-run: a generation is a job of the CI, not a long run")
+    _check_artifacts(job, key, models, problems)
 
 
-def _check_pick(job, key, problems, todo=False):
+def _check_folder_steps(job, key, problems):
+    steps = job.get("steps", [])
+    if not isinstance(steps, list) or not all(isinstance(step, str) for step in steps):
+        problems.append(f"{key}.steps: must be a list of commands")
+        return []
+    for step in steps:
+        for name in PARAM_USE.findall(step):
+            why = f"it goes through env.{FOLDER_ENV}" if name == "folder" else "this pipeline has no parameter for a command"
+            problems.append(f"{key}.steps: ${{params.{name}}} is spliced into a command ({step!r}): {why}")
+    return steps
+
+
+def _check_folder_generate(job, key, engine_dir, problems):
+    _check_machine(job, key, problems)
+    if _table(job, "env") is None or job["env"].get(FOLDER_ENV) != FOLDER_PARAM:
+        problems.append(f"{key}.env.{FOLDER_ENV}: must be exactly \"{FOLDER_PARAM}\"")
+    script = f"{engine_dir}/{FOLDER_SCRIPT}"
+    if not any(script in step for step in _check_folder_steps(job, key, problems)):
+        problems.append(f"{key}.steps: no step runs {script}")
+    _check_artifacts(job, key, True, problems)
+
+
+def _check_gate(job, key, problems):
     if job.get("needs") != ["generate"]:
         problems.append(f"{key}.needs: must be [\"generate\"]")
     if not isinstance(job.get("gate"), str) or not job["gate"].strip():
         problems.append(f"{key}.gate: missing, nobody picks")
-    _check_steps(job, key, problems, todo)
+
+
+def _check_jobs(node, base, generate, check_steps, problems):
+    """The jobs of a pipeline: `generate(job, key)` holds the job of that name, `pick` is the gate, and `check_steps(job, key)` holds
+    the commands of every other job and of `pick`."""
+    jobs = _table(node, "jobs") or {}
+    for name in ("generate", "pick"):
+        key = f"{base}.jobs.{name}"
+        job = _table(jobs, name)
+        if job is None:
+            problems.append(f"{key}: missing")
+        elif name == "generate":
+            generate(job, key)
+        else:
+            _check_gate(job, key, problems)
+            check_steps(job, key)
+    for name, job in jobs.items():
+        if name not in ("generate", "pick") and isinstance(job, dict):
+            check_steps(job, f"{base}.jobs.{name}")
+
+
+def _check_folder_pipeline(node, base, engine_dir, problems):
+    if _table(_table(node, "params") or {}, "folder") is None:
+        problems.append(f"{base}.params.folder: missing")
+    _check_jobs(node, base, lambda job, key: _check_folder_generate(job, key, engine_dir, problems),
+                lambda job, key: _check_folder_steps(job, key, problems), problems)
 
 
 def _check_subject_param(param, key, todo_tag, problems):
@@ -268,7 +381,8 @@ def _check_subject_param(param, key, todo_tag, problems):
 def check(pipelines_file, game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, todo_tag=None):
     """What of the file's pipeline `pipeline` does not fit the game's presets and the script, one sentence each, naming its key; an
     empty list when it holds. `engine_dir` is where the game's steps find the script. The form is the file's own (a `todo` on the
-    param `subject` or none); `todo_tag` also demands the todo form with exactly that tag."""
+    param `subject` or none); `todo_tag` also demands the todo form with exactly that tag. The pipeline of a folder of the inbox
+    beside it is held too when the file has it, and is not demanded."""
     import tomllib
 
     if todo_tag is not None and _tag_problem(todo_tag):
@@ -287,7 +401,7 @@ def check(pipelines_file, game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEF
         return [f"{base}: missing in {path}"]
     problems = []
     params = _table(node, "params") or {}
-    jobs = _table(node, "jobs") or {}
+    models = bool(model_presets(game_root))
     for name in ("preset", "count", "subject"):
         if _table(params, name) is None:
             problems.append(f"{base}.params.{name}: missing")
@@ -296,15 +410,10 @@ def check(pipelines_file, game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEF
     if _table(params, "count"):
         _check_count_param(params["count"], f"{base}.params.count", problems)
     todo = _check_subject_param(params["subject"], f"{base}.params.subject", todo_tag, problems) if _table(params, "subject") else False
-    for name in ("generate", "pick"):
-        job = _table(jobs, name)
-        if job is None:
-            problems.append(f"{base}.jobs.{name}: missing")
-        elif name == "generate":
-            _check_generate(job, f"{base}.jobs.{name}", engine_dir, problems, todo)
-        else:
-            _check_pick(job, f"{base}.jobs.{name}", problems, todo)
-    for name, job in jobs.items():
-        if name not in ("generate", "pick") and isinstance(job, dict):
-            _check_steps(job, f"{base}.jobs.{name}", problems, todo)
+    _check_jobs(node, base, lambda job, key: _check_generate(job, key, engine_dir, models, problems, todo),
+                lambda job, key: _check_steps(job, key, problems, todo), problems)
+    folder = f"{pipeline}{FOLDER_PIPELINE_SUFFIX}"
+    folder_node = _table(_table(document, "pipelines"), folder)
+    if folder_node is not None:
+        _check_folder_pipeline(folder_node, f"pipelines.{folder}", engine_dir, problems)
     return problems

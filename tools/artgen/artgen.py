@@ -37,8 +37,9 @@ Blender, `--out` the input, a bad `--triangles`). A preset's `cleanup` makes `ge
 exit codes.
 
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
-`--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
-presets or ci_generate.py, one line each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML needs `tomllib`).
+`--title` names the game, the folder's name by default; a game with a model preset gets `artgen-folder` too, the run over a folder
+of the inbox); with `--check FILE` it says instead what of the file no longer fits the presets or the pipelines' scripts, one line
+each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML needs `tomllib`).
 `--todo-tag TAG` prints the todo form instead: the subject is free text or an open todo entry of the area `artgen` with that tag, read
 from its file (`--subject-file`); a bad tag is an error (exit 1). With `--check` it demands the todo form with that tag; the check
 holds either form without it.
