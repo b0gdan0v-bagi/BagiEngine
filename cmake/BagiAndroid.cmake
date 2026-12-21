@@ -15,7 +15,7 @@ function(be_android_configure_target TARGET_NAME)
         message(FATAL_ERROR "be_android_configure_target(${TARGET_NAME}): APP_ROOT is required")
     endif()
 
-    set(ENGINE_ANDROID_SHADER_DIR "" CACHE PATH "A folder a desktop cook wrote (<desktop build>/cooked/<Game>): the APK takes the .shaderbin files of its layer<k>/config/shaders")
+    set(ENGINE_ANDROID_SHADER_DIR "" CACHE PATH "A folder a desktop cook wrote (<desktop build>/cooked/<App>): the APK takes the .shaderbin files of its layer<k>/config/shaders")
 
     # SDL's activity finds the library by the name the manifest of the APK gives it, so the name stays the target's
     set_target_properties(${TARGET_NAME} PROPERTIES OUTPUT_NAME ${TARGET_NAME})

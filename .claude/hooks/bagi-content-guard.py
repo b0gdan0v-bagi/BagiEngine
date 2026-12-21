@@ -2,9 +2,9 @@
 """PreToolUse hook of Claude Code: warns a model that writes a content XML by hand and denies a hand write of a generated one.
 
 Content (scene, node files, screens, configs, the sprite library: an .xml under a `config` or `assets` folder of the engine
-or of a game) is changed through the control API, the skill `content-edit`; a change of what a file may say is a step of
-tools/migrate. The line of .claude/settings.json, the same in the engine and in a game, runs this script for Write, Edit and
-MultiEdit (the engine's copy first, then the game's own).
+or of an app) is changed through the control API, the skill `content-edit`; a change of what a file may say is a step of
+tools/migrate. The line of .claude/settings.json, the same in the engine and in an app, runs this script for Write, Edit and
+MultiEdit (the engine's copy first, then the app's own).
 
 Contract: reads the hook's JSON from stdin; for a content file prints one JSON object whose `additionalContext` reaches the
 model, otherwise prints nothing. Exits 0 whatever happens, a malformed input included. It warns and blocks only one thing: an

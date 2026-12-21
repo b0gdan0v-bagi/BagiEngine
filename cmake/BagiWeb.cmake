@@ -426,8 +426,8 @@ endfunction()
 # web-release (compile_commands.json) and on its link line, and Debug is -O0 -g
 if(EMSCRIPTEN)
     # tools/export also points it at staged copies of the XML config/ folders, to leave scenes out of the page
-    set(ENGINE_WEB_COOKED_DIR "" CACHE PATH "A folder a desktop cook wrote (<desktop build>/cooked/<Game>): the page preloads its layer<k>/config in place of the XML config/ folders")
-    set(ENGINE_WEB_SHADER_DIR "" CACHE PATH "A folder a desktop cook wrote (<desktop build>/cooked/<Game>): the page preloads the .shaderbin files of its layer<k>/config/shaders over the XML config/ folders")
+    set(ENGINE_WEB_COOKED_DIR "" CACHE PATH "A folder a desktop cook wrote (<desktop build>/cooked/<App>): the page preloads its layer<k>/config in place of the XML config/ folders")
+    set(ENGINE_WEB_SHADER_DIR "" CACHE PATH "A folder a desktop cook wrote (<desktop build>/cooked/<App>): the page preloads the .shaderbin files of its layer<k>/config/shaders over the XML config/ folders")
 
     # The level of the Release build, compile and link (-Oz is smaller, see the size table in tools/web/CLAUDE.md). A cache variable only so
     # that the two can be compared; the plain variables below win over CMAKE_*_FLAGS_RELEASE of the cache

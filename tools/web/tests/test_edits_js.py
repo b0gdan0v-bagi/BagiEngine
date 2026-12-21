@@ -661,7 +661,7 @@ class EditsJsTest(unittest.TestCase):
 
     def check_the_zip(self, scratch: Path):
         package = read_package(scratch / "export.zip")
-        self.assertEqual(package.manifest.game, "Demo")
+        self.assertEqual(package.manifest.app, "Demo")
         self.assertEqual(package.manifest.content_version, 7)
         self.assertEqual(package.manifest.commits, {"engine": "0123abc", "game": "f" * 40})
         self.assertEqual(package.manifest.page, "https://example.org/play/demo/index.html")

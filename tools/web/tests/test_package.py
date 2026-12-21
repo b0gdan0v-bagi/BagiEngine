@@ -145,12 +145,12 @@ class PackageTest(unittest.TestCase):
         (self.build / "Other.wasm").write_bytes(b"y")
         with self.assertRaisesRegex(package.PackageError, "--app"):
             self.run_package()
-        manifest = self.run_package(game="Other")
+        manifest = self.run_package(app="Other")
         self.assertEqual(manifest["game"], "Other")
 
     def test_an_unknown_game_is_an_error(self):
         with self.assertRaisesRegex(package.PackageError, "Nope.html"):
-            self.run_package(game="Nope")
+            self.run_package(app="Nope")
 
     def test_a_build_folder_that_does_not_exist_is_an_error(self):
         with self.assertRaisesRegex(package.PackageError, "not a folder"):

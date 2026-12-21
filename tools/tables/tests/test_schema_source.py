@@ -39,8 +39,8 @@ def test_the_game_found_by_its_preset_gives_the_same_config(workspace: Workspace
     ("variable", "message"),
     [
         ("FAKE_SCHEMA_VERSION=2", "the schema has version 2"),
-        ("FAKE_SCHEMA_REFUSE=1", "the game refused 'schema'"),
-        ("FAKE_SCHEMA_REFUSE=1", "without the control method `schema`: update the engine and build the game again"),
+        ("FAKE_SCHEMA_REFUSE=1", "the app refused 'schema'"),
+        ("FAKE_SCHEMA_REFUSE=1", "without the control method `schema`: update the engine and build the app again"),
     ],
 )
 def test_a_game_that_cannot_give_the_schema_is_exit_2_and_writes_nothing(
@@ -58,7 +58,7 @@ def test_a_game_that_fails_the_schema_for_another_reason_gets_no_hint_about_the_
     monkeypatch.setenv("FAKE_SCHEMA_ERROR", "illegal_action")
     assert main(import_args(workspace, "--exe", str(fake_game))) == 2
     error = capsys.readouterr().err
-    assert "the game refused 'schema': illegal_action" in error
+    assert "the app refused 'schema': illegal_action" in error
     assert "control method" not in error
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The generation step of a game's `artgen` CI pipeline (tools/artgen/ci/CLAUDE.md). Standard library only.
+The generation step of an app's `artgen` CI pipeline (tools/artgen/ci/CLAUDE.md). Standard library only.
 
     ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --app-root . --preset <name> --count 4
                                           [--subject-file <file>] [--seed N] [--out <folder>] [--generator comfyui|fake] [--url URL]
@@ -11,11 +11,11 @@ todo entry (a pipeline param with `todo`) is the file the CI writes (`--subject-
 MAX_FILE_BYTES with the title, a blank line and the body, joined into one line (every run of whitespace is one space) and, past
 MAX_FILE_SUBJECT characters, cut at the last space within the limit (a hard cut without one); the run says so on stdout (`subject
 cut: ...`, a line that does not start with `[`). The file wins when `ARTGEN_SUBJECT` is set too. `--count` is read here (1 to
-MAX_CI_COUNT, of each object), as the CI hands it over as plain text, and the preset is a name the game (or the engine's starters) has.
+MAX_CI_COUNT, of each object), as the CI hands it over as plain text, and the preset is a name the app (or the engine's starters) has.
 
 A subject file whose text has a line `subjects:` orders many objects in one run: every line after it (blank and `#` lines aside)
 is `- name: text` or `- name [preset]: text` (the dash is optional; without a preset the run's). `--count` pictures are made of each,
-as `<name>_<seed>.png`, with seeds unique in the run, and a picture `artgen/sketches/<name>.png` of the game root is the shape of
+as `<name>_<seed>.png`, with seeds unique in the run, and a picture `artgen/sketches/<name>.png` of the app root is the shape of
 that object (a `structure` reference). One object, or a count above the service's most, is made in several service runs; extra
 images of a preset's `regenerate` are made only for a plain run that fits one.
 
@@ -33,7 +33,7 @@ left. `--keep-comfyui` leaves what this run started and ends a lease on it (`art
 Nothing is ever installed from here.
 
 A paid provider (one with no `local_setup`: Gemini) is refused whatever the generator: a page must not spend money, and the CI
-machine holds no key. The images go to `CI_OUT` (default `<game root>/artgen/out/ci`), an empty or new folder: a run's folder is its
+machine holds no key. The images go to `CI_OUT` (default `<app root>/artgen/out/ci`), an empty or new folder: a run's folder is its
 own, and it is what the pipeline's `artifacts` hands on. The progress is ninja-like lines `[k/n] <file name>`, one per finished image
 (`n` grows by the extra images of a preset's `regenerate`), which the CI reads for its percent; no other line starts that way.
 """
@@ -182,7 +182,7 @@ def count_of(text):
 
 
 def preset_of(app_root, name):
-    """The game's (or an engine starter) preset by name; a Refusal for a bad name, a broken file or a paid provider."""
+    """The app's (or an engine starter) preset by name; a Refusal for a bad name, a broken file or a paid provider."""
     if not artgen_preset.PRESET_NAME.match(name or ""):
         raise Refusal(f"--preset must be a preset name of 1 to 64 of A-Z a-z 0-9 _ -, not {name!r}")
     try:
@@ -349,12 +349,12 @@ def run(args, requests):
 
 def main(argv=None, environ=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--app-root", required=True, help="the game repository (its artgen/presets/)")
-    parser.add_argument("--preset", required=True, help="a preset name of the game or the engine")
+    parser.add_argument("--app-root", required=True, help="the app repository (its artgen/presets/)")
+    parser.add_argument("--preset", required=True, help="a preset name of the app or the engine")
     parser.add_argument("--count", required=True, help=f"{MIN_COUNT} to {MAX_CI_COUNT}, of each object")
     parser.add_argument("--subject-file", help=f"a UTF-8 file with the subject instead of {SUBJECT_ENV} (cut to {MAX_FILE_SUBJECT} characters, which the run says)")
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--out", help=f"the folder of the images (default <game root>/{CI_OUT})")
+    parser.add_argument("--out", help=f"the folder of the images (default <app root>/{CI_OUT})")
     parser.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
     parser.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
     parser.add_argument("--keep-comfyui", action="store_true", help="leave the ComfyUI this run started (or found left) running, also when `start --auto-stop` armed it")

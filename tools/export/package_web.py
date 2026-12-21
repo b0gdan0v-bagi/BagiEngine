@@ -30,12 +30,12 @@ class Manifest:
 
 
 def read_manifest(path: Path) -> Manifest:
-    """The manifest of a game's web target (cmake/BagiExport.cmake): there from the configure on."""
+    """The manifest of an app's web target (cmake/BagiExport.cmake): there from the configure on."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return Manifest(engine_root=Path(data["engineRoot"]), app_root=Path(data["appRoot"]))
     except FileNotFoundError as error:
-        raise PackageError(f"no export manifest {path}: the target is not a game executable") from error
+        raise PackageError(f"no export manifest {path}: the target is not an app executable") from error
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise PackageError(f"cannot read the export manifest {path}: {error!r}") from error
 
@@ -47,8 +47,8 @@ def check_output(out: Path, manifest: Manifest, project_dir: Path, build_dir: Pa
 
 
 def stage_content(manifest: Manifest, folder: Path, excluded_scenes: Sequence[str], checkpoint: Callable[[], None]) -> None:
-    """Makes `folder` anew with a copy of the config/ of the engine and the game, laid out as a cook's output (so that
-    ENGINE_WEB_COOKED_DIR can name it), and removes the scenes from it. PackageError when the game's web/config/ has scenes of its
+    """Makes `folder` anew with a copy of the config/ of the engine and the app, laid out as a cook's output (so that
+    ENGINE_WEB_COOKED_DIR can name it), and removes the scenes from it. PackageError when the app's web/config/ has scenes of its
     own."""
     # That layer wins over the copies and ENGINE_WEB_COOKED_DIR does not reach it
     overlay_scenes = manifest.app_root / "web" / "config" / scenes.XML_NAME

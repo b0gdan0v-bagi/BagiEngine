@@ -1,6 +1,6 @@
 """The findings of a QA session and the checks that make them: pure functions over control answers, with no process and no I/O.
 
-Only `load_invariants` reads a file (the game's invariants module, `tools/qa/CLAUDE.md`). Standard library only.
+Only `load_invariants` reads a file (the app's invariants module, `tools/qa/CLAUDE.md`). Standard library only.
 
     findings = check_ui_tree(session.call("ui_tree")) + check_version(previous_version, version_of(answer))
     bugs, known = apply_known(findings, invariants.known_deviations)
@@ -53,11 +53,11 @@ QUIT_METHOD = "quit"  # the call that ends a session is not a line of its record
 
 
 class InvariantsError(Exception):
-    """A game's invariants module that cannot be used at all: missing, not Python that imports, or a member of the wrong shape."""
+    """An app's invariants module that cannot be used at all: missing, not Python that imports, or a member of the wrong shape."""
 
 
 class Violation(NamedTuple):
-    """What a game's check reports: the stable name of the broken rule and a message with the numbers."""
+    """What an app's check reports: the stable name of the broken rule and a message with the numbers."""
 
     name: str
     message: str
@@ -81,7 +81,7 @@ class Finding:
 
     `name` is the stable key a reproduction is matched by. `call_index` is the 1-based number of the recorded call after which it showed
     (0 until the session sets it). `expect` is the scenario expectation that would have caught it on that line: None when the format
-    cannot say it, `{}` when a plain line already fails (a call with no `error` expectation that the game refused). `shots` are file names.
+    cannot say it, `{}` when a plain line already fails (a call with no `error` expectation that the app refused). `shots` are file names.
     """
 
     kind: str
@@ -113,7 +113,7 @@ class Finding:
 
 @dataclass
 class Invariants:
-    """A game's invariants module: its optional checks and the names that are not bugs. `path` is only for messages."""
+    """An app's invariants module: its optional checks and the names that are not bugs. `path` is only for messages."""
 
     path: str
     check_state: Callable[..., Any] | None = None
@@ -141,7 +141,7 @@ def check_ui_tree(tree: Any) -> list[Finding]:
     """One finding per canvas of a `ui_tree` answer that is not laid out or has validator issues; the issue text is in the message.
 
     A hidden canvas (`visible: false`) needs no layout, since a screen never shown has none; a canvas without the member counts as shown.
-    A tree of another shape is not a finding here: the control answers are the game's contract, and a missing member would only hide the rest.
+    A tree of another shape is not a finding here: the control answers are the app's contract, and a missing member would only hide the rest.
     """
     canvases = tree.get("canvases") if isinstance(tree, dict) else None
     if not isinstance(canvases, list):
@@ -186,7 +186,7 @@ def check_version(previous: int | None, current: int | None) -> list[Finding]:
 
 
 def check_action_accepted(action: dict[str, Any], listed: Sequence[dict[str, Any]], error_code: str | None) -> list[Finding]:
-    """A finding when the game refused (`error_code`) an action that `list_actions` had offered. A refusal of an action nobody listed is not one.
+    """A finding when the app refused (`error_code`) an action that `list_actions` had offered. A refusal of an action nobody listed is not one.
 
     Any code counts, not only `illegal_action`: a listed action that is `invalid_params` is as wrong.
     """
@@ -214,7 +214,7 @@ def apply_known(findings: Iterable[Finding], known: Iterable[str]) -> tuple[list
 
 
 def load_invariants(path: str | Path) -> Invariants:
-    """Loads the invariants module at `path` by its path, never through `sys.path` (a game's `tests/qa/invariants.py` must not shadow a module).
+    """Loads the invariants module at `path` by its path, never through `sys.path` (an app's `tests/qa/invariants.py` must not shadow a module).
 
     Every member is optional. InvariantsError for a file that cannot be read or run, or a member of the wrong shape. The source is run
     without a byte-code cache, so nothing is written next to the file.
@@ -245,14 +245,14 @@ def load_invariants(path: str | Path) -> Invariants:
 
 
 def run_state_checks(module: Invariants | None, answer: dict[str, Any], previous: dict[str, Any] | None) -> list[Finding]:
-    """The game's `check_state(answer, previous)` as findings; no module or no such function: none. A raising module is a `qa.module_error` finding."""
+    """The app's `check_state(answer, previous)` as findings; no module or no such function: none. A raising module is a `qa.module_error` finding."""
     if module is None or module.check_state is None:
         return []
     return _run(module, STATE_CHECK, module.check_state, answer, previous)
 
 
 def run_action_checks(module: Invariants | None, action: dict[str, Any], result: Any, before: dict[str, Any] | None, after: dict[str, Any] | None) -> list[Finding]:
-    """The game's `check_action(action, result, before, after)` as findings, with the same rules as `run_state_checks`.
+    """The app's `check_action(action, result, before, after)` as findings, with the same rules as `run_state_checks`.
 
     `result` is the answer of the action (None when it was refused), `before` and `after` the full `get_state` answers around it.
     """
@@ -262,7 +262,7 @@ def run_action_checks(module: Invariants | None, action: dict[str, Any], result:
 
 
 def run_monkey_moves(module: Invariants | None, answer: dict[str, Any], moves: list[Move]) -> tuple[list[Move], list[Finding]]:
-    """The game's `monkey_moves(answer, moves)`: the list the monkey picks from, and the findings of the call.
+    """The app's `monkey_moves(answer, moves)`: the list the monkey picks from, and the findings of the call.
 
     `answer` is the full `get_state` result, `moves` the generic candidates. No module or no such function: `moves` unchanged. A module that raises
     or returns anything but a list of `Move` leaves `moves` as they were and reports a `qa.module_error` finding, as the checks do.

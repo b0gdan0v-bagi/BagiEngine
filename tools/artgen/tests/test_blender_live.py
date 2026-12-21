@@ -94,7 +94,7 @@ def test_a_chosen_file_names_its_game_and_virtual_path(tmp_path):
 def test_the_machine_map_and_the_other_settings_keep_each_other(tmp_path):
     root = make_game(tmp_path)
     write_settings(engineProgram="build/Game")
-    assert blender_publish.remember_game_root(root) == "game"
+    assert blender_publish.remember_app_root(root) == "game"
     artgen_setup.remember_root(tmp_path / "ComfyUI")
     assert read_settings()["engineProgram"] == "build/Game"
     assert blender_publish.app_root("game") == root.resolve()
@@ -105,7 +105,7 @@ def test_the_machine_map_and_the_other_settings_keep_each_other(tmp_path):
 def test_settings_that_cannot_be_read_are_not_overwritten(tmp_path):
     Path(comfyui_check.LOCAL_SETTINGS).write_text("{ broken", encoding="utf-8")
     with pytest.raises(blender_publish.PublishError):
-        blender_publish.remember_game_root(make_game(tmp_path))
+        blender_publish.remember_app_root(make_game(tmp_path))
     assert Path(comfyui_check.LOCAL_SETTINGS).read_text(encoding="utf-8") == "{ broken"
 
 

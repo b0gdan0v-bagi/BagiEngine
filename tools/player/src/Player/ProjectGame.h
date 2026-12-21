@@ -17,7 +17,7 @@ namespace BECore::Player {
     class ProjectGame : public IApp {
         BE_CLASS(ProjectGame)
     public:
-        /// Takes the manifest of the open project; without one the game is `Player` and shows the scene `NoProject`
+        /// Takes the manifest of the open project; without one the app is `Player` and shows the scene `NoProject`
         ProjectGame();
         ~ProjectGame() override = default;
 

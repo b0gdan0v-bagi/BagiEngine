@@ -26,7 +26,7 @@ if(ENGINE_BUILD_TESTS)
     be_add_app_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
     be_add_app_cook_test(BagiDemo)
     # BagiDemoAppSmoke: the macOS app of the demo, made from this build and run as on another person's Mac (tools/export/CLAUDE.md,
-    # "A game's app"). Not for a sanitizer build, whose runtime library no package carries
+    # "An app's macOS app"). Not for a sanitizer build, whose runtime library no package carries
     if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND Python3_FOUND AND ENGINE_WITH_REMOTE_CONTROL AND NOT ENGINE_SANITIZE AND NOT ENGINE_FUZZ
        AND NOT CMAKE_CONFIGURATION_TYPES)
         add_test(NAME BagiDemoAppSmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_app_smoke.py

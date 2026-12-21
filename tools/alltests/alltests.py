@@ -4,7 +4,7 @@ base branch, in a worktree and a build folder of its own, with the result kept p
     python3 tools/alltests/alltests.py                                   # the tip of the local main of this repository
     python3 tools/alltests/alltests.py --commit HEAD                      # the commit HEAD names (the deploy gate's hint)
     python3 tools/alltests/alltests.py --suite apk                        # a smaller set, the test preset <p>-apk, recorded apart
-    python3 engine/tools/alltests/alltests.py --repo . --area mahjong     # a game, for itself
+    python3 engine/tools/alltests/alltests.py --repo . --area mahjong     # an app, for itself
     python3 tools/alltests/alltests.py --dry-run                          # the same run; the store and the results file are not written
 
 The steps, in order (each command is printed before it runs; its output goes to <work>/logs/):
@@ -13,7 +13,7 @@ The steps, in order (each command is printed before it runs; its output goes to 
      run included, it holds off the idle sleep of the Mac;
   1. the worktree <work>/worktree of the repository, detached at the commit (made on the first run); every submodule that is
      initialised in the repository is cloned from that local copy, so nothing is fetched from a remote; the repository's .venv
-     (and engine/.venv of a game) is linked into it, so the configure finds the Python of the reflection generator;
+     (and engine/.venv of an app) is linked into it, so the configure finds the Python of the reflection generator;
   2. cmake --preset <p>, cmake --build --preset <p> (every target), ctest --preset <p>-all (<p>-<suite> with --suite), and once
      more with --rerun-failed: a test that passes the second time is reported as flaky and is not a failure;
   3. the result of the commit goes to <work>/results.json (alltests_results.py), which the deploy scripts read; a suite's result
@@ -144,7 +144,7 @@ def ctest_preset(preset: str, suite: str = "") -> str:
 
 
 def entry_prefix(area: str) -> str:
-    """The ids of the store are global, so an area other than the engine's is part of the id: a game's failure never lands in the
+    """The ids of the store are global, so an area other than the engine's is part of the id: an app's failure never lands in the
     entry of another repository. The engine's ids stay `alltests-<test>`, so its open entries keep working."""
     if area == DEFAULT_AREA:
         return ENTRY_PREFIX
@@ -213,7 +213,7 @@ def link_venvs(repo: Path, worktree: Path) -> None:
     """Each venv of `repo` that the build looks for is linked into the worktree, as the loop's workers share theirs.
 
     A venv the worktree already has, or a link that leads to one, is kept; a link that leads nowhere is made again; a folder whose
-    parent is not in the worktree (a game whose engine/ is not initialised) is left out."""
+    parent is not in the worktree (an app whose engine/ is not initialised) is left out."""
     for folder in VENV_FOLDERS:
         origin, target = repo / folder, worktree / folder
         if not origin.is_dir() or target.exists() or not target.parent.is_dir():
@@ -591,13 +591,13 @@ def suite_name(text: str) -> str:
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run every test of a repository on a commit of its base branch and record the result.")
-    parser.add_argument("--repo", type=Path, default=Path.cwd(), help="the repository to test (default: the current folder); a game names its root")
+    parser.add_argument("--repo", type=Path, default=Path.cwd(), help="the repository to test (default: the current folder); an app names its root")
     parser.add_argument("--main-checkout", action="store_true", help="test from the main checkout of the repository --repo is a worktree of: a pipeline's worktree has no .venv and no .env")
     parser.add_argument("--base", default=DEFAULT_BASE, help=f"the local base branch whose tip is tested (default: {DEFAULT_BASE})")
     parser.add_argument("--commit", help="test this commit instead of the base tip (the deploy gate: the commit to deploy)")
     parser.add_argument("--preset", default=DEFAULT_PRESETS.get(platform.system()), help="the configure preset; the tests run with <preset>-all, or <preset>-<suite> (default: macos-debug on macOS)")
     parser.add_argument("--suite", type=suite_name, help="run the test preset <preset>-<suite> instead of every test; its result is recorded apart and passes no gate that asks for the full run")
-    parser.add_argument("--area", default=DEFAULT_AREA, help=f"the todo area of the entries (default: {DEFAULT_AREA}; a game names its own)")
+    parser.add_argument("--area", default=DEFAULT_AREA, help=f"the todo area of the entries (default: {DEFAULT_AREA}; an app names its own)")
     parser.add_argument("--work-dir", type=Path, help=f"the worktree, build, logs and results folder (default: ~/.cache/bagi-alltests/<repository>, {results.HOME_VARIABLE} moves the parent)")
     parser.add_argument("--max-entries", type=int, default=DEFAULT_MAX_ENTRIES, help=f"more failing tests than this file one entry for all (default: {DEFAULT_MAX_ENTRIES})")
     parser.add_argument("--dry-run", action="store_true", help="run the build and the tests, but write nothing to the todo store or the results file")

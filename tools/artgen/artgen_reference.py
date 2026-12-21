@@ -155,7 +155,7 @@ def _image_extension(head):
 
 
 def _image_path(app_root, image):
-    """The file `image` names. A relative path is read from the game root and may never leave it: a request of the control API
+    """The file `image` names. A relative path is read from the app root and may never leave it: a request of the control API
     chooses it, and what it names is sent to another program. The `..` segments are refused by name, a link out of the root and
     a drive-relative path by where they end up. A path that starts with two slashes (UNC and device paths) is refused: reading it
     would make Windows connect to a host the client picked."""
@@ -165,13 +165,13 @@ def _image_path(app_root, image):
     if candidate.is_absolute():
         return candidate
     if not app_root:
-        raise ReferenceImageError(f"the reference image '{image}' is relative and there is no game root to read it from")
+        raise ReferenceImageError(f"the reference image '{image}' is relative and there is no app root to read it from")
     if candidate.drive or candidate.root or "\\" in image or "\0" in image or ".." in image.split("/"):
-        raise ReferenceImageError(f"the reference image '{image}' must be a '/'-separated path under the game root, without '..', or an absolute path")
+        raise ReferenceImageError(f"the reference image '{image}' must be a '/'-separated path under the app root, without '..', or an absolute path")
     root = Path(app_root).resolve()
     path = (root / candidate).resolve()
     if not path.is_relative_to(root):
-        raise ReferenceImageError(f"the reference image '{image}' is outside the game root")
+        raise ReferenceImageError(f"the reference image '{image}' is outside the app root")
     return path
 
 

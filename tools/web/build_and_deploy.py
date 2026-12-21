@@ -1,4 +1,4 @@
-"""One command from the sources to the Railway service: configure and build the game for the web, package the output, deploy it.
+"""One command from the sources to the Railway service: configure and build the app for the web, package the output, deploy it.
 
     python tools/web/build_and_deploy.py --app BagiStress --dry-run             # print the commands, run nothing
     python tools/web/build_and_deploy.py --app BagiStress                       # build and package into dist/
@@ -8,7 +8,7 @@
     python tools/web/build_and_deploy.py --target engine-demo --deploy           # a page of a site: the package goes up as one tar
     python tools/web/build_and_deploy.py --app BagiStress --preset web-editor   # the editor page, into build/web-editor-dist
 
-Run it from the root of the project that has the web presets (the engine, or a game that carries it); `--source-dir` names another.
+Run it from the root of the project that has the web presets (the engine, or an app that carries it); `--source-dir` names another.
 The steps, in order:
   0. cmake --preset <host> and cmake --build --preset <host> --target <app>Cook, <host> being the release preset of this OS: the page
      has no shader tools, so a desktop build cooks the shaders (shader_cook.py); --shader-dir FOLDER names a cook that exists and
@@ -21,7 +21,7 @@ The steps, in order:
      the staging, tools/alltests; --skip-alltests passes it, --dry-run only reports it), then stage Dockerfile, serve.py and
      dist/ in one folder and run `railway up <folder> --path-as-root --service <name> --detach` in it (the Railway CLI, logged in and the project linked with
      `railway link`, or RAILWAY_TOKEN of the project; the service must exist and its settings (builder Dockerfile, health check
-     /healthz) come from the game's Railway IaC file, not from the upload: tools/web/CLAUDE.md). A target's `project` and
+     /healthz) come from the app's Railway IaC file, not from the upload: tools/web/CLAUDE.md). A target's `project` and
      `environment` go to every railway command as --project and --environment, unless RAILWAY_TOKEN is set (railway_flags).
      A target that names a `site` and a `page` has no Railway step: the deploy gate as above, then the package folder is written as one
      tar, `bagi-ci drive put` puts it on the Google Drive and `POST https://<site>/api/v1/builds/<page>/drive` tells the site (site_upload.py)
@@ -89,7 +89,7 @@ SDK_FILES = (setup_emsdk.TOOLCHAIN_FILE, setup_emsdk.COMPILER_DRIVER, setup_emsd
 # alltests.py: 0 green, 3 red (a result is recorded), 1 an error (nothing is recorded)
 ALLTESTS_EXIT_RED = 3
 SETUP_EMSDK_SCRIPT = Path("CI") / "scripts" / "setup_emsdk.py"
-SDK_MISSING_MESSAGE = "the Emscripten SDK is not installed: run: python CI/scripts/setup_emsdk.py (in a game: python engine/CI/scripts/setup_emsdk.py)"
+SDK_MISSING_MESSAGE = "the Emscripten SDK is not installed: run: python CI/scripts/setup_emsdk.py (in an app: python engine/CI/scripts/setup_emsdk.py)"
 # The suffix of the presets of the single-thread page (CMakePresets.json: web-release-single-thread, web-debug-single-thread)
 SINGLE_THREAD_SUFFIX = "-single-thread"
 # The web build writes the page into build/<preset>/bin (cmake/BagiEngine.cmake, "Output Directories"); the single-thread presets have a
@@ -201,7 +201,7 @@ def head_commit(folder: Path) -> str | None:
 
 
 def engine_of(project: Path) -> Path:
-    """The engine a project builds with: `<project>/engine` of a game, else the project itself."""
+    """The engine a project builds with: `<project>/engine` of an app, else the project itself."""
     return project / "engine" if (project / "engine" / "tools" / "web" / PACKAGE_SCRIPT).is_file() else project
 
 
@@ -427,7 +427,7 @@ def fail(status: deploy_status.Status, message: str, code: int) -> int:
 def run(argv: list[str] | None = None, emsdk_dir: Path = EMSDK_DIR, which=shutil.which, runner=subprocess.run, gate=alltests_results.check,
         checkout=deploy_checkout.prepare, changes=alltests_results.uncommitted, upload=site_upload.upload,
         release_tag=publish_gate.release_tag) -> int:
-    parser = argparse.ArgumentParser(description="Build the game for the web, package it and deploy it to a Railway service or a page of a site.")
+    parser = argparse.ArgumentParser(description="Build the app for the web, package it and deploy it to a Railway service or a page of a site.")
     parser.add_argument("--target", help="a named target of <source>/web/targets.json: app, preset and the Railway service or the site page come from it, and no free option is allowed")
     parser.add_argument("--app", help=f"the app target (default: {DEFAULT_APP})")
     parser.add_argument("--preset", help=f"the web preset (default: {DEFAULT_PRESET})")

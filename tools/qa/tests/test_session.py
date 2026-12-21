@@ -73,7 +73,7 @@ def test_late_warning_after_quit_says_so(qa_game_exe, out_dir, monkeypatch):
     assert session.findings == []
     session.finish()
     (finding,) = session.findings
-    assert finding.name == "generic.log_warning" and "after the game quit" in finding.message and finding.details["late"]
+    assert finding.name == "generic.log_warning" and "after the app quit" in finding.message and finding.details["late"]
 
 
 def test_ui_issue_is_found_at_the_ui_tree_call(qa_game_exe, out_dir, monkeypatch):

@@ -93,7 +93,7 @@ def test_a_game_without_the_editor_is_stopped_and_the_guard_released(qa_game_exe
         session.launch(exe=str(qa_game_exe), editor=True, content_files=[content_file])
     assert isinstance(NoEditorError("x"), SessionError)
     assert len(released) == 1 and released[0][1] == []
-    assert not session._game.is_connected and content_file.read_text() == ORIGINAL
+    assert not session._app.is_connected and content_file.read_text() == ORIGINAL
     monkeypatch.setenv("QA_FAKE_EDITOR", "1")
     session.launch(exe=str(qa_game_exe), editor=True, content_files=[content_file])  # the session may try again
     session.finish()
@@ -273,7 +273,7 @@ def test_the_executable_must_belong_to_the_checkout_of_the_content_files(qa_game
     session = QaSession(out_dir, "a charter")
     with pytest.raises(SessionError, match="not in the checkout"):
         session.launch(exe=str(qa_game_exe), editor=True, content_files=[content_file])
-    assert content_file.read_text() == ORIGINAL and not session._game.is_connected
+    assert content_file.read_text() == ORIGINAL and not session._app.is_connected
 
 
 @pytest.fixture
@@ -348,8 +348,8 @@ def test_every_probe_of_a_shrink_is_guarded_and_starts_on_a_clean_overlay(qa_gam
 def test_an_editor_start_with_unknown_content_files_is_refused_before_the_game_starts(qa_game_exe, out_dir, content_file, monkeypatch):
     started = []
     session = QaSession(out_dir, "no content files")
-    original = session._game.launch
-    monkeypatch.setattr(session._game, "launch", lambda **kwargs: started.append(kwargs) or original(**kwargs))
+    original = session._app.launch
+    monkeypatch.setattr(session._app, "launch", lambda **kwargs: started.append(kwargs) or original(**kwargs))
     with pytest.raises(SessionError, match="content_files"):
         session.launch(exe=str(qa_game_exe), editor=True)
     assert started == []

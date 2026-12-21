@@ -1,4 +1,4 @@
-"""Assembles a built desktop game into a folder that runs by itself, from the manifest its build wrote. Standard library only.
+"""Assembles a built desktop app into a folder that runs by itself, from the manifest its build wrote. Standard library only.
 
 The layout, the manifest and the safety rules: tools/export/CLAUDE.md. The command line is export.py.
 """
@@ -67,7 +67,7 @@ def read_manifest(path: Path) -> Manifest:
             libraries=tuple(Library(Path(entry["source"]), entry["name"]) for entry in data["libraries"]),
         )
     except FileNotFoundError as error:
-        raise PackageError(f"no export manifest {path}: the target is not a game executable of a Ninja build") from error
+        raise PackageError(f"no export manifest {path}: the target is not an app executable of a Ninja build") from error
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise PackageError(f"cannot read the export manifest {path}: {error!r}") from error
     for file in (manifest.executable, manifest.notices, *(library.source for library in manifest.libraries)):
@@ -106,7 +106,7 @@ def _sibling(folder: Path, suffix: str) -> Path:
 
 
 def check_output(out: Path, content_roots: Sequence[Path], project_dir: Path, build_dir: Path) -> None:
-    """Refuses an output folder whose replacement could delete something of the owner's, or that a build or the game would read.
+    """Refuses an output folder whose replacement could delete something of the owner's, or that a build or the app would read.
 
     `out` is resolved. Nothing is written."""
     for protected in (project_dir, *content_roots):
@@ -126,7 +126,7 @@ def _skipped(_folder: str, names: list[str]) -> list[str]:
 
 
 def copy_content(root: Path, packaged: Path, checkpoint: Callable[[], None], folders: Sequence[str] = MOUNT_FOLDERS) -> None:
-    """Makes `packaged` and copies into it the `folders` of the content root `root`, without what no game reads."""
+    """Makes `packaged` and copies into it the `folders` of the content root `root`, without what no app reads."""
     def copy_file(source: str, target: str) -> None:
         checkpoint()
         shutil.copyfile(source, target)

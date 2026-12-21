@@ -18,8 +18,8 @@ Options:
   --dir REL_PATH  Only process files under this path (relative to project root).
   --dry-run       Report what would be removed without writing files.
 
-Run from project root; a game with the engine as a submodule runs engine/CI/scripts/strip_pch_includes.py
---root <the game> (the PCH is always the engine's). Reuses same ignore patterns as format_sources (vendored
+Run from project root; an app with the engine as a submodule runs engine/CI/scripts/strip_pch_includes.py
+--root <the app> (the PCH is always the engine's). Reuses same ignore patterns as format_sources (vendored
 paths excluded); BECore is not excluded so it can be processed by --dir.
 """
 

@@ -1,6 +1,6 @@
 """
-Publishes an exported `.glb` into a game's assets (tools/artgen/model3d/CLAUDE.md, "Live link"): where a linked model lies on this
-machine, and the replacement of the game's file once the engine has read the new one. No `bpy`: blender_live.py exports. Standard
+Publishes an exported `.glb` into an app's assets (tools/artgen/model3d/CLAUDE.md, "Live link"): where a linked model lies on this
+machine, and the replacement of the app's file once the engine has read the new one. No `bpy`: blender_live.py exports. Standard
 library only.
 """
 
@@ -13,7 +13,7 @@ import artgen_model
 import comfyui_check
 
 # The key of tools/artgen/local.json: the folder of each linked game on this machine, by the folder's name
-GAME_ROOTS_SETTING = "gameRoots"
+APP_ROOTS_SETTING = "gameRoots"
 ASSETS_DIR = "assets"
 
 
@@ -34,23 +34,23 @@ def _settings():
         return {}
     except (OSError, ValueError) as error:
         raise PublishError(f"{path} cannot be read: {error}") from error
-    if not isinstance(settings, dict) or not isinstance(settings.get(GAME_ROOTS_SETTING, {}), dict):
-        raise PublishError(f"{path} must be an object, and its {GAME_ROOTS_SETTING} an object too")
+    if not isinstance(settings, dict) or not isinstance(settings.get(APP_ROOTS_SETTING, {}), dict):
+        raise PublishError(f"{path} must be an object, and its {APP_ROOTS_SETTING} an object too")
     return settings
 
 
 def app_root(name):
-    folder = _settings().get(GAME_ROOTS_SETTING, {}).get(name)
+    folder = _settings().get(APP_ROOTS_SETTING, {}).get(name)
     if not isinstance(folder, str) or not folder:
-        raise PublishError(f"this machine has no folder for the game '{name}': link the model again")
+        raise PublishError(f"this machine has no folder for the app '{name}': link the model again")
     return Path(folder)
 
 
-def remember_game_root(folder):
+def remember_app_root(folder):
     """Writes the folder into local.json under its name, keeping every other key, and returns the name."""
     folder = Path(folder).resolve()
     settings = _settings()
-    settings[GAME_ROOTS_SETTING] = settings.get(GAME_ROOTS_SETTING, {}) | {folder.name: str(folder)}
+    settings[APP_ROOTS_SETTING] = settings.get(APP_ROOTS_SETTING, {}) | {folder.name: str(folder)}
     path = Path(comfyui_check.LOCAL_SETTINGS)
     part = path.with_name(f"{path.name}.{os.getpid()}.part")
     try:
@@ -65,34 +65,34 @@ def check_target(target):
     """A linked model is a virtual path `assets/.../<name>.glb`: nothing absolute, no `..` and no separator of another system."""
     parts = str(target).split("/")
     if len(parts) < 2 or parts[0] != ASSETS_DIR or any(part in ("", ".", "..") or "\\" in part or ":" in part for part in parts):
-        raise PublishError(f"'{target}' is not a path under {ASSETS_DIR}/ of a game")
+        raise PublishError(f"'{target}' is not a path under {ASSETS_DIR}/ of an app")
     if not parts[-1].endswith(artgen_model.MODEL_SUFFIX) or parts[-1] == artgen_model.MODEL_SUFFIX:
         raise PublishError(f"'{target}' does not name a {artgen_model.MODEL_SUFFIX} file")
     return "/".join(parts)
 
 
 def resolve_target(folder, target):
-    """The real file of `target` in the game at `folder`. A link may not lead it out of the game or to another kind of file."""
+    """The real file of `target` in the app at `folder`. A link may not lead it out of the app or to another kind of file."""
     root = Path(folder).resolve()
     if not (root / ASSETS_DIR).is_dir():
-        raise PublishError(f"{root} is not the folder of a game: it has no {ASSETS_DIR}/")
+        raise PublishError(f"{root} is not the folder of an app: it has no {ASSETS_DIR}/")
     path = (root / check_target(target)).resolve()
     if not path.is_relative_to(root) or path.suffix != artgen_model.MODEL_SUFFIX:
-        raise PublishError(f"'{target}' is a link out of the game or to another kind of file")
+        raise PublishError(f"'{target}' is a link out of the app or to another kind of file")
     return path
 
 
 def split_model_path(file):
-    """(game folder, virtual path) of a file chosen by its path: the game is what holds the nearest `assets` above it."""
+    """(app folder, virtual path) of a file chosen by its path: the app is what holds the nearest `assets` above it."""
     path = Path(os.path.abspath(file))
     for folder in path.parents:
         if folder.name == ASSETS_DIR:
             return folder.parent, check_target(f"{ASSETS_DIR}/{path.relative_to(folder).as_posix()}")
-    raise PublishError(f"{path} is not under the {ASSETS_DIR}/ folder of a game")
+    raise PublishError(f"{path} is not under the {ASSETS_DIR}/ folder of an app")
 
 
 def _engine_program(folder):
-    """`engineProgram` of local.json. A relative one is taken from the game first: Blender's working folder says nothing."""
+    """`engineProgram` of local.json. A relative one is taken from the app first: Blender's working folder says nothing."""
     program = artgen_model.engine_program()
     if program and not os.path.isabs(program) and (Path(folder) / program).is_file():
         return str(Path(folder) / program)
@@ -111,8 +111,8 @@ def _replace(source, destination):
 
 
 def publish(exported, folder, target):
-    """Replaces the game's file with `exported` when the engine reads it: {"ok": True, "path", "metrics", "warnings"}, else
-    {"ok": False, "error": "<one sentence>"} with the game's file as it was. Without a verdict nothing is published."""
+    """Replaces the app's file with `exported` when the engine reads it: {"ok": True, "path", "metrics", "warnings"}, else
+    {"ok": False, "error": "<one sentence>"} with the app's file as it was. Without a verdict nothing is published."""
     try:
         destination = resolve_target(folder, target)
         program = _engine_program(folder)

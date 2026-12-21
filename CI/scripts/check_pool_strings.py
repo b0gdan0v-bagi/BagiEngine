@@ -19,7 +19,7 @@ named one (`static constexpr auto name = "text"_intern;` in a structure) is one 
 A test file is one whose path has a `tests` folder (`tests/...`, `tools/stress/tests/...`); the rules `duplicate`, `loose` and
 `header` do not apply to it, the rule `literal` does.
 
-    python3 engine/CI/scripts/check_pool_strings.py --root . --allowlist <its file> [--exclude <own vendored>]    (a game)
+    python3 engine/CI/scripts/check_pool_strings.py --root . --allowlist <its file> [--exclude <own vendored>]    (an app)
     python3 CI/scripts/check_pool_strings.py --root . --allowlist CI/pool_strings_allowlist.txt                  (the engine)
 
 Scanned and skipped: the files and folders of `check_includes.py` (`iter_files`: the headers and sources, not `.git .venv build external
@@ -27,7 +27,7 @@ node_modules __pycache__`, a folder with a `.git` entry, a vendored module, a fi
 root>`). The text is scanned whole with its comments blanked, so a call or an initializer may continue on the next line and a comment
 holds no hit. Known blind spot: a `//` inside a raw string cuts the line (the comments are blanked line by line).
 
-`--allowlist <file>` (repeatable, no default so a game's run is its own) holds one row per line, `<rule> | <target> | <reason>`, with
+`--allowlist <file>` (repeatable, no default so an app's run is its own) holds one row per line, `<rule> | <target> | <reason>`, with
 `#` comments and blank lines. The target is a path glob relative to `--root` (`fnmatch`, `*` crosses `/`) for `literal`, `loose` and
 `header`, and the text itself for `duplicate`. A finding with a matching row is dropped. A row with no reason, an unknown rule or fewer
 than three fields is a bad argument, and a row that matched nothing is a finding (`stale allowlist row`): the list does not outlive its

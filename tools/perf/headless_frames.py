@@ -1,17 +1,17 @@
-"""Frames of a game without a visible window: a benchmark command of the perf runner. Standard library only.
+"""Frames of an app without a visible window: a benchmark command of the perf runner. Standard library only.
 
     python3 tools/perf/headless_frames.py --exe build/macos-release/bin/BagiStress --frames 600
     python3 tools/perf/headless_frames.py --exe ... --call perform_action '{"type": "set_count", "count": 1000}' --frames 600 --trace trace.json
 
-`--backend sdl-gpu|sdl-gpu-api|vulkan` runs the game on that GPU backend in a hidden window instead of `--headless`, uncapped by the display. A machine
-without it is not an error: the line `skip: <the game's own words>` and exit code 77, as in `stress_frames.py`.
+`--backend sdl-gpu|sdl-gpu-api|vulkan` runs the app on that GPU backend in a hidden window instead of `--headless`, uncapped by the display. A machine
+without it is not an error: the line `skip: <the app's own words>` and exit code 77, as in `stress_frames.py`.
 
-Starts the game `--headless --manual-clock` on a free port, runs the `--call`s (method and JSON params, in order; a `step` follows each so
+Starts the app `--headless --manual-clock` on a free port, runs the `--call`s (method and JSON params, in order; a `step` follows each so
 the scene reacts), steps `--warmup` frames, then `--frames` frames in steps of at most `--chunk`, and prints **one JSON line**: the wall
 time of the measured steps (`framesPerSecond`, `wallMsPerFrame`) and the means of `frame_stats` over the measured frames (`cpuMs`, the
 stage times, `workMs` (the CPU time without the present, which headless is the software renderer's copy and most of the frame), draw calls, primitives, triangles, texture switches, batch breaks by reason (`batchBreak<Reason>`), upload bytes, allocations; the allocations are 0 without `ENGINE_PROFILER_ALLOC`; `gpuMs` over the frames that have a value, 0 when none, so 0 on the headless software renderer). The frames
-have `dt` 1/60 of game time, so animations run as in a real game; the wall time is the CPU of the frames, nothing waits for a display.
-`--trace FILE` passes `--trace=FILE` to the game (a profile build), recorded over the whole run; `MarkTraceStart` is not reachable from
+have `dt` 1/60 of game time, so animations run as in a real app; the wall time is the CPU of the frames, nothing waits for a display.
+`--trace FILE` passes `--trace=FILE` to the app (a profile build), recorded over the whole run; `MarkTraceStart` is not reachable from
 here, so the warm-up is in the trace too.
 """
 
@@ -71,7 +71,7 @@ def summarize_frames(frames: list[dict]) -> dict:
     return result
 
 
-def game_command(exe: Path, port: int, backend: str, extra: Sequence[str]) -> list[str]:
+def app_command(exe: Path, port: int, backend: str, extra: Sequence[str]) -> list[str]:
     """The software renderer is the headless run; a GPU backend needs a window, hidden so that nothing shows on the screen."""
     if backend == DEFAULT_BACKEND:
         return build_app_command(exe, port, extra=extra)
@@ -82,11 +82,11 @@ def run(args: argparse.Namespace) -> dict:
     exe = Path(args.exe).resolve()
     port = free_port()
     extra = (f"--trace={Path(args.trace).resolve()}",) if args.trace else ()
-    with AppProcess(game_command(exe, port, args.backend, extra), cwd=exe.parent) as game:
+    with AppProcess(app_command(exe, port, args.backend, extra), cwd=exe.parent) as app:
         try:
-            client = game.connect(port)
+            client = app.connect(port)
         except AppLaunchError:
-            reason = unavailable_reason(game.log_path)
+            reason = unavailable_reason(app.log_path)
             if reason is None:
                 raise
             raise BackendUnavailable(reason) from None
@@ -126,7 +126,7 @@ def run(args: argparse.Namespace) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--exe", required=True, help="the game executable")
+    parser.add_argument("--exe", required=True, help="the app executable")
     parser.add_argument("--frames", type=int, default=600, help="measured frames (default 600)")
     parser.add_argument("--warmup", type=int, default=120, help="frames stepped before measuring (default 120)")
     parser.add_argument("--chunk", type=int, default=FRAME_STATS_MAX, help=f"frames per step, at most {FRAME_STATS_MAX} (frame_stats keeps that many)")

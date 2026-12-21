@@ -6,8 +6,8 @@ The editor starts as the skill starts it (`--editor --headless --manual-clock --
 BAGI_EDITOR_DIR), the bridge as `artgen_bridge.py --generator fake --exit-with-editor`, without the cloud API keys in its environment.
 Then: a Generate run, a set, a run of models that the same executable judges, optionally an Accept of an image, of a sound and of a
 model, and a run of a paid provider's preset, which the fake makes for free, with no `step` call: the frame counter stays at 0 through
-all of it. The engine ships no preset of models, so one is laid into the game for the run, with its workflow, and removed after it.
-Accept writes into the game's real folders (the editor cannot be given another game root), so it is off unless asked and the command
+all of it. The engine ships no preset of models, so one is laid into the app for the run, with its workflow, and removed after it.
+Accept writes into the app's real folders (the editor cannot be given another app root), so it is off unless asked and the command
 undoes it. Exit codes: 0 passed, 1 failed, 77 skipped (no executable, or a build without the editor).
 """
 
@@ -93,7 +93,7 @@ def wait_until(probe: Callable[[], Any], timeout: float, what: str) -> Any:
 
 @contextlib.contextmanager
 def temporary_editor_directory() -> Iterator[None]:
-    """The editor writes its layout and preferences under $BAGI_EDITOR_DIR on exit; the game started inside inherits the variable."""
+    """The editor writes its layout and preferences under $BAGI_EDITOR_DIR on exit; the app started inside inherits the variable."""
     previous = os.environ.get(EDITOR_DIR_VARIABLE)
     with tempfile.TemporaryDirectory() as folder:
         os.environ[EDITOR_DIR_VARIABLE] = folder
@@ -114,7 +114,7 @@ def start_editor(session: AppSession, exe: Path) -> dict[str, Any]:
         return {}
     check(status["window"]["headless"] is True, f"the editor is not headless: {status['window']}")
     state = session.call("artgen_state")
-    check("service" in state and "appRoot" in state, f"artgen_state has no service or game root: {state}")
+    check("service" in state and "appRoot" in state, f"artgen_state has no service or app root: {state}")
     say(f"editor: {status['runMode']}, headless, control port {description['port']}, artgen_state answers at frame {status.get('frame')}")
     return description
 
@@ -185,7 +185,7 @@ def wait_for_preset(session: AppSession, preset: str) -> dict[str, Any]:
 
 
 def run_models(session: AppSession, preset: str, unique: str) -> dict[str, Any]:
-    """A run of models from the preset laid into the game, each judged by the engine."""
+    """A run of models from the preset laid into the app, each judged by the engine."""
     service = wait_for_preset(session, preset)
     row = next(row for row in service["presets"] if row["name"] == preset)
     check(row.get("kind") == "model" and not row.get("error"), f"the preset '{preset}' is not one of models: {row}")
@@ -233,7 +233,7 @@ def remove_new(folder: Path, before: set[Path]) -> None:
 
 @contextlib.contextmanager
 def model_preset_in(app_root: Path, name: str) -> Iterator[None]:
-    """The preset `name` of kind `model` with its workflow in the game, and the game's folders as they were after it."""
+    """The preset `name` of kind `model` with its workflow in the app, and the app's folders as they were after it."""
     folders = [app_root / WORKFLOWS_FOLDER, app_root / PRESETS_FOLDER]
     before = [snapshot(folder) for folder in folders]
     files = {
@@ -253,9 +253,9 @@ def model_preset_in(app_root: Path, name: str) -> Iterator[None]:
 
 @contextlib.contextmanager
 def accepting_into(app_root: Path) -> Iterator[None]:
-    """Gives the game's assets and library back as they were: Accept writes into the real folders of the game.
+    """Gives the app's assets and library back as they were: Accept writes into the real folders of the app.
 
-    A game with no `TextureLibrary.xml` cannot take a sprite (the library is read at start-up), so an empty one is there for the run.
+    An app with no `TextureLibrary.xml` cannot take a sprite (the library is read at start-up), so an empty one is there for the run.
     """
     library = app_root / LIBRARY_FILE
     library_bytes = library.read_bytes() if library.is_file() else None
@@ -307,7 +307,7 @@ def accept_model(session: AppSession, name: str, run: dict[str, Any]) -> None:
 
 def run_flow(session: AppSession, args: argparse.Namespace, bridge: subprocess.Popen, model_preset: str) -> None:
     app_root = Path(session.call("artgen_state")["appRoot"])
-    check(app_root.resolve() == args.app_root.resolve(), f"the editor works on the game root {app_root}, not {args.app_root}: name it with --app-root")
+    check(app_root.resolve() == args.app_root.resolve(), f"the editor works on the app root {app_root}, not {args.app_root}: name it with --app-root")
     out_folder = app_root / ARTGEN_FOLDER / OUT_FOLDER
     out_before = snapshot(out_folder)
     unique = f"headless {os.getpid()}"
@@ -347,11 +347,11 @@ def end_processes(session: AppSession, bridge: subprocess.Popen) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("exe", type=Path, help="a built game with the editor, e.g. build/macos-debug/bin/BagiStress")
-    parser.add_argument("--accept", metavar="SPRITE", help="also Accept the first variant as this sprite, then undo it (writes into the game's folders)")
+    parser.add_argument("exe", type=Path, help="a built app with the editor, e.g. build/macos-debug/bin/BagiStress")
+    parser.add_argument("--accept", metavar="SPRITE", help="also Accept the first variant as this sprite, then undo it (writes into the app's folders)")
     parser.add_argument("--accept-sound", metavar="NAME", help="also generate a sound and Accept it as this clip, then undo it")
     parser.add_argument("--accept-model", metavar="NAME", help="also Accept the first model under this name, then undo it")
-    parser.add_argument("--app-root", type=Path, default=STRESS_APP_ROOT, help="the game's folder with config/ and assets/ (default: tools/stress, the game root of BagiStress)")
+    parser.add_argument("--app-root", type=Path, default=STRESS_APP_ROOT, help="the app's folder with config/ and assets/ (default: tools/stress, the app root of BagiStress)")
     args = parser.parse_args(argv)
     exe = args.exe.expanduser().resolve()
     if not exe.is_file():

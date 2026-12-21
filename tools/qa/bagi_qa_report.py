@@ -46,17 +46,17 @@ OUT_MARK = "<out>"
 USER_MARK = "<user>"
 
 EXPECTED = {
-    checks.KIND_LOG: "no Warning, Error or Fatal line in the game's log",
+    checks.KIND_LOG: "no Warning, Error or Fatal line in the app's log",
     checks.KIND_UI_ISSUE: "every shown canvas laid out and no canvas with a layout issue",
     checks.KIND_VERSION_BACK: "the version of the state never goes back",
     checks.KIND_ACTION_REFUSED: "an action that `list_actions` offers is accepted",
-    checks.KIND_INVARIANT: "the game's invariant holds",
+    checks.KIND_INVARIANT: "the app's invariant holds",
 }
 
 
 @dataclass
 class Report:
-    """What a session came to. `bugs` and `known` are the findings split by the game's `KNOWN_DEVIATIONS`; paths are file names relative to `out_dir`."""
+    """What a session came to. `bugs` and `known` are the findings split by the app's `KNOWN_DEVIATIONS`; paths are file names relative to `out_dir`."""
 
     charter: str
     app: str
@@ -458,10 +458,10 @@ def _repro_markdown(finding: Finding, identifier: str, cut: bool, text: str, rep
         f"# Reproduction of {identifier}",
         "",
         f"The finding `{finding.name}` of the app `{report.app}` shows when the scenario below is played"
-        + f". Save the block as `{name}.jsonl`; `<engine>` is the engine folder (`engine/` in a game) and `<executable>` the built game.",
+        + f". Save the block as `{name}.jsonl`; `<engine>` is the engine folder (`engine/` in an app) and `<executable>` the built app.",
         "",
         "```",
-        *([] if flagged else [f"python3 <engine>/tools/qa/bagi_qa.py replay --exe <executable> [--invariants <the game's invariants module>] {name}.jsonl"]),
+        *([] if flagged else [f"python3 <engine>/tools/qa/bagi_qa.py replay --exe <executable> [--invariants <the app's invariants module>] {name}.jsonl"]),
         *([f"python3 <engine>/tools/control/bagi_play.py <executable> {name}.jsonl"] if cut and finding.expect is not None else []),
         "```",
         "",

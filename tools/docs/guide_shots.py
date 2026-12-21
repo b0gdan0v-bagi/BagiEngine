@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Take the pictures of docs/guide/img/ from a built game, over the control API.
+"""Take the pictures of docs/guide/img/ from a built app, over the control API.
 
     python3 tools/docs/guide_shots.py [--only NAME[,NAME...]] [--preset P] [--bin DIR] [--out DIR]
 
-One row of guide_shots.json is one picture: the game is started headless on the manual clock (`AppSession`; with a `contentOverlay`,
+One row of guide_shots.json is one picture: the app is started headless on the manual clock (`AppSession`; with a `contentOverlay`,
 on a temporary copy of that repository folder as its content overlay), the steps of the row are called, the control API `screenshot` is
 written as `<out>/<name>.png`. Exit 0 done, 1 an error, 77 an executable is missing (build the preset first). Standard library only,
 Python 3.10+; the rules are in tools/docs/CLAUDE.md.
@@ -60,7 +60,7 @@ def load_rows(manifest: Path) -> list[dict[str, Any]]:
             raise ShotError(f"{manifest}: two rows are named {name}")
         names.add(name)
         if not isinstance(row.get("exe"), str):
-            raise ShotError(f"{manifest}: row {name} needs `exe`, the target name of the game")
+            raise ShotError(f"{manifest}: row {name} needs `exe`, the target name of the app")
         if "contentOverlay" in row:
             overlay_folder(row)
         extra = row.get("extra", [])
@@ -84,7 +84,7 @@ def overlay_folder(row: dict[str, Any]) -> Path:
 
 
 def copy_overlay(row: dict[str, Any], target: Path) -> Path:
-    """Copies the row's folder to `target`: a game writes into its overlay, and the repository must never change."""
+    """Copies the row's folder to `target`: an app writes into its overlay, and the repository must never change."""
     source = overlay_folder(row)
     if not source.is_dir():
         raise ShotError(f"row {row['name']}: `contentOverlay` {row['contentOverlay']!r} is not a folder of the repository")
@@ -116,7 +116,7 @@ def executable_of(row: dict[str, Any], preset: str, bin_dir: Path | None) -> Pat
 
 
 def take(row: dict[str, Any], exe: Path, out: Path) -> Path:
-    """Starts the game of the row, runs its steps and writes the picture; the game is closed, and the copy of the overlay removed, whatever happens."""
+    """Starts the app of the row, runs its steps and writes the picture; the app is closed, and the copy of the overlay removed, whatever happens."""
     with tempfile.TemporaryDirectory(prefix="bagi-guide-shot-") as scratch:
         overlay = copy_overlay(row, Path(scratch) / "content") if "contentOverlay" in row else None
         session = AppSession(client_name="guide_shots")
@@ -165,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
         jobs = [(row, executable_of(row, preset_of(row, args.preset), args.bin)) for row in rows]
         missing = [exe for _, exe in jobs if not exe.is_file()]
         if missing:
-            print("no game executable at " + ", ".join(str(exe) for exe in missing) + "; build the preset first", file=sys.stderr)
+            print("no app executable at " + ", ".join(str(exe) for exe in missing) + "; build the preset first", file=sys.stderr)
             return EXIT_SKIPPED
         for row, exe in jobs:
             print(f"{take(row, exe, args.out)}  ({row.get('about', '')})")

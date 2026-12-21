@@ -1,8 +1,8 @@
 """
 Style presets (tools/artgen/CLAUDE.md, "Presets"): load and check them.
 
-A preset is a JSON file of the game, `<game root>/artgen/presets/<name>.json`, or one of the engine's starters in `tools/artgen/presets/`
-(the game's of the same name wins), or a draft the editor sends inline: all three go through `parse_preset`. It names a provider
+A preset is a JSON file of the app, `<app root>/artgen/presets/<name>.json`, or one of the engine's starters in `tools/artgen/presets/`
+(the app's of the same name wins), or a draft the editor sends inline: all three go through `parse_preset`. It names a provider
 (artgen_providers.py), which checks its own part of the preset; the rest is the same for every provider and checked here.
 """
 
@@ -96,7 +96,7 @@ def read_json(path):
 
 
 def folders(app_root, kind, engine_folder):
-    """Where files of a kind are looked up, as (folder, source): the game's before the engine's."""
+    """Where files of a kind are looked up, as (folder, source): the app's before the engine's."""
     return ([(Path(app_root) / "artgen" / kind, SOURCE_APP)] if app_root else []) + [(engine_folder, SOURCE_ENGINE)]
 
 
@@ -216,7 +216,7 @@ def load_preset(path, app_root=None, source=SOURCE_APP):
 
 
 def preset_path(name, app_root=None):
-    """The file of a preset by name, the game's before the engine's, with its source; None when neither has it."""
+    """The file of a preset by name, the app's before the engine's, with its source; None when neither has it."""
     if not PRESET_NAME.match(name or ""):
         return None
     for folder, source in folders(app_root, "presets", ENGINE_PRESETS):
@@ -229,12 +229,12 @@ def preset_path(name, app_root=None):
 def find_preset(name, app_root=None):
     found = preset_path(name, app_root)
     if found is None:
-        raise PresetError(f"no preset '{name}' in the game's artgen/presets/ or the engine's")
+        raise PresetError(f"no preset '{name}' in the app's artgen/presets/ or the engine's")
     return load_preset(found[0], app_root, source=found[1])
 
 
 def find_presets(app_root=None):
-    """Every preset the game can use, by name: the game's, then the engine's starters it does not override. A broken one is its
+    """Every preset the app can use, by name: the app's, then the engine's starters it does not override. A broken one is its
     PresetError (with `.source` and, when the file is JSON, `.data`), not skipped silently."""
     found = {}
     for folder, source in folders(app_root, "presets", ENGINE_PRESETS):

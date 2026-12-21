@@ -6,20 +6,20 @@
     python tools/web/package.py build/web-release/bin dist --web-app web/app.json
     python tools/web/package.py build/web-release/bin dist --commit engine=0123abc --commit game=4567def
 
-The build folder holds <game>.html, <game>.js, <game>.wasm and, when the game has content, <game>.data (cmake/BagiWeb.cmake). A threaded
-build has no more files: emcc 4.0.23 starts its Web Workers from <game>.js itself (no <game>.worker.js). The
+The build folder holds <app>.html, <app>.js, <app>.wasm and, when the app has content, <app>.data (cmake/BagiWeb.cmake). A threaded
+build has no more files: emcc 4.0.23 starts its Web Workers from <app>.js itself (no <app>.worker.js). The
 output folder gets the page as index.html, the other files under their own names (the page and the script load them by those names),
 a gzip copy and, when the `brotli` module can be imported, a brotli copy of every .html, .js, .wasm and .data next to the original
 (name.gz, name.br; serve.py picks them by Accept-Encoding) and manifest.json with `threads` (true for a threaded build, the default; false
 with --single-thread: serve.py sends the cross-origin isolation headers only to a threaded page) and the size and the SHA-256 of every
 file. `--commit NAME=SHA` (repeatable) adds `commits` ({name: sha}) to it, the commits the build was made from, so a reader can
-tell an outdated page; without the option the key is absent. A build with the editor has the marker <game>.editor beside the page
+tell an outdated page; without the option the key is absent. A build with the editor has the marker <app>.editor beside the page
 (cmake/BagiWeb.cmake): its manifest says `"editor": true` (no key otherwise; serve.py and build_and_deploy.py then ask for access
 control), and a folder whose manifest says the other kind of page is refused.
-The build's <game>.notices.txt (cmake/BagiNotices.cmake), when there is
+The build's <app>.notices.txt (cmake/BagiNotices.cmake), when there is
 one, is published as third-party-notices.txt (the page links it; no .gz / .br copy) and a copy of an earlier run is deleted when the
 build has none. A file of
-an earlier run that this run does not make (another game's, a .data the game no longer has) is deleted from the output folder, so the
+an earlier run that this run does not make (another app's, a .data the app no longer has) is deleted from the output folder, so the
 folder holds what the manifest lists and nothing else of the kinds named here; other files in it are left alone.
 
 The web app manifest is written too: manifest.webmanifest (never manifest.json, which is the package manifest above), with `display:
@@ -27,7 +27,7 @@ fullscreen`, and the folder icons/ with the PNGs it lists plus icons/apple-touch
 links it as the picture of its browser tab too). They come
 from the app's file `--web-app web/app.json`, all keys optional: `name`, `short_name`, `orientation` (any | landscape | portrait),
 `background_color`, `theme_color` (#rrggbb) and `icons` (a list of {"src": a PNG path relative to the file, "sizes", "purpose"}). Without
-the file, or without icons in it, the defaults are the game's name, the color #101114 and two generated flat-color PNGs (192 and 512): a
+the file, or without icons in it, the defaults are the app's name, the color #101114 and two generated flat-color PNGs (192 and 512): a
 page with no icons is not installable on Chrome. icons/ is deleted and written again on each run. These files are listed in manifest.json
 (size and SHA-256) and have no .gz / .br copy.
 """
@@ -91,16 +91,16 @@ def load_brotli():
         return None
 
 
-def find_page(build_dir: Path, game: str | None) -> Path:
-    """The <game>.html of the build; without `game` the folder must hold exactly one page."""
-    if game:
-        page = build_dir / f"{game}{PAGE_SUFFIX}"
+def find_page(build_dir: Path, app: str | None) -> Path:
+    """The <app>.html of the build; without `app` the folder must hold exactly one page."""
+    if app:
+        page = build_dir / f"{app}{PAGE_SUFFIX}"
         if not page.is_file():
-            raise PackageError(f"{page} not found: build the game for the web first")
+            raise PackageError(f"{page} not found: build the app for the web first")
         return page
     pages = sorted(build_dir.glob(f"*{PAGE_SUFFIX}"))
     if not pages:
-        raise PackageError(f"no *{PAGE_SUFFIX} in {build_dir}: build the game for the web first")
+        raise PackageError(f"no *{PAGE_SUFFIX} in {build_dir}: build the app for the web first")
     if len(pages) > 1:
         names = ", ".join(page.name for page in pages)
         raise PackageError(f"{build_dir} holds several pages ({names}): name the app with --app")
@@ -321,13 +321,13 @@ def parse_commit_arguments(values: list[str]) -> dict[str, str]:
     return commits
 
 
-def package(build_dir: Path, out_dir: Path, game: str | None = None, brotli_module="auto", threads: bool = True,
+def package(build_dir: Path, out_dir: Path, app: str | None = None, brotli_module="auto", threads: bool = True,
             app_file: Path | None = None, commits: dict[str, str] | None = None) -> dict:
     """Copies the build output into `out_dir` and returns the manifest (also written as manifest.json).
 
     `brotli_module` is the module used for the .br copies: "auto" imports `brotli` when it is installed, None leaves them out.
     `threads` says whether the build is threaded (the manifest's `threads`, which serve.py reads to decide on the isolation headers).
-    `app_file` is the game's web/app.json for the web app manifest and the icons (None: the defaults, generated icons).
+    `app_file` is the app's web/app.json for the web app manifest and the icons (None: the defaults, generated icons).
     `commits` ({name: sha}) is written as the manifest's `commits`; None or empty leaves the key out, so an old manifest is unchanged.
     A build with the editor marker gets `"editor": true`; PackageError when `out_dir` holds a package of the other kind."""
     commits = check_commits(commits)
@@ -335,7 +335,7 @@ def package(build_dir: Path, out_dir: Path, game: str | None = None, brotli_modu
         raise PackageError(f"{build_dir} is not a folder")
     if brotli_module == "auto":
         brotli_module = load_brotli()
-    page = find_page(build_dir, game)
+    page = find_page(build_dir, app)
     stem = page.stem
     # Read before anything is written, so a bad app file leaves the output folder as it was
     settings = read_app_file(app_file, stem)
@@ -398,7 +398,7 @@ def package(build_dir: Path, out_dir: Path, game: str | None = None, brotli_modu
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Package the output of a web build into a folder for serve.py.")
-    parser.add_argument("build_dir", type=Path, help="folder with <game>.html, .js, .wasm and .data (build/web-release/bin)")
+    parser.add_argument("build_dir", type=Path, help="folder with <app>.html, .js, .wasm and .data (build/web-release/bin)")
     parser.add_argument("out_dir", type=Path, help="folder to write (dist)")
     parser.add_argument("--app", help="name of the app (e.g. BagiStress); needed only when the build folder holds several pages")
     parser.add_argument("--single-thread", action="store_true",

@@ -305,7 +305,7 @@ def test_without_chat_the_app_has_no_editor_config(tmp_path):
 
 def test_chat_is_not_for_a_games_app(tmp_path):
     with pytest.raises(PackageError, match="--chat"):
-        make(make_game(tmp_path), tmp_path / "out", game=True, chat=True)
+        make(make_game(tmp_path), tmp_path / "out", play=True, chat=True)
 
     assert not (tmp_path / "out").exists()
 
@@ -492,7 +492,7 @@ def overlay_of(out: Path) -> str:
 def test_a_game_app_is_named_after_its_target(tmp_path):
     game = make_game(tmp_path)
     roots = []
-    out = make(game, tmp_path / "out", game=True, build_number=lambda root: roots.append(root) or 7)
+    out = make(game, tmp_path / "out", play=True, build_number=lambda root: roots.append(root) or 7)
 
     assert (out / "bagi-package.txt").read_text(encoding="utf-8") == f"{APP}/Contents/MacOS/{TARGET}\n"
     # `app`, not `editor`: the writes stay out of the bundle and go to a folder of the game's own
@@ -520,11 +520,11 @@ def test_a_game_app_is_named_after_its_target(tmp_path):
 
 @pytest.mark.parametrize("target, slug", [("BagiDemo", "demo"), ("Chess", "chess"), ("Bagi", "bagi"), ("2048", "game2048")])
 def test_the_bundle_id_of_a_game_comes_from_its_target(target, slug):
-    assert package_app.game_bundle_id(target) == f"dev.bagiengine.{slug}"
+    assert package_app.play_bundle_id(target) == f"dev.bagiengine.{slug}"
 
 
 def test_a_game_app_draws_over_metal_with_the_rest_of_the_games_own_config(tmp_path):
-    overlay = overlay_of(make(make_game(tmp_path), tmp_path / "out", game=True))
+    overlay = overlay_of(make(make_game(tmp_path), tmp_path / "out", play=True))
 
     root = scenes.root_attributes(overlay.encode())
     assert root == {"type": "SDL3ApplicationFabric", "renderer": "SdlGpuRendererBackend", "fallbackRenderer": "SDLRendererBackend",
@@ -537,7 +537,7 @@ def test_a_game_without_an_application_config_takes_the_engines(tmp_path):
     game = make_game(tmp_path)
     (game.app_root / "config" / "ApplicationConfig.xml").unlink()
 
-    overlay = overlay_of(make(game, tmp_path / "out", game=True))
+    overlay = overlay_of(make(game, tmp_path / "out", play=True))
 
     root = scenes.root_attributes(overlay.encode())
     # A tag that closes itself keeps its slash behind what is added
@@ -557,14 +557,14 @@ def test_a_game_whose_application_config_cannot_be_set_is_refused_before_anythin
     before = tree(tmp_path)
 
     with pytest.raises(PackageError, match="ApplicationConfig.xml"):
-        make(game, tmp_path / "out", game=True)
+        make(game, tmp_path / "out", play=True)
 
     assert tree(tmp_path) == before
 
 
 @pytest.mark.parametrize("release", [True, False])
 def test_a_release_game_app_ships_cooked_config_and_a_debug_one_xml(tmp_path, release):
-    out = make(make_game(tmp_path), tmp_path / "out", game=True, release=release)
+    out = make(make_game(tmp_path), tmp_path / "out", play=True, release=release)
 
     packaged = files_of(out / APP / "Contents/Resources/content/engine/config")
     xml = {"App.xml", "ApplicationConfig.xml", "shaders/Draw.shader"}
@@ -576,10 +576,10 @@ def test_a_release_game_app_ships_cooked_config_and_a_debug_one_xml(tmp_path, re
 
 def test_a_games_own_icon_replaces_the_engines(tmp_path):
     game = make_game(tmp_path)
-    default = make(game, tmp_path / "default", game=True)
+    default = make(game, tmp_path / "default", play=True)
     write(game.app_root / "macos" / "AppIcon.icns", "the game's own")
 
-    own = make(game, tmp_path / "own", game=True)
+    own = make(game, tmp_path / "own", play=True)
 
     packaged = Path(APP) / "Contents/Resources/AppIcon.icns"
     assert (default / packaged).read_bytes() == package_app.DEFAULT_ICON.read_bytes()

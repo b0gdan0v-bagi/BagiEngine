@@ -1,4 +1,4 @@
-"""A run of BagiStress for the perf runner: the game measures itself, this script only steps it. Standard library only.
+"""A run of BagiStress for the perf runner: the app measures itself, this script only steps it. Standard library only.
 
     python3 tools/perf/stress_frames.py --exe build/macos-release/bin/BagiStress --scene sprites --count 2000 --frames 3000
     python3 tools/perf/stress_frames.py --exe ... --scene ui --ramp
@@ -6,25 +6,25 @@
     python3 tools/perf/stress_frames.py --exe ... --scene physics3d --count 5000 --physics-shape mixed --physics-floor mesh
     python3 tools/perf/stress_frames.py --exe ... --scene sprites --count 2000 --frames 600 --trace trace.json
 
-Starts the game `--headless --control --manual-clock` with the `--stress-*` flags (`tools/stress/CLAUDE.md`), steps it in chunks of
+Starts the app `--headless --control --manual-clock` with the `--stress-*` flags (`tools/stress/CLAUDE.md`), steps it in chunks of
 `--chunk` frames until it quits by itself (the fixed mode after its `--frames`, the ramp when the search is done), and prints **the
-game's JSON line unchanged** and nothing else: the last line of its log that starts with `{`. The perf runner reads that line (a `json`
+app's JSON line unchanged** and nothing else: the last line of its log that starts with `{`. The perf runner reads that line (a `json`
 metric). The connection closing during a step is the normal end; every other end (no line, a non-zero exit code, the step bound, the
-time limit) is an error with the end of the game's log on stderr and exit code 1. `--trace FILE` passes `--trace=FILE` to the game
+time limit) is an error with the end of the app's log on stderr and exit code 1. `--trace FILE` passes `--trace=FILE` to the app
 (a profile build), recorded over the whole run: the warm-up is in the trace too.
 
-`--backend sdl-gpu|sdl-gpu-api|vulkan` runs the game on that GPU backend in a hidden window (`--hidden-window --backend=<it>` instead of `--headless`;
-`software`, the default, is the headless run). A machine without the backend cannot start the game, which logs `BACKEND_UNAVAILABLE_MARKER`
-before it exits: that is not an error here but the line `skip: <the game's own words>` on stdout and exit code 77 (`EXIT_SKIPPED`), which
+`--backend sdl-gpu|sdl-gpu-api|vulkan` runs the app on that GPU backend in a hidden window (`--hidden-window --backend=<it>` instead of `--headless`;
+`software`, the default, is the headless run). A machine without the backend cannot start the app, which logs `BACKEND_UNAVAILABLE_MARKER`
+before it exits: that is not an error here but the line `skip: <the app's own words>` on stdout and exit code 77 (`EXIT_SKIPPED`), which
 `perf.py` reports as a skipped benchmark. Any other early exit stays an error. `--no-batching` passes `--stress-no-batching`, `--budget-ms`
-passes `--stress-budget-ms` (the frame time a `--ramp` holds; the game checks the value). `--sprite-size`, `--world`, `--churn` and `--mix`,
+passes `--stress-budget-ms` (the frame time a `--ramp` holds; the app checks the value). `--sprite-size`, `--world`, `--churn` and `--mix`,
 the loads of the `sprites` scene (`tools/stress/src/Stress/CLAUDE.md`; `--churn` of the `physics` scene and `--world` of `cubes` too), and `--physics-mode` and
 `--physics-threads` of the `physics` scene, and `--physics-shape` and `--physics-floor` of `physics3d`, are passed only when given and checked by the
-game too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
+app too. A run of `physics` or `physics3d` is stepped further: its scene is measured only once it is ready, which the ramp waits for at every step.
 
 `--scene cubes` and `crowd` are 3D, so they take `--backend vulkan` or `sdl-gpu-api` and are refused on the others (`--no-shadow` passes
 `--stress-no-shadow`, `--no-culling` passes `--stress-no-culling`, `--lod` of `crowd` passes `--stress-lod`, `--post tonemap,bloom,...|all` passes
-`--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the game checks the order and the implied tonemap). A game that finds no 3D on a
+`--stress-post=<it>`, the steps of the post chain the 3D scenes draw through; the app checks the order and the implied tonemap). An app that finds no 3D on a
 backend that should have it quits without a line, which is an error with its words.
 """
 
@@ -72,19 +72,19 @@ EXIT_WAIT_SECONDS = 10.0  # how long the game gets to exit after its connection 
 
 
 class StressRunError(Exception):
-    """The run did not give a line; the message says why and carries the end of the game's log."""
+    """The run did not give a line; the message says why and carries the end of the app's log."""
 
 
 class NoThreeD(StressRunError):
-    """The game refused to measure a 3D scene: its renderer has no 3D."""
+    """The app refused to measure a 3D scene: its renderer has no 3D."""
 
 
 class BackendUnavailable(Exception):
-    """The game could not start on the backend asked for; the message is the game's own line about it."""
+    """The app could not start on the backend asked for; the message is the app's own line about it."""
 
 
 def post_list(text: str) -> str:
-    """An argparse type: a comma list of the post steps or `all`, as typed (the game takes any order)."""
+    """An argparse type: a comma list of the post steps or `all`, as typed (the app takes any order)."""
     names = [name.strip() for name in text.split(",")]
     if not text or any(name not in (*POST_STEPS, "all") for name in names):
         raise argparse.ArgumentTypeError(f"takes a comma list of {', '.join(POST_STEPS)} or all, not {text!r}")
@@ -92,7 +92,7 @@ def post_list(text: str) -> str:
 
 
 def stress_flags(args: argparse.Namespace) -> list[str]:
-    """The `--stress-*` flags of the game for these arguments. A ramp starts at its own count and ignores `--count`, `--frames` and `--warmup`."""
+    """The `--stress-*` flags of the app for these arguments. A ramp starts at its own count and ignores `--count`, `--frames` and `--warmup`."""
     flags = [f"--stress-scene={args.scene}", f"--stress-measure={args.measure}", f"--stress-atlases={args.atlases}"]
     if args.ramp:
         flags.append("--stress-ramp")
@@ -133,7 +133,7 @@ def stress_flags(args: argparse.Namespace) -> list[str]:
     return flags
 
 
-def game_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
+def app_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
     """The software renderer is the headless run; a GPU backend needs a window, hidden so that nothing shows on the screen."""
     if args.backend == DEFAULT_BACKEND:
         return build_app_command(exe, port, extra=stress_flags(args))
@@ -141,7 +141,7 @@ def game_command(exe: Path, port: int, args: argparse.Namespace) -> list[str]:
 
 
 def logged_line(log_path: Path, marker: str) -> str | None:
-    """The game's first log line that holds `marker` (without its time stamp), or None."""
+    """The app's first log line that holds `marker` (without its time stamp), or None."""
     try:
         text = log_path.read_text(errors="replace")
     except OSError:
@@ -153,12 +153,12 @@ def logged_line(log_path: Path, marker: str) -> str | None:
 
 
 def unavailable_reason(log_path: Path) -> str | None:
-    """The game's line that says the backend cannot start on this machine, or None."""
+    """The app's line that says the backend cannot start on this machine, or None."""
     return logged_line(log_path, BACKEND_UNAVAILABLE_MARKER)
 
 
 def step_bound(args: argparse.Namespace) -> int:
-    """The most frames the script steps before it gives up: the game's own run, what it waits for outside of it and the slack."""
+    """The most frames the script steps before it gives up: the app's own run, what it waits for outside of it and the slack."""
     run_frames = MAX_RAMP_FRAMES if args.ramp else args.warmup + args.frames
     if args.scene in PHYSICS_SCENES:
         # The waits are not among the ramp's frames: one at every step it can run
@@ -181,8 +181,8 @@ def read_line(log_path: Path) -> str | None:
         return None
 
 
-def fail(game: AppProcess, reason: str) -> StressRunError:
-    return StressRunError(f"{reason}\n--- game log (tail) ---\n{game.log_tail()}")
+def fail(app: AppProcess, reason: str) -> StressRunError:
+    return StressRunError(f"{reason}\n--- app log (tail) ---\n{app.log_tail()}")
 
 
 def run(args: argparse.Namespace) -> str:
@@ -190,11 +190,11 @@ def run(args: argparse.Namespace) -> str:
     port = free_port()
     bound = step_bound(args)
     deadline = time.monotonic() + args.timeout
-    with AppProcess(game_command(exe, port, args), cwd=exe.parent) as game:
+    with AppProcess(app_command(exe, port, args), cwd=exe.parent) as app:
         try:
-            client = game.connect(port, timeout=args.timeout)  # also the limit of one step: a slow frame is not a dead game
+            client = app.connect(port, timeout=args.timeout)  # also the limit of one step: a slow frame is not a dead app
         except AppLaunchError:
-            reason = unavailable_reason(game.log_path)
+            reason = unavailable_reason(app.log_path)
             if reason is None:
                 raise
             raise BackendUnavailable(reason) from None
@@ -203,14 +203,14 @@ def run(args: argparse.Namespace) -> str:
         try:
             while not ended:
                 if stepped >= bound:
-                    raise fail(game, f"the game did not quit in {stepped} stepped frames")
+                    raise fail(app, f"the app did not quit in {stepped} stepped frames")
                 if time.monotonic() > deadline:
-                    raise fail(game, f"the game did not quit in {args.timeout:g} s")
+                    raise fail(app, f"the app did not quit in {args.timeout:g} s")
                 try:
                     client.call("step", {"frames": args.chunk, "dt": STEP_DT})
                     stepped += args.chunk
                 except TimeoutError as error:
-                    raise fail(game, f"a step of {args.chunk} frames did not answer in {args.timeout:g} s") from error
+                    raise fail(app, f"a step of {args.chunk} frames did not answer in {args.timeout:g} s") from error
                 except (ConnectionClosed, OSError):
                     ended = True  # the game quit during the step
                 except ControlError as error:
@@ -218,19 +218,19 @@ def run(args: argparse.Namespace) -> str:
                     print(f"stress_frames: the step answered with a control error: {error}", file=sys.stderr)
         finally:
             client.close()
-        exit_code = game.stop(EXIT_WAIT_SECONDS)
+        exit_code = app.stop(EXIT_WAIT_SECONDS)
         if exit_code != 0:
-            raise fail(game, f"the game ended with exit code {exit_code}")
-        line = read_line(game.log_path)
+            raise fail(app, f"the app ended with exit code {exit_code}")
+        line = read_line(app.log_path)
         if line is None:
-            refusal = logged_line(game.log_path, NO_3D_MARKER)
+            refusal = logged_line(app.log_path, NO_3D_MARKER)
             if refusal is not None:
                 raise NoThreeD(refusal)
-            raise fail(game, "the game quit without a JSON line")
+            raise fail(app, "the app quit without a JSON line")
         try:
             json.loads(line)
         except ValueError as error:
-            raise fail(game, f"the game's last JSON line does not parse ({error}): {line[:200]}") from error
+            raise fail(app, f"the app's last JSON line does not parse ({error}): {line[:200]}") from error
         return line
 
 
@@ -244,19 +244,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--warmup", type=int, default=DEFAULT_WARMUP, help=f"frames before measuring (default {DEFAULT_WARMUP})")
     parser.add_argument("--ramp", action="store_true", help="find the largest count whose frames fit the budget instead of a fixed run")
     parser.add_argument("--measure", choices=MEASURES, default="work", help="the number the ramp budgets: workMs or the whole cpuMs (default work)")
-    parser.add_argument("--budget-ms", help="the frame time in ms the ramp holds (the game's default: 16.6, a frame of 60 fps)")
+    parser.add_argument("--budget-ms", help="the frame time in ms the ramp holds (the app's default: 16.6, a frame of 60 fps)")
     parser.add_argument("--interleave", action="store_true", help="change the atlas and the blend mode on every sprite (the worst case)")
     parser.add_argument("--atlases", type=int, default=DEFAULT_ATLASES, help=f"atlases of the sprites scene (default {DEFAULT_ATLASES})")
     parser.add_argument("--backend", choices=BACKENDS, default=DEFAULT_BACKEND, help="the renderer: software (headless, default) or a GPU backend in a hidden window; a machine without it skips")
     parser.add_argument("--no-batching", action="store_true", help="turn the 2D batcher off for the run (--stress-no-batching)")
-    parser.add_argument("--sprite-size", help="the side of every sprite of the sprites scene (the game's default: 16..48 by sprite)")
-    parser.add_argument("--world", help="views per side of the field of the sprites scene, with an emulated camera, and of the cubes scene (the game's default: 1)")
-    parser.add_argument("--churn", help="objects replaced by new ones every frame in the sprites scene, every fixed step in the physics scenes (the game's default: none)")
+    parser.add_argument("--sprite-size", help="the side of every sprite of the sprites scene (the app's default: 16..48 by sprite)")
+    parser.add_argument("--world", help="views per side of the field of the sprites scene, with an emulated camera, and of the cubes scene (the app's default: 1)")
+    parser.add_argument("--churn", help="objects replaced by new ones every frame in the sprites scene, every fixed step in the physics scenes (the app's default: none)")
     parser.add_argument("--mix", action="store_true", help="make the objects of the sprites scene sprites, texts, shapes and particle emitters on several layers")
-    parser.add_argument("--physics-mode", choices=PHYSICS_MODES, help="what the balls of the physics scenes do (the game's default: shaken)")
-    parser.add_argument("--physics-threads", help="threads of the physics world of the physics scenes (the game's default: the engine's setting)")
-    parser.add_argument("--physics-shape", choices=PHYSICS_SHAPES, help="the shape of the objects of the physics3d scene (the game's default: sphere)")
-    parser.add_argument("--physics-floor", choices=PHYSICS_FLOORS, help="what the floor of the physics3d scene is made of (the game's default: box)")
+    parser.add_argument("--physics-mode", choices=PHYSICS_MODES, help="what the balls of the physics scenes do (the app's default: shaken)")
+    parser.add_argument("--physics-threads", help="threads of the physics world of the physics scenes (the app's default: the engine's setting)")
+    parser.add_argument("--physics-shape", choices=PHYSICS_SHAPES, help="the shape of the objects of the physics3d scene (the app's default: sphere)")
+    parser.add_argument("--physics-floor", choices=PHYSICS_FLOORS, help="what the floor of the physics3d scene is made of (the app's default: box)")
     parser.add_argument("--no-shadow", action="store_true", help="draw a 3D scene without its shadow map (--stress-no-shadow)")
     parser.add_argument("--no-culling", action="store_true", help="draw what is out of a 3D scene's view too (--stress-no-culling)")
     parser.add_argument("--lod", action="store_true", help="show the figure of the crowd scene with its levels of detail (--stress-lod)")

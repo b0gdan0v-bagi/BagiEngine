@@ -152,7 +152,7 @@ def test_an_accept_the_editor_refuses_ends_the_import_naming_what_stays(editor, 
         artgen_import.import_picks(editor, picks, ["gem_1", "white_knight_1", "white_knight_2", "wood_knock_1"])
     message = str(caught.value)
     assert "artgen_accept_failed" in message and "cannot write white_knight_2" in message and "white_knight_11.png" in message
-    assert "accepted before (they stay in the game): gem_1, white_knight_1" in message
+    assert "accepted before (they stay in the app): gem_1, white_knight_1" in message
     assert [name for name, _, _ in editor.accepts] == ["gem_1", "white_knight_1"]
     assert len(editor.runs) == 2, "the sound's run is never started"
 
@@ -266,7 +266,7 @@ def test_a_missing_bagi_ci_is_a_refusal_naming_it(cli, capsys):
 def test_a_refusal_of_the_editor_is_exit_1_with_the_names_done(cli, editor, capsys):
     editor.fail_accept_of = "white_knight_1"
     assert cli() == artgen.EXIT_FAILED
-    assert "accepted before (they stay in the game): gem_1" in capsys.readouterr().err
+    assert "accepted before (they stay in the app): gem_1" in capsys.readouterr().err
 
 
 def test_a_folder_without_picks_is_a_refusal(cli, monkeypatch, tmp_path, capsys):
@@ -336,12 +336,12 @@ def test_a_build_without_the_editor_is_refused(session, game):
 
 def test_an_editor_on_another_game_is_refused(session, game, tmp_path):
     FakeSession.app_root = tmp_path / "other"
-    with pytest.raises(artgen_picks.PicksRefused, match="its own game"):
+    with pytest.raises(artgen_picks.PicksRefused, match="its own app"):
         with artgen_import.launch_editor(session, game):
             pytest.fail("the block must not run")
 
 
 def test_a_missing_executable_is_refused(tmp_path, game):
-    with pytest.raises(artgen_picks.PicksRefused, match="no game executable"):
+    with pytest.raises(artgen_picks.PicksRefused, match="no app executable"):
         with artgen_import.launch_editor(tmp_path / "nope.exe", game):
             pytest.fail("the block must not run")

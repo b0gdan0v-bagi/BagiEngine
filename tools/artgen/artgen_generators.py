@@ -68,7 +68,7 @@ class Capabilities:
 
 @dataclass(frozen=True)
 class JobReference:
-    """A reference picture of a job: the bytes, so no provider reads the game's files."""
+    """A reference picture of a job: the bytes, so no provider reads the app's files."""
 
     data: bytes
     sha256: str

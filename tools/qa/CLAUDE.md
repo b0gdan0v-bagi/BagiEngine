@@ -69,7 +69,7 @@ The out folder holds `session.jsonl`, `report.md` (for a person) and `report.jso
 - **Moves** (`bagi_monkey_moves.py`): a listed `action`, a `click` on an interactive element, a `step`, a `reset` (the `--start` parameters) and a `window` change, the last two only when the game lists them. A click or a window move is followed by a `step`, since nothing changes until a frame.
 - **The game's say:** of what `monkey_moves` returns the runner keeps only the moves of these kinds that `--kinds` allows, sorted and without duplicates (so a list built from a set is still repeatable); when nothing is left the walk steps one frame.
 - **Determinism:** the walk depends only on the seed and the game's answers (sorted candidates, `rng.random()` and integers, never `choice`), so the same seed on the same build writes the same `session.jsonl`.
-- **Stopping:** the walk ends at the budget or at the first move after which `session.bugs` is not empty; then the first few bug names are shrunk (`--no-shrink` skips it). A lost game is the finding `monkey.game_lost`, flagged, so never shrunk.
+- **Stopping:** the walk ends at the budget or at the first move after which `session.bugs` is not empty; then the first few bug names are shrunk (`--no-shrink` skips it). A lost game is the finding `monkey.app_lost`, flagged, so never shrunk.
 - **Exit codes:** 0 no bug (known deviations do not count), 1 a bug, 2 a bad option, a start the game refused or a session folder inside a git work tree, 77 no executable. The default `--out` is `~/.claude/plans/qa/<date>-monkey-s<seed>/`.
 
 ## The loop

@@ -3,7 +3,7 @@ The ComfyUI provider (tools/artgen/CLAUDE.md, "Generators"): its workflows, the 
 on it (the workflow that runs it, the graph of one seed, the provenance keys of that graph) and the client that runs a graph on a
 ComfyUI server.
 
-A preset names a workflow, which is looked up in `<game root>/artgen/workflows/` first and in the engine's `tools/artgen/workflows/`
+A preset names a workflow, which is looked up in `<app root>/artgen/workflows/` first and in the engine's `tools/artgen/workflows/`
 next: `<name>.json` is the graph in ComfyUI's API format, `<name>.inputs.json` names its inputs (`"prompt": ["6", "text"]`: node id
 and input). The preset gives values only by those names, so a preset never knows node ids and one workflow serves many presets.
 """
@@ -180,7 +180,7 @@ def load_workflow(name, app_root=None, mapped=False):
 
 
 def find_workflows(app_root=None):
-    """Every workflow the game can use, by name (the game's of a name wins); a broken one is its artgen_preset.PresetError."""
+    """Every workflow the app can use, by name (the app's of a name wins); a broken one is its artgen_preset.PresetError."""
     names = {}
     for folder, _ in reversed(artgen_preset.folders(app_root, "workflows", ENGINE_WORKFLOWS)):
         for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:

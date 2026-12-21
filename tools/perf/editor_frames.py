@@ -5,7 +5,7 @@
     python3 engine/tools/perf/editor_frames.py --exe build/macos-release-editor/bin/BagiGame --reset '{"seed": 1}' --select Table --component ""
 
 Starts `BagiStress` as a headless editor (`--headless --editor --manual-clock`, a 1920x1080 window: the size the editor's default layout and
-the dock constants of `tools/qa/bagi_qa_editor.py` are made for), starts the game with `play` (an editor starts with its scenes edited)
+the dock constants of `tools/qa/bagi_qa_editor.py` are made for), starts the app with `play` (an editor starts with its scenes edited)
 on the scene `sprites` at `--count` sprites, opens the panels a person
 edits with (Viewport, the Scene Editor with the left dock widened, the node `Run` selected and `TransformComponent` open, the App panel),
 parks the pointer outside the window, steps `--warmup` frames and then `--frames` frames in chunks of at most `--chunk`, reading `frame_stats`
@@ -13,18 +13,18 @@ after each chunk, and prints **one JSON line**: the nearest-rank p50 and p99 of 
 allocations, `allocTracking`, and what was measured. `workMs` is `cpuMs` minus the `Present` and `Wait` stages, as `StressRecorder` computes it
 (`tools/stress/CLAUDE.md`, "Fixed mode"); the present of the software renderer, ImGui's draw data included, is outside it.
 
-A game measures its own scene the same way: `--reset JSON` are the parameters of its `reset` call (the game's own, not BagiStress's scene and
+An app measures its own scene the same way: `--reset JSON` are the parameters of its `reset` call (the app's own, not BagiStress's scene and
 count, so no `--stress-*` flag is passed and `--count` is refused with it), `--select` the node of its scene to select, `--component` the
-component of that node to open (empty: no node is selected or no component opened), `--game-flag=--flag` a start flag of the game (repeatable, in
+component of that node to open (empty: no node is selected or no component opened), `--app-flag=--flag` a start flag of the app (repeatable, in
 both modes; the `=` form, since the value starts with `--`). The BagiStress values are the defaults, so the engine's own `editor-frame` command stays as it was.
 
-It steps from outside, like `headless_frames.py`, instead of the game's own `--stress-frames`: that run measures from the first frame and quits
+It steps from outside, like `headless_frames.py`, instead of the app's own `--stress-frames`: that run measures from the first frame and quits
 by itself, so the frames in which the panels are opened would be counted or the run would end first. The panels are only the ones that draw
 nothing of their own: the Profiler and the Console draw counters, and Generate Art starts work, so they would measure themselves. Save is never
 clicked. A headless editor reads no `imgui.ini`, and `BAGI_EDITOR_DIR` is a temporary folder for the start, so nothing this machine kept changes the
 layout. `--trace FILE` records the profiler's trace of the whole run (a profile build, `perf.py --trace`).
 
-Exit code: 0 a line printed; 1 a move of the editor failed (a label it renamed) or the game did not answer, the text is on stderr: the benchmark
+Exit code: 0 a line printed; 1 a move of the editor failed (a label it renamed) or the app did not answer, the text is on stderr: the benchmark
 must not silently stop measuring; 77 with a `skip: <reason>` line when the executable is missing or the build has no editor (`status.runMode` is
 not `Editor`), which `perf.py` reports as skipped, never failed.
 """
@@ -102,7 +102,7 @@ def summarize(frames: Sequence[Mapping[str, Any]]) -> dict[str, float]:
 
 
 def reset_params(args: argparse.Namespace) -> dict[str, Any]:
-    """The parameters of the `reset` call: the game's own with `--reset`, else the BagiStress scene at `--count`."""
+    """The parameters of the `reset` call: the app's own with `--reset`, else the BagiStress scene at `--count`."""
     return args.reset if args.reset is not None else {"scene": SCENE, "count": args.count}
 
 
@@ -155,7 +155,7 @@ def measure(session: Any, args: argparse.Namespace) -> dict[str, Any]:
 
 @contextlib.contextmanager
 def editor_environment(folder: Path) -> Iterator[None]:
-    """`BAGI_EDITOR_DIR` is `folder` while the game starts (it inherits the variable) and what it was before afterwards."""
+    """`BAGI_EDITOR_DIR` is `folder` while the app starts (it inherits the variable) and what it was before afterwards."""
     previous = os.environ.get(EDITOR_DIR_VARIABLE)
     os.environ[EDITOR_DIR_VARIABLE] = str(folder)
     try:
@@ -167,9 +167,9 @@ def editor_environment(folder: Path) -> Iterator[None]:
             os.environ[EDITOR_DIR_VARIABLE] = previous
 
 
-def game_flags(args: argparse.Namespace) -> list[str]:
+def app_flags(args: argparse.Namespace) -> list[str]:
     flags = [f"--stress-scene={SCENE}", f"--stress-count={args.count}"] if args.reset is None else []
-    flags += args.game_flag
+    flags += args.app_flag
     if args.trace:
         flags.append(f"--trace={Path(args.trace).resolve()}")
     return flags
@@ -192,7 +192,7 @@ def run(args: argparse.Namespace) -> int:
     session = AppSession()
     try:
         with editor_environment(scratch):
-            description = session.launch(exe=str(exe), window=WINDOW, editor=True, extra=game_flags(args))
+            description = session.launch(exe=str(exe), window=WINDOW, editor=True, extra=app_flags(args))
         run_mode = (description.get("status") or {}).get("runMode")
         if run_mode != RUN_MODE_EDITOR:
             print(f"skip: {exe.name} has no editor: status.runMode is {run_mode}")
@@ -211,19 +211,19 @@ def run(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--exe", required=True, help="the executable of a build with the editor (macos-release-editor): BagiStress, or a game with --reset")
+    parser.add_argument("--exe", required=True, help="the executable of a build with the editor (macos-release-editor): BagiStress, or an app with --reset")
     parser.add_argument("--frames", type=int, default=DEFAULT_FRAMES, help="measured frames (default %(default)s)")
     parser.add_argument("--warmup", type=int, default=DEFAULT_WARMUP, help="frames stepped before measuring (default %(default)s)")
     parser.add_argument("--count", type=int, help=f"sprites of the BagiStress scene (default {DEFAULT_COUNT}); not with --reset")
-    parser.add_argument("--reset", type=json.loads, help="the parameters of the game's reset call, a JSON object (default: the BagiStress scene at --count)")
+    parser.add_argument("--reset", type=json.loads, help="the parameters of the app's reset call, a JSON object (default: the BagiStress scene at --count)")
     parser.add_argument("--select", default=SELECTED_NODE, help="the node of the scene to select (default %(default)s; empty: none)")
     parser.add_argument("--component", default=OPENED_COMPONENT, help="the component of that node to open (default %(default)s; empty: none)")
-    parser.add_argument("--game-flag", action="append", default=[], help="a start flag of the game, repeatable, written --game-flag=--flag")
+    parser.add_argument("--app-flag", action="append", default=[], help="a start flag of the app, repeatable, written --app-flag=--flag")
     parser.add_argument("--chunk", type=int, default=FRAME_STATS_MAX, help=f"frames per step, at most {FRAME_STATS_MAX} (frame_stats keeps that many)")
     parser.add_argument("--trace", help="record a Chrome trace of the whole run into this file (a profile build)")
     args = parser.parse_args(argv)
     if args.reset is not None and (not isinstance(args.reset, dict) or args.count is not None):
-        parser.error("--reset is a JSON object and goes without --count (the game's scene is its own)")
+        parser.error("--reset is a JSON object and goes without --count (the app's scene is its own)")
     if args.reset is None and args.count is None:
         args.count = DEFAULT_COUNT
     if args.frames < 1 or args.warmup < 0 or args.count is not None and args.count < 1 or not 1 <= args.chunk <= FRAME_STATS_MAX:

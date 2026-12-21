@@ -10,7 +10,7 @@
 repro is similar to (`bagi_monkey_dupes`) and `SKIPPED <file>: <why>` for one it cannot read; `sweep` walks the seeds `S..S+N-1` with `run_monkey`, one folder
 `s<seed>` each, and writes and prints `<out-root>/sweep.json`.
 
-Exit codes: 0 nothing found, 1 a bug (`dupes`: a match), 2 a bad option or file or a start the game refused, 77 the executable is missing (`sweep`).
+Exit codes: 0 nothing found, 1 a bug (`dupes`: a match), 2 a bad option or file or a start the app refused, 77 the executable is missing (`sweep`).
 It reads and writes the files it is given and never the todo store: the skill moves the log and the plans to and from the store. Standard library only.
 """
 
@@ -80,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     dupes.add_argument("--known", type=Path, nargs="*", default=[], metavar="FILE", help="the reproductions already filed (none: no match)")
 
     sweep = commands.add_parser("sweep", help="walk the monkey over a range of seeds")
-    repro.add_game_arguments(sweep)
+    repro.add_app_arguments(sweep)
     sweep.add_argument("--charter", required=True, help="the charter text of the walks")
     sweep.add_argument("--first", type=int, required=True, help="the first seed")
     sweep.add_argument("--count", type=int, required=True, help="how many seeds, in order from --first")
@@ -91,7 +91,7 @@ def build_parser() -> argparse.ArgumentParser:
     sweep.add_argument("--kinds", type=monkey.kinds_option, metavar="a,b", help="only these kinds of moves (default all)")
     sweep.add_argument("--out-root", type=Path, help="the folder of the sweep, outside every repository (default: ~/.claude/plans/qa/<date>-loop-<charter>)")
     sweep.add_argument("--stop-after-bugs", type=int, default=DEFAULT_STOP_AFTER_BUGS, metavar="K", help="stop after this many distinct finding names (default %(default)s)")
-    sweep.add_argument("--max-probes", type=int, default=repro.DEFAULT_MAX_PROBES, help="game launches a reproduction may spend (default %(default)s)")
+    sweep.add_argument("--max-probes", type=int, default=repro.DEFAULT_MAX_PROBES, help="app launches a reproduction may spend (default %(default)s)")
     sweep.add_argument("--no-shrink", action="store_true", help="write the drafts with the recording, no reproduction")
     return parser
 
@@ -126,7 +126,7 @@ def run_sweep(
 ) -> dict[str, Any]:
     """Walks the seeds `first..first+count-1` in order and gives the summary that `sweep.json` holds; the budget `minutes` is checked before each seed.
 
-    `walk` is what `run_monkey` takes besides the seed, the folder, the steps and the minutes. A seed whose game does not start ends the sweep with
+    `walk` is what `run_monkey` takes besides the seed, the folder, the steps and the minutes. A seed whose app does not start ends the sweep with
     `stopped` "error" and the text in its record; the seeds before it stay.
     """
     began = clock()

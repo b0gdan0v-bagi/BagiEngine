@@ -216,7 +216,7 @@ endif()
 # =============================================================================
 # Added after the exception options above on purpose: gtest then inherits the same
 # -fno-exceptions / ENGINE_NO_EXCEPTIONS as the test translation units.
-option(ENGINE_BUILD_TESTS "Build the gtest executables (BagiEngineTests and the game test executables)" ON)
+option(ENGINE_BUILD_TESTS "Build the gtest executables (BagiEngineTests and the app test executables)" ON)
 # How be_add_app_tests registers a gtest executable with ctest (the function's comment says why shards are the default)
 option(ENGINE_TESTS_PER_CASE "One ctest entry and process per gtest case instead of ENGINE_TEST_SHARDS shards" OFF)
 set(ENGINE_TEST_SHARDS 16 CACHE STRING "ctest entries (gtest shards) per gtest executable")

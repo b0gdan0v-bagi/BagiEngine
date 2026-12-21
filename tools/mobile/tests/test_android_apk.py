@@ -18,7 +18,7 @@ def write(path: Path, text: str) -> Path:
     return path
 
 
-def make_build(root: Path) -> android_apk.GameBuild:
+def make_build(root: Path) -> android_apk.AppBuild:
     engine = root / "engine"
     game = root / "game"
     write(engine / "config" / "A.xml", "<engine/>")
@@ -29,7 +29,7 @@ def make_build(root: Path) -> android_apk.GameBuild:
     write(engine / "mobile" / "config" / "LoggerConfig.xml", "<engine-log/>")
     write(game / "config" / "A.xml", "<game/>")
     write(game / "mobile" / "config" / "ApplicationConfig.xml", "<game-mobile/>")
-    return android_apk.GameBuild(target="BagiDemo", abi="arm64-v8a", min_sdk=26, build_type="Debug", engine_root=engine,
+    return android_apk.AppBuild(target="BagiDemo", abi="arm64-v8a", min_sdk=26, build_type="Debug", engine_root=engine,
                                  app_root=game, notices=root / "notices.txt", libraries=(root / "libBagiDemo.so",))
 
 
@@ -46,7 +46,7 @@ def test_bundle_has_both_roots_and_the_game_mobile_config_over_the_engine_one(tm
     assert sources["content/platform/config/ApplicationConfig.xml"].read_text() == "<game-mobile/>"
 
 
-def with_shaders(build: android_apk.GameBuild, cook: Path | None, engine=("Lit",), game=()) -> android_apk.GameBuild:
+def with_shaders(build: android_apk.AppBuild, cook: Path | None, engine=("Lit",), game=()) -> android_apk.AppBuild:
     """The roots hold descriptors and their sources; the cook (layer0 the engine's, layer1 the game's) holds the .shaderbin files."""
     for root, names in ((build.engine_root, engine), (build.app_root, game)):
         for name in names:

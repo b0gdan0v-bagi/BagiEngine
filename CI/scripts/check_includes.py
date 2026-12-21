@@ -11,13 +11,13 @@ break every `std::numeric_limits<T>::max()` of a header that comes after them. S
 every includer), and a source file includes them only after a `#define NOMINMAX` of its own. The check reads the text only: it knows
 these two names (not `<minwindef.h>`, `<ws2tcpip.h>` or a header that brings them in indirectly) and does not evaluate `#if`.
 
-    python3 engine/CI/scripts/check_includes.py --root .          (a game)
+    python3 engine/CI/scripts/check_includes.py --root .          (an app)
     python3 CI/scripts/check_includes.py --root .                 (the engine)
 
 Scanned: `.h .hpp .hh .hxx .inl .c .cc .cpp .cxx .m .mm`. Skipped: the folders `.git .venv build external node_modules __pycache__`, a
 folder with a `.git` entry below the root (a submodule checks itself), a vendored module (`src/Modules/<m>` with no CLAUDE.md, as in
 check_third_party_notices.py), a file with `Vendored` in its first lines, and every `--exclude <path relative to root>` (repeatable; a
-folder or a file, for a game's own vendored code). Comments are skipped; a raw string holding an include at the start of a line is a
+folder or a file, for an app's own vendored code). Comments are skipped; a raw string holding an include at the start of a line is a
 known blind spot (reported as a false finding).
 
 Exit code 0 when no finding, 1 with one line per finding and a last line with the count, 2 on a bad argument. Standard library only.

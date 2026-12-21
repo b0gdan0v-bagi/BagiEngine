@@ -1,4 +1,4 @@
-"""Leaves scenes out of a copy of a game's content that an export ships, and reads or sets the attributes of a config's `<root>`.
+"""Leaves scenes out of a copy of an app's content that an export ships, and reads or sets the attributes of a config's `<root>`.
 Standard library only; the rules: tools/export/CLAUDE.md.
 
 A file is read with patterns, not `xml.etree`: its parser needs pyexpat, which a Homebrew Python can lack, and it refuses a
@@ -139,12 +139,12 @@ def _find_config(config_folders: Sequence[Path]) -> Path:
         if (folder / XML_NAME).is_file():
             return folder / XML_NAME
         if (folder / BINARY_NAME).is_file():
-            raise SceneError(f"the game reads the cooked {BINARY_NAME}: scenes can be left out only of an {XML_NAME}")
+            raise SceneError(f"the app reads the cooked {BINARY_NAME}: scenes can be left out only of an {XML_NAME}")
     raise SceneError(f"no content root has config/{XML_NAME}: there is no scene to leave out")
 
 
 def exclude_scenes(config_folders: Sequence[Path], names: Sequence[str]) -> None:
-    """Removes the scenes `names` from the `SceneConfig.xml` the game reads: that of the highest of `config_folders`, which are
+    """Removes the scenes `names` from the `SceneConfig.xml` the app reads: that of the highest of `config_folders`, which are
     the `config/` folders of the layers, lowest first (one may be missing). Rewrites that file, so give it a copy of the content.
     SceneError, and nothing written, when a scene cannot be left out. Its message names no path: the copy is gone by the time
     it is read."""
@@ -156,7 +156,7 @@ def exclude_scenes(config_folders: Sequence[Path], names: Sequence[str]) -> None
         if name not in present:
             raise SceneError(f"there is no scene '{name}' in {XML_NAME}; its scenes are {', '.join(present) or 'none'}")
         if name == present[0]:
-            raise SceneError(f"the scene '{name}' is the first of {XML_NAME} and cannot be left out: the game opens on it")
+            raise SceneError(f"the scene '{name}' is the first of {XML_NAME} and cannot be left out: the app opens on it")
     for scene in reversed(scenes):
         if scene.name in names:
             data = data[:scene.start] + data[scene.end:]

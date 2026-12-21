@@ -4,7 +4,7 @@
 The root CLAUDE.md and every rules file without a `paths:` front matter are loaded into every session and every
 agent; a nested CLAUDE.md is loaded whenever a file of its folder is read. Both cost context, so both have a budget.
 
-    python3 engine/CI/scripts/check_doc_budget.py --root .        (a game)
+    python3 engine/CI/scripts/check_doc_budget.py --root .        (an app)
     python3 CI/scripts/check_doc_budget.py --root .               (the engine)
 
 Exit code 0 when every file is within its budget, 1 otherwise. Standard library only.

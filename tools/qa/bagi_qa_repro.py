@@ -4,7 +4,7 @@
     result = shrink_finding(exe, "session.jsonl", findings[0].name, "invariants.py")
     write_repro(Path("bug-x-repro.jsonl"), result.header, result.calls, result.finding)
 
-The checks are the session's (`QaSession.replay_call`), judged after every call; a call the game refuses in a replay is tolerated, as in the
+The checks are the session's (`QaSession.replay_call`), judged after every call; a call the app refuses in a replay is tolerated, as in the
 lenient mode of bagi_play, so a candidate that dropped the setup of a call still plays. A reproduction is matched by the finding's `name`.
 The command line (`bagi_qa.py replay`, `bagi_qa.py shrink`) is `command_replay` and `command_shrink`. Standard library only (through tools/control).
 """
@@ -45,14 +45,14 @@ TEMP_PREFIX = "bagi-qa-replay-"
 
 
 class ReproError(Exception):
-    """A scenario, a game or an option that cannot be used, or a finding that does not come back; the text says what."""
+    """A scenario, an app or an option that cannot be used, or a finding that does not come back; the text says what."""
 
 
 @dataclass
 class ReplayRun:
     """What one play of a scenario came to.
 
-    `findings` carry the number of the scenario call (1-based) after which they showed in `call_index`; one that showed only after the game
+    `findings` carry the number of the scenario call (1-based) after which they showed in `call_index`; one that showed only after the app
     quit has the number of the last call played. `appeared` is the same as the 0-based index of the first finding of each name.
     """
 
@@ -66,7 +66,7 @@ class ReplayRun:
 class Shrunk:
     """The result of `shrink_finding`: `calls` are what is left of the scenario, `finding` is the one the last play of them showed.
 
-    `probes` is the number of game launches the cut made; `limited` says it stopped at `max_probes`, so it may still shrink.
+    `probes` is the number of app launches the cut made; `limited` says it stopped at `max_probes`, so it may still shrink.
     """
 
     header: scenario.Header
@@ -94,17 +94,17 @@ def load_module(invariants: Invariants | str | Path | None) -> Invariants | None
 
 
 def replay_steps(exe: str | Path, header: scenario.Header, steps: Sequence[scenario.Step], invariants: Invariants | None, extra: Sequence[str] = ()) -> ReplayRun:
-    """Plays `steps` on a fresh game with the checks after every call. ReproError when the game does not start or is not the one the header names.
+    """Plays `steps` on a fresh app with the checks after every call. ReproError when the app does not start or is not the one the header names.
 
-    A game that is lost on the way ends the play: what was found so far is kept and the cause is in `session_errors`.
+    An app that is lost on the way ends the play: what was found so far is kept and the cause is in `session_errors`.
     """
     for flag in (HEADLESS_FLAG, MANUAL_CLOCK_FLAG):
         if flag not in header.flags:
             raise ReproError(f"the scenario's flags {header.flags} lack {flag}: a QA replay runs headless on the manual clock")
-    game_flags = [flag for flag in (*header.flags, *extra) if flag not in (HEADLESS_FLAG, MANUAL_CLOCK_FLAG)]
+    app_flags = [flag for flag in (*header.flags, *extra) if flag not in (HEADLESS_FLAG, MANUAL_CLOCK_FLAG)]
     with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as folder:
         session = QaSession(folder, "replay", invariants, ui_every=1)
-        _launch(session, exe, game_flags)
+        _launch(session, exe, app_flags)
         run = ReplayRun()
         try:
             if session.app != header.app:
@@ -128,7 +128,7 @@ def replay_steps(exe: str | Path, header: scenario.Header, steps: Sequence[scena
 
 
 def replay(exe: str | Path, scenario_path: str | Path, invariants: Invariants | str | Path | None = None, extra: Sequence[str] = ()) -> list[Finding]:
-    """Plays the calls of a scenario on a fresh game with the checks after every call and gives the findings (all of them, known deviations too)."""
+    """Plays the calls of a scenario on a fresh app with the checks after every call and gives the findings (all of them, known deviations too)."""
     header, steps = load_scenario(scenario_path)
     return replay_steps(exe, header, steps, load_module(invariants), extra).findings
 
@@ -143,7 +143,7 @@ def shrink_finding(
 ) -> Shrunk:
     """Cuts the scenario down to the calls that make a finding named `finding_name` show (`scenario_shrink.shrink`).
 
-    The calls after the one the finding showed at are dropped first. A probe is a fresh game, the candidate calls and the same checks; it fails
+    The calls after the one the finding showed at are dropped first. A probe is a fresh app, the candidate calls and the same checks; it fails
     when a finding of that name appears. ReproError when the finding does not come back on the whole scenario, or on the last play of the result.
     """
     header, steps = load_scenario(scenario_path)
@@ -187,11 +187,11 @@ def settle(exe: str | Path, header: scenario.Header, calls: Sequence[scenario.St
     """`calls` with the expectations of a run of exactly these calls (an error code for a refusal, the version step otherwise).
 
     A cut moves the versions and the refusals of the calls after a dropped one, so the expectations of the recording would fail on a line
-    that has nothing to do with the finding. ReproError when the game cannot play them.
+    that has nothing to do with the finding. ReproError when the app cannot play them.
     """
     result = bagi_play.play(Path(exe).resolve(), merged_header(header, extra), [dataclasses.replace(step, expect={}) for step in calls], update=True)
     if not result.passed:
-        raise ReproError(f"the game could not play the calls again to settle their expectations: {result.error or result.failure}")
+        raise ReproError(f"the app could not play the calls again to settle their expectations: {result.error or result.failure}")
     return result.steps
 
 
@@ -262,7 +262,7 @@ def write_reproduction(
 
 
 def command_replay(args: argparse.Namespace) -> int:
-    """`bagi_qa.py replay`: plays the scenario with the checks and says what it found. Exit 0 nothing (known deviations apart), 1 findings, 2 a bad file, 77 no game."""
+    """`bagi_qa.py replay`: plays the scenario with the checks and says what it found. Exit 0 nothing (known deviations apart), 1 findings, 2 a bad file, 77 no app."""
     try:
         exe = executable(args)
         if exe is None:
@@ -289,7 +289,7 @@ def command_shrink(args: argparse.Namespace) -> int:
     """`bagi_qa.py shrink`: cuts the scenario down to what a finding needs and writes it to `--out`.
 
     Exit 0 nothing found (nothing written), 1 the finding recurs and the reproduction is written, 2 a bad file or option, or the named finding
-    does not recur on the whole scenario (nothing written), 77 no game.
+    does not recur on the whole scenario (nothing written), 77 no app.
     """
     try:
         exe = executable(args)
@@ -322,28 +322,28 @@ def command_shrink(args: argparse.Namespace) -> int:
 def add_arguments(parser: argparse.ArgumentParser, shrinking: bool) -> None:
     """The arguments of `replay` and `shrink` (`bagi_qa.py` builds the parsers)."""
     parser.add_argument("scenario", help="the recorded scenario (the `session.jsonl` of a QA session)")
-    add_game_arguments(parser)
+    add_app_arguments(parser)
     if shrinking:
         parser.add_argument("--finding", help="the name of the finding to shrink (default: the first one the whole scenario shows)")
         parser.add_argument("--out", metavar="FILE", help="where the reproduction goes (default: repro/<finding name>.jsonl next to the scenario, which `bagi_qa.py drafts` picks up)")
-        parser.add_argument("--max-probes", type=int, default=DEFAULT_MAX_PROBES, help="game launches the cut may spend (default %(default)s)")
+        parser.add_argument("--max-probes", type=int, default=DEFAULT_MAX_PROBES, help="app launches the cut may spend (default %(default)s)")
 
 
-def add_game_arguments(parser: argparse.ArgumentParser) -> None:
-    """The options that name the game and its checks, as `executable` reads them (also for the monkey, bagi_monkey)."""
-    parser.add_argument("--exe", help="the built game executable (or --preset and --app)")
-    parser.add_argument("--preset", help="the CMake preset that built the game: the executable is build/<preset>/bin/<game>")
+def add_app_arguments(parser: argparse.ArgumentParser) -> None:
+    """The options that name the app and its checks, as `executable` reads them (also for the monkey, bagi_monkey)."""
+    parser.add_argument("--exe", help="the built app executable (or --preset and --app)")
+    parser.add_argument("--preset", help="the CMake preset that built the app: the executable is build/<preset>/bin/<app>")
     parser.add_argument("--app", help="the executable name for --preset, e.g. BagiMatch3")
     parser.add_argument("--root", type=Path, help="the repository whose build/ folder --preset means (default: the one holding these tools)")
-    parser.add_argument("--invariants", help="the game's invariants module (.claude/rules/qa-project.md)")
-    parser.add_argument("--flag", action="append", default=[], metavar="FLAG", help="a start flag for the game on top of the scenario's; repeatable")
+    parser.add_argument("--invariants", help="the app's invariants module (.claude/rules/qa-project.md)")
+    parser.add_argument("--flag", action="append", default=[], metavar="FLAG", help="a start flag for the app on top of the scenario's; repeatable")
 
 
 def executable(args: argparse.Namespace) -> Path | None:
-    """The game executable the arguments name, or None (and a line printed) when it does not exist. ReproError for a bad combination of options."""
+    """The app executable the arguments name, or None (and a line printed) when it does not exist. ReproError for a bad combination of options."""
     by_preset = args.preset is not None or args.app is not None
     if by_preset == (args.exe is not None) or (by_preset and (args.preset is None or args.app is None)):
-        raise ReproError("name the game either by --exe, or by --preset and --app together")
+        raise ReproError("name the app either by --exe, or by --preset and --app together")
     if getattr(args, "max_probes", 1) < 1:
         raise ReproError("--max-probes has to be at least 1")
     exe = bagi_play.preset_executable(args.preset, args.app, args.root) if by_preset else Path(args.exe)
@@ -353,16 +353,16 @@ def executable(args: argparse.Namespace) -> Path | None:
     return exe.resolve()
 
 
-def _launch(session: QaSession, exe: str | Path, game_flags: Sequence[str]) -> None:
-    """Starts the game; when it reports that a port `free_port()` chose was taken meanwhile, once more on another port."""
+def _launch(session: QaSession, exe: str | Path, app_flags: Sequence[str]) -> None:
+    """Starts the app; when it reports that a port `free_port()` chose was taken meanwhile, once more on another port."""
     for attempt in range(2):
         try:
-            session.launch(exe=str(exe), extra=game_flags, replay=True)
+            session.launch(exe=str(exe), extra=app_flags, replay=True)
             return
         except SessionError as error:
             if attempt == 0 and PORT_TAKEN_MARKER in str(error):
                 continue
-            raise ReproError(f"the game did not start: {error}") from error
+            raise ReproError(f"the app did not start: {error}") from error
 
 
 def _keep(run: ReplayRun, found: Sequence[Finding], index: int) -> None:

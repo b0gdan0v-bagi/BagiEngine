@@ -64,7 +64,7 @@ class StubSession:
 
 
 def args_of(**given) -> argparse.Namespace:
-    values = {"frames": 300, "warmup": 120, "count": 500, "chunk": 240, "trace": None, "exe": "x", "reset": None, "select": "Run", "component": "TransformComponent", "game_flag": []}
+    values = {"frames": 300, "warmup": 120, "count": 500, "chunk": 240, "trace": None, "exe": "x", "reset": None, "select": "Run", "component": "TransformComponent", "app_flag": []}
     values.update(given)
     return argparse.Namespace(**values)
 
@@ -191,10 +191,10 @@ def test_no_node_means_no_component_either(moves):
 
 
 def test_a_game_gets_no_stress_flags_but_its_own():
-    game = args_of(reset={"seed": 1}, count=None, game_flag=["--lang=en"])
-    assert editor_frames.game_flags(game) == ["--lang=en"]
-    stress = args_of(game_flag=["--lang=en"])
-    assert editor_frames.game_flags(stress) == ["--stress-scene=sprites", "--stress-count=500", "--lang=en"]
+    game = args_of(reset={"seed": 1}, count=None, app_flag=["--lang=en"])
+    assert editor_frames.app_flags(game) == ["--lang=en"]
+    stress = args_of(app_flag=["--lang=en"])
+    assert editor_frames.app_flags(stress) == ["--stress-scene=sprites", "--stress-count=500", "--lang=en"]
 
 
 @pytest.mark.parametrize("given", [["--reset", "[1]"], ["--reset", "{}", "--count", "5"], ["--reset", "not json"]])
@@ -203,11 +203,11 @@ def test_a_reset_that_is_no_object_or_comes_with_a_count_is_refused(given, tmp_p
     assert done.returncode == 2
 
 
-def test_a_game_flag_is_given_in_the_equals_form(monkeypatch):
+def test_a_app_flag_is_given_in_the_equals_form(monkeypatch):
     seen = {}
     monkeypatch.setattr(editor_frames, "run", lambda args: seen.setdefault("args", args) and 0)
-    editor_frames.main(["--exe", "x", "--reset", "{}", "--game-flag=--lang=en", "--game-flag=--hidpi"])
-    assert seen["args"].game_flag == ["--lang=en", "--hidpi"] and seen["args"].count is None
+    editor_frames.main(["--exe", "x", "--reset", "{}", "--app-flag=--lang=en", "--app-flag=--hidpi"])
+    assert seen["args"].app_flag == ["--lang=en", "--hidpi"] and seen["args"].count is None
 
 
 def test_on_windows_a_name_without_a_suffix_is_its_exe(tmp_path):

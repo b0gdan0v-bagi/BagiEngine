@@ -501,7 +501,7 @@ def test_a_reference_workflow_with_no_reference_is_refused_before_anything_is_wr
 def test_a_relative_picture_without_a_game_root_is_refused(game, picture, tmp_path):
     request = reference_request(game, tmp_path / "o")
     request.app_root = None
-    with pytest.raises(artgen_service.RequestError, match="no game root"):
+    with pytest.raises(artgen_service.RequestError, match="no app root"):
         artgen_service.generate(request, FakeGenerator())
 
 

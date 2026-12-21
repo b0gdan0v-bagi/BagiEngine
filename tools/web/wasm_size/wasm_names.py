@@ -3,7 +3,7 @@ the text a person reads. Standard library only, Python 3.10+.
 
 Where a name comes from, first hit wins (`function_names`):
 
-1. The symbol map. A Release web link writes it beside the page, `<Game>.html.symbols`, through emcc's `--emit-symbol-map`
+1. The symbol map. A Release web link writes it beside the page, `<App>.html.symbols`, through emcc's `--emit-symbol-map`
    (`cmake/BagiWeb.cmake`), one `index:name` per line; the index is the function index of the `.wasm` (imports included), the name
    is the mangled one. The link strips the `name` section of a Release file, so the map is the only place its names are left; it is
    never packaged, so the download does not change.

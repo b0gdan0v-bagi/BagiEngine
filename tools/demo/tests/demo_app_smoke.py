@@ -1,4 +1,4 @@
-"""Smoke test of the macOS app of a game, on BagiDemo (ctest BagiDemoAppSmoke); tools/export/CLAUDE.md, "A game's app".
+"""Smoke test of the macOS app of a game, on BagiDemo (ctest BagiDemoAppSmoke); tools/export/CLAUDE.md, "An app's macOS app".
 
     python tools/demo/tests/demo_app_smoke.py --exe build/macos-debug/bin/BagiDemo      # makes the app from that build's manifest
     python tools/demo/tests/demo_app_smoke.py --app dist/BagiDemo-app/BagiDemo.app      # takes an app that exists, on a copy
@@ -38,7 +38,7 @@ def make_app(exe: Path, work: Path) -> app_smoke.Package:
     """The app of the build that made `exe`, from the manifest of that build."""
     out = work / "package"
     manifest = exe.parent.parent / "export" / f"{exe.name}.json"
-    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=app_smoke.tool, game=True, release=True)
+    package_app.package(manifest, out, project_dir=ENGINE_DIR, runner=app_smoke.tool, play=True, release=True)
     return app_smoke.bundle_of(out / f"{exe.name}.app")
 
 

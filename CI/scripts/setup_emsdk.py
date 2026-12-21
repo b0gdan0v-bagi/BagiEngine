@@ -8,12 +8,12 @@ checkout: `~/.cache/bagi-emsdk/<version>` (Windows: `%LOCALAPPDATA%\\bagi-emsdk\
     python CI/scripts/setup_emsdk.py --force    # install again
     python CI/scripts/setup_emsdk.py --where    # print the folder of the pinned SDK
 
-Any working directory does. In a game that carries the engine as the submodule `engine/`, run it as
+Any working directory does. In an app that carries the engine as the submodule `engine/`, run it as
 `python engine/CI/scripts/setup_emsdk.py`.
 
 The SDK version is the constant `EMSDK_VERSION`, the only pin: the script clones emsdk at the tag of that name (emsdk tags are the
 SDK versions), and `cmake/toolchains/emscripten.cmake`, the toolchain file of the presets, reads the constant from this file to find
-the same folder. Every checkout, worker folder and game of the machine shares the one install (about 2 GB: the compiler, node,
+the same folder. Every checkout, worker folder and app of the machine shares the one install (about 2 GB: the compiler, node,
 python, the sysroot) and its Emscripten cache; a commit that pins another version installs that one beside it. The folder is out of
 reach of `git clean` and of deleting a worker. Nothing else is written: `activate` runs without `--permanent` (no registry, no shell
 profile, no administrator rights), and the config file `.emscripten` lands in the SDK folder. Two runs at once (two workers on a new
@@ -252,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Emscripten SDK {EMSDK_VERSION} is installed in {emsdk_dir}")
                 return 0
             print(f"Emscripten SDK {EMSDK_VERSION} is not installed in {emsdk_dir}: run `python CI/scripts/setup_emsdk.py` "
-                  f"(in a game: python engine/CI/scripts/setup_emsdk.py)")
+                  f"(in an app: python engine/CI/scripts/setup_emsdk.py)")
             return 1
         return setup(emsdk_dir, EMSDK_VERSION, args.force)
     except SetupError as error:

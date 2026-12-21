@@ -11,7 +11,7 @@ the same commands.
     python3 <engine>/tools/web/web_target.py --target mahjong-web --publish-file --dry-run    # no tar needed; nothing is sent
     python3 <engine>/tools/web/web_target.py --target engine-demo --publish-file --skip-unreleased    # no release tag: exit 0, nothing sent
 
-Run in the root of the project (the engine, or a game that carries it); `--root` names another folder. It takes that folder as it is:
+Run in the root of the project (the engine, or an app that carries it); `--root` names another folder. It takes that folder as it is:
 no fetch and no checkout of its own (`build_and_deploy.py --target` is the one that fetches and deploys). `--publish-file` without a
 path takes `TODO_PUBLISH_FILE`, builds nothing and sends the tar to the target's site page or Railway service. A target with `release`
 takes only a commit with a release tag: it refuses another, or with `--skip-unreleased` skips it. `DEPLOY.md` says which
@@ -225,12 +225,12 @@ def build(root: Path, engine: Path, target: deploy_targets.Target, runner: Calla
         run_step(setup, root, environ, runner)
     # After the setup: the SDK has its Python only once it is installed
     sdk_environ = sdk_environment(sdk, environ)
-    *cook_steps, configure, compile_game, package = build_commands(root, engine, target, not changed, cook, shader_dir)
+    *cook_steps, configure, compile_app, package = build_commands(root, engine, target, not changed, cook, shader_dir)
     # A desktop build: the Emscripten environment of the page's own steps does not belong to it
     for command in cook_steps:
         run_step(command, root, environ, runner)
     run_step(configure, root, sdk_environ, runner)
-    run_step(compile_game, root, sdk_environ, runner)
+    run_step(compile_app, root, sdk_environ, runner)
     run_step(package, root, environ, runner)
     if check:
         run_step(check, root, environ, runner)
@@ -277,11 +277,11 @@ def check_request(target: deploy_targets.Target, root: Path, tar: Path | None, e
 
 
 def check_package(root: Path, target: deploy_targets.Target, tar: Path) -> dict:
-    """The manifest of the package in `tar`, which has to be the target's game built from the commits `root` is at: a tar of another
+    """The manifest of the package in `tar`, which has to be the target's app built from the commits `root` is at: a tar of another
     commit, or of a tree with uncommitted changes, does not go out under the green result of this one."""
     manifest = site_upload.tar_manifest(tar)
     if manifest.get("game") != target.app:
-        raise WebTargetError(f"{tar} is not a package of {target.app}: its manifest names another game")
+        raise WebTargetError(f"{tar} is not a package of {target.app}: its manifest names another app")
     expected = build_and_deploy.head_commits(root)
     if "game" not in expected:
         raise WebTargetError(f"git names no commit of {root}, so the package cannot be compared with it")

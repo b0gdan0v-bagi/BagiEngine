@@ -12,7 +12,7 @@ Pure files and bytes, no process; standard library only (the work-tree check is 
 - `editor.saved_file_unreadable`: the saved file is missing, is not well-formed XML or holds no scene.
 - `editor.saved_edit_missing`: an edit that was asked for is not in the saved scene.
 - `editor.saved_scene_changed`: the edited scene differs from the one before in anything but the edits (a node, an attribute, a component, the order); the
-  children of the nodes named in `ignore_children_of` are skipped, since a game's component may build children at run time and Save writes the live tree.
+  children of the nodes named in `ignore_children_of` are skipped, since an app's component may build children at run time and Save writes the live tree.
 - `editor.saved_other_scene_changed`: another scene differs, moved, vanished or is new, or the scenes are in another order.
 - `editor.saved_root_changed`: the root element, its attributes (the content version) or what it holds besides the scenes differ.
 
@@ -21,7 +21,7 @@ An edit is a dict with `kind` and `path` (the node's names from the scene down, 
 `node-added` (the node with its subtree is taken from the saved file; `path` is the new node). Edits apply in order and a path follows the earlier
 renames of the list. A path that names nothing in the file before is a `SceneFileError`: that is a bug of the request, not of the editor.
 Tolerances are strict: an attribute the file before lacks and Save adds, or one the file before has and Save leaves out, is a change, unless `added_defaults`
-(component type to `{attribute: value}`, the game's allow list) names it with that value: the writer adds or leaves out the defaults of a component it saves.
+(component type to `{attribute: value}`, the app's allow list) names it with that value: the writer adds or leaves out the defaults of a component it saves.
 
 `ContentGuard` promises: `arm()` copies the bytes of each existing file into `backup_dir` (never inside a git work tree) before anything can write,
 `release()` writes the bytes back where the file differs (removing a file that did not exist), checks the result byte by byte and answers the files it had to

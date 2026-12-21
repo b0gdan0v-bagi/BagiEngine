@@ -1,4 +1,4 @@
-"""The monkey: a seeded random walk over a game's control API, every move checked, stopped at the first bug and cut down to a reproduction.
+"""The monkey: a seeded random walk over an app's control API, every move checked, stopped at the first bug and cut down to a reproduction.
 
     result = run_monkey(exe, seed=1, steps=200, out="~/.claude/plans/qa/2026-11-16-monkey-s1")
     # result.stopped is "steps", "minutes", "bug" or "lost"; result.repros and result.drafts are what a bug left in `result.out`
@@ -46,7 +46,7 @@ STOP_MINUTES = "minutes"
 STOP_BUG = "bug"
 STOP_LOST = "lost"
 
-NAME_GAME_LOST = "monkey.game_lost"
+NAME_APP_LOST = "monkey.app_lost"
 DEFAULT_STEPS = 200
 DEFAULT_CHARTER = "a monkey walk"
 UI_EVERY = 5  # `ui_tree` is checked every this many `step` moves
@@ -60,7 +60,7 @@ FALLBACK_MOVE = Move(moves_module.KIND_STEP, moves_module.STEP_METHOD, {"frames"
 
 
 class MonkeyError(Exception):
-    """A start the game refused or an option that cannot be used; the text says what."""
+    """A start the app refused or an option that cannot be used; the text says what."""
 
 
 @dataclass
@@ -101,8 +101,8 @@ def run_monkey(
 ) -> MonkeyResult:
     """Walks `steps` moves (or `minutes`) from `seed`, stops at the first bug, then writes the reproductions and the drafts into `out`.
 
-    SessionError when the game does not start, MonkeyError when it refuses the `start` parameters, ReproError never (a bug that does not come
-    back is in `unshrunk`). A game lost on the way is the finding `monkey.game_lost`. `clock` is injected for the tests.
+    SessionError when the app does not start, MonkeyError when it refuses the `start` parameters, ReproError never (a bug that does not come
+    back is in `unshrunk`). An app lost on the way is the finding `monkey.app_lost`. `clock` is injected for the tests.
     """
     text = charter or DEFAULT_CHARTER
     session = QaSession(out, text, invariants, ui_every=UI_EVERY)
@@ -116,7 +116,7 @@ def run_monkey(
         if start:
             outcome = session.call(moves_module.RESET_METHOD, start)
             if not outcome.accepted:
-                refused_start = f"the game refused the start parameters {json.dumps(start, sort_keys=True)}: {outcome.error_code} {outcome.error_message}"
+                refused_start = f"the app refused the start parameters {json.dumps(start, sort_keys=True)}: {outcome.error_code} {outcome.error_message}"
         if refused_start is None:
             stopped = _walk(session, rng, done, methods, start, kinds, steps, minutes, clock)
     finally:
@@ -134,15 +134,15 @@ def run_monkey(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    repro.add_game_arguments(parser)
-    parser.add_argument("--seed", type=int, required=True, help="the seed of the walk: the same seed on the same game walks the same way")
+    repro.add_app_arguments(parser)
+    parser.add_argument("--seed", type=int, required=True, help="the seed of the walk: the same seed on the same app walks the same way")
     parser.add_argument("--steps", type=int, default=DEFAULT_STEPS, help="moves to make (default %(default)s)")
     parser.add_argument("--minutes", type=float, help="stop after this many minutes, checked between moves")
     parser.add_argument("--start", type=json_object, metavar="JSON", help="the parameters of `reset` the walk starts with (and its `reset` moves use)")
     parser.add_argument("--kinds", type=kinds_option, metavar="a,b", help=f"only these kinds of moves ({', '.join(moves_module.KINDS)}; default all)")
     parser.add_argument("--charter", help=f"the text the report names as the charter (default: {DEFAULT_CHARTER})")
     parser.add_argument("--out", type=Path, help="the session folder, outside every repository (default: ~/.claude/plans/qa/<date>-monkey-s<seed>)")
-    parser.add_argument("--max-probes", type=int, default=repro.DEFAULT_MAX_PROBES, help="game launches a reproduction may spend (default %(default)s)")
+    parser.add_argument("--max-probes", type=int, default=repro.DEFAULT_MAX_PROBES, help="app launches a reproduction may spend (default %(default)s)")
     parser.add_argument("--no-shrink", action="store_true", help="write the drafts with the recording, no reproduction")
     return parser
 
@@ -179,7 +179,7 @@ def _walk(
 ) -> str:
     """The moves, one after another; why the walk stopped (a bug already shown by the launch or the start stops it before the first move).
 
-    A game that is gone is flagged as `monkey.game_lost`.
+    An app that is gone is flagged as `monkey.app_lost`.
     """
     began = clock()
     tree: Any = None
@@ -205,7 +205,7 @@ def _walk(
             done[move.kind] += 1
             settled = _execute(session, move)
         except SessionError as error:
-            session.flag(NAME_GAME_LOST, f"the game is gone after the move '{last}': {error}", {"move": last, "error": str(error)})
+            session.flag(NAME_APP_LOST, f"the app is gone after the move '{last}': {error}", {"move": last, "error": str(error)})
             return STOP_LOST
         if session.bugs:
             return STOP_BUG

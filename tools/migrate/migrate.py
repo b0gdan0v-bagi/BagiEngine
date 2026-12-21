@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rewrites the content files of a game (the scenes and node files of a `config/` folder) to the current content version, and the
+"""Rewrites the content files of an app (the scenes and node files of a `config/` folder) to the current content version, and the
 headers of its scenario and replay files.
 
     python3 engine/tools/migrate/migrate.py [ROOT | --root DIR] [--check] [--diff] [--backup DIR] [--content-version N] [--exe PATH]
@@ -43,7 +43,7 @@ EXIT_OK, EXIT_PENDING, EXIT_ERROR = 0, 1, 2
 # A preset of the OS to name when nothing is configured
 PRESETS = {"darwin": "macos-debug", "win32": "windows-msvc-debug"}
 OTHER_PRESET = "linux-server-release"
-STEPS_REFUSED = ("migrate: there is no --steps: a game's own step is C++, a source added to its BagiMigrate target with a static "
+STEPS_REFUSED = ("migrate: there is no --steps: an app's own step is C++, a source added to its BagiMigrate target with a static "
                  "MigrationStepRegistrar (engine/src/Modules/BECore/Migrate/CLAUDE.md)")
 LINES_EXTENSION = ".jsonl"
 HEADER_MARKS = ("scenario", "replay")  # a header has one of them, its integer format version
@@ -74,11 +74,11 @@ def content_version(engine_root: Path) -> int:
 
 
 def search_roots(engine_root: Path) -> List[Path]:
-    """The folders whose `build/` may hold the program. The game that carries this engine comes first: its own steps are compiled
+    """The folders whose `build/` may hold the program. The app that carries this engine comes first: its own steps are compiled
     into its program only."""
-    game = engine_root.parent
-    if engine_root.name == ENGINE_SUBMODULE and (game / "CMakeLists.txt").is_file():
-        return [game, engine_root]
+    app = engine_root.parent
+    if engine_root.name == ENGINE_SUBMODULE and (app / "CMakeLists.txt").is_file():
+        return [app, engine_root]
     return [engine_root]
 
 
@@ -338,8 +338,8 @@ def migrate_headers(root: Path, check: bool, diff: bool, backup: Optional[Path])
 
 
 def main(argv: Optional[Sequence[str]] = None, engine_root: Path = ENGINE_ROOT) -> int:
-    parser = argparse.ArgumentParser(description="Rewrite the content, scenario and replay files of a game to what the engine reads now.")
-    parser.add_argument("folder", nargs="?", help="the game folder (same as --root)")
+    parser = argparse.ArgumentParser(description="Rewrite the content, scenario and replay files of an app to what the engine reads now.")
+    parser.add_argument("folder", nargs="?", help="the app folder (same as --root)")
     parser.add_argument("--root", help="the folder to search for content files (default: the current folder)")
     parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when a file needs a step")
     parser.add_argument("--diff", action="store_true", help="print a unified diff of what would change and write nothing")

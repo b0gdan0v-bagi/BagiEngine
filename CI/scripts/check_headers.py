@@ -2,8 +2,8 @@
 """Checks that every header compiles alone: it includes what it uses and does not rely on the precompiled header (PCH).
 
     python3 CI/scripts/check_headers.py --root . --build build/macos-debug [--exclude <path>]... [--jobs N]              (the engine)
-    python3 engine/CI/scripts/check_headers.py --root . --build build/macos-debug --exclude engine [--baseline <file>]  (a game)
-    ... --baseline <file> --update-baseline                                  (a game: rewrite its baseline with the current failures)
+    python3 engine/CI/scripts/check_headers.py --root . --build build/macos-debug --exclude engine [--baseline <file>]  (an app)
+    ... --baseline <file> --update-baseline                                  (an app: rewrite its baseline with the current failures)
 
 Each header of `--root` is compiled as `<compiler> -fsyntax-only -x c++-header <flags> <header>` with no `-include` and no
 `-include-pch` (the `-Xclang -include ...` pairs of CMake's force-include and PCH go too). The compiler and the flags (`-D -I -isystem
@@ -17,7 +17,7 @@ node_modules __pycache__`, a submodule, a vendored module, a file with `Vendored
 a fragment by design (included inside another file, an X-macro list, a generated one) goes to `--exclude`, with the reason in the build
 file that passes it; the baseline is for headers that are to be fixed.
 
-Every failing header fails the check: the engine has no baseline. A game may keep one while it fixes its headers (`--baseline`, one
+Every failing header fails the check: the engine has no baseline. An app may keep one while it fixes its headers (`--baseline`, one
 path relative to `--root` per line, `#` starts a comment): it is a ratchet, the headers known to fail. Exit code 0 when the failing set
 equals it; 1 when a header fails that is not in it (line `new: <path>: <error>`) or a listed one passes (line `fixed: <path>`: remove it
 from the baseline, or run `--update-baseline`), so the list only shrinks; 2 on a bad argument; 77 (skip) when

@@ -4,10 +4,10 @@ The generation service's link to the editor (tools/artgen/CLAUDE.md, "The editor
 pulls requests of the Generate panel and runs them with artgen_service.
 
     python3 tools/artgen/artgen_bridge.py [--host 127.0.0.1] [--port 8765] [--generator comfyui|fake] [--url URL] [--exit-with-editor]
-                                          [--engine <a game executable>] [--blender <Blender>]
+                                          [--engine <an app executable>] [--blender <Blender>]
 
 Start the editor with --control first (or after: the bridge waits and reconnects). Every POLL_S it calls `artgen_poll` with the
-providers' statuses and the game's presets; the answer gives the game root, a new request once and a cancel once. A request runs on
+providers' statuses and the app's presets; the answer gives the app root, a new request once and a cancel once. A request runs on
 the generator of its preset's provider, on a worker thread; its progress, each image and the end go back as `artgen_progress`,
 `artgen_image` and `artgen_done`, and what a paid run may cost and did cost as `artgen_spend_report`. A setup action of the
 panel (`setup`: Plan, Install, Start, Stop of the local generator, artgen_setup.py) runs the same way and reports with
@@ -61,7 +61,7 @@ class ShutdownRequested(Exception):
 
 
 def load_request_preset(request, app_root):
-    """The preset of a request: a name (the game's file, else the engine's starter) or the form's content inline, checked by the
+    """The preset of a request: a name (the app's file, else the engine's starter) or the form's content inline, checked by the
     same rules as a file; a draft is named `draft` in the provenance."""
     preset = request.get("preset")
     if isinstance(preset, dict):
@@ -104,8 +104,8 @@ def preset_price(generator, preset):
 
 
 def resolve_out_dir(app_root, out_dir):
-    """The folder of a request's `outDir`: a relative, `/`-separated path of names under `<game root>/artgen/out`. Anything else (an
-    absolute path, a drive, `..`, a backslash, an empty segment) is refused, so a request can never write outside the game's out folder."""
+    """The folder of a request's `outDir`: a relative, `/`-separated path of names under `<app root>/artgen/out`. Anything else (an
+    absolute path, a drive, `..`, a backslash, an empty segment) is refused, so a request can never write outside the app's out folder."""
     base = Path(app_root) / "artgen" / "out"
     if out_dir is None:
         return base
@@ -283,7 +283,7 @@ class Bridge:
         done = {"id": run_id, "status": "ok"}
         try:
             if not self.app_root:
-                raise artgen_service.RequestError("the editor gave no game root")
+                raise artgen_service.RequestError("the editor gave no app root")
             out_dir = resolve_out_dir(self.app_root, request.get("outDir"))
             name = request.get("name")
             name = "" if name is None else check_name(name, "name")
@@ -435,7 +435,7 @@ def main(argv=None):
     parser.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
     parser.add_argument("--exit-with-editor", action="store_true", help="exit when the editor goes away (the panel started this bridge)")
     parser.add_argument("--log", type=Path, help="append the bridge's lines to this file (the panel starts it without a console)")
-    parser.add_argument("--engine", help="the game executable that judges a model (default: engineProgram of local.json)")
+    parser.add_argument("--engine", help="the app executable that judges a model (default: engineProgram of local.json)")
     parser.add_argument("--blender", help="the Blender program that cleans a model (default: blenderProgram of local.json, PATH)")
     args = parser.parse_args(argv)
     if args.log:

@@ -1,9 +1,9 @@
 """The editor's moves over a `QaSession` of an editor run (`launch(editor=True)`): what a person does with the Scene Editor, as ImGui events.
 
-The editor is the engine's, so a game's charter script uses this file as it is. Every name the editor shows (a window, a menu item, a button, a hidden
+The editor is the engine's, so an app's charter script uses this file as it is. Every name the editor shows (a window, a menu item, a button, a hidden
 label) is a constant here, the one place to fix when the editor renames it. What the control API cannot do is done the way a person does it:
 
-- **No scene method exists**, so nothing here opens a scene (a game's `reset`, in a Play, shows one in the Scene Editor) or reloads one.
+- **No scene method exists**, so nothing here opens a scene (an app's `reset`, in a Play, shows one in the Scene Editor) or reloads one.
 - **A click is a move first.** A header or a field takes a press only when the pointer was over it in an earlier frame, so `click_item` moves, then clicks.
 - **A control's name is not always its label.** The generic inspector gives a number's field the label `##<index>` (the index of the field in its component)
   and draws the name after it as an item of its own (`<name>##label_<index>`), which a drag changes the number by; so a number is found by its component

@@ -9,15 +9,15 @@ namespace BECore::Player {
 
     namespace {
 
-        /// What the game is with no project: `NoProject` is the scene of tools/player/config/SceneConfig.xml
+        /// What the app is with no project: `NoProject` is the scene of tools/player/config/SceneConfig.xml
         struct NoProjectNames {
-            static constexpr auto game = "Player"_intern;
+            static constexpr auto app = "Player"_intern;
             static constexpr auto scene = "NoProject"_intern;
         };
 
     }  // namespace
 
-    ProjectGame::ProjectGame() : _name(NoProjectNames::game), _startScene(NoProjectNames::scene) {
+    ProjectGame::ProjectGame() : _name(NoProjectNames::app), _startScene(NoProjectNames::scene) {
         const Path& folder = CoreManager::GetFileSystem().GetProjectFolder();
         if (folder.Empty()) {
             return;

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""An APK of a game from an android-* build, and a run of it on a device or an emulator (tools/mobile/CLAUDE.md).
+"""An APK of an app from an android-* build, and a run of it on a device or an emulator (tools/mobile/CLAUDE.md).
 
     android_apk.py build --manifest build/android-debug/android/BagiDemo.json [--out <apk>] [--package dev.bagi.demo] ...
     android_apk.py run   --apk <apk> [--device <serial>] [--seconds 20] [--screenshot <png>]
 
-`build` reads the description CMake writes for the game (cmake/BagiAndroid.cmake) and packs, with the build tools of the Android SDK
-and no Gradle: the game's library and SDL's, SDL's Java activity with the engine's (mobile/android/), the content as the bundle that
+`build` reads the description CMake writes for the app (cmake/BagiAndroid.cmake) and packs, with the build tools of the Android SDK
+and no Gradle: the app's library and SDL's, SDL's Java activity with the engine's (mobile/android/), the content as the bundle that
 src/main.cpp unpacks (BECore/FileSystem/BundledContent.h) and the third-party notices. It signs with the debug key unless a key is named;
 the passwords of a named key are read from environment variables, never from an argument. Standard library only.
 
-`run` installs the APK with adb, starts it, reads logcat until the engine logs the start of the game (or an error, or the time is up),
+`run` installs the APK with adb, starts it, reads logcat until the engine logs the start of the app (or an error, or the time is up),
 and takes a screenshot. Exit codes: 0 ok, 1 a failure (named), 2 a bad argument, 77 no SDK tool or no device.
 """
 
@@ -82,7 +82,7 @@ class MissingTool(ApkError):
 
 
 @dataclass(frozen=True)
-class GameBuild:
+class AppBuild:
     target: str
     abi: str
     min_sdk: int
@@ -95,7 +95,7 @@ class GameBuild:
     shader_dir: Path | None = None
 
 
-def read_build(path: Path) -> GameBuild:
+def read_build(path: Path) -> AppBuild:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -103,7 +103,7 @@ def read_build(path: Path) -> GameBuild:
     if data.get("format") != 1:
         raise ApkError(f"{path}: format {data.get('format')!r} is not 1")
     try:
-        return GameBuild(
+        return AppBuild(
             target=str(data["target"]),
             abi=str(data["abi"]),
             min_sdk=int(data["minSdk"]),
@@ -138,9 +138,9 @@ def _shader_descriptors(root: Path) -> list[str]:
     return sorted(file.stem for file in folder.glob("*" + SHADER_DESCRIPTOR_SUFFIX)) if folder.is_dir() else []
 
 
-def _cooked_shaders(build: GameBuild, roots: list[tuple[str, Path]]) -> dict[str, Path]:
+def _cooked_shaders(build: AppBuild, roots: list[tuple[str, Path]]) -> dict[str, Path]:
     """The `.shaderbin` files of the desktop cook, by their path below the bundle folder. `roots` are the layers that have a config/,
-    lowest first: the cook numbers its layers the same way. The engine's folder is required, the game's only when it has descriptors."""
+    lowest first: the cook numbers its layers the same way. The engine's folder is required, the app's only when it has descriptors."""
     descriptors = {name: _shader_descriptors(root) for name, root in roots}
     cook = f"cmake --build <desktop preset> --target {build.target}Cook"
     if build.shader_dir is None:
@@ -163,7 +163,7 @@ def _cooked_shaders(build: GameBuild, roots: list[tuple[str, Path]]) -> dict[str
     return sources
 
 
-def bundle_sources(build: GameBuild) -> dict[str, Path]:
+def bundle_sources(build: AppBuild) -> dict[str, Path]:
     """Every file of the bundle by its path below the bundle folder; a later layer of the platform overlay wins over an earlier one."""
     sources: dict[str, Path] = {}
     all_roots = ((ENGINE_FOLDER, build.engine_root), (APP_FOLDER, build.app_root))
@@ -185,7 +185,7 @@ def bundle_sources(build: GameBuild) -> dict[str, Path]:
     return sources
 
 
-def write_bundle(build: GameBuild, folder: Path) -> str:
+def write_bundle(build: AppBuild, folder: Path) -> str:
     """Writes the bundle into @p folder (made empty first) and returns its stamp: a hash of every path and every file's bytes."""
     if folder.exists():
         shutil.rmtree(folder)
@@ -357,7 +357,7 @@ def _xml_text(text: str) -> str:
 
 
 def write_resources(folder: Path, label: str) -> None:
-    """SDL's template resources (its icon and theme) with the game's name as the label."""
+    """SDL's template resources (its icon and theme) with the app's name as the label."""
     shutil.copytree(SDL_RES, folder, dirs_exist_ok=True)
     (folder / "values" / "strings.xml").write_text(
         f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">{_xml_text(label)}</string>\n</resources>\n',
@@ -392,7 +392,7 @@ class ApkOptions:
     debuggable: bool = False  # aapt2 --debug-mode: `adb shell run-as` reads the app's storage (the pull command)
 
 
-def build_apk(build: GameBuild, options: ApkOptions, tools: Tools, signing: Signing, runner: Runner | None = None,
+def build_apk(build: AppBuild, options: ApkOptions, tools: Tools, signing: Signing, runner: Runner | None = None,
               log: Callable[[str], None] = print) -> Path:
     for library in build.libraries:
         if not library.is_file():
@@ -473,7 +473,7 @@ def _with_passwords(runner: Runner | None, signing: Signing) -> Runner:
     return run
 
 
-def _ndk_strip(build: GameBuild) -> Path:
+def _ndk_strip(build: AppBuild) -> Path:
     cache = build.libraries[0].parents[1] / "CMakeCache.txt"
     ndk = ""
     if cache.is_file():
@@ -530,7 +530,7 @@ def _logcat(adb: Sequence[str]) -> list[str]:
 
 
 def start_command(adb: Sequence[str], package: str, engine_args: Sequence[str] = ()) -> list[str]:
-    """`am start` of the game's activity; a debuggable build hands @p engine_args to the engine (BagiActivity.getArguments)."""
+    """`am start` of the app's activity; a debuggable build hands @p engine_args to the engine (BagiActivity.getArguments)."""
     command = [*adb, "shell", "am", "start", "-n", f"{package}/dev.bagi.engine.BagiActivity"]
     if engine_args:
         command += ["--esa", ARGUMENTS_EXTRA, ",".join(engine_args)]
@@ -583,9 +583,9 @@ def run_on_device(tools: Tools, apk: Path, device: str | None, seconds: float, s
     if lifecycle:
         return check_lifecycle(adb, package, log)
     if lose_gl_context:
-        log("ok: the game lost its GL context, made it again and runs")
+        log("ok: the app lost its GL context, made it again and runs")
         return EXIT_OK
-    log("ok: the game started and runs")
+    log("ok: the app started and runs")
     return EXIT_OK
 
 
@@ -664,9 +664,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
 
     build = commands.add_parser("build", help="pack an APK from an android-* build")
-    build.add_argument("--manifest", required=True, type=Path, help="<build dir>/android/<Game>.json")
-    build.add_argument("--out", type=Path, help="the APK (default <build dir>/apk/<Game>.apk)")
-    build.add_argument("--package", help="the Android package name (default dev.bagi.<game>)")
+    build.add_argument("--manifest", required=True, type=Path, help="<build dir>/android/<App>.json")
+    build.add_argument("--out", type=Path, help="the APK (default <build dir>/apk/<App>.apk)")
+    build.add_argument("--package", help="the Android package name (default dev.bagi.<app>)")
     build.add_argument("--label", help="the name under the icon (default the target)")
     build.add_argument("--version-code", type=int, default=1)
     build.add_argument("--version-name", default="0.1")
@@ -701,16 +701,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         tools = find_tools(args.sdk)
         if args.command == "build":
-            game = read_build(args.manifest)
+            app = read_build(args.manifest)
             if args.keystore and not args.key_alias:
                 parser.error("--keystore needs --key-alias")
             signing = (named_signing(args.keystore, args.key_alias, args.store_pass_env, args.key_pass_env) if args.keystore
                        else debug_signing(tools))
-            out = args.out or args.manifest.parents[1] / "apk" / f"{game.target}.apk"
-            options = ApkOptions(out=out.resolve(), package=args.package or default_package(game.target), label=args.label or game.target,
+            out = args.out or args.manifest.parents[1] / "apk" / f"{app.target}.apk"
+            options = ApkOptions(out=out.resolve(), package=args.package or default_package(app.target), label=args.label or app.target,
                                  version_code=args.version_code, version_name=args.version_name, orientation=args.orientation,
-                                 strip=not args.keep_symbols, debuggable=args.debuggable or game.build_type == "Debug")
-            build_apk(game, options, tools, signing)
+                                 strip=not args.keep_symbols, debuggable=args.debuggable or app.build_type == "Debug")
+            build_apk(app, options, tools, signing)
             return EXIT_OK
         if args.command == "pull":
             return pull_file(tools, args.package, args.file, args.out, args.device)

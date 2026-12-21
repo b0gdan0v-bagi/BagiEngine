@@ -1,12 +1,12 @@
 """
-The live link of a `.blend` to a model of a game (tools/artgen/model3d/CLAUDE.md, "Live link"), run inside Blender:
+The live link of a `.blend` to a model of an app (tools/artgen/model3d/CLAUDE.md, "Live link"), run inside Blender:
 
     blender --background --python blender_live.py -- --install      # every later Blender loads this file from this checkout
     blender --background --python blender_live.py -- --uninstall
 
 Installed, it gives the "Bagi" panel of the 3D view and export on save. A Blender MCP session loads this file by its path and calls
 `link()` and `publish()`, installed or not. The export has the `gltf` settings of export_settings.json and nothing else of the
-cleanup; blender_publish.py has the engine judge it and replaces the game's file.
+cleanup; blender_publish.py has the engine judge it and replaces the app's file.
 """
 
 import sys
@@ -28,7 +28,7 @@ import blender_clean  # noqa: E402
 import blender_publish  # noqa: E402
 
 # Custom properties of the scene, so that a .blend holds its link without this script and without a path of one machine
-GAME_PROPERTY = "bagi_game"
+APP_PROPERTY = "bagi_game"
 MODEL_PROPERTY = "bagi_model"
 COLLECTION_PROPERTY = "bagi_collection"
 # A registered property of the scene ("Export on save"), so it exists only where this script is registered
@@ -70,22 +70,22 @@ _results = {}
 
 
 def linked(scene):
-    """(game, model, collection or "") of a linked scene, None of any other."""
-    game, model = scene.get(GAME_PROPERTY), scene.get(MODEL_PROPERTY)
-    return (game, model, scene.get(COLLECTION_PROPERTY, "")) if game and model else None
+    """(app, model, collection or "") of a linked scene, None of any other."""
+    app, model = scene.get(APP_PROPERTY), scene.get(MODEL_PROPERTY)
+    return (app, model, scene.get(COLLECTION_PROPERTY, "")) if app and model else None
 
 
 def link(app_root, target, collection=None):
-    """Links the current scene to the model `target` (`assets/.../<name>.glb`, which need not exist yet) of the game at
+    """Links the current scene to the model `target` (`assets/.../<name>.glb`, which need not exist yet) of the app at
     `app_root`: what is exported is `collection`, else what is visible. The `.blend` keeps the link once it is saved, and
-    local.json the folder of the game. Raises blender_publish.PublishError."""
+    local.json the folder of the app. Raises blender_publish.PublishError."""
     target = blender_publish.check_target(target)
     blender_publish.resolve_target(app_root, target)
     if collection and collection not in bpy.data.collections:
         raise blender_publish.PublishError(f"there is no collection '{collection}' in this file")
-    name = blender_publish.remember_game_root(app_root)
+    name = blender_publish.remember_app_root(app_root)
     scene = bpy.context.scene
-    scene[GAME_PROPERTY] = name
+    scene[APP_PROPERTY] = name
     scene[MODEL_PROPERTY] = target
     scene[COLLECTION_PROPERTY] = collection or ""
     return {"game": name, "model": target, "collection": collection or ""}
@@ -97,7 +97,7 @@ def _result_key(scene):
 
 def publish():
     """Exports the current scene and replaces the model it is linked to: {"ok": True, "path", "metrics", "warnings"}, else
-    {"ok": False, "error": "<one sentence>"} with the game's file as it was. Nothing is raised, and the selection, the mode and
+    {"ok": False, "error": "<one sentence>"} with the app's file as it was. Nothing is raised, and the selection, the mode and
     the frame stay the person's."""
     scene = bpy.context.scene
     result = _results[_result_key(scene)] = _publish(scene)
@@ -110,11 +110,11 @@ def publish():
 def _publish(scene):
     link_of_scene = linked(scene)
     if link_of_scene is None:
-        return blender_publish.failed("this scene is not linked to a model of a game")
-    game, target, collection = link_of_scene
+        return blender_publish.failed("this scene is not linked to a model of an app")
+    app, target, collection = link_of_scene
     try:
         settings = blender_clean.load_settings()
-        folder = blender_publish.app_root(game)
+        folder = blender_publish.app_root(app)
         if collection and collection not in bpy.data.collections:
             raise blender_publish.PublishError(f"the linked collection '{collection}' is not in this file: link the model again")
         with tempfile.TemporaryDirectory() as temporary:
@@ -186,8 +186,8 @@ def _budget_warnings(metrics, meshes, settings):
 
 class BAGI_OT_link(bpy.types.Operator):
     bl_idname = "bagi.link"
-    bl_label = "Link to a game model"
-    bl_description = "Choose the .glb under a game's assets/ that this scene is exported to; a new name may be typed"
+    bl_label = "Link to an app model"
+    bl_description = "Choose the .glb under an app's assets/ that this scene is exported to; a new name may be typed"
     # An undo step is what marks the .blend as changed, so that the link gets saved
     bl_options = {"UNDO"}
 
@@ -200,9 +200,9 @@ class BAGI_OT_link(bpy.types.Operator):
         # Blender keeps an operator's values of its last run, which may be of another file
         self.collection = ""
         if current:
-            game, model, self.collection = current
+            app, model, self.collection = current
             try:
-                self.filepath = str(blender_publish.app_root(game) / model)
+                self.filepath = str(blender_publish.app_root(app) / model)
             except blender_publish.PublishError:
                 pass
         context.window_manager.fileselect_add(self)
@@ -225,11 +225,11 @@ class BAGI_OT_link(bpy.types.Operator):
 class BAGI_OT_unlink(bpy.types.Operator):
     bl_idname = "bagi.unlink"
     bl_label = "Unlink"
-    bl_description = "Forget the game model of this scene; the game's file stays"
+    bl_description = "Forget the app model of this scene; the app's file stays"
     bl_options = {"UNDO"}
 
     def execute(self, context):
-        for key in (GAME_PROPERTY, MODEL_PROPERTY, COLLECTION_PROPERTY):
+        for key in (APP_PROPERTY, MODEL_PROPERTY, COLLECTION_PROPERTY):
             context.scene.pop(key, None)
         setattr(context.scene, LIVE_PROPERTY, False)
         _results.pop(_result_key(context.scene), None)
@@ -238,7 +238,7 @@ class BAGI_OT_unlink(bpy.types.Operator):
 
 class BAGI_OT_export(bpy.types.Operator):
     bl_idname = "bagi.export"
-    bl_label = "Export to game"
+    bl_label = "Export to app"
     bl_description = "Export this scene and replace the linked model, once the engine has read the new file"
 
     @classmethod
@@ -275,8 +275,8 @@ class BAGI_PT_live(bpy.types.Panel):
         if current is None:
             layout.operator(BAGI_OT_link.bl_idname)
             return
-        game, model, collection = current
-        layout.label(text=f"{game}: {model}")
+        app, model, collection = current
+        layout.label(text=f"{app}: {model}")
         layout.label(text=f"Collection: {collection}" if collection else "Exports what is visible")
         layout.prop(scene, LIVE_PROPERTY)
         layout.operator(BAGI_OT_export.bl_idname, icon="EXPORT")
@@ -300,7 +300,7 @@ def _popup(sentence):
         for line in textwrap.wrap(sentence, POPUP_TEXT_WIDTH):
             menu.layout.label(text=line)
 
-    bpy.context.window_manager.popup_menu(draw, title="Bagi: not exported to the game", icon="ERROR")
+    bpy.context.window_manager.popup_menu(draw, title="Bagi: not exported to the app", icon="ERROR")
 
 
 @persistent
@@ -325,7 +325,7 @@ CLASSES = (BAGI_OT_link, BAGI_OT_unlink, BAGI_OT_export, BAGI_PT_live)
 def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
-    description = "Export to the linked game model at every save of this .blend"
+    description = "Export to the linked app model at every save of this .blend"
     setattr(bpy.types.Scene, LIVE_PROPERTY, bpy.props.BoolProperty(name="Export on save", description=description, default=False))
     bpy.app.handlers.save_post.append(_on_save)
 

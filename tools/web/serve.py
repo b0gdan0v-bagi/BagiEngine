@@ -5,7 +5,7 @@ others of tools/web: the Docker image copies only it.
     python serve.py --root dist --port 9000 --no-cross-origin-isolation
 
 It serves the folder made by package.py. For a file `x` it answers with `x.br` or `x.gz` when one exists and the request accepts that
-encoding (Content-Encoding, Vary: Accept-Encoding, the Content-Length of the encoded body). The names are not hashed (<Game>.wasm
+encoding (Content-Encoding, Vary: Accept-Encoding, the Content-Length of the encoded body). The names are not hashed (<App>.wasm
 is the same name in every build), so nothing is `immutable` and nothing is reused without asking: every file is `no-cache` (the browser
 asks every time, and an ETag makes the answer a 304), so a new deploy reaches the next load, page, .js, .wasm and .data together.
 GET /healthz answers 200 `ok` for the health check of the platform.
@@ -31,7 +31,7 @@ to anybody, post, list, read and delete, and the start line says so; with it, an
 every log): a page posts a match log piece by piece,
 `POST /matches/<id>/<index>` with <id> 32 lower-case hex digits, <index> a decimal number without leading zeros, and the body the
 lines of the piece (JSON objects, one per line, each ending in a newline; at most 1 MiB; the first piece starts with the `start` event
-whose `version` is inside MATCH_LOG_VERSIONS, `N` or `N-M`, which the game owns). The body is stored as it came in
+whose `version` is inside MATCH_LOG_VERSIONS, `N` or `N-M`, which the app owns). The body is stored as it came in
 <MATCH_STORE>/<id>/<index>.jsonl and nothing else is: no address, user agent or time (the mtime of the file is the only time), and the
 access log never prints a /matches/ line. The same bytes again are 200, other bytes for a stored piece are 409.
 At most 60 posts an hour per client address (429 and Retry-After; the address is the socket peer, or with MATCH_FORWARDED_FOR=1 the last
@@ -274,9 +274,9 @@ def check_piece(body: bytes, index: int, versions: tuple[int, int] | None) -> st
 
     The rules: UTF-8; empty, or lines ending in a newline (a line is whatever lies between two "\\n", so a blank line inside is refused);
     every line a JSON object (NaN, Infinity and -Infinity are not JSON and are refused; a CRLF line ending is accepted, the "\\r" is
-    whitespace to the parser). An empty piece is fine after the first: the game sends one as the marker of a match given up before any
+    whitespace to the parser). An empty piece is fine after the first: the app sends one as the marker of a match given up before any
     settlement. The first piece (index 0) starts with the `start` event whose `version` is an int inside `versions`; with no range
-    configured every first piece is refused, because the format is the game's and the server does not guess it."""
+    configured every first piece is refused, because the format is the app's and the server does not guess it."""
     try:
         text = body.decode("utf-8")
     except UnicodeDecodeError:
@@ -837,20 +837,20 @@ p.error{{color:#f2a3a3}}
 
 
 PRIVACY_TEXT = """<h1>Privacy / Конфиденциальность</h1>
-<p>This server hosts a game for testers. When you sign in with an account (Google or another provider listed on the sign-in page),
+<p>This server hosts an app for testers. When you sign in with an account (Google or another provider listed on the sign-in page),
 it reads only your verified email address and the provider's number of your account. It keeps both in a signed cookie in your browser
-for up to {days} days, and, if you agree in the game to send your finished matches, it stores those matches together with that email.
+for up to {days} days, and, if you agree in the app to send your finished matches, it stores those matches together with that email.
 A guest's matches carry no email. This server stores nothing else about you: no name, no picture, no address or browser data with the
 matches.</p>
-<p>A game with online play gets from this server a ticket that lives for a short time and holds an opaque identifier made from that
-account number, so that the game's room server knows you are the same player on every visit. The room server never gets your email
+<p>An app with online play gets from this server a ticket that lives for a short time and holds an opaque identifier made from that
+account number, so that the app's room server knows you are the same player on every visit. The room server never gets your email
 address.</p>
-<p>Such a game may keep a record about you on its room server, under that identifier and with no name or email: for example a rating
+<p>Such an app may keep a record about you on its room server, under that identifier and with no name or email: for example a rating
 and counts of the matches you played. It may show one number of the record, such as the rating, to the other players in your room. The
-record is kept until it is deleted: from inside the game, where the game offers that, or on your request to {contact}. A deleted record
+record is kept until it is deleted: from inside the app, where the app offers that, or on your request to {contact}. A deleted record
 stays in backups of that database until they expire. So that a match is counted once, the room server also keeps random match numbers,
 which hold no identifier.</p>
-<p>Stored matches are deleted after 90 days at the latest. They are used only to improve the game's computer players and are not
+<p>Stored matches are deleted after 90 days at the latest. They are used only to improve the app's computer players and are not
 shared with anyone. To have your matches deleted earlier, write to {contact}.</p>
 <p>Этот сервер размещает игру для тестировщиков. Когда вы входите через аккаунт (Google или другого провайдера со страницы входа),
 он читает только ваш подтверждённый адрес почты и номер вашей учётной записи у провайдера. Они хранятся в подписанной cookie в вашем
@@ -870,7 +870,7 @@ shared with anyone. To have your matches deleted earlier, write to {contact}.</p
 
 
 TERMS_TEXT = """<h1>Terms of use / Условия использования</h1>
-<p>This is a free game in testing, offered as it is, with no warranty and no promise that it works or stays available. Your progress
+<p>This is a free app in testing, offered as it is, with no warranty and no promise that it works or stays available. Your progress
 and matches may be lost at any update. Play fairly: do not attack the service, overload it or try to read other players' data. Access
 may be withdrawn from anybody who does. What is kept about you is on the <a href="/privacy">privacy page</a>. Questions: {contact}.</p>
 <p>Это бесплатная игра в стадии тестирования, предоставляется как есть, без гарантий того, что она работает или останется доступной.

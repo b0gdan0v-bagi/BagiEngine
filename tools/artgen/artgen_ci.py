@@ -1,6 +1,6 @@
 """
-The `artgen` pipeline of a game's pipelines.toml (tools/artgen/ci/CLAUDE.md): `block()` writes it from the game's presets and
-`check()` says what of an existing file no longer fits the presets or the script, so a game's own test can hold it (`artgen.py
+The `artgen` pipeline of an app's pipelines.toml (tools/artgen/ci/CLAUDE.md): `block()` writes it from the app's presets and
+`check()` says what of an existing file no longer fits the presets or the script, so an app's own test can hold it (`artgen.py
 pipeline --check`). Standard library only; reading TOML needs Python 3.11 (`tomllib`), writing does not.
 
 The block has two forms. In the env form the param `subject` is free text and the job `generate` reads it from `env.ARTGEN_SUBJECT`.
@@ -47,7 +47,7 @@ class PipelineError(Exception):
 
 
 def local_presets(app_root):
-    """The names of the game's own presets that a CI machine can run: not broken, made by a provider set up on the machine."""
+    """The names of the app's own presets that a CI machine can run: not broken, made by a provider set up on the machine."""
     return sorted(
         name for name, preset in artgen_preset.find_presets(app_root).items()
         if not isinstance(preset, Exception) and preset.source == artgen_preset.SOURCE_APP and _is_local(preset)
@@ -66,7 +66,7 @@ def why_not_offered(app_root, name):
     if isinstance(preset, Exception):
         return "is broken"
     if preset.source != artgen_preset.SOURCE_APP:
-        return "is only a starter of the engine, not a preset of the game"
+        return "is only a starter of the engine, not a preset of the app"
     return None if _is_local(preset) else "is paid, and a paid provider cannot run from the CI"
 
 
@@ -84,7 +84,7 @@ def _tag_problem(tag):
 
 
 def block(app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, title=None, todo_tag=None):
-    """The TOML of the pipeline `pipeline` for the game at `app_root`: one preset option per local preset of the game. With
+    """The TOML of the pipeline `pipeline` for the app at `app_root`: one preset option per local preset of the app. With
     `todo_tag` the subject is a todo param of the area TODO_AREA and that tag, read from its file (the module docstring)."""
     if not PIPELINE_NAME.match(pipeline):
         raise PipelineError(f"the pipeline name must be 1 or more of A-Z a-z 0-9 _ -, not {pipeline!r}")
@@ -92,7 +92,7 @@ def block(app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, ti
         raise PipelineError(_tag_problem(todo_tag))
     presets = local_presets(app_root)
     if not presets:
-        raise PipelineError("the game has no ComfyUI preset of its own in artgen/presets/: a pipeline needs one to offer")
+        raise PipelineError("the app has no ComfyUI preset of its own in artgen/presets/: a pipeline needs one to offer")
     title = title or Path(app_root).resolve().name
     base = f"pipelines.{pipeline}"
     step = f"${{python}} {engine_dir}/{SCRIPT} --app-root . --preset ${{params.preset}} --count ${{params.count}}"
@@ -112,7 +112,7 @@ def block(app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, ti
         f"pictures-days = {PICTURES_DAYS}",
         "",
         f"[{base}.params.preset]",
-        'title = "Preset (the game\'s ComfyUI presets)"',
+        'title = "Preset (the app\'s ComfyUI presets)"',
         f"default = {_quote(presets[0])}",
         f"options = {_array(presets)}",
         "",
@@ -150,11 +150,11 @@ def _table(parent, key):
 def _check_preset_param(param, app_root, key, problems):
     options = param.get("options")
     if not isinstance(options, list) or not all(isinstance(option, str) for option in options):
-        problems.append(f"{key}.options: must be a list of the game's preset names")
+        problems.append(f"{key}.options: must be a list of the app's preset names")
         return
     local = set(local_presets(app_root))
     for name in sorted(local - set(options)):
-        problems.append(f"{key}.options: the game's preset '{name}' is missing (run `artgen.py pipeline` for the block)")
+        problems.append(f"{key}.options: the app's preset '{name}' is missing (run `artgen.py pipeline` for the block)")
     for name in options:
         reason = why_not_offered(app_root, name)
         if reason:
@@ -250,8 +250,8 @@ def _check_subject_param(param, key, todo_tag, problems):
 
 
 def check(pipelines_file, app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, todo_tag=None):
-    """What of the file's pipeline `pipeline` does not fit the game's presets and the script, one sentence each, naming its key; an
-    empty list when it holds. `engine_dir` is where the game's steps find the script. The form is the file's own (a `todo` on the
+    """What of the file's pipeline `pipeline` does not fit the app's presets and the script, one sentence each, naming its key; an
+    empty list when it holds. `engine_dir` is where the app's steps find the script. The form is the file's own (a `todo` on the
     param `subject` or none); `todo_tag` also demands the todo form with exactly that tag."""
     import tomllib
 

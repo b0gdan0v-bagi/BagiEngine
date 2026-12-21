@@ -40,7 +40,7 @@ class RoundTripTest(TempTest):
         self.assertEqual(package.files, FILES)
         self.assertEqual(package.manifest.deleted, ("config/old.xml",))
         self.assertEqual(package.manifest.commits, {"engine": COMMIT, "game": "89abcde"})
-        self.assertEqual((package.manifest.game, package.manifest.content_version, package.manifest.page), (GAME, 7, "http://example/editor"))
+        self.assertEqual((package.manifest.app, package.manifest.content_version, package.manifest.page), (GAME, 7, "http://example/editor"))
 
     def test_the_same_edits_give_the_same_bytes_in_any_order(self):
         other = self.root / "other.zip"

@@ -41,7 +41,7 @@ FILE_MODE = 0o100644
 ACCEPTED_METHODS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
 ENCRYPTED_FLAG = 0x1
 
-GAME_PATTERN = re.compile(r"[A-Za-z0-9_]+")
+APP_PATTERN = re.compile(r"[A-Za-z0-9_]+")
 COMMIT_SHA_PATTERN = re.compile(r"[0-9a-f]{7,64}")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 MANIFEST_KEYS = {"format", "game", "page", "commits", "contentVersion", "files", "deleted"}
@@ -60,7 +60,7 @@ class ManifestFile:
 
 @dataclass(frozen=True)
 class Manifest:
-    game: str
+    app: str
     content_version: int
     files: dict[str, ManifestFile]
     deleted: tuple[str, ...] = ()
@@ -171,9 +171,9 @@ def parse_manifest(data: bytes) -> Manifest:
 
     if not _is_int(raw["format"]) or raw["format"] != FORMAT_VERSION:
         raise PackageError(f"manifest.json: format must be {FORMAT_VERSION}, it is {raw['format']!r}")
-    game = _check_text(raw["game"], "game")
-    if not GAME_PATTERN.fullmatch(game):
-        raise PackageError(f"manifest.json: game {game!r} must be letters, digits and '_'")
+    app = _check_text(raw["game"], "game")
+    if not APP_PATTERN.fullmatch(app):
+        raise PackageError(f"manifest.json: game {app!r} must be letters, digits and '_'")
     version = raw["contentVersion"]
     if not _is_int(version) or not 0 <= version <= MAX_CONTENT_VERSION:
         raise PackageError(f"manifest.json: contentVersion must be an integer from 0 to {MAX_CONTENT_VERSION}, it is {version!r}")
@@ -228,14 +228,14 @@ def parse_manifest(data: bytes) -> Manifest:
             raise PackageError(f"manifest.json: {path!r} is in files and in deleted")
         deleted.append(path)
     check_distinct_paths([*files, *deleted])
-    return Manifest(game, version, files, tuple(deleted), commits, page)
+    return Manifest(app, version, files, tuple(deleted), commits, page)
 
 
 def manifest_bytes(manifest: Manifest) -> bytes:
     """The manifest as the writer stores it: sorted keys, two-space indent, UTF-8, one final newline."""
     raw: dict = {
         "format": FORMAT_VERSION,
-        "game": manifest.game,
+        "game": manifest.app,
         "contentVersion": manifest.content_version,
         "files": {path: {"size": f.size, "sha256": f.sha256} for path, f in sorted(manifest.files.items())},
         "deleted": sorted(manifest.deleted),
@@ -361,7 +361,7 @@ def _zip_info(name: str) -> zipfile.ZipInfo:
 
 def write_package(
     zip_path: str | os.PathLike,
-    game: str,
+    app: str,
     files: Mapping[str, bytes],
     deleted: Iterable[str] = (),
     commits: Mapping[str, str] | None = None,
@@ -371,7 +371,7 @@ def write_package(
     """Writes the package and returns its manifest. The same checks as `read_package` run first, so the writer never makes what the
     reader refuses; the bytes depend only on the arguments (sorted entries, stored, a fixed time), and the file appears whole."""
     manifest = Manifest(
-        game,
+        app,
         content_version,
         {path: ManifestFile(len(data), hashlib.sha256(data).hexdigest()) for path, data in files.items()},
         tuple(deleted),

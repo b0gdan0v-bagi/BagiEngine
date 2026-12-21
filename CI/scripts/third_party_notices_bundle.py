@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes the third-party notices file of a game's release build from the tables of THIRD_PARTY_NOTICES.md.
+"""Writes the third-party notices file of an app's release build from the tables of THIRD_PARTY_NOTICES.md.
 
-`build` reads the engine's table and, when given, a game's own file of the same format (its paths are relative to the game root), drops
+`build` reads the engine's table and, when given, an app's own file of the same format (its paths are relative to the app root), drops
 the rows whose "In a game" cell starts with `build only`, and the rows marked for another platform than `--platform` names (`ships on
 the web`: only with `--platform web`), and writes one text file: the list of the components with version, licence and the condition of
 the row, then every distinct licence text once. A licence that lives in a source file is carried as an excerpt

@@ -125,7 +125,7 @@ class VerdictsTest(CheckoutTest):
     def test_no_commits_key_makes_every_differing_file_a_conflict(self):
         plan = self.plan({"config/a.xml": A_V2, "config/b.xml": B_V1}, commits=None)
         self.assertEqual(self.verdicts(plan), {"config/a.xml": "conflict", "config/b.xml": "unchanged"})
-        self.assertIn("no game commit", plan.warnings[0])
+        self.assertIn("no app commit", plan.warnings[0])
 
     def test_a_folder_with_no_git_makes_every_differing_file_a_conflict(self):
         bare = self.temp / "bare" / "game"

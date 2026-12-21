@@ -50,7 +50,7 @@ def test_replay_gives_the_finding_with_the_call_it_showed_after(qa_game_exe, tmp
 def test_a_late_warning_is_at_the_last_call_played(qa_game_exe, tmp_path, monkeypatch):
     monkeypatch.setenv("QA_FAKE_LATE_WARNING", "1")
     (finding,) = repro.replay(qa_game_exe, write_scenario(tmp_path))
-    assert finding.call_index == len(TWELVE) and "after the game quit" in finding.message
+    assert finding.call_index == len(TWELVE) and "after the app quit" in finding.message
 
 
 def test_a_game_lost_on_the_way_keeps_what_was_found(qa_game_exe, tmp_path, monkeypatch):
