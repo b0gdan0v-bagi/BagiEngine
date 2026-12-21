@@ -147,6 +147,12 @@ namespace BECore {
     }
 
     ReloadNoticeContent ReloadNoticeText(EditLayerState state) {
+        if (GetEditorHost() == EditorHostKind::Phone) {
+            return {"Your edits are kept on this phone",
+                    "What you change and save here is kept on this phone for this app, also over an update of the app. Discard My Edits, in the command palette, drops it "
+                    "and closes the app, and the next start shows the content the app came with. Deleting or renaming an asset is not possible. The editor's preferences, "
+                    "hotkeys and layouts are kept too, and Discard My Edits leaves them."};
+        }
         if (state == EditLayerState::Persistent) {
             return {"Your edits are kept in this browser",
                     "What you change here is kept in this browser for this page, and a reload brings it back. File > Export Changes downloads what you saved as "
@@ -160,12 +166,21 @@ namespace BECore {
     }
 
     ReloadNoticeContent BaseNoticeText(EditLayerBaseState state) {
+        const bool phone = GetEditorHost() == EditorHostKind::Phone;
         switch (state) {
             case EditLayerBaseState::Changed:
+                if (phone) {
+                    return {"Your edits are from another build", "This app carries other content than the build your kept edits were made on. The files of your edits still win over the new content. "
+                                                                 "Discard My Edits to start from this build (the app closes), or keep editing."};
+                }
                 return {"Your edits are from another build",
                         "This page was built from other commits than the build your kept edits were made on. The files of your edits still win over the new content. "
                         "Export Changes first, then Discard My Edits to start from this build, or keep editing: the export keeps naming the older build."};
             case EditLayerBaseState::Unknown:
+                if (phone) {
+                    return {"Your edits may be from another build", "The app cannot tell which build your kept edits were made on. The files of your edits still win over its content. "
+                                                                    "Discard My Edits to start from this build (the app closes), or keep editing."};
+                }
                 return {"Your edits may be from another build", "This page cannot tell which build your kept edits were made on. The files of your edits still win over the content of this page. "
                                                                 "The export will name this page's build, so check them against it before you apply them."};
             case EditLayerBaseState::None:
@@ -176,7 +191,8 @@ namespace BECore {
     }
 
     bool ReloadNotice::Take(EditorHostKind host) {
-        if (_taken || host != EditorHostKind::Browser) {
+        const bool noticed = host == EditorHostKind::Browser || (host == EditorHostKind::Phone && GetEditLayerState() == EditLayerState::Persistent);
+        if (_taken || !noticed) {
             return false;
         }
         _taken = true;

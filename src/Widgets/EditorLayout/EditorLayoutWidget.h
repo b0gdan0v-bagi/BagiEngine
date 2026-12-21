@@ -39,8 +39,9 @@ namespace BECore {
     // In a paged layout (EditorLayoutKind.h) it draws no menu bar, toolbar, dock space or status bar, and the windows are placed by PhoneWindowPlacement.h. Phone: one
     // page at a time under its bar; it tells PhoneLayoutModel in every frame which panels are open, so a panel that was opened becomes the page.
     //
-    // In a browser it also shows, once per page load, what of the changes made here is kept (EditorHost.h), asks before `editLayer.discard` drops them and runs `editLayer.export` (a toast with the
-    // page's answer). `help.getEditor` is its too: one widget answers, where the menu has a model per bar and the page would open once per model.
+    // With an edit layer (a browser, a phone) it also shows, once per page load or start, what of the changes made here is kept (EditorHost.h) and asks before `editLayer.discard` drops them; in
+    // a browser it runs `editLayer.export` (a toast with the page's answer). `help.getEditor` is its too: one widget answers, where the menu has a model per bar and the page would open once per
+    // model.
     //
     // It answers Android's Back (AppLifecycle, DecideEditorBack): the popup on top is closed, unsaved edits are asked about before the app quits.
     //
@@ -112,8 +113,8 @@ namespace BECore {
         void DrawMenuBar();
         /// The bar asset of a paged layout (`PhoneBarPanel`) in a child of the host window, in place of the menu bar and the toolbar of the Desktop layout
         void DrawPagedBar();
-        /// The once-per-load modal that says what a browser editor keeps, or, when the kept edits are from another build, what to do about it; opened on the first Update after Initialize took the
-        /// notice
+        /// The once-per-load modal that says what an editor with an edit layer keeps, or, when the kept edits are from another build, what to do about it; opened on the first Update after Initialize
+        /// took the notice
         void DrawReloadNotice();
         /// Export Changes, Discard My Edits and Keep Editing under the text of the window of two builds
         void DrawBaseNoticeButtons();
@@ -121,7 +122,7 @@ namespace BECore {
         void ExportEditLayerWithToast();
         /// Runs `help.getEditor`: opens kPlainEditorPageUrl; a failure is a toast and a warning
         void OpenPlainEditorPage() const;
-        /// The confirmation of `editLayer.discard`, then the wait for the page: a failed discard stays in the window with its reason, a reload ends the page
+        /// The confirmation of `editLayer.discard`, then the wait for the layer: a failed discard stays in the window with its reason, a reload ends the page, a phone's app quits
         void DrawDiscardEditsModal();
         /// Tells the panels the preferences they read (EditorPreferencesChangedEvent)
         void AnnouncePreferences() const;

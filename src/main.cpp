@@ -16,6 +16,8 @@
 #include <unistd.h>
 #if BE_WITH_EDITOR
 #include <BECore/Application/RunMode.h>
+#include <BECore/File/File.h>
+#include <BECore/FileSystem/EditLayer.h>
 #endif
 #endif
 
@@ -149,6 +151,17 @@ int RunApplication(int argc, const char* const* argv) {
     if (!modeNamed) {
         arguments.push_back(BECore::RunModeArguments::kEditor.data());
     }
+    // An update unpacks the content anew, so the editor's saves go into a layer of its own in the storage, which outlives it
+    const auto indexText = BECore::ReadTextFile((*unpacked / BECore::BundleLayout::kIndexFile).View());
+    const auto index = indexText ? BECore::ParseBundleIndex(*indexText) : std::unexpected(indexText.error());
+    if (!index) {
+        SDL_Log("The index of the app's content cannot be read: %s", index.error().c_str());
+        return -1;
+    }
+    const BECore::Path editLayer = storage / "bagi-edits";
+    BECore::SetFolderEditLayer(editLayer, index->stamp);
+    const BECore::String overlayArgument = BECore::MakeContentOverlayArgument(editLayer);
+    arguments.push_back(overlayArgument.c_str());
     BECore::Application::GetInstance().SetArguments(static_cast<int>(arguments.size()), arguments.data());
 #else
     BECore::Application::GetInstance().SetArguments(argc, argv);

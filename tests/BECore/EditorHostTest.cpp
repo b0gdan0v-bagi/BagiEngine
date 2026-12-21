@@ -218,6 +218,31 @@ namespace BECore::Tests {
         EXPECT_EQ(BaseNoticeText(EditLayerBaseState::Same).text, plain.text);
     }
 
+    TEST(EditorHostTest, APhonesNoticesSpeakOfThePhoneAndOfferNoExport) {
+        const ReloadNoticeContent browserKept = ReloadNoticeText(EditLayerState::Persistent);
+        const ScopedEditorHost host(EditorHostKind::Phone);
+        const ReloadNoticeContent kept = ReloadNoticeText(EditLayerState::Persistent);
+        const ReloadNoticeContent changed = BaseNoticeText(EditLayerBaseState::Changed);
+        const ReloadNoticeContent unknown = BaseNoticeText(EditLayerBaseState::Unknown);
+
+        EXPECT_NE(kept.text, browserKept.text);
+        EXPECT_NE(changed.text, unknown.text);
+        for (const ReloadNoticeContent& notice : {kept, changed, unknown}) {
+            EXPECT_EQ(notice.text.find("Export"), StringView::npos) << notice.text.data();
+            EXPECT_EQ(notice.text.find("page"), StringView::npos) << notice.text.data();
+            EXPECT_NE(notice.text.find("Discard My Edits"), StringView::npos) << notice.text.data();
+        }
+    }
+
+    TEST(EditorHostTest, APhoneHasANoticeOnceAndOnlyWithAnEditLayer) {
+        ReloadNotice notice;
+        EXPECT_FALSE(notice.Take(EditorHostKind::Phone));
+        SetFolderEditLayer(TestTempDirectory("editor_host_layer"), "stamp");
+        EXPECT_TRUE(notice.Take(EditorHostKind::Phone));
+        EXPECT_FALSE(notice.Take(EditorHostKind::Phone));
+        SetFolderEditLayer({}, {});
+    }
+
     TEST(EditorHostTest, ThePaletteAndTheHotkeyRowsSkipWhatTheHostDoesNotOffer) {
         const ScopedEditorHost host(EditorHostKind::Browser);
         for (const StringView query : {"", "generate", "file changes", "trace"}) {

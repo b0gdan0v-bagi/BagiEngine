@@ -35,7 +35,8 @@ The preset `android-editor` (`cmake/CLAUDE.md`). The host is `Phone`, the build 
 
 - **What is hidden** is all a browser cannot do, plus a table of `EditorHost.cpp` for what only a phone cannot: `mode.toggle` (Play mode has no ImGui, so only a keyboard would lead back), `editLayer.export` (nothing hands a file out of the app's storage) and the plain editor's download. A row of the browser's table hides a command on both.
 - **Back** is the layout widget's handler (`EditorBack.h`), because one press must not lose edits: the popup on top is closed, else unsaved documents or scene edits are asked about, else the app quits. **A modal is closed by its owner,** whose state says it is open: a new one asks `TakeBackDismiss()` inside its `BeginPopupModal`, a panel asset's popup names a `closeCommand`; else Back does nothing on it. Floating windows are no popups.
-- **What is kept.** The editor's preferences, hotkeys, layouts and workspaces are files of the app's storage ("Whose folder"), so they stay over a restart and an update, and go with an uninstall.
+- **What is kept.** Saved content goes into an edit layer in the app's storage (`FileSystem/CLAUDE.md`, "Content overlay") beside the editor's own files ("Whose folder"), so both stay over a restart and an update, and go with an uninstall.
+- **The notice and the discard** are the browser's with phone texts and no Export, once per start. Discard My Edits closes the app with no question about unsaved changes: what is loaded is the discarded content, and no reload replaces it.
 
 ## The Phone layout
 

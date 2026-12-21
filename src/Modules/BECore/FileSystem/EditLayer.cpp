@@ -1,6 +1,7 @@
 #include "EditLayer.h"
 
 #include <BECore/Config/ContentVersion.h>
+#include <BECore/File/File.h>
 
 #ifdef __EMSCRIPTEN__
 #include <cstdlib>
@@ -15,6 +16,92 @@ EM_JS_DEPS(bagi_edit_layer, "$stringToNewUTF8");
 namespace BECore {
 
     namespace {
+
+        constexpr StringView kRecordFile = "base.txt";
+        constexpr StringView kContentFolders[] = {"config", "assets"};
+        // Enough of a build's stamp to tell it from another one in a sentence
+        constexpr size_t kShownStampLength = 12;
+
+        struct FolderLayer {
+            Path directory;
+            String buildStamp;
+            String discardError;  // empty while the last discard did not fail
+        };
+
+        Optional<FolderLayer>& Folder() {
+            static Optional<FolderLayer> layer;
+            return layer;
+        }
+
+        bool HasEdits(const FolderLayer& layer) {
+            bool found = false;
+            for (const StringView name : kContentFolders) {
+                // A folder that was never made has no edits
+                static_cast<void>(WalkDirectory((layer.directory / name).View(), WalkMode::Tree, [&found](StringView /*path*/, FileKind kind) {
+                    found = found || kind == FileKind::File;
+                    return !found;
+                }));
+            }
+            return found;
+        }
+
+        /// The record's two lines: the stamp of the content and the content version the edits were made on
+        String RecordText(const FolderLayer& layer) {
+            return Format("{}\n{}\n", layer.buildStamp, kContentVersion);
+        }
+
+        std::expected<void, String> WriteRecord(const FolderLayer& layer) {
+            if (auto made = CreateDirectories(layer.directory.View()); !made) {
+                return made;
+            }
+            return WriteFileAtomically((layer.directory / kRecordFile).View(), RecordText(layer));
+        }
+
+        String ShownBuild(StringView stamp, uint32_t contentVersion) {
+            return Format("{} (content version {})", stamp.substr(0, kShownStampLength), contentVersion);
+        }
+
+        EditLayerBase ReadFolderBase(const FolderLayer& layer) {
+            if (!HasEdits(layer)) {
+                if (const auto written = WriteRecord(layer); !written) {
+                    LOG_WARNING("Edit layer: the build is not recorded: {}", written.error());
+                }
+                return {};
+            }
+            const String current = ShownBuild(layer.buildStamp, kContentVersion);
+            const auto record = ReadTextFile((layer.directory / kRecordFile).View());
+            if (record && *record == RecordText(layer)) {
+                return {EditLayerBaseState::Same, Format("Your edits were made on this build, {}.", current)};
+            }
+            if (record) {
+                const StringView text(record->data(), record->size());
+                const size_t end = text.find('\n');
+                if (end != StringView::npos && end != 0 && text.ends_with('\n') && end + 1 < text.size()) {
+                    const StringView stamp = text.substr(0, end);
+                    if (const auto version = StringUtils::ParseNumber<uint32_t>(text.substr(end + 1, text.size() - end - 2))) {
+                        return {EditLayerBaseState::Changed, Format("Your edits were made on {}; this app has {}.", ShownBuild(stamp, *version), current)};
+                    }
+                }
+            }
+            return {EditLayerBaseState::Unknown, Format("This app has {}.", current)};
+        }
+
+        void DiscardFolderEdits(FolderLayer& layer) {
+            layer.discardError.clear();
+            for (const StringView name : kContentFolders) {
+                const Path folder = layer.directory / name;
+                if (!GetFileInfo(folder.View())) {
+                    continue;
+                }
+                if (auto removed = RemoveTree(folder.View()); !removed) {
+                    layer.discardError = std::move(removed.error());
+                    return;
+                }
+            }
+            if (auto written = WriteRecord(layer); !written) {
+                layer.discardError = std::move(written.error());
+            }
+        }
 
         MoveOnlyFunction<void()>& Handler() {
             static MoveOnlyFunction<void()> handler;
@@ -178,7 +265,17 @@ namespace BECore {
         EditorFilesHandler() = std::move(handler);
     }
 
+    void SetFolderEditLayer(const Path& directory, StringView buildStamp) {
+        Folder().reset();
+        if (!directory.Empty()) {
+            Folder().emplace(FolderLayer{directory, String(buildStamp.data(), buildStamp.size()), String()});
+        }
+    }
+
     EditLayerState GetEditLayerState() {
+        if (Folder()) {
+            return EditLayerState::Persistent;
+        }
 #ifdef __EMSCRIPTEN__
         CheckOwner();
         return PageEditsArePersistent() ? EditLayerState::Persistent : EditLayerState::NotRemembered;
@@ -192,6 +289,10 @@ namespace BECore {
             handler();
             return;
         }
+        if (auto& layer = Folder()) {
+            DiscardFolderEdits(*layer);
+            return;
+        }
 #ifdef __EMSCRIPTEN__
         CheckOwner();
         AskPageToDiscard();
@@ -199,6 +300,9 @@ namespace BECore {
     }
 
     EditLayerDiscardState ReadEditLayerDiscardState() {
+        if (const auto& layer = Folder()) {
+            return layer->discardError.empty() ? EditLayerDiscardState::Idle : EditLayerDiscardState::Failed;
+        }
 #ifdef __EMSCRIPTEN__
         CheckOwner();
         switch (PageDiscardState()) {
@@ -215,6 +319,9 @@ namespace BECore {
     }
 
     String ReadEditLayerDiscardError() {
+        if (const auto& layer = Folder()) {
+            return layer->discardError;
+        }
 #ifdef __EMSCRIPTEN__
         CheckOwner();
         return PageDiscardError();
@@ -237,6 +344,9 @@ namespace BECore {
     EditLayerBase ReadEditLayerBase() {
         if (const auto& handler = BaseHandler()) {
             return handler();
+        }
+        if (const auto& layer = Folder()) {
+            return ReadFolderBase(*layer);
         }
 #ifdef __EMSCRIPTEN__
         CheckOwner();

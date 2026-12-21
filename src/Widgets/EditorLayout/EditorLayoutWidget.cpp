@@ -51,6 +51,8 @@ namespace BECore {
         constexpr StringView kNoPhoneLayoutToSave = "The Phone layout has no dock layout to save; switch to Desktop first";
         constexpr const char* kDiscardEditsText = "Discard everything you changed in this page? The page reloads with the content it came with. Export Changes first if you want to keep them. The "
                                                   "editor's preferences, hotkeys and layouts stay.";
+        constexpr const char* kDiscardEditsOnPhoneText = "Discard everything you changed and saved in this app? The app closes, and the next start shows the content it came with. The editor's "
+                                                         "preferences, hotkeys and layouts stay.";
 
         /// The registry of the active game's editor tools; null when there is no game manager
         AppEditorTools* ActiveAppTools() {
@@ -466,7 +468,7 @@ namespace BECore {
 
     void EditorLayoutWidget::DrawReloadNotice() {
         if (_reloadNoticeLabel.empty()) {
-            return;  // the notice is due once per page load, and only in a browser
+            return;  // the notice is due once per page load or start, and only with an edit layer
         }
         if (_reloadNoticePending) {
             _reloadNoticePending = false;
@@ -530,7 +532,7 @@ namespace BECore {
             return;
         }
         if (_discardRunning) {
-            // The page empties the layer, writes that to IndexedDB and reloads; a failure is the only way back to this window
+            // A page empties the layer, writes that to IndexedDB and reloads, so only a failure comes back to this window; a folder layer has answered already
             switch (ReadEditLayerDiscardState()) {
                 case EditLayerDiscardState::Failed:
                     _discardRunning = false;
@@ -540,6 +542,10 @@ namespace BECore {
                 case EditLayerDiscardState::Idle:
                     _discardRunning = false;
                     ImGui::CloseCurrentPopup();
+                    // The app has the discarded files loaded; a page reloads itself
+                    if (GetEditorHost() == EditorHostKind::Phone) {
+                        ApplicationEvents::QuitEvent::Emit();
+                    }
                     break;
                 case EditLayerDiscardState::Running:
                     break;
@@ -551,7 +557,7 @@ namespace BECore {
         } else if (!_discardError.empty()) {
             ImGui::Text("The discard failed: %s", _discardError.c_str());
         } else {
-            ImGui::TextUnformatted(kDiscardEditsText);
+            ImGui::TextUnformatted(GetEditorHost() == EditorHostKind::Phone ? kDiscardEditsOnPhoneText : kDiscardEditsText);
         }
         ImGui::PopTextWrapPos();
         if (!_discardRunning) {

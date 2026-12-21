@@ -155,4 +155,78 @@ namespace BECore::Tests {
         EXPECT_NE(ReadFile(_layer / "config" / "SceneConfig.xml").find("edited now"), String::npos);
     }
 
+    /// The same folder as a phone's layer, which a build of a given content stamp opens
+    class FolderEditLayerTest : public EditLayerTest {
+    protected:
+        void TearDown() override {
+            SetFolderEditLayer({}, {});
+            EditLayerTest::TearDown();
+        }
+
+        /// A start of the app that carries the content of @p stamp
+        void Start(StringView stamp) {
+            SetFolderEditLayer(_layer, stamp);
+        }
+
+        void RemoveEdits() {
+            RemoveDirectory(_layer / "config");
+        }
+    };
+
+    TEST_F(FolderEditLayerTest, AFolderLayerIsKeptAndEditsWithNoRecordOfTheirBuildAreOfAnUnknownOne) {
+        Start("first-build");
+
+        EXPECT_EQ(GetEditLayerState(), EditLayerState::Persistent);
+        EXPECT_EQ(ReadEditLayerBase().state, EditLayerBaseState::Unknown);
+        WriteFile(_layer / "base.txt", "half a rec");
+        EXPECT_EQ(ReadEditLayerBase().state, EditLayerBaseState::Unknown);
+    }
+
+    TEST_F(FolderEditLayerTest, TheBuildOfTheFirstEditsIsKeptOverLaterStartsAndUpdates) {
+        RemoveEdits();
+        Start("first-build");
+        EXPECT_EQ(ReadEditLayerBase().state, EditLayerBaseState::None);
+        WriteFile(_layer / "config" / "SceneConfig.xml", kEditedScene);
+        Start("first-build");
+        EXPECT_EQ(ReadEditLayerBase().state, EditLayerBaseState::Same);
+
+        // The warning stays at every start of the newer build, until the edits are gone
+        for (int start = 0; start < 2; ++start) {
+            Start("later-build");
+            const EditLayerBase base = ReadEditLayerBase();
+            EXPECT_EQ(base.state, EditLayerBaseState::Changed);
+            EXPECT_NE(base.text.find("first-build"), String::npos) << base.text.c_str();
+            EXPECT_NE(base.text.find("later-build"), String::npos) << base.text.c_str();
+        }
+
+        RemoveEdits();
+        EXPECT_EQ(ReadEditLayerBase().state, EditLayerBaseState::None);
+        WriteFile(_layer / "config" / "SceneConfig.xml", kEditedScene);
+        EXPECT_EQ(ReadEditLayerBase().state, EditLayerBaseState::Same);
+    }
+
+    TEST_F(FolderEditLayerTest, DiscardRemovesTheContentOfTheLayerAndNothingElse) {
+        WriteFile(_layer / "assets" / "textures" / "hero.png", "pixels");
+        WriteFile(_layer / "notes.txt", "kept");
+        Start("first-build");
+
+        RequestEditLayerDiscard();
+
+        EXPECT_EQ(ReadEditLayerDiscardState(), EditLayerDiscardState::Idle);
+        EXPECT_FALSE(PathExists(_layer / "config"));
+        EXPECT_FALSE(PathExists(_layer / "assets"));
+        EXPECT_EQ(ReadFile(_layer / "notes.txt"), "kept");
+        EXPECT_EQ(ReadFile(_sceneSource), String(kShippedScene));
+    }
+
+    TEST_F(FolderEditLayerTest, ADiscardThatCannotRecordTheNewBuildFailsWithItsReason) {
+        MakeDirectory(_layer / "base.txt");
+        Start("first-build");
+
+        RequestEditLayerDiscard();
+
+        EXPECT_EQ(ReadEditLayerDiscardState(), EditLayerDiscardState::Failed);
+        EXPECT_FALSE(ReadEditLayerDiscardError().empty());
+    }
+
 }  // namespace BECore::Tests

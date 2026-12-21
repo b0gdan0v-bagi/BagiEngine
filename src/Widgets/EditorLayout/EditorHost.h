@@ -42,30 +42,31 @@ namespace BECore {
      */
     [[nodiscard]] bool IsEditorCommandAvailable(StringView commandId);
 
-    /// The notice of a browser editor: what is kept and what is not, as a window title and one paragraph
+    /// The notice of an editor with an edit layer (a browser's, a phone's): what is kept and what is not, as a window title and one paragraph
     struct ReloadNoticeContent {
         StringView title;
         StringView text;
     };
 
-    /// What the notice says for @p state: Persistent says what is kept, every other state (NotRemembered, and NotApplicable of a desktop test) that nothing is
+    /// What the notice says for @p state on this host: Persistent says what is kept, every other state (NotRemembered, and NotApplicable of a desktop test) that nothing is.
+    /// A phone has the Persistent text only
     [[nodiscard]] ReloadNoticeContent ReloadNoticeText(EditLayerState state);
 
-    /// The window of a page whose kept edits were made on another build, or on one it cannot name: Changed and Unknown have a text each; None and Same (the page keeps its
-    /// edits, nothing to warn about) give the plain notice of a Persistent layer
+    /// The window of an editor whose kept edits were made on another build, or on one it cannot name: Changed and Unknown have a text each; None and Same (the edits are
+    /// kept, nothing to warn about) give the plain notice of a Persistent layer
     [[nodiscard]] ReloadNoticeContent BaseNoticeText(EditLayerBaseState state);
 
-    /// Whether the notice of a browser editor is still due
+    /// Whether the notice is still due
     class ReloadNotice {
     public:
-        /// True for the first call with the browser host; false on every later one, and on a desktop (which leaves it due)
+        /// True for the first call with the browser host, or with the phone host and an edit layer; false on every later one, and where there is nothing to say (which leaves it due)
         [[nodiscard]] bool Take(EditorHostKind host);
 
     private:
         bool _taken = false;
     };
 
-    /// The notice of the process (a page load): a mode switch makes the widgets again and must not show it again
+    /// The notice of the process (a page load, a start of the app): a mode switch makes the widgets again and must not show it again
     [[nodiscard]] ReloadNotice& GetReloadNotice();
 
 }  // namespace BECore
