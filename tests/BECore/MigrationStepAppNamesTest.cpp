@@ -32,6 +32,12 @@ namespace BECore::Tests {
             if (caseName.starts_with("widgets_config")) {
                 return String("GameWidgetsConfig.xml");
             }
+            if (caseName.starts_with("engine_app_panel")) {
+                return String("GamePanel.xml");
+            }
+            if (caseName.starts_with("engine_dialog")) {
+                return String("NewGamePanel.xml");
+            }
             if (caseName.starts_with("particle_presets")) {
                 return String("GameParticlePresets.xml");
             }
@@ -120,6 +126,26 @@ namespace BECore::Tests {
         EXPECT_EQ(ReadFile(root / "config" / "AppFieldHelpConfig.xml"), help);
         EXPECT_FALSE(PathExists(root / "config" / "GameParticlePresets.xml"));
         EXPECT_FALSE(PathExists(root / "config" / "GameFieldHelpConfig.xml"));
+        EXPECT_NE(Migrate::RunMigration(root, *registry).output.find("0 changed"), String::npos);
+        RemoveDirectory(root);
+    }
+
+    TEST(MigrationStepAppNamesTest, ARunOverAFolderRenamesTheAppsCopiesOfThePanelsOnce) {
+        auto registry = Migrate::MigrationRegistry::Create(Migrate::EngineMigrationSteps());
+        ASSERT_TRUE(registry.has_value()) << registry.error().c_str();
+        const Path root = TestTempDirectory("BagiMigrationAppNamesPanelsTest");
+        MakeEmptyDirectory(root);
+        const Path panels = root / "config" / "panels";
+        WriteFile(panels / "GamePanel.xml", ReadFile(FixtureFolder("app_names") / "engine_app_panel.before.xml"));
+        WriteFile(panels / "NewGamePanel.xml", ReadFile(FixtureFolder("app_names") / "engine_dialog.before.xml"));
+
+        const Migrate::MigrationRunReport first = Migrate::RunMigration(root, *registry);
+
+        EXPECT_EQ(first.exitCode, Migrate::kMigrationExitOk) << first.errors.c_str();
+        EXPECT_EQ(ReadFile(panels / "AppPanel.xml"), ReadFile(FixtureFolder("app_names") / "engine_app_panel.after.xml"));
+        EXPECT_EQ(ReadFile(panels / "NewAppPanel.xml"), ReadFile(FixtureFolder("app_names") / "engine_dialog.after.xml"));
+        EXPECT_FALSE(PathExists(panels / "GamePanel.xml"));
+        EXPECT_FALSE(PathExists(panels / "NewGamePanel.xml"));
         EXPECT_NE(Migrate::RunMigration(root, *registry).output.find("0 changed"), String::npos);
         RemoveDirectory(root);
     }

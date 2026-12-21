@@ -1,4 +1,4 @@
-"""The environment a AppProcess gives its program: app_process.py."""
+"""The environment an AppProcess gives its program: app_process.py."""
 
 import os
 

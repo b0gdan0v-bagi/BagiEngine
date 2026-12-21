@@ -5,6 +5,7 @@
       type="AssetPanelWidget"
       asset="NewAppPanel" />
     <widget type="AssetPanelWidget" asset="MyNewGamePanel"/>
+    <widget type="AssetPanelWidget" asset="AppPanel"/>
     <widget type="EditorLayoutWidget"/>
   </widgets>
 </root>

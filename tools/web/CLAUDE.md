@@ -2,7 +2,7 @@
 
 ## Overview
 
-Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `web-release` / `web-debug` (threaded, the default) and `web-*-single-thread`, `.claude/rules/cmake-rules.md`; the page is `web/shell.html`). Standard library only (Python 3.10+; `brotli` when it imports). Nothing here names a game apart from `BagiStress` as the default. The real build is checked by the browser smoke (`tests/CLAUDE.md`).
+Python tools for the browser build (CMake side: `cmake/BagiWeb.cmake`, presets `web-release` / `web-debug` (threaded, the default) and `web-*-single-thread`, `.claude/rules/cmake-rules.md`; the page is `web/shell.html`). Standard library only (Python 3.10+; `brotli` when it imports). Nothing here names an app apart from `BagiStress` as the default. The real build is checked by the browser smoke (`tests/CLAUDE.md`).
 
 | File | Purpose |
 |------|---------|

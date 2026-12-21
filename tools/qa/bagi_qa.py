@@ -95,7 +95,7 @@ class ActOutcome:
 
 
 class _CountedApp(AppSession):
-    """A AppSession that reports each control call it made (answered or refused), so the helpers built on `call` (`imgui_click` sends a find and an input)
+    """An AppSession that reports each control call it made (answered or refused), so the helpers built on `call` (`imgui_click` sends a find and an input)
     are counted as the recording has them. The `quit` that ends a session is not a line of the recording."""
 
     def __init__(self, counted: Callable[[], None]):

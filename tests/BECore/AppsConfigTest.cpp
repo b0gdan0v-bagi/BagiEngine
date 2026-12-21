@@ -6,7 +6,7 @@ namespace BECore::Tests {
 
     namespace {
 
-        /// Reads @p xml (the text of a whole config file) into a AppsConfig and returns the errors in @p errors
+        /// Reads @p xml (the text of a whole config file) into an AppsConfig and returns the errors in @p errors
         AppsConfig Load(StringView xml, Vector<DeserializeError>& errors) {
             XmlDeserializer deserializer;
             EXPECT_TRUE(deserializer.LoadFromString(xml));

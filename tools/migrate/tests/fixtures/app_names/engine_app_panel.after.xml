@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<PanelAsset id="AppPanel" title="Game" command="view.app" category="App" open="false" width="420" height="560">
+  <sources>
+    <item name="panel" model="AppPanelAssetModel"/>
+  </sources>
+  <elements>
+    <element type="PanelText" id="gameName" bind="panel.appName"/>
+  </elements>
+</PanelAsset>

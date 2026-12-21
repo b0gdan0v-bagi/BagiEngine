@@ -19,7 +19,10 @@
  * `GameWidgetsConfig.xml`, the widgets of that mode, is `PlayWidgetsConfig.xml`.
  *
  * The dialog that makes a project is the panel asset `NewAppPanel` over `NewAppPanelModel`: a panel asset that declares the model under its old name takes the
- * new one, and so does the line of `WidgetsConfig.xml` that hosts the asset.
+ * new one.
+ *
+ * The App panel was the panel asset `GamePanel`, the dialog `NewGamePanel`. A program finds an asset by its file name, so an app's own copy, `GamePanel.xml` or
+ * `NewGamePanel.xml`, takes the new file name and the engine's new `id`, and so does a line of `WidgetsConfig.xml` that hosts either.
  *
  * `GameParticlePresets.xml` and `GameFieldHelpConfig.xml`, the app's own particle presets and field descriptions, are `AppParticlePresets.xml` and
  * `AppFieldHelpConfig.xml`; their text stays.
@@ -49,8 +52,6 @@ namespace BECore::Migrate {
         constexpr StringView kPlayWidgetsConfigFile = "PlayWidgetsConfig.xml";
         constexpr StringView kWidgetsConfigFile = "WidgetsConfig.xml";
         constexpr StringView kAssetAttribute = "asset";
-        constexpr StringView kOldDialogAsset = "NewGamePanel";
-        constexpr StringView kNewDialogAsset = "NewAppPanel";
         constexpr StringView kGameParticlePresetsFile = "GameParticlePresets.xml";
         constexpr StringView kAppParticlePresetsFile = "AppParticlePresets.xml";
         constexpr StringView kGameFieldHelpFile = "GameFieldHelpConfig.xml";
@@ -237,6 +238,19 @@ namespace BECore::Migrate {
             RenamedName{"NewGamePanelModel", "NewAppPanelModel"},
         };
 
+        /// A panel asset of the engine that changed its name; `id` is what its window and its place in a workspace go by
+        struct RenamedPanel {
+            RenamedName asset;
+            RenamedName id;
+        };
+
+        constexpr Array<RenamedPanel, 2> kPanels{
+            RenamedPanel{{"GamePanel", "AppPanel"}, {"GamePanel", "AppPanel"}},
+            RenamedPanel{{"NewGamePanel", "NewAppPanel"}, {"NewGame", "NewApp"}},
+        };
+
+        constexpr StringView kIdAttribute = "id";
+
         Optional<String> RenamedCommandId(StringView id) {
             for (const RenamedName& command : kCommands) {
                 if (command.from.ends_with(".") ? id.starts_with(command.from) : id == command.from) {
@@ -377,11 +391,28 @@ namespace BECore::Migrate {
             }
         }
 
+        /// An app's copy of an engine panel asset that changed its name, told by the file name
+        void MigratePanelCopy(XmlTextElement& root, StringView fileName, MigrationContext& context) {
+            for (const RenamedPanel& panel : kPanels) {
+                if (fileName != StringView(Format("{}.xml", panel.asset.from))) {
+                    continue;
+                }
+                if (root.Get(kIdAttribute).value_or(String{}) == panel.id.from) {
+                    root.Set(kIdAttribute, panel.id.to);
+                    context.Report(&root, Format("<PanelAsset id>: {} is {}", panel.id.from, panel.id.to));
+                }
+                context.Rename(Format("{}.xml", panel.asset.to));
+            }
+        }
+
         void MigrateWidgetsConfig(XmlTextElement& root, MigrationContext& context) {
             for (XmlTextElement* widget : root.Descendants()) {
-                if (widget->Get(kAssetAttribute).value_or(String{}) == kOldDialogAsset) {
-                    widget->Set(kAssetAttribute, kNewDialogAsset);
-                    context.Report(widget, "<widget asset>: NewGamePanel is NewAppPanel");
+                const String asset = widget->Get(kAssetAttribute).value_or(String{});
+                for (const RenamedPanel& panel : kPanels) {
+                    if (StringView(asset) == panel.asset.from) {
+                        widget->Set(kAssetAttribute, panel.asset.to);
+                        context.Report(widget, Format("<widget asset>: {} is {}", panel.asset.from, panel.asset.to));
+                    }
                 }
             }
         }
@@ -415,6 +446,7 @@ namespace BECore::Migrate {
             MigrateBindings(root, context);
         } else if (StringView(root.Name()) == kPanelAssetRoot) {
             MigratePanelAsset(root, context);
+            MigratePanelCopy(root, fileName, context);
         } else if (StringView(root.Name()) == kConfigRoot) {
             if (fileName == kGamesConfigFile) {
                 MigrateAppsConfig(root, context);
