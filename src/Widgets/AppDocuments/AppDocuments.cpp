@@ -7,6 +7,7 @@
 #include <EASTL/algorithm.h>
 #include <Events/ApplicationEvents.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/RemoteEditor/RemoteSessionRegistry.h>
 
 namespace BECore {
 
@@ -102,6 +103,9 @@ namespace BECore {
     AppDocumentResult AppDocuments::Save() {
         if (_active == nullptr) {
             return {};
+        }
+        if (RemoteSessionRegistry::GetInstance().GetRemote() != nullptr) {
+            return std::unexpected(String("Nothing local is saved while a program is attached."));
         }
         return _active->Save();
     }

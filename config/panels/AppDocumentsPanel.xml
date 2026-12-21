@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<PanelAsset id="AppDocuments" title="App documents" open="true" window="Dialogs">
+  <sources>
+    <item name="documents" model="AppDocumentsModel"/>
+  </sources>
+  <elements>
+    <element type="PanelPopup" id="browse" title="Documents" open="documents.browseOpen" closeCommand="document.browseClose">
+      <elements>
+        <element type="PanelEmptyState" id="nothing" icon="file" text="This app has no document of its own" visible="!documents.hasKinds"/>
+        <element type="PanelTable" id="rows" source="documents.rows" scrollRows="12" visible="documents.hasRows">
+          <columns>
+            <item type="Button" id="open" icon="folder-open" tooltip="Open this document" command="document.open" argument="id"/>
+            <item type="Text" id="title" title="Kind" field="title"/>
+            <item type="Text" id="name" title="Name" field="name"/>
+          </columns>
+        </element>
+        <element type="PanelSeparator" id="newLine" title="New" visible="documents.hasKinds"/>
+        <element type="PanelInput" id="newName" bind="documents.newName" hint="Name" width="24" focus="true" visible="documents.hasKinds"/>
+        <element type="PanelTable" id="kinds" source="documents.kinds" header="false" visible="documents.hasKinds">
+          <columns>
+            <item type="Button" id="create" icon="plus" tooltip="Make a new document of this kind with the name above" command="document.new" argument="kind"/>
+            <item type="Text" id="title" title="Kind" field="title"/>
+          </columns>
+        </element>
+        <element type="PanelText" id="error" bind="documents.error" style="Error" wrap="true" visible="documents.hasError"/>
+        <element type="PanelButton" id="close" icon="x" text="Close" command="document.browseClose"/>
+      </elements>
+    </element>
+    <element type="PanelPopup" id="unsaved" title="Unsaved changes" open="documents.confirmOpen" closeCommand="document.unsavedCancel">
+      <elements>
+        <element type="PanelText" id="question" bind="documents.confirmText" wrap="true"/>
+        <element type="PanelText" id="confirmError" bind="documents.confirmError" style="Error" wrap="true" visible="documents.hasConfirmError"/>
+        <element type="PanelRow" id="buttons">
+          <elements>
+            <element type="PanelButton" id="save" icon="save" text="Save" command="document.unsavedSave"/>
+            <element type="PanelButton" id="discard" icon="undo-2" text="Discard" command="document.unsavedDiscard"/>
+            <element type="PanelButton" id="cancel" icon="x" text="Cancel" command="document.unsavedCancel"/>
+          </elements>
+        </element>
+      </elements>
+    </element>
+  </elements>
+</PanelAsset>

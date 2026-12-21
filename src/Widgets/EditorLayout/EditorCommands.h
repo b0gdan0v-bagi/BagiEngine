@@ -100,6 +100,19 @@ namespace BECore {
         /// Take back and repeat an edit of the undo target (EditorUndo.h): the scene's by SceneEditorWidget, nothing in remote mode; a config's by ConfigEditorPanelModel
         BE_EDITOR_COMMAND(kEditUndo, "edit.undo", CATEGORY = Edit);
         BE_EDITOR_COMMAND(kEditRedo, "edit.redo", CATEGORY = Edit);
+        /// The documents of the app (Widgets/AppDocuments), all run by AppDocumentsModel: the Documents dialog and its close
+        BE_EDITOR_COMMAND(kDocumentBrowse, "document.browse", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentBrowseClose, "document.browseClose", CATEGORY = File);
+        /// A new document; the argument is its kind, its name is the dialog's name field
+        BE_EDITOR_COMMAND(kDocumentNew, "document.new", CATEGORY = File);
+        /// The argument is `kind/name`
+        BE_EDITOR_COMMAND(kDocumentOpen, "document.open", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentSave, "document.save", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentClose, "document.close", CATEGORY = File);
+        /// The answers to the question about unsaved changes
+        BE_EDITOR_COMMAND(kDocumentUnsavedSave, "document.unsavedSave", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentUnsavedDiscard, "document.unsavedDiscard", CATEGORY = File);
+        BE_EDITOR_COMMAND(kDocumentUnsavedCancel, "document.unsavedCancel", CATEGORY = File);
         BE_EDITOR_COMMAND(kViewPreferences, "view.preferences", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewResetLayout, "view.resetLayout", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewSaveLayout, "view.saveLayout", CATEGORY = View);

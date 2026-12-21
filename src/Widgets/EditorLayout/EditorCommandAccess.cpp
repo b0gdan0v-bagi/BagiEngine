@@ -74,6 +74,8 @@ namespace BECore {
             {"artgen.run", Literal("what the Generate button does", kArtGenRunValues)},
             {"artgen.accept", Literal("which kind of variant is accepted", kArtGenAcceptValues)},
             {"phone.open", Text("the id of a panel (`panel.id` of its row)")},
+            {"document.new", Text("the kind of the new document; its name is the `documents.newName` field of the panel")},
+            {"document.open", Text("`kind/name` of a document of the app")},
             {"fileChanges.apply", Text("the virtual path of a pending row")},
             {"activity.selectNode", Integer("the runtime id of the node of a row, a whole number")},
             {"history.jump", Integer("the position in the undo history to go to, a whole number")},
