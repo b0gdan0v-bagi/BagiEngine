@@ -87,11 +87,12 @@ return Slider
 ```
 
 ## Values
-<!-- keywords: values, numbers, vector, Vec2, Color, enum -->
+<!-- keywords: values, numbers, vector, Vec2, Vec3d, double, Color, enum -->
 
 - Numbers, booleans and texts are Luau's own; an enum is its name as a string.
 - `Vec2`, `Vec3`, `IVec2` are a `vector` (`vector.create(x, y, z)`; `z` 0 for the two-component ones).
 - `Vec4`, `Quat`, `Rect`, `Color` are a table with every field by name, such as `{ r = 255, g = 0, b = 0, a = 255 }`.
+- `Vec2d`, `Vec3d`, `Vec4d`, `Quatd` are such a table too, in double precision. A `vector` holds floats and is refused for them.
 - A math value you read is a copy: assign the whole value back to change it.
 
 ## The roots, paths and lists

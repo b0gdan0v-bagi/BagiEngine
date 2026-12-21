@@ -14,6 +14,7 @@ namespace BECore::Fuzz {
         constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
         constexpr float kNanFloat = std::numeric_limits<float>::quiet_NaN();
         constexpr float kInfinity = std::numeric_limits<float>::infinity();
+        constexpr double kDoubleInfinity = std::numeric_limits<double>::infinity();
 
         // The handles an operation names are those obtained before it, in the order of the operations that gave them
 
@@ -70,6 +71,14 @@ namespace BECore::Fuzz {
             writer.Begin(Op::Call).Handle(0).Name("Cell").Byte(1).Value(IVec2{-1, std::numeric_limits<int32_t>::min()});
             writer.Begin(Op::Call).Handle(0).Name("Tint").Byte(1).Value(Vec4{});
             writer.Begin(Op::Call).Handle(0).Name("Name").Byte(1).Text("nope");
+            writer.Begin(Op::Set).Handle(0).Name("precise").Value(Vec3d{1e300, -1e300, 0.1});
+            writer.Begin(Op::Set).Handle(0).Name("precise").Value(Vec3d{kNan, kDoubleInfinity, 1.0});
+            writer.Begin(Op::Set).Handle(0).Name("precise").Value(Vec3{});
+            writer.Begin(Op::Set).Handle(0).Name("spot").Value(Vec3d{});
+            writer.Begin(Op::Set).Handle(0).Name("precise.z").Value(1e300);
+            writer.Begin(Op::Get).Handle(0).Name("precise");
+            writer.Begin(Op::Call).Handle(0).Name("SumPrecise").Byte(2).Value(Vec3d{1e300, 2.0, 3.0}).Value(Vec3d{4.0, 5.0, 6.0});
+            writer.Begin(Op::Call).Handle(0).Name("SumPrecise").Byte(2).Value(Vec3d{}).Value(Vec3d{kDoubleInfinity, kNan, 0.0});
             writer.Begin(Op::Call).Handle(0).Name("Count").Byte(0);
             return writer.bytes;
         }

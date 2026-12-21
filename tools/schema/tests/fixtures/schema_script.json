@@ -33,12 +33,16 @@
         {"name": "position", "type": {"kind": "opaque", "object": "Vec3"}, "attributes": {}},
         {"name": "tint", "type": {"kind": "opaque", "object": "Color"}, "attributes": {}},
         {"name": "custom", "type": {"kind": "opaque"}, "attributes": {}},
+        {"name": "orbit", "type": {"kind": "opaque", "object": "Vec3d"}, "attributes": {}},
+        {"name": "basis", "type": {"kind": "opaque", "object": "Mat4d"}, "attributes": {}},
         {"name": "choice", "type": {"kind": "variant", "alternatives": [{"kind": "int32"}, {"kind": "string"}]}, "attributes": {}}
       ],
       "methods": [
         {"name": "Move", "callable": true, "isConst": false, "params": [{"name": "to", "type": {"kind": "opaque", "object": "Vec2"}}, {"name": "end", "type": {"kind": "optional", "element": {"kind": "float"}}}], "result": {"kind": "bool"}},
         {"name": "Describe", "callable": true, "isConst": true, "params": [{"name": "self", "type": {"kind": "string"}}], "result": {"kind": "optional", "element": {"kind": "string"}}},
         {"name": "Reset", "callable": true, "isConst": false, "params": [], "result": {"kind": "void"}},
+        {"name": "Warp", "callable": true, "isConst": false, "params": [{"name": "to", "type": {"kind": "opaque", "object": "Vec3d"}}], "result": {"kind": "opaque", "object": "Quatd"}},
+        {"name": "Rebase", "callable": true, "isConst": false, "params": [{"name": "basis", "type": {"kind": "opaque", "object": "Mat4d"}}], "result": {"kind": "void"}},
         {"name": "Equip", "callable": true, "isConst": false, "params": [{"name": "weapon", "type": {"kind": "object", "object": "Weapon"}}], "result": {"kind": "void"}},
         {"name": "Inventory", "callable": true, "isConst": true, "params": [], "result": {"kind": "list", "element": {"kind": "string"}}},
         {"name": "Hidden", "callable": false, "isConst": true, "params": [], "result": {"kind": "void"}}

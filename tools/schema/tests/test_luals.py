@@ -42,6 +42,8 @@ def lines_of(text: str) -> list[str]:
         "---@field position Vec3",
         "---@field tint Color",
         "---@field custom any",
+        "---@field orbit Vec3d",
+        "---@field basis any",
         "---@field choice any",
         "---@alias Vec3 vector",
         "---@class Quat",
@@ -51,15 +53,22 @@ def test_a_type_is_a_class_with_its_fields(stubs, line):
     assert line in lines_of(stubs)
 
 
+@pytest.mark.parametrize(("name", "fields"), [("Vec2d", "xy"), ("Vec3d", "xyz"), ("Vec4d", "xyzw"), ("Quatd", "xyzw")])
+def test_a_double_math_type_is_a_table_class_and_no_vector(stubs, name, fields):
+    assert f"---@class {name}\n" + "".join(f"---@field {field} number\n" for field in fields) + "\n" in stubs
+    assert f"---@alias {name} " not in stubs
+
+
 def test_a_method_stub_names_its_parameters_and_result(stubs):
     assert "    ---@param to Vec2\n    ---@param end_? number\n    ---@return boolean\n    function Player:Move(to, end_) end\n" in stubs
     assert "    ---@param self_ string\n    ---@return string|nil\n    function Player:Describe(self_) end\n" in stubs
     assert "    ---@param amount integer\n    function Actor:Heal(amount) end\n" in stubs
+    assert "    ---@param to Vec3d\n    ---@return Quatd\n    function Player:Warp(to) end\n" in stubs
 
 
 def test_only_what_a_script_can_call_has_a_stub(stubs):
-    # Reset is a field of the parent, Equip takes an object, Inventory gives a list, Hidden is not callable
-    for name in ("Reset", "Equip", "Inventory", "Hidden"):
+    # Reset is a field of the parent, Equip takes an object, Rebase a Mat4d, Inventory gives a list, Hidden is not callable
+    for name in ("Reset", "Equip", "Rebase", "Inventory", "Hidden"):
         assert f":{name}(" not in stubs
 
 

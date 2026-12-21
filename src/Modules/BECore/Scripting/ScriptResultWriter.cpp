@@ -61,6 +61,18 @@ namespace BECore {
             case MathType::Color:
                 _value.emplace<Color>();
                 break;
+            case MathType::Vec2d:
+                _value.emplace<Vec2d>();
+                break;
+            case MathType::Vec3d:
+                _value.emplace<Vec3d>();
+                break;
+            case MathType::Vec4d:
+                _value.emplace<Vec4d>();
+                break;
+            case MathType::Quatd:
+                _value.emplace<Quatd>();
+                break;
         }
         _inObject = true;
         return true;

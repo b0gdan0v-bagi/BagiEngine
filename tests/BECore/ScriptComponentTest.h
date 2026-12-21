@@ -3,6 +3,7 @@
 #include <BECore/Math/Color.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/Reflection/ObjectEvent.h>
 #include <BECore/Scene/IComponent.h>
 #include <BECore/Types/Types.h>
@@ -32,6 +33,7 @@ namespace BECore::Tests {
         BE_REFLECT_FIELD ScriptPokePart part;
         BE_REFLECT_FIELD Vector<int32_t> values;
         BE_REFLECT_FIELD Vector<Vec2> path;
+        BE_REFLECT_FIELD Vec3d precise;
     };
 
     /// What the scripts of ScriptComponentTest reach: it keeps their notes and takes away what runs them
