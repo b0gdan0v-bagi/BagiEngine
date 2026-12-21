@@ -15,7 +15,7 @@ Read by the skills `todo-loop`, `todo-merge`, `todo-add`, `todo-db` and by the a
 | app | `@Area@` | `.` | `main` |
 | engine | `engine` | `engine` | `main` |
 
-**The base on a PC** (`engine/NEW_APP.md`, "The branches: one per PC"): on a PC with a name (`git config --global bagi.user` / `bagi.pc`) the app's base is the PC branch `<user>/<pc>` and the engine's base is this app's engine branch `@Area@/<user>/<pc>`, instead of `main`; `python3 engine/tools/todo/worker.py names` prints them.
+**The base on a PC** (`engine/tools/sync/CLAUDE.md`, "The branch model"): on a PC with a name (`git config --global bagi.user` / `bagi.pc`) the app's base is the PC branch `<user>/<pc>` and the engine's base is this app's engine branch `@Area@/<user>/<pc>`, instead of `main`; `python3 engine/tools/todo/worker.py names` prints them.
 
 `<engine>` is `engine`. The CLI is `python3 engine/tools/todo/todo.py` (Windows: `python`), run from the root of this repository for both areas; `TODO_API_URL` and `TODO_API_TOKEN` come from the git-ignored `.env` (`.env.example`). The store's docs: `engine/tools/todo/CLAUDE.md`.
 
