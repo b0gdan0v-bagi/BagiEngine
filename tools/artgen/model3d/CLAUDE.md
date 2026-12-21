@@ -47,6 +47,22 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 
 **Which Blender.** `artgen_blender.find_blender(explicit)` takes the first existing executable file of: `explicit` (`--blender`), `blenderProgram` of the git-ignored `../local.json`, `blender` on `PATH`, the standard places (`/Applications/Blender.app/Contents/MacOS/Blender`, the newest `Program Files\Blender Foundation\Blender *\blender.exe`, `/usr/bin/blender`, `/snap/bin/blender`); a name that is no file falls through to the next. `clean_model` runs the script with a time limit and answers `{ok, report}` or `{ok: false, error}`, raising nothing; Blender writes a temporary name beside the target, moved on success, so a failure leaves no half file.
 
+## Pictures of a model
+
+A `.glb` has no picture to pick it by; this makes one, with no engine program:
+
+```bash
+python3 tools/artgen/model3d/model_views.py <file.glb|folder> --out <folder> [--blender P]
+```
+
+Exit 0: every model has its picture; 1: at least one failed, the others are made; 2: refused before Blender starts (no such source, no model in it, no Blender, the output folder). `make_views()` is the same without argument parsing: it answers instead of exiting and raises nothing.
+
+- **Selection:** the given file, or every `.glb` under the folder at any depth, never the generator's `*.raw.glb`. No provenance is needed. The picture is `<stem>.png` with `<stem>.artgen.json` beside it, in the model's subfolder mirrored under `--out`.
+- **`--out` may not hold the models:** the sidecar has the file name of a model's own provenance and would replace it, so a folder that holds `<stem>.glb` is refused. The sources are never written.
+- **The picture:** a three-quarter view from above on top; side, back and top (front at the bottom) below. The front is the glTF's +Z as the file stands: nothing is guessed from the mesh. The importer's bone shapes are not part of the model; its materials and textures are shown as imported.
+- **The sidecar** is the model's `.artgen.json` with its keys unchanged, plus `modelFile: {file, sha256, triangles, bounds}` (measured in Blender, `bounds` in glTF axes); a provenance that is missing or no object leaves `modelFile` alone. Its `kind` stays the model's, so `artgen_picks.read_pick` refuses the picture as a pick.
+- **A failed model** has no picture, not even an earlier run's. A Blender that dies or stalls on a model fails that one and is started again for the rest; one that never gets to a model fails them all.
+
 ## Picks of a CI run
 
 A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE.md`); its name may not be that of a model already in `assets/artgen`.
