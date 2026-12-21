@@ -63,7 +63,7 @@ A list of factory objects (widgets, runtime tests, log sinks, assert handlers) i
 
 ## Field help
 
-`config/FieldHelpConfig.xml` holds the engine's descriptions of component fields, `config/GameFieldHelpConfig.xml` a game's (another stem, because a file of the same name would replace the engine's whole). They merge entry by entry: the component's own class over a parent, for one class the game over the engine, the field's `tooltip` attribute last. Editor data, read through the file system (`FieldHelp.h`); the cook copies it.
+`config/FieldHelpConfig.xml` holds the engine's descriptions of component fields, `config/AppFieldHelpConfig.xml` an app's (another stem, because a file of the same name would replace the engine's whole). They merge entry by entry: the component's own class over a parent, for one class the app over the engine, the field's `tooltip` attribute last. Editor data, read through the file system (`FieldHelp.h`); the cook copies it.
 
 ## Content version
 

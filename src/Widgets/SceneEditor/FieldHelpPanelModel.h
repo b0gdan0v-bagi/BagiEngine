@@ -23,7 +23,7 @@ namespace BECore {
         /// The start of the description's first line, so that the column stays narrow
         BE_REFLECT_FIELD String description;
         BE_REFLECT_FIELD String fullDescription;
-        /// Where the description comes from: `engine`, `game`, `attribute` or `none`
+        /// Where the description comes from: `engine`, `app`, `attribute` or `none`
         BE_REFLECT_FIELD String source;
         BE_REFLECT_FIELD bool selected = false;
     };
@@ -50,7 +50,7 @@ namespace BECore {
      *
      * An edit is of the entry of exactly the chosen class and the selected field. It stays in the file whose entry answered when the field was
      * selected; with no such entry it goes to the file `newEntryFile` names. An emptied text removes the entry, so what is behind it (the other
-     * file, a parent class, the field's attribute) answers again. `newEntryFile` starts at the game's file when `config` has a layer above the
+     * file, a parent class, the field's attribute) answers again. `newEntryFile` starts at the app's file when `config` has a layer above the
      * engine's.
      *
      * Commands, which the widget passes only while the panel is open: `fieldHelp.select` (the argument is the name of a field of the chosen class; any

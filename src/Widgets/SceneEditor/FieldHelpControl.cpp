@@ -8,7 +8,7 @@ namespace BECore {
     void RegisterFieldHelpControl(ControlService& service, const FieldHelp& help) {
         service.SetFieldHelp([&help](StringView component, StringView field) {
             const FieldHelpAnswer answer = help.Find(component, field);
-            return answer.source == FieldHelpSource::Engine || answer.source == FieldHelpSource::Game ? answer.text : StringView();
+            return answer.source == FieldHelpSource::Engine || answer.source == FieldHelpSource::App ? answer.text : StringView();
         });
     }
 

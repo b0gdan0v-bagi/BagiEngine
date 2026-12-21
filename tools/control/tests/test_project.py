@@ -25,14 +25,14 @@ def test_a_new_project_has_a_manifest_its_scenes_and_a_bindings_document(tmp_pat
     made = create_project(tmp_path / "game", 'Jump & "Run"', ["Menu", "Level"])
 
     folder = Path(made["folder"])
-    assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/GameBindings.xml", *AGENT_FILES]
+    assert [Path(file).relative_to(folder).as_posix() for file in made["files"]] == ["project.xml", "config/SceneConfig.xml", "config/AppBindings.xml", *AGENT_FILES]
     manifest = ElementTree.parse(folder / "project.xml").getroot()
     assert manifest.attrib == {"name": 'Jump & "Run"', "startScene": "Menu", "engineVersion": engine_version(), "contentVersion": str(content_version())}
     scenes = ElementTree.parse(folder / "config" / "SceneConfig.xml").getroot()
     assert [scene.get("name") for scene in scenes.iter("scene")] == ["Menu", "Level"]
     for scene in scenes.iter("scene"):
         assert {node.get("name"): node.find("components/component").get("type") for node in scene.iter("node")} == {"Bindings": "BindingsComponent", "Screen": "UICanvasComponent"}
-    assert ElementTree.parse(folder / "config" / "GameBindings.xml").getroot().tag == "Bindings"
+    assert ElementTree.parse(folder / "config" / "AppBindings.xml").getroot().tag == "Bindings"
 
 
 def test_the_scenes_carry_the_content_version_of_the_engine(tmp_path):

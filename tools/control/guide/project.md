@@ -8,7 +8,7 @@ project_new(folder, name) makes it, since no other tool creates a content file:
 
 - `project.xml`: the name of the game and `startScene`, the scene it starts with.
 - `config/SceneConfig.xml`: the scenes, `["Main"]` unless `scenes` says more. Each has a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document.
-- `config/GameBindings.xml`: the bindings document, with no rule yet.
+- `config/AppBindings.xml`: the bindings document, with no rule yet.
 
 project_new(folder, name, template=...) starts from a ready project instead, which is also the place to see how a script plays a game:
 
@@ -29,11 +29,11 @@ A bindings rule calls a method when an event happens: enough to set a text, show
 
 ## Steps
 
-Make the folder, write the document above into it as `config/GameBindings.xml`, then build the screen in the editor and play it. Scenes are changed with the tools only, never by writing their XML. A script on the node `Screen` counts the presses of the button and writes the count on it.
+Make the folder, write the document above into it as `config/AppBindings.xml`, then build the screen in the editor and play it. Scenes are changed with the tools only, never by writing their XML. A script on the node `Screen` counts the presses of the button and writes the count on it.
 
 ```python
 project_new(folder="/absolute/path/MyGame", name="MyGame")
-# now write config/GameBindings.xml of the folder
+# now write config/AppBindings.xml of the folder
 launch_app(preset="macos-debug", app="BagiPlayer", project="/absolute/path/MyGame", editor=True)
 
 # a text that shows the variable `message`, empty until the rule sets it

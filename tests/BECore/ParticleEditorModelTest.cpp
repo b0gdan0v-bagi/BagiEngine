@@ -188,7 +188,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] Path GameFile() const {
-                return _presetGame / "config" / "GameParticlePresets.xml";
+                return _presetGame / "config" / "AppParticlePresets.xml";
             }
 
             /// The text of the panel's input
@@ -661,7 +661,7 @@ namespace BECore::Tests {
         const Vector<ParticlePresetRow>& rows = _model->GetView().presets;
         ASSERT_EQ(rows.size(), 3u);
         EXPECT_EQ(rows[2].name, "Mine");
-        EXPECT_EQ(rows[2].origin, "Game");
+        EXPECT_EQ(rows[2].origin, "App");
         ASSERT_NE(_model->GetPresets().Find("Mine"), nullptr);
         EXPECT_EQ(_model->GetPresets().Find("Mine")->seed, 31u);
 
@@ -676,7 +676,7 @@ namespace BECore::Tests {
         TypeName("Alpha");
         RunWith(EditorCommandIds::kParticlesSavePreset, {});
         EXPECT_NE(_model->GetView().presetStatus.find("wins over the engine"), String::npos);
-        EXPECT_EQ(_model->GetPresets().OriginOf("Alpha"), ParticlePresetOrigin::Game);
+        EXPECT_EQ(_model->GetPresets().OriginOf("Alpha"), ParticlePresetOrigin::App);
     }
 
     TEST_F(ParticleEditorModelTest, ASaveWithAnInvalidNameWithNoEmitterOrOnALockedNodeWritesNothing) {

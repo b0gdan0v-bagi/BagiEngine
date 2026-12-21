@@ -205,13 +205,14 @@ def _is_skipped(parent: Path, root: Path, name: str, in_config: bool) -> bool:
 
 
 def _lines_files(root: Path, backup: Optional[Path]) -> Iterator[Path]:
-    """The `.jsonl` files below `root`; a linked folder is not entered. The copies in `backup` are nobody's to rewrite."""
+    """The `.jsonl` files below `root`; a linked folder is not entered and a linked file is not yielded, since writing it would put a file in the
+    link's place. The copies in `backup` are nobody's to rewrite."""
     for current, folders, files in os.walk(root):
         parent = Path(current)
         in_config = CONTENT_FOLDER in (root.name, *parent.relative_to(root).parts)
         folders[:] = sorted(name for name in folders if parent / name != backup and not _is_skipped(parent, root, name, in_config))
         for name in sorted(files):
-            if name.endswith(LINES_EXTENSION) and (parent / name).is_file():
+            if name.endswith(LINES_EXTENSION) and (parent / name).is_file() and not (parent / name).is_symlink():
                 yield parent / name
 
 

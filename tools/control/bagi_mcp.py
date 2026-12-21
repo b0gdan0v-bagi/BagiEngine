@@ -110,7 +110,7 @@ def project_new(folder: str, name: str, scenes: list[str] | None = None, templat
     folder: a folder that does not exist or is empty, relative to where this server runs or absolute.
     name: the name of the game.
     scenes: the names of its scenes (letters, digits and _), ["Main"] without it. The first is the scene the game starts with and the editor edits.
-    Each scene gets a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document `GameBindings`, which has no rule yet.
+    Each scene gets a node `Screen` with an empty UI canvas and a node `Bindings` that runs the bindings document `AppBindings`, which has no rule yet.
     template: start from a ready project instead (scenes is then left out):
       "empty": what project_new makes without it.
       "lanterns": Lantern Row, a puzzle of five lanterns, a UI canvas driven by one script.

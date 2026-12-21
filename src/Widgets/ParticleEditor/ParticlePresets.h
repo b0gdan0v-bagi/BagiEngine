@@ -11,8 +11,8 @@ namespace BECore {
 
     class FileSystem;
 
-    /// Which of the two preset files a preset comes from: the engine's `config/ParticlePresets.xml` or the game's `config/GameParticlePresets.xml`
-    CORE_ENUM(ParticlePresetOrigin, uint8_t, Engine, Game)
+    /// Which of the two preset files a preset comes from: the engine's `config/ParticlePresets.xml` or the app's `config/AppParticlePresets.xml`
+    CORE_ENUM(ParticlePresetOrigin, uint8_t, Engine, App)
 
     /// A named effect as a preset file holds it
     struct ParticlePresetEntry {
@@ -22,7 +22,7 @@ namespace BECore {
         BE_REFLECT_FIELD ParticleEffect effect;
     };
 
-    /// One name of the library: the game's entry of a name that both files have wins, and is the one listed
+    /// One name of the library: the app's entry of a name that both files have wins, and is the one listed
     struct ParticlePresetListing {
         /// Valid until the next `Reload` or `SaveAs`
         StringView name;
@@ -30,7 +30,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The particle presets: two files read through a file system, and the game's saved by name
+     * @brief The particle presets: two files read through a file system, and the app's saved by name
      *
      * The library is empty until `Reload`. It reads the files itself and not through `ConfigManager`, so a file made while the program runs is found. A
      * missing file is no error; a file that cannot be read is one warning, gives no preset, and `SaveAs` leaves it as it is. A preset is the effect exactly as
@@ -55,19 +55,19 @@ namespace BECore {
         /// Reads both files again; what `SaveAs` kept in memory only because the file is gone is lost
         void Reload();
 
-        /// Every name, sorted by name; the game's entry stands for a name that both files have
+        /// Every name, sorted by name; the app's entry stands for a name that both files have
         [[nodiscard]] const Vector<ParticlePresetListing>& List() const {
             return _listing;
         }
 
-        /// The effect of the preset @p name, the game's before the engine's; null for none. Valid until the next `Reload` or `SaveAs`
+        /// The effect of the preset @p name, the app's before the engine's; null for none. Valid until the next `Reload` or `SaveAs`
         [[nodiscard]] const ParticleEffect* Find(StringView name) const;
 
         /// The file whose preset of @p name `Find` answers; none when there is none
         [[nodiscard]] Optional<ParticlePresetOrigin> OriginOf(StringView name) const;
 
         /**
-         * @brief Makes or replaces the game's preset @p name and writes the whole game file, its entries sorted by name (comments of the file are lost)
+         * @brief Makes or replaces the app's preset @p name and writes the whole app file, its entries sorted by name (comments of the file are lost)
          *
          * The file goes where `FileSystem::WriteTarget` puts it; one that is in no layer yet is made in the top layer of `config`. The library changes only
          * when the write succeeded. A name that fails `IsValidName`, a file that cannot be read, now or at the last `Reload`, and a failed write give the reason.
@@ -93,7 +93,7 @@ namespace BECore {
             return _tables[static_cast<size_t>(origin)];
         }
         [[nodiscard]] const ParticlePresetEntry* FindEntry(ParticlePresetOrigin origin, StringView name) const;
-        /// Where the file of @p origin is read from, or for the game's one where a save makes it; empty when `config` has no folder
+        /// Where the file of @p origin is read from, or for the app's one where a save makes it; empty when `config` has no folder
         [[nodiscard]] Path SourcePath(ParticlePresetOrigin origin) const;
         void RebuildListing();
 

@@ -17,11 +17,11 @@ namespace BECore {
         /// The config names of the two files, as `ConfigChangedEvent` gives them
         struct Ids {
             static constexpr auto engine = "FieldHelpConfig"_intern;
-            static constexpr auto game = "GameFieldHelpConfig"_intern;
+            static constexpr auto app = "AppFieldHelpConfig"_intern;
         };
 
         /// In the order of FieldHelpFile
-        constexpr Array<StringView, 2> kFileNames = {"FieldHelpConfig.xml", "GameFieldHelpConfig.xml"};
+        constexpr Array<StringView, 2> kFileNames = {"FieldHelpConfig.xml", "AppFieldHelpConfig.xml"};
 
         struct EntryKey {
             StringView component;
@@ -86,11 +86,11 @@ namespace BECore {
     }
 
     PoolString FieldHelp::ConfigName(FieldHelpFile file) {
-        return file == FieldHelpFile::Game ? PoolString(Ids::game) : PoolString(Ids::engine);
+        return file == FieldHelpFile::App ? PoolString(Ids::app) : PoolString(Ids::engine);
     }
 
     bool FieldHelp::IsHelpConfig(PoolString name) {
-        return name == Ids::engine || name == Ids::game;
+        return name == Ids::engine || name == Ids::app;
     }
 
     const FileSystem& FieldHelp::Files() const {
@@ -106,7 +106,7 @@ namespace BECore {
         if (layers.empty()) {
             return {};
         }
-        return (file == FieldHelpFile::Game ? layers.back() : layers.front()) / fileName;
+        return (file == FieldHelpFile::App ? layers.back() : layers.front()) / fileName;
     }
 
     void FieldHelp::Reload() {
@@ -152,7 +152,7 @@ namespace BECore {
         while (true) {
             if (const Optional<FieldHelpFile> holder = HolderOf(ownerName, field)) {
                 const FieldHelpEntry& entry = *FindEntry(*holder, ownerName, field);
-                return {StringView(entry.text.data(), entry.text.size()), *holder == FieldHelpFile::Game ? FieldHelpSource::Game : FieldHelpSource::Engine};
+                return {StringView(entry.text.data(), entry.text.size()), *holder == FieldHelpFile::App ? FieldHelpSource::App : FieldHelpSource::Engine};
             }
             owner = owner != nullptr ? registry.Parent(*owner) : nullptr;
             if (owner == nullptr) {
@@ -169,7 +169,7 @@ namespace BECore {
     }
 
     Optional<FieldHelpFile> FieldHelp::HolderOf(StringView component, StringView field) const {
-        for (const FieldHelpFile file : {FieldHelpFile::Game, FieldHelpFile::Engine}) {
+        for (const FieldHelpFile file : {FieldHelpFile::App, FieldHelpFile::Engine}) {
             if (const FieldHelpEntry* const entry = FindEntry(file, component, field); entry != nullptr && !entry->text.empty()) {
                 return file;
             }

@@ -107,7 +107,7 @@ namespace BECore::Player::Tests {
 
             /// The template @p id, played: its one scene `Main`, after the frame that starts its script
             void PlayTemplate(StringView id) {
-                Play(TemplatesFolder() / id, "GameBindings", Array<PoolString, 1>{"Main"_intern});
+                Play(TemplatesFolder() / id, "AppBindings", Array<PoolString, 1>{"Main"_intern});
                 Frames(1);
             }
 

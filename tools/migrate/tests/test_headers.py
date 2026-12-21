@@ -100,6 +100,17 @@ def test_a_linked_folder_is_not_entered(tmp_path):
     assert outside.read_bytes() == OLD
 
 
+@pytest.mark.skipif(os.name == "nt", reason="a symbolic link needs a privilege")
+def test_a_linked_file_stays_a_link(tmp_path):
+    outside = write(tmp_path / "outside", "a.jsonl")
+    (tmp_path / "root").mkdir()
+    link = tmp_path / "root" / "linked.jsonl"
+    link.symlink_to(outside)
+
+    assert run(tmp_path / "root") == 0
+    assert link.is_symlink() and outside.read_bytes() == OLD
+
+
 def test_check_writes_nothing_and_exits_1(tmp_path, capfd):
     path = write(tmp_path, "a.jsonl")
 

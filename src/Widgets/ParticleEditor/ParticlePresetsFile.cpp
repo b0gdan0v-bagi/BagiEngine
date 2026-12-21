@@ -8,10 +8,10 @@ namespace BECore {
     namespace {
 
         constexpr StringView kEngineStem = "ParticlePresets";
-        constexpr StringView kGameStem = "GameParticlePresets";
+        constexpr StringView kAppStem = "AppParticlePresets";
 
         const EditableConfig<ParticlePresetsFile> kEnginePresets{{.stem = kEngineStem, .listElements = {{"presets", "preset"}}}};
-        const EditableConfig<ParticlePresetsFile> kGamePresets{{.stem = kGameStem, .listElements = {{"presets", "preset"}}}};
+        const EditableConfig<ParticlePresetsFile> kAppPresets{{.stem = kAppStem, .listElements = {{"presets", "preset"}}}};
         const ConfigCheck<ParticlePresetsFile> kPresetsCheck{&CheckParticlePresetsFile};
 
     }  // namespace
@@ -36,7 +36,7 @@ namespace BECore {
 
     bool IsParticlePresetsConfig(PoolString name) {
         const StringView text = name.ToStringView();
-        return text == kEngineStem || text == kGameStem;
+        return text == kEngineStem || text == kAppStem;
     }
 
 }  // namespace BECore

@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<root>
+  <entries>
+    <item component="CardComponent" field="value" text="What the game counts for the card" />
+  </entries>
+</root>

@@ -21,7 +21,7 @@ namespace BECore::Tests {
     namespace {
 
         constexpr StringView kEngineFile = "ParticlePresets.xml";
-        constexpr StringView kGameFile = "GameParticlePresets.xml";
+        constexpr StringView kAppFile = "AppParticlePresets.xml";
 
         constexpr float kStep = 1.0f / 60.0f;
         constexpr int32_t kStepsPerSecond = 60;
@@ -108,7 +108,7 @@ namespace BECore::Tests {
             }
 
             [[nodiscard]] Path GameFile() const {
-                return _game / "config" / kGameFile;
+                return _game / "config" / kAppFile;
             }
 
             /// The library over the layers as they are now
@@ -136,13 +136,13 @@ namespace BECore::Tests {
         EXPECT_EQ(presets.List()[0].name, "Alpha");
         EXPECT_EQ(presets.List()[0].origin, ParticlePresetOrigin::Engine);
         EXPECT_EQ(presets.List()[1].name, "Beta");
-        EXPECT_EQ(presets.List()[1].origin, ParticlePresetOrigin::Game);
+        EXPECT_EQ(presets.List()[1].origin, ParticlePresetOrigin::App);
         EXPECT_EQ(presets.List()[2].name, "Gamma");
-        EXPECT_EQ(presets.List()[2].origin, ParticlePresetOrigin::Game);
+        EXPECT_EQ(presets.List()[2].origin, ParticlePresetOrigin::App);
         ASSERT_NE(presets.Find("Beta"), nullptr);
         EXPECT_EQ(presets.Find("Beta")->seed, 20u);
         EXPECT_EQ(presets.Find("Alpha")->seed, 1u);
-        EXPECT_EQ(presets.OriginOf("Beta"), ParticlePresetOrigin::Game);
+        EXPECT_EQ(presets.OriginOf("Beta"), ParticlePresetOrigin::App);
         EXPECT_EQ(presets.Find("Missing"), nullptr);
         EXPECT_FALSE(presets.OriginOf("Missing").has_value());
     }
@@ -203,7 +203,7 @@ namespace BECore::Tests {
         ParticleEffect first;
         first.seed = 5;
         ASSERT_TRUE(presets.SaveAs("Alpha", first));
-        EXPECT_EQ(presets.OriginOf("Alpha"), ParticlePresetOrigin::Game);
+        EXPECT_EQ(presets.OriginOf("Alpha"), ParticlePresetOrigin::App);
         EXPECT_EQ(presets.Find("Alpha")->seed, 5u);
         ASSERT_EQ(presets.List().size(), 1u);
 
@@ -247,7 +247,7 @@ namespace BECore::Tests {
         ParticlePresets presets = Load();
         LogEvent::Flush();
 
-        EXPECT_EQ(log.Count(LogLevel::Warning, {"ParticlePresets", "GameParticlePresets.xml"}), 1u);
+        EXPECT_EQ(log.Count(LogLevel::Warning, {"ParticlePresets", "AppParticlePresets.xml"}), 1u);
         ASSERT_EQ(presets.List().size(), 1u) << "the engine's file still answers";
         EXPECT_FALSE(presets.SaveAs("New", ParticleEffect()));
         EXPECT_EQ(ReadFile(GameFile()), broken);
@@ -272,7 +272,7 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(presets.SaveAs("Alpha", ParticleEffect()));
         EXPECT_FALSE(PathExists(GameFile()));
-        EXPECT_TRUE(IsFile(overlay / "config" / kGameFile));
+        EXPECT_TRUE(IsFile(overlay / "config" / kAppFile));
         presets.Reload();
         EXPECT_NE(presets.Find("Alpha"), nullptr);
     }
@@ -351,7 +351,7 @@ namespace BECore::Tests {
 
     TEST(ParticlePresetsFileTest, BothFilesAreEditableWithTheElementNameTheLibraryReads) {
         const EditableConfigRegistry& registry = EditableConfigRegistry::GetInstance();
-        for (const StringView stem : {"ParticlePresets", "GameParticlePresets"}) {
+        for (const StringView stem : {"ParticlePresets", "AppParticlePresets"}) {
             const EditableConfigEntry& entry = Require(registry.FindByStem(stem));
             EXPECT_EQ(entry.rootType, "ParticlePresetsFile") << stem.data();
             EXPECT_EQ(EditableConfigRegistry::ListElementName(entry, "presets"), "preset") << stem.data();

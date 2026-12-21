@@ -16,6 +16,9 @@
  * `ApplicationConfig.xml`: the run mode `Game`, the attribute `mode`, is `Play`.
  *
  * `GameWidgetsConfig.xml`, the widgets of that mode, is `PlayWidgetsConfig.xml`.
+ *
+ * `GameParticlePresets.xml` and `GameFieldHelpConfig.xml`, the app's own particle presets and field descriptions, are `AppParticlePresets.xml` and
+ * `AppFieldHelpConfig.xml`; their text stays.
  */
 
 #include <BECore/Migrate/MigrationStep.h>
@@ -40,6 +43,10 @@ namespace BECore::Migrate {
         constexpr StringView kApplicationConfigFile = "ApplicationConfig.xml";
         constexpr StringView kGameWidgetsConfigFile = "GameWidgetsConfig.xml";
         constexpr StringView kPlayWidgetsConfigFile = "PlayWidgetsConfig.xml";
+        constexpr StringView kGameParticlePresetsFile = "GameParticlePresets.xml";
+        constexpr StringView kAppParticlePresetsFile = "AppParticlePresets.xml";
+        constexpr StringView kGameFieldHelpFile = "GameFieldHelpConfig.xml";
+        constexpr StringView kAppFieldHelpFile = "AppFieldHelpConfig.xml";
         constexpr StringView kModeName = "mode";
         constexpr StringView kOldMode = "Game";
         constexpr StringView kNewMode = "Play";
@@ -326,6 +333,10 @@ namespace BECore::Migrate {
                 MigrateApplicationConfig(root, context);
             } else if (fileName == kGameWidgetsConfigFile) {
                 context.Rename(kPlayWidgetsConfigFile);
+            } else if (fileName == kGameParticlePresetsFile) {
+                context.Rename(kAppParticlePresetsFile);
+            } else if (fileName == kGameFieldHelpFile) {
+                context.Rename(kAppFieldHelpFile);
             }
         }
     }

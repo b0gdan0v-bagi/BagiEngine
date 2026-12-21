@@ -4,9 +4,11 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/BindingsTestTypes.h>
+#include <BECore/Migrate/MigrationRun.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/MigrationFixtures.h>
+#include <Common/TempPath.h>
 
 namespace BECore::Tests {
 
@@ -26,6 +28,12 @@ namespace BECore::Tests {
             }
             if (caseName.starts_with("widgets_config")) {
                 return String("GameWidgetsConfig.xml");
+            }
+            if (caseName.starts_with("particle_presets")) {
+                return String("GameParticlePresets.xml");
+            }
+            if (caseName.starts_with("field_help")) {
+                return String("GameFieldHelpConfig.xml");
             }
             return Format("{}.xml", caseName);
         }
@@ -76,6 +84,27 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(result.renamedTo.has_value());
         EXPECT_EQ(*result.renamedTo, Format("{}.xml", GetWidgetsConfigName(RunMode::Play).ToStringView()));
+    }
+
+    TEST(MigrationStepAppNamesTest, ARunOverAFolderRenamesTheAppsPresetAndHelpFilesOnce) {
+        auto registry = Migrate::MigrationRegistry::Create(Migrate::EngineMigrationSteps());
+        ASSERT_TRUE(registry.has_value()) << registry.error().c_str();
+        const Path root = TestTempDirectory("BagiMigrationAppNamesTest");
+        MakeEmptyDirectory(root);
+        const String presets = ReadFile(FixtureFolder("app_names") / "particle_presets.before.xml");
+        const String help = ReadFile(FixtureFolder("app_names") / "field_help.before.xml");
+        WriteFile(root / "config" / "GameParticlePresets.xml", presets);
+        WriteFile(root / "config" / "GameFieldHelpConfig.xml", help);
+
+        const Migrate::MigrationRunReport first = Migrate::RunMigration(root, *registry);
+
+        EXPECT_EQ(first.exitCode, Migrate::kMigrationExitOk) << first.errors.c_str();
+        EXPECT_EQ(ReadFile(root / "config" / "AppParticlePresets.xml"), presets);
+        EXPECT_EQ(ReadFile(root / "config" / "AppFieldHelpConfig.xml"), help);
+        EXPECT_FALSE(PathExists(root / "config" / "GameParticlePresets.xml"));
+        EXPECT_FALSE(PathExists(root / "config" / "GameFieldHelpConfig.xml"));
+        EXPECT_NE(Migrate::RunMigration(root, *registry).output.find("0 changed"), String::npos);
+        RemoveDirectory(root);
     }
 
 }  // namespace BECore::Tests

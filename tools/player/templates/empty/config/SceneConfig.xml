@@ -5,7 +5,7 @@
       <nodes>
         <node name="Bindings">
           <components>
-            <component type="BindingsComponent" document="GameBindings" />
+            <component type="BindingsComponent" document="AppBindings" />
           </components>
         </node>
         <node name="Screen" layer="10">

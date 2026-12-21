@@ -17,7 +17,7 @@ CONTENT_VERSION_HEADER = _BECORE / "Config" / "ContentVersion.h"
 ENGINE_VERSION_HEADER = _BECORE / "Utils" / "EngineVersion.h"
 PROJECT_MANIFEST = "project.xml"  # kProjectManifestFile
 SCENE_CONFIG = "config/SceneConfig.xml"
-BINDINGS_DOCUMENT = "GameBindings"
+BINDINGS_DOCUMENT = "AppBindings"
 BINDINGS_FILE = f"config/{BINDINGS_DOCUMENT}.xml"
 DEFAULT_SCENES = ("Main",)
 

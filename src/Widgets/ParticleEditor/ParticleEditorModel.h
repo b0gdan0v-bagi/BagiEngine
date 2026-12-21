@@ -28,7 +28,7 @@ namespace BECore {
         BE_CLASS(ParticlePresetRow)
 
         BE_REFLECT_FIELD String name;
-        BE_REFLECT_FIELD String origin;  ///< `Engine` or `Game`: the file the preset comes from
+        BE_REFLECT_FIELD String origin;  ///< `Engine` or `App`: the file the preset comes from
     };
 
     /// What `ParticleEditorPanel.xml` binds to: the panel's own state. The effect itself is the second source, `ParticleEditorModel::kEffectSource`
@@ -68,7 +68,7 @@ namespace BECore {
      * lets go of it, so a Play never inherits the preview's particles or a consumed one-shot.
      *
      * **Presets** (`ParticlePresets`, read again whenever the panel opens): `particles.applyPreset` replaces the whole effect as one step of the history made with
-     * the model's own capture and restarts the preview; `particles.savePreset` writes the current effect under `presetName` into the game's file. Both refuse
+     * the model's own capture and restarts the preview; `particles.savePreset` writes the current effect under `presetName` into the app's file. Both refuse
      * with no emitter or on a locked node, and say why in `presetStatus`. The rows are made again only when the library's version moved.
      */
     class ParticleEditorModel : public IPanelModel, public SubscriptionHolder {

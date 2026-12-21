@@ -17,7 +17,7 @@ namespace BECore {
         BE_REFLECT_FIELD String text;
     };
 
-    /// The content of a field help file (`FieldHelpConfig.xml`, `GameFieldHelpConfig.xml`): editor data, here so that every build's config checks can read it
+    /// The content of a field help file (`FieldHelpConfig.xml`, `AppFieldHelpConfig.xml`): editor data, here so that every build's config checks can read it
     struct FieldHelpConfig {
         BE_CLASS(FieldHelpConfig)
 
