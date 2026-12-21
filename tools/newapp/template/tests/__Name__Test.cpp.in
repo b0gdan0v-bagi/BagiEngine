@@ -1,0 +1,99 @@
+#include <@Name@/@Name@Names.h>
+#include <Apps/AppManager.h>
+#include <BECore/Config/XmlDocument.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/XmlDeserializer.h>
+#include <BECore/Renderer/RendererManager.h>
+#include <BECore/Resource/ResourceManager.h>
+#include <BECore/Resource/TextureLibrary.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
+#include <BECore/Scene/SceneLoader.h>
+#include <BECore/Scene/SceneManager.h>
+#include <BECore/Text/FontAtlasLibrary.h>
+#include <BECore/UI/UICanvasComponent.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/RecordingRenderer.h>
+#include <Common/Require.h>
+#include <Common/SceneTestSupport.h>
+#include <Common/UIInputEvents.h>
+#include <gtest/gtest.h>
+
+namespace BECore::@Name@::Tests {
+
+    /// The shipped scene of the app, loaded from config/ of the source tree into a scene manager on a RecordingRenderer, with the app running
+    class @Name@Test : public ::testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            BECore::Tests::EngineEnvironment::EnsureCoreServices();
+        }
+
+        void SetUp() override {
+            const Path root = AbsoluteNormalPath(Path(__FILE__).Parent().Parent());
+            _renderer = New<BECore::Tests::RecordingRenderer>();
+            CoreManager::GetRendererManager().SetRenderer(_renderer);
+            ASSERT_TRUE(CoreManager::GetFileSystem().Mount(MountPoints::assets, root / "assets"));
+
+            XmlDeserializer sprites;
+            ASSERT_TRUE(sprites.LoadFromFile(root / "config" / "TextureLibrary.xml"));
+            CoreManager::GetTextureLibrary().Load(sprites);
+
+            XmlDocument scenes;
+            ASSERT_TRUE(scenes.LoadFromFile(root / "config" / "SceneConfig.xml"));
+            SceneLoadFindings findings;
+            _manager = LoadSceneManager(scenes.GetRoot(), MakeDirectoryNodeLoader(root / "config"), kSceneConfigName, &findings);
+            ASSERT_TRUE(findings.errors.empty());
+            ASSERT_TRUE(findings.warnings.empty());
+            _manager->Initialize();
+            BECore::Tests::EngineEnvironment::UseSceneManager(_manager);
+
+            AppManager::GetInstance().Initialize();
+        }
+
+        void TearDown() override {
+            AppManager::GetInstance().Shutdown();
+            BECore::Tests::EngineEnvironment::UseSceneManager({});
+            _manager.Reset();
+            CoreManager::GetFontAtlasLibrary().Clear();
+            CoreManager::GetRendererManager().SetRenderer({});
+            XmlDeserializer empty;
+            if (empty.LoadFromString("<root/>")) {
+                CoreManager::GetTextureLibrary().Load(empty);
+            }
+            CoreManager::GetResourceManager().ClearCache();
+        }
+
+        SceneNode& Node(PoolString name) const {
+            Scene& shown = BECore::Tests::Require(_manager->GetActiveScene());
+            return BECore::Tests::Require(BECore::Tests::FindNodeBelow(shown.GetRootNode(), name.ToStringView()));
+        }
+
+        /// A left click in the middle of the button of the screen, as a mouse makes it
+        void ClickShapeButton() {
+            _manager->DrawAll();  // the layout is made at a draw
+            UICanvasComponent& canvas = BECore::Tests::Require(Node(@Name@Names::hudNode).GetComponent<UICanvasComponent>());
+            const Rect rect = BECore::Tests::Require(canvas.GetRoot().FindByName(@Name@Names::shapeButton)).rect;
+            const Rect target = canvas.GetLayout().GetResolved().transform.ToOutput(rect.x, rect.y, rect.w, rect.h);
+            const float x = target.x + target.w * 0.5f;
+            const float y = target.y + target.h * 0.5f;
+            BECore::Tests::PressLeftAt(x, y);
+            CoreManager::GetUIInput().DispatchMouseButtonUp(BECore::Tests::Button(x, y, false));
+        }
+
+        IntrusivePtr<BECore::Tests::RecordingRenderer> _renderer;
+        IntrusivePtr<SceneManager> _manager;
+    };
+
+    TEST_F(@Name@Test, AClickOfTheButtonSwapsTheSpriteAndBack) {
+        const SpriteRendererComponent& sprite = BECore::Tests::Require(Node(@Name@Names::spriteNode).GetComponent<SpriteRendererComponent>());
+        ASSERT_EQ(sprite._spriteId, @Name@Names::circle);
+
+        ClickShapeButton();
+        EXPECT_EQ(sprite._spriteId, @Name@Names::diamond);
+
+        ClickShapeButton();
+        EXPECT_EQ(sprite._spriteId, @Name@Names::circle);
+    }
+
+}  // namespace BECore::@Name@::Tests

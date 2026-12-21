@@ -19,3 +19,15 @@ be_add_app_executable(Bagi@Name@
     APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}
     MODULES @Name@Module
 )
+
+if(ENGINE_BUILD_TESTS)
+    file(GLOB TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+    # WHOLE_ARCHIVE: the test loads the shipped SceneConfig.xml, which names a component no test references
+    be_add_app_tests(@Name@Tests
+        SOURCES ${TEST_SOURCES}
+        WHOLE_ARCHIVE @Name@Module
+        SHARDS 1
+    )
+    be_add_app_control_tests(Bagi@Name@)
+    be_add_app_cook_test(Bagi@Name@)
+endif()
