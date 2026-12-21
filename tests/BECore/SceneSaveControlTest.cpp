@@ -194,6 +194,26 @@ namespace BECore::Tests {
         EXPECT_EQ(Require(Require(reloadedPanel.GetComponent<UICanvasComponent>()).GetRoot().FindByName("Title"_intern)).style.rect.x, UILength::Px(kEditedTitleX));
     }
 
+    TEST_F(SceneSaveControlTest, ANodeElementUnderAnotherNameIsSavedAsOneNodeHoweverOftenItIsSaved) {
+        constexpr StringView kPanelElement = R"(<node ref="nodes/Panel" />)";
+        String text(kSceneConfig);
+        text.replace(text.find(kPanelElement.data()), kPanelElement.size(), Format("{}<nod name=\"Stray\" />", kPanelElement));
+        WriteFile(ConfigFile(), text);
+        ASSERT_NO_FATAL_FAILURE(Start());
+        const size_t loaded = _active->GetRootNode().GetChildren().size();
+
+        ASSERT_TRUE(Call("scene_save").IsOk());
+        const ControlReply second = Call("scene_save");
+
+        ASSERT_TRUE(second.IsOk()) << second.ErrorMessage().c_str();
+        EXPECT_EQ(RawOf(second.Result(), "notes"), "[]");
+        XmlDocument document;
+        ASSERT_TRUE(document.LoadFromFile(ConfigFile()));
+        const IntrusivePtr<SceneManager> reloaded = LoadSceneManager(document.GetRoot(), MakeFileSystemNodeLoader(_fileSystem));
+        reloaded->Initialize();
+        EXPECT_EQ(Require(reloaded->GetSceneByName("Main"_intern)).GetRootNode().GetChildren().size(), loaded);
+    }
+
     TEST_F(SceneSaveControlTest, WhatAnInstanceGainedIsInItsReferenceAndLoadsBack) {
         ASSERT_NO_FATAL_FAILURE(Start());
         SceneNode& panel = Require(FindNodeBelow(_active->GetRootNode(), "Panel"));

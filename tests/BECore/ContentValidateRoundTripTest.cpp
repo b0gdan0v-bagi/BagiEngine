@@ -11,6 +11,7 @@
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/Widgets/ContentFindings.h>
+#include <Common/LogRecorder.h>
 #include <Common/Require.h>
 #include <Common/SceneTestSupport.h>
 #include <EASTL/algorithm.h>
@@ -147,14 +148,25 @@ namespace BECore::Tests {
         EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Error Read Hero||"});
     }
 
-    TEST_F(ContentValidateRoundTripTest, ASaveThatAddsANodeToTheOnesALoadMakesIsFound) {
-        // A load makes a node of a misspelled element; the writer does not take it for one, so it adds a `<node>` and keeps the element
+    TEST_F(ContentValidateRoundTripTest, ASaveOfAMisspelledNodeElementWritesTheSceneWhole) {
+        // A load makes a node of it, which an edit of the `<node>` elements alone would write a second time
         ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Hero"/><nod name="Stray"/>)"));
 
-        const ContentValidateAnswer answer = Validate();
+        EXPECT_EQ(BriefsOf(Validate()), Vector<String>{"Warning SaveNote ||"});
+    }
 
-        EXPECT_EQ(BriefsOf(answer), Vector<String>{"Error RoundTrip Stray||"});
-        EXPECT_EQ(MessageOf(answer, "Error RoundTrip Stray||"), "only the saved form has the node");
+    TEST_F(ContentValidateRoundTripTest, TheDryRunOfTheSaveLogsNothingAsASave) {
+        // An element of the file that a load reads with an error
+        ASSERT_NO_FATAL_FAILURE(Start(R"(<node name="Hero" type="ContentValidateNoSuchNode"/>)"));
+        LogRecorder log;
+
+        Validate();
+        LogEvent::Flush();
+
+        for (const LogLevel level : {LogLevel::Warning, LogLevel::Error}) {
+            EXPECT_EQ(log.Messages(level, {"Scene save:"}), Vector<String>{});
+        }
+        EXPECT_NE(log.Find(LogLevel::Error, {"Content check: scene 'Main'", "ContentValidateNoSuchNode"}), nullptr);
     }
 
     TEST_F(ContentValidateRoundTripTest, ACanvasNestedDeeperThanASnapshotCanBeWrittenIsNotCompared) {
