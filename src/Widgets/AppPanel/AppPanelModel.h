@@ -26,7 +26,7 @@ namespace BECore {
     };
 
     /**
-     * @brief What the editor's Game panel shows of the active game, and the calls it makes; no ImGui.
+     * @brief What the editor's App panel shows of the active game, and the calls it makes; no ImGui.
      *
      * Sync() rebuilds the state text, the actions and the methods only when the game or its state version changed, so a steady frame
      * allocates nothing. The game is driven only through IApp, IControllableApp and the reflection registry: no game is named here.

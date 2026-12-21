@@ -69,7 +69,7 @@ namespace BECore {
             {kProfiler, "Profiler###Profiler"},
             {kPoolStrings, "Pool Strings###PoolStrings"},
             {kGenerate, "Generate###Generate"},
-            {kAppPanel, "Game###GamePanel"},
+            {kAppPanel, "App###AppPanel"},
             {kFileChanges, "File changes###FileChanges"},
             {kFieldHelp, "Field Help###FieldHelp"},
             {kStringTable, "String Table###StringTable"},

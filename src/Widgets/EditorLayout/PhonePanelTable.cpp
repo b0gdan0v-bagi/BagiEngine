@@ -24,7 +24,7 @@ namespace BECore {
             {kConfigEditor, "Config Editor", "settings", Policy::Shown},
             {kAssetBrowser, "Asset Browser", "folder-open", Policy::Shown},
             {kConsole, "Console", "file-text", Policy::Shown},
-            {kAppPanel, "Game", "gamepad-2", Policy::Shown},
+            {kAppPanel, "App", "gamepad-2", Policy::Shown},
             {kActivity, "Activity", "activity", Policy::Shown},
             {kHistory, "History", "rotate-ccw", Policy::Shown},
             {kAttach, "Attach", "plug", Policy::Shown},

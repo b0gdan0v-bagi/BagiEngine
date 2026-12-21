@@ -23,7 +23,7 @@ namespace BECore {
         _windows.clear();
         _windows.reserve(tools.GetPanels().size());
         for (const IntrusivePtr<AppToolPanelEntry>& entry : tools.GetPanels()) {
-            _windows.push_back(Window{Format("{}###GamePanel/{}/{}", entry->panel.title, tools.GetPrefix(), entry->panel.id), PoolString::Intern(entry->panel.id), entry->open});
+            _windows.push_back(Window{Format("{}###AppPanel/{}/{}", entry->panel.title, tools.GetPrefix(), entry->panel.id), PoolString::Intern(entry->panel.id), entry->open});
         }
     }
 

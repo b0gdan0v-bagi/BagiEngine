@@ -1,4 +1,4 @@
-<PanelAsset id="GamePanelBad" title="Game" command="view.game">
+<PanelAsset id="AppPanelBad" title="App" command="view.app">
   <elements>
     <element type="PanelFields" id="noSource" bind=""/>
     <element type="PanelFields" id="negated" bind="!game"/>

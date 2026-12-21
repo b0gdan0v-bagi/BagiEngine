@@ -90,7 +90,7 @@ namespace BECore::Tests {
     }
 
     TEST(EditorCommandAccessTest, TheRowsThatIndexAreWholeNumbersAndTheTimeScaleIsReal) {
-        for (const StringView id : {"activity.selectNode", "history.jump", "gamePanel.perform", "gamePanel.call"}) {
+        for (const StringView id : {"activity.selectNode", "history.jump", "appPanel.perform", "appPanel.call"}) {
             const EditorCommandArgument* argument = FindCommandArgument(id);
             ASSERT_NE(argument, nullptr) << String(id).c_str();
             EXPECT_EQ(argument->kind, EditorArgumentKind::Integer) << String(id).c_str();

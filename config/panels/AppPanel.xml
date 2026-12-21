@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<PanelAsset id="GamePanel" title="Game" command="view.game" category="Game" open="false" width="420" height="560">
+<PanelAsset id="AppPanel" title="App" command="view.app" category="Game" open="false" width="420" height="560">
   <sources>
     <item name="panel" model="AppPanelAssetModel"/>
     <item name="game" model="ActiveAppSourceModel"/>
@@ -11,7 +11,7 @@
         <element type="PanelText" id="gameName" bind="panel.gameName"/>
         <element type="PanelText" id="version" bind="panel.versionText" style="Disabled" mono="true" visible="panel.isControllable" tooltip="The state version: it grows with every change a controller has to see"/>
         <element type="PanelText" id="notControllable" text="(not controllable)" style="Disabled" visible="panel.notControllable" tooltip="The game hands out no IControllableApp: it has no state or actions, only its reflected fields and methods"/>
-        <element type="PanelButton" id="gameReset" icon="rotate-ccw" text="Reset" command="gamePanel.reset" tooltip="Start the game over (IControllableApp::Reset with no options, or IApp::Reset)"/>
+        <element type="PanelButton" id="gameReset" icon="rotate-ccw" text="Reset" command="appPanel.reset" tooltip="Start the game over (IControllableApp::Reset with no options, or IApp::Reset)"/>
       </elements>
     </element>
     <element type="PanelText" id="resultOk" bind="panel.lastResult" style="Success" wrap="true" visible="panel.resultOk"/>
@@ -28,7 +28,7 @@
         <element type="PanelText" id="noActionMatches" text="No action matches the filter" style="Disabled" visible="panel.noActionMatches"/>
         <element type="PanelTable" id="gameActions" source="panel.actions" header="false" borders="true" scrollRows="10" visible="panel.showActionsList">
           <columns>
-            <item type="Button" id="perform" field="label" command="gamePanel.perform" argument="index"/>
+            <item type="Button" id="perform" field="label" command="appPanel.perform" argument="index"/>
           </columns>
         </element>
       </elements>
@@ -42,7 +42,7 @@
       <elements>
         <element type="PanelTable" id="gameMethods" source="panel.methods" header="false">
           <columns>
-            <item type="Button" id="call" icon="play" field="signature" enableField="callable" command="gamePanel.call" argument="index" tooltip="Call the method (not callable when a parameter or the result cannot be read or written)"/>
+            <item type="Button" id="call" icon="play" field="signature" enableField="callable" command="appPanel.call" argument="index" tooltip="Call the method (not callable when a parameter or the result cannot be read or written)"/>
             <item type="Input" id="arguments" field="arguments" enableField="hasParams" hint="name=value ... or {&quot;name&quot;: value}" tooltip="The arguments by their parameter names, as in the Console"/>
           </columns>
         </element>
@@ -50,7 +50,7 @@
     </element>
     <element type="PanelSection" id="state" title="State" defaultOpen="false" visible="panel.isControllable">
       <elements>
-        <element type="PanelButton" id="gameStateCopy" icon="copy" text="Copy" command="gamePanel.copyState" tooltip="Copy the state as JSON"/>
+        <element type="PanelButton" id="gameStateCopy" icon="copy" text="Copy" command="appPanel.copyState" tooltip="Copy the state as JSON"/>
         <element type="PanelText" id="stateText" bind="panel.stateText" mono="true" maxLines="12"/>
       </elements>
     </element>

@@ -94,7 +94,7 @@
       asset="ShadersPanel" />
     <widget
       type="AssetPanelWidget"
-      asset="GamePanel" />
+      asset="AppPanel" />
     <widget
       type="AssetPanelWidget"
       asset="GeneratePanel" />

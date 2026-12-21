@@ -29,7 +29,7 @@ namespace BECore::Tests {
                               "it and a build without the editor cannot read its types"},
             {"EditorConfig", "read by the editor's layout widget: Game mode never reads it and a build without the editor cannot read its type"},
             {"FileChangesPanel", "an editor-only panel asset read from XML so that its hot reload works (`WidgetsConfig` is the precedent); a pure `PanelAsset` has no cooker"},
-            {"GamePanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"AppPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ShadersPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ConfigEditorPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ConsolePanel", "an editor-only panel asset, like FileChangesPanel"},

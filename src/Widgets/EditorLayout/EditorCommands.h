@@ -19,7 +19,7 @@ namespace BECore {
               Edit,    ///< undo, redo and the History panel
               Scene,   ///< the scene and what edits it: the Scene Editor, the Viewport, the Particle Editor
               Assets,  ///< content files: the Asset Browser, the Config Editor, the Sprite Library, the file editors, Generate Art
-              Game,    ///< running a game and looking inside it: Play, the Game panel, Physics, Attach
+              Game,    ///< running a game and looking inside it: Play, the App panel, Physics, Attach
               Agents,  ///< the chat windows, the Todo panel, MCP and Activity
               Build,   ///< exporting the game
               Tools,   ///< diagnostics: Console, Profiler, Pool Strings, Field Help
@@ -204,8 +204,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kMcpConnectCopySetup, "mcpConnect.copySetup", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kMcpConnectRevoke, "mcpConnect.revoke", CATEGORY = Agents);
         BE_EDITOR_COMMAND(kMcpConnectShowCalls, "mcpConnect.showCalls", CATEGORY = Agents);
-        /// Shows and hides the Game panel (the active game's state, actions, fields and methods): the `command` of config/panels/GamePanel.xml
-        BE_EDITOR_COMMAND(kViewGame, "view.game", CATEGORY = Game);
+        /// Shows and hides the App panel (the active game's state, actions, fields and methods): the `command` of config/panels/AppPanel.xml
+        BE_EDITOR_COMMAND(kViewApp, "view.app", CATEGORY = Game);
         /// Shows and hides the Generate panel (art generation): the `command` of config/panels/GeneratePanel.xml
         BE_EDITOR_COMMAND(kViewGenerate, "view.generate", CATEGORY = Assets);
         /// The Generate panel's buttons (config/panels/GeneratePanel.xml names them). ArtGenPanelModel owns them and runs them only while its panel is open.
@@ -336,12 +336,12 @@ namespace BECore {
         BE_EDITOR_COMMAND(kThemeEditorRevert, "themeEditor.revert", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kThemeEditorDuplicate, "themeEditor.duplicate", CATEGORY = Assets);
         BE_EDITOR_COMMAND(kThemeEditorSetColor, "themeEditor.setColor", CATEGORY = Assets);
-        /// The Game panel's buttons (config/panels/GamePanel.xml names them). AppPanelAssetModel owns them and runs them only while its panel is open;
+        /// The App panel's buttons (config/panels/AppPanel.xml names them). AppPanelAssetModel owns them and runs them only while its panel is open;
         /// perform and call take the index of a row of the actions or the methods as the argument, copyState and reset take none
-        BE_EDITOR_COMMAND(kAppPanelReset, "gamePanel.reset", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kAppPanelPerform, "gamePanel.perform", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kAppPanelCall, "gamePanel.call", CATEGORY = Game);
-        BE_EDITOR_COMMAND(kAppPanelCopyState, "gamePanel.copyState", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelReset, "appPanel.reset", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelPerform, "appPanel.perform", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelCall, "appPanel.call", CATEGORY = Game);
+        BE_EDITOR_COMMAND(kAppPanelCopyState, "appPanel.copyState", CATEGORY = Game);
         /// The Config Editor's buttons and popups (config/panels/ConfigEditorPanel.xml names them). ConfigEditorPanelModel owns them and runs them only while its
         /// panel is open; select takes the name of a loaded config as the argument and does nothing for any other text, the rest take none
         BE_EDITOR_COMMAND(kConfigEditorSelect, "configEditor.select", CATEGORY = Assets);

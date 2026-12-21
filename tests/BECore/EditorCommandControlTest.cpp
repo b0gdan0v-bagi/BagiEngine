@@ -252,8 +252,9 @@ namespace BECore::Tests {
             StringView id;
             StringView argument;
         };
-        const Attempt attempts[] = {{"file.quit", {}},           {"editLayer.discard", {}},           {"project.open", {}}, {"mcpConnect.start", {}}, {"mcpConnect.stop", {}},
-                                    {"mcpConnect.copySetup", {}}, {"preferences.rebind", "edit.undo"}, {"mode.toggle", {}}};
+        const Attempt attempts[] = {
+            {"file.quit", {}},  {"editLayer.discard", {}}, {"project.open", {}}, {"mcpConnect.start", {}}, {"mcpConnect.stop", {}}, {"mcpConnect.copySetup", {}}, {"preferences.rebind", "edit.undo"},
+            {"mode.toggle", {}}};
         CommandRecorder recorder;
         for (const Attempt& attempt : attempts) {
             const String params = attempt.argument.empty() ? Format(R"({{"id":"{}"}})", attempt.id) : Format(R"({{"id":"{}","argument":"{}"}})", attempt.id, attempt.argument);
@@ -368,7 +369,7 @@ namespace BECore::Tests {
 
     TEST_F(EditorCommandControlTest, ARowThatIndexesTakesAWholeNumberAndNothingElse) {
         CommandRecorder recorder;
-        for (const StringView id : {"activity.selectNode", "history.jump", "gamePanel.perform", "gamePanel.call"}) {
+        for (const StringView id : {"activity.selectNode", "history.jump", "appPanel.perform", "appPanel.call"}) {
             for (const StringView argument : {"1.5", "-1", "\"nan\"", "\"inf\"", "\"-inf\"", "1e20", "\"1e20\"", "\"abc\"", "\"2.5\""}) {
                 const ControlReply reply = Run(Format(R"({{"id":"{}","argument":{}}})", id, argument));
                 EXPECT_EQ(reply.ErrorCode(), String(ControlErrors::kInvalidParams)) << String(id).c_str() << " " << String(argument).c_str();

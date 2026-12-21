@@ -6,7 +6,7 @@ the bad values, screenshots that are not flat, `set_language` rewording the `ui`
 on the `ui` scene (its Screen canvas must follow the simulated window), and a log with no Warning or Error. The `rmlui` scenario probes `get_state.scenes`
 and prints a skip line when the build has no `rmlui` (only `ENGINE_UI_RMLUI` builds list it), so the same script passes in every preset; with it the scene's documents, textures,
 `wheel_at` on both axes, `ReloadRmlUiDocuments` and the scene switch are checked. The `cube` scenario checks that a game without 3D says so in one error and still draws the 2D; `vulkan cube`, on a hidden GPU window, that the picture is not flat and changes with the game clock; the `editor` rows there, that the editor's empty panels have the theme's colour. The `cubes` scenario checks that one error and no draw without 3D; on a GPU window, one draw per cube and floor, into the shadow map and into the picture, and that the picture moves. The `crowd` scenario checks the same for the animated characters: one error without 3D, on a GPU window one draw of the crowd and one of the floor in each pass. The `physics` scenario (shaken, one physics thread) reads the world with `physics_pause`: it is built, holds a body per ball and every ball is awake, and the draw calls follow the count; `physics settled` steps until no body is awake. The `physics3d` scenarios do the same over the 3D world; the scene draws nothing without `meshes`, so they expect no 3D error and take no picture. The `reflection` scene drives the by-name methods over `StressGame` (`list_types`, `describe_type`, `schema`,
-`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Game mode's of the same game; after `play` a `scene_save` is `save_failed`, the Game menu opens the Game panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
+`get_property`, `set_property`, `call_method`), builds the script stubs from the live schema and checks the engine's `config/*.xml` against the XSD made from the live schema (`tools/schema`; printed as skipped when `xmllint` is missing). The `editor` scenario runs `--headless --editor` (a temp `BAGI_EDITOR_DIR`): `status.runMode` is `Editor`, the fresh editor answers `playState` `Edit` with no active game, a screenshot is the whole window and differs from the Game mode's of the same game; after `play` a `scene_save` is `save_failed`, the Game menu opens the App panel, a chord closes it and opens it again, its filter takes typed text, and an action button changes `get_state` and the picture, all through `imgui_find` / `imgui_input`, and `stop` answers `Edit` again; it also runs with `--content-overlay=<temp folder>`, and `editor_state` must say nothing is dirty, name a `scene:` document whose `file` is inside that folder, and the checkout's `SceneConfig.xml` is unchanged with nothing written into the folder (a build without the editor prints a skip line). The `editor cycle` step starts an editor of its own through `AppSession` (the moves of `tools/qa/bagi_qa_editor.py` need its `imgui_*` helpers) and never leaves Edit: a rename makes the scene dirty in `dirty`, `any_dirty` and `editor_state`, the overlay holds no scene file yet, Save clears the flag and writes the overlay's file only, and the checkout's `SceneConfig.xml` keeps its hash; first the Config Editor must sit docked under the Scene Editor (a stale `imgui.ini` leaves it floating). The helpers are those of tools/control/tests/smoke.py (the default scenario of `smoke.py` is not touched).
 
 Unlike smoke.py's `run_smoke` this script drives the process through `AppProcess`, because the check of the game's log needs the log's
 path and `smoke.play` keeps it to itself. Exit codes as smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
@@ -88,8 +88,8 @@ INSPECTED_CONFIG = "config/LoggerConfig.xml"
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_DIR_VARIABLE = "BAGI_EDITOR_DIR"  # where the editor keeps its per-user files (widgets-module.md): a temp folder, never the real one
 NO_EDITOR_WARNING = "this build has no editor"  # the one Warning a build without the editor logs for --editor
-GAME_PANEL_WINDOW = "Game"  # the window of "Game Panel" in the Game menu: its title is `Game###GamePanel`
-ACTION_FILTER = "##gameActionFilter"  # the InputText that narrows the action buttons of the Game panel
+APP_PANEL_WINDOW = "App"  # the window of "App Panel" in the Game menu: its title is `App###AppPanel`
+ACTION_FILTER = "##gameActionFilter"  # the InputText that narrows the action buttons of the App panel
 FILTER_TEXT = "count"  # keeps `set_count ...` and drops `set_scene ...`
 CLICKED_ACTION_TYPE = "set_count"  # a listed action whose button is labelled `set_count count=N` (the Console's syntax); the listed counts depend on the current one
 RUN_NUMBER_MAX = 1000  # the range of the field `runNumber` of StressGame
@@ -659,35 +659,35 @@ def imgui_click(client: BagiControlClient, label: str) -> dict:
     return client.call("imgui_input", {"events": [{"type": "click", "x": item["x"] + item["width"] / 2, "y": item["y"] + item["height"] / 2}]})
 
 
-def check_game_panel_window(client: BagiControlClient, shown: bool, when: str) -> None:
-    windows = imgui_matches(client, label=GAME_PANEL_WINDOW, kind="window")
-    check(bool(windows) == shown, f"the Game panel is {'missing' if shown else 'still there'} {when}")
+def check_app_panel_window(client: BagiControlClient, shown: bool, when: str) -> None:
+    windows = imgui_matches(client, label=APP_PANEL_WINDOW, kind="window")
+    check(bool(windows) == shown, f"the App panel is {'missing' if shown else 'still there'} {when}")
     if shown:
-        check(windows[0]["width"] > 0 and windows[0]["height"] > 0, f"the Game panel has an empty rect {windows[0]}")
+        check(windows[0]["width"] > 0 and windows[0]["height"] > 0, f"the App panel has an empty rect {windows[0]}")
 
 
 def drive_editor_panels(client: BagiControlClient) -> None:
-    """The editor as a person uses it, through imgui_find and imgui_input: the Game menu opens the Game panel, a chord closes and opens it, its filter takes text,
+    """The editor as a person uses it, through imgui_find and imgui_input: the Game menu opens the App panel, a chord closes and opens it, its filter takes text,
     and a click on an action changes the game and the picture (.claude/rules/control-imgui-api.md)."""
     check(imgui_matches(client, label="No Such Item") == [], "a name that is not there is not an empty list")
-    check_game_panel_window(client, False, "before anyone opened it")
-    check(not imgui_matches(client, label="Game Panel"), "a menu item is listed while its menu is closed")
+    check_app_panel_window(client, False, "before anyone opened it")
+    check(not imgui_matches(client, label="App Panel"), "a menu item is listed while its menu is closed")
 
     menu = imgui_click(client, "Game")
     check(menu["wantCaptureMouse"], "ImGui did not take the click on the Game menu")
-    imgui_click(client, "Game Panel")
-    check_game_panel_window(client, True, "after Game, Game Panel")
-    check(not imgui_matches(client, label="Game Panel"), "the Game menu is still open after its item was clicked")
+    imgui_click(client, "App Panel")
+    check_app_panel_window(client, True, "after Game, App Panel")
+    check(not imgui_matches(client, label="App Panel"), "the Game menu is still open after its item was clicked")
 
     chord = [{"type": "key", "key": "G", "mods": ["ctrl", "shift"]}]
     client.call("imgui_input", {"events": chord})
     client.call("step", {"frames": editor.PANEL_CLOSE_FRAMES})
-    check_game_panel_window(client, False, "after the chord Ctrl+Shift+G")
+    check_app_panel_window(client, False, "after the chord Ctrl+Shift+G")
     client.call("imgui_input", {"events": chord})
-    check_game_panel_window(client, True, "after the chord Ctrl+Shift+G again")
+    check_app_panel_window(client, True, "after the chord Ctrl+Shift+G again")
     expect_error("invalid_params", lambda: client.call("imgui_input", {"events": [{"type": "key", "key": "NoSuchKey"}]}), "an unknown key")
 
-    check(imgui_click(client, ACTION_FILTER)["wantTextInput"], "the filter field of the Game panel did not take the focus")
+    check(imgui_click(client, ACTION_FILTER)["wantTextInput"], "the filter field of the App panel did not take the focus")
     check(client.call("imgui_input", {"events": [{"type": "text", "text": FILTER_TEXT}]})["wantTextInput"], "ImGui lost the focus of the filter while it took the text")
     check(not imgui_matches(client, label="set_scene scene=ui"), "the filter left an action that has no '" + FILTER_TEXT + "' in it")
 
@@ -727,7 +727,7 @@ def check_starts_editing(client: BagiControlClient) -> None:
 
 
 def play_and_stop_the_panels(client: BagiControlClient) -> None:
-    """The panels over a running game: its scene cannot be saved, the Game panel acts on it, and `stop` leaves the editor with nothing to save."""
+    """The panels over a running game: its scene cannot be saved, the App panel acts on it, and `stop` leaves the editor with nothing to save."""
     check(client.call("play")["playState"] == "Play", "play did not answer Play")
     check_state(client, "sprites", SPRITES_COUNT)
     expect_error("save_failed", lambda: client.call("scene_save"), "scene_save while the game plays")

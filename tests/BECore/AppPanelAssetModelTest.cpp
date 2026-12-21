@@ -190,7 +190,7 @@ namespace BECore::Tests {
         _model.SetGame(&_game);
 
         EXPECT_FALSE(_model.RunCommand("fileChanges.rescan", ""));
-        EXPECT_FALSE(_model.RunCommand("gamePanel.unknown", "0"));
+        EXPECT_FALSE(_model.RunCommand("appPanel.unknown", "0"));
         EXPECT_FALSE(_model.RunCommand("", ""));
     }
 
@@ -214,7 +214,7 @@ namespace BECore::Tests {
         const TypedRef object = source.GetObject();
         ASSERT_TRUE(object);
         EXPECT_EQ(object.object, static_cast<void*>(&_game));
-        EXPECT_FALSE(source.RunCommand("gamePanel.reset", ""));
+        EXPECT_FALSE(source.RunCommand("appPanel.reset", ""));
     }
 
     TEST_F(AppPanelAssetModelTest, ASteadyUpdateAllocatesNothing) {

@@ -34,7 +34,7 @@ Writing the adapter of a game (the interface contract is in the header):
 - The parameters of `PerformAction`, `Reset` and `SetState` come from a client, untrusted: read them with the checked helpers of `BECore/Control/ControlParams.h`; a bad value is an error, not an assert, and a view is valid for the call only. `illegal_action` means the action is well-formed but not legal now.
 - The state and the actions are for a model to read: short, self-explanatory names, a board as strings, no internal ids.
 - `switch_game` looks the name up among the games; do not intern a client's string into `PoolString`.
-- `Games/AppText.h` gives the text forms for the Game panel and tests; they never record. The engine-level methods are tested with fake games (`tests/BECore/AppControlTest.*`), a game's adapter in the game's own tests.
+- `Games/AppText.h` gives the text forms for the App panel and tests; they never record. The engine-level methods are tested with fake games (`tests/BECore/AppControlTest.*`), a game's adapter in the game's own tests.
 
 ## Record and replay
 

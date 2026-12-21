@@ -360,7 +360,7 @@ namespace BECore {
 
         ImGui::End();
         // After the host, so their windows dock into its space
-        _gamePanels.Draw(gameTools);
+        _appPanels.Draw(gameTools);
         _toasts.Draw(paged ? 0.0f : StatusBar::GetHeight());
 
         // The panels' Initialize ran before the first Update, so they hear the stored preferences now

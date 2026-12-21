@@ -48,7 +48,7 @@ PALETTE_QUERY_FIELD = "##query"
 PALETTE_LIST_CHILD = "##list"
 PALETTE_POPUP = "##Popup"  # starts the palette's window name; a panel may have a child called `##list` too (the Config Editor)
 PALETTE_CHORD = ("P", ("ctrl",))  # `view.commandPalette`, rebindable
-GAME_PANEL_CHORD = ("G", ("ctrl", "shift"))  # `view.game`, rebindable
+APP_PANEL_CHORD = ("G", ("ctrl", "shift"))  # `view.app`, rebindable
 PALETTE_ESCAPES = 2  # the first Escape leaves the focused query field, the second closes the popup
 FIELD_LABEL_FORMAT = "##{}"
 ICON_ROW = re.compile("^[\ue000-\uf8ff] (?P<name>[^#]+)$")  # a hierarchy row is a Lucide glyph, a space and the node's name
@@ -94,7 +94,7 @@ PANELS = (
     Panel("Assets", "File Changes", "File changes"),
     Panel("Assets", "Sprite Library", "Sprite Library"),
     Panel("Assets", "Asset Browser", "Asset Browser"),
-    Panel("Game", "Game Panel", "Game"),
+    Panel("Game", "App Panel", "App"),
     Panel("Tools", "Console", "Console", contains=True),  # the title counts the errors and warnings
     Panel("Assets", "Generate Art", "Generate", contains=True),  # the window is `Generate###Generate`
     Panel("Tools", "Profiler", "Profiler"),
@@ -208,7 +208,7 @@ def _menu_bar_item(session: Any, menu: str) -> dict[str, Any]:
 
 
 def _menu_window_items(session: Any, menu: str) -> list[dict[str, Any]]:
-    """The items of the open menu `menu` (a panel with the same title, the Game panel's `Game`, is another window)."""
+    """The items of the open menu `menu` (a panel with the same title is another window)."""
     return [item for item in find_items(session, menu) if MENU_WINDOW_MARK in item.get("window", "")]
 
 

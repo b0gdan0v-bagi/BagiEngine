@@ -31,8 +31,8 @@ namespace BECore::Tests {
         constexpr const char* kHostName = "##Host";
         constexpr const char* kCentreName = "Centre";
         // The ids of the two panels' windows: part of the layout a user saved
-        constexpr const char* kStateWindow = "State###GamePanel/fakecontrollable/state";
-        constexpr const char* kHandsWindow = "hands###GamePanel/fakecontrollable/hands";
+        constexpr const char* kStateWindow = "State###AppPanel/fakecontrollable/state";
+        constexpr const char* kHandsWindow = "hands###AppPanel/fakecontrollable/hands";
 
         /// The panels of the fake game in an ImGui context with no backend, over a dock space as the editor's
         class AppEditorPanelsTest : public ::testing::Test {

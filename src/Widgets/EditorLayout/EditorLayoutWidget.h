@@ -130,7 +130,7 @@ namespace BECore {
         AppEditorCommands _gameCommands;             // the rows of the palette: the table and the active game's
         bool _commandControlRegistered = false;      // `editor_commands` and `editor_command` are on the control service until the destructor
         AppCommandRunner _gameRunner;
-        AppEditorPanels _gamePanels;
+        AppEditorPanels _appPanels;
 
         Optional<WorkspaceSwitcher> _workspaces;
         PhoneLayoutModel _phonePages;

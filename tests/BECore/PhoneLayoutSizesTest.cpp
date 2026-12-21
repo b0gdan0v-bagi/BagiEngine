@@ -59,8 +59,8 @@ namespace BECore::Tests {
         constexpr StringView kFloating = "SizesFloating";
         constexpr const char* kBoard = "assets/board.png";
         constexpr const char* kModal = "A modal##PhoneLayoutSizes";
-        constexpr const char* kStateWindow = "State###GamePanel/fakecontrollable/state";
-        constexpr const char* kHandsWindow = "hands###GamePanel/fakecontrollable/hands";
+        constexpr const char* kStateWindow = "State###AppPanel/fakecontrollable/state";
+        constexpr const char* kHandsWindow = "hands###AppPanel/fakecontrollable/hands";
         constexpr const char* kLongText =
             "A text that is far longer than a phone is wide: it has to wrap at the edge of the work area, and the window must not grow past it, however many words follow.";
         constexpr float kLongWrapWidth = 900.0f;

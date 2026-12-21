@@ -8,7 +8,7 @@
 
 namespace BECore {
 
-    /// The game a model of the Game panel works on: the active one of `AppManager`, or the one a test fixed
+    /// The game a model of the App panel works on: the active one of `AppManager`, or the one a test fixed
     class AppChoice {
     public:
         [[nodiscard]] IApp* Get() const;
@@ -21,7 +21,7 @@ namespace BECore {
         bool _fixed = false;
     };
 
-    /// A row of the list of actions the filter lets through; `index` is the place in `AppPanelModel::GetActions()`, the argument of `gamePanel.perform`
+    /// A row of the list of actions the filter lets through; `index` is the place in `AppPanelModel::GetActions()`, the argument of `appPanel.perform`
     struct AppPanelActionRow {
         BE_CLASS(AppPanelActionRow)
 
@@ -41,7 +41,7 @@ namespace BECore {
     };
 
     /**
-     * @brief What `GamePanel.xml` binds to: the state of `AppPanelModel` as bools, texts and rows
+     * @brief What `AppPanel.xml` binds to: the state of `AppPanelModel` as bools, texts and rows
      *
      * A condition of an asset is one bool (the format has no AND), so every combination the panel shows is a field of its own. `filter` is written
      * by the panel's input and read back by the model; the other texts are the model's.
@@ -71,10 +71,10 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the Game panel asset: `AppPanelModel` (no ImGui) behind a reflected view
+     * @brief The model of the App panel asset: `AppPanelModel` (no ImGui) behind a reflected view
      *
-     * Commands: `gamePanel.reset`, `gamePanel.perform` and `gamePanel.call` (the argument is the `index` of an action or method row; a text that is no
-     * index, or one past the list, does nothing) and `gamePanel.copyState` (the one ImGui call). The view is rebuilt only when the model's version
+     * Commands: `appPanel.reset`, `appPanel.perform` and `appPanel.call` (the argument is the `index` of an action or method row; a text that is no
+     * index, or one past the list, does nothing) and `appPanel.copyState` (the one ImGui call). The view is rebuilt only when the model's version
      * moved (a new state, a filter, a result), so a steady frame allocates nothing; the typed `arguments` of the method rows are kept until the game
      * or its method count changes. The active game is read at every `Update` and command, never kept past it.
      */
@@ -107,7 +107,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The source `game` of the Game panel: the active game itself, for `PanelFields bind="game"`
+     * @brief The source `game` of the App panel: the active game itself, for `PanelFields bind="game"`
      *
      * `GetObject()` finds the game again at every read, so a game switched while the panel is open is followed and a game that is gone gives no
      * object. It has no command.

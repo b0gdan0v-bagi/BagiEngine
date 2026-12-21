@@ -21,7 +21,7 @@ namespace BECore::Tests {
                 {EditorCommandCategory::Assets,
                  {"config.save", "texture.save", "view.configEditor", "configEditor.*", "view.spriteLibrary", "spriteLibrary.*", "view.assetBrowser", "assetBrowser.*", "view.fileChanges",
                   "fileChanges.*", "view.shaders", "shaders.*", "view.stringTable", "stringTable.*", "view.themeEditor", "themeEditor.*", "view.generate", "artgen.*"}},
-                {EditorCommandCategory::Game, {"game.*", "view.game", "gamePanel.*", "view.attach", "remote.*", "view.physics", "physics.*"}},
+                {EditorCommandCategory::Game, {"game.*", "view.app", "appPanel.*", "view.attach", "remote.*", "view.physics", "physics.*"}},
                 {EditorCommandCategory::Agents, {"terminal.*", "view.mcpConnect", "mcpConnect.*", "view.todo", "todo.*", "view.activity", "activity.*"}},
                 {EditorCommandCategory::Build, {"view.export", "export.*"}},
                 {EditorCommandCategory::Tools, {"view.console", "console.*", "view.profiler", "profiler.*", "view.poolStrings", "poolStrings.*", "view.fieldHelp", "fieldHelp.*"}},
@@ -57,9 +57,10 @@ namespace BECore::Tests {
         }
 
         constexpr StringView kInMenu[] = {
-            "scene.save",      "view.scenes",      "view.viewport",    "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.configEditor", "view.spriteLibrary", "view.fileChanges",
-            "view.shaders",    "view.stringTable", "view.themeEditor", "view.generate",    "view.game",           "view.physics",      "view.attach",       "terminal.newChat",   "view.todo",
-            "view.mcpConnect", "view.activity",    "view.export",      "view.console",     "view.profiler",       "view.poolStrings",  "view.fieldHelp",
+            "scene.save",         "view.scenes",      "view.viewport",    "view.sceneEditor", "view.particleEditor", "view.assetBrowser", "view.configEditor",
+            "view.spriteLibrary", "view.fileChanges", "view.shaders",     "view.stringTable", "view.themeEditor",    "view.generate",     "view.app",
+            "view.physics",       "view.attach",      "terminal.newChat", "view.todo",        "view.mcpConnect",     "view.activity",     "view.export",
+            "view.console",       "view.profiler",    "view.poolStrings", "view.fieldHelp",
         };
 
     }  // namespace

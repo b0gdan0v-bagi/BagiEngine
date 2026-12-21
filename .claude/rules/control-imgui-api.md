@@ -32,7 +32,7 @@ At most `kMaxImGuiInputEvents` (256) events, validated whole before the first is
 | `key` | `key` (ImGui's key name, case-insensitive: `Enter`, `Escape`, `A`, `F6`, `LeftArrow`; an unknown one is an error, never a default), `action?` (`press` default, `down`, `up`), `mods?` |
 | `text` | `text` (UTF-8, at most `kMaxImGuiInputTextBytes`, valid) |
 
-`mods` are `ctrl`, `shift`, `alt`, `super`, held around the event. `ctrl` is `ImGuiMod_Ctrl`: Cmd on macOS, which is what the editor's chords call Ctrl (`Ctrl+Shift+G` of `view.game`).
+`mods` are `ctrl`, `shift`, `alt`, `super`, held around the event. `ctrl` is `ImGuiMod_Ctrl`: Cmd on macOS, which is what the editor's chords call Ctrl (`Ctrl+Shift+G` of `view.app`).
 
 Answer `{events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}`: the flags are those of the frame after the last event, so a client sees whether a text field has the focus (`wantTextInput`) and whether ImGui took the pointer.
 
@@ -42,7 +42,7 @@ Answer `{events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}`:
 
 Arms `ImGuiItemIndex`, waits one frame, answers from that frame's list and disarms: a steady frame costs nothing. Answer `{frame, display, wantCapture*, wantTextInput, hoveredWindow?, focusedWindow?, matches, truncated?}`; a match is `{kind: "window"|"item", id, label, window?, x, y, width, height, visible, hovered}`, windows before items, each in the order ImGui drew them, at most `limit` (default 50, at most 500; `truncated` when more matched). No filter lists the windows only. A name that is not there is `matches: []`, not an error.
 
-- `label` is the whole label or its part before `##` (`inc##perform`, the label of a table button of an asset panel, is found as `inc`); `labelContains` any part (so an icon button whose visible part is a glyph is found by its `##id`); `id` is ImGui's hex text, `0x1A2B3C4D`; `window` is a window name or its part before `##`. A child window is a window of its own with a generated name (`Game###GamePanel/table_<hash>`, the scroll region of a table with `scrollRows`, drawn only when the list has more rows than `scrollRows`): then its action buttons sit in that child, otherwise directly in the panel's window; leave `window` out to find both.
+- `label` is the whole label or its part before `##` (`inc##perform`, the label of a table button of an asset panel, is found as `inc`); `labelContains` any part (so an icon button whose visible part is a glyph is found by its `##id`); `id` is ImGui's hex text, `0x1A2B3C4D`; `window` is a window name or its part before `##`. A child window is a window of its own with a generated name (`App###AppPanel/table_<hash>`, the scroll region of a table with `scrollRows`, drawn only when the list has more rows than `scrollRows`): then its action buttons sit in that child, otherwise directly in the panel's window; leave `window` out to find both.
 - **An item exists only in a frame that drew it.** A closed menu or a collapsed tree has no items: click the menu, then find its item (the menu closes again after a click on an item). A window that is hidden has none. An item scrolled out of its window is listed with `visible: false` (and `visibleOnly` leaves it out), and a clipped widget may carry no label at all: ImGui reports one only when the widget got that far.
 - `hovered` says the pointer was inside the item's rect when it was drawn (ImGui's hovered-rect flag: an item under another window is still `hovered`), `hoveredWindow` / `focusedWindow` are ImGui's.
 
@@ -57,4 +57,4 @@ On the manual clock `io.DeltaTime` is the frame's `dt` (`ImGuiFrameSeconds`, at 
 
 ## Recording and the editor
 
-`AppSession` and the MCP tools (`imgui_find`, `imgui_click`, `imgui_type`, `imgui_key`; `tools/control/CLAUDE.md`) record the calls as any other. A scenario that holds them has `--editor` in its header (`launch(editor=True)`) and replays in the editor only: in Game mode the first line answers `no_imgui`. The smoke of the editor (`tools/stress/tests/stress_smoke.py`, scenario `editor`) is the worked example: the Game menu, `Game Panel`, a chord, the filter field, an action button.
+`AppSession` and the MCP tools (`imgui_find`, `imgui_click`, `imgui_type`, `imgui_key`; `tools/control/CLAUDE.md`) record the calls as any other. A scenario that holds them has `--editor` in its header (`launch(editor=True)`) and replays in the editor only: in Game mode the first line answers `no_imgui`. The smoke of the editor (`tools/stress/tests/stress_smoke.py`, scenario `editor`) is the worked example: the Game menu, `App Panel`, a chord, the filter field, an action button.

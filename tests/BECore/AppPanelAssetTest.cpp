@@ -24,8 +24,8 @@ namespace BECore::Tests {
         constexpr int kSettleFrames = 3;
         constexpr float kSameRowTolerance = 2.0f;
 
-        Path GamePanelFile() {
-            return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "GamePanel.xml";
+        Path AppPanelFile() {
+            return Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "AppPanel.xml";
         }
 
         bool IsKnownCommand(StringView name) {
@@ -38,7 +38,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    /// The shipped `GamePanel.xml` drawn over the two models of the Game panel in an ImGui context with no backend, found and driven the way a control
+    /// The shipped `AppPanel.xml` drawn over the two models of the App panel in an ImGui context with no backend, found and driven the way a control
     /// client does it: by the labels of `ImGuiItemIndex`, with the mouse and the keyboard of ImGui
     class AppPanelAssetTest : public ::testing::Test {
     protected:
@@ -62,7 +62,7 @@ namespace BECore::Tests {
             PanelValidationContext context;
             context.isKnownCommand = knownCommand;
             context.isKnownModel = knownModel;
-            const PanelLoadResult loaded = LoadPanelAsset(ReadFile(GamePanelFile()), context);
+            const PanelLoadResult loaded = LoadPanelAsset(ReadFile(AppPanelFile()), context);
             ASSERT_TRUE(loaded.asset);
             ASSERT_TRUE(loaded.issues.empty());
             _asset = loaded.asset;
@@ -161,11 +161,11 @@ namespace BECore::Tests {
     };
 
     TEST_F(AppPanelAssetTest, TheAssetIsTheHiddenWindowThatTheViewGameCommandOpens) {
-        EXPECT_EQ(_asset->id, "GamePanel");
-        EXPECT_EQ(_asset->title, "Game");
-        EXPECT_EQ(_asset->command, "view.game");
+        EXPECT_EQ(_asset->id, "AppPanel");
+        EXPECT_EQ(_asset->title, "App");
+        EXPECT_EQ(_asset->command, "view.app");
         EXPECT_FALSE(_asset->open);
-        EXPECT_EQ(_windowName, "Game###GamePanel");
+        EXPECT_EQ(_windowName, "App###AppPanel");
     }
 
     TEST_F(AppPanelAssetTest, TheControlsHaveTheLabelsAClientFindsThemBy) {

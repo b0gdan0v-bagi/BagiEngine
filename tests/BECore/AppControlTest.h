@@ -46,7 +46,7 @@ namespace BECore::Tests {
         bool IsReplayable() const override;
         uint64_t GetStateVersion() const override;
 
-        /// Adds @p amount to the counter and moves the version: the reflected method the editor's Game panel calls in its test
+        /// Adds @p amount to the counter and moves the version: the reflected method the editor's App panel calls in its test
         BE_FUNCTION void AddToCounter(int32_t amount);
 
         /// A method that answers an object
