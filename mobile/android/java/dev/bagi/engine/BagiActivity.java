@@ -1,5 +1,6 @@
 package dev.bagi.engine;
 
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
@@ -26,6 +27,19 @@ public class BagiActivity extends SDLActivity {
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         String[] arguments = getIntent() != null ? getIntent().getStringArrayExtra(ARGUMENTS_KEY) : null;
         return debuggable && arguments != null ? arguments : new String[0];
+    }
+
+    // SDL asks for the orientation of the window's size, over the manifest's: an APK packed for every orientation keeps its own
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        try {
+            if (getPackageManager().getActivityInfo(getComponentName(), 0).screenOrientation == ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR) {
+                return;
+            }
+        } catch (PackageManager.NameNotFoundException ignored) {
+            // The own activity is always there
+        }
+        super.setOrientationBis(w, h, resizable, hint);
     }
 
     private String gameLibrary() {

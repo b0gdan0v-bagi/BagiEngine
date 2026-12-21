@@ -5,6 +5,7 @@ site for the accounts the owner approved there. The CI runs it as the `apk` and 
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo                         # the APK stays in build/android-release/apk
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android  # gated by alltests, then uploaded
     python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --publish demo-android --publish-file  # the file of TODO_PUBLISH_FILE
+    python3 <engine>/tools/mobile/apk_target.py --target BagiDemo --editor                # the APK with the editor, beside the player's
 
 Run in the root of the app's repository (the engine's for BagiDemo): a CI job runs in a clean worktree of its own
 (`git clean -ffdx` each time), so the key and the secrets are read from outside it, from the `.env` of the owner's checkout (the main
@@ -22,6 +23,7 @@ The version code is the number of commits of HEAD (`git rev-list --count`): it g
 or network to ask, and Android installs an update only over a lower one. The phone has no shader tools, so the build first cooks the target's shaders with this OS's desktop release preset
 (tools/web/shader_cook.py) and configures with -DENGINE_ANDROID_SHADER_DIR=<the cook>; --shader-dir names a cook that exists.
 The APK is `build/android-release/apk/<Target>.apk` (the artifact of the `apk` job); the last line is `BUILD_VERSION=<code>`.
+--editor builds the preset `android-editor` instead: `build/android-editor/apk/<Target>Editor.apk`, a package and a label of its own.
 
 The run that gates an APK (tools/alltests) is the suite `apk` where the repository declares the test preset `<p>-apk`, else the
 full run; a green full run satisfies both.
@@ -67,6 +69,7 @@ from publish_gate import (ALLTESTS_SCRIPT, BACKGROUND_LOG, PUBLISH_FILE_VARIABLE
                           declared_suite, owner_checkout, recorded_result, require_publishable, start_alltests, start_background_tests)
 
 PRESET = "android-release"
+EDITOR_PRESET = "android-editor"
 SHADER_DIR_DEFINITION = "-DENGINE_ANDROID_SHADER_DIR="
 # The test suite that gates an APK in a repository that declares it
 TEST_SUITE = "apk"
@@ -125,22 +128,22 @@ def version_code(root: Path) -> int:
     return code
 
 
-def check_notices(apk: Path) -> None:
+def check_notices(apk: Path, preset: str = PRESET) -> None:
     problems = android_notices.verify(apk)
     if problems:
         raise TargetError("\n".join(problems) + "\nthe engine's build appends the NDK's licence texts to the notices file: rebuild the target "
-                          "(cmake --build --preset " + PRESET + " --target <Target>) so its POST_BUILD step runs")
+                          "(cmake --build --preset " + preset + " --target <Target>) so its POST_BUILD step runs")
 
 
 def publish_file(root: Path, apk: Path, site: str, page: str, env_dir: Path, area: str, environ: Mapping[str, str] = os.environ,
                  gate=alltests_results.check, tests: Callable[[Path, str, str], str] = start_alltests,
-                 recorded: Callable[[Path, str], dict | None] = recorded_result, upload=site_upload.upload) -> str:
+                 recorded: Callable[[Path, str], dict | None] = recorded_result, upload=site_upload.upload, preset: str = PRESET) -> str:
     """Publish an APK that is already built and signed, after the gate (which runs a missing test run); the URL line."""
     if not apk.is_file():
         raise TargetError(f"not published: the APK {apk} does not exist")
     if apk.stat().st_size > android_apk.MAX_APK_BYTES:
         raise TargetError(f"not published: {apk} is {apk.stat().st_size} bytes, more than {android_apk.MAX_APK_BYTES}")
-    check_notices(apk)
+    check_notices(apk, preset)
     require_publishable(root, area, environ, gate, tests, recorded, suite=declared_suite(root, TEST_SUITE))
     answer = publish(apk, site, page, env_dir, environ, upload)
     name = answer.get("versionName") or environ.get(BUILD_VERSION_VARIABLE) or version_code(root)
@@ -148,7 +151,7 @@ def publish_file(root: Path, apk: Path, site: str, page: str, env_dir: Path, are
 
 
 def run_cmake(root: Path, target: str, shader_dir: Path | None = None,
-              runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
+              runner: Callable[..., subprocess.CompletedProcess] = subprocess.run, preset: str = PRESET) -> None:
     """The phone has no shader tool: a desktop build cooks the shaders first (`shader_dir`: a cook that exists, so none is run), and the
     configure hands their folder to the bundle (cmake/BagiAndroid.cmake)."""
 
@@ -163,23 +166,24 @@ def run_cmake(root: Path, target: str, shader_dir: Path | None = None,
             shader_cook.check_cooked(shader_dir, target)
     except shader_cook.ShaderCookError as error:
         raise TargetError(str(error)) from None
-    for command in (["cmake", "--preset", PRESET, f"{SHADER_DIR_DEFINITION}{shader_dir}"], ["cmake", "--build", "--preset", PRESET, "--target", target]):
+    for command in (["cmake", "--preset", preset, f"{SHADER_DIR_DEFINITION}{shader_dir}"], ["cmake", "--build", "--preset", preset, "--target", target]):
         if run_step(command, root) != 0:
             raise TargetError(f"{' '.join(command)} failed (the lines above)")
 
 
-def build_signed_apk(root: Path, target: str, secrets: Secrets, *, package: str | None, label: str | None, orientation: str,
-                     code: int, name: str, sdk: str | None) -> Path:
+def build_signed_apk(root: Path, target: str, secrets: Secrets, *, package: str | None, label: str | None, orientation: str | None,
+                     code: int, name: str, sdk: str | None, preset: str = PRESET) -> Path:
     tools = android_apk.find_tools(sdk)
-    app = android_apk.read_build(root / "build" / PRESET / "android" / f"{target}.json")
-    out = root / "build" / PRESET / "apk" / f"{target}.apk"
-    options = android_apk.ApkOptions(out=out, package=package or android_apk.default_package(target), label=label or app.target,
-                                     version_code=code, version_name=name, orientation=orientation, strip=True)
+    app = android_apk.read_build(root / "build" / preset / "android" / f"{target}.json")
+    names = android_apk.default_names(target, app.editor)
+    out = root / "build" / preset / "apk" / names.file
+    options = android_apk.ApkOptions(out=out, package=package or names.package, label=label or names.label,
+                                     version_code=code, version_name=name, orientation=orientation or names.orientation, strip=True)
     signing = android_apk.Signing(secrets.keystore, secrets.alias, secrets.store_password, secrets.key_password)
     android_apk.build_apk(app, options, tools, signing)
     if out.stat().st_size > android_apk.MAX_APK_BYTES:
         raise TargetError(f"{out} is {out.stat().st_size} bytes, more than the {android_apk.MAX_APK_BYTES} the todo store takes")
-    check_notices(out)
+    check_notices(out, preset)
     return out
 
 
@@ -197,6 +201,8 @@ def publish(apk: Path, site: str, page: str, env_dir: Path, environ: Mapping[str
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--target", required=True, help="the app's CMake target (BagiDemo, BagiMahjong)")
+    parser.add_argument("--editor", action="store_true",
+                        help=f"the APK with the editor (preset {EDITOR_PRESET}): <target>Editor.apk, installed beside the player's")
     parser.add_argument("--publish", metavar="PAGE",
                         help=f"also upload the APK to this app page of the site (gated by the test suite {TEST_SUITE} where the repository declares it, else the full run)")
     parser.add_argument("--publish-file", nargs="?", const="", metavar="APK",
@@ -205,9 +211,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--no-tests", action="store_true", help="start no test run after the build (a pipeline has one as a job of its own)")
     parser.add_argument("--area", default="engine", help="the todo area of the test run a build or --publish-file starts (an app names its own)")
     parser.add_argument("--site", default=DEFAULT_SITE)
-    parser.add_argument("--package", help="the Android package name (default dev.bagi.<app>)")
-    parser.add_argument("--label", help="the name under the icon (default the target)")
-    parser.add_argument("--orientation", default="landscape", choices=sorted(android_apk.ORIENTATIONS))
+    parser.add_argument("--package", help="the Android package name (default dev.bagi.<app>, with .editor with --editor)")
+    parser.add_argument("--label", help="the name under the icon (default the target, <target> Editor with --editor)")
+    parser.add_argument("--orientation", choices=sorted(android_apk.ORIENTATIONS), help="default landscape, all with --editor")
     parser.add_argument("--env-dir", type=Path, help="the folder of the .env with the key (default the repository's main checkout)")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="the repository to build (default the current folder)")
     parser.add_argument("--sdk")
@@ -221,10 +227,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error(f"--publish-file names no APK and {PUBLISH_FILE_VARIABLE} is not set")
 
     root = args.root.resolve()
+    preset = EDITOR_PRESET if args.editor else PRESET
     try:
         env_dir = (args.env_dir or owner_checkout(root)).resolve()
         if args.publish_file is not None:
-            print(publish_file(root, Path(apk_file).expanduser().resolve(), args.site, args.publish, env_dir, args.area), flush=True)
+            print(publish_file(root, Path(apk_file).expanduser().resolve(), args.site, args.publish, env_dir, args.area, preset=preset), flush=True)
             return android_apk.EXIT_OK
         if args.publish:
             refused = check_publish(root, suite=declared_suite(root, TEST_SUITE))
@@ -235,9 +242,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         short = alltests_results.git(root, "rev-parse", "--short=7", "HEAD")
         # A clean worktree of a CI job has no venv, and the Python cmake falls back to lacks the reflection generator's packages
         alltests.link_venvs(owner_checkout(root), root)
-        run_cmake(root, args.target, args.shader_dir.resolve() if args.shader_dir else None)
+        run_cmake(root, args.target, args.shader_dir.resolve() if args.shader_dir else None, preset=preset)
         apk = build_signed_apk(root, args.target, secrets, package=args.package, label=args.label, orientation=args.orientation,
-                               code=code, name=f"{code}-{short}", sdk=args.sdk)
+                               code=code, name=f"{code}-{short}", sdk=args.sdk, preset=preset)
         if args.publish:
             answer = publish(apk, args.site, args.publish, env_dir)
             print(f"published: https://{args.site}/{args.publish}/ ({answer.get('versionName', code)})")

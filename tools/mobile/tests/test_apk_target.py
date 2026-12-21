@@ -208,7 +208,7 @@ def test_check_notices_names_the_missing_title(tmp_path: Path) -> None:
 
 def build_with_fake_tools(tmp_path: Path, monkeypatch, notices: str | None) -> Path:
     monkeypatch.setattr(apk_target.android_apk, "find_tools", lambda sdk: None)
-    monkeypatch.setattr(apk_target.android_apk, "read_build", lambda path: type("Game", (), {"target": "BagiDemo"})())
+    monkeypatch.setattr(apk_target.android_apk, "read_build", lambda path: type("Game", (), {"target": "BagiDemo", "editor": False})())
     monkeypatch.setattr(apk_target.android_apk, "build_apk", lambda game, options, tools, signing: write_apk(options.out, notices))
     secrets = apk_target.Secrets(tmp_path / "k.jks", "alias", "pw", "pw")
     return apk_target.build_signed_apk(tmp_path, "BagiDemo", secrets, package=None, label=None, orientation="all", code=1, name="1-abc", sdk=None)
@@ -220,6 +220,49 @@ def test_the_build_fails_for_an_apk_without_the_section_and_returns_the_path_wit
     with pytest.raises(apk_target.TargetError, match="has no section"):
         build_with_fake_tools(tmp_path, monkeypatch, "engine text only\n")
     assert build_with_fake_tools(tmp_path, monkeypatch, notices_text(tmp_path / "fake")) == out
+
+
+def built_by_main(repo: Path, tmp_path: Path, monkeypatch, *arguments: str) -> tuple[list, list, str]:
+    """`main` up to the packer: the cmake steps, what the packer got and the path it was told to write."""
+    steps = Steps(repo)
+    packed = []
+    monkeypatch.setattr(apk_target.shader_cook, "host_system", lambda: "Darwin")
+    monkeypatch.setattr(apk_target, "run_cmake", functools.partial(apk_target.run_cmake, runner=steps))
+    monkeypatch.setattr(apk_target, "owner_checkout", lambda root: tmp_path)
+    monkeypatch.setattr(apk_target, "read_secrets", lambda env_dir: apk_target.Secrets(tmp_path / "k.jks", "alias", "pw", "pw"))
+    monkeypatch.setattr(apk_target.android_apk, "find_tools", lambda sdk: None)
+    editor = "--editor" in arguments
+    descriptions = []
+
+    def read_build(path):
+        descriptions.append(path)
+        return type("Game", (), {"target": "BagiDemo", "editor": editor})()
+
+    def build_apk(app, options, tools, signing):
+        packed.append(options)
+        options.out.parent.mkdir(parents=True, exist_ok=True)
+        write_apk(options.out, notices_text(tmp_path / "fake"))
+
+    monkeypatch.setattr(apk_target.android_apk, "read_build", read_build)
+    monkeypatch.setattr(apk_target.android_apk, "build_apk", build_apk)
+    assert apk_target.main(["--target", "BagiDemo", "--root", str(repo), "--no-tests", *arguments]) == 0
+    return steps.commands, packed, descriptions[0].relative_to(repo).as_posix()
+
+
+@pytest.mark.parametrize("arguments, preset, file, package, label, orientation", [
+    ([], "android-release", "BagiDemo.apk", "dev.bagi.demo", "BagiDemo", "landscape"),
+    (["--editor"], "android-editor", "BagiDemoEditor.apk", "dev.bagi.demo.editor", "BagiDemo Editor", "all"),
+])
+def test_editor_picks_the_preset_the_path_and_the_names(repo: Path, tmp_path: Path, monkeypatch, arguments, preset, file, package,
+                                                        label, orientation) -> None:
+    commands, packed, description = built_by_main(repo, tmp_path, monkeypatch, *arguments)
+
+    assert commands[-2][:3] == ["cmake", "--preset", preset]
+    assert commands[-1] == ["cmake", "--build", "--preset", preset, "--target", "BagiDemo"]
+    assert description == f"build/{preset}/android/BagiDemo.json"
+    options = packed[0]
+    assert options.out == repo / "build" / preset / "apk" / file
+    assert (options.package, options.label, options.orientation) == (package, label, orientation)
 
 
 def test_publish_file_refuses_a_branch_under_review(repo: Path, tmp_path: Path, monkeypatch) -> None:
@@ -268,7 +311,8 @@ def test_the_started_test_run_is_the_engines_alltests_on_that_commit(repo: Path)
 def test_publish_file_takes_the_apk_from_the_environment(tmp_path: Path, monkeypatch, capsys) -> None:
     seen = {}
     monkeypatch.setattr(apk_target, "owner_checkout", lambda root: tmp_path)
-    monkeypatch.setattr(apk_target, "publish_file", lambda root, apk, site, page, env_dir, area: seen.update(apk=apk, page=page) or "published: x")
+    monkeypatch.setattr(apk_target, "publish_file",
+                        lambda root, apk, site, page, env_dir, area, preset: seen.update(apk=apk, page=page) or "published: x")
     monkeypatch.setenv("TODO_PUBLISH_FILE", str(tmp_path / "ready.apk"))
     assert apk_target.main(["--target", "BagiDemo", "--publish", "demo-android", "--publish-file", "--root", str(tmp_path)]) == 0
     assert seen == {"apk": (tmp_path / "ready.apk").resolve(), "page": "demo-android"}
@@ -453,7 +497,7 @@ def test_a_build_starts_the_run_that_gates_its_apk(repo: Path, tmp_path: Path, d
         declare_apk_suite(repo)
     started = []
     monkeypatch.setattr(apk_target, "read_secrets", lambda env_dir: None)
-    monkeypatch.setattr(apk_target, "run_cmake", lambda root, target, shader_dir=None: None)
+    monkeypatch.setattr(apk_target, "run_cmake", lambda root, target, shader_dir=None, preset="": None)
     monkeypatch.setattr(apk_target, "build_signed_apk", lambda *args, **kwargs: tmp_path / "BagiDemo.apk")
     monkeypatch.setattr(apk_target, "start_background_tests", lambda root, area, suite: started.append(suite) or "alltests: x")
     assert apk_target.main(["--target", "BagiDemo", "--root", str(repo)]) == 0

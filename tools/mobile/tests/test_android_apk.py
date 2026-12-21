@@ -206,6 +206,42 @@ def test_build_description_is_read_and_a_wrong_one_is_refused(tmp_path):
         android_apk.read_build(write(tmp_path / "short.json", json.dumps({"format": 1, "target": "x"})))
 
 
+def test_build_description_says_whether_the_build_has_the_editor(tmp_path):
+    description = {"format": 1, "target": "BagiDemo", "abi": "arm64-v8a", "minSdk": 26, "buildType": "Release", "engineRoot": "/e",
+                   "appRoot": "/g", "notices": "/n.txt", "libraries": ["/libBagiDemo.so"]}
+    assert android_apk.read_build(write(tmp_path / "old.json", json.dumps(description))).editor is False
+    description["editor"] = True
+    assert android_apk.read_build(write(tmp_path / "editor.json", json.dumps(description))).editor is True
+
+
+def packed_options(tmp_path: Path, monkeypatch, editor: bool, *arguments: str) -> android_apk.ApkOptions:
+    """What `build` hands to the packer for a description with or without the editor."""
+    packed = []
+    monkeypatch.setattr(android_apk, "find_tools", lambda sdk: None)
+    monkeypatch.setattr(android_apk, "debug_signing", lambda tools: None)
+    monkeypatch.setattr(android_apk, "read_build", lambda path: replace(make_build(tmp_path), editor=editor))
+    monkeypatch.setattr(android_apk, "build_apk", lambda app, options, tools, signing: packed.append(options))
+    assert android_apk.main(["build", "--manifest", str(tmp_path / "out" / "android" / "BagiDemo.json"), *arguments]) == 0
+    return packed[0]
+
+
+def test_an_editor_apk_installs_beside_the_player_apk_and_turns_every_way(tmp_path, monkeypatch):
+    player = packed_options(tmp_path, monkeypatch, False)
+    editor = packed_options(tmp_path, monkeypatch, True)
+
+    assert (player.package, player.label, player.orientation, player.out.name) == ("dev.bagi.demo", "BagiDemo", "landscape",
+                                                                                  "BagiDemo.apk")
+    assert (editor.package, editor.label, editor.orientation, editor.out.name) == ("dev.bagi.demo.editor", "BagiDemo Editor", "all",
+                                                                                  "BagiDemoEditor.apk")
+
+
+def test_what_the_command_names_wins_over_the_editor_defaults(tmp_path, monkeypatch):
+    out = tmp_path / "Own.apk"
+    options = packed_options(tmp_path, monkeypatch, True, "--package", "dev.own.tool", "--label", "Tool", "--orientation", "portrait",
+                             "--out", str(out))
+    assert (options.package, options.label, options.orientation, options.out) == ("dev.own.tool", "Tool", "portrait", out.resolve())
+
+
 def test_a_named_key_needs_its_password_in_the_environment(tmp_path, monkeypatch):
     keystore = write(tmp_path / "game.jks", "key")
     monkeypatch.delenv("BAGI_TEST_PASS", raising=False)

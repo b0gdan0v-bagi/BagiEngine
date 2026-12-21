@@ -93,6 +93,8 @@ class AppBuild:
     libraries: tuple[Path, ...]
     # The folder of a desktop cook (<desktop build>/cooked/<Target>); None in a description from before the field
     shader_dir: Path | None = None
+    # The build has the editor panels (BE_WITH_EDITOR)
+    editor: bool = False
 
 
 def read_build(path: Path) -> AppBuild:
@@ -113,6 +115,7 @@ def read_build(path: Path) -> AppBuild:
             notices=Path(data["notices"]),
             libraries=tuple(Path(item) for item in data["libraries"]),
             shader_dir=Path(data["shaderDir"]) if data.get("shaderDir") else None,
+            editor=bool(data.get("editor", False)),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ApkError(f"{path}: a field is missing or wrong: {error}") from error
@@ -338,6 +341,22 @@ def default_package(target: str) -> str:
     if not name or not name[0].isalpha():
         name = "game" + name
     return f"dev.bagi.{name}"
+
+
+@dataclass(frozen=True)
+class ApkNames:
+    package: str
+    label: str
+    orientation: str
+    file: str
+
+
+def default_names(target: str, editor: bool) -> ApkNames:
+    """What an APK gets when the command names nothing. An editor build has a package, a label and a file of its own, so it installs
+    beside the player APK of the app, and it is turned to whichever way the person works."""
+    if editor:
+        return ApkNames(f"{default_package(target)}.editor", f"{target} Editor", "all", f"{target}Editor.apk")
+    return ApkNames(default_package(target), target, "landscape", f"{target}.apk")
 
 
 PACKAGE_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$")
@@ -665,12 +684,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     build = commands.add_parser("build", help="pack an APK from an android-* build")
     build.add_argument("--manifest", required=True, type=Path, help="<build dir>/android/<App>.json")
-    build.add_argument("--out", type=Path, help="the APK (default <build dir>/apk/<App>.apk)")
-    build.add_argument("--package", help="the Android package name (default dev.bagi.<app>)")
-    build.add_argument("--label", help="the name under the icon (default the target)")
+    build.add_argument("--out", type=Path, help="the APK (default <build dir>/apk/<App>.apk, <App>Editor.apk for a build with the editor)")
+    build.add_argument("--package", help="the Android package name (default dev.bagi.<app>, with .editor for a build with the editor)")
+    build.add_argument("--label", help="the name under the icon (default the target, <target> Editor for a build with the editor)")
     build.add_argument("--version-code", type=int, default=1)
     build.add_argument("--version-name", default="0.1")
-    build.add_argument("--orientation", default="landscape", choices=sorted(ORIENTATIONS))
+    build.add_argument("--orientation", choices=sorted(ORIENTATIONS), help="default landscape, all for a build with the editor")
     build.add_argument("--debuggable", action="store_true", help="let `adb shell run-as` read the app's storage (the pull command)")
     build.add_argument("--keep-symbols", action="store_true",
                        help="pack the libraries unstripped (a debug library of the engine is over 100 MB; a debugger reads the build folder's copy)")
@@ -706,9 +725,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 parser.error("--keystore needs --key-alias")
             signing = (named_signing(args.keystore, args.key_alias, args.store_pass_env, args.key_pass_env) if args.keystore
                        else debug_signing(tools))
-            out = args.out or args.manifest.parents[1] / "apk" / f"{app.target}.apk"
-            options = ApkOptions(out=out.resolve(), package=args.package or default_package(app.target), label=args.label or app.target,
-                                 version_code=args.version_code, version_name=args.version_name, orientation=args.orientation,
+            names = default_names(app.target, app.editor)
+            out = args.out or args.manifest.parents[1] / "apk" / names.file
+            options = ApkOptions(out=out.resolve(), package=args.package or names.package, label=args.label or names.label,
+                                 version_code=args.version_code, version_name=args.version_name, orientation=args.orientation or names.orientation,
                                  strip=not args.keep_symbols, debuggable=args.debuggable or app.build_type == "Debug")
             build_apk(app, options, tools, signing)
             return EXIT_OK
