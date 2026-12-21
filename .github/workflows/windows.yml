@@ -1,0 +1,78 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # Not windows-2025 or windows-latest: the MSVC STL of those images refuses the Clang they carry (error STL1000)
+    runs-on: windows-2022
+    timeout-minutes: 180
+    env:
+      CCACHE_MAXSIZE: 2G
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install the build tools
+        run: |
+          if (-not (Get-Command ccache -ErrorAction SilentlyContinue)) { choco install ccache --yes --no-progress }
+          "CCACHE_DIR=$env:USERPROFILE\.ccache" >> $env:GITHUB_ENV
+
+      - name: Cache the Vulkan SDK
+        uses: actions/cache@v6
+        with:
+          path: ~\AppData\Local\bagi-vulkan-sdk
+          key: vulkan-sdk-windows-${{ hashFiles('CI/scripts/setup_vulkan_sdk.py') }}
+
+      # A new key each commit, so the cache of a run is always saved; the next run restores the newest one
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~\.ccache
+          key: ccache-windows-${{ github.sha }}
+          restore-keys: ccache-windows-
+
+      - name: Install the Vulkan SDK
+        run: python CI/scripts/setup_vulkan_sdk.py
+
+      - name: Set up Python
+        shell: cmd
+        run: CI\setup_venv.bat --no-login
+
+      - name: Configure
+        run: cmake --preset windows-clang-debug
+
+      - name: Build
+        run: cmake --build --preset windows-clang-debug
+
+      # Also after a failed build: what did compile is not built again by the next run
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~\.ccache
+          key: ccache-windows-${{ github.sha }}
+
+      - name: Test
+        # The preset's job count suits a developer machine; on a small runner it presses the time limits of the tests
+        run: ctest --preset windows-clang-debug -j "$env:NUMBER_OF_PROCESSORS"
+
+      - name: Upload the test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs
+          path: build/windows-clang-debug/Testing/Temporary/

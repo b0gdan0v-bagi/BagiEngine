@@ -40,8 +40,8 @@ jobs:
           key: vulkan-sdk-macos-${{ hashFiles('CI/scripts/setup_vulkan_sdk.py') }}
 
       # A new key each commit, so the cache of a run is always saved; the next run restores the newest one
-      - name: Cache ccache
-        uses: actions/cache@v6
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.ccache
           key: ccache-macos-${{ github.sha }}
@@ -58,6 +58,14 @@ jobs:
 
       - name: Build
         run: cmake --build --preset macos-debug
+
+      # Also after a failed build: what did compile is not built again by the next run
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.ccache
+          key: ccache-macos-${{ github.sha }}
 
       - name: Test
         # The preset's job count suits a developer machine; on a small runner it presses the time limits of the tests
