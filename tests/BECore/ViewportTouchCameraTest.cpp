@@ -182,6 +182,32 @@ namespace BECore::Tests {
         EXPECT_FALSE(Release().tap);
     }
 
+    TEST_F(ViewportTouchCameraTest, AFingerThatDoesNotPanMovesNothingAndASecondOnePinches) {
+        Press(kStart);
+        input.oneFingerPans = false;
+        const ViewportTouchResult drag = Down({kStart.x + 60.0f, kStart.y});
+        EXPECT_FALSE(drag.panning);
+        ExpectVec({0.0f, 0.0f}, drag.pan);
+
+        SecondFingerAt({kStart.x + 160.0f, kStart.y});
+        EXPECT_TRUE(Down({kStart.x + 60.0f, kStart.y}).panning);
+        SecondFingerAt({kStart.x + 260.0f, kStart.y});
+        EXPECT_NEAR(2.0f, Down({kStart.x + 60.0f, kStart.y}).zoomFactor, kTolerance);
+    }
+
+    TEST_F(ViewportTouchCameraTest, ASecondFingerPinchesEvenALongPressOfAFingerThatDoesNotPan) {
+        Press(kStart);
+        input.oneFingerPans = false;
+        for (int i = 0; i < kHoldFrames; ++i) {
+            Down(kStart);
+        }
+        SecondFingerAt({kStart.x + 100.0f, kStart.y});
+        EXPECT_TRUE(Down(kStart).panning);
+        SecondFingerAt({kStart.x + 200.0f, kStart.y});
+
+        EXPECT_NEAR(2.0f, Down(kStart).zoomFactor, kTolerance);
+    }
+
     TEST_F(ViewportTouchCameraTest, ABusyDragTakesThePress) {
         Press(kStart);
         input.busy = true;

@@ -21,6 +21,14 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 - The focus arriving at one makes the document the undo target: a panel model needs no `OnFocusGained` for it.
 - The widgets are made and destroyed only at the start of the host's `Update`, so a model may see a frame with its document just closed: it reads `AppDocuments` each time and copes with no document.
 
+## The viewport tool
+
+`IAppDocument::GetViewportTool()` hands out an `IAppDocumentTool` (`IAppDocumentTool.h`), null by default, which lives as long as its document. It gets the pointer of the editor's Viewport in target pixels and in scene units, a mouse and one finger alike, and draws over the scene inside the viewport's pass.
+
+- A press holds its button to `Release` or `Cancel`, wherever the pointer goes; `Hover` and `Leave` are a mouse's. A second finger cancels, and two pinch the camera.
+- **A `Cancel` or a `Release` may arrive after `New`, `Open` or `Close` replaced the document.** The document drops its own stroke there; the tool must cope with having none.
+- `NeedsFrames()` matters only while the editor sleeps between inputs; today it runs every frame.
+
 ## The registry
 
 `AppDocuments` is a singleton that outlives the widgets, so a mode switch keeps the open document, its history and its row; it closes and releases them at `ApplicationCleanUpEvent`.

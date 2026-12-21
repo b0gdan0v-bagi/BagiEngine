@@ -202,6 +202,11 @@ namespace BECore::Tests {
         TestAppDocument& document = AddDocument("number"_intern);
         AppDocuments& documents = AppDocuments::GetInstance();
         EXPECT_EQ(documents.Find<OtherDocument>(), nullptr);
+
+        IntrusivePtr<OtherDocument> other = New<OtherDocument>("other"_intern);
+        OtherDocument* const added = other.Get();
+        ASSERT_TRUE(documents.Add(std::move(other)));
+        EXPECT_EQ(documents.Find<OtherDocument>(), added);
         EXPECT_EQ(documents.Find<TestAppDocument>(), &document);
     }
 

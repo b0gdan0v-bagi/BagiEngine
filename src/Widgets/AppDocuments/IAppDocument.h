@@ -10,6 +10,8 @@
 
 namespace BECore {
 
+    class IAppDocumentTool;
+
     /// Success, or the sentence the person is shown
     using AppDocumentResult = std::expected<void, String>;
 
@@ -52,6 +54,11 @@ namespace BECore {
         /// The config names of the panel assets that open with a document of this kind and close with it
         [[nodiscard]] virtual Span<const StringView> GetPanelAssets() const {
             return {};
+        }
+
+        /// What gets the Viewport's pointer while this document is open; null: the Viewport stays the scene's. The same one for the life of the document
+        [[nodiscard]] virtual IAppDocumentTool* GetViewportTool() {
+            return nullptr;
         }
 
         /// Makes a new document called @p name in place of the open one, with an empty history. A failure changes nothing

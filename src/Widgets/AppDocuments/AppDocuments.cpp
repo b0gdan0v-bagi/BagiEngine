@@ -13,15 +13,17 @@ namespace BECore {
 
     namespace {
 
+        bool IsLowerLetter(char c) {
+            return c >= 'a' && c <= 'z';
+        }
+
         bool IsDocumentKind(StringView kind) {
-            const auto isLetter = [](char c) { return c >= 'a' && c <= 'z'; };
-            return !kind.empty() && isLetter(kind.front()) && eastl::all_of(kind.begin(), kind.end(), [&isLetter](char c) { return isLetter(c) || (c >= '0' && c <= '9') || c == '_'; });
+            return !kind.empty() && IsLowerLetter(kind.front()) && eastl::all_of(kind.begin(), kind.end(), [](char c) { return IsLowerLetter(c) || (c >= '0' && c <= '9') || c == '_'; });
         }
 
         bool IsCommandName(StringView name) {
-            const auto isLetter = [](char c) { return c >= 'a' && c <= 'z'; };
-            return !name.empty() && isLetter(name.front()) &&
-                   eastl::all_of(name.begin(), name.end(), [&isLetter](char c) { return isLetter(c) || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; });
+            return !name.empty() && IsLowerLetter(name.front()) &&
+                   eastl::all_of(name.begin(), name.end(), [](char c) { return IsLowerLetter(c) || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; });
         }
 
         /// A document of such a kind would take the ids of the engine's commands for its own

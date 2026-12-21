@@ -5,8 +5,29 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/StringUtils.h>
 #include <Widgets/AppDocuments/IAppDocument.h>
+#include <Widgets/AppDocuments/IAppDocumentTool.h>
 
 namespace BECore::Tests {
+
+    /// A viewport tool that keeps what it was told
+    class RecordingDocumentTool final : public IAppDocumentTool {
+    public:
+        void OnPointer(const AppDocumentPointerEvent& event) override {
+            events.push_back(event);
+        }
+
+        void Draw(IRenderer& /*renderer*/, const Scene* /*scene*/) override {}
+
+        [[nodiscard]] Vector<AppDocumentPointerPhase> Phases() const {
+            Vector<AppDocumentPointerPhase> phases;
+            for (const AppDocumentPointerEvent& event : events) {
+                phases.push_back(event.phase);
+            }
+            return phases;
+        }
+
+        Vector<AppDocumentPointerEvent> events;
+    };
 
     /// A document of one number, "saved" into a map by name, with a command `add` whose argument is a number and whatever panels a case gives it. Without `BE_CLASS`, so `AppDocuments::Discover` never
     /// makes it
