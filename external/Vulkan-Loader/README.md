@@ -23,13 +23,18 @@ Vulkan-Loader/
 
 ### Windows
 
-Install the [Vulkan SDK for Windows](https://vulkan.lunarg.com/sdk/home#windows) (any recent version).
-After installation, copy from `%VULKAN_SDK%`:
+Install the [Vulkan SDK for Windows](https://vulkan.lunarg.com/sdk/home#windows) (any recent version) and take the DLL from the
+**Vulkan Runtime Components** of the same version (`VulkanRT-X64-<version>-Components.zip`, on the same download page): the SDK has
+no `Bin\vulkan-1.dll`. A machine with a GPU driver has one in System32.
 
-| Source                         | Destination                          |
-|--------------------------------|--------------------------------------|
-| `Lib\vulkan-1.lib`             | `Windows\Lib\vulkan-1.lib`           |
-| `Bin\vulkan-1.dll`             | `Windows\Bin\vulkan-1.dll`           |
+| Source                                                      | Destination                |
+|-------------------------------------------------------------|----------------------------|
+| `%VULKAN_SDK%\Lib\vulkan-1.lib`                             | `Windows\Lib\vulkan-1.lib` |
+| `x64\vulkan-1.dll` of the runtime components zip            | `Windows\Bin\vulkan-1.dll` |
+
+A machine that builds with no GPU driver (the GitHub job) needs no copy by hand: `CI/scripts/setup_vulkan_sdk.py` puts the DLL of
+`https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip` (the version it pins) into
+`%VULKAN_SDK%\Bin`.
 
 ### macOS
 
@@ -56,9 +61,10 @@ MoltenVK is not the loader: its licence and notices then replace the loader's fo
   version string and no usable date. Its exports (every core command of Vulkan 1.0 to 1.4 and window-system extension commands) show
   that it was made from a 1.4 loader, and nothing narrows that further.
   SHA-256 `75793a45e02d5831594742e2e76a0a1b4e82fe4cced086925e2e15343a67fbef`
-- `Windows/Bin/vulkan-1.dll`: not in the repository (`*.dll` is git-ignored). A build copies `%VULKAN_SDK%\Bin\vulkan-1.dll`, else a file
-  placed by hand at this path (`be_deploy_vulkan_loader`, `cmake/BagiEngine.cmake`), so the repository does not fix its version: with
-  `VULKAN_SDK` set it is that of the build machine's SDK.
+- `Windows/Bin/vulkan-1.dll`: not in the repository (`*.dll` is git-ignored). A build copies `%VULKAN_SDK%\Bin\vulkan-1.dll` when the
+  file is there (the setup script above, or by hand), else a file placed by hand at this path (`be_deploy_vulkan_loader`,
+  `cmake/BagiEngine.cmake`), so the repository does not fix the version of a developer's build. With neither, the build copies none and
+  the executable needs one installed on the machine.
 
 `LICENSE.txt` is the file of that name in [KhronosGroup/Vulkan-Loader](https://github.com/KhronosGroup/Vulkan-Loader) at the revision
 above, byte for byte. `LICENSE-parts.txt` holds the notices of what is compiled into the loader under other licences, each a comment
