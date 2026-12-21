@@ -8,7 +8,7 @@ You have read [Ask for a change](ask-for-a-change.md) and [The todo loop](todo-l
 
 A skill is a text file, `.claude/skills/<name>/SKILL.md`, that a coding agent reads and follows. You start one in a Claude Code session opened in the repository, in either of two ways: type `/<name>` with its arguments, or describe the task in your own words and the session picks the skill whose `description` fits. The `description:` line in the header of a `SKILL.md` is that description.
 
-A game keeps no copy of the skills. It links the engine's by symlink, as [NEW_APP.md](../../NEW_APP.md) (section 4) shows. That page links ten: `build`, `clang-format`, `strip-pch-includes`, `todo-loop`, `todo-merge`, `todo-add`, `todo-db`, `sync`, `content-edit` and `script-port`. Any other skill is linked the same way. A skill is changed in the engine, never through the link in a game, because the link points at the engine's file.
+An app keeps no copy of the skills. It links the engine's by symlink, as [NEW_APP.md](../../NEW_APP.md) (section 4) shows. That page links ten: `build`, `clang-format`, `strip-pch-includes`, `todo-loop`, `todo-merge`, `todo-add`, `todo-db`, `sync`, `content-edit` and `script-port`. Any other skill is linked the same way. A skill is changed in the engine, never through the link in an app, because the link points at the engine's file.
 
 ## The map
 
@@ -36,7 +36,7 @@ A game keeps no copy of the skills. It links the engine's by symlink, as [NEW_AP
 
 | Skill | What it does |
 |-------|--------------|
-| [`qa`](../../.claude/skills/qa/SKILL.md) | plays the game over the control API by a charter, checks each step, and files each bug as an entry with a reproduction; it never fixes code |
+| [`qa`](../../.claude/skills/qa/SKILL.md) | plays the app over the control API by a charter, checks each step, and files each bug as an entry with a reproduction; it never fixes code |
 | [`qa-loop`](../../.claude/skills/qa-loop/SKILL.md) | the same, unattended for a time budget, walking at random and remembering where it stopped |
 | [`perf`](../../.claude/skills/perf/SKILL.md) | runs the benchmarks several times and says per benchmark whether it got slower, faster or is noise |
 | [`perf-investigate`](../../.claude/skills/perf-investigate/SKILL.md) | finds where the time and the allocations of one benchmark go, and files what it found; it changes no code |
@@ -48,8 +48,8 @@ A game keeps no copy of the skills. It links the engine's by symlink, as [NEW_AP
 | Skill | What it does |
 |-------|--------------|
 | [`cpp-senior-programmer`](../../.claude/skills/cpp-senior-programmer/SKILL.md) | a map of which `CLAUDE.md` to read and which file to copy for a C++ task |
-| [`script-port`](../../.claude/skills/script-port/SKILL.md) | moves a mechanic from a Luau script to a C++ component and checks that both answer the same; also takes a prototype from a web page into a game of its own |
-| [`artgen`](../../.claude/skills/artgen/SKILL.md) | makes a sprite or a sound through the editor's Generate panel and puts the one you choose into the game. A 3D model needs a preset of your own game, since the engine has none; a model somebody else made goes in with their credit |
+| [`script-port`](../../.claude/skills/script-port/SKILL.md) | moves a mechanic from a Luau script to a C++ component and checks that both answer the same; also takes a prototype from a web page into an app of its own |
+| [`artgen`](../../.claude/skills/artgen/SKILL.md) | makes a sprite or a sound through the editor's Generate panel and puts the one you choose into the app. A 3D model needs a preset of your own app, since the engine has none; a model somebody else made goes in with their credit |
 
 ### Look after the agents' own docs
 
@@ -67,6 +67,6 @@ Open its `SKILL.md`. The first paragraph says what it is for and what it never d
 
 ## What you did
 
-You learned what a skill is and the two ways to start one, how a game links the engine's skills and why a skill is edited only in the engine, and which skill to reach for to keep the tree tidy, to ask for work, to find problems, to write and to look after the agents' docs.
+You learned what a skill is and the two ways to start one, how an app links the engine's skills and why a skill is edited only in the engine, and which skill to reach for to keep the tree tidy, to ask for work, to find problems, to write and to look after the agents' docs.
 
 Next: [What to review in an agent's work](review-agent-work.md)

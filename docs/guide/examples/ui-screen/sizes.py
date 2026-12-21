@@ -28,7 +28,7 @@ parser.add_argument("folder", nargs="?", type=Path, default=Path(__file__).paren
 parser.add_argument("--exe", default=str(REPOSITORY_ROOT / "build" / "macos-debug" / "bin" / "BagiDemo"))
 arguments = parser.parse_args()
 
-with tempfile.TemporaryDirectory(prefix="bagi-ui-screen-") as scratch:  # the game writes into its overlay, so it gets a copy
+with tempfile.TemporaryDirectory(prefix="bagi-ui-screen-") as scratch:  # the app writes into its overlay, so it gets a copy
     overlay = shutil.copytree(arguments.folder, Path(scratch) / "content", ignore=shutil.ignore_patterns("sizes.py"))
     session = AppSession(client_name="ui-screen-sizes")
     try:

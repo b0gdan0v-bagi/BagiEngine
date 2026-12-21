@@ -10,11 +10,11 @@ A **tween** is a value that goes from A to B in some seconds along a curve. A no
 
 A **timeline** is several tweens, and pauses, and calls to your code, laid on one line of time: this one fades in for a quarter of a second while that one moves, then wait, then call me. It plays as one tween.
 
-Both run on the **game's time**, not the clock on the wall. A paused game stands still, and so does a test that steps the clock by hand. One slow frame does not skip an effect either: the frame time is cut to a quarter of a second at most, so a long stall does not finish everything at once.
+Both run on the **game's time**, not the clock on the wall. A paused app stands still, and so does a test that steps the clock by hand. One slow frame does not skip an effect either: the frame time is cut to a quarter of a second at most, so a long stall does not finish everything at once.
 
 ## Move a node without C++
 
-The demo has one component that plays a tween from data, `DemoTweenComponent`. It is in the demo, not in the engine's own components, so a game of your own that wants it writes a component like it (the second half of this page shows how). It moves its node from where the node is to that place plus an offset and a turn, and then back, for ever.
+The demo has one component that plays a tween from data, `DemoTweenComponent`. It is in the demo, not in the engine's own components, so an app of your own that wants it writes a component like it (the second half of this page shows how). It moves its node from where the node is to that place plus an offset and a turn, and then back, for ever.
 
 Copy the example into a folder of your own and give that folder to the demo:
 
@@ -86,7 +86,7 @@ The demo's own scene has a toggle, `Animate`, that stops all its tweens. It belo
 
 ## What runs underneath
 
-Every tween of the game is held by one service, `CoreManager::GetTweens()`, a `TweenManager`. The game loop calls its `Advance` once a frame with the frame time, before the scene updates, so a value is set before the logic of that frame reads it.
+Every tween of the app is held by one service, `CoreManager::GetTweens()`, a `TweenManager`. The game loop calls its `Advance` once a frame with the frame time, before the scene updates, so a value is set before the logic of that frame reads it.
 
 `DemoTweenComponent` is a small example of using it. When it has to start a run, it builds a timeline of one tween, from 0 to 1, tells it to go there and back for ever, and plays it:
 
@@ -123,7 +123,7 @@ public:
 };
 ```
 
-From `tools/demo/src/Demo/Components/DemoTweenComponent.h`. The `BE_REFLECT_FIELD` lines are what put the fields in the XML and in the inspector. A tween that runs from data like this one is the only one the engine ships: for anything beyond one value there and back, a game writes its own component, as the next part does.
+From `tools/demo/src/Demo/Components/DemoTweenComponent.h`. The `BE_REFLECT_FIELD` lines are what put the fields in the XML and in the inspector. A tween that runs from data like this one is the only one the engine ships: for anything beyond one value there and back, an app writes its own component, as the next part does.
 
 ## A sequence in C++
 
@@ -144,7 +144,7 @@ void Play(Vec2 startPos, Vec2 endPos) {
     ScopedTween _play;  // the setters point at this object: the destructor cancels them
 ```
 
-From `tests/BECore/GuideTweenExampleTest.cpp`; `_tweens` is `CoreManager::GetTweens()` in a game, and the test gives its own manager. What each call does with time:
+From `tests/BECore/GuideTweenExampleTest.cpp`; `_tweens` is `CoreManager::GetTweens()` in an app, and the test gives its own manager. What each call does with time:
 
 - `Append` puts a tween after everything so far. The first one runs from 0 to 0.25 seconds.
 - `Join` puts a tween at the start of the last one added, so it runs beside it: the point moves during the same quarter of a second as the fade.
@@ -174,7 +174,7 @@ EXPECT_EQ(f.done, 1);
 
 From `tests/BECore/GuideTweenExampleTest.cpp`. At a quarter of a second the callback has not fired; an eighth later, at 0.375, it has fired once and the completion has run. The same file checks the values at 0.125 and 0.25 seconds, that a big frame leaves everything at its target, and that a stopped or destroyed owner is not written to.
 
-A game that runs can be stepped the same way over the control API. This script starts the demo on your copy with the manual clock, steps it and reads the slider's x at one, two and three seconds of game time:
+An app that runs can be stepped the same way over the control API. This script starts the demo on your copy with the manual clock, steps it and reads the slider's x at one, two and three seconds of game time:
 
 <!-- illustration: a script that exists in no file; it is the Python session of tools/control (the control API calls step and scene_get) -->
 ```python

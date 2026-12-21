@@ -1,12 +1,12 @@
 # The control API from Python
 
-You will start `BagiDemo` from a Python script, let it run a few frames, read and change a node's text, press a button, take a picture and close the game. Then you will record the same session as a **scenario** file, give it a reference picture, play it green, change one word and see it fail with the picture that shows where. Last, two short sections: comparing renderers, and the server that lets a coding agent do the same.
+You will start `BagiDemo` from a Python script, let it run a few frames, read and change a node's text, press a button, take a picture and close the app. Then you will record the same session as a **scenario** file, give it a reference picture, play it green, change one word and see it fail with the picture that shows where. Last, two short sections: comparing renderers, and the server that lets a coding agent do the same.
 
 You need the build from [Run the demo](run-the-demo.md) and Python 3.10 or later. The scripts use only the standard library: nothing is installed for the first two parts.
 
 ## What the control API is
 
-A game started with a **control port** answers calls: a method name and some parameters, as JSON on a WebSocket on this machine (nothing else can connect: the server listens on `127.0.0.1` only). `step`, `screenshot`, `scene_get`, `ui_click` are such methods. `AppSession`, in `tools/control/bagi_session.py`, turns them into plain Python calls, so you never write the JSON. The editor's Activity panel lists who called what ([The editor](editor.md)).
+An app started with a **control port** answers calls: a method name and some parameters, as JSON on a WebSocket on this machine (nothing else can connect: the server listens on `127.0.0.1` only). `step`, `screenshot`, `scene_get`, `ui_click` are such methods. `AppSession`, in `tools/control/bagi_session.py`, turns them into plain Python calls, so you never write the JSON. The editor's Activity panel lists who called what ([The editor](editor.md)).
 
 The two scripts of this page live in `docs/guide/scripts/`. A test runs both on every `ctest`, so what you read here still works.
 
@@ -29,7 +29,7 @@ from bagi_session import AppSession  # noqa: E402
         print("frame", session.step(30, FRAME_SECONDS)["frame"])
 ```
 
-`launch` starts the game with the control port on a free number, with **no window** and a **clock that stands still**: the game moves only when you call `step`. That is on purpose. A script and a test then get the same frames every time, whatever the speed of the machine. `step(30, 1 / 60)` runs 30 frames of one sixtieth of a second each and answers with the clock. `status` says whether the clock is manual, the frame it is at, the run mode (`Play` or `Editor`) and the size of the window.
+`launch` starts the app with the control port on a free number, with **no window** and a **clock that stands still**: the app moves only when you call `step`. That is on purpose. A script and a test then get the same frames every time, whatever the speed of the machine. `step(30, 1 / 60)` runs 30 frames of one sixtieth of a second each and answers with the clock. `status` says whether the clock is manual, the frame it is at, the run mode (`Play` or `Editor`) and the size of the window.
 
 ## Read and write the scene
 
@@ -52,15 +52,15 @@ A node is named by its path from the scene's root, `Text/Title`, and a component
 
 A path says where a node is, so it can lead to another node after one is added, removed or renamed. `scene_find` lists only the nodes with a given name, component or field value. `scene_tree` also gives every node an `id`, a number you can pass as `node` instead of the path, and it stays with that node. An id lasts only while the scene is loaded, so write paths into anything you want to run again.
 
-A picture, sound, font or model that is not in the game yet comes in with `asset_import` (the editor's control API and its MCP server): it copies the file into `assets/` and answers the path a field takes, because a field never takes a path of this machine and `content_validate` reports one. A model goes through the engine's own import first, so one it would not load is refused with its sentence; `model_check` says the same of a `.glb` without importing it. `asset_list` lists the files the game has by kind.
+A picture, sound, font or model that is not in the app yet comes in with `asset_import` (the editor's control API and its MCP server): it copies the file into `assets/` and answers the path a field takes, because a field never takes a path of this machine and `content_validate` reports one. A model goes through the engine's own import first, so one it would not load is refused with its sentence; `model_check` says the same of a `.glb` without importing it. `asset_list` lists the files the app has by kind.
 
-A write the game refuses changes nothing and raises a `ControlError` whose `code` you can test: here `not_found`, because `TextComponent` has no field `nope`. A wrong type is `type_mismatch`, a number outside a field's range is `out_of_range`. The game's refusal is always a `ControlError`; a `SessionError` is the session's own (no game, a lost connection, a missing executable).
+A write the app refuses changes nothing and raises a `ControlError` whose `code` you can test: here `not_found`, because `TextComponent` has no field `nope`. A wrong type is `type_mismatch`, a number outside a field's range is `out_of_range`. The app's refusal is always a `ControlError`; a `SessionError` is the session's own (no app, a lost connection, a missing executable).
 
 You can change the shape of the scene too. `scene_add_node`, `scene_remove_node`, `scene_move_node`, `scene_rename_node` and `scene_duplicate_node` (a copy of a node and what is below it) edit the node tree. `scene_add_component` and `scene_remove_component` edit the components of a node. `scene_list_insert` and `scene_list_remove` add and remove the elements of a list, such as the elements of a UI canvas. For many changes at once, `scene_snapshot` gives a node and everything below it as JSON, and `scene_put` makes the node match your edited copy: values, nodes, components and canvas elements. In the editor each of these changes is a step you can undo.
 
 A change can be taken back. `undo` and `redo` move along the edit history by `steps`, and `history` lists the steps with the name of the client that made each. To try a change and take it back whole, `edit_begin` opens a group: your writes until `edit_commit` are one step, and `edit_rollback` puts the scene back as it was. `undo`, `redo` and `history` also take a `document` (an id from `doc_list`), so a `doc_set` of a config, a screen, a node file or the sprite library is undone the same way. A group covers the scene only.
 
-A new name is accepted only in the editor run mode (`--editor`). In the Play mode a name has to be one the game already knows, else the call is refused with `interning`. So you build new content in the editor, and keep it with `scene_save`.
+A new name is accepted only in the editor run mode (`--editor`). In the Play mode a name has to be one the app already knows, else the call is refused with `interning`. So you build new content in the editor, and keep it with `scene_save`.
 
 After your edits, `content_validate` checks the scene as a whole and writes nothing: a sprite or a file that is not there, what a save would lose, a layout that does not fit. In the editor it can also check a file you edit with the `doc_*` methods: pass its id as `document`, or pass `project` to check every scene and file in one call.
 
@@ -82,7 +82,7 @@ After your edits, `content_validate` checks the scene as a whole and writes noth
             picture.write_bytes(png)
             print("picture:", picture.name, f"{width} x {height}")
 
-        session.quit()  # the game's stdout is block-buffered: a Warning is in its log for sure only after it has exited
+        session.quit()  # the app's stdout is block-buffered: a Warning is in its log for sure only after it has exited
         problems = session.log_problems()
         print("log problems:", problems)
         assert problems == []
@@ -90,13 +90,13 @@ After your edits, `content_validate` checks the scene as a whole and writes noth
         session.close()
 ```
 
-`ui_click` presses the element called `Burst` the way a user would, and says what it sent: the action `DemoBurst`, taken by the element itself. [Input actions](input-actions.md) says what an action is and how to press a point of the scene with `click_at`. The game moves only on `step`, so the burst of sparks flies during the step that follows the click.
+`ui_click` presses the element called `Burst` the way a user would, and says what it sent: the action `DemoBurst`, taken by the element itself. [Input actions](input-actions.md) says what an action is and how to press a point of the scene with `click_at`. The app moves only on `step`, so the burst of sparks flies during the step that follows the click.
 
 `screenshot` answers with a PNG, here at most 400 pixels on its longer side. The script checks it is a PNG of the size the answer says and then drops it, because the folder is temporary; this is what the same calls look like in a picture taken by the engine:
 
 ![The demo scene with the title Hello from Python and sparks at the bottom](img/control-api-title.png)
 
-`log_problems` lists the Warning and Error lines the game wrote to its log, and a clean run has none. `close` is in a `finally` so that a failed assert does not leave the game running: it would keep its port and its process until you killed it.
+`log_problems` lists the Warning and Error lines the app wrote to its log, and a clean run has none. `close` is in a `finally` so that a failed assert does not leave the app running: it would keep its port and its process until you killed it.
 
 The script printed, as run on this machine:
 
@@ -118,11 +118,11 @@ Run it yourself from the root of the repository:
 python3 docs/guide/scripts/drive_the_demo.py
 ```
 
-The game's path is its first argument and defaults to `build/macos-debug/bin/BagiDemo`.
+The app's path is its first argument and defaults to `build/macos-debug/bin/BagiDemo`.
 
-## A game you started by hand
+## An app you started by hand
 
-You can also talk to a game that is already running. Start the demo with the control port:
+You can also talk to an app that is already running. Start the demo with the control port:
 
 <!-- command -->
 ```bash
@@ -131,7 +131,7 @@ build/macos-debug/bin/BagiDemo --control
 
 and connect to it. The port is `8765` unless you give `--control-port=N`; only a program on this machine can connect.
 
-<!-- illustration: a one-off python3 -c that the writer ran against the game above; it is not in a file -->
+<!-- illustration: a one-off python3 -c that the writer ran against the app above; it is not in a file -->
 ```python
 import sys, time
 sys.path.insert(0, "tools/control")
@@ -157,11 +157,11 @@ port 8765 clock real
 the frame counter moved: True
 ```
 
-A game you started this way runs on the **real clock**: its frames come by themselves, so two reads a second apart see two different frames and a script cannot repeat a run exactly. That is why scripts and tests prefer `launch`. `close` only lets go of a game it did not start; the `quit` call above ends it.
+An app you started this way runs on the **real clock**: its frames come by themselves, so two reads a second apart see two different frames and a script cannot repeat a run exactly. That is why scripts and tests prefer `launch`. `close` only lets go of an app it did not start; the `quit` call above ends it.
 
 ## A scenario
 
-A **scenario** is a session as a file: one JSON line per call, the header first. A player, `tools/control/bagi_play.py`, starts the game, sends the calls in order and checks what each answer was expected to be. It is a test you did not write by hand, because you recorded it by playing.
+A **scenario** is a session as a file: one JSON line per call, the header first. A player, `tools/control/bagi_play.py`, starts the app, sends the calls in order and checks what each answer was expected to be. It is a test you did not write by hand, because you recorded it by playing.
 
 <!-- source: docs/guide/scripts/record_a_scenario.py -->
 ```python
@@ -180,7 +180,7 @@ A **scenario** is a session as a file: one JSON line per call, the header first.
         session.close()
 ```
 
-`launch(record=...)` writes every call the game answered to the file when the session ends. The folder is a fresh temporary one on purpose: a recording refuses a folder inside a git work tree, so a script never leaves a file in a repository by accident. What it wrote:
+`launch(record=...)` writes every call the app answered to the file when the session ends. The folder is a fresh temporary one on purpose: a recording refuses a folder inside a git work tree, so a script never leaves a file in a repository by accident. What it wrote:
 
 <!-- illustration: the file the lines above record, as it is before the next step edits it -->
 ```json
@@ -215,7 +215,7 @@ Now the picture. The script adds a `reference` to the screenshot line, the PNG t
     assert code == EXIT_FAILED and ".actual.png" in output and ".diff.png" in output
 ```
 
-The picture does not exist yet, so the first play uses `--update`: it plays the whole file, writes `references/title.png` next to it and keeps the line as it is. The second play compares the game's picture with that one and passes. The third has a different title text, so the picture differs and the play fails. The printed result of one run:
+The picture does not exist yet, so the first play uses `--update`: it plays the whole file, writes `references/title.png` next to it and keeps the line as it is. The second play compares the app's picture with that one and passes. The third has a different title text, so the picture differs and the play fails. The printed result of one run:
 
 <!-- illustration: the output of record_a_scenario.py on the machine of the writer -->
 ```text
@@ -231,9 +231,9 @@ play after the change: exit 1
       actual: 2.473% changed (2226 of 90000 px), box [39, 7, 262, 21]; actual picture: title.actual.png; difference map: title.diff.png
 ```
 
-The failure names the line, the rule (this reference line has no `threshold` and no `maxShare`, so not one pixel may differ), how much changed and where (`box` is the rectangle of the changed pixels, a strip at the top of the picture where the title is), and two files: the picture the game made and a map of the difference. `bagi_play.py` writes them to `<temp>/bagi-reference/<scenario name>/` unless `--failures DIR` names another folder (the script passes the `failures/` folder next to its scenario), and never into a git work tree. A scenario of your own may allow a tolerance, `threshold` and `maxShare` in the `reference` line, for a picture that differs a little between machines; `--update` only writes the picture and does not change the line.
+The failure names the line, the rule (this reference line has no `threshold` and no `maxShare`, so not one pixel may differ), how much changed and where (`box` is the rectangle of the changed pixels, a strip at the top of the picture where the title is), and two files: the picture the app made and a map of the difference. `bagi_play.py` writes them to `<temp>/bagi-reference/<scenario name>/` unless `--failures DIR` names another folder (the script passes the `failures/` folder next to its scenario), and never into a git work tree. A scenario of your own may allow a tolerance, `threshold` and `maxShare` in the `reference` line, for a picture that differs a little between machines; `--update` only writes the picture and does not change the line.
 
-Use `--update` when you changed the game on purpose and the new picture is the right one. The PNG and the lines it rewrites are files of your repository, so review them like code: a green test that was updated without a look proves nothing. The script keeps its temporary folder so you can open the files (it prints the folder's name, which the command below needs); `ctest` removes it when the run passes.
+Use `--update` when you changed the app on purpose and the new picture is the right one. The PNG and the lines it rewrites are files of your repository, so review them like code: a green test that was updated without a look proves nothing. The script keeps its temporary folder so you can open the files (it prints the folder's name, which the command below needs); `ctest` removes it when the run passes.
 
 <!-- command -->
 ```bash
@@ -254,11 +254,11 @@ software (A) vs window (B):
 summary: 1 of 1 pictures differ, the largest: 13.62% (window 1); the maps are in <folder>/backends
 ```
 
-`<folder>` is the full path of the folder whose name the script printed (it is in the system's temporary folder): `--out` is refused inside a git work tree. The `software` renderer of a headless game always works. `window` is the renderer of the game's config in a real window, Vulkan here. The screen made that window smaller than the headless one, so the tool scaled its picture (`B scaled to A`). Vulkan also draws no `Add` or `Multiply` blend yet, so look at the two pictures and the map before you trust the number. `--backends software,vulkan` runs Vulkan in a hidden window instead. A renderer that the machine cannot start is "not available", which is not a failure.
+`<folder>` is the full path of the folder whose name the script printed (it is in the system's temporary folder): `--out` is refused inside a git work tree. The `software` renderer of a headless app always works. `window` is the renderer of the app's config in a real window, Vulkan here. The screen made that window smaller than the headless one, so the tool scaled its picture (`B scaled to A`). Vulkan also draws no `Add` or `Multiply` blend yet, so look at the two pictures and the map before you trust the number. `--backends software,vulkan` runs Vulkan in a hidden window instead. A renderer that the machine cannot start is "not available", which is not a failure.
 
 ## For an agent: the MCP server
 
-A coding agent can drive a game through the same calls, as an MCP server: `tools/control/bagi_mcp.py`. It is the only file here that needs a package (`mcp`), so it runs from the repository's virtual environment:
+A coding agent can drive an app through the same calls, as an MCP server: `tools/control/bagi_mcp.py`. It is the only file here that needs a package (`mcp`), so it runs from the repository's virtual environment:
 
 <!-- command -->
 ```bash
@@ -274,10 +274,10 @@ and the agent is told where it is, once, with its own tool (the line is written 
 claude mcp add bagi -- .venv/bin/python tools/control/bagi_mcp.py
 ```
 
-The tools mirror the session's calls: `launch_app`, `step`, `screenshot`, `scene_get`, `scene_set`, `ui_click`, `quit` and the rest. A tool named `guide` tells the agent what the engine is and how to work with them. [Connect your coding agent](agent-setup.md) sets the server up in Claude Code, opencode and Cursor. `launch_app` starts the game headless on the manual clock, as `launch` does, so an agent calls `step` before a picture that should show an action. A game in a browser page cannot listen, so it is reached through a small bridge, `tools/control/bagi_bridge.py`, which this page does not cover.
+The tools mirror the session's calls: `launch_app`, `step`, `screenshot`, `scene_get`, `scene_set`, `ui_click`, `quit` and the rest. A tool named `guide` tells the agent what the engine is and how to work with them. [Connect your coding agent](agent-setup.md) sets the server up in Claude Code, opencode and Cursor. `launch_app` starts the app headless on the manual clock, as `launch` does, so an agent calls `step` before a picture that should show an action. An app in a browser page cannot listen, so it is reached through a small bridge, `tools/control/bagi_bridge.py`, which this page does not cover.
 
 ## What you did
 
-You started the demo from a script on a clock that stands still, read and changed a node's text, saw the game refuse a write and read why, pressed a button, took a picture and closed the game in a `finally`. You connected to a game started by hand and saw why its clock makes it less repeatable. You recorded the session as a scenario, gave it a reference picture, played it green and then red, and read the two pictures a failure leaves.
+You started the demo from a script on a clock that stands still, read and changed a node's text, saw the app refuse a write and read why, pressed a button, took a picture and closed the app in a `finally`. You connected to an app started by hand and saw why its clock makes it less repeatable. You recorded the session as a scenario, gave it a reference picture, played it green and then red, and read the two pictures a failure leaves.
 
-Next: [Test a game](test-a-game.md), the same calls as a test of your own game.
+Next: [Test an app](test-an-app.md), the same calls as a test of your own app.

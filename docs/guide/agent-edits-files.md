@@ -1,13 +1,13 @@
 # What the agent can change in your files
 
-Your agent is connected to the editor ([Connect your coding agent](agent-setup.md)). This page shows what it can do to the files of a game other than a scene: a screen, a node file, the strings, the fonts, the logger, the sprite list. It does not edit them as text. It opens each file as a **document**, changes a part of it, and the editor keeps the change as a step you can see and take back.
+Your agent is connected to the editor ([Connect your coding agent](agent-setup.md)). This page shows what it can do to the files of an app other than a scene: a screen, a node file, the strings, the fonts, the logger, the sprite list. It does not edit them as text. It opens each file as a **document**, changes a part of it, and the editor keeps the change as a step you can see and take back.
 
 You do not need an agent to follow along. A Python script makes the same calls the agent makes, so you see what each one answers and what lands in the file. The calls are the ones named in [The control API from Python](control-api.md); the agent reaches them as tools.
 
 ## What you need
 
 - The demo built once ([Run the demo](run-the-demo.md)).
-- The example folder `docs/guide/examples/agent-edits-files/`. It is laid out like a game's content: a screen under `assets/ui/`, a node file and the strings under `config/`. The script copies it to a temporary folder and starts the editor over that copy, so every save lands in the copy and the repository stays as it is.
+- The example folder `docs/guide/examples/agent-edits-files/`. It is laid out like an app's content: a screen under `assets/ui/`, a node file and the strings under `config/`. The script copies it to a temporary folder and starts the editor over that copy, so every save lands in the copy and the repository stays as it is.
 
 The screen is two elements and a comment:
 
@@ -25,14 +25,14 @@ The screen is two elements and a comment:
 
 ## Step 1: start the editor on a copy
 
-The game starts headless in the editor mode. `content_overlay` is the folder that every save goes to, and it has to lie outside every git work tree.
+The app starts headless in the editor mode. `content_overlay` is the folder that every save goes to, and it has to lie outside every git work tree.
 
 <!-- source: docs/guide/scripts/edit_files_as_documents.py -->
 ```python
         for part in ("config", "assets"):
             shutil.copytree(EXAMPLE / part, folder / part)
         session.launch(exe=str(exe), editor=True, content_overlay=str(folder))
-        assert session.call("status")["runMode"] == "Editor", "the game has to run as the editor"
+        assert session.call("status")["runMode"] == "Editor", "the app has to run as the editor"
 ```
 
 A file is a document once it is opened: `doc_open` takes its path in the project and answers an id such as `uiDocument:assets/ui/panel.ui.xml`. Every other call names the document by that id.
@@ -161,7 +161,7 @@ The editor knows which documents have unsaved changes (`editor_state`), and the 
     assert not session.call("editor_state")["anyDirty"]
 ```
 
-Strings and the font list are read when the game starts, so the running game keeps what it had until you stop and play it again.
+Strings and the font list are read when the app starts, so the running app keeps what it had until you stop and play it again.
 
 ## Step 6: add a component to a node file
 
@@ -210,9 +210,9 @@ Not every file is edited the same way. In plain words:
 | The logger, the application and audio configs, the window config, the particle presets, a bindings document | A reflected type: the fields of a C++ class. A save writes the edited element again, so the comments of the file do not stay. |
 | The sprite list (`TextureLibrary.xml`) | Its own document: the sprites are added, taken out and put. |
 | A scene | `scene_put`, `scene_list_insert` and `scene_list_remove`, not the document calls. |
-| `UIConfig.xml`, `UIThemes.xml`, the editor's own panel files, built `.bin` files, shaders | Only as text. A game does not give an agent a document for them; the agent edits the file or asks you. |
+| `UIConfig.xml`, `UIThemes.xml`, the editor's own panel files, built `.bin` files, shaders | Only as text. An app does not give an agent a document for them; the agent edits the file or asks you. |
 
-`doc_list` lists what can be opened. `scope` is `game` for the files of a game and `editor` for the editor's own configs; by default both are listed.
+`doc_list` lists what can be opened. `scope` is `app` for the files of an app and `editor` for the editor's own configs; by default both are listed.
 
 ## See it, undo it, save it
 
@@ -224,9 +224,9 @@ Not every file is edited the same way. In plain words:
 
 - It does not edit a scene as a document: scenes are `scene_*`.
 - It does not write outside the project: a path outside it is refused.
-- It does not make a file. `doc_open` opens an existing one: a game with no `UIStrings.xml` has no strings document until you add the first file.
+- It does not make a file. `doc_open` opens an existing one: an app with no `UIStrings.xml` has no strings document until you add the first file.
 - It does not touch what a document refuses: the `variants` of a screen, a field the class marks read-only, the versions in `project.xml`.
-- It does not reload the running game after a save. A screen, strings and fonts are read again when the game starts.
+- It does not reload the running app after a save. A screen, strings and fonts are read again when the app starts.
 
 ## Run it
 

@@ -1,6 +1,6 @@
 # A board
 
-You will play the demo's board, then read what it is made of: the zones of a table, a node file for a tile, the list a game publishes, the moves, the looks, the pointer and the wiring between them. At the end you will see what a game of tiles or of chess does to move onto it. Every block below is an excerpt of a real file: the demo's own content and source, or code that the build compiles and a test runs.
+You will play the demo's board, then read what it is made of: the zones of a table, a node file for a tile, the list an app publishes, the moves, the looks, the pointer and the wiring between them. At the end you will see what a game of tiles or of chess does to move onto it. Every block below is an excerpt of a real file: the demo's own content and source, or code that the build compiles and a test runs.
 
 You need the build from [Run the demo](run-the-demo.md). The first part is data. The C++ needs only a reader.
 
@@ -9,10 +9,10 @@ You need the build from [Run the demo](run-the-demo.md). The first part is data.
 Many games are a table with things on it: tiles, cards, pieces, chips. A **board** shows such a table:
 
 - A **zone** is a place on the table with a layout: a hand in a row, a wall in a stack, squares in a grid. It is a node of the scene.
-- An **item** is one thing on the table. It is an instance of a node file, made by the board while the game runs.
+- An **item** is one thing on the table. It is an instance of a node file, made by the board while the app runs.
 - A **view** is the list of what is to be seen now: this item in that zone, in that slot, with that face.
 
-The game keeps the rules and publishes a view. The board makes the scene look like it. The game never creates, moves or deletes a node, so a rule and a picture can be changed apart.
+The app keeps the rules and publishes a view. The board makes the scene look like it. The app never creates, moves or deletes a node, so a rule and a picture can be changed apart.
 
 ## Play the demo's board
 
@@ -157,7 +157,7 @@ Things to rely on:
 - While a move runs, the item is drawn `flightLayer` layers higher.
 - An item that a view takes away stays until the moves of that view have landed, so a captured piece waits under the one that takes it.
 - The board reports a landing with the event `itemArrived`, and `IsMoving()` says whether anything is on its way.
-- `SetDurationScale()` multiplies every duration: a game's animation speed. `FinishMoves()` lands everything at once, for a reset or a load.
+- `SetDurationScale()` multiplies every duration: an app's animation speed. `FinishMoves()` lands everything at once, for a reset or a load.
 
 ## How an item looks
 
@@ -195,7 +195,7 @@ From `tools/demo/config/nodes/DemoTile.xml`. A selected tile rises by 14 and sho
     </rule>
 ```
 
-From `tools/demo/config/SceneConfig.xml`. A `Hover` puts a state on the item under the pointer. A `Tap` and a `Drag` send their `action`; a drag may only end in the zones of `to`. The board decides nothing after a drop: the game does, and publishes the new view. An item whose drop gets no such answer goes back to its slot, flying if a move rule says so.
+From `tools/demo/config/SceneConfig.xml`. A `Hover` puts a state on the item under the pointer. A `Tap` and a `Drag` send their `action`; a drag may only end in the zones of `to`. The board decides nothing after a drop: the app does, and publishes the new view. An item whose drop gets no such answer goes back to its slot, flying if a move rule says so.
 
 ## The wiring
 
@@ -215,7 +215,7 @@ Nothing in the model knows the board, and nothing in the board knows the model. 
 
 From `tools/demo/config/DemoBoardBindings.xml`. Read the first binding as a sentence: when the model says it published, call the board's `Show` with the model's view. The others bring the pointer back: a tap and a drop call functions of the model, with the key of the item and, for a piece, the square it was dropped on. The same document has a state machine whose `enter` shows the first view.
 
-You can write the same calls in C++ (`board.Show(view)`). The document is for a game that wants to change the wiring without a build.
+You can write the same calls in C++ (`board.Show(view)`). The document is for an app that wants to change the wiring without a build.
 
 ## A board of your own
 
@@ -235,7 +235,7 @@ Put the parts above together in this order. You can see each step in the editor 
 build/macos-debug/bin/BagiDemo --board --editor
 ```
 
-Before you press **Play** no game runs, and the board still shows items: a **preview**. Each zone shows as many as its `previewCount` says, with its `previewFace`, as instances of its `previewPrefab` or of the board's.
+Before you press **Play** no app runs, and the board still shows items: a **preview**. Each zone shows as many as its `previewCount` says, with its `previewFace`, as instances of its `previewPrefab` or of the board's.
 
 - Select the node of a zone: its slots are outlined, the first one filled. Select the board node: every zone is.
 - Drag a zone or change a field in the inspector: the preview follows.
@@ -258,9 +258,9 @@ python3 tools/control/bagi_play.py build/macos-debug/bin/BagiDemo tools/demo/tes
 
 There is no method that drags yet. How the control API works is in [The control API from Python](control-api.md).
 
-## Move a game onto the board
+## Move an app onto the board
 
-A game that draws its table by hand moves over piece by piece.
+An app that draws its table by hand moves over piece by piece.
 
 - **Keep the rules and what is hidden in C++.** Publish a view of what the player may see. A tile of an opponent has an empty face, and a key that tells nothing about it.
 - **Your flights become `moves`.** A tile that comes out of a hidden hand has no key yet: give it a new one, with `from`.
@@ -268,7 +268,7 @@ A game that draws its table by hand moves over piece by piece.
 - **Your animation speed** is `SetDurationScale()`. Zero makes every move instant.
 - **Your table solver and its layout profiles** become a zone of your own: a class derived from `ItemZoneComponent` that holds what the solver found, and calls `Invalidate()` when it changes. The board then asks for the places again.
 
-Here is a zone of a game's own. In it a claimed tile lies sideways, and the tiles after it make room:
+Here is a zone of an app's own. In it a claimed tile lies sideways, and the tiles after it make room:
 
 <!-- source: tests/BECore/GuideBoardExampleZone.h -->
 ```cpp

@@ -29,7 +29,7 @@ if(ENGINE_BUILD_TESTS)
         SOURCES ${STRESS_TEST_SOURCES}
         WHOLE_ARCHIVE StressModule
     )
-    # the control smoke of the app: its own script (a fresh game per scene, the check of the game's log)
+    # the control smoke of the app: its own script (a fresh game per scene, the check of the app's log)
     be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py)
     # the editor attached to the app over two processes (src/Widgets/RemoteEditor); it takes the smoke lock for the control port
     if(Python3_FOUND)

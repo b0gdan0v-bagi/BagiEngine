@@ -3,7 +3,7 @@
 
     python3 docs/guide/scripts/drive_the_demo.py [path of BagiDemo]
 
-Exit code: 0 every claim held, 1 one did not (an assert), 77 the game is not built (ctest reads it as skipped).
+Exit code: 0 every claim held, 1 one did not (an assert), 77 the app is not built (ctest reads it as skipped).
 Standard library only; Python 3.10 or later.
 """
 
@@ -18,7 +18,7 @@ sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 from bagi_control_client import ControlError  # noqa: E402
 from bagi_session import AppSession  # noqa: E402
 
-DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
+DEFAULT_APP = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
 FRAME_SECONDS = 1 / 60
 TITLE_NODE = "Text/Title"
@@ -29,9 +29,9 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 def main() -> int:
-    exe = Path(sys.argv[1] if len(sys.argv) > 1 else ENGINE_ROOT / DEFAULT_GAME)
+    exe = Path(sys.argv[1] if len(sys.argv) > 1 else ENGINE_ROOT / DEFAULT_APP)
     if not exe.is_file():
-        print(f"skipped: no game at {exe.name}")
+        print(f"skipped: no app at {exe.name}")
         return EXIT_SKIPPED
 
     session = AppSession()
@@ -68,7 +68,7 @@ def main() -> int:
             picture.write_bytes(png)
             print("picture:", picture.name, f"{width} x {height}")
 
-        session.quit()  # the game's stdout is block-buffered: a Warning is in its log for sure only after it has exited
+        session.quit()  # the app's stdout is block-buffered: a Warning is in its log for sure only after it has exited
         problems = session.log_problems()
         print("log problems:", problems)
         assert problems == []

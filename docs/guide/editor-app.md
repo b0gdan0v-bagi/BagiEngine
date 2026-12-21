@@ -1,6 +1,6 @@
 # The editor as one download
 
-You can give the editor to a friend as one zip file, for a Mac or for a Windows PC. The friend needs no build and no Python. They make a game on their own computer and ask an agent to help.
+You can give the editor to a friend as one zip file, for a Mac or for a Windows PC. The friend needs no build and no Python. They make an app on their own computer and ask an agent to help.
 
 The first part of this page is for you, who build the zip. The rest is for the person who gets it, so you can send them the page.
 
@@ -19,17 +19,17 @@ Two apps carry the editor. This page is about the first one. Look at the **File*
 |---|---|---|
 | Built with | `--target BagiPlayer`, step 1 | `--target BagiDemo --app --chat`, on a Mac only |
 | Download, for a Mac and an approved account of the site | [the editor's page](https://engine.bagiz.dev/editor-macos/) | [the demo's page](https://engine.bagiz.dev/demo-macos/) |
-| **File** menu | **New game...**, **Open project...** and **Quit** | **Get the editor to make a game...** and **Quit** |
+| **File** menu | **New app...**, **Open project...** and **Quit** | **Get the editor to make an app...** and **Quit** |
 | Projects | makes and opens projects, which stay outside the app | has none: no template to start from, nothing to open |
 | What you save | into your project | into this app's own folder, for this version of the app only |
 
-**Get the editor to make a game...** opens the download page of the plain editor. The demo that runs in a browser has this item too.
+**Get the editor to make an app...** opens the download page of the plain editor. The demo that runs in a browser has this item too.
 
 Both apps are named `BagiEngine.app`, so if you move one into **Applications** over the other, it replaces it.
 
-The demo's editor app is a showcase: you change the demo's content and ask the agent for changes, and you do not make a game in it. A save goes to `~/Library/Application Support/BagiEngine/Player/no-project/<engine version>/`. Only that version of the app reads the folder. After an update the old changes are out of sight and the content starts again from what the new app ships; the old folder stays on disk, so you can still copy a file out of it.
+The demo's editor app is a showcase: you change the demo's content and ask the agent for changes, and you do not make an app in it. A save goes to `~/Library/Application Support/BagiEngine/Player/no-project/<engine version>/`. Only that version of the app reads the folder. After an update the old changes are out of sight and the content starts again from what the new app ships; the old folder stays on disk, so you can still copy a file out of it.
 
-A game of your own is made in the plain editor, which the rest of this page is about. The agent of the demo's editor app knows this and says so when you ask it for a game.
+An app of your own is made in the plain editor, which the rest of this page is about. The agent of the demo's editor app knows this and says so when you ask it for an app.
 
 ## 1. Make the package
 
@@ -136,17 +136,17 @@ The editor draws with Vulkan, which your graphics driver brings. On a PC whose d
 
 ## 4. Make a project
 
-In the plain editor, a project is an ordinary folder with your game in it. It lies outside the app, and outside the `BagiEngine` folder on Windows. The demo's editor app has no **New game...** and no **Open project...**: see "Which editor app is this".
+In the plain editor, a project is an ordinary folder with your app in it. It lies outside the app, and outside the `BagiEngine` folder on Windows. The demo's editor app has no **New app...** and no **Open project...**: see "Which editor app is this".
 
-- **File**, then **New game...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
+- **File**, then **New app...**: choose a template, a name and a folder, then press **Create**. With **Open after creating** ticked, the editor opens the new project in a new window.
 - **File**, then **Open project...**: choose a folder that has a `project.xml`. A folder that cannot be opened says why, and nothing in it changes.
-- **File**, then **Scenes...**: a window lists the scenes of the project, marks the one that is open and the one the game starts with, and has an **Open** button per row. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the game again. To start the scene from a node file, type its name, such as `nodes/Hud`, in **Template** first: the new scene begins with an instance of that file, and a file that cannot be used is named under the field and nothing is made. A game written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. The window works while the game is not playing.
+- **File**, then **Scenes...**: a window lists the scenes of the project, marks the one that is open and the one the app starts with, and has an **Open** button per row. To make a scene, type a name and press **Create**: the editor opens the empty scene and writes it into `config/SceneConfig.xml` of the project at once, so it is there when you start the app again. To start the scene from a node file, type its name, such as `nodes/Hud`, in **Template** first: the new scene begins with an instance of that file, and a file that cannot be used is named under the field and nothing is made. An app written in C++ shows it only where its code switches to that name. When the scene you are leaving has unsaved changes, the editor asks: **Save** writes it first, **Discard** takes it back to what its file says, **Cancel** stays. The window works while the app is not playing.
 
 - In the scene's hierarchy, right-click a node and choose **New Node File...**: see [Make a prefab from what you built](prefab.md#make-a-prefab-from-what-you-built).
 
 macOS asks once whether the app may use your **Documents** folder. Say yes, or keep your projects somewhere else. On Windows, **Controlled folder access**, when it is on, may stop the editor from writing into **Documents**: keep your projects somewhere else then.
 
-The editor itself is described in [The editor](editor.md). Its **Play** button runs your game.
+The editor itself is described in [The editor](editor.md). Its **Play** button runs your app.
 
 ## 5. Connect an agent
 
@@ -186,7 +186,7 @@ A newer version may bring an older project up to date when it opens it, and keep
 
 - It runs on the systems in the table at the top only. There is no package for Linux, for an Intel Mac or for Windows on ARM.
 - A shader that your project adds is not compiled: the package has no shader tools.
-- It cannot export your game. That needs a build of the engine.
+- It cannot export your app. That needs a build of the engine.
 - The panels that need Python (Export, Generate Art) are not there.
 - It has no signature of Apple or Microsoft, hence step 3.
 - The program holds the folder paths of the machine that built it, so your user name on that machine travels with the zip.

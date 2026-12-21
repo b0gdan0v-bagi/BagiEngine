@@ -7,7 +7,7 @@ It pours the objects of the 2D scene and of the 3D scene with the button, presse
 plays the example folder of the page (docs/guide/examples/physics/) over the demo. The folder it makes for that example is removed by --cleanup (what ctest
 passes to every script) after a pass, so a failed run leaves it to look at.
 
-Exit code: 0 every claim held, 1 one did not (an assert), 77 the game is not built (ctest reads it as skipped).
+Exit code: 0 every claim held, 1 one did not (an assert), 77 the app is not built (ctest reads it as skipped).
 Standard library only; Python 3.10 or later.
 """
 
@@ -21,7 +21,7 @@ sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 
 from bagi_session import AppSession  # noqa: E402
 
-DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
+DEFAULT_APP = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
 CLEANUP_FLAG = "--cleanup"
 FRAME_SECONDS = 1 / 60
@@ -37,7 +37,7 @@ PORTION_2D = "PhysicsPortion"
 SMALL_WINDOW = "320x180"
 EXAMPLE = ENGINE_ROOT / "docs" / "guide" / "examples" / "physics"
 MODELS = ["demo_crystal.glb", "demo_terrain.glb"]
-# A headless game has no 3D renderer, so a scene with a model says so once
+# A headless app has no 3D renderer, so a scene with a model says so once
 NO_3D = "cannot draw in 3D"
 
 
@@ -52,7 +52,7 @@ def position_of(session: AppSession, node: dict) -> dict:
 
 
 def check_log(session: AppSession, allowed_text: str | None) -> None:
-    session.quit()  # the game's stdout is block-buffered: a Warning is in its log for sure only after it has exited
+    session.quit()  # the app's stdout is block-buffered: a Warning is in its log for sure only after it has exited
     problems = [line for line in session.log_problems() if allowed_text is None or allowed_text not in line]
     print("log problems:", problems)
     assert problems == []
@@ -162,9 +162,9 @@ def play_the_example(exe: Path, cleanup: bool) -> None:
 
 def main() -> int:
     arguments = [argument for argument in sys.argv[1:] if argument != CLEANUP_FLAG]
-    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_GAME)
+    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_APP)
     if not exe.is_file():
-        print(f"skipped: no game at {exe.name}")
+        print(f"skipped: no app at {exe.name}")
         return EXIT_SKIPPED
     pour_in_2d(exe)
     pour_in_3d(exe)

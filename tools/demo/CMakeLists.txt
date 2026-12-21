@@ -41,7 +41,7 @@ if(ENGINE_BUILD_TESTS)
         )
     endif()
     # BagiDemoScenario.title: sets the title text over the control API and compares the picture with references/title.png
-    # (tolerance in the scenario file), the model of a scenario with a reference picture that guide/test-a-game.md excerpts.
+    # (tolerance in the scenario file), the model of a scenario with a reference picture that guide/test-an-app.md excerpts.
     be_add_app_scenario_tests(BagiDemo DIR tests/scenarios)
 
     # BagiDemoEquivalence.gem: DemoGemHopComponent, the C++ twin of demo_gem.luau, answers as the script does (.claude/skills/script-port/SKILL.md).

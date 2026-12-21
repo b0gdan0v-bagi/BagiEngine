@@ -15,7 +15,7 @@ Why use one:
 
 ## Copy the example and run it
 
-The example is a folder laid out like a game's content. Copy it into a folder of your own and give that folder to the demo:
+The example is a folder laid out like an app's content. Copy it into a folder of your own and give that folder to the demo:
 
 <!-- command -->
 ```bash
@@ -30,7 +30,7 @@ build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-prefab
 
 ## The prefab file
 
-The file is `docs/guide/examples/prefab/config/nodes/Badge.xml`, and in a game it is `nodes/Badge.xml` inside `config/`. It holds one node, written as you would write it inside a scene:
+The file is `docs/guide/examples/prefab/config/nodes/Badge.xml`, and in an app it is `nodes/Badge.xml` inside `config/`. It holds one node, written as you would write it inside a scene:
 
 <!-- source: docs/guide/examples/prefab/config/nodes/Badge.xml -->
 ```xml
@@ -219,7 +219,7 @@ Press the arrow. `Three` turns blue, the colour of the file, and the row leaves 
 
 `Revert all`, under the rows, takes back everything the node overrides at once. `Three` jumps to the corner of the scene, turns blue and says `Badge`. Only its name stays, because that is what the scene calls it. One undo brings it all back.
 
-A locked node shows the section greyed out. While the game plays there is no section: what the nodes hold then is the game's, and `Stop` throws it away.
+A locked node shows the section greyed out. While the app plays there is no section: what the nodes hold then is the app's, and `Stop` throws it away.
 
 ## Make an override the prefab's own
 
@@ -243,7 +243,7 @@ The button of a row and these two take only what you edited, in the inspector, w
 
 The same buttons write what you added or removed. Add a `ClickableComponent` to `BadgeOne` with `Add Component`, and its row, `ClickableComponent added`, gets a button of its own; rest the pointer on it to read what it writes: `Insert the component into nodes/Badge`. Press it and the component is in `Badge.xml`, so all three badges have it. The same holds for a component you removed, a child node you added or removed, and the elements and parts of a UI canvas. A thing you removed is taken out of the file and out of every instance that did not override it. Something that a component or a script added in code, not you in the editor, stays grey: its tooltip says `Written by code, not edited`.
 
-Two things cannot be applied yet, and the toast says so: what lies below an instance that the node file itself nests (that is an override of the nested `<node ref>`, so apply it in the nested file), and the elements of a canvas that loads its `source` from a file (they belong to that file). If you changed the node file in its own window and did not save, the apply saves those changes too, and the toast says so. While the game plays there is no section and nothing to apply.
+Two things cannot be applied yet, and the toast says so: what lies below an instance that the node file itself nests (that is an override of the nested `<node ref>`, so apply it in the nested file), and the elements of a canvas that loads its `source` from a file (they belong to that file). If you changed the node file in its own window and did not save, the apply saves those changes too, and the toast says so. While the app plays there is no section and nothing to apply.
 
 ### Take an apply back
 
@@ -286,7 +286,7 @@ A file that does not load, one you saved half written for instance, changes noth
 [Warning] [12:00:00.000] Node file 'nodes/Badge' no longer loads, so the scenes keep what they have of it: the node file does not parse: Start-end tags mismatch
 ```
 
-While the game plays, nothing is swapped under it: the instances take the changed file when you press `Stop`. A game started without `--editor` keeps the instances it loaded until you start it again.
+While the app plays, nothing is swapped under it: the instances take the changed file when you press `Stop`. An app started without `--editor` keeps the instances it loaded until you start it again.
 
 ## Save writes only what differs
 
@@ -335,7 +335,7 @@ Read it from the top:
 - The last three lines are the third. A component the file lacks became a `patch-add`, and `BadgeThree` is still a `<node ref>`.
 - Nothing else is in the output. The sky keeps its `x="0" y="0"`, although both are the default, and the third bar keeps its components in the order you saw above. Save edits what is in the file, as in [Run the demo](run-the-demo.md).
 
-Some components set up what they show while the scene is drawn, such as which element of a UI screen is visible. The editor draws your scene while you edit it, so you see such a value, but nobody typed it: Save leaves it out of the file, and `Prefab overrides` has no row for it. A value that a component sets at any other time is saved like an edit of yours. A game run without `--editor` is different: its `scene_save` writes what the objects hold.
+Some components set up what they show while the scene is drawn, such as which element of a UI screen is visible. The editor draws your scene while you edit it, so you see such a value, but nobody typed it: Save leaves it out of the file, and `Prefab overrides` has no row for it. A value that a component sets at any other time is saved like an edit of yours. An app run without `--editor` is different: its `scene_save` writes what the objects hold.
 
 Save writes the smallest override it can say: an attribute, a `patch-set` on one item deep inside, a `patch-add` or a `patch-remove` for a component or a child node. It edits the patches already in a scene file where they stand, so their order and your comments stay.
 
@@ -475,7 +475,7 @@ The other way round, drag the node file from the Asset Browser onto the viewport
 
 ## Where the file is found
 
-The reference `nodes/Badge` is looked up as `nodes/Badge.xml` in the `config` folders of the content layers, from the top one down, and the first layer that has the file wins. Your overlay is the top layer, so your file wins over a file of the same name below it, the same way a scene file does. A game keeps its node files in a `nodes` folder of its own `config`.
+The reference `nodes/Badge` is looked up as `nodes/Badge.xml` in the `config` folders of the content layers, from the top one down, and the first layer that has the file wins. Your overlay is the top layer, so your file wins over a file of the same name below it, the same way a scene file does. An app keeps its node files in a `nodes` folder of its own `config`.
 
 A release build does not read these XML files at run time. The cook fills every `<node ref>` in, those of a scene and those inside a node file, and checks the file's version. So a mistake like the ones on this page, a patch that no longer fits, a cycle or a missing file among them, fails the cook and never reaches a player (`src/Modules/BECore/Cook/CLAUDE.md`).
 

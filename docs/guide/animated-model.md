@@ -4,7 +4,7 @@ You will take a model with animations from a `.glb` file and make it a character
 
 You need the build from [Run the demo](run-the-demo.md).
 
-**3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.** The demo on a desktop uses Vulkan unless you say otherwise, and `--backend=sdl-gpu-api` picks SDL GPU. The browser build draws with WebGL. A headless game shows no 3D at all. The scene still runs there, and a click still finds the model.
+**3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.** The demo on a desktop uses Vulkan unless you say otherwise, and `--backend=sdl-gpu-api` picks SDL GPU. The browser build draws with WebGL. A headless app shows no 3D at all. The scene still runs there, and a click still finds the model.
 
 ## What a `.glb` gives you
 
@@ -32,7 +32,7 @@ build/macos-debug/bin/BagiDemo --catalog --content-overlay=$HOME/bagi-model
 
 A figure made of boxes walks on the spot on a blue floor and waves with one arm. The line at the top is ordinary 2D, drawn over the 3D.
 
-Your own model goes the same way: put the `.glb` into the `models` folder under your `assets` and name it in the scene. Its clips and joints have their own names, so change those in the scene too. The next section shows where to read the clip names. In a game of your own, `ctest` fails on a model under `assets` that the engine cannot load, and names the file.
+Your own model goes the same way: put the `.glb` into the `models` folder under your `assets` and name it in the scene. Its clips and joints have their own names, so change those in the scene too. The next section shows where to read the clip names. In an app of your own, `ctest` fails on a model under `assets` that the engine cannot load, and names the file.
 
 ## Look at the model
 
@@ -99,7 +99,7 @@ An `AnimatorComponent` on the same node plays the clips:
   </layers>
 ```
 
-`clip` is what the whole body does. It loops unless you write `loop="false"`, and `speed` makes it faster or slower. When the clip changes, the animator **cross-fades**: for `fade` seconds it blends from the old clip into the new one, so nothing jumps. This holds for a change from C++ and for one typed into the inspector while the game plays.
+`clip` is what the whole body does. It loops unless you write `loop="false"`, and `speed` makes it faster or slower. When the clip changes, the animator **cross-fades**: for `fade` seconds it blends from the old clip into the new one, so nothing jumps. This holds for a change from C++ and for one typed into the inspector while the app plays.
 
 ## Wave over the walk
 
@@ -138,7 +138,7 @@ You press the figure itself, in the pose it has at that moment: the engine tests
 
 ## The C++
 
-A game answers with a component of its own on the figure's node. The engine's tests hold one for this page. The scene and the model give the names:
+An app answers with a component of its own on the figure's node. The engine's tests hold one for this page. The scene and the model give the names:
 
 <!-- source: tests/BECore/GuideModelExample.h -->
 ```cpp
@@ -179,11 +179,11 @@ void OnClipEvent(const AnimationEvents::AnimationClipEvent& e) {
 
 The click above is an action like any other, so every component that listens for `FigureClick` hears it. Give two figures two names when they should answer apart. The step event says which node sent it, in `e.node`.
 
-This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your game ([NEW_APP.md](../../NEW_APP.md)) and put it on the node next to the animator.
+This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your app ([NEW_APP.md](../../NEW_APP.md)) and put it on the node next to the animator.
 
 ## Change the model in Blender
 
-A model you edit in Blender can go into the game at every save. The editor takes the new file while it runs. This was tried with Blender 5.3.
+A model you edit in Blender can go into the app at every save. The editor takes the new file while it runs. This was tried with Blender 5.3.
 
 **Install the panel**, once on a machine, from the engine's folder. On macOS:
 
@@ -192,22 +192,22 @@ A model you edit in Blender can go into the game at every save. The editor takes
 /Applications/Blender.app/Contents/MacOS/Blender --background --python tools/artgen/model3d/blender_live.py -- --install
 ```
 
-On Windows run the same with the path of `blender.exe`. In a game the script is under `engine/`. The command writes a small startup script into your Blender. It loads the panel from the engine's folder, so an update of the engine updates it too. The same command with `--uninstall` takes it out.
+On Windows run the same with the path of `blender.exe`. In an app the script is under `engine/`. The command writes a small startup script into your Blender. It loads the panel from the engine's folder, so an update of the engine updates it too. The same command with `--uninstall` takes it out.
 
-**Say which program checks a file.** The engine reads each new file before the game gets it, and any built game can do that. Put the full path of one into the file `local.json` in the folder `tools/artgen/`. The file is yours and not in git. Keep the other keys when it has some.
+**Say which program checks a file.** The engine reads each new file before the app gets it, and any built app can do that. Put the full path of one into the file `local.json` in the folder `tools/artgen/`. The file is yours and not in git. Keep the other keys when it has some.
 
 <!-- illustration: a file of your machine that is not in git, with your own path -->
 ```json
 {"engineProgram": "/path/to/BagiEngine/build/macos-debug/bin/BagiDemo"}
 ```
 
-**Link your `.blend`.** To try it on the figure of this page, start Blender, delete the start cube, import `figure.glb` (`File`, `Import`, `glTF 2.0`) and save a `.blend` wherever you like. Then press `N` in the 3D view, open the tab **Bagi**, press **Link to a game model** and choose `figure.glb` in the `assets/models` folder of your copy. A new name works too, for a model the game does not have yet. The dialog also offers a collection: then only that collection goes to the game, otherwise everything you see. Save the `.blend` to keep the link.
+**Link your `.blend`.** To try it on the figure of this page, start Blender, delete the start cube, import `figure.glb` (`File`, `Import`, `glTF 2.0`) and save a `.blend` wherever you like. Then press `N` in the 3D view, open the tab **Bagi**, press **Link to an app model** and choose `figure.glb` in the `assets/models` folder of your copy. A new name works too, for a model the app does not have yet. The dialog also offers a collection: then only that collection goes to the app, otherwise everything you see. Save the `.blend` to keep the link.
 
-**Turn on Export on save** in the same panel. It is off until you do, and each `.blend` remembers it. Start the editor as above, change the model in Blender and save. The editor shows the new model without a restart, because it watches its files. It does so unless `fileWatch` of `ApplicationConfig.xml` is `Off`. **Export to game** does the same without a save.
+**Turn on Export on save** in the same panel. It is off until you do, and each `.blend` remembers it. Start the editor as above, change the model in Blender and save. The editor shows the new model without a restart, because it watches its files. It does so unless `fileWatch` of `ApplicationConfig.xml` is `Off`. **Export to app** does the same without a save.
 
-A save does not make the model smaller. More triangles or a larger image than the art settings allow (`tools/artgen/model3d/export_settings.json`) is a warning in the panel. A file the engine refuses does not reach the game: the old model stays, and Blender says why. Your `.blend` is saved in every case.
+A save does not make the model smaller. More triangles or a larger image than the art settings allow (`tools/artgen/model3d/export_settings.json`) is a warning in the panel. A file the engine refuses does not reach the app: the old model stays, and Blender says why. Your `.blend` is saved in every case.
 
-The `.blend` remembers the game by the name of its folder, not by a path. On another computer, link it once more. A copy of the `.blend` keeps the link, so press **Unlink** in a copy you only experiment with.
+The `.blend` remembers the app by the name of its folder, not by a path. On another computer, link it once more. A copy of the `.blend` keeps the link, so press **Unlink** in a copy you only experiment with.
 
 ## What you did
 

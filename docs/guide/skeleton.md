@@ -27,7 +27,7 @@ The sample is a puppet. Some of its bones, and some of its slots:
 <item name="eyes" bone="3" attachment="open"/>
 ```
 
-The file holds no picture and no path of one. A part names a **sprite**, and the sprite library of the game says which rectangle of which picture that is:
+The file holds no picture and no path of one. A part names a **sprite**, and the sprite library of the app says which rectangle of which picture that is:
 
 <!-- source: docs/guide/examples/skeleton/config/TextureLibrary.xml -->
 ```xml
@@ -122,13 +122,13 @@ A clip can name moments. The walk of the sample names the two steps:
 <item name="step" time="0.5" stringValue="back"/>
 ```
 
-`time` is in seconds into the clip; without it the moment is the start. Each time the playing clip passes one, the component sends `SkeletonClipEventFired` with the event's name, the clip, the layer, the values written in the file and the node. A game plays the sound of a foot on it, and it stays in time with the picture at any `speed`.
+`time` is in seconds into the clip; without it the moment is the start. Each time the playing clip passes one, the component sends `SkeletonClipEventFired` with the event's name, the clip, the layer, the values written in the file and the node. An app plays the sound of a foot on it, and it stays in time with the picture at any `speed`.
 
 With no C++ at all, a document of a `BindingsComponent` can react to it by name: `<binding on="SkeletonClipEventFired" when="event.event == 'step'" ...>` ([Input actions](input-actions.md) shows such a document).
 
 ## The C++
 
-A game answers with a component of its own on the puppet's node. The engine's tests hold one for this page. The scene and the skeleton give the names:
+An app answers with a component of its own on the puppet's node. The engine's tests hold one for this page. The scene and the skeleton give the names:
 
 <!-- source: tests/BECore/GuideSkeletonExample.h -->
 ```cpp
@@ -169,7 +169,7 @@ void OnClipEvent(const SkeletonEvents::SkeletonClipEventFired& e) {
 
 The click is an action, so every component that listens for `PuppetClick` hears it. Give two puppets two names when they should answer apart.
 
-This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your game ([NEW_APP.md](../../NEW_APP.md)) and put it on the node next to the skeleton.
+This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your app ([NEW_APP.md](../../NEW_APP.md)) and put it on the node next to the skeleton.
 
 ## Bring your own
 
@@ -191,7 +191,7 @@ Spineparts/hand
 Spinegold/arm
 ```
 
-**Where the sprite names go.** Add each one, spelled exactly so, to the sprite library of your game (`TextureLibrary.xml`, or the Sprite Library panel of the editor) and give it the rectangle of its picture. Sprite names are shared by the whole game, so `--sprite-prefix` keeps two characters apart. Until then the file opens, the window warns about each missing sprite and that part is not drawn.
+**Where the sprite names go.** Add each one, spelled exactly so, to the sprite library of your app (`TextureLibrary.xml`, or the Sprite Library panel of the editor) and give it the rectangle of its picture. Sprite names are shared by the whole app, so `--sprite-prefix` keeps two characters apart. Until then the file opens, the window warns about each missing sprite and that part is not drawn.
 
 **What is lost.** The format has no constraints and no deforming of a mesh by keys. A converter does not drop anything in silence: each thing it cannot hold is one `warning:` line. A file it cannot read at all is one `error:` line and nothing is written. `--check` writes nothing and tells you by its exit code whether the file on disk differs from what the export gives now.
 

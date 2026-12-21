@@ -16,7 +16,7 @@ The first opens a field of 2D physics: slanted planks, pegs, a turning windmill,
 
 The 3D scene pours balls, crates, capsules and crystals. The demo's ball and capsule are models, because the engine has no sphere or capsule shape to draw; their colliders are the exact sphere and capsule, and do not read the model, so the picture and the shape are two separate things that you keep equal by hand. The crystal is a model too, and its collider is made from that model. A ball of your own can be a model, or a rounded box whose radius is half its side.
 
-**3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.** A headless game draws no 3D at all: the 3D scene still runs there, and the log says once that it cannot draw in 3D. Only the physics debug draw shows there ([below](#what-a-scene-shows-on-a-screen-with-no-3d)).
+**3D is drawn only by the Vulkan, the SDL GPU and the WebGL renderers.** A headless app draws no 3D at all: the 3D scene still runs there, and the log says once that it cannot draw in 3D. Only the physics debug draw shows there ([below](#what-a-scene-shows-on-a-screen-with-no-3d)).
 
 ## A ball is a body and a collider
 
@@ -73,7 +73,7 @@ Whole numbers are on purpose. The same steps must give the same bits on every ma
 
 ## Pour from Python
 
-The control API presses the same button and the same field. Start the demo in 3D over the control API, press the button and step the game:
+The control API presses the same button and the same field. Start the demo in 3D over the control API, press the button and step the app:
 
 <!-- source: docs/guide/scripts/physics.py -->
 ```python
@@ -85,7 +85,7 @@ session.step(FRAMES_OF_A_PORTION, FRAME_SECONDS)
 objects = objects_of(session, FIELD_3D, "Demo")
 ```
 
-The game runs on a manual clock, so it moves only when you call `step`. A portion of twelve takes about seventy frames to drop. Several objects have the same name, so the script asks `scene_tree` for their `id` numbers and reads each one's position by id.
+The app runs on a manual clock, so it moves only when you call `step`. A portion of twelve takes about seventy frames to drop. Several objects have the same name, so the script asks `scene_tree` for their `id` numbers and reads each one's position by id.
 
 A press on the field is also a call: `scene_click` presses the picture of a node as a mouse would, and the field answers with a portion.
 
@@ -96,7 +96,7 @@ taken = session.call("scene_click", {"node": FIELD_3D})
 
 ## See what the world did
 
-`physics_pause` stops the physics apart from the game and answers with a report of the world; `physics_step` then steps the paused world once. The editor's Physics panel shows the same numbers.
+`physics_pause` stops the physics apart from the app and answers with a report of the world; `physics_step` then steps the paused world once. The editor's Physics panel shows the same numbers.
 
 <!-- source: docs/guide/scripts/physics.py -->
 ```python
@@ -261,7 +261,7 @@ The child is the reason it works. A body whose own transform is written is telep
 
 ## What a scene shows on a screen with no 3D
 
-A scene with a mesh or a model asks the renderer to draw 3D. On a renderer that has none (a headless game, the software renderer) the engine logs one error for the scene, "cannot draw in 3D", and draws nothing of it. The physics does not care: the bodies fall and bump, the control API reads them, and the click still picks a node.
+A scene with a mesh or a model asks the renderer to draw 3D. On a renderer that has none (a headless app, the software renderer) the engine logs one error for the scene, "cannot draw in 3D", and draws nothing of it. The physics does not care: the bodies fall and bump, the control API reads them, and the click still picks a node.
 
 The one thing you can still see is the physics debug draw. Switch it on with the control method `physics_debug_draw`, or with `Physics` under `Overlays` in the editor's viewport. It draws the colliders, where they touch and, once the world has stepped, the joints between bodies, as lines over the scene, seen through the scene's camera. It does so on every renderer, over the meshes where there are any.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Edits the files of a game as documents through the control API: what docs/guide/agent-edits-files.md shows, run by ctest as BagiDemoGuideScript.edit_files_as_documents.
+"""Edits the files of an app as documents through the control API: what docs/guide/agent-edits-files.md shows, run by ctest as BagiDemoGuideScript.edit_files_as_documents.
 
     python3 docs/guide/scripts/edit_files_as_documents.py [path of BagiDemo] [--cleanup]
 
@@ -7,7 +7,7 @@ It starts BagiDemo headless in the editor over a copy of docs/guide/examples/age
 repository), makes the edits of the page and reads the files back. The folder it makes is removed by --cleanup (what ctest passes to every script) after a
 pass, so a failed run leaves it to look at.
 
-Exit code: 0 every claim held, 1 one did not (an assert), 77 the game is not built (ctest reads it as skipped).
+Exit code: 0 every claim held, 1 one did not (an assert), 77 the app is not built (ctest reads it as skipped).
 Standard library only; Python 3.10 or later.
 """
 
@@ -22,7 +22,7 @@ sys.path.insert(0, str(ENGINE_ROOT / "tools" / "control"))
 from bagi_control_client import ControlError  # noqa: E402
 from bagi_session import AppSession  # noqa: E402
 
-DEFAULT_GAME = "build/macos-debug/bin/BagiDemo"
+DEFAULT_APP = "build/macos-debug/bin/BagiDemo"
 EXIT_SKIPPED = 77
 CLEANUP_FLAG = "--cleanup"
 EXAMPLE = ENGINE_ROOT / "docs" / "guide" / "examples" / "agent-edits-files"
@@ -156,9 +156,9 @@ def edit_the_node_file(session: AppSession, folder: Path) -> None:
 
 def main() -> int:
     arguments = [argument for argument in sys.argv[1:] if argument != CLEANUP_FLAG]
-    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_GAME)
+    exe = Path(arguments[0] if arguments else ENGINE_ROOT / DEFAULT_APP)
     if not exe.is_file():
-        print(f"skipped: no game at {exe.name}")
+        print(f"skipped: no app at {exe.name}")
         return EXIT_SKIPPED
 
     folder = Path(tempfile.mkdtemp(prefix="bagi-edit-files-"))
@@ -167,7 +167,7 @@ def main() -> int:
         for part in ("config", "assets"):
             shutil.copytree(EXAMPLE / part, folder / part)
         session.launch(exe=str(exe), editor=True, content_overlay=str(folder))
-        assert session.call("status")["runMode"] == "Editor", "the game has to run as the editor"
+        assert session.call("status")["runMode"] == "Editor", "the app has to run as the editor"
 
         # A scene is not a document of these methods: the error names its own tools
         active = next(row["id"] for row in session.call("doc_list", {"kind": "scene"})["documents"] if row["open"])

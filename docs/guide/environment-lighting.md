@@ -81,7 +81,7 @@ cmake --build --preset macos-debug --target BagiTextureCook
 build/macos-debug/bin/BagiTextureCook tools/demo
 ```
 
-The folders on the command line are your content roots, and the cook goes through each `assets/` folder. It also cooks your pictures into `.ktx2` files, and it leaves a file alone while its source has not changed. Run it again after changing the picture, and before you export a game. A file that has no cooked `.env` is not an error of the game: the scene draws with the flat ambient colour, one error is logged that names the cook, and `content_validate` reports the same.
+The folders on the command line are your content roots, and the cook goes through each `assets/` folder. It also cooks your pictures into `.ktx2` files, and it leaves a file alone while its source has not changed. Run it again after changing the picture, and before you export an app. A file that has no cooked `.env` is not an error of the app: the scene draws with the flat ambient colour, one error is logged that names the cook, and `content_validate` reports the same.
 
 The demo's sky is written by a small script, `tools/demo/assets/make_sky.py`, so there is no photograph to license. Its constants name the sun's direction and the colours, and it writes the same bytes on every run:
 
@@ -91,7 +91,7 @@ python3 tools/demo/assets/make_sky.py
 build/macos-debug/bin/BagiTextureCook tools/demo
 ```
 
-For a real sky, take a picture from a free library. Poly Haven publishes high dynamic range skies under CC0, which asks nothing in return; a 1k or 2k `.hdr` is plenty for the light and a 4k for a sky that fills the screen. A game that commits one adds a row for it to `THIRD_PARTY_NOTICES.md` where the licence asks for it.
+For a real sky, take a picture from a free library. Poly Haven publishes high dynamic range skies under CC0, which asks nothing in return; a 1k or 2k `.hdr` is plenty for the light and a 4k for a sky that fills the screen. An app that commits one adds a row for it to `THIRD_PARTY_NOTICES.md` where the licence asks for it.
 
 ## When it does not look right
 

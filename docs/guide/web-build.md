@@ -1,16 +1,16 @@
 # The web build
 
-You will build the demo for a browser, serve it from your own machine and open it at `http://127.0.0.1:8080/`. The engine is compiled to WebAssembly, so a game is a folder of static files that any web server can hand out. The first run takes about ten minutes, most of it downloading the compiler once.
+You will build the demo for a browser, serve it from your own machine and open it at `http://127.0.0.1:8080/`. The engine is compiled to WebAssembly, so an app is a folder of static files that any web server can hand out. The first run takes about ten minutes, most of it downloading the compiler once.
 
 You need the checkout of the repository, Python 3.10 or newer, and the two shader tools `slangc` and `spirv-cross`, which turn the engine's shaders into the browser's; the Vulkan SDK 1.4.363.0 or newer has both. The compiler for the web lands inside the checkout and needs no administrator rights.
 
 ## 1. What you get
 
-The build writes a **page**: `index.html`, a script, a `.wasm` (the engine and the game), a `.data` file that holds the game's `config/` and `assets/`, and a `manifest.json` that lists them. There is one page per game, so you say which game you build.
+The build writes a **page**: `index.html`, a script, a `.wasm` (the engine and the app), a `.data` file that holds the app's `config/` and `assets/`, and a `manifest.json` that lists them. There is one page per app, so you say which app you build.
 
 The browser is not a desktop, and the page differs from the program of [Run the demo](run-the-demo.md) in a few ways:
 
-- The game draws into a canvas of the page with WebGL 2, 3D included. It has no window of its own.
+- The app draws into a canvas of the page with WebGL 2, 3D included. It has no window of its own.
 - It has no control port: a page cannot listen on one.
 - It does not watch files. The `config/` and `assets/` are packed into the `.data` file when the page is built, so a file you changed on disk reaches the page with the next build.
 - Its workers need two headers from the server (section 5), or the page does not start.
@@ -23,7 +23,7 @@ The browser is not a desktop, and the page differs from the program of [Run the 
 python3 CI/scripts/setup_emsdk.py
 ```
 
-This installs the Emscripten SDK, the compiler for the web, once for the whole computer, into a folder of your user (`~/.cache/bagi-emsdk/`, on Windows `%LOCALAPPDATA%\bagi-emsdk\`). It is about 2 GB and took seven minutes on the machine this page was written on, mostly download. Every copy of the engine and every game on the computer uses the same SDK, and nothing is written into the checkout. A second run does nothing when the SDK is there; `python3 CI/scripts/setup_emsdk.py --check` only says whether it is, and `--where` prints the folder.
+This installs the Emscripten SDK, the compiler for the web, once for the whole computer, into a folder of your user (`~/.cache/bagi-emsdk/`, on Windows `%LOCALAPPDATA%\bagi-emsdk\`). It is about 2 GB and took seven minutes on the machine this page was written on, mostly download. Every copy of the engine and every app on the computer uses the same SDK, and nothing is written into the checkout. A second run does nothing when the SDK is there; `python3 CI/scripts/setup_emsdk.py --check` only says whether it is, and `--where` prints the folder.
 
 ## 3. Build
 
@@ -89,7 +89,7 @@ The default build is **threaded**: the engine's workers are Web Workers that sha
 <!-- illustration: the text of the page when it has the threads but not the headers (serve.py with --no-cross-origin-isolation) -->
 ```text
 This page needs cross-origin isolation
-This game runs its work on worker threads, which need the page to be cross-origin isolated: ...
+This app runs its work on worker threads, which need the page to be cross-origin isolated: ...
 ```
 
 The two headers have a price: they break a page that embeds another site without that site's consent, which this page does not. If you cannot send them, build the page **without threads**:
@@ -132,24 +132,24 @@ Give it a loopback address and it starts:
 python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1
 ```
 
-It says `access: open`. The page is slow to start: the Debug `.wasm` is about 138 MB, and it took about half a minute here before the editor was drawn. It then opens a notice: what you change in the page is kept in this browser for this page, and a reload brings it back (it says `Nothing is kept` when the browser refuses to store it). To bring the edits back to the game, use File > Export Changes, which downloads a zip, and run the tool on it in the game's checkout (`--dry-run` shows the plan first; in a game the engine's folder is `engine/`, so the path is `engine/tools/webedit/apply_edits.py`):
+It says `access: open`. The page is slow to start: the Debug `.wasm` is about 138 MB, and it took about half a minute here before the editor was drawn. It then opens a notice: what you change in the page is kept in this browser for this page, and a reload brings it back (it says `Nothing is kept` when the browser refuses to store it). To bring the edits back to the app, use File > Export Changes, which downloads a zip, and run the tool on it in the app's checkout (`--dry-run` shows the plan first; in an app the engine's folder is `engine/`, so the path is `engine/tools/webedit/apply_edits.py`):
 
 <!-- command -->
 ```bash
 python3 tools/webedit/apply_edits.py <zip> --dry-run
 ```
 
-The zip names the build the edits were made on, so the tool can tell your change from what the game's files did since. After a new deploy of the page, the editor shows a window that says the edits are from another build and offers Export Changes, Discard My Edits and Keep Editing; [the editor page](editor.md) tells what each does.
+The zip names the build the edits were made on, so the tool can tell your change from what the app's files did since. After a new deploy of the page, the editor shows a window that says the edits are from another build and offers Export Changes, Discard My Edits and Keep Editing; [the editor page](editor.md) tells what each does.
 
 ## 7. Saves in the browser
 
-A game that saves ([A save](save-game.md)) writes into a folder that the page keeps in the browser's IndexedDB, and it is loaded again at the next visit. They are the site's data: clearing the data of the site clears the saves, and two tabs of one address share them. The headless browser reported `persistent` for the state of the folder. The control API of a page, which is how a script plays a page, is a later page of this guide.
+An app that saves ([A save](save-game.md)) writes into a folder that the page keeps in the browser's IndexedDB, and it is loaded again at the next visit. They are the site's data: clearing the data of the site clears the saves, and two tabs of one address share them. The headless browser reported `persistent` for the state of the folder. The control API of a page, which is how a script plays a page, is a later page of this guide.
 
 Putting a page on a server for other people is a separate step that the owner of the repository keeps, and this guide does not describe it.
 
-## 8. Settings of your game's page
+## 8. Settings of your app's page
 
-The engine has a few config files that only a page reads, in its `web/config/`. One of them replaces the `ApplicationConfig.xml` of every game, because a browser needs another renderer:
+The engine has a few config files that only a page reads, in its `web/config/`. One of them replaces the `ApplicationConfig.xml` of every app, because a browser needs another renderer:
 
 <!-- source: web/config/ApplicationConfig.xml -->
 ```xml
@@ -165,7 +165,7 @@ The engine has a few config files that only a page reads, in its `web/config/`. 
 
 `budgetMB` is how many megabytes of loaded files the page keeps in memory, because a browser tab has less of it than a computer. Past that, the files that were not used for the longest time and that nothing holds are dropped, and are loaded again when they are needed.
 
-So a value you wrote in your game's `config/ApplicationConfig.xml` does not reach the page. To set it there, copy the engine's file into a folder `web/config/` of your game and change the copy, for example `clearColor`, the colour around the game when the window has another shape than it. Keep the other lines: your file replaces the engine's as a whole, and the page needs them.
+So a value you wrote in your app's `config/ApplicationConfig.xml` does not reach the page. To set it there, copy the engine's file into a folder `web/config/` of your app and change the copy, for example `clearColor`, the colour around the app when the window has another shape than it. Keep the other lines: your file replaces the engine's as a whole, and the page needs them.
 
 Build the page again as in section 3. The build notices a new, changed or deleted file of that folder by itself. Only `web/config/` goes into the page, nothing else of the `web/` folder.
 

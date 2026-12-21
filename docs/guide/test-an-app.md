@@ -1,20 +1,20 @@
-# Test a game
+# Test an app
 
 You will read a test of the demo's scene that runs with no window, run it, break the demo's input example on purpose and watch the test that guards it fail, then look at the other two kinds of test: the smoke of the real program, and a scenario file with a reference picture. Last, how `ctest` runs all of them and what to do when one fails.
 
-You need the build from [Run the demo](run-the-demo.md), and the [control API page](control-api.md) for the scenario part. A game of your own keeps its tests in the `tests/` folder of its repository, with the engine as `engine/` ([NEW_APP.md](../../NEW_APP.md)); the demo is a program of the engine repository, so its tests are in `tools/demo/tests/`, and they are the model.
+You need the build from [Run the demo](run-the-demo.md), and the [control API page](control-api.md) for the scenario part. An app of your own keeps its tests in the `tests/` folder of its repository, with the engine as `engine/` ([NEW_APP.md](../../NEW_APP.md)); the demo is a program of the engine repository, so its tests are in `tools/demo/tests/`, and they are the model.
 
 ## Three kinds of test
 
 | | What it starts | Takes (this machine) | Good for | Cannot see |
 |---|---|---|---|---|
 | **A gtest of a scene** | your scene file and components inside the test process, a renderer that only records | under a second for the demo's whole suite | one rule at a time: a click does this, a field ends up that | a window, the real order of a frame, the program's start-up |
-| **The control smoke** | the real executable, headless, driven over the control API | about 10 seconds | that the program starts, answers its API, draws and exits clean | your game's rules: it asks what every game answers |
+| **The control smoke** | the real executable, headless, driven over the control API | about 10 seconds | that the program starts, answers its API, draws and exits clean | your app's rules: it asks what every app answers |
 | **A scenario file** | the real executable, replaying recorded calls | about 1 second | the answers to a fixed list of calls, and a picture against a reference | anything the calls do not reach |
 
 A test is for pinning a contract or reproducing a bug. It does not retell the implementation, so it breaks when a rule breaks and not when the code is tidied.
 
-## What the game's CMake says
+## What the app's CMake says
 
 <!-- source: tools/demo/CMakeLists.txt -->
 ```cmake
@@ -29,7 +29,7 @@ A test is for pinning a contract or reproducing a bug. It does not retell the im
     be_add_app_scenario_tests(BagiDemo DIR tests/scenarios)
 ```
 
-A game of your own has the same lines with its own names: `<Name>Tests`, `Bagi<Name>`, its module. `WHOLE_ARCHIVE` links the game's module so that every component class is registered: a scene file names components that no test mentions, and a linker would drop them. The sources are globbed, so a new test file needs `cmake --preset macos-debug` once more before it is built.
+An app of your own has the same lines with its own names: `<Name>Tests`, `Bagi<Name>`, its module. `WHOLE_ARCHIVE` links the app's module so that every component class is registered: a scene file names components that no test mentions, and a linker would drop them. The sources are globbed, so a new test file needs `cmake --preset macos-debug` once more before it is built.
 
 ## A test of a scene, in C++
 
@@ -65,7 +65,7 @@ This is the first case of `DemoControlsTest`, which clicks the demo's panel. `kC
         }
 ```
 
-A test advances the game **by hand**: one call, one frame of exactly one thirty-second of a second. Nothing runs between calls, so the test reads the same numbers on every machine. `Click(name)` draws once so the layout is current, then sends a press and a release to the element as a mouse would, through the same input class the game uses. The price is that a test sees the frame in the order the fixture writes, not the order the real loop would.
+A test advances the app **by hand**: one call, one frame of exactly one thirty-second of a second. Nothing runs between calls, so the test reads the same numbers on every machine. `Click(name)` draws once so the layout is current, then sends a press and a release to the element as a mouse would, through the same input class the app uses. The price is that a test sees the frame in the order the fixture writes, not the order the real loop would.
 
 Two habits keep a failing test from crashing the run. A helper that must stop the test uses `ASSERT_*` and the case calls it through `ASSERT_NO_FATAL_FAILURE`. A pointer the case reads through goes through `Require(...)` (`tests/Common/Require.h`), which fails the case with a message when the pointer is empty instead of dereferencing it:
 
@@ -135,9 +135,9 @@ A test of one component needs no scene file and no fixture: `tests/BECore/Clicka
 
 ## The smoke of the real program
 
-A gtest runs your classes, not your program. The **control smoke** starts the built executable with no window, drives it over the control API ([the previous page](control-api.md)) and checks what every game answers: that it starts, answers a malformed call and an unknown method with an error and not with silence, steps its clock, takes a screenshot, lists its UI and scene, and exits.
+A gtest runs your classes, not your program. The **control smoke** starts the built executable with no window, drives it over the control API ([the previous page](control-api.md)) and checks what every app answers: that it starts, answers a malformed call and an unknown method with an error and not with silence, steps its clock, takes a screenshot, lists its UI and scene, and exits.
 
-Its line in a game's CMake file is `be_add_app_control_tests(<ExeTarget>)`, and the default script is `tools/control/tests/smoke.py`, which knows no game. The demo names a script of its own, which runs those checks and one of its own. Run it:
+Its line in an app's CMake file is `be_add_app_control_tests(<ExeTarget>)`, and the default script is `tools/control/tests/smoke.py`, which knows no app. The demo names a script of its own, which runs those checks and one of its own. Run it:
 
 <!-- command -->
 ```bash
@@ -149,17 +149,17 @@ ctest --preset macos-debug -R BagiDemoControlSmoke
 1/1 Test #72: BagiDemoControlSmoke .............   Passed   11.04 sec
 ```
 
-A game with rules of its own writes its own script. It imports the helpers of `smoke.py` and calls `run_smoke()` with the scenarios it wants, so it can start a game in each scene and check the rules through the API. The demo's `tools/demo/tests/demo_smoke.py` is a short one: it switches the scene by the dropdown and back by an action. `BagiStress` has a longer one:
+An app with rules of its own writes its own script. It imports the helpers of `smoke.py` and calls `run_smoke()` with the scenarios it wants, so it can start an app in each scene and check the rules through the API. The demo's `tools/demo/tests/demo_smoke.py` is a short one: it switches the scene by the dropdown and back by an action. `BagiStress` has a longer one:
 
 <!-- source: tools/stress/CMakeLists.txt -->
 ```cmake
-    # the control smoke of the app: its own script (a fresh game per scene, the check of the game's log)
+    # the control smoke of the app: its own script (a fresh game per scene, the check of the app's log)
     be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py)
 ```
 
 ## A scenario in the repository
 
-A scenario is a recorded session replayed as a test ([how to record one](control-api.md#a-scenario)). The demo keeps one, and it is what a game copies:
+A scenario is a recorded session replayed as a test ([how to record one](control-api.md#a-scenario)). The demo keeps one, and it is what an app copies:
 
 <!-- source: tools/demo/tests/scenarios/title.jsonl -->
 ```json
@@ -192,7 +192,7 @@ A failing scenario stops at the first line that does not hold, prints what it ex
 ctest --preset macos-debug
 ```
 
-This builds nothing; build first (`cmake --build --preset macos-debug`). It runs the gtest executables in shards, `DemoTests.Shard0` to `DemoTests.Shard15`, each a share of the cases in one process, the control smokes and the scenario entries, **eight at a time**. So a test must be safe beside others: it takes a temporary name from `tests/Common/TempPath.h` and never a fixed one, listens on port 0 and not on a number it picked, polls with a time limit and never sleeps a fixed time, and a test that cannot share something, like the smokes that start a game, takes a `RESOURCE_LOCK` in CMake. Narrow the run:
+This builds nothing; build first (`cmake --build --preset macos-debug`). It runs the gtest executables in shards, `DemoTests.Shard0` to `DemoTests.Shard15`, each a share of the cases in one process, the control smokes and the scenario entries, **eight at a time**. So a test must be safe beside others: it takes a temporary name from `tests/Common/TempPath.h` and never a fixed one, listens on port 0 and not on a number it picked, polls with a time limit and never sleeps a fixed time, and a test that cannot share something, like the smokes that start an app, takes a `RESOURCE_LOCK` in CMake. Narrow the run:
 
 <!-- command -->
 ```bash
@@ -205,6 +205,6 @@ ctest --preset macos-debug -L unit -j1
 
 ## What you did
 
-You read a test of a scene that runs without a window and advances the game by hand, broke an example on purpose and read the failure, ran the smoke of the real program and a scenario with a reference picture, and saw how `ctest` runs them eight at a time and what that asks of a test. A test of your own game has the same three kinds, and the demo's files are the ones to copy.
+You read a test of a scene that runs without a window and advances the app by hand, broke an example on purpose and read the failure, ran the smoke of the real program and a scenario with a reference picture, and saw how `ctest` runs them eight at a time and what that asks of a test. A test of your own app has the same three kinds, and the demo's files are the ones to copy.
 
 Next: [Ask for a change](ask-for-a-change.md)
