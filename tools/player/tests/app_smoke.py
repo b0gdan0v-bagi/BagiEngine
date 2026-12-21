@@ -228,7 +228,7 @@ def check_without_project(package: Package, work: Path) -> None:
     before = package_files(package)
     with running(package, work, ["--headless", "--manual-clock"]) as (client, _process):
         client.call("step", {"frames": 2})
-        player_smoke.check_new_game(client, work / "from-dialog")
+        player_smoke.check_new_app(client, work / "from-dialog")
         client.call("scene_set", {"node": "Message", "component": "UICanvasComponent", "path": "referenceWidth",
                                   "value": player_smoke.EDITED_WIDTH})
         saved = Path(client.call("scene_save")["file"])

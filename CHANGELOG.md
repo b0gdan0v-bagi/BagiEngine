@@ -46,6 +46,23 @@ Entry: `editor-game-documents`. Bump: patch.
 - The document kind `appDocument` in the control API's document list.
 - BagiDemo has a map document, `demomap/pond`, painted in the Viewport.
 
+## 0.65.2 - 2026-12-21 - The test count floors of windows-clang-debug
+
+Entry: `windows-test-count-floor`. Bump: patch.
+
+### Changed
+
+- `CI/test_count_floor.json` holds floors for `windows-clang-debug` (99 ctest entries, 18816 gtest cases, 923 pytest cases of `tools/control/tests`), so `CI/scripts/check_test_count.py` fails there too when tests go missing.
+
+## 0.65.1 - 2026-12-21 - Two tests that failed on Windows: the Mat4d inverse and the flat editor app smoke
+
+Entry: `alltests-BagiEngineTests-Shard10`. Bump: patch.
+
+### Changed
+
+- `Mat4dTest.InverseOfAnIllConditionedMatrixIsAccurateBeyondFloat` no longer depends on whether the compiler contracts to FMA; it failed on Windows. Only the test changed.
+- `tools/player/tests/app_smoke.py` (ctest `BagiEditorFlatAppSmoke`) calls `check_new_app`, the name since the rename of game to app.
+
 ## 0.65.0 - 2026-12-21 - The compatibility promise: what is stable, experimental and internal from 1.0.0
 
 Entry: `engine-compatibility-promise`. Bump: minor.
