@@ -439,7 +439,12 @@ namespace BECore {
             _scene3D.environment.reset();
             return;
         }
-        const PoolString path = component != nullptr ? component->_environment : PoolString();
+        // With none shown the loaded one stays, so that a node hidden for a while does not read the file again
+        if (component == nullptr) {
+            _scene3D.environment.reset();
+            return;
+        }
+        const PoolString path = component->_environment;
         if (path != _environmentPath) {
             if (_environment) {
                 renderer.WaitIdle();  // the frame in flight may still read the maps
@@ -455,7 +460,7 @@ namespace BECore {
                 }
             }
         }
-        if (_environment && component != nullptr) {
+        if (_environment) {
             _environment->intensity = component->_intensity;
             _environment->yawRadians = component->GetYawRadians();
             _environment->showSky = component->_showSky;

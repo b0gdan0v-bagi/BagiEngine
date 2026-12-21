@@ -187,6 +187,23 @@ namespace BECore::Tests {
         EXPECT_EQ(Filled().fog.density, 0.125f) << "the fog works with no image";
     }
 
+    TEST_F(SceneSpatialEnvironmentTest, HidingEveryEnvironmentNodeAndShowingOneAgainKeepsTheLoadedTexture) {
+        ASSERT_TRUE(Fill());
+        const IntrusivePtr<ITexture> loaded = Require(Filled().environment).specular;
+        const uint32_t waits = _renderer->waitIdleCalls;
+
+        Node("First").SetVisible(false);
+        Node("Second").SetVisible(false);
+        ASSERT_TRUE(Fill());
+        EXPECT_FALSE(Filled().environment.has_value());
+
+        Node("First").SetVisible(true);
+        ASSERT_TRUE(Fill());
+        EXPECT_EQ(Require(Filled().environment).specular, loaded);
+        EXPECT_EQ(_renderer->texturesCreated, 1u);
+        EXPECT_EQ(_renderer->waitIdleCalls, waits);
+    }
+
     TEST_F(SceneSpatialEnvironmentTest, AMissingCookedFileIsOneErrorTheFlatAmbientAndTheFogStillApplies) {
         _first->_environment = _skyMissing;
         LogRecorder log;

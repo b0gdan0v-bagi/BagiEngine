@@ -134,6 +134,29 @@ namespace BECore::Tests {
         EXPECT_FALSE(Cached("budget/b.jobprobe")) << "a delivery is weighed like a blocking load";
     }
 
+    TEST_F(ResourceBudgetTest, ADropByHandWaitsForTheGpuOnlyWhenItDestroysAResource) {
+        Use("budget/evicted.jobprobe");
+        const ResourceHandle<ProbeResource> held = _manager.Load<ProbeResource>("budget/held.jobprobe");
+
+        EXPECT_TRUE(_manager.Evict("budget/held.jobprobe"));
+        EXPECT_EQ(_renderer->waitIdleCalls, 0u);
+        EXPECT_TRUE(_manager.Evict("budget/evicted.jobprobe"));
+        EXPECT_EQ(_deaths.at, (Vector<uint32_t>{1}));
+
+        Use("budget/replaced.jobprobe");
+        _manager.Replace("budget/replaced.jobprobe"_intern, New<ProbeResource>("budget/replaced.jobprobe"_intern, ResourceState::Loaded, 1, &_deaths));
+        EXPECT_EQ(_deaths.at, (Vector<uint32_t>{1, 2}));
+
+        EXPECT_EQ(_manager.TrimCache(), 1u);
+        EXPECT_EQ(_deaths.at, (Vector<uint32_t>{1, 2, 3}));
+        EXPECT_EQ(_manager.TrimCache(), 0u);
+
+        Use("budget/cleared.jobprobe");
+        _manager.ClearCache();
+        EXPECT_EQ(_deaths.at, (Vector<uint32_t>{1, 2, 3, 4}));
+        EXPECT_EQ(_renderer->waitIdleCalls, 4u) << "a trim that frees nothing does not wait";
+    }
+
     TEST_F(ResourceBudgetTest, TheBudgetIsReadFromTheApplicationConfig) {
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromString(R"(<root><assets budgetMB="256"/></root>)"));

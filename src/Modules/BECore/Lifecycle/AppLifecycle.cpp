@@ -39,7 +39,7 @@ namespace BECore {
 
     void AppLifecycle::OnLowMemory() {
         LifecycleEvents::LowMemoryEvent::Emit();
-        // Each of these loads again at its next use; the atlases and the box textures wait for the GPU before they free a texture
+        // Each of these loads again at its next use, and waits for the GPU before it frees a texture
         const size_t resources = CoreManager::GetResourceManager().TrimCache();
         CoreManager::GetUIBoxTextureCache().Clear();
         CoreManager::GetFontAtlasLibrary().Clear();
