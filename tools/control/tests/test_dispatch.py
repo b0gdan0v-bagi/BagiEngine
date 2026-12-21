@@ -126,6 +126,41 @@ def test_connect_describes_the_game(session, server):
     assert session.is_connected
 
 
+def server_refusing_list_apps(code: str) -> FakeControlServer:
+    def handler(method: str, params: dict | None):
+        if method == "list_apps":
+            raise FakeError(code, "refused")
+        return echo_handler(method, params)
+
+    return FakeControlServer(handler)
+
+
+@pytest.mark.parametrize("code", ["unknown_method", "no_active_app"])
+def test_a_server_with_no_app_to_name_is_described_without_one(session, tmp_path, code):
+    fake = server_refusing_list_apps(code)
+    port = fake.start()
+    try:
+        description = session.connect(port=port)
+        assert (description["app"], description["activeApp"], description["apps"]) == (None, None, [])
+        assert description["status"]["frame"] == 7
+        with pytest.raises(SessionError, match="cannot name it"):
+            session.start_recording(str(tmp_path / "scenario.jsonl"))
+        assert not session.is_recording
+    finally:
+        fake.stop()
+
+
+def test_another_refusal_of_list_apps_fails_the_connect(session):
+    fake = server_refusing_list_apps("internal_error")
+    port = fake.start()
+    try:
+        with pytest.raises(ControlError) as refusal:
+            session.connect(port=port)
+        assert refusal.value.code == "internal_error"
+    finally:
+        fake.stop()
+
+
 def test_a_call_passes_the_method_and_the_params_through(session, server):
     session.connect(port=server.port)
     reply = session.call("perform_action", {"type": "move", "uci": "e2e4"})

@@ -58,6 +58,7 @@ PROJECT_FLAG = "--project="
 CONTENT_OVERLAY_FLAG = "--content-overlay="
 EDITOR_STATE_METHOD = "editor_state"
 NOT_EDITOR_CODE = "not_editor"
+NO_APP_CODES = ("unknown_method", "no_active_app")  # a list_apps refused with these says there is no app to name, not that the call went wrong
 WINDOW_SIZE_PATTERN = re.compile(r"\d+x\d+")  # "WxH", the form of the engine's --window flag
 SAFE_AREA_SIDES = ("top", "right", "bottom", "left")
 
@@ -505,9 +506,9 @@ class AppSession:
             raise SessionError("no game is connected: call launch_app or connect first")
         if self._recording is not None:
             raise SessionError(f"already recording to {self._recording.path}; call record_stop first")
-        app = selected_app(self._call_raw("list_apps"))
+        app = selected_app(self._list_apps())
         if not app:
-            raise SessionError("the game reports no active game, so the scenario header cannot name it")
+            raise SessionError("the app reports no active app, so the scenario header cannot name it")
         flags = self._flags if self._flags is not None else (["--manual-clock"] if self._call_raw("status").get("manualClock") else [])
         header = scenario.Header(scenario.SCENARIO_VERSION, app, list(flags))
         self._recording = _Recording(target.expanduser().resolve(), expect, header, scenario.VersionTracker(), [])
@@ -561,10 +562,19 @@ class AppSession:
         self._events.clear()
 
     def _describe(self, port: int) -> dict[str, Any]:
-        games = self._call_raw("list_apps")
-        members = games if isinstance(games, dict) else {}  # the other end of a tab link is a page, which may answer any shape
+        listed = self._list_apps()
         status = self._call_raw("status")
-        return {"port": port, "status": status, "app": selected_app(games), "activeApp": members.get("active"), "apps": members.get("apps", [])}
+        return {"port": port, "status": status, "app": selected_app(listed), "activeApp": listed.get("active"), "apps": listed.get("apps", [])}
+
+    def _list_apps(self) -> dict[str, Any]:
+        """The `list_apps` answer; empty when the server has no app to name (`NO_APP_CODES`). Any other error is raised."""
+        try:
+            answer = self._call_raw("list_apps")
+        except ControlError as error:
+            if error.code not in NO_APP_CODES:
+                raise
+            return {}
+        return answer if isinstance(answer, dict) else {}  # the other end of a tab link is a page, which may answer any shape
 
     @classmethod
     def _wait_timeout(cls, method: str, params: dict[str, Any] | None) -> float | None:

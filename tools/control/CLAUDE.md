@@ -18,6 +18,10 @@ The repository venv from `CI/setup_venv.*` (Windows `.venv\Scripts\python`). Tes
 
 A connection's name (`client_hello`, `.claude/rules/control-activity.md`) is what `BagiControlClient(name=...)` and `AppSession(client_name=...)` send. The MCP server is `mcp`, the art bridge `artgen`, the profiles' tool servers `agentchat` (a name kept for the Activity rows); plain scripts, `bagi_play.py` and the QA player send nothing. An engine without the method (`unknown_method`) is no error; another failure closes the connection.
 
+## A server with no app to name
+
+`launch` and `connect` answer `app` and `activeApp` `None` and `apps` `[]` when `list_apps` is `unknown_method` or `no_active_app` (a server that lists no app still has tools to use); any other error raises. A recording needs the name, so `record_start` refuses there, and a scenario played against it fails its header line.
+
 ## Scenario files
 
 A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broken file is a `ScenarioError` with file and line.
