@@ -79,8 +79,7 @@ MAX_FILE_SUBJECT = 500
 MIN_COUNT = 1
 # A run of the CI is picked from later, so it may hold more of one subject than a run of the editor: it is split into service runs
 MAX_CI_COUNT = int(artgen_ci.COUNT_OPTIONS[-1])
-# The most pictures the CI takes in one folder
-MAX_PICTURES = 500
+MAX_PICTURES = artgen_ci.MAX_PICTURES
 # A picture that fails is made again, then left out: the CI hands on nothing of a failed step, so one picture must not cost the rest
 ATTEMPTS = 2
 # This many left out in a row means the generator is broken, and the run ends with what it has
@@ -393,25 +392,25 @@ def drop_raw_files(folder):
             print(f"warning: {raw} stays: {error}", file=sys.stderr)
 
 
-def _told(stage):
-    """The `tell` of a stage after the generation: the CI reads its percent from lines that start `[k/n]`, which are the
-    generation's alone."""
+def told(stage):
+    """The `tell` of a stage that is not what the job's percent counts: the CI reads it from lines that start `[k/n]`."""
     return lambda line: print(f"{stage}: {line}", flush=True)
 
 
-def hand_on_models(store, pictures):
-    """The three folders of a model run from its store folder; the exit code."""
+def hand_on_models(store, pictures, tell_picture):
+    """The three folders of a model run from its store folder; the exit code. `tell_picture` prints the progress lines of the
+    pictures as they are to reach the CI."""
     try:
-        answer = artgen_ci_models.hand_on(store, pictures, artgen_blender.find_blender(), _told("pictures"), _told("scene"))
+        answer = artgen_ci_models.hand_on(store, pictures, artgen_blender.find_blender(), tell_picture, told("scene"))
     except KeyboardInterrupt:
         print("cancelled", file=sys.stderr)
         return EXIT_CANCELLED
     if answer["error"]:
         print(f"error: {answer['error']}", file=sys.stderr)
         return EXIT_FAILED
-    for failure in answer["failed"]:
-        print(f"warning: no picture of {failure['model']}: {failure['error']}", file=sys.stderr)
     print(f"handing on {len(answer['made'])} pictures, the scene and the models; an Accept takes them from {store}", flush=True)
+    for failure in answer["failed"]:
+        print(f"warning: no picture of {failure['model']}: {failure['error']}", file=sys.stderr, flush=True)
     return EXIT_OK
 
 
@@ -429,7 +428,7 @@ def run_models(args, items, count, presets, pictures):
         for store in stores:
             drop_raw_files(store)
     # Only now is ComfyUI's video memory free for Blender
-    return hand_on_models(stores[0], pictures) if code == EXIT_OK else code
+    return hand_on_models(stores[0], pictures, told("pictures")) if code == EXIT_OK else code
 
 
 def main(argv=None, environ=None):

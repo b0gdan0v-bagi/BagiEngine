@@ -45,6 +45,22 @@ def write_none(folder, reason):
     (folder / NONE_FILE).write_text(reason + "\n", encoding="utf-8")
 
 
+def provenance_of(model):
+    """Where the provenance of a model is, whether there is one or not."""
+    return model.with_name(model.stem + artgen_service.PROVENANCE_SUFFIX)
+
+
+def copy_models(selection, folder):
+    """The models of `model_views.select_models` and their provenance into `folder`, each under its path in the selection."""
+    for model, relative in selection:
+        target = folder / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(model, target)
+        sidecar = provenance_of(model)
+        if sidecar.is_file():
+            shutil.copyfile(sidecar, provenance_of(target))
+
+
 def _record_path(picture, pictures, run_folder):
     """Adds `modelFile.path` to the sidecar of a picture: where an Accept finds the model of it on this machine."""
     sidecar = picture.with_name(picture.stem + artgen_service.PROVENANCE_SUFFIX)
@@ -63,16 +79,6 @@ def _make_scene(run_folder, folder, blender, tell):
         write_none(folder, reason)
 
 
-def _copy_models(run_folder, folder):
-    for model, relative in model_views.select_models(run_folder):
-        target = folder / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(model, target)
-        sidecar = model.with_name(model.stem + artgen_service.PROVENANCE_SUFFIX)
-        if sidecar.is_file():
-            shutil.copyfile(sidecar, target.with_name(sidecar.name))
-
-
 def hand_on(run_folder, pictures, blender, tell_picture, tell_scene):
     """The pictures of the models of the store's `run_folder` into `pictures`, the scene and the models into the folders beside it
     (`scene_folder`, `models_folder`); all three must be empty or new. The two `tell`s get the progress lines of the pictures and of
@@ -89,7 +95,7 @@ def hand_on(run_folder, pictures, blender, tell_picture, tell_scene):
         for picture in made:
             _record_path(Path(picture), pictures, run_folder)
         _make_scene(run_folder, scene_folder(pictures), blender, tell_scene)
-        _copy_models(run_folder, models_folder(pictures))
+        copy_models(model_views.select_models(run_folder), models_folder(pictures))
     except OSError as error:
         return {"made": made, "failed": failed, "error": f"the models cannot be handed on: {error}"}
     return {"made": made, "failed": failed, "error": None}

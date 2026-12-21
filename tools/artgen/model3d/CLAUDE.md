@@ -55,6 +55,8 @@ A `.glb` has no picture to pick it by; this makes one, with no engine program:
 python3 tools/artgen/model3d/model_views.py <file.glb|folder> --out <folder> [--blender P]
 ```
 
+`artgen.py views` is the same command.
+
 Exit 0: every model has its picture; 1: at least one failed, the others are made; 2: refused before Blender starts (no such source, no model in it, no Blender, the output folder). `make_views()` is the same without argument parsing: it answers instead of exiting and raises nothing.
 
 - **Selection:** the given file, or every `.glb` under the folder at any depth, never the generator's `*.raw.glb`. No provenance is needed. The picture is `<stem>.png` with `<stem>.artgen.json` beside it, in the model's subfolder mirrored under `--out`.
@@ -68,6 +70,8 @@ Exit 0: every model has its picture; 1: at least one failed, the others are made
 ```bash
 python3 tools/artgen/model3d/model_scene.py <folder> --out <file.blend> [--texture-size N] [--blender P]
 ```
+
+`artgen.py scene` is the same command.
 
 One `.blend` with every model of a folder side by side, to turn them over by eye. Exit 0: the scene is written with at least one model, and the ones that failed are listed on stderr. Exit 1: Blender failed or no model could be placed; nothing is written and an earlier file of that name stays. Exit 2: refused before Blender starts (no such folder, no `.glb` in it, `--out` not a `.blend`, a texture size under 1, no Blender). `--out` has no default, since the folder may be read only. `build_scene()` of the same file is the call without a command line: it answers `{ok, placed, failed, error}` and raises nothing.
 

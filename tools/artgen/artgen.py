@@ -11,6 +11,8 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--engine <a game executable>] [--blender <Blender>]
     python3 tools/artgen/artgen.py clean    <in.glb> --out <out.glb> [--triangles N] [--blender <Blender>] [--engine <a game executable>]
                                             [--json]
+    python3 tools/artgen/artgen.py views    <file.glb|folder> --out <folder> [--blender <Blender>]
+    python3 tools/artgen/artgen.py scene    <folder> --out <file.blend> [--texture-size N] [--blender <Blender>]
     python3 tools/artgen/artgen.py check    <png|glb>... [--preset <name or file> [--game-root <game repository>]] [--json]
                                             [--engine <a game executable>]
     python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
@@ -29,6 +31,10 @@ program instead (tools/artgen/model3d/CLAUDE.md): `--engine`, else `engineProgra
 says the triangles and joints before and after and the engine's verdict on the result (`not checked` without `--engine` or
 `engineProgram`). Exit 0, 1 (the cleanup failed, or the engine refuses the result or gives no verdict), 2 (a refusal: no such file, not a `.glb`, no
 Blender, `--out` the input, a bad `--triangles`). A preset's `cleanup` makes `generate` do the same to each model, with `--blender`.
+
+`views` makes a picture of four views of every model and `scene` one Blender scene of them all (tools/artgen/model3d/CLAUDE.md,
+"Pictures of a model" and "A scene of a batch"): they are model3d/model_views.py and model3d/model_scene.py with their options and
+exit codes.
 
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
 `--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
@@ -72,6 +78,7 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "model3d"))
 
 import artgen_blender  # noqa: E402
 import artgen_checks  # noqa: E402
@@ -84,6 +91,8 @@ import artgen_providers  # noqa: E402
 import artgen_service
 import artgen_spend  # noqa: E402
 import artgen_stock  # noqa: E402
+import model_scene  # noqa: E402
+import model_views  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
 
 EXIT_OK = 0
@@ -451,6 +460,10 @@ def main(argv=None):
     clean.add_argument("--blender", help="the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
     clean.add_argument("--engine", help="the game executable that judges the result (default: engineProgram of local.json)")
     clean.add_argument("--json", action="store_true")
+    views = sub.add_parser("views", help="a picture of four views of every .glb of a file or a folder, made in headless Blender")
+    model_views.add_arguments(views)
+    scene = sub.add_parser("scene", help="one .blend with every .glb of a folder on a grid, made in headless Blender")
+    model_scene.add_arguments(scene)
     check = sub.add_parser("check", help="run the checks of a cut-out on PNG files, or the engine's on .glb files")
     check.add_argument("files", nargs="+", metavar="file")
     check.add_argument("--engine", help="the game executable that judges a .glb (default: engineProgram of local.json)")
@@ -490,7 +503,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "clean": cmd_clean, "pipeline": cmd_pipeline,
-                    "accept": cmd_accept, "stock": cmd_stock}
+                    "accept": cmd_accept, "stock": cmd_stock, "views": model_views.run_command, "scene": model_scene.run_command}
         return commands[args.command](args)
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError, artgen_ci.PipelineError) as error:
         print(f"error: {error}", file=sys.stderr)

@@ -18,8 +18,11 @@ import artgen_providers
 DEFAULT_PIPELINE = "artgen"
 DEFAULT_ENGINE_DIR = "engine"
 SCRIPT = "tools/artgen/ci_generate.py"
-# The subject of a run reaches the script through this variable only; defined here so that the script and the pipeline agree
+# The step of the pipeline that takes its models from a folder of the machine's inbox
+FOLDER_SCRIPT = "tools/artgen/ci_folder.py"
+# The free text of a run reaches its script through these variables only; defined here so that the scripts and the pipeline agree
 SUBJECT_ENV = "ARTGEN_SUBJECT"
+FOLDER_ENV = "ARTGEN_FOLDER"
 # The folder of a run, `/`-separated as a pipeline's `artifacts` path writes it; ci_generate.py writes into it
 CI_OUT = "artgen/out/ci"
 # A run of 3D models hands on two folders more, each named after the folder of its pictures (artgen_ci_models.py)
@@ -27,6 +30,8 @@ SCENE_SUFFIX = "-scene"
 MODELS_SUFFIX = "-models"
 CI_SCENE_OUT = CI_OUT + SCENE_SUFFIX
 CI_MODELS_OUT = CI_OUT + MODELS_SUFFIX
+# The most pictures the CI takes in one folder
+MAX_PICTURES = 500
 MACHINE_LABEL = "comfyui"
 TIMEOUT_MINUTES = 240
 PICTURES_DAYS = 30

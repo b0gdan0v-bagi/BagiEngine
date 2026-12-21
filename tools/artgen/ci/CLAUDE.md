@@ -1,6 +1,6 @@
 # Art from the owner's CI
 
-A person orders a batch of pictures, sounds or 3D models from the CI page (a game's pipeline `artgen`), marks the good ones and approves; later the picks are taken into the game through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`); this folder holds only this contract. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
+A person orders a batch of pictures, sounds or 3D models from the CI page (a game's pipeline `artgen`), marks the good ones and approves; later the picks are taken into the game through the editor's own Accept. The scripts are in the parent folder (`ci_generate.py`, `ci_folder.py`, `artgen_ci.py`, `artgen_ci_models.py`, `artgen_store.py`, `artgen_picks.py`, `artgen_import.py`); this folder holds only this contract. The CI itself (`pipelines.toml`, `bagi-ci`, the page) is the owner's tool, not described here.
 
 ## The pipeline
 
@@ -43,6 +43,13 @@ A run whose presets make 3D models differs in what it leaves. A run that mixes t
 - **Raw files.** The generator's `*.raw.glb` of a cleanup that passed is deleted from the store however the run ended; a failed cleanup keeps it. Only the CI run does this: the editor and `artgen.py generate` keep raw files.
 - **`none.txt`.** The pipeline of a game with a model preset of its own declares the scene and the models for every run, and the CI fails a job whose declared artifact is missing: a picture or sound run of such a game puts a `none.txt` into both folders.
 - **Progress.** `[k/n]` stays the generation's; the lines of the pictures and of the scene start `pictures:` and `scene:`.
+
+### A folder of the inbox
+
+`ARTGEN_FOLDER=<name> python3 tools/artgen/ci_folder.py --game-root .` hands on models made before, outside the CI: a person puts a folder of them into `<store root>/inbox/`, and the run copies every `.glb` (never `*.raw.glb`) with its provenance, subfolders kept, into a store run folder of its own and makes the three outputs from there. The inbox is only read, so it may be emptied or replaced afterwards. The pictures are what this run counts, so their `[k/n]` lines are the job's progress.
+
+- **The name is free text from a page**, so it travels in the environment only and is one plain folder name (`artgen_store.INBOX_NAME`): no separator, drive or `..` fits. The folder must really be directly in the inbox and every file taken really inside it: a symlink or a Windows junction that leads out is refused.
+- **Refused before anything is written** (exit 2): such a name, no folder or no model, more models than the CI takes pictures, a file or folder name the CI would not list, no Blender, a non-empty output folder. Exit 1 is for a run with no picture at all; a few models without one are named at the end of a run that exits 0.
 
 ## Taking the picks
 

@@ -315,14 +315,17 @@ def _tell_now(line):
     print(line, flush=True)
 
 
-def main(argv=None):
-    """The command line: 0 the scene is written (failed models are listed on stderr), 1 no scene, 2 refused before Blender."""
-    parser = argparse.ArgumentParser(prog="model_scene.py", description="A Blender scene with every .glb of a folder on a grid.")
+def add_arguments(parser):
+    """The command line of this module, also `artgen.py scene`."""
     parser.add_argument("folder", help="searched at any depth; the folder is only read")
     parser.add_argument("--out", required=True, help="the .blend to write")
     parser.add_argument("--texture-size", type=int, default=DEFAULT_TEXTURE_SIZE, help="the longest side of a texture in the scene")
     parser.add_argument("--blender", help="the Blender program")
-    arguments = parser.parse_args(argv)
+
+
+def run_command(arguments):
+    """The exit code of parsed arguments: 0 the scene is written (failed models are listed on stderr), 1 no scene, 2 refused before
+    Blender."""
     try:
         paths, out, program = _prepare(arguments.folder, arguments.out, arguments.texture_size, arguments.blender)
     except (Refused, OSError) as error:
@@ -336,6 +339,12 @@ def main(argv=None):
         return EXIT_FAILED
     print(f"{out}: {len(answer['placed'])} models placed, {len(answer['failed'])} failed")
     return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="model_scene.py", description="A Blender scene with every .glb of a folder on a grid.")
+    add_arguments(parser)
+    return run_command(parser.parse_args(argv))
 
 
 if __name__ == "__main__":
