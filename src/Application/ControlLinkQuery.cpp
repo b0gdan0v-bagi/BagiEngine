@@ -20,7 +20,10 @@ namespace BECore {
         constexpr StringView kHostedPath = "/agent/link";
         /// What would make a host more than a host inside an address
         constexpr StringView kNotInAHost = "/\\@?#";
-        constexpr Array<StringView, 3> kLoopbackHosts = {"localhost", "127.0.0.1", "[::1]"};
+        /// The hosts a link's query may name: the bridge listens on IPv4 alone, so a link to `[::1]` would never come up
+        constexpr Array<StringView, 2> kBridgeHosts = {"localhost", "127.0.0.1"};
+        /// The hosts of an `http:` page that may dial its own
+        constexpr Array<StringView, 3> kPageHosts = {"localhost", "127.0.0.1", "[::1]"};
         constexpr uint16_t kDefaultLinkPort = 8766;  // the page port of bagi_bridge.py
         constexpr size_t kMaxTokenBytes = 128;
 
@@ -29,9 +32,9 @@ namespace BECore {
                    eastl::all_of(text.begin(), text.end(), [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
         }
 
-        /// Exactly a loopback host and at most a port: a user name, a longer host name and a backslash all fail that
-        [[nodiscard]] bool IsLoopbackAuthority(StringView authority) {
-            for (const StringView host : kLoopbackHosts) {
+        /// Exactly one of @p hosts and at most a port: a user name, a longer host name and a backslash all fail that
+        [[nodiscard]] bool IsAuthorityOf(StringView authority, Span<const StringView> hosts) {
+            for (const StringView host : hosts) {
                 if (authority.starts_with(host)) {
                     const StringView rest = authority.substr(host.size());
                     return rest.empty() || (rest.front() == ':' && AsciiText::IsPort(rest.substr(1)));
@@ -46,7 +49,7 @@ namespace BECore {
                 return false;
             }
             const StringView rest = address.substr(kScheme.size());
-            return IsLoopbackAuthority(rest.substr(0, rest.find('/')));
+            return IsAuthorityOf(rest.substr(0, rest.find('/')), kBridgeHosts);
         }
 
         [[nodiscard]] bool IsBareHost(StringView host) {
@@ -95,7 +98,7 @@ namespace BECore {
         } else if (IsLoopbackAddress(*address)) {
             settings.address = String(*address);
         } else {
-            return std::unexpected(String("control has to be a port or a ws:// address of localhost, 127.0.0.1 or [::1]"));
+            return std::unexpected(String("control has to be a port or a ws:// address of localhost or 127.0.0.1"));
         }
         if (clock) {
             if (*clock != kManualClockValue) {
@@ -110,7 +113,7 @@ namespace BECore {
         if (protocol == kSecurePageProtocol && IsBareHost(host)) {
             return Format("{}{}{}", kSecureScheme, host, kHostedPath);
         }
-        if (protocol == kPageProtocol && IsLoopbackAuthority(host)) {
+        if (protocol == kPageProtocol && IsAuthorityOf(host, kPageHosts)) {
             return Format("{}{}{}", kScheme, host, kHostedPath);
         }
         return std::unexpected(Format("control={} needs an https page, or an http page of the loopback", kHostedValue));

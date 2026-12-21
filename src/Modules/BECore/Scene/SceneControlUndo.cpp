@@ -40,9 +40,11 @@ namespace BECore {
             return TextView(text.substr(0, end));
         }
 
-        /// What the commands of @p step say about the fields they edit; the node and the class are the first command's that has any
+        /// What the commands of @p step say about the fields they edit. The node and the class are the first command's that has any; the edits listed
+        /// are those of that node and class alone, and the others are only counted
         void DescribeStep(const EditStep& step, Scene& scene, SceneHistoryStepAnswer& answer) {
             EditDescription description;
+            size_t elsewhere = 0;
             for (const UniquePtr<IEditCommand>& command : step.commands) {
                 EditDescription one;
                 command->Describe(one);
@@ -52,6 +54,10 @@ namespace BECore {
                 if (description.component.empty()) {
                     description.node = one.node;
                     description.component = one.component;
+                }
+                if (one.node != description.node || one.component != description.component) {
+                    elsewhere += one.changes.size();
+                    continue;
                 }
                 for (EditDescription::Change& change : one.changes) {
                     description.changes.push_back(eastl::move(change));
@@ -80,8 +86,8 @@ namespace BECore {
                     edit.truncated = true;
                 }
             }
-            if (description.changes.size() > edits.size()) {
-                answer.editsOmitted = description.changes.size() - edits.size();
+            if (const size_t omitted = description.changes.size() - edits.size() + elsewhere; omitted > 0) {
+                answer.editsOmitted = omitted;
             }
             answer.edits = eastl::move(edits);
         }

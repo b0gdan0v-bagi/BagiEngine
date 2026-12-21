@@ -6,6 +6,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlLog.h>
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/ControlWindow.h>
 #include <BECore/Control/ControlWindowStatus.h>
@@ -56,24 +57,8 @@ namespace BECore {
 
     namespace {
 
-        /// 1 to kMaxControlClientNameBytes bytes with no control character, the ones of U+0080 to U+009F (`C2 80` to `C2 9F` in UTF-8) included
         bool IsClientName(StringView name) {
-            if (name.empty() || name.size() > kMaxControlClientNameBytes) {
-                return false;
-            }
-            constexpr uint8_t kFirstPrintable = 0x20;
-            constexpr uint8_t kDelete = 0x7F;
-            constexpr uint8_t kC1Lead = 0xC2;
-            constexpr uint8_t kC1Last = 0x9F;
-            uint8_t previous = 0;
-            for (const char symbol : name) {
-                const auto byte = static_cast<uint8_t>(symbol);
-                if (byte < kFirstPrintable || byte == kDelete || (previous == kC1Lead && byte <= kC1Last)) {
-                    return false;
-                }
-                previous = byte;
-            }
-            return true;
+            return !name.empty() && name.size() <= kMaxControlClientNameBytes && !HasControlCharacter(name);
         }
 
         void HandleClientHello(ControlCall& call, ControlService& service) {

@@ -289,6 +289,19 @@ namespace BECore::Tests {
         EXPECT_TRUE(ImGuiInputQueueEmpty(ImGui::GetIO()));
     }
 
+    TEST_F(ImGuiInputEventsTest, ModsOnAnEventThatDoesNotHoldThemAreRefusedAndNotDropped) {
+        for (const ImGuiInputKind kind : {ImGuiInputKind::Move, ImGuiInputKind::Down, ImGuiInputKind::Up, ImGuiInputKind::Wheel, ImGuiInputKind::Text}) {
+            ImGuiInputEvent event;
+            event.kind = kind;
+            event.hasPosition = true;
+            event.dy = 1.0f;
+            event.text = "a";
+            event.mods.ctrl = true;
+            EXPECT_FALSE(Queue({event})) << static_cast<int>(kind);
+        }
+        EXPECT_TRUE(ImGuiInputQueueEmpty(ImGui::GetIO()));
+    }
+
     TEST_F(ImGuiInputEventsTest, ARequestOverTheLimitOrWithoutEventsIsRefused) {
         Vector<ImGuiInputEvent> many(kMaxImGuiInputEvents + 1, MakeKey("A"));
         EXPECT_FALSE(Queue(many));

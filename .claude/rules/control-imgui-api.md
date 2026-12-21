@@ -32,7 +32,7 @@ At most `kMaxImGuiInputEvents` (256) events, validated whole before the first is
 | `key` | `key` (ImGui's key name, case-insensitive: `Enter`, `Escape`, `A`, `F6`, `LeftArrow`; an unknown one is an error, never a default), `action?` (`press` default, `down`, `up`), `mods?` |
 | `text` | `text` (UTF-8, at most `kMaxImGuiInputTextBytes`, valid) |
 
-`mods` are `ctrl`, `shift`, `alt`, `super`, held around the event. `ctrl` is `ImGuiMod_Ctrl`: Cmd on macOS, which is what the editor's chords call Ctrl (`Ctrl+Shift+G` of `view.app`).
+`mods` are `ctrl`, `shift`, `alt`, `super`, held around the event: a `click` or a `key` press, and an error on any other. `ctrl` is `ImGuiMod_Ctrl`: Cmd on macOS, which is what the editor's chords call Ctrl (`Ctrl+Shift+G` of `view.app`).
 
 Answer `{events, frames, wantCaptureMouse, wantCaptureKeyboard, wantTextInput}`: the flags are those of the frame after the last event, so a client sees whether a text field has the focus (`wantTextInput`) and whether ImGui took the pointer.
 

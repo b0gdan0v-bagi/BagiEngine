@@ -452,7 +452,7 @@ namespace BECore::Tests {
         for (const IntrusivePtr<ControlClient>& client : {_alpha, _beta}) {
             for (const StringView method : {"undo", "redo"}) {
                 EXPECT_EQ(CallAs(client, method, kSceneDocument).ErrorCode(), "edit_open") << method.data();
-                EXPECT_EQ(CallAs(client, method, R"({"document":5})").ErrorCode(), "edit_open") << method.data() << " reaches the scene's history as no document does";
+                EXPECT_EQ(CallAs(client, method, R"({"document":5})").ErrorCode(), "edit_open") << method.data() << " is held back as no document is, whatever its handler would say";
             }
             EXPECT_TRUE(CallAs(client, "undo", R"({"document":"config:App"})").IsOk());
             EXPECT_TRUE(CallAs(client, "redo", R"({"document":"config:App"})").IsOk());
@@ -535,7 +535,7 @@ namespace BECore::Tests {
         const String tooLong = Format(R"({{"label":"{}"}})", String(SceneControlLimits::kMaxEditLabelBytes + 1, 'x'));
         const String longest = Format(R"({{"label":"{}"}})", String(SceneControlLimits::kMaxEditLabelBytes, 'x'));
         for (const StringView params : {StringView("{}"), StringView(R"({"label":""})"), StringView(R"({"label":3})"), StringView(R"({"label":null})"), StringView(R"({"label":"a\nb"})"),
-                                        StringView(R"({"label":"a\u007fb"})"), StringView(StringView(tooLong))}) {
+                                        StringView(R"({"label":"a\u007fb"})"), StringView(R"({"label":"a\u0085b"})"), StringView(StringView(tooLong))}) {
             EXPECT_EQ(Alpha("edit_begin", params).ErrorCode(), "invalid_params") << String(params).c_str();
         }
         EXPECT_EQ(_history.GetOpenGroup(), nullptr);

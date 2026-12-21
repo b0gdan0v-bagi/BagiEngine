@@ -3,6 +3,7 @@
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlClient.h>
 #include <BECore/Control/ControlParams.h>
+#include <BECore/Control/ControlProperty.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Edit/SceneEditHistory.h>
@@ -106,7 +107,8 @@ namespace BECore {
                 return NamesDocumentOf(call, EditorDocumentKind::Scene) || NamesDocumentOf(call, EditorDocumentKind::NodeFile) ? GateRule::Never : GateRule::Nothing;
             }
             if (method == "undo" || method == "redo") {
-                // A `document` that is no string reads as none: the handler refuses it, but not before the scene's history was reached
+                // A `document` that is no string reads as none: the handler would answer invalid_params, but the gate cannot tell which history was
+                // meant and holds the call back with the scene's
                 const Optional<String> id = GetParamString(call.Params(), "document");
                 return !id || DocumentIdName(EditorDocumentKind::Scene, *id) ? GateRule::Never : GateRule::Nothing;
             }
@@ -150,11 +152,7 @@ namespace BECore {
             if (!label) {
                 return std::unexpected(label.error());
             }
-            bool clean = !label->empty() && label->size() <= SceneControlLimits::kMaxEditLabelBytes;
-            for (const char symbol : *label) {
-                clean = clean && static_cast<unsigned char>(symbol) >= 0x20 && symbol != 0x7f;
-            }
-            if (!clean) {
+            if (label->empty() || label->size() > SceneControlLimits::kMaxEditLabelBytes || HasControlCharacter(*label)) {
                 return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, Format("'label' has to be 1 to {} bytes with no control character", SceneControlLimits::kMaxEditLabelBytes)));
             }
             return std::move(*label);

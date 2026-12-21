@@ -62,6 +62,11 @@ namespace BECore {
 
         /// The reason the event is refused, or null
         const char* CheckEvent(const ImGuiInputEvent& event) {
+            const bool holdsMods = event.mods.ctrl || event.mods.shift || event.mods.alt || event.mods.super;
+            const bool takesMods = event.kind == ImGuiInputKind::Click || (event.kind == ImGuiInputKind::Key && event.action == ImGuiKeyAction::Press);
+            if (holdsMods && !takesMods) {
+                return "mods go with a click or a key press only";
+            }
             switch (event.kind) {
                 case ImGuiInputKind::Move:
                     if (!event.hasPosition) {
@@ -95,10 +100,6 @@ namespace BECore {
             const bool positioned = event.kind == ImGuiInputKind::Move || (event.kind == ImGuiInputKind::Click && event.hasPosition);
             if (positioned && (!IsUsableNumber(event.x) || !IsUsableNumber(event.y))) {
                 return "the position is not a finite number in range";
-            }
-            const bool holdsMods = event.mods.ctrl || event.mods.shift || event.mods.alt || event.mods.super;
-            if (event.kind == ImGuiInputKind::Key && event.action != ImGuiKeyAction::Press && holdsMods) {
-                return "mods go with a key press only";
             }
             return nullptr;
         }

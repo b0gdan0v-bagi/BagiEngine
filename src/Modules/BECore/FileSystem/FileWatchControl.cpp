@@ -91,7 +91,7 @@ namespace BECore {
             for (const String& path : paths) {
                 views.push_back(StringView(path));
             }
-            const Vector<AppliedFileChange> applied = hasPaths ? watcher.Apply(Span<const StringView>(views.data(), views.size())) : watcher.Apply();
+            Vector<AppliedFileChange> applied = hasPaths ? watcher.Apply(Span<const StringView>(views.data(), views.size())) : watcher.Apply();
 
             // The answer is built in `done`: it holds arena members, which the scope of this handler takes back before `done` runs. The captured list is heap
             // data that `done` owns until it returns, so the error texts can be views. The consumers announce what they took with events, which run in the

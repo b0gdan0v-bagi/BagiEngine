@@ -214,8 +214,8 @@ namespace BECore::Tests {
         const auto named = [&fresh](StringView rest) { return Format(R"({{"name":"{}",{}}})", fresh, rest); };
 
         Vector<Refusal> refusals;
-        for (const String& name :
-             {String(R"("")"), String(R"("   ")"), Format(R"("{}\u0001")", fresh), Format(R"("{}\u007f")", fresh), Format(R"("{}\n")", fresh), Format("\"{}\"", tooLong), String("7")}) {
+        for (const String& name : {String(R"("")"), String(R"("   ")"), Format(R"("{}\u0001")", fresh), Format(R"("{}\u007f")", fresh), Format(R"("{}\u0085")", fresh), Format(R"("{}\n")", fresh),
+                                   Format("\"{}\"", tooLong), String("7")}) {
             refusals.push_back({"scene_add_node", Format(R"({{"name":{}}})", name), "invalid_params"});
             refusals.push_back({"scene_rename_node", Format(R"({{"node":"C","name":{}}})", name), "invalid_params"});
         }
