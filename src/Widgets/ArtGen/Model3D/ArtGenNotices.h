@@ -6,7 +6,7 @@
 
 namespace BECore {
 
-    /// The notices file of a game, beside its `assets/`: the release build adds its rows to the engine's (NEW_GAME.md)
+    /// The notices file of a game, beside its `assets/`: the release build adds its rows to the engine's (NEW_APP.md)
     inline constexpr StringView kArtGenNoticesFile = "THIRD_PARTY_NOTICES.md";
 
     /// What the `attribution` of a stock file's provenance says of who made it and on what terms

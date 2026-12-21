@@ -52,4 +52,4 @@ A guide for a person who is new to the engine. Each page is one task, done from 
 
 ## A game of your own
 
-The engine knows no game. A game is a repository of its own that carries the engine as a submodule: see [NEW_GAME.md](../../NEW_GAME.md). The pages here use the engine's own demo, `BagiDemo`, so nothing needs a game repository. The demo opens on a showcase scene; a page that works on the demo's catalog scene, or on a scene file of its own in an overlay, starts it with `--catalog` ([Run the demo](run-the-demo.md)).
+The engine knows no game. A game is a repository of its own that carries the engine as a submodule: see [NEW_APP.md](../../NEW_APP.md). The pages here use the engine's own demo, `BagiDemo`, so nothing needs a game repository. The demo opens on a showcase scene; a page that works on the demo's catalog scene, or on a scene file of its own in an overlay, starts it with `--catalog` ([Run the demo](run-the-demo.md)).

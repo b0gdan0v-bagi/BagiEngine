@@ -179,7 +179,7 @@ void OnClipEvent(const AnimationEvents::AnimationClipEvent& e) {
 
 The click above is an action like any other, so every component that listens for `FigureClick` hears it. Give two figures two names when they should answer apart. The step event says which node sent it, in `e.node`.
 
-This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your game ([NEW_GAME.md](../../NEW_GAME.md)) and put it on the node next to the animator.
+This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your game ([NEW_APP.md](../../NEW_APP.md)) and put it on the node next to the animator.
 
 ## Change the model in Blender
 

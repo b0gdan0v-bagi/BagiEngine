@@ -169,7 +169,7 @@ void OnClipEvent(const SkeletonEvents::SkeletonClipEventFired& e) {
 
 The click is an action, so every component that listens for `PuppetClick` hears it. Give two puppets two names when they should answer apart.
 
-This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your game ([NEW_GAME.md](../../NEW_GAME.md)) and put it on the node next to the skeleton.
+This component lives in the test program, not in the demo, so do not add it to the example's scene. Write one like it in your game ([NEW_APP.md](../../NEW_APP.md)) and put it on the node next to the skeleton.
 
 ## Bring your own
 

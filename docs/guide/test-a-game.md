@@ -2,7 +2,7 @@
 
 You will read a test of the demo's scene that runs with no window, run it, break the demo's input example on purpose and watch the test that guards it fail, then look at the other two kinds of test: the smoke of the real program, and a scenario file with a reference picture. Last, how `ctest` runs all of them and what to do when one fails.
 
-You need the build from [Run the demo](run-the-demo.md), and the [control API page](control-api.md) for the scenario part. A game of your own keeps its tests in the `tests/` folder of its repository, with the engine as `engine/` ([NEW_GAME.md](../../NEW_GAME.md)); the demo is a program of the engine repository, so its tests are in `tools/demo/tests/`, and they are the model.
+You need the build from [Run the demo](run-the-demo.md), and the [control API page](control-api.md) for the scenario part. A game of your own keeps its tests in the `tests/` folder of its repository, with the engine as `engine/` ([NEW_APP.md](../../NEW_APP.md)); the demo is a program of the engine repository, so its tests are in `tools/demo/tests/`, and they are the model.
 
 ## Three kinds of test
 

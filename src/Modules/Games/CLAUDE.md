@@ -70,7 +70,7 @@ A game whose content is many documents of a few types registers a content root i
 
 ## Adding a game
 
-A game is a repository of its own with the engine as the git submodule `engine/`; model it on BagiEngine-Chess (its `CMakePresets.json` includes the engine's). The repository around it (git identity, submodule, per-PC branches, linked skills, rules files, todo area) is set up by [NEW_GAME.md](../../../NEW_GAME.md):
+A game is a repository of its own with the engine as the git submodule `engine/`; model it on BagiEngine-Chess (its `CMakePresets.json` includes the engine's). The repository around it (git identity, submodule, per-PC branches, linked skills, rules files, todo area) is set up by [NEW_APP.md](../../../NEW_APP.md):
 
 ```
 <repo>/

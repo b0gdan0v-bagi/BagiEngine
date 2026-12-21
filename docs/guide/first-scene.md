@@ -6,7 +6,7 @@ You need the build from [Run the demo](run-the-demo.md). No C++ is written here:
 
 ## Where the file goes
 
-A scene lives in `config/SceneConfig.xml`. The engine has one, and every game can have its own: a game's file of the same name replaces the engine's whole file, it is not merged. (A game of your own: [NEW_GAME.md](../../NEW_GAME.md).)
+A scene lives in `config/SceneConfig.xml`. The engine has one, and every game can have its own: a game's file of the same name replaces the engine's whole file, it is not merged. (A game of your own: [NEW_APP.md](../../NEW_APP.md).)
 
 To try a scene without a game of your own, give the demo a folder that holds your file. It is read before the demo's own, as a game's file would be:
 

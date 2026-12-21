@@ -20,7 +20,7 @@ ctest --preset macos-debug-all       # every test (build-project.md, "Tests")
 
 ## Architecture
 
-**Engine and games:** the engine knows no concrete game. A game is its own repository carrying this one as `engine/` (`NEW_GAME.md`), uses only `cmake/BagiEngine.cmake` (`be_add_*`) and registers an `IApp` (`src/Modules/Games/CLAUDE.md`). One executable is one game; `src/main.cpp` is compiled into each.
+**Engine and games:** the engine knows no concrete game. A game is its own repository carrying this one as `engine/` (`NEW_APP.md`), uses only `cmake/BagiEngine.cmake` (`be_add_*`) and registers an `IApp` (`src/Modules/Games/CLAUDE.md`). One executable is one game; `src/main.cpp` is compiled into each.
 
 **Module order** (bottom → top; every module links `BECoreModule`, which provides the PCH):
 ```

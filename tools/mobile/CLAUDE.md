@@ -33,7 +33,7 @@ python3 tools/mobile/android_apk.py run --apk build/android-debug/apk/BagiDemo.a
 - **`--publish-file [APK]`** (no path: `TODO_PUBLISH_FILE`) neither builds nor signs, so the bytes the phone tested are the ones published; it refuses a worktree whose HEAD is not `TODO_BUILD_SHA`. A commit with **no** result that gates it (for the suite, a red full run is none) gets `alltests.py --wait`: it waits for the build's run (or any run that holds the work folder) and takes its result, or runs the tests itself when none gives one. A red result, recorded before or by that run, refuses and is not run again (the same commit fails the same way). The job's time limit covers the whole command, the wait for the tests included.
 - Both runs name the repository's **main checkout** as `--repo`, not the job's worktree: its `.env` holds the token the run's todo CLI files entries with, and it outlives the worktree. Its last line is `published: <url> (<versionName>)`, for the log; any refusal is one `error: not published: ...` line.
 - `--publish` without `--publish-file` still builds, signs and uploads in one go, for a hand run.
-- A game adds its jobs to its own `pipelines.toml` the same way with `python3 engine/tools/mobile/apk_target.py ...` (`NEW_GAME.md`).
+- A game adds its jobs to its own `pipelines.toml` the same way with `python3 engine/tools/mobile/apk_target.py ...` (`NEW_APP.md`).
 
 ## A source the compiler does not finish
 

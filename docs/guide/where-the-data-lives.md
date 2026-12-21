@@ -128,7 +128,7 @@ Under the rule of the cook, **any finding fails the file**, and no `.bin` is lef
 
 ## The content has a version
 
-A scene file and a node file carry `contentVersion` on their root, and the engine reads exactly one number. A scene file of an older, newer or malformed version is one error in the log, and the scene is empty; a node file of one is dropped (`Config/CLAUDE.md`, "Content version"). The message names the file and both numbers. When the engine changes what such a file may say, a tool rewrites a game's files to the new form (`python3 engine/tools/migrate/migrate.py <your game folder>`: `tools/migrate/CLAUDE.md`), so the files are not edited by hand, one by one. That tool is the engine side's, and the changelog of an engine update lists its steps for a game ([NEW_GAME.md](../../NEW_GAME.md), where a game's repository is made).
+A scene file and a node file carry `contentVersion` on their root, and the engine reads exactly one number. A scene file of an older, newer or malformed version is one error in the log, and the scene is empty; a node file of one is dropped (`Config/CLAUDE.md`, "Content version"). The message names the file and both numbers. When the engine changes what such a file may say, a tool rewrites a game's files to the new form (`python3 engine/tools/migrate/migrate.py <your game folder>`: `tools/migrate/CLAUDE.md`), so the files are not edited by hand, one by one. That tool is the engine side's, and the changelog of an engine update lists its steps for a game ([NEW_APP.md](../../NEW_APP.md), where a game's repository is made).
 
 ## I want to ...
 

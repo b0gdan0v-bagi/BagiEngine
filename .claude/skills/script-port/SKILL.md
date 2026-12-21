@@ -12,7 +12,7 @@ description: Moves a mechanic that a prototype wrote as a Luau script (a ScriptC
 In a checkout: go to step 1. On a web editor page, C++ work starts in a repository:
 
 1. On the page, File > Export Changes downloads a zip (`<engine>/tools/webedit/CLAUDE.md`).
-2. Make the game repository by `<engine>/NEW_GAME.md`, as far as a `CMakeLists.txt` with `be_add_app_executable(Bagi<Name> ...)`.
+2. Make the game repository by `<engine>/NEW_APP.md`, as far as a `CMakeLists.txt` with `be_add_app_executable(Bagi<Name> ...)`.
 3. **Before writing your own copies of the files the zip brings** (`config/SceneConfig.xml` above all): `python3 engine/tools/webedit/apply_edits.py <zip> --as-app Bagi<Name> --dry-run`, then without `--dry-run`. The page's commit is unknown in the new repository, so a file that exists and differs is a conflict and nothing is written.
 4. The zip holds only what the page saved. What the content names and the page did not save (sprites, node files, textures, components of the page's game) comes from that game's folder (`engine/tools/demo/` for BagiDemo), or the content stops naming it. Build and play it on scripts first.
 
