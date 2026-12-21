@@ -39,7 +39,7 @@ def _settings():
     return settings
 
 
-def game_root(name):
+def app_root(name):
     folder = _settings().get(GAME_ROOTS_SETTING, {}).get(name)
     if not isinstance(folder, str) or not folder:
         raise PublishError(f"this machine has no folder for the game '{name}': link the model again")

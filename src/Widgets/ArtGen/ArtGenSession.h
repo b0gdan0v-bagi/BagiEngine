@@ -208,9 +208,9 @@ namespace BECore {
         /// The real path of the game the service works for (where its presets are, `artgen/presets/`, and its sets, `artgen/out/`). The
         /// sets of the game are read from disk when the root changes (the panel calls this at every switch of the run mode: the same root
         /// changes nothing)
-        void SetGameRoot(StringView root);
-        [[nodiscard]] const String& GetGameRoot() const {
-            return _gameRoot;
+        void SetAppRoot(StringView root);
+        [[nodiscard]] const String& GetAppRoot() const {
+            return _appRoot;
         }
 
         /// Queues a request; the error says why not (a run in work, a bad count or preset). @p keepVariants starts the new run with the
@@ -497,7 +497,7 @@ namespace BECore {
         BatchBegin _batchBegin = nullptr;
         BatchEnd _batchEnd = nullptr;
         IntrusivePtr<SceneNode> _selectedNode;
-        String _gameRoot;
+        String _appRoot;
         Vector<ArtGenSet> _sets;
         Vector<String> _setQueue;  // the sets with work, in the order they were queued or retried: the next job comes from the first
         ArtGenServiceStatus _status;

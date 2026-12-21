@@ -4,7 +4,7 @@ A person orders a batch of pictures or sounds from the CI page (a game's pipelin
 
 ## The pipeline
 
-A game's `pipelines.toml` has the block `artgen`; `artgen.py pipeline --game-root .` prints it from the game's own ComfyUI presets (the game's text is that output):
+A game's `pipelines.toml` has the block `artgen`; `artgen.py pipeline --app-root .` prints it from the game's own ComfyUI presets (the game's text is that output):
 
 ```toml
 [pipelines.artgen.params.preset]   # options = the game's own ComfyUI presets, nothing else
@@ -14,7 +14,7 @@ A game's `pipelines.toml` has the block `artgen`; `artgen.py pipeline --game-roo
 [pipelines.artgen.jobs.generate]
 runs-on = ["comfyui"]
 env = { ARTGEN_SUBJECT = "${params.subject}" }
-steps = ["${python} engine/tools/artgen/ci_generate.py --game-root . --preset ${params.preset} --count ${params.count}"]
+steps = ["${python} engine/tools/artgen/ci_generate.py --app-root . --preset ${params.preset} --count ${params.count}"]
 artifacts = { art = { path = "artgen/out/ci", kind = "images" } }
 
 [pipelines.artgen.jobs.pick]
@@ -32,12 +32,12 @@ gate = "Mark the good ones. Approve ends the picking."
 - **The progress lines.** `[k/n] <file name>` once per finished image at the start of a line, flushed; the CI reads `^\[(\d+)/(\d+)\] ` for its percent of the node (`n` grows when a preset's `regenerate` adds extras). Nothing else printed matches it, so a new message must not start that way.
 - **The folder.** The images and their `.artgen.json` go to `artgen/out/ci` (the constant `CI_OUT` of `artgen_ci.py`, the pipeline's artifact path): a run's folder is its own, and a non-empty one is refused. The game ignores `artgen/out/`.
 - **The gate `pick`.** The person marks pictures on the page; Approve ends the picking. The reference image of a run is not a CI parameter (a parameter cannot carry a file): later.
-- **The check a game's test calls:** `python engine/tools/artgen/artgen.py pipeline --check pipelines.toml --game-root .` prints what no longer fits (a preset added or removed, a changed key, a `${params.subject}` in a step), exit 1, or `ok`; it holds the env form and the todo form (a `todo` table on `subject`: area `artgen`, a tag of the CI's rule, the file in the `generate` step only, no `env.ARTGEN_SUBJECT`), and `--todo-tag T` demands the todo form with that tag; exit 77 below Python 3.11 (`tomllib`). The game's own test runs it, so a new preset shows up as a red test until the block is printed again.
+- **The check a game's test calls:** `python engine/tools/artgen/artgen.py pipeline --check pipelines.toml --app-root .` prints what no longer fits (a preset added or removed, a changed key, a `${params.subject}` in a step), exit 1, or `ok`; it holds the env form and the todo form (a `todo` table on `subject`: area `artgen`, a tag of the CI's rule, the file in the `generate` step only, no `env.ARTGEN_SUBJECT`), and `--todo-tag T` demands the todo form with that tag; exit 77 below Python 3.11 (`tomllib`). The game's own test runs it, so a new preset shows up as a red test until the block is printed again.
 
 ## Taking the picks
 
 ```bash
-python engine/tools/artgen/artgen.py accept --ci-run N --game-root . --exe build/<preset>/bin/<Game> [--into DIR] [--name a,b,c] [--replace] [--dry-run]
+python engine/tools/artgen/artgen.py accept --ci-run N --app-root . --exe build/<preset>/bin/<Game> [--into DIR] [--name a,b,c] [--replace] [--dry-run]
 ```
 
 `bagi-ci picks N --into DIR` downloads the marked files (default `<game root>/artgen/out/ci-N`; the program's token, Drive and sha256 are its own, nothing here is an HTTP client). Each pick must carry its `.artgen.json`; a file without one was not made by this tool and is refused. Then:

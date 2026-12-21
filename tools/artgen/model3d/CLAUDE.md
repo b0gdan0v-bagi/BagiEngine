@@ -51,7 +51,7 @@ In order: import the file; drop shape keys (a Decimate modifier cannot be applie
 
 ## Live link
 
-The other direction from a generator: a person edits a model of a game in their own `.blend` and publishes it over the game's `.glb`, which a running editor reloads (`src/Modules/BECore/Model/CLAUDE.md`, "Reload of a changed file"). `blender_live.py` runs inside Blender: `link(game_root, target, collection=None)` and `publish()`, which a Blender MCP session calls after loading the file by its path, like the cleanup script. `blender_publish.py` (no `bpy`) holds the paths and the replacement of the game's file.
+The other direction from a generator: a person edits a model of a game in their own `.blend` and publishes it over the game's `.glb`, which a running editor reloads (`src/Modules/BECore/Model/CLAUDE.md`, "Reload of a changed file"). `blender_live.py` runs inside Blender: `link(app_root, target, collection=None)` and `publish()`, which a Blender MCP session calls after loading the file by its path, like the cleanup script. `blender_publish.py` (no `bpy`) holds the paths and the replacement of the game's file.
 
 - **The link is in the `.blend`**, as custom properties of the scene: `bagi_game` (the name of the game's folder), `bagi_model` (the virtual path `assets/.../<name>.glb`) and `bagi_collection` (empty: what is visible). A `.blend` travels between machines, so it holds no path of one: `gameRoots` of the git-ignored `../local.json` maps the name to this machine's folder. A copy of the `.blend` keeps the link. The record of `model-blend-source` is the other direction, model to source.
 - **A publish exports with `gltf` of `export_settings.json`** and the influences of the cleanup, and runs nothing else of it: a publish never changes the shape of a model, so more than `triangleBudget` triangles or an image over `maxTextureSide` is a warning. The selection, the mode and the frame stay the person's.
@@ -68,7 +68,7 @@ A `.glb` pick is found, named and accepted by `name` like a sound (`../ci/CLAUDE
 ## A stock model
 
 ```bash
-python3 tools/artgen/artgen.py stock <file.glb> --game-root <g> --name rook --title "Old rook" --author "Jane Doe" \
+python3 tools/artgen/artgen.py stock <file.glb> --app-root <g> --name rook --title "Old rook" --author "Jane Doe" \
     --source <url> --licence CC-BY-4.0 --exe <the game's Debug editor> [--replace] [--dry-run] [--clean [--triangles N] [--blender P]]
 ```
 

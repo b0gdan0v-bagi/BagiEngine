@@ -147,7 +147,7 @@ namespace BECore::Tests {
             ASSERT_TRUE(deserializer);
             ASSERT_TRUE(_widget->Initialize(*deserializer));
             ASSERT_NE(ArtGenPanelTestModel::instance, nullptr);
-            _session.SetGameRoot(_game.View());
+            _session.SetAppRoot(_game.View());
             EditorCommandEvent::Emit(EditorCommandIds::kViewGenerate);
             Settle();
         }

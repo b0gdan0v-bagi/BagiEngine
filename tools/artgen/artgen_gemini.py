@@ -111,7 +111,7 @@ class GeminiSpec(ProviderSpec):
     title = "Gemini"
     capabilities = CAPABILITIES
 
-    def check_preset(self, data, label, game_root=None):
+    def check_preset(self, data, label, app_root=None):
         if data.get("negative"):
             raise artgen_preset.PresetError(f"{label}: the provider '{NAME}' has no negative prompt: describe the scene positively in "
                                             "\"prompt\" and remove \"negative\"")
@@ -120,7 +120,7 @@ class GeminiSpec(ProviderSpec):
             nearest = ", ".join(f"{width}x{height}" for width, height in nearest_sizes(*size))
             raise artgen_preset.PresetError(f"{label}: the provider '{NAME}' makes no size {size[0]}x{size[1]} and rescales nothing "
                                             f"(the nearest it makes: {nearest})")
-        kind, _ = super().check_preset(data, label, game_root)
+        kind, _ = super().check_preset(data, label, app_root)
         values = {**DEFAULTS, **data.get("params", {})}
         for key, choices in CHOICES.items():
             if values[key] not in choices:

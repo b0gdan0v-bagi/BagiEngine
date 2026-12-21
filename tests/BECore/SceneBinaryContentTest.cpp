@@ -82,7 +82,7 @@ namespace BECore::Tests {
         }
 
         Path Game(StringView ref, StringView extension) const {
-            return _dir / "gameRoot" / "config" / Format("{}{}", ref, extension);
+            return _dir / "appRoot" / "config" / Format("{}{}", ref, extension);
         }
 
         void WriteBin(const Path& file, StringView xml) const {
@@ -92,9 +92,9 @@ namespace BECore::Tests {
         /// Both layers mounted, whatever each holds (a layer without files is still a `config` folder)
         const FileSystem& Mount() {
             MakeDirectory(_dir / "engineRoot" / "config");
-            MakeDirectory(_dir / "gameRoot" / "config");
+            MakeDirectory(_dir / "appRoot" / "config");
             _fs.AddContentRoot(_dir / "engineRoot");
-            _fs.AddContentRoot(_dir / "gameRoot");
+            _fs.AddContentRoot(_dir / "appRoot");
             _fs.Initialize();
             return _fs;
         }

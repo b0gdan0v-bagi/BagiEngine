@@ -440,7 +440,7 @@ namespace BECore {
     struct ArtGenStateAnswer {
         BE_CLASS(ArtGenStateAnswer)
 
-        BE_REFLECT_FIELD String gameRoot;
+        BE_REFLECT_FIELD String appRoot;
         BE_REFLECT_FIELD ArtGenRunAnswer run;
         BE_REFLECT_FIELD ArtGenServiceAnswer service;
         BE_REFLECT_FIELD Vector<ArtGenSetSummaryAnswer> sets;

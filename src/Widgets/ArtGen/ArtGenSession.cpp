@@ -435,10 +435,10 @@ namespace BECore {
         if (auto shape = CheckArtGenPresetShape(preset); !shape) {
             return std::unexpected(shape.error());
         }
-        if (_gameRoot.empty()) {
+        if (_appRoot.empty()) {
             return std::unexpected(String("no game root to save into"));
         }
-        const Path folder = Path(StringView(_gameRoot)) / "artgen" / "presets";
+        const Path folder = Path(StringView(_appRoot)) / "artgen" / "presets";
         if (auto made = CreateDirectories(folder); !made) {
             return std::unexpected(Format("cannot make {}: {}", folder.View(), made.error()));
         }
@@ -632,7 +632,7 @@ namespace BECore {
         if (cancel) {
             writer.Member("cancel", *cancel);
         }
-        writer.Member("gameRoot", StringView(_gameRoot));
+        writer.Member("appRoot", StringView(_appRoot));
         if (refresh) {
             writer.Member("refresh", true);
         }
@@ -1198,7 +1198,7 @@ namespace BECore {
         setup.cancelRequested = _setup.cancelRequested;
 
         state.sets = BuildSetSummaries();
-        state.gameRoot = _gameRoot;
+        state.appRoot = _appRoot;
         return state;
     }
 

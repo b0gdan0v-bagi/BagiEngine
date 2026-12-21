@@ -418,14 +418,14 @@ namespace BECore::Tests {
 
     TEST_F(SceneNodeFilesTest, FileSystemLoaderUsesTheContentLayers) {
         const auto engineRoot = _dir / "engineRoot";
-        const auto gameRoot = _dir / "gameRoot";
+        const auto appRoot = _dir / "appRoot";
         WriteFile(engineRoot / "config" / "nodes" / "Shared.xml", CurrentNode("FromEngine"));
-        WriteFile(gameRoot / "config" / "nodes" / "Shared.xml", CurrentNode("FromGame"));
+        WriteFile(appRoot / "config" / "nodes" / "Shared.xml", CurrentNode("FromGame"));
         WriteFile(engineRoot / "config" / "nodes" / "Only.xml", CurrentNode("OnlyEngine"));
 
         FileSystem fs;
         fs.AddContentRoot(engineRoot);
-        fs.AddContentRoot(gameRoot);
+        fs.AddContentRoot(appRoot);
         fs.Initialize();
         const NodeFileLoader loader = MakeFileSystemNodeLoader(fs);
 

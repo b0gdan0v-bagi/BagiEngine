@@ -62,9 +62,9 @@ def _is_link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def _game_root(call: Call) -> str:
+def _app_root(call: Call) -> str:
     """The real path of the game folder, the base every check measures from: a game reached through a link is the same game."""
-    root = _artgen_state(call).get("gameRoot")
+    root = _artgen_state(call).get("appRoot")
     if not isinstance(root, str) or not root or not os.path.isabs(root):
         raise ToolRefused(NO_ROOT)
     real = os.path.realpath(root)
@@ -174,13 +174,13 @@ def _checked_doc_file(root: str, path: str) -> str:
 def game_docs(call: Call, path: str = "") -> dict[str, Any]:
     """The markdown docs of the game, read only. With no `path` it lists the names; with one it answers that file, cut at `MAX_DOC_BYTES`."""
     if path == "":
-        root = _game_root(call)
+        root = _app_root(call)
         names, cut = _listing(root)
         return {"files": names, "truncated": cut}
     problem = path_problem(path)
     if problem:
         raise ToolRefused(problem)
-    root = _game_root(call)
+    root = _app_root(call)
     descriptor = _open_plain_file(_checked_doc_file(root, path))
     data = _read_at_most(descriptor, MAX_DOC_BYTES)
     cut = len(data) > MAX_DOC_BYTES

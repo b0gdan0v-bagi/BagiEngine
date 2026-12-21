@@ -22,7 +22,7 @@ import headless_check  # noqa: E402
 from test_artgen_headless import debug_stress_executable  # noqa: E402
 
 SUBJECT = "white knight"
-STRESS = headless_check.STRESS_GAME_ROOT
+STRESS = headless_check.STRESS_APP_ROOT
 
 
 def tree_status():
@@ -44,7 +44,7 @@ def accept(monkeypatch, tmp_path, capsys):
 
     def run(*flags):
         capsys.readouterr()
-        code = artgen.main(["accept", "--ci-run", "7", "--game-root", str(STRESS), "--exe", str(exe), "--into", str(tmp_path / "into"), *flags])
+        code = artgen.main(["accept", "--ci-run", "7", "--app-root", str(STRESS), "--exe", str(exe), "--into", str(tmp_path / "into"), *flags])
         captured = capsys.readouterr()
         if code == artgen.EXIT_USAGE and "has no editor" in captured.err:
             pytest.skip("this build has no editor")

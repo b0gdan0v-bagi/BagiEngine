@@ -55,7 +55,7 @@ def write_rules(root, shots_set):
 
 
 @pytest.fixture
-def game_root(tmp_path):
+def app_root(tmp_path):
     script = tmp_path / "fake_command.py"
     script.write_text(FAKE_COMMAND_SCRIPT)
     root = tmp_path / "root"
@@ -74,8 +74,8 @@ def run(capsys, root, *args):
     return code, captured.out + captured.err
 
 
-def test_scenes_lists_the_set(game_root, capsys):
-    code, text = run(capsys, game_root, "scenes")
+def test_scenes_lists_the_set(app_root, capsys):
+    code, text = run(capsys, app_root, "scenes")
 
     assert code == 0
     assert text.splitlines() == ["sizes: 16x9, 9x16", "default size: 16x9", "fresh-table: the table after the deal", "setup: the setup screen"]
@@ -99,8 +99,8 @@ def test_a_broken_set_is_an_error(tmp_path, capsys):
     assert code == 1 and "no 'exe'" in text
 
 
-def test_capture_writes_the_folder_and_groups_the_sizes_into_runs(game_root, out, capsys):
-    code, text = run(capsys, game_root, "capture", "--label", "before", "--out", str(out), "--scenes", "fresh-table,setup@9x16,fresh-table@9x16")
+def test_capture_writes_the_folder_and_groups_the_sizes_into_runs(app_root, out, capsys):
+    code, text = run(capsys, app_root, "capture", "--label", "before", "--out", str(out), "--scenes", "fresh-table,setup@9x16,fresh-table@9x16")
 
     assert code == 0
     assert text.strip() == f"captured 3 pictures into {out / 'before'}"
@@ -109,22 +109,22 @@ def test_capture_writes_the_folder_and_groups_the_sizes_into_runs(game_root, out
     assert runs == [f"before {out} fresh-table 16x9", f"before {out} setup,fresh-table 9x16"]
 
 
-def test_capture_rejects_an_unknown_scene_and_an_unknown_size(game_root, out, capsys):
-    code, text = run(capsys, game_root, "capture", "--label", "after", "--out", str(out), "--scenes", "nope")
+def test_capture_rejects_an_unknown_scene_and_an_unknown_size(app_root, out, capsys):
+    code, text = run(capsys, app_root, "capture", "--label", "after", "--out", str(out), "--scenes", "nope")
     assert code == 1 and "unknown scene 'nope'" in text and "fresh-table, setup" in text
 
-    code, text = run(capsys, game_root, "capture", "--label", "after", "--out", str(out), "--scenes", "setup@1x1")
+    code, text = run(capsys, app_root, "capture", "--label", "after", "--out", str(out), "--scenes", "setup@1x1")
     assert code == 1 and "unknown size '1x1'" in text and "16x9, 9x16" in text
     assert not out.exists()
 
 
-def test_capture_refuses_an_out_inside_a_git_work_tree(game_root, tmp_path, capsys):
+def test_capture_refuses_an_out_inside_a_git_work_tree(app_root, tmp_path, capsys):
     repo = tmp_path / "repo"
     repo.mkdir()
     if subprocess.run(["git", "init", "-q", str(repo)]).returncode != 0:
         pytest.skip("git is not available")
 
-    code, text = run(capsys, game_root, "capture", "--label", "before", "--out", str(repo / "deeper" / "shots"), "--scenes", "setup")
+    code, text = run(capsys, app_root, "capture", "--label", "before", "--out", str(repo / "deeper" / "shots"), "--scenes", "setup")
 
     assert code == 1 and "inside a git work tree" in text
     assert not (repo / "deeper").exists()
@@ -157,9 +157,9 @@ def test_capture_fails_when_the_command_fails_or_a_picture_is_missing(tmp_path, 
     assert code == 1 and "no picture" in text and "setup" in text
 
 
-def test_a_new_capture_drops_the_pictures_of_the_last_one(game_root, out, capsys):
-    run(capsys, game_root, "capture", "--label", "before", "--out", str(out), "--scenes", "fresh-table,setup")
-    code, text = run(capsys, game_root, "capture", "--label", "before", "--out", str(out), "--scenes", "setup")
+def test_a_new_capture_drops_the_pictures_of_the_last_one(app_root, out, capsys):
+    run(capsys, app_root, "capture", "--label", "before", "--out", str(out), "--scenes", "fresh-table,setup")
+    code, text = run(capsys, app_root, "capture", "--label", "before", "--out", str(out), "--scenes", "setup")
 
     assert code == 0 and "captured 1 pictures" in text
     assert [path.name for path in (out / "before").glob("*.png")] == ["setup-16x9.png"]
@@ -216,8 +216,8 @@ def test_diff_tolerance_and_missing_folders(tmp_path, capsys):
     assert code == 1 and "no 'after' folder" in text
 
 
-def test_the_command_line_runs_as_a_script(game_root):
-    done = subprocess.run([sys.executable, str(shots.SHOTS_DIR / "shots.py"), "scenes", "--root", str(game_root)], capture_output=True, text=True)
+def test_the_command_line_runs_as_a_script(app_root):
+    done = subprocess.run([sys.executable, str(shots.SHOTS_DIR / "shots.py"), "scenes", "--root", str(app_root)], capture_output=True, text=True)
 
     assert done.returncode == 0 and "fresh-table: the table after the deal" in done.stdout
 

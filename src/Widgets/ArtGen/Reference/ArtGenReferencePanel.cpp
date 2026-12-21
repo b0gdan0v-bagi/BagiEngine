@@ -31,14 +31,14 @@ namespace BECore {
         _image.clear();
     }
 
-    void ArtGenReferencePanel::SyncThumbnail(const String& gameRoot, const String& image) {
-        if (_image == image && _root == gameRoot && !_path.empty()) {
+    void ArtGenReferencePanel::SyncThumbnail(const String& appRoot, const String& image) {
+        if (_image == image && _root == appRoot && !_path.empty()) {
             return;
         }
         DropThumbnail();
-        _root = gameRoot;
+        _root = appRoot;
         _image = image;
-        _path = ArtGenReferenceFilePath(StringView(gameRoot.data(), gameRoot.size()), StringView(image.data(), image.size()));
+        _path = ArtGenReferenceFilePath(StringView(appRoot.data(), appRoot.size()), StringView(image.data(), image.size()));
         _texture = CoreManager::GetResourceManager().Load<ITexture>(StringView(_path.data(), _path.size()));
     }
 
@@ -67,7 +67,7 @@ namespace BECore {
             DropThumbnail();
             return;
         }
-        SyncThumbnail(session.GetGameRoot(), slot->image);
+        SyncThumbnail(session.GetAppRoot(), slot->image);
         DrawLoadedPicture();
     }
 

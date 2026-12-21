@@ -121,7 +121,7 @@ def refused(game: InventedGame, *arguments) -> str:
 class Run:
     def __init__(self, game: InventedGame, run: str):
         self.game, self.id = game, run
-        self.folder = arena_project.arena_home() / game.block["game"] / run
+        self.folder = arena_project.arena_home() / game.block["app"] / run
 
     def status(self) -> dict:
         return arena_worker.read_status(self.folder)
@@ -171,7 +171,7 @@ def uninterrupted(game: InventedGame, run: Run) -> tuple:
 
 def second_game(tmp_path) -> InventedGame:
     game = InventedGame(tmp_path / "second")
-    game.block["game"] = "other"
+    game.block["app"] = "other"
     game.write_rules()
     return game
 

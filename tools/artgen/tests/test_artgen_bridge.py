@@ -23,8 +23,8 @@ WAIT_LIMIT_S = 20.0
 class FakeEditor:
     """The editor's methods as ArtGenSession answers them, in Python: one run, handed over by the first poll after the request."""
 
-    def __init__(self, game_root):
-        self.game_root = str(game_root)
+    def __init__(self, app_root):
+        self.app_root = str(app_root)
         self.events = []
         self.polls = []
         self.calls = []
@@ -40,7 +40,7 @@ class FakeEditor:
         self.calls.append((method, params))
         if method == "artgen_poll":
             self.polls.append(params)
-            answer = {"gameRoot": self.game_root}
+            answer = {"appRoot": self.app_root}
             if self.run and self.run["state"] == "Queued":
                 answer["request"] = {k: self.run[k] for k in ("id", "preset", "presetName", "subject", "count", "seed", "outDir", "name", "reference", "minPass", "extra", "maxCost") if k in self.run}
                 self.run["state"] = "Running"
@@ -405,8 +405,8 @@ def test_stop_cancels_a_run_in_work(game):
 class FakeSetupEditor(FakeEditor):
     """The editor with the setup side of the contract: one setup action, handed over by a poll, reported by artgen_setup_report."""
 
-    def __init__(self, game_root):
-        super().__init__(game_root)
+    def __init__(self, app_root):
+        super().__init__(app_root)
         self.setup = None
         self.setup_cancel = False
 

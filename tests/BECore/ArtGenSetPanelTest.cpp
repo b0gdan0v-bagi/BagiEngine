@@ -55,7 +55,7 @@ namespace BECore::Tests {
         void SetUp() override {
             _root = TestTempDirectory("artgen_set_panel");
             MakeEmptyDirectory(_root);
-            session.SetGameRoot(_root.View());
+            session.SetAppRoot(_root.View());
             form.New("workflow");
 
             ImGui::CreateContext();
@@ -170,7 +170,7 @@ namespace BECore::Tests {
             for (const ArtGenSet& set : sets) {
                 ASSERT_TRUE(WriteManifest(second, set).has_value());
             }
-            session.SetGameRoot(second.View());
+            session.SetAppRoot(second.View());
             Frame();
         }
 
@@ -807,8 +807,8 @@ namespace BECore::Tests {
         EXPECT_EQ(inlined.pictures, 1) << "the set's reference goes with every job";
 
         // A draft read from its manifest still says its extra files
-        session.SetGameRoot((Root() / "elsewhere").View());
-        session.SetGameRoot(Root().View());
+        session.SetAppRoot((Root() / "elsewhere").View());
+        session.SetAppRoot(Root().View());
         EXPECT_EQ(Require(session.QuoteOfSet(Require(session.FindSet("draft")), 1, 2)).extra, 1);
     }
 

@@ -344,7 +344,7 @@ def test_a_holder_whose_lock_was_taken_over_writes_nothing(money):
 
 def cli(game, monkeypatch, generator, *flags):
     monkeypatch.setattr(artgen_providers, "make_providers", lambda kind, url: artgen_providers.Providers([generator]))
-    return artgen.main(["generate", "--game-root", str(game), "--preset", "wood", "--subject", "rook", "--seed", "10",
+    return artgen.main(["generate", "--app-root", str(game), "--preset", "wood", "--subject", "rook", "--seed", "10",
                         "--out", str(game.parent / "o"), *flags])
 
 

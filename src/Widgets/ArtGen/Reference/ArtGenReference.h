@@ -62,12 +62,12 @@ namespace BECore {
     /// ` +2 more` for the further pictures of @p reference, empty without any; written into @p out, so a frame builds no string
     void FormatArtGenReferenceMore(const ArtGenReference& reference, char* out, size_t size);
 
-    /// The reference to the file @p realPath (@p mode, the default weight): its path relative to @p gameRoot with `/` when it lies inside it
+    /// The reference to the file @p realPath (@p mode, the default weight): its path relative to @p appRoot with `/` when it lies inside it
     /// (a game folder moves, a relative path stays right), else the absolute path with `/`. Backslashes of a Windows path are turned
-    [[nodiscard]] ArtGenReference ArtGenReferenceOfFile(StringView gameRoot, StringView realPath, StringView mode = kArtGenReferenceInitMode);
+    [[nodiscard]] ArtGenReference ArtGenReferenceOfFile(StringView appRoot, StringView realPath, StringView mode = kArtGenReferenceInitMode);
 
     /// The reference to a variant's file @p realPath (as `ArtGenReferenceOfFile`), or none for a sound or a variant with no file: only a picture can be one
-    [[nodiscard]] Optional<ArtGenReference> ArtGenReferenceOfVariant(StringView gameRoot, StringView kind, StringView realPath);
+    [[nodiscard]] Optional<ArtGenReference> ArtGenReferenceOfVariant(StringView appRoot, StringView kind, StringView realPath);
 
     /// The reference to the accepted sprite @p name (`assets/artgen/<name>.png`, @p mode, the default weight); the name is not checked here
     [[nodiscard]] ArtGenReference ArtGenReferenceOfSprite(StringView name, StringView mode = kArtGenReferenceInitMode);
@@ -75,7 +75,7 @@ namespace BECore {
     /// The reference to a path typed or pasted into the panel (@p mode, the default weight), or none for a text with nothing in it. The spaces and
     /// the quotes a paste from a file manager adds are dropped and backslashes turned; an absolute path is made as `ArtGenReferenceOfFile` does,
     /// a relative one stays as typed (the service reads it under the game root). Whether the file exists is the caller's to ask
-    [[nodiscard]] Optional<ArtGenReference> ArtGenReferenceOfTypedPath(StringView gameRoot, StringView text, StringView mode);
+    [[nodiscard]] Optional<ArtGenReference> ArtGenReferenceOfTypedPath(StringView appRoot, StringView text, StringView mode);
 
     /// The row of @p mode in kArtGenReferenceModes; the first row for a mode the table does not know
     [[nodiscard]] const ArtGenReferenceModeRow& ArtGenReferenceModeOf(StringView mode);
@@ -83,8 +83,8 @@ namespace BECore {
     /// The weight of a mode when the reference names none (its row's `defaultWeight`)
     [[nodiscard]] double ArtGenReferenceDefaultWeight(StringView mode);
 
-    /// The real path of a reference's picture: @p image as it is when absolute (a `/` or a drive letter first), else under @p gameRoot
-    [[nodiscard]] String ArtGenReferenceFilePath(StringView gameRoot, StringView image);
+    /// The real path of a reference's picture: @p image as it is when absolute (a `/` or a drive letter first), else under @p appRoot
+    [[nodiscard]] String ArtGenReferenceFilePath(StringView appRoot, StringView image);
 
     /// The file name at the end of a reference's path, what the slot shows
     [[nodiscard]] StringView ArtGenReferenceFileName(StringView image);

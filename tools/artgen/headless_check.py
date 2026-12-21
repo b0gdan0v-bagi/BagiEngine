@@ -57,7 +57,7 @@ ARTGEN_FOLDER = "artgen"
 OUT_FOLDER = "out"
 LIBRARY_FILE = Path("config") / "TextureLibrary.xml"
 EMPTY_LIBRARY = "<root><sprites/></root>\n"
-STRESS_GAME_ROOT = ARTGEN_DIR.parent / "stress"  # the game root of BagiStress
+STRESS_APP_ROOT = ARTGEN_DIR.parent / "stress"  # the game root of BagiStress
 SPRITES_FOLDER = Path("assets") / "artgen"
 WORKFLOWS_FOLDER = Path("artgen") / "workflows"
 PRESETS_FOLDER = Path("artgen") / "presets"
@@ -114,7 +114,7 @@ def start_editor(session: AppSession, exe: Path) -> dict[str, Any]:
         return {}
     check(status["window"]["headless"] is True, f"the editor is not headless: {status['window']}")
     state = session.call("artgen_state")
-    check("service" in state and "gameRoot" in state, f"artgen_state has no service or game root: {state}")
+    check("service" in state and "appRoot" in state, f"artgen_state has no service or game root: {state}")
     say(f"editor: {status['runMode']}, headless, control port {description['port']}, artgen_state answers at frame {status.get('frame')}")
     return description
 
@@ -232,14 +232,14 @@ def remove_new(folder: Path, before: set[Path]) -> None:
 
 
 @contextlib.contextmanager
-def model_preset_in(game_root: Path, name: str) -> Iterator[None]:
+def model_preset_in(app_root: Path, name: str) -> Iterator[None]:
     """The preset `name` of kind `model` with its workflow in the game, and the game's folders as they were after it."""
-    folders = [game_root / WORKFLOWS_FOLDER, game_root / PRESETS_FOLDER]
+    folders = [app_root / WORKFLOWS_FOLDER, app_root / PRESETS_FOLDER]
     before = [snapshot(folder) for folder in folders]
     files = {
-        game_root / WORKFLOWS_FOLDER / f"{name}.json": MODEL_GRAPH,
-        game_root / WORKFLOWS_FOLDER / f"{name}.inputs.json": MODEL_INPUTS,
-        game_root / PRESETS_FOLDER / f"{name}.json": {"preset": 1, "title": "Headless models", "workflow": name, "prompt": "a {subject}"},
+        app_root / WORKFLOWS_FOLDER / f"{name}.json": MODEL_GRAPH,
+        app_root / WORKFLOWS_FOLDER / f"{name}.inputs.json": MODEL_INPUTS,
+        app_root / PRESETS_FOLDER / f"{name}.json": {"preset": 1, "title": "Headless models", "workflow": name, "prompt": "a {subject}"},
     }
     try:
         for path, content in files.items():
@@ -252,16 +252,16 @@ def model_preset_in(game_root: Path, name: str) -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def accepting_into(game_root: Path) -> Iterator[None]:
+def accepting_into(app_root: Path) -> Iterator[None]:
     """Gives the game's assets and library back as they were: Accept writes into the real folders of the game.
 
     A game with no `TextureLibrary.xml` cannot take a sprite (the library is read at start-up), so an empty one is there for the run.
     """
-    library = game_root / LIBRARY_FILE
+    library = app_root / LIBRARY_FILE
     library_bytes = library.read_bytes() if library.is_file() else None
-    notices = game_root / artgen_stock.NOTICES_FILE
+    notices = app_root / artgen_stock.NOTICES_FILE
     notices_bytes = notices.read_bytes() if notices.is_file() else None
-    sprites = game_root / SPRITES_FOLDER
+    sprites = app_root / SPRITES_FOLDER
     before = snapshot(sprites)
     if library_bytes is None:
         library.parent.mkdir(parents=True, exist_ok=True)
@@ -306,9 +306,9 @@ def accept_model(session: AppSession, name: str, run: dict[str, Any]) -> None:
 
 
 def run_flow(session: AppSession, args: argparse.Namespace, bridge: subprocess.Popen, model_preset: str) -> None:
-    game_root = Path(session.call("artgen_state")["gameRoot"])
-    check(game_root.resolve() == args.game_root.resolve(), f"the editor works on the game root {game_root}, not {args.game_root}: name it with --game-root")
-    out_folder = game_root / ARTGEN_FOLDER / OUT_FOLDER
+    app_root = Path(session.call("artgen_state")["appRoot"])
+    check(app_root.resolve() == args.app_root.resolve(), f"the editor works on the game root {app_root}, not {args.app_root}: name it with --app-root")
+    out_folder = app_root / ARTGEN_FOLDER / OUT_FOLDER
     out_before = snapshot(out_folder)
     unique = f"headless {os.getpid()}"
     try:
@@ -351,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--accept", metavar="SPRITE", help="also Accept the first variant as this sprite, then undo it (writes into the game's folders)")
     parser.add_argument("--accept-sound", metavar="NAME", help="also generate a sound and Accept it as this clip, then undo it")
     parser.add_argument("--accept-model", metavar="NAME", help="also Accept the first model under this name, then undo it")
-    parser.add_argument("--game-root", type=Path, default=STRESS_GAME_ROOT, help="the game's folder with config/ and assets/ (default: tools/stress, the game root of BagiStress)")
+    parser.add_argument("--app-root", type=Path, default=STRESS_APP_ROOT, help="the game's folder with config/ and assets/ (default: tools/stress, the game root of BagiStress)")
     args = parser.parse_args(argv)
     exe = args.exe.expanduser().resolve()
     if not exe.is_file():
@@ -362,8 +362,8 @@ def main(argv: list[str] | None = None) -> int:
     bridge: subprocess.Popen | None = None
     accepting = args.accept or args.accept_sound or args.accept_model
     model_preset = f"headless_model_{os.getpid()}"
-    given_back = accepting_into(args.game_root) if accepting else contextlib.nullcontext()
-    with temporary_editor_directory(), tempfile.TemporaryDirectory() as scratch, given_back, model_preset_in(args.game_root, model_preset):
+    given_back = accepting_into(args.app_root) if accepting else contextlib.nullcontext()
+    with temporary_editor_directory(), tempfile.TemporaryDirectory() as scratch, given_back, model_preset_in(args.app_root, model_preset):
         bridge_log = Path(scratch) / "bridge.log"
         try:
             description = start_editor(session, exe)

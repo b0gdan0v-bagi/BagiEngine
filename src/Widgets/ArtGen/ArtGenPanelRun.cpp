@@ -61,7 +61,7 @@ namespace BECore {
         if (argument == ArtGenPanelArgs::kUseFile) {
             const Optional<ArtGenReference>& slot = session.GetReferenceSlot();
             const StringView mode = slot ? StringView(slot->mode) : kShapeMode;
-            const StringView root(session.GetGameRoot());
+            const StringView root(session.GetAppRoot());
             Optional<ArtGenReference> typed = ArtGenReferenceOfTypedPath(root, StringView(_view.ref.typedPath), mode);
             const String file = typed ? ArtGenReferenceFilePath(root, StringView(typed->image)) : String();
             const auto info = typed ? GetFileInfo(Path(file)) : Optional<FileInfo>();
@@ -433,7 +433,7 @@ namespace BECore {
         if (const Optional<int64_t> seed = std::exchange(_referenceSeed, Optional<int64_t>())) {
             const ArtGenVariant* variant = session.FindVariant(*seed);
             if (variant != nullptr && !variant->IsAudio() && !variant->IsModel()) {
-                if (auto reference = ArtGenReferenceOfVariant(StringView(session.GetGameRoot()), kKindImage, StringView(variant->path))) {
+                if (auto reference = ArtGenReferenceOfVariant(StringView(session.GetAppRoot()), kKindImage, StringView(variant->path))) {
                     session.SetReferenceSlot(std::move(*reference));
                 }
             }

@@ -209,7 +209,7 @@ def recorded(name):
 
 
 def refer(game, reference, **keys):
-    return run(game, reference=reference, game_root=game, **keys)
+    return run(game, reference=reference, app_root=game, **keys)
 
 
 def style_of(*more):
@@ -233,7 +233,7 @@ def test_each_mode_sends_its_instruction_the_key_request_after_it_and_the_pictur
 def test_an_opaque_picture_with_a_reference_asks_for_no_key(api, pictured):
     api.answers.append(interaction(disc_png()))
     preset = preset_named(pictured, "mine", params={"background": "opaque"}, reference={"mode": "init", "image": "art/rook.png"})
-    [result] = run(pictured, preset, game_root=pictured)
+    [result] = run(pictured, preset, app_root=pictured)
     assert result.provenance["sentPrompt"] == f"{result.provenance['prompt']}\n\n{artgen_gemini.MODE_INSTRUCTIONS['init']}"
 
 
@@ -241,7 +241,7 @@ def test_a_style_takes_several_pictures_in_order_and_the_estimate_counts_them(ap
     api.answers += [interaction(disc_png()), interaction(disc_png())]
     preset = preset_named(pictured, "mine", reference=style_of("art/king.jpg", "art/queen.webp"))
     events = []
-    [result] = run(pictured, preset, events=events, game_root=pictured)
+    [result] = run(pictured, preset, events=events, app_root=pictured)
     assert api.posts()[0].body["input"][1:] == [inline(name) for name in PICTURES]
     assert events[0]["perImage"] == pytest.approx(estimate_of(preset.settings, len(PICTURES)))
     assert result.provenance["reference"] == {
@@ -249,8 +249,8 @@ def test_a_style_takes_several_pictures_in_order_and_the_estimate_counts_them(ap
         "moreImages": [recorded("art/king.jpg"), recorded("art/queen.webp")],
     }
     with pytest.raises(artgen_spend.OverBudget, match="the run's limit"):
-        run(pictured, preset, game_root=pictured, max_cost=estimate_of(preset.settings, 1))
-    [alone] = run(pictured, preset, game_root=pictured, reference=style_of())
+        run(pictured, preset, app_root=pictured, max_cost=estimate_of(preset.settings, 1))
+    [alone] = run(pictured, preset, app_root=pictured, reference=style_of())
     assert len(api.posts()[1].body["input"]) == 2, "the request's reference replaces the preset's pictures too"
     assert "moreImages" not in alone.provenance["reference"]
 
@@ -461,7 +461,7 @@ def test_a_cancel_during_the_call_keeps_the_paid_picture(api, game):
 
 
 def cli(game, *words):
-    return artgen.main([words[0], *(["--game-root", str(game)] if words[0] != "status" else []), *words[1:]])
+    return artgen.main([words[0], *(["--app-root", str(game)] if words[0] != "status" else []), *words[1:]])
 
 
 def test_the_command_line_runs_the_starter_on_its_provider(api, game, capsys):

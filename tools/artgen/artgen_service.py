@@ -50,7 +50,7 @@ class Request:
     out_dir: Path = Path(".")
     name: str = ""  # the file name stem; the subject's slug by default
     reference: dict | None = None  # a `reference` as artgen_reference.py reads it: replaces the preset's own whole
-    game_root: Path | None = None  # what a relative reference image is read from
+    app_root: Path | None = None  # what a relative reference image is read from
     # Regeneration: more images on the next seeds while fewer than `min_pass` of them pass their checks. None takes the preset's
     # `regenerate` (artgen_preset.py), else `count` and no extra images.
     min_pass: int | None = None
@@ -140,7 +140,7 @@ def prepare_reference(request):
     if reference is None:
         return None, ()
     try:
-        resolved = [artgen_reference.resolve_image(request.game_root, image) for image in artgen_reference.images_of(reference)]
+        resolved = [artgen_reference.resolve_image(request.app_root, image) for image in artgen_reference.images_of(reference)]
     except artgen_reference.ReferenceImageError as error:
         raise RequestError(str(error)) from error
     mode, weight = reference["mode"], reference["weight"]

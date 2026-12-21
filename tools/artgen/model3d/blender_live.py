@@ -75,15 +75,15 @@ def linked(scene):
     return (game, model, scene.get(COLLECTION_PROPERTY, "")) if game and model else None
 
 
-def link(game_root, target, collection=None):
+def link(app_root, target, collection=None):
     """Links the current scene to the model `target` (`assets/.../<name>.glb`, which need not exist yet) of the game at
-    `game_root`: what is exported is `collection`, else what is visible. The `.blend` keeps the link once it is saved, and
+    `app_root`: what is exported is `collection`, else what is visible. The `.blend` keeps the link once it is saved, and
     local.json the folder of the game. Raises blender_publish.PublishError."""
     target = blender_publish.check_target(target)
-    blender_publish.resolve_target(game_root, target)
+    blender_publish.resolve_target(app_root, target)
     if collection and collection not in bpy.data.collections:
         raise blender_publish.PublishError(f"there is no collection '{collection}' in this file")
-    name = blender_publish.remember_game_root(game_root)
+    name = blender_publish.remember_game_root(app_root)
     scene = bpy.context.scene
     scene[GAME_PROPERTY] = name
     scene[MODEL_PROPERTY] = target
@@ -114,7 +114,7 @@ def _publish(scene):
     game, target, collection = link_of_scene
     try:
         settings = blender_clean.load_settings()
-        folder = blender_publish.game_root(game)
+        folder = blender_publish.app_root(game)
         if collection and collection not in bpy.data.collections:
             raise blender_publish.PublishError(f"the linked collection '{collection}' is not in this file: link the model again")
         with tempfile.TemporaryDirectory() as temporary:
@@ -202,7 +202,7 @@ class BAGI_OT_link(bpy.types.Operator):
         if current:
             game, model, self.collection = current
             try:
-                self.filepath = str(blender_publish.game_root(game) / model)
+                self.filepath = str(blender_publish.app_root(game) / model)
             except blender_publish.PublishError:
                 pass
         context.window_manager.fileselect_add(self)
@@ -213,8 +213,8 @@ class BAGI_OT_link(bpy.types.Operator):
 
     def execute(self, context):
         try:
-            game_root, target = blender_publish.split_model_path(bpy.path.abspath(self.filepath))
-            link(game_root, target, self.collection or None)
+            app_root, target = blender_publish.split_model_path(bpy.path.abspath(self.filepath))
+            link(app_root, target, self.collection or None)
         except blender_publish.PublishError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}

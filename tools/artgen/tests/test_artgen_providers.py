@@ -177,7 +177,7 @@ def test_cli_status_refuses_an_unknown_provider(capsys):
 def test_cli_generate_picks_the_provider_from_the_preset(stub, game, tmp_path, monkeypatch, capsys):
     local = LocalGenerator()
     monkeypatch.setattr(artgen_providers, "make_providers", lambda kind, url: both(local, stub))
-    common = ["generate", "--game-root", str(game), "--subject", "rook", "--count", "1", "--seed", "2", "--out", str(tmp_path / "o")]
+    common = ["generate", "--app-root", str(game), "--subject", "rook", "--count", "1", "--seed", "2", "--out", str(tmp_path / "o")]
     assert artgen.main(common + ["--preset", "stubbed"]) == artgen.EXIT_OK
     assert len(stub.jobs) == 1 and local.jobs == []
     monkeypatch.setattr(artgen_providers, "make_providers", lambda kind, url: artgen_providers.Providers([local]))

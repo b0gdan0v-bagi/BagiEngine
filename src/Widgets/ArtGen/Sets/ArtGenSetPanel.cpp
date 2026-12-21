@@ -627,7 +627,7 @@ namespace BECore {
             }
         }
         auto& resources = CoreManager::GetResourceManager();
-        const Path root{StringView(session.GetGameRoot())};
+        const Path root{StringView(session.GetAppRoot())};
         for (const ArtGenSetVariant& variant : job.variants) {
             if (FindThumb(row, variant.seed) != nullptr) {
                 continue;
@@ -957,7 +957,7 @@ namespace BECore {
             const float inset = ImGui::GetStyle().ItemInnerSpacing.x;
             ImGui::SetCursorScreenPos(ImVec2(origin.x + inset, origin.y + inset));
             if (IconButton(ICON_LC_IMAGE_PLUS, kArtGenUseAsReferenceTip, "##reference")) {
-                if (auto reference = ArtGenReferenceOfVariant(StringView(session.GetGameRoot()), StringView(variant.kind), StringView(thumb->path))) {
+                if (auto reference = ArtGenReferenceOfVariant(StringView(session.GetAppRoot()), StringView(variant.kind), StringView(thumb->path))) {
                     session.SetReferenceSlot(std::move(*reference));
                 }
             }

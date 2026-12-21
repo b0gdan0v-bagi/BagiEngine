@@ -97,9 +97,9 @@ def test_the_machine_map_and_the_other_settings_keep_each_other(tmp_path):
     assert blender_publish.remember_game_root(root) == "game"
     artgen_setup.remember_root(tmp_path / "ComfyUI")
     assert read_settings()["engineProgram"] == "build/Game"
-    assert blender_publish.game_root("game") == root.resolve()
+    assert blender_publish.app_root("game") == root.resolve()
     with pytest.raises(blender_publish.PublishError):
-        blender_publish.game_root("another")
+        blender_publish.app_root("another")
 
 
 def test_settings_that_cannot_be_read_are_not_overwritten(tmp_path):

@@ -80,7 +80,7 @@ def run(game, out, **request):
     preset = artgen_preset.find_preset("toy", game)
     events = []
     made = artgen_service.generate(
-        artgen_service.Request(preset, "rook", out_dir=out, seed=7, game_root=game, **request), FakeGenerator(), events.append)
+        artgen_service.Request(preset, "rook", out_dir=out, seed=7, app_root=game, **request), FakeGenerator(), events.append)
     return made, [event for event in events if event["kind"] == "image"]
 
 
@@ -214,7 +214,7 @@ def test_the_program_is_the_given_one_else_the_local_setting():
 
 
 def generate(game, *flags):
-    return artgen.main(["generate", "--generator", "fake", "--game-root", str(game), "--preset", "toy", "--subject", "rook",
+    return artgen.main(["generate", "--generator", "fake", "--app-root", str(game), "--preset", "toy", "--subject", "rook",
                         "--count", "1", "--seed", "7", "--json", *flags])
 
 

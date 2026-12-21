@@ -77,7 +77,7 @@ def test_the_block_offers_exactly_the_local_presets_of_the_game(game, block):
     assert pipeline["params"]["subject"]["default"] == ""
     assert pipeline["title"].startswith("chess: ")
     generate = pipeline["jobs"]["generate"]
-    assert generate["steps"] == ["${python} engine/tools/artgen/ci_generate.py --game-root . --preset ${params.preset} --count ${params.count}"]
+    assert generate["steps"] == ["${python} engine/tools/artgen/ci_generate.py --app-root . --preset ${params.preset} --count ${params.count}"]
     assert generate["env"] == {"ARTGEN_SUBJECT": "${params.subject}"}
     assert generate["artifacts"] == {"art": {"path": "artgen/out/ci", "kind": "images"}}
     assert pipeline["jobs"]["pick"]["needs"] == ["generate"]
@@ -255,7 +255,7 @@ def test_the_generate_step_of_the_todo_block_runs_the_script_with_the_file(game,
     for name, value in (("${python}", "python"), ("${params.preset}", "a"), ("${params.count}", "1"), ("${params.subject.file}", str(subject_file))):
         step = step.replace(name, shlex.quote(value))
     words = shlex.split(step)
-    words[words.index("--game-root") + 1] = str(game)
+    words[words.index("--app-root") + 1] = str(game)
     assert words[:2] == ["python", f"engine/{artgen_ci.SCRIPT}"]
     assert ci_generate.main([*words[2:], "--generator", "fake", "--seed", "1"]) == ci_generate.EXIT_OK
     provenance = json.loads(next((game / "artgen" / "out" / "ci").glob("*.artgen.json")).read_text(encoding="utf-8"))
@@ -266,46 +266,46 @@ def test_the_generate_step_of_the_todo_block_runs_the_script_with_the_file(game,
 
 
 def test_the_cli_prints_the_block_and_checks_a_file(game, block, tmp_path, capsys):
-    assert artgen.main(["pipeline", "--game-root", str(game), "--title", "Chess"]) == artgen.EXIT_OK
+    assert artgen.main(["pipeline", "--app-root", str(game), "--title", "Chess"]) == artgen.EXIT_OK
     printed = capsys.readouterr().out
     assert printed == artgen_ci.block(game, title="Chess")
     path = write_block(tmp_path, printed)
-    assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path)]) == artgen.EXIT_OK
+    assert artgen.main(["pipeline", "--app-root", str(game), "--check", str(path)]) == artgen.EXIT_OK
     assert capsys.readouterr().out == "ok\n"
     path.write_text(printed.replace('"b", ', "").replace("timeout-minutes = 240\n", ""), encoding="utf-8")
-    assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path)]) == artgen.EXIT_FAILED
+    assert artgen.main(["pipeline", "--app-root", str(game), "--check", str(path)]) == artgen.EXIT_FAILED
     lines = capsys.readouterr().out.splitlines()
     assert any("params.preset.options" in line for line in lines) and any("timeout-minutes" in line for line in lines)
 
 
 def test_the_cli_refuses_a_game_with_nothing_to_offer(tmp_path, capsys):
-    assert artgen.main(["pipeline", "--game-root", str(tmp_path / "none")]) == artgen.EXIT_FAILED
+    assert artgen.main(["pipeline", "--app-root", str(tmp_path / "none")]) == artgen.EXIT_FAILED
     assert "no ComfyUI preset of its own" in capsys.readouterr().err
 
 
 def test_the_check_is_skipped_below_python_311(game, block, tmp_path, capsys, monkeypatch):
     path = write_block(tmp_path, block)
     monkeypatch.setattr(sys, "version_info", (3, 10, 0))
-    assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path)]) == artgen.EXIT_SKIPPED
+    assert artgen.main(["pipeline", "--app-root", str(game), "--check", str(path)]) == artgen.EXIT_SKIPPED
     assert capsys.readouterr().out.strip() == "skipped: reading pipelines.toml needs Python 3.11"
 
 
 def test_the_cli_prints_and_checks_the_todo_form(game, tmp_path, capsys):
-    assert artgen.main(["pipeline", "--game-root", str(game), "--title", "Chess", "--todo-tag", "chess"]) == artgen.EXIT_OK
+    assert artgen.main(["pipeline", "--app-root", str(game), "--title", "Chess", "--todo-tag", "chess"]) == artgen.EXIT_OK
     printed = capsys.readouterr().out
     assert printed == artgen_ci.block(game, title="Chess", todo_tag="chess")
     path = write_block(tmp_path, printed)
     for extra in ([], ["--todo-tag", "chess"]):
-        assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path), *extra]) == artgen.EXIT_OK
+        assert artgen.main(["pipeline", "--app-root", str(game), "--check", str(path), *extra]) == artgen.EXIT_OK
         assert capsys.readouterr().out == "ok\n"
-    assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(path), "--todo-tag", "other"]) == artgen.EXIT_FAILED
+    assert artgen.main(["pipeline", "--app-root", str(game), "--check", str(path), "--todo-tag", "other"]) == artgen.EXIT_FAILED
     assert "todo.tag" in capsys.readouterr().out
     env_path = write_block(tmp_path, artgen_ci.block(game))
-    assert artgen.main(["pipeline", "--game-root", str(game), "--check", str(env_path), "--todo-tag", "chess"]) == artgen.EXIT_FAILED
+    assert artgen.main(["pipeline", "--app-root", str(game), "--check", str(env_path), "--todo-tag", "chess"]) == artgen.EXIT_FAILED
     assert "params.subject.todo: missing" in capsys.readouterr().out
 
 
 def test_the_cli_refuses_a_bad_tag_and_prints_nothing(game, capsys):
-    assert artgen.main(["pipeline", "--game-root", str(game), "--todo-tag", "Match3"]) == artgen.EXIT_FAILED
+    assert artgen.main(["pipeline", "--app-root", str(game), "--todo-tag", "Match3"]) == artgen.EXIT_FAILED
     captured = capsys.readouterr()
     assert captured.out == "" and "todo tag" in captured.err

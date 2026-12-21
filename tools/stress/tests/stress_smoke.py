@@ -551,8 +551,8 @@ def check_schema(client: BagiControlClient) -> dict:
     named(schema["types"], "IApp", "the types of the schema")
     games = [entry for entry in schema["factories"] if entry["base"] == "IApp"]
     check(len(games) == 1 and "StressGame" in games[0]["derived"], f"IApp as a factory base: {games}")
-    game_root = named(schema["roots"], "app", "the roots of the schema")
-    check(game_root.get("type") == "StressGame", f"the root game is of the type {game_root.get('type')}")
+    app_root = named(schema["roots"], "app", "the roots of the schema")
+    check(app_root.get("type") == "StressGame", f"the root game is of the type {app_root.get('type')}")
     names = [entry["name"] for entry in schema["types"]]
     check(names == sorted(names), "the types of the schema are not sorted by name")
     check(not keys_named(schema, "hash"), "the schema carries a hash")

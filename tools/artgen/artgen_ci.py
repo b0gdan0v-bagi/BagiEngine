@@ -46,10 +46,10 @@ class PipelineError(Exception):
     """A block that cannot be written."""
 
 
-def local_presets(game_root):
+def local_presets(app_root):
     """The names of the game's own presets that a CI machine can run: not broken, made by a provider set up on the machine."""
     return sorted(
-        name for name, preset in artgen_preset.find_presets(game_root).items()
+        name for name, preset in artgen_preset.find_presets(app_root).items()
         if not isinstance(preset, Exception) and preset.source == artgen_preset.SOURCE_GAME and _is_local(preset)
     )
 
@@ -58,9 +58,9 @@ def _is_local(preset):
     return artgen_providers.spec_of(preset.provider, preset.name).capabilities.local_setup
 
 
-def why_not_offered(game_root, name):
+def why_not_offered(app_root, name):
     """Why a preset name cannot be an option of the pipeline, for the sentence of a check."""
-    preset = artgen_preset.find_presets(game_root).get(name)
+    preset = artgen_preset.find_presets(app_root).get(name)
     if preset is None:
         return "does not exist"
     if isinstance(preset, Exception):
@@ -83,19 +83,19 @@ def _tag_problem(tag):
     return None if isinstance(tag, str) and TODO_TAG.fullmatch(tag) else f"the todo tag must be 1 to 40 of a-z 0-9 - and start with a letter or a digit, not {tag!r}"
 
 
-def block(game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, title=None, todo_tag=None):
-    """The TOML of the pipeline `pipeline` for the game at `game_root`: one preset option per local preset of the game. With
+def block(app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, title=None, todo_tag=None):
+    """The TOML of the pipeline `pipeline` for the game at `app_root`: one preset option per local preset of the game. With
     `todo_tag` the subject is a todo param of the area TODO_AREA and that tag, read from its file (the module docstring)."""
     if not PIPELINE_NAME.match(pipeline):
         raise PipelineError(f"the pipeline name must be 1 or more of A-Z a-z 0-9 _ -, not {pipeline!r}")
     if todo_tag is not None and _tag_problem(todo_tag):
         raise PipelineError(_tag_problem(todo_tag))
-    presets = local_presets(game_root)
+    presets = local_presets(app_root)
     if not presets:
         raise PipelineError("the game has no ComfyUI preset of its own in artgen/presets/: a pipeline needs one to offer")
-    title = title or Path(game_root).resolve().name
+    title = title or Path(app_root).resolve().name
     base = f"pipelines.{pipeline}"
-    step = f"${{python}} {engine_dir}/{SCRIPT} --game-root . --preset ${{params.preset}} --count ${{params.count}}"
+    step = f"${{python}} {engine_dir}/{SCRIPT} --app-root . --preset ${{params.preset}} --count ${{params.count}}"
     if todo_tag is None:
         subject_title = "Subject (free text: what to draw or to sound)"
         subject_extra = []
@@ -147,16 +147,16 @@ def _table(parent, key):
     return value if isinstance(value, dict) else None
 
 
-def _check_preset_param(param, game_root, key, problems):
+def _check_preset_param(param, app_root, key, problems):
     options = param.get("options")
     if not isinstance(options, list) or not all(isinstance(option, str) for option in options):
         problems.append(f"{key}.options: must be a list of the game's preset names")
         return
-    local = set(local_presets(game_root))
+    local = set(local_presets(app_root))
     for name in sorted(local - set(options)):
         problems.append(f"{key}.options: the game's preset '{name}' is missing (run `artgen.py pipeline` for the block)")
     for name in options:
-        reason = why_not_offered(game_root, name)
+        reason = why_not_offered(app_root, name)
         if reason:
             problems.append(f"{key}.options: '{name}' {reason}")
     if param.get("default") not in options:
@@ -249,7 +249,7 @@ def _check_subject_param(param, key, todo_tag, problems):
     return True
 
 
-def check(pipelines_file, game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, todo_tag=None):
+def check(pipelines_file, app_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEFAULT_PIPELINE, todo_tag=None):
     """What of the file's pipeline `pipeline` does not fit the game's presets and the script, one sentence each, naming its key; an
     empty list when it holds. `engine_dir` is where the game's steps find the script. The form is the file's own (a `todo` on the
     param `subject` or none); `todo_tag` also demands the todo form with exactly that tag."""
@@ -276,7 +276,7 @@ def check(pipelines_file, game_root, engine_dir=DEFAULT_ENGINE_DIR, pipeline=DEF
         if _table(params, name) is None:
             problems.append(f"{base}.params.{name}: missing")
     if _table(params, "preset"):
-        _check_preset_param(params["preset"], game_root, f"{base}.params.preset", problems)
+        _check_preset_param(params["preset"], app_root, f"{base}.params.preset", problems)
     if _table(params, "count"):
         _check_count_param(params["count"], f"{base}.params.count", problems)
     todo = _check_subject_param(params["subject"], f"{base}.params.subject", todo_tag, problems) if _table(params, "subject") else False

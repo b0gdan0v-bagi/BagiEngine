@@ -25,13 +25,13 @@ from test_artgen_import import ImportEditor  # noqa: E402
 from test_artgen_model import REFUSES, stand_in  # noqa: E402
 
 ENGINE_ROOT = ARTGEN_DIR.parents[1]
-STRESS = headless_check.STRESS_GAME_ROOT
+STRESS = headless_check.STRESS_APP_ROOT
 BUNDLE = ENGINE_ROOT / "CI" / "scripts" / "third_party_notices_bundle.py"
 FIELDS = {"name": "zz_stock_rook", "title": "Old rook", "author": "Jane Doe", "source": "https://example.com/rook", "licence": "CC-BY-4.0"}
 
 
-def arguments(file, game_root, *flags, **change):
-    words = ["stock", str(file), "--game-root", str(game_root)]
+def arguments(file, app_root, *flags, **change):
+    words = ["stock", str(file), "--app-root", str(app_root)]
     for key, value in {**FIELDS, **change}.items():
         words += [f"--{key}", value]
     return words + list(flags)
@@ -225,7 +225,7 @@ def test_the_editors_row_is_one_the_release_bundle_takes(model, tmp_path, capsys
         assert "Old rook" in notices.read_text(encoding="utf-8")
 
         bundle = tmp_path / "bundle.txt"
-        subprocess.run([sys.executable, str(BUNDLE), "build", "--root", str(ENGINE_ROOT), "--out", str(bundle), "--game-notices", str(notices)],
+        subprocess.run([sys.executable, str(BUNDLE), "build", "--root", str(ENGINE_ROOT), "--out", str(bundle), "--app-notices", str(notices)],
                        check=True, capture_output=True)
         text = bundle.read_text(encoding="utf-8")
         assert "Old rook" in text and "assets/artgen/zz_stock_rook.glb" in text and "CC BY 4.0" in text

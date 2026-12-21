@@ -255,7 +255,7 @@ namespace BECore::Tests {
             services.startControl = [this] { ++controlStarts; };
             model.SetServices(std::move(services));
             model.Initialize();
-            session.SetGameRoot("D:/Games/Chess");
+            session.SetAppRoot("D:/Games/Chess");
         }
 
         /// One control call through the service, as the bridge makes it
@@ -634,7 +634,7 @@ namespace BECore::Tests {
     TEST_F(ArtGenPanelModelTest, SaveWritesTheGamesFileAndSaveAsTakesAValidName) {
         const Path root = TestTempDirectory("ArtGenPanelModelTest");
         MakeEmptyDirectory(root);
-        session.SetGameRoot(root.View());
+        session.SetAppRoot(root.View());
         Catalog();
         Edit().index = 1;
         EXPECT_TRUE(Preset().engineStarter);
@@ -1064,7 +1064,7 @@ namespace BECore::Tests {
 
     TEST_F(ArtGenPanelModelTest, UseFileFillsTheSlotOnlyWithAFileThatExists) {
         const TempGame game;
-        session.SetGameRoot(game.Root().View());
+        session.SetAppRoot(game.Root().View());
         model.GetMutableView().ref.typedPath = "sketch.png";
         Ref();
         EXPECT_TRUE(Run(EditorCommandIds::kArtGenReference, ArtGenPanelArgs::kUseFile));

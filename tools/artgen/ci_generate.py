@@ -2,7 +2,7 @@
 """
 The generation step of a game's `artgen` CI pipeline (tools/artgen/ci/CLAUDE.md). Standard library only.
 
-    ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --game-root . --preset <name> --count 4
+    ARTGEN_SUBJECT="a white knight" python3 tools/artgen/ci_generate.py --app-root . --preset <name> --count 4
                                           [--subject-file <file>] [--seed N] [--out <folder>] [--generator comfyui|fake] [--url URL]
 
 The subject comes from the environment, or from a file. A person's free text goes through `env = { ARTGEN_SUBJECT = ... }`, as a
@@ -181,12 +181,12 @@ def count_of(text):
     return value
 
 
-def preset_of(game_root, name):
+def preset_of(app_root, name):
     """The game's (or an engine starter) preset by name; a Refusal for a bad name, a broken file or a paid provider."""
     if not artgen_preset.PRESET_NAME.match(name or ""):
         raise Refusal(f"--preset must be a preset name of 1 to 64 of A-Z a-z 0-9 _ -, not {name!r}")
     try:
-        preset = artgen_preset.find_preset(name, game_root)
+        preset = artgen_preset.find_preset(name, app_root)
     except artgen_preset.PresetError as error:
         raise Refusal(str(error)) from error
     if not artgen_providers.spec_of(preset.provider, name).capabilities.local_setup:
@@ -273,7 +273,7 @@ def take_down(args, owned):
 def requests_of(args, items, count, presets, folder):
     """The service runs of the objects: at most MAX_COUNT pictures each, seeds consecutive over the whole run, so that no two
     pictures of it share one (the Accept of the picks tells them apart by it)."""
-    game_root = Path(args.game_root)
+    app_root = Path(args.app_root)
     plain = len(items) == 1 and not items[0].name and count <= artgen_service.MAX_COUNT
     seed = args.seed
     if seed is None and not plain:
@@ -284,11 +284,11 @@ def requests_of(args, items, count, presets, folder):
         preset = presets[item.preset]
         sketch = f"{SKETCHES}/{item.name}.png"
         reference = None
-        if item.name and preset.kind == artgen_preset.KIND_IMAGE and (game_root / sketch).is_file():
+        if item.name and preset.kind == artgen_preset.KIND_IMAGE and (app_root / sketch).is_file():
             reference = {"mode": "structure", "image": sketch}
         for first in range(0, count, artgen_service.MAX_COUNT):
             size = min(count - first, artgen_service.MAX_COUNT)
-            requests.append(artgen_service.Request(preset, item.text, size, seed, folder, item.name, reference, game_root,
+            requests.append(artgen_service.Request(preset, item.text, size, seed, folder, item.name, reference, app_root,
                                                    extra=None if plain else 0, blender_program=blender))
             if seed is not None:
                 seed += size
@@ -349,7 +349,7 @@ def run(args, requests):
 
 def main(argv=None, environ=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--game-root", required=True, help="the game repository (its artgen/presets/)")
+    parser.add_argument("--app-root", required=True, help="the game repository (its artgen/presets/)")
     parser.add_argument("--preset", required=True, help="a preset name of the game or the engine")
     parser.add_argument("--count", required=True, help=f"{MIN_COUNT} to {MAX_CI_COUNT}, of each object")
     parser.add_argument("--subject-file", help=f"a UTF-8 file with the subject instead of {SUBJECT_ENV} (cut to {MAX_FILE_SUBJECT} characters, which the run says)")
@@ -374,9 +374,9 @@ def main(argv=None, environ=None):
         count = count_of(args.count)
         if len(items) * count > MAX_PICTURES:
             raise Refusal(f"{len(items)} objects of {count} pictures are more than the {MAX_PICTURES} a run may hold")
-        presets = {"": preset_of(args.game_root, args.preset)}
-        presets.update({item.preset: preset_of(args.game_root, item.preset) for item in items if item.preset})
-        folder = Path(args.out) if args.out else Path(args.game_root).joinpath(*CI_OUT.split("/"))
+        presets = {"": preset_of(args.app_root, args.preset)}
+        presets.update({item.preset: preset_of(args.app_root, item.preset) for item in items if item.preset})
+        folder = Path(args.out) if args.out else Path(args.app_root).joinpath(*CI_OUT.split("/"))
         check_folder(folder)
     except Refusal as error:
         print(f"error: {error}", file=sys.stderr)

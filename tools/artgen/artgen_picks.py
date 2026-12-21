@@ -165,10 +165,10 @@ def check_names(names, picks, taken, replace=False):
     return list(names)
 
 
-def taken_names(game_root):
+def taken_names(app_root):
     """What the game already calls its sprites and the pictures, sounds and models of `assets/artgen`: the sprite names of
     `config/TextureLibrary.xml` and the stems of `assets/artgen/*.png`, `*.wav` and `*.glb`."""
-    root = Path(game_root)
+    root = Path(app_root)
     names = set()
     library = root / LIBRARY_FILE
     if library.is_file():

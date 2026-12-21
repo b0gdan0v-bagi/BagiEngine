@@ -26,8 +26,8 @@ class ImportEditor(FakeEditor):
     """The fake editor of the bridge's tests with the two methods an import adds: `artgen_generate` queues a run (a draft) and
     `artgen_accept` takes a variant of the current run by its seed."""
 
-    def __init__(self, game_root):
-        super().__init__(game_root)
+    def __init__(self, app_root):
+        super().__init__(app_root)
         self.history = []
         self.accepts = []
         self.fail_accept_of = None
@@ -44,7 +44,7 @@ class ImportEditor(FakeEditor):
             return {"id": self.run["id"], "serviceConnected": True}
         if method == "artgen_poll" and not self.hand_over:
             self.calls.append((method, params))
-            return {"gameRoot": self.game_root}
+            return {"appRoot": self.app_root}
         if method == "artgen_accept":
             self.calls.append((method, params))
             variant = next((v for v in self.run["variants"] if v["seed"] == params["seed"]), None)
@@ -186,14 +186,14 @@ def cli(tmp_path, source, game, editor, monkeypatch):
     launched = []
 
     @contextlib.contextmanager
-    def launch(exe, game_root):
-        launched.append((exe, game_root))
+    def launch(exe, app_root):
+        launched.append((exe, app_root))
         yield editor
 
     monkeypatch.setattr(artgen_import, "launch_editor", launch)
 
     def accept(*extra, exe=True):
-        return artgen.main(["accept", "--ci-run", "7", "--game-root", str(game), *(["--exe", "editor.exe"] if exe else []), *extra])
+        return artgen.main(["accept", "--ci-run", "7", "--app-root", str(game), *(["--exe", "editor.exe"] if exe else []), *extra])
 
     accept.launched = launched
     return accept
@@ -280,7 +280,7 @@ def test_a_folder_without_picks_is_a_refusal(cli, monkeypatch, tmp_path, capsys)
 class FakeSession:
     instances = []
     run_mode = "Editor"
-    game_root = None
+    app_root = None
 
     def __init__(self):
         self.events = []
@@ -291,7 +291,7 @@ class FakeSession:
         return {"port": 1, "status": {"runMode": self.run_mode}}
 
     def call(self, method, params=None):
-        return {"gameRoot": str(self.game_root)}
+        return {"appRoot": str(self.app_root)}
 
     def quit(self):
         self.events.append("quit")
@@ -306,7 +306,7 @@ def session(monkeypatch, tmp_path, game):
 
     FakeSession.instances = []
     FakeSession.run_mode = "Editor"
-    FakeSession.game_root = game
+    FakeSession.app_root = game
     monkeypatch.setattr(bagi_session, "AppSession", FakeSession)
     exe = tmp_path / "Game.exe"
     exe.write_bytes(b"x")
@@ -335,7 +335,7 @@ def test_a_build_without_the_editor_is_refused(session, game):
 
 
 def test_an_editor_on_another_game_is_refused(session, game, tmp_path):
-    FakeSession.game_root = tmp_path / "other"
+    FakeSession.app_root = tmp_path / "other"
     with pytest.raises(artgen_picks.PicksRefused, match="its own game"):
         with artgen_import.launch_editor(session, game):
             pytest.fail("the block must not run")

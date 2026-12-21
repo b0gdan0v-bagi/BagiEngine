@@ -50,7 +50,7 @@ The session runs the sets through the one run it already has; the service's poll
 - **Retry** forgets the earlier try: the new one writes the same files under the same seeds.
 - **More variants** (`artgen_more`) queues a set that is not active again: every `Done` row that is not kept and has room, so the new images are alternatives to the pick. One seed per call keeps the rows' look together: drawn from the service's range and free in every row that runs, so no file is overwritten. The cap (`kArtGenJobMaxVariants`) only gates this call: a row's extra images from `regenerate` can take it past.
 - **The set's kind** comes from the service's catalog, empty until the first poll, so `EnqueueSet` only guesses `image`; `StartJob` reads it again and the kind of a reported variant overrides it.
-- `SetGameRoot` reads the sets only when the root changes: the panel calls it at every switch of the run mode, and a reload would turn a running job into `Cancelled`.
+- `SetAppRoot` reads the sets only when the root changes: the panel calls it at every switch of the run mode, and a reload would turn a running job into `Cancelled`.
 
 ## Control methods
 

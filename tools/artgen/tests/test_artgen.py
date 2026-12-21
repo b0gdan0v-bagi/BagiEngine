@@ -289,7 +289,7 @@ def picture(game):
 
 
 def reference_request(game, out, reference=REFERENCE, preset="wood"):
-    return artgen_service.Request(preset_of(game, preset), "rook", 2, 40, out, reference=reference, game_root=game)
+    return artgen_service.Request(preset_of(game, preset), "rook", 2, 40, out, reference=reference, app_root=game)
 
 
 def without_kinds(comfy, *kinds):
@@ -433,10 +433,10 @@ def test_two_requests_of_the_same_picture_upload_under_one_name(comfy, game, pic
 def test_a_preset_with_its_own_reference_runs_with_it_and_a_requests_replaces_it(comfy, game, picture, tmp_path):
     write_preset(game, "keeps", {**PRESET, "reference": {"mode": "init", "image": "assets/artgen/rook.png", "weight": 0.7}})
     generator = ComfyUIGenerator(comfy.url)
-    own = artgen_service.generate(artgen_service.Request(preset_of(game, "keeps"), "x", 1, 1, tmp_path / "a", game_root=game), generator)
+    own = artgen_service.generate(artgen_service.Request(preset_of(game, "keeps"), "x", 1, 1, tmp_path / "a", app_root=game), generator)
     assert own[0].provenance["reference"]["weight"] == 0.7 and comfy.prompts[0]["3"]["inputs"]["denoise"] == pytest.approx(0.3)
     replacing = {"mode": "init", "image": "assets/artgen/rook.png"}
-    request = artgen_service.Request(preset_of(game, "keeps"), "x", 1, 1, tmp_path / "b", reference=replacing, game_root=game)
+    request = artgen_service.Request(preset_of(game, "keeps"), "x", 1, 1, tmp_path / "b", reference=replacing, app_root=game)
     assert artgen_service.generate(request, generator)[0].provenance["reference"]["weight"] == 0.4, "no key-by-key merge"
 
 
@@ -494,13 +494,13 @@ def test_a_reference_workflow_with_no_reference_is_refused_before_anything_is_wr
     write_preset(game, "direct", {**PRESET, "workflow": "sdxl_img2img"})
     out = tmp_path / "o"
     with pytest.raises(artgen_service.RequestError, match="needs a reference picture"):
-        artgen_service.generate(artgen_service.Request(preset_of(game, "direct"), "x", 1, 1, out, game_root=game), FakeGenerator())
+        artgen_service.generate(artgen_service.Request(preset_of(game, "direct"), "x", 1, 1, out, app_root=game), FakeGenerator())
     assert not out.exists()
 
 
 def test_a_relative_picture_without_a_game_root_is_refused(game, picture, tmp_path):
     request = reference_request(game, tmp_path / "o")
-    request.game_root = None
+    request.app_root = None
     with pytest.raises(artgen_service.RequestError, match="no game root"):
         artgen_service.generate(request, FakeGenerator())
 
@@ -931,11 +931,11 @@ def test_a_requests_reference_the_provider_cannot_run_is_refused_before_anything
 
 
 def test_cli_presets_lists_a_preset_without_a_workflow(stub, game, capsys):
-    assert artgen.main(["presets", "--game-root", str(game), "--json"]) == artgen.EXIT_OK
+    assert artgen.main(["presets", "--app-root", str(game), "--json"]) == artgen.EXIT_OK
     listed = json.loads(capsys.readouterr().out)
     assert listed["stubbed"]["workflow"] is None and listed["wood"]["workflow"] == "sdxl_basic"
     assert listed["stubbed"]["provider"] == "stub" and listed["wood"]["provider"] == "comfyui"
-    assert artgen.main(["presets", "--game-root", str(game)]) == artgen.EXIT_OK
+    assert artgen.main(["presets", "--app-root", str(game)]) == artgen.EXIT_OK
     lines = capsys.readouterr().out.splitlines()
     assert "stubbed: stubbed (stub, game)" in lines and "wood: Test (comfyui, sdxl_basic, game)" in lines
 
@@ -944,7 +944,7 @@ def test_cli_presets_lists_a_preset_without_a_workflow(stub, game, capsys):
 
 
 def test_cli_generate_with_the_fake_generator(game, tmp_path, capsys):
-    code = artgen.main(["generate", "--generator", "fake", "--game-root", str(game), "--preset", "wood", "--subject", "pawn",
+    code = artgen.main(["generate", "--generator", "fake", "--app-root", str(game), "--preset", "wood", "--subject", "pawn",
                         "--count", "2", "--seed", "3", "--out", str(tmp_path / "o"), "--json"])
     assert code == artgen.EXIT_OK
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
@@ -953,7 +953,7 @@ def test_cli_generate_with_the_fake_generator(game, tmp_path, capsys):
 
 
 def test_cli_generate_with_a_reference_image_alone_means_init(game, picture, tmp_path, capsys):
-    common = ["generate", "--generator", "fake", "--game-root", str(game), "--preset", "wood", "--subject", "rook", "--count", "1", "--seed", "3",
+    common = ["generate", "--generator", "fake", "--app-root", str(game), "--preset", "wood", "--subject", "rook", "--count", "1", "--seed", "3",
               "--out", str(tmp_path / "o")]
     provenance_path = tmp_path / "o" / "rook_3.artgen.json"
     assert artgen.main(common + ["--reference-image", "assets/artgen/rook.png"]) == artgen.EXIT_OK
@@ -969,9 +969,9 @@ def test_cli_generate_with_a_reference_image_alone_means_init(game, picture, tmp
 
 
 def test_cli_presets_and_errors(game, capsys):
-    assert artgen.main(["presets", "--game-root", str(game), "--json"]) == artgen.EXIT_OK
+    assert artgen.main(["presets", "--app-root", str(game), "--json"]) == artgen.EXIT_OK
     assert json.loads(capsys.readouterr().out)["wood"]["workflow"] == "sdxl_basic"
-    assert artgen.main(["generate", "--generator", "fake", "--game-root", str(game), "--preset", "nope", "--subject", "x"]) == artgen.EXIT_FAILED
+    assert artgen.main(["generate", "--generator", "fake", "--app-root", str(game), "--preset", "nope", "--subject", "x"]) == artgen.EXIT_FAILED
     assert "no preset 'nope'" in capsys.readouterr().err
 
 
@@ -1196,12 +1196,12 @@ def test_cli_check_json_and_the_thresholds_of_a_preset(game, tmp_path, capsys):
     cut = tmp_path / "cut.png"
     cut.write_bytes(CUT_BY_EDGE)
     write_preset(game, "loose", {**PRESET, "checks": {"maxEdgeRun": 0.9}})
-    assert artgen.main(["check", str(cut), "--preset", "loose", "--game-root", str(game), "--json"]) == artgen.EXIT_OK
+    assert artgen.main(["check", str(cut), "--preset", "loose", "--app-root", str(game), "--json"]) == artgen.EXIT_OK
     report = json.loads(capsys.readouterr().out)
     assert report[0]["path"] == str(cut) and report[0]["checks"]["passed"] is True
     assert report[0]["checks"]["thresholds"]["maxEdgeRun"] == 0.9
     write_preset(game, "off", {**PRESET, "checks": False})
-    assert artgen.main(["check", str(cut), "--preset", "off", "--game-root", str(game)]) == artgen.EXIT_FAILED, "off in the preset: the defaults"
+    assert artgen.main(["check", str(cut), "--preset", "off", "--app-root", str(game)]) == artgen.EXIT_FAILED, "off in the preset: the defaults"
 
 
 def test_cli_check_bad_arguments_exit_2(game, tmp_path, capsys):
@@ -1209,7 +1209,7 @@ def test_cli_check_bad_arguments_exit_2(game, tmp_path, capsys):
     assert "nope.png" in capsys.readouterr().err
     cut = tmp_path / "cut.png"
     cut.write_bytes(CUT_BY_EDGE)
-    assert artgen.main(["check", str(cut), "--preset", "missing", "--game-root", str(game)]) == 2
+    assert artgen.main(["check", str(cut), "--preset", "missing", "--app-root", str(game)]) == 2
     assert "no preset 'missing'" in capsys.readouterr().err
     with pytest.raises(SystemExit) as exit_info:
         artgen.main(["check"])
@@ -1459,7 +1459,7 @@ def test_a_failure_of_the_generator_during_an_extra_passes_through(game, tmp_pat
 
 def cli_cutouts(game, tmp_path, monkeypatch, generator, *flags):
     monkeypatch.setattr(artgen_providers, "make_providers", lambda kind, url: artgen_providers.Providers([generator]))
-    return ["generate", "--game-root", str(game), "--preset", "wood", "--subject", "pawn", "--count", "2", "--seed", "11",
+    return ["generate", "--app-root", str(game), "--preset", "wood", "--subject", "pawn", "--count", "2", "--seed", "11",
             "--out", str(tmp_path / "o"), *flags]
 
 
@@ -1519,7 +1519,7 @@ def test_cli_generate_refuses_a_bad_flag_like_any_request_error(game, tmp_path, 
 def test_a_reference_run_gets_the_verdicts_and_the_extra_images_of_its_request(comfy, game, picture, tmp_path, reference):
     generator = ComfyCutOut(comfy.url)
     events = []
-    request = artgen_service.Request(preset_of(game), "pawn", 2, 11, tmp_path, reference=reference, game_root=game, min_pass=2, extra=3)
+    request = artgen_service.Request(preset_of(game), "pawn", 2, 11, tmp_path, reference=reference, app_root=game, min_pass=2, extra=3)
     results = artgen_service.generate(request, generator, events.append)
     assert seeds_of(results) == [11, 12, 13, 14], "11 and 13 are cut, 12 and 14 pass"
     assert [r.extra for r in results] == [False, False, True, True]
@@ -1547,6 +1547,6 @@ def test_a_structure_run_of_a_cut_out_workflow_is_checked_and_regenerated_by_the
 
 
 def test_a_style_run_that_cannot_pass_ends_ok_after_the_extra_limit(game, picture, tmp_path):
-    request = artgen_service.Request(preset_of(game), "pawn", 1, 20, tmp_path, reference=STYLE, game_root=game, min_pass=1, extra=2)
+    request = artgen_service.Request(preset_of(game), "pawn", 1, 20, tmp_path, reference=STYLE, app_root=game, min_pass=1, extra=2)
     results = artgen_service.generate(request, AlwaysCut())
     assert seeds_of(results) == [20, 21, 22] and artgen_service.count_passing(results) == 0

@@ -32,15 +32,15 @@ def link(target, source):
 class FakeEditor:
     """Answers `artgen_state` only and keeps every request: no other method may be sent."""
 
-    def __init__(self, game_root="", variants=()):
-        self.game_root = str(game_root)
+    def __init__(self, app_root="", variants=()):
+        self.app_root = str(app_root)
         self.variants = list(variants)
         self.requests = []
 
     def __call__(self, method, params):
         self.requests.append(method)
         assert method == "artgen_state", f"unexpected {method}"
-        return {"service": {}, "run": {"id": 1, "state": "Done", "variants": self.variants}, "gameRoot": self.game_root}
+        return {"service": {}, "run": {"id": 1, "state": "Done", "variants": self.variants}, "appRoot": self.app_root}
 
 
 @pytest.fixture
@@ -283,7 +283,7 @@ def test_invalid_utf8_is_replaced_not_an_error(game):
 @pytest.mark.parametrize("root", ["", None, 5, "relative/dir", "/no/such/folder/anywhere"])
 def test_no_usable_game_folder_is_a_refusal_that_names_the_generate_panel(root):
     editor = FakeEditor()
-    editor.game_root = root
+    editor.app_root = root
 
     for path in ("", "CLAUDE.md"):
         with pytest.raises(ToolRefused, match="game folder"):
