@@ -18,6 +18,7 @@ namespace BECore {
         bool enabled = false;       ///< The Edit target owns the pointer; a press that begins while this is false is ignored until the finger is up
         bool pressOnImage = false;  ///< Read on the frame the press begins: it began on the image's hit area
         bool busy = false;          ///< A gizmo, collider or UI handle drag is going: the press is its, not the camera's
+        bool oneFingerPans = true;  ///< False while one finger is someone else's (a document's tool): it pans nothing and a second one pinches even a long press
     };
 
     struct ViewportTouchResult {
@@ -30,7 +31,7 @@ namespace BECore {
     };
 
     /**
-     * @brief What a finger does to the viewport camera: one finger pans, two pinch, a still release is a tap. Pure: no ImGui, no window.
+     * @brief What a finger does to the viewport camera: one finger pans (unless the input says no), two pinch, a still release is a tap. Pure: no ImGui, no window.
      *
      * A press that does not begin on the image, or begins while the viewport is not enabled, is ignored until its finger is up. A pinch spends the
      * press: the finger that stays down pans nothing and the release is no tap. A mouse sample drops everything.

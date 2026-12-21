@@ -2,7 +2,9 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/UIInput.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/HotkeyMap.h>
 #include <imgui.h>
 
@@ -13,6 +15,17 @@ namespace BECore {
         /// A field of the game is typed into: it holds the text focus and ImGui leaves the keys to the game
         bool GameFieldHasTheKeyboard() {
             return CoreManager::GetUIInput().GetTextInput().HasFocus() && !ImGui::GetIO().WantCaptureKeyboard;
+        }
+
+        /// The command the chord of @p command runs: Save Scene's saves what the person edits
+        PoolString CommandOfChord(const EditorCommand& command) {
+            if (command.id == EditorCommandIds::kSceneSave) {
+                const IAppDocument* const document = AppDocuments::GetInstance().GetActive();
+                if (document != nullptr && EditorUndoRegistry::GetInstance().IsTarget(*document)) {
+                    return EditorCommandIds::kDocumentSave;
+                }
+            }
+            return command.id;
         }
 
     }  // namespace
@@ -29,7 +42,7 @@ namespace BECore {
             const Optional<KeyChord> chord = hotkeys.GetChord(command.id);
             const ImGuiInputFlags flags = command.repeats ? ImGuiInputFlags_RouteGlobal | ImGuiInputFlags_Repeat : ImGuiInputFlags_RouteGlobal;
             if (chord && ImGui::Shortcut(chord->ToImGui(), flags)) {
-                EditorCommandEvent::Emit(command.id);
+                EditorCommandEvent::Emit(CommandOfChord(command));
             }
         }
     }

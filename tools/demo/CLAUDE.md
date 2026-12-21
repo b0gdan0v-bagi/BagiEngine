@@ -85,6 +85,16 @@ The contract of each is on its class; the names the XML shares with the code are
 - **`DemoControlsComponent`**, the app side of the emission slider, stays C++: the action's text is a number. The rest of the panel needs no code.
 - **`DemoTutorialComponent`** is the host of the tour `demoTour` (`config/DemoTutorial.xml`), the example of an app side of `src/Modules/BECore/Tutorial/`.
 
+## The map document
+
+The example of an app's own document (`src/Widgets/AppDocuments/CLAUDE.md`), for an app to copy: a grid of tiles the editor opens (File menu, or `editor_command` `document.open` with `demomap/pond`), with its panel, undo and Save. No scene of the demo reads a map. In `src/Demo/Documents/`:
+
+- `DemoMap` is the data and its file (`assets/maps/<name>.txt`, one line per row), plain code of every build, as a game's own loading of a level is. A name is `[a-z0-9_]` only, so it never leaves the folder.
+- `DemoMapDocument` and `DemoMapPanelModel` are editor code, wholly under `#if BE_WITH_EDITOR`; the module links `RuntimeModule` for them.
+- The document is its own viewport tool: the map is drawn over the scene, fitted to the target; the left button paints the brush, the right one erases. A stroke changes the map at once and becomes one step at its release, so a cancelled one leaves nothing to redo. Save, fill, clear and a jump of the history end it first, and an undo in the middle of it takes back the stroke alone.
+- The model only shows: the buttons of `config/panels/DemoMapPanel.xml` name the document's own commands and `document.save`, which the editor runs.
+- A new map has no saved point before its first Save, so closing it asks.
+
 ## Content
 
 - `config/ApplicationConfig.xml` is the engine's file with `mode="Play"`. `DemoBindings.xml` and `DemoBoardBindings.xml` are registered for the cook in `DemoGame.cpp`. `UIStrings.xml` holds the words of the tour and of the panels, English and Russian.

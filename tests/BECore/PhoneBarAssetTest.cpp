@@ -4,12 +4,14 @@
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/RefCounted/New.h>
+#include <BECore/TestAppDocument.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
@@ -115,6 +117,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
+            AppDocuments::DestroyInstance();
             _index.Disarm();
             ImGui::DestroyContext();
             SetActiveImGuiFonts({});
@@ -284,6 +287,17 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(ClickText("Command palette"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kViewCommandPalette), 1u);
         EXPECT_EQ(FindEnding("Command palette"), nullptr) << "a pick closes the dropdown";
+    }
+
+    TEST_F(PhoneBarAssetTest, TheMoreDropdownOffersDocumentsOnlyWithAKind) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("more"));
+        EXPECT_EQ(FindEnding("Documents..."), nullptr);
+
+        ASSERT_TRUE(AppDocuments::GetInstance().Add(New<TestAppDocument>("number"_intern)));
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(ClickText("Documents..."));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kDocumentBrowse), 1u);
     }
 
     TEST_F(PhoneBarAssetTest, UndoAndRedoAreDisabledWhileTheUndoTargetHasNoStep) {

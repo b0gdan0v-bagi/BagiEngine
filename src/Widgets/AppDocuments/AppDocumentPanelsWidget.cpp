@@ -1,0 +1,94 @@
+#include "AppDocumentPanelsWidget.h"
+
+#include <Generated/AppDocumentPanelsWidget.gen.hpp>
+#include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
+#include <Widgets/EditorLayout/IEditorLayoutHost.h>
+#include <Widgets/EditorLayout/PhoneLayoutModel.h>
+
+namespace BECore {
+
+    namespace {
+
+        /// The Phone pages to arrange around the tool of @p document; null for a document without one, and where there are no pages
+        PhoneLayoutModel* PagesAroundTool(IAppDocument& document) {
+            IEditorLayoutHost* const host = EditorLayoutHostRegistry::GetInstance().Get();
+            return host != nullptr && document.GetViewportTool() != nullptr ? host->GetPhonePages() : nullptr;
+        }
+
+        /// Keeps @p panel from taking the Viewport away from the tool. A docked one is told to the pages at once, or the next `SetOpenPanels` would find it new and turn
+        /// to it; a floating one would cover the whole page of a paged layout
+        void KeepOffTheViewport(AssetPanelWidget& panel, PhoneLayoutModel& pages) {
+            const PanelAsset* const asset = panel.GetHolder().Current().Get();
+            if (asset == nullptr) {
+                return;
+            }
+            if (asset->window == PanelWindowKind::Docked) {
+                pages.NotifyOpened(PoolString::Intern(StringView(asset->id)));
+            } else if (asset->window == PanelWindowKind::Floating && IsPagedLayout(GetActiveEditorLayout())) {
+                panel.SetOpen(false);
+            }
+        }
+
+    }  // namespace
+
+    bool AppDocumentPanelsWidget::Initialize(IDeserializer& /*deserializer*/) {
+        Subscribe<EditorCommandEvent, &AppDocumentPanelsWidget::OnCommand>(this);
+        return true;
+    }
+
+    void AppDocumentPanelsWidget::Update() {
+        IAppDocument* const active = AppDocuments::GetInstance().GetActive();
+        if (active != _hosted) {
+            Host(active);
+        }
+        for (const IntrusivePtr<AssetPanelWidget>& panel : _panels) {
+            panel->Update();
+        }
+    }
+
+    void AppDocumentPanelsWidget::Host(IAppDocument* document) {
+        _panels.clear();
+        _hosted = document;
+        if (document == nullptr) {
+            return;
+        }
+        PhoneLayoutModel* const pages = PagesAroundTool(*document);
+        for (const StringView asset : document->GetPanelAssets()) {
+            IntrusivePtr<AssetPanelWidget> panel = New<AssetPanelWidget>();
+            panel->SetAsset(asset);
+            if (_configs != nullptr) {
+                panel->SetConfigManager(*_configs);
+            }
+            panel->SetHosted([document] {
+                // A panel outlives its document's Close by the rest of the frame
+                if (AppDocuments::GetInstance().GetActive() == document) {
+                    EditorUndoRegistry::GetInstance().Focus(*document);
+                }
+            });
+            panel->Connect();
+            panel->SetOpen(true);
+            if (pages != nullptr) {
+                KeepOffTheViewport(*panel, *pages);
+            }
+            _panels.push_back(std::move(panel));
+        }
+        if (pages != nullptr) {
+            pages->Open(EditorPanelIds::kViewport);
+        }
+    }
+
+    void AppDocumentPanelsWidget::OnCommand(const EditorCommandEvent& event) {
+        if (event.commandId.ToStringView() != EditorCommandIds::kDocumentShowPanels.View()) {
+            return;
+        }
+        for (const IntrusivePtr<AssetPanelWidget>& panel : _panels) {
+            if (!panel->IsOpen()) {
+                panel->SetOpen(true);
+            }
+        }
+    }
+
+}  // namespace BECore

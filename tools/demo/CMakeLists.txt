@@ -7,6 +7,7 @@ be_add_module(Demo LINK
     EventsModule
     AppsModule
     PhysicsModule
+    RuntimeModule  # the map document (src/Demo/Documents/) stands on the editor's document interface
     StressModule
 )
 be_add_app_reflection(DemoModule)

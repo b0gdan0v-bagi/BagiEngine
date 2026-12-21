@@ -6,7 +6,7 @@ The contract between the engine and an app. `Apps` provides `IApp` and `AppManag
 
 ## IApp
 
-`IApp.h` is the contract. `AppManager::GetEditorTools()` holds the active app's editor tools: cleared before its `Stop()` (and in `Shutdown()`), registered after the next `Start()` (`.claude/rules/apps-editor-tools.md`).
+`IApp.h` is the contract. `AppManager::GetEditorTools()` holds the active app's editor tools: cleared before its `Stop()` (and in `Shutdown()`), registered after the next `Start()` (`.claude/rules/apps-editor-tools.md`). A document the app brings into the editor (a map, a level) is no editor tool and no part of `IApp`: it is found by reflection and works with no app active (`src/Widgets/AppDocuments/CLAUDE.md`).
 
 ## Control API (`IControllableApp`, `AppControl`)
 

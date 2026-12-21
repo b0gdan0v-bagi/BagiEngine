@@ -198,7 +198,7 @@ Checks content as a whole and writes nothing: the active scene, or the open docu
 
 Lists the content documents the editor can edit: `{documents: [{dirty, file, id, kind, name, open, path, scope}]}` sorted by id.
 
-- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material). `scope` keeps `app` (the app's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
+- `kind` keeps one kind (scene, nodeFile, config, library, uiDocument, material, appDocument). `scope` keeps `app` (the app's content, the default of this tool), `editor` (the editor's own panel configs, `config/panels/`) or `all`. Editor run mode only.
 - Errors: `not_editor`, `invalid_params`.
 
 ## doc_open
@@ -293,7 +293,7 @@ Describes one reflected type: `{name, parent?, bases, purpose, icon, abstract, c
 
 The unsaved changes of the editor panels, and the kind of app: `{anyDirty, documents, appType?}`, the documents sorted by `id`.
 
-- A document is `{id, kind, name, dirty, path, file}`: `kind` is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or `doc_save`, for a document no panel holds) would write; `path` is the virtual path (`config/SceneConfig.xml`) and `file` the real file a save writes (the copy in the `content_overlay`, when one was given).
+- A document is `{id, kind, name, dirty, path, file}`: `kind` is scene, nodeFile, config, library, uiDocument, material or appDocument; `dirty` is what the panel's Save button (or `doc_save`, for a document no panel holds) would write; `path` is the virtual path (`config/SceneConfig.xml`) and `file` the real file a save writes (the copy in the `content_overlay`, when one was given).
 - `appType` is the type of the active app: `ProjectGame` is a data-only app, any other a C++ app (topic `start`, recipe "Which app is open"). Left out when no app is active, which is the editing mode: it is there while the app plays.
 - An app in the Play run mode is an error.
 

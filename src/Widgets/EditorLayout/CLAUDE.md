@@ -10,6 +10,7 @@ The editor's commands, hotkeys, settings and bars: `.claude/rules/widgets-module
 - **Who keeps.** A window without a document history, a menu and the command palette leave the target, so a command picked there acts on the panel the user worked in.
 - **The fallback** is the scene's target: another one gives it back when its panel closes (`Release`) and when it dies (`~IUndoTarget`).
 - **A new document with a history** implements `IUndoTarget`, claims on focus, releases when its panel closes and runs the two commands only while `IsTarget`; the `Edit` menu and the History panel then show it.
+- **An app's document** (`src/Widgets/AppDocuments/CLAUDE.md`) is one: it claims when it opens. While it is the target, the chord of `scene.save` runs `document.save` (`DispatchEditorHotkeys`): a person presses it on what they edit. The menu's Save Scene stays the scene's.
 
 ## The editor in a browser
 
@@ -45,7 +46,7 @@ One panel at a time under a bar of commands; the other `EditorLayoutKind` is Des
 What a finger needs beyond a mouse is behind `io.MouseSource == TouchScreen`, so a touch laptop in Desktop has it too and a mouse is unchanged; only the sizes and the tooltip delay follow the `Touch` profile. `TouchGesture` (no ImGui) tells the gestures apart and `ImGuiTouchInput` applies them.
 
 - **Gestures.** A drag scrolls the innermost window under the finger and lets a click-type item go with no click, unless the item keeps the drag (an edited slider, a scrollbar, a window move or resize, a text field). A long press is a right click, so every `BeginPopupContext*` opens as it is.
-- **The viewport** keeps its own press (`ViewportTouchCamera`; in Play and under the Alt flip fingers go to the app): one finger pans, two pinch, and a **tap clicks at the release**, because a press that turns into a pan must not select. A press on a gizmo handle keeps its drag. `ImGuiTouchInput::KeepPress()` after the image's item stops the adapter from releasing it or scrolling a window under it.
+- **The viewport** keeps its own press (`ViewportTouchCamera`; in Play and under the Alt flip fingers go to the app): one finger pans, two pinch, and a **tap clicks at the release**, because a press that turns into a pan must not select. A press on a gizmo handle keeps its drag. While the Viewport is an app document's (`src/Widgets/AppDocuments/CLAUDE.md`, "The viewport tool") one finger is the tool's and pans nothing. `ImGuiTouchInput::KeepPress()` after the image's item stops the adapter from releasing it or scrolling a window under it.
 - **Drag and drop does not start by touch** (a drag scrolls). A finger chooses a tree row on the release, a mouse on the press (`IsTreeRowChosen`, `ImGuiTheme.h`): use it in a new tree.
 
 ### Soft keyboard

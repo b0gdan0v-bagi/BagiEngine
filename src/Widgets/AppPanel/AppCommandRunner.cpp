@@ -4,6 +4,7 @@
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Control/JsonView.h>
 #include <BECore/Control/JsonWriter.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
@@ -36,11 +37,11 @@ namespace BECore {
     }
 
     void AppCommandRunner::OnCommand(const EditorCommandEvent& event) {
-        // An id of the editor's table is never an app's, even when an app's method reads the same
-        if (_tools == nullptr || FindEditorCommand(event.commandId) != nullptr) {
+        // An id of the editor's table or of a document's command is never the app's, even when an app's method reads the same
+        const StringView id = event.commandId.ToStringView();
+        if (_tools == nullptr || FindEditorCommand(event.commandId) != nullptr || AppDocuments::FindExistingCommand(id) != nullptr) {
             return;
         }
-        const StringView id = event.commandId.ToStringView();
         if (const IntrusivePtr<AppToolPanelEntry> panel = FindPanelOfViewCommand(*_tools, id)) {
             panel->open = !panel->open;
             return;

@@ -25,6 +25,7 @@
           <elements>
             <element type="PanelButton" id="undo" icon="undo-2" text="Undo" width="12" enableWhen="menu.canUndo" command="edit.undo" closePopup="true"/>
             <element type="PanelButton" id="redo" icon="redo-2" text="Redo" width="12" enableWhen="menu.canRedo" command="edit.redo" closePopup="true"/>
+            <element type="PanelButton" id="documents" icon="folder-open" text="Documents..." width="12" visible="menu.hasDocumentKinds" command="document.browse" closePopup="true"/>
             <element type="PanelButton" id="palette" icon="search" text="Command palette" width="12" command="view.commandPalette" closePopup="true"/>
             <element type="PanelButton" id="layoutAuto" icon="smartphone" text="Layout: Auto" width="12" command="view.layoutAuto" closePopup="true"/>
             <element type="PanelButton" id="layoutDesktop" icon="monitor" text="Layout: Desktop" width="12" command="view.layoutDesktop" closePopup="true"/>

@@ -30,6 +30,11 @@
       asset="EditorDialogsPanel" />
     <widget
       type="AssetPanelWidget"
+      asset="AppDocumentsPanel" />
+    <widget
+      type="AppDocumentPanelsWidget" />
+    <widget
+      type="AssetPanelWidget"
       asset="NewAppPanel" />
     <widget
       type="AssetPanelWidget"

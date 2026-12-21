@@ -115,7 +115,7 @@ TEXTS: dict[str, Text] = {
     ),
     "doc_list": Text(
         "Lists the content documents: id, kind, path, whether unsaved.",
-        {"kind": "scene, nodeFile, config, library, uiDocument or material", "scope": "app (default), editor or all"},
+        {"kind": "scene, nodeFile, config, library, uiDocument, material or appDocument", "scope": "app (default), editor or all"},
     ),
     "doc_open": Text(
         "Opens a content file; the answered `id` is the `document` of the doc tools.",

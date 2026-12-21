@@ -16,6 +16,7 @@ namespace BECore {
             static constexpr auto library = "library"_intern;
             static constexpr auto uiDocument = "uiDocument"_intern;
             static constexpr auto material = "material"_intern;
+            static constexpr auto appDocument = "appDocument"_intern;
         };
 
         struct ScopeNames {
@@ -40,6 +41,8 @@ namespace BECore {
                 return KindNames::uiDocument;
             case EditorDocumentKind::Material:
                 return KindNames::material;
+            case EditorDocumentKind::AppDocument:
+                return KindNames::appDocument;
         }
         return KindNames::scene;
     }

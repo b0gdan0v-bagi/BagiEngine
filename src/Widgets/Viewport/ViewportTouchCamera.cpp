@@ -50,7 +50,7 @@ namespace BECore {
         const bool twoFingers = input.fingerCount >= 2;
         if (!std::isfinite(finger.x) || !std::isfinite(finger.y) || !std::isfinite(finger.seconds) || (twoFingers && (!input.first.IsFinite() || !input.second.IsFinite()))) {
             ViewportTouchResult unchanged;
-            unchanged.panning = _active && !_taken && (_pinched || _gesture.GetPhase() == TouchPhase::Scrolling);
+            unchanged.panning = _active && !_taken && (_pinched || (input.oneFingerPans && _gesture.GetPhase() == TouchPhase::Scrolling));
             unchanged.taken = _active && (_taken || _pinched || _gesture.GetPhase() != TouchPhase::Pending);
             return unchanged;
         }
@@ -76,13 +76,14 @@ namespace BECore {
             result.taken = true;
             return result;
         }
-        if (!_pinched && twoFingers && (step.phase == TouchPhase::Pending || step.phase == TouchPhase::Scrolling)) {
+        // A long press is its own gesture only for a finger that would pan; a finger that does something else is held still on purpose
+        if (!_pinched && twoFingers && (step.phase == TouchPhase::Pending || step.phase == TouchPhase::Scrolling || !input.oneFingerPans)) {
             _pinched = true;
             _pinching = false;
         }
         if (_pinched) {
             result = Pinch(input);
-        } else if (step.phase == TouchPhase::Scrolling) {
+        } else if (step.phase == TouchPhase::Scrolling && input.oneFingerPans) {
             result.pan = {step.dx, step.dy};
             result.panning = true;
         }

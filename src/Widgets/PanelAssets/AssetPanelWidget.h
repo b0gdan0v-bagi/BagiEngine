@@ -2,6 +2,7 @@
 
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <BECore/Widgets/IWidget.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetHolder.h>
 #include <BECore/Widgets/PanelAssets/PanelBinding.h>
@@ -56,6 +57,8 @@ namespace BECore {
      * With no game active (the registry is empty while the scenes are edited) such a name is an `unknown command` issue, and the asset turns valid when a game that registers it starts. The asset's
      * own `command` stays an editor row.
      *
+     * **Document commands.** A name may also be `<kind>.<name>` of an app's document kind (`AppDocuments`), which is there whether an app is active or not.
+     *
      * **Not offered.** An asset whose `command` the editor's host does not offer (`EditorHost.h`) is a panel the host cannot run: it stays closed, makes no model and no
      * window, and its command does nothing.
      *
@@ -72,6 +75,8 @@ namespace BECore {
         ~AssetPanelWidget() override;
 
         bool Initialize(IDeserializer& deserializer) override;
+        /// What `Initialize` does, for a widget that makes this one itself: the subscriptions and the first load of the asset
+        void Connect();
         void Update() override;
         void Draw() override;
 
@@ -83,6 +88,13 @@ namespace BECore {
 
         /// Names the config to read, as the `asset` attribute does; call before `Initialize`
         void SetAsset(StringView name);
+
+        /// Makes this a panel another widget hosts: no workspace keeps it, and @p onFocus hears the focus arriving at its window. Call before `Connect`
+        void SetHosted(MoveOnlyFunction<void()> onFocus);
+
+        [[nodiscard]] bool IsKeptByWorkspaces() const override {
+            return !_onHostedFocus;
+        }
 
         [[nodiscard]] bool IsOpen() const override {
             return _open;
@@ -171,10 +183,11 @@ namespace BECore {
         [[nodiscard]] const AppEditorTools* AppTools() const;
         /// 0 without a registry
         [[nodiscard]] uint64_t RegistryVersion() const;
-        /// The load's predicate: an editor command, or, while a game is active, one of its registered commands
+        /// The load's predicate: an editor command, a command of a document kind, or, while a game is active, one of its registered commands
         bool IsKnownCommand(StringView name);
 
         BE_REFLECT_FIELD String _asset;
+        MoveOnlyFunction<void()> _onHostedFocus;  // empty while nobody hosts it
         PanelAssetHolder _holder;
         PanelInterpreter _interpreter;
         PanelDataSources _sources;

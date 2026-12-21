@@ -2,6 +2,7 @@
 
 #include <BECore/GameManager/CoreManager.h>
 #include <Generated/MainMenuModel.gen.hpp>
+#include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/AppUpdate/AppUpdater.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
@@ -96,6 +97,10 @@ namespace BECore {
         const bool takesSteps = target.TakesSteps();
         _view.canUndo = takesSteps && target.GetHistory().CanUndo();
         _view.canRedo = takesSteps && target.GetHistory().CanRedo();
+
+        const AppDocuments& documents = AppDocuments::GetInstance();
+        _view.hasDocumentKinds = !documents.GetDocuments().empty();
+        _view.documentOpen = documents.GetActive() != nullptr;
 
         ReadLayoutChoice();
         FollowReleaseCheck();

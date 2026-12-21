@@ -5,6 +5,7 @@
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <Generated/EditorCommandControl.gen.hpp>
+#include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/KeyChord.h>
@@ -67,6 +68,10 @@ namespace BECore {
 
         /// The first panel that owns the row as a button when every such panel is closed (a button acts only while its panel is open); null when one is open or none owns it
         IPanelControl* FindClosedOwner(StringView commandId) {
+            // A command of a document kind is run by the Documents model, whatever panel has a button of it
+            if (AppDocuments::FindExistingCommand(commandId) != nullptr) {
+                return nullptr;
+            }
             const ButtonOwners owners = FindButtonOwners(commandId);
             return owners.open == nullptr ? owners.first : nullptr;
         }

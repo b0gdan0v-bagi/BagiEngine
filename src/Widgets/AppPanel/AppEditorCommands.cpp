@@ -1,6 +1,7 @@
 #include "AppEditorCommands.h"
 
 #include <Apps/AppEditorTools.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
 
 namespace BECore {
 
@@ -25,35 +26,47 @@ namespace BECore {
 
     void AppEditorCommands::Sync(const AppEditorTools* tools) {
         const uint64_t toolsVersion = tools != nullptr ? tools->GetVersion() : 0;
-        if (tools == _tools && toolsVersion == _toolsVersion) {
+        const AppDocuments* documents = AppDocuments::IsInstanceCreated() ? &AppDocuments::GetInstance() : nullptr;
+        const uint64_t documentsVersion = documents != nullptr ? documents->GetCommandsVersion() : 0;
+        if (documentsVersion == 0) {
+            documents = nullptr;
+        }
+        if (tools == _tools && toolsVersion == _toolsVersion && documents == _documents && documentsVersion == _documentsVersion) {
             return;
         }
         _tools = tools;
         _toolsVersion = toolsVersion;
+        _documents = documents;
+        _documentsVersion = documentsVersion;
         ++_version;
         _titles.clear();
         _rows.clear();
-        if (tools == nullptr) {
-            return;
-        }
 
         Vector<PoolString> ids;
-        const auto add = [this, &ids](const String& id, String title) {
+        if (documents != nullptr) {
+            for (const UniquePtr<AppDocumentCommandEntry>& command : documents->GetCommands()) {
+                ids.push_back(command->id);
+                _titles.push_back(command->title);
+            }
+        }
+        const auto add = [this, &ids, documents](const String& id, String title) {
             const StringView text(id.data(), id.size());
-            if (FindEditorCommand(text) != nullptr) {
-                LOG_WARNING("[AppEditorCommands] '{}' is a command of the editor, so the palette does not list the app's", id);
+            if (FindEditorCommand(text) != nullptr || (documents != nullptr && documents->FindCommand(text) != nullptr)) {
+                LOG_WARNING("[AppEditorCommands] '{}' is a command of the editor or of a document, so the palette does not list the app's", id);
                 return;
             }
             ids.push_back(PoolString::Intern(text));
             _titles.push_back(std::move(title));
         };
-        const StringView app = tools->GetAppName().ToStringView();
-        for (const IntrusivePtr<AppToolCommandEntry>& entry : tools->GetCommands()) {
-            add(entry->method, Format("{}: {}", app, entry->command.title));
-        }
-        const StringView prefix(tools->GetPrefix().data(), tools->GetPrefix().size());
-        for (const IntrusivePtr<AppToolPanelEntry>& entry : tools->GetPanels()) {
-            add(PanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", app, entry->panel.title));
+        if (tools != nullptr) {
+            const StringView app = tools->GetAppName().ToStringView();
+            for (const IntrusivePtr<AppToolCommandEntry>& entry : tools->GetCommands()) {
+                add(entry->method, Format("{}: {}", app, entry->command.title));
+            }
+            const StringView prefix(tools->GetPrefix().data(), tools->GetPrefix().size());
+            for (const IntrusivePtr<AppToolPanelEntry>& entry : tools->GetPanels()) {
+                add(PanelViewCommand(prefix, StringView(entry->panel.id.data(), entry->panel.id.size())), Format("{}: Panel {}", app, entry->panel.title));
+            }
         }
         if (ids.empty()) {
             return;
