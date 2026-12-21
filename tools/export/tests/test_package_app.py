@@ -621,10 +621,9 @@ def test_a_dry_run_shows_the_plain_build_of_a_game_app(tmp_path, capsys, config,
     assert str(Path("dist") / f"{TARGET}-app" / APP) in output
 
 
-@pytest.mark.parametrize("system", ["Windows", "Linux"])
-def test_a_game_app_is_made_on_macos_only(tmp_path, capsys, system):
+def test_a_game_app_is_made_on_macos_and_windows_only(tmp_path, capsys):
     code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--play", "--dry-run"],
-                       system=system)
+                       system="Linux")
 
     assert code == 1
     assert last_line(capsys).startswith("== export failed: ")

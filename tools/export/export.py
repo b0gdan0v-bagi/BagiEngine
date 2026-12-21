@@ -61,21 +61,27 @@ SERVE_HOST = "127.0.0.1"  # this machine only: the page is served to whoever exp
 STEPS = ("configure", "build", "package")
 DESKTOP = "desktop"
 WEB = "web"
-# By the host's system: the build of the editor's app; an app's macOS app (--play) takes the plain preset, on macOS only
-PLAY_APP_SYSTEM = "Darwin"
+# The system of the macOS app: its signing, --chat and --zip-name; --play is made on it and on Windows
+MAC_APP_SYSTEM = "Darwin"
+PLAY_APP_SYSTEMS = ("Darwin", "Windows")
+# By the host's system: the build of the editor's app; an app's own app (--play) takes the plain preset
 APP_PRESETS = {
     "Darwin": {"release": "macos-release-editor", "debug": "macos-debug"},
     "Windows": {"release": "windows-clang-release", "debug": "windows-clang-debug"},
 }
+EDITOR_DEFINITION = "-DBE_WITH_EDITOR=ON"
+STATIC_DEFINITIONS = ("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded", "-DENGINE_STATIC_SDL=ON",
+                      "-DSDLIMAGE_DEPS_SHARED=OFF", "-DSDLIMAGE_WEBP_SHARED=OFF", "-DSDLIMAGE_TIF_SHARED=OFF")
 APP_DEFINITIONS = {
     # The app's oldest system and its processor, whatever the machine that builds it
     "Darwin": (f"-DCMAKE_OSX_DEPLOYMENT_TARGET={package_app.MINIMUM_SYSTEM}", f"-DCMAKE_OSX_ARCHITECTURES={package_app.ARCHITECTURE}"),
     # The editor, which a release preset leaves out, and the C runtime, SDL and the image codecs inside the executable
-    "Windows": ("-DBE_WITH_EDITOR=ON", "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded", "-DENGINE_STATIC_SDL=ON",
-                "-DSDLIMAGE_DEPS_SHARED=OFF", "-DSDLIMAGE_WEBP_SHARED=OFF", "-DSDLIMAGE_TIF_SHARED=OFF"),
+    "Windows": (EDITOR_DEFINITION, *STATIC_DEFINITIONS),
 }
 # Added to the app's build folder: what it defines stays in a CMake cache, which a plain export of the same preset must not read
 APP_BUILD_SUFFIX = "-app"
+# An app's own Windows app has no editor, and the editor's `-app` folder keeps BE_WITH_EDITOR=ON in its cache
+PLAY_BUILD_SUFFIX = "-play-app"
 # The content folders of a web page: empty for the sources, else what takes the place of their config/ (cmake/BagiWeb.cmake)
 WEB_CONTENT_DEFINITION = "-DENGINE_WEB_COOKED_DIR="
 # The page has no shader tools: the shaders a desktop build cooked (tools/web/shader_cook.py), kept by both configures
@@ -272,10 +278,10 @@ def signer_of_the_app(env: dict, required: bool, security: package_app.Security)
 def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str, emsdk_dir: Path,
            otool: package_app.Otool, imports: package_windows.Imports, security: package_app.Security) -> Path:
     """Runs the steps of `build` and returns the package folder."""
-    if (args.chat or args.zip_name is not None or args.require_identity) and system != PLAY_APP_SYSTEM:
+    if (args.chat or args.zip_name is not None or args.require_identity) and system != MAC_APP_SYSTEM:
         raise ExportError("--chat, --zip-name and --require-identity are the macOS app's")
-    if args.play and system != PLAY_APP_SYSTEM:
-        raise ExportError("--app --play makes an app's macOS app, on macOS")
+    if args.play and system not in PLAY_APP_SYSTEMS:
+        raise ExportError("--app --play makes an app's own app, on macOS or Windows")
     if args.app and system not in APP_PRESETS:
         raise ExportError("--app makes the editor's package for the host, on macOS or Windows")
     if args.exe:
@@ -289,7 +295,9 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         preset = args.preset or APP_PRESETS[system][args.config]
     else:
         preset = args.preset or (f"{WEB}-{args.config}" if web else preset_for(args.config, system))
-    build_dir = project / "build" / "export" / (preset + APP_BUILD_SUFFIX if args.app else preset)
+    # Only the editor's Windows build defines BE_WITH_EDITOR, so only there the plain build needs a folder of its own
+    suffix = PLAY_BUILD_SUFFIX if args.play and system == "Windows" else APP_BUILD_SUFFIX
+    build_dir = project / "build" / "export" / (preset + suffix if args.app else preset)
     name = f"{target}-app" if args.app else f"{target}-{WEB}-{args.config}" if web else f"{target}-{args.config}"
     out = (args.out or project / "dist" / name).resolve()
     manifest_file = build_dir / "export" / f"{target}.json"
@@ -310,7 +318,7 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
         say(f"== step {number}/{len(STEPS)}: {STEPS[number - 1]}")
 
     identity = None
-    if args.app and system == PLAY_APP_SYSTEM and not args.dry_run:
+    if args.app and system == MAC_APP_SYSTEM and not args.dry_run:
         # Before the long build: a machine without the certificate is told at once
         identity = signer_of_the_app(env, args.require_identity, security)
 
@@ -328,7 +336,10 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
                 shader_dir = shader_cook.cook_shader_dir(project, target, shader_cook.host_preset(system), run, args.dry_run)
         except shader_cook.ShaderCookError as error:
             raise ExportError(str(error)) from None
-    configure, build = build_commands(build_dir, preset, target, args.platform, shader_dir, APP_DEFINITIONS[system] if args.app else ())
+    app_definitions = APP_DEFINITIONS[system] if args.app else ()
+    if args.play:
+        app_definitions = tuple(definition for definition in app_definitions if definition != EDITOR_DEFINITION)
+    configure, build = build_commands(build_dir, preset, target, args.platform, shader_dir, app_definitions)
     run_step("configure", configure)
     if web:
         content = build_dir / package_web.CONTENT_FOLDER
@@ -349,11 +360,14 @@ def export(args: argparse.Namespace, cancel: Cancel, runner: Runner, system: str
 
     announce(3)
     if args.dry_run:
-        app_name = f"{target}.app" if args.play else package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
+        if args.play:
+            app_name = target if system == "Windows" else f"{target}.app"
+        else:
+            app_name = package_windows.APP_FOLDER if system == "Windows" else package_app.BUNDLE_NAME
         say(f"would package {target} into {out / app_name} and its zip" if args.app else f"would package {target} into {out}{without}")
     elif args.app and system == "Windows":
         package_windows.package(manifest_file, out, project_dir=project, runner=run, imports=imports, release_url=args.release_url,
-                                checkpoint=cancel.check)
+                                checkpoint=cancel.check, play=args.play, release=args.config == "release")
     elif args.app:
         package_app.package(manifest_file, out, project_dir=project, runner=run, otool=otool, play=args.play,
                             release=args.config == "release", release_url=args.release_url, chat=args.chat, archive_name=args.zip_name,
@@ -450,7 +464,8 @@ def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
                        "into the page and no cook is run (default: this OS's release preset cooks <target>Cook first)")
     build.add_argument("--app", action="store_true", help="make the editor as one download for this system, macOS (BagiEngine.app) or "
                        "Windows (a BagiEngine folder), and a zip of it (default folder <project>/dist/<target>-app)")
-    build.add_argument("--play", action="store_true", help="with --app, on macOS: make the app's own macOS app, <target>.app, not the editor")
+    build.add_argument("--play", action="store_true", help="with --app: make the app's own app, <target>.app on macOS, a <target> "
+                       "folder on Windows, not the editor")
     build.add_argument("--release-url", metavar="URL", help="with --app: the https:// or file:// address the app asks for a newer release")
     build.add_argument("--chat", action="store_true", help="with --app, the editor's: it opens the Chat workspace")
     build.add_argument("--zip-name", metavar="NAME", help="with --app: the file name of the zip (default BagiEngine-<version>-macos-arm64.zip)")

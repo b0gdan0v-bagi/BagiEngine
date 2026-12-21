@@ -144,13 +144,14 @@ def editor_bundle_id(target: str) -> str:
     return EDITOR_BUNDLE_IDS.get(target, BUNDLE_ID)
 
 
-def play_application_config(manifest: Manifest) -> bytes:
-    """The application config of an app's macOS app: the file the app reads, set to draw over Metal and to start the app."""
+def play_application_config(manifest: Manifest, overlay_folder: Path = PLATFORM_CONFIG) -> bytes:
+    """The application config of an app's own app: the file the app reads, with the renderers of the platform's `overlay_folder`
+    (macOS: Metal, Windows: Vulkan and the SDL renderer when it cannot start) and `mode="Play"`."""
     sources = [root / "config" / APPLICATION_CONFIG_NAME for root in (manifest.app_root, manifest.engine_root)]
     source = next((path for path in sources if path.is_file()), None)
     if source is None:
         raise PackageError(f"there is no {sources[0]} and no {sources[1]}")
-    overlay = scenes.root_attributes((PLATFORM_CONFIG / APPLICATION_CONFIG_NAME).read_bytes())
+    overlay = scenes.root_attributes((overlay_folder / APPLICATION_CONFIG_NAME).read_bytes())
     values = {name: overlay[name] for name in RENDERER_ATTRIBUTES}
     text = scenes.set_root_attributes(source.read_bytes(), {**values, "mode": PLAY_MODE})
     if text is None:

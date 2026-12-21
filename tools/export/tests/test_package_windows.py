@@ -11,6 +11,7 @@ from export_support import TARGET, FakeGame, tree, write
 
 import export
 import package_windows
+import scenes
 from package_desktop import PackageError
 
 VERSION = "1.2.3"
@@ -21,8 +22,8 @@ class WindowsGame(FakeGame):
     """A FakeGame built for Windows: the executable is an .exe, the one library is the Vulkan loader; with the engine's version header
     and the game's templates."""
 
-    def __init__(self, root: Path, preset: str = "preset"):
-        super().__init__(root, preset)
+    def __init__(self, root: Path, preset: str = "preset", version: str | None = None):
+        super().__init__(root, preset, version)
         self.executable = self.executable.rename(self.executable.with_name(f"{TARGET}.exe"))
         self.library = self.library.rename(self.library.with_name("vulkan-1.dll"))
         # Through the data: a path of a Windows host has backslashes in the JSON text
@@ -205,6 +206,185 @@ def test_a_dry_run_shows_the_static_build_with_the_editor(tmp_path, capsys, conf
     assert list(tmp_path.iterdir()) == []
 
 
+# An app's own app: its folder and zip are named after the target, the content has no templates and the config starts the app
+APP_CONFIG = """<?xml version="1.0"?>
+<root type="SDL3ApplicationFabric" renderer="Own" path="config/GameWindow.xml">
+  <clearColor r="1" g="2" b="3" a="255" />
+</root>
+"""
+PLAY_ZIP = f"{TARGET}-windows-x64.zip"
+PLAY_FILES = {
+    f"{TARGET}.exe", "vulkan-1.dll", "bagi-package.txt", "THIRD_PARTY_NOTICES.txt",
+    "content/engine/config/App.bin", "content/engine/config/shaders/Layer0.shaderbin", "content/engine/assets/art/engine.png",
+    "content/app/config/App.bin", "content/app/config/shaders/Layer1.shaderbin", "content/app/assets/art/game.png",
+    "content/platform/config/ApplicationConfig.xml",
+}
+
+
+def make_play(tmp_path, **extra) -> tuple[WindowsGame, Path]:
+    game = WindowsGame(tmp_path)
+    write(game.app_root / "config" / "ApplicationConfig.xml", APP_CONFIG)
+    return game, make(game, tmp_path / "out", play=True, imports=imports_of(**{TARGET: ["vulkan-1.dll"]}), **extra)
+
+
+def test_an_app_package_is_a_folder_named_after_the_target_and_its_zip(tmp_path):
+    _, out = make_play(tmp_path, release=True)
+
+    assert files_of(out) == {"bagi-package.txt", PLAY_ZIP, *(f"{TARGET}/{name}" for name in PLAY_FILES)}
+    assert (out / "bagi-package.txt").read_text(encoding="utf-8") == f"{TARGET}/{TARGET}.exe\n"
+    # `app`, not `editor`: the writes go to a folder of the app's own
+    assert (out / TARGET / "bagi-package.txt").read_text(encoding="utf-8") == f"{TARGET}.exe\napp\n"
+    with zipfile.ZipFile(out / PLAY_ZIP) as packed:
+        assert packed.namelist() == sorted(f"{TARGET}/{name}" for name in PLAY_FILES)
+
+
+def test_a_debug_app_package_ships_the_xml_and_the_cooked_shaders(tmp_path):
+    _, out = make_play(tmp_path)
+
+    assert {name for name in files_of(out / TARGET) if name.startswith("content/") and "platform" not in name} == {
+        "content/engine/config/App.xml", "content/engine/config/shaders/Draw.shader", "content/engine/config/shaders/Layer0.shaderbin",
+        "content/engine/assets/art/engine.png", "content/app/config/App.xml", "content/app/config/ApplicationConfig.xml",
+        "content/app/config/shaders/Layer1.shaderbin", "content/app/assets/art/game.png"}
+
+
+def test_an_app_package_draws_over_vulkan_and_starts_the_app_with_the_rest_of_its_own_config(tmp_path):
+    _, out = make_play(tmp_path, release=True)
+
+    text = (out / TARGET / "content/platform/config/ApplicationConfig.xml").read_text(encoding="utf-8")
+
+    assert scenes.root_attributes(text.encode()) == {
+        "type": "SDL3ApplicationFabric", "renderer": "VulkanRendererBackend", "fallbackRenderer": "SDLRendererBackend",
+        "path": "config/GameWindow.xml", "mode": "Play"}
+    assert '<clearColor r="1" g="2" b="3" a="255" />' in text
+
+
+def test_an_app_package_takes_the_engines_config_when_the_app_has_none(tmp_path):
+    game = WindowsGame(tmp_path)
+    write(game.engine_root / "config" / "ApplicationConfig.xml", '<root type="Fabric" renderer="Own" path="config/Engine.xml"/>')
+
+    out = make(game, tmp_path / "out", play=True, imports=imports_of(**{TARGET: ["vulkan-1.dll"]}))
+
+    root = scenes.root_attributes((out / TARGET / "content/platform/config/ApplicationConfig.xml").read_bytes())
+    assert root["path"] == "config/Engine.xml" and root["mode"] == "Play"
+
+
+def test_an_app_without_an_application_config_is_refused_before_anything_is_written(tmp_path):
+    with pytest.raises(PackageError, match="ApplicationConfig.xml"):
+        make(WindowsGame(tmp_path), tmp_path / "out", play=True)
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_cook_of_an_app_package_runs_without_the_platform_layer(tmp_path):
+    cook = FakeCook()
+
+    make_play(tmp_path, release=True, cook=cook)
+
+    assert [Path(command[0]).name for command in cook.calls] == [f"{TARGET}.exe"]
+    assert cook.had_platform is False
+
+
+def test_a_compiler_runtime_is_refused_in_an_app_package_too(tmp_path):
+    game = WindowsGame(tmp_path)
+    write(game.app_root / "config" / "ApplicationConfig.xml", APP_CONFIG)
+
+    with pytest.raises(PackageError, match="compiler runtime"):
+        make(game, tmp_path / "out", play=True, imports=imports_of(**{TARGET: ["vcruntime140.dll"]}))
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_failed_cook_keeps_the_previous_app_package(tmp_path):
+    game, out = make_play(tmp_path, release=True)
+    write(game.app_root / "config" / "New.xml")
+    before = tree(tmp_path)
+
+    with pytest.raises(PackageError, match="cook failed"):
+        make(game, out, play=True, release=True, cook=FakeCook(code=1), imports=imports_of(**{TARGET: ["vulkan-1.dll"]}))
+
+    assert tree(tmp_path) == before
+
+
+def test_an_app_package_asks_for_no_newer_release(tmp_path):
+    with pytest.raises(PackageError, match="release-url"):
+        make(WindowsGame(tmp_path), tmp_path / "out", play=True, release_url="https://example.com/latest.json")
+
+
+def run_play_export(game, *extra, system="Windows"):
+    cook = FakeCook()
+
+    def runner(command, cwd, env, cancel):
+        # The configure and the build are stood in for by the fake game, whose manifest is already there
+        return 0 if command[0] == "cmake" else cook(command, cwd)
+
+    return export.main(["build", "--project", str(game.project), "--target", TARGET, "--config", "release", "--app", "--play", *extra],
+                       runner=runner, system=system, imports=imports_of(**{TARGET: ["vulkan-1.dll"]}))
+
+
+def test_the_command_packages_the_app_from_the_build_folder_of_its_own(tmp_path, capsys):
+    game = WindowsGame(tmp_path, preset="windows-clang-release-play-app")
+    write(game.app_root / "config" / "ApplicationConfig.xml", APP_CONFIG)
+
+    code = run_play_export(game)
+
+    out = game.project.resolve() / "dist" / f"{TARGET}-app"
+    assert code == 0
+    assert capsys.readouterr().out.strip().splitlines()[-1] == f"== export ok: {out}"
+    assert files_of(out) == {"bagi-package.txt", PLAY_ZIP, *(f"{TARGET}/{name}" for name in PLAY_FILES)}
+
+
+@pytest.mark.parametrize("config, preset", [("release", "windows-clang-release"), ("debug", "windows-clang-debug")])
+def test_a_dry_run_shows_the_static_build_without_the_editor(tmp_path, capsys, config, preset):
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", config, "--app", "--play", "--dry-run"],
+                       system="Windows")
+
+    output = capsys.readouterr().out
+    assert code == 0
+    # The editor's folder holds BE_WITH_EDITOR=ON in its cache
+    assert f"cmake --preset {preset} -B {tmp_path.resolve() / 'build' / 'export' / f'{preset}-play-app'} " in output
+    assert "-DBE_WITH_EDITOR" not in output
+    for definition in ("-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded", "-DENGINE_STATIC_SDL=ON", "-DENGINE_BUILD_TESTS=OFF"):
+        assert definition in output
+    assert f"would package {TARGET} into {tmp_path.resolve() / 'dist' / f'{TARGET}-app' / TARGET} and its zip" in output
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("extra", [["--zip-name", "Own.zip"], ["--require-identity"]])
+def test_the_macos_options_stay_refused_on_windows(tmp_path, capsys, extra):
+    code = export.main(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--play", "--dry-run",
+                        *extra], system="Windows")
+
+    assert code == 1
+    assert capsys.readouterr().out.strip().splitlines()[-1].startswith("== export failed: ")
+
+
+def test_chat_stays_the_editors_option(tmp_path):
+    with pytest.raises(SystemExit) as refused:
+        export.parse_arguments(["build", "--project", str(tmp_path), "--target", TARGET, "--config", "release", "--app", "--play", "--chat"])
+
+    assert refused.value.code == 2
+
+
+@pytest.mark.parametrize("name", [f"{TARGET}/{TARGET}.exe", f"{TARGET}/{TARGET}"])
+def test_run_starts_an_app_package_as_its_own_config_says(tmp_path, monkeypatch, name):
+    executable = write(tmp_path / "package" / name)
+    write(tmp_path / "package" / "bagi-package.txt", f"{name}\n")
+    started = []
+    monkeypatch.setattr(export.subprocess, "Popen", lambda command, **options: started.append(command))
+    monkeypatch.setattr(export.subprocess, "DETACHED_PROCESS", 0, raising=False)
+    monkeypatch.setattr(export.subprocess, "CREATE_NEW_PROCESS_GROUP", 0, raising=False)
+
+    assert export.main(["run", "--dir", str(tmp_path / "package")]) == 0
+
+    assert started == [[str(executable.resolve())]]
+
+
+@pytest.mark.parametrize("name", ["../BagiEngine/BagiEngine.exe", "BagiEngine/Other.exe", "x/BagiEngine/BagiEngine.exe",
+                                  "BagiEngine/BagiEngine.bat", "../../..exe", "./..exe", "..\\..\\..exe", "a\\b/a\\b", "/", "Game/"])
+def test_only_the_executable_of_the_package_folder_counts(name):
+    assert not package_windows.is_app_executable(name)
+
+
 @pytest.mark.parametrize("name", ["BagiEngine/BagiEngine.exe", "BagiEngine/BagiEngine"])
 def test_run_starts_the_editor_of_a_package_without_forcing_the_game(tmp_path, monkeypatch, name):
     executable = write(tmp_path / "package" / name)
@@ -220,7 +400,5 @@ def test_run_starts_the_editor_of_a_package_without_forcing_the_game(tmp_path, m
     assert started == [[str(executable.resolve())]]
 
 
-@pytest.mark.parametrize("name", ["../BagiEngine/BagiEngine.exe", "BagiEngine/Other.exe", "x/BagiEngine/BagiEngine.exe",
-                                  "BagiEngine/BagiEngine.bat"])
-def test_only_the_executable_of_the_package_folder_counts(name):
-    assert not package_windows.is_app_executable(name)
+def test_the_editors_executable_counts(tmp_path):
+    assert package_windows.is_app_executable("BagiEngine/BagiEngine.exe") and package_windows.is_app_executable("Game/Game")
