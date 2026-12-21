@@ -35,6 +35,16 @@ def test_android_presets_build_for_arm64_with_the_engine_toolchain_and_have_no_t
         assert name not in by_name(data["testPresets"])
 
 
+def test_the_editor_preset_is_a_release_build_whose_editor_wins_over_the_android_base():
+    data = presets()
+    inherits = by_name(data["configurePresets"])["android-editor"]["inherits"]
+    # The first preset of `inherits` wins a conflict, and `android` sets BE_WITH_EDITOR=OFF
+    assert inherits.index("editor") < inherits.index("android")
+    assert "release" in inherits
+    assert by_name(data["buildPresets"])["android-editor"]["configurePreset"] == "android-editor"
+    assert "android-editor" not in by_name(data["testPresets"])
+
+
 def fake_ndk(root: Path, version: str) -> Path:
     ndk = root / "ndk" / version
     toolchain = ndk / "build" / "cmake" / "android.toolchain.cmake"
@@ -102,3 +112,9 @@ def configure_description(tmp_path: Path, *arguments: str) -> dict:
 def test_the_build_description_names_the_cooked_shaders_of_the_cache_variable(tmp_path):
     assert configure_description(tmp_path / "none")["shaderDir"] == ""
     assert configure_description(tmp_path / "set", "-DENGINE_ANDROID_SHADER_DIR=/cook/Game")["shaderDir"] == "/cook/Game"
+
+
+@needs_cmake
+def test_the_build_description_says_whether_the_app_has_the_editor(tmp_path):
+    assert configure_description(tmp_path / "plain")["editor"] is False
+    assert configure_description(tmp_path / "editor", "-DBE_EDITOR_ENABLED=TRUE")["editor"] is True

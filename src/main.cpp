@@ -14,6 +14,9 @@
 // Renames main() below to SDL_main, which SDL's Java activity calls once the libraries are loaded
 #include <SDL3/SDL_main.h>
 #include <unistd.h>
+#if BE_WITH_EDITOR
+#include <BECore/Application/RunMode.h>
+#endif
 #endif
 
 #if !defined(__EMSCRIPTEN__) && !defined(PLATFORM_ANDROID)
@@ -133,6 +136,18 @@ int RunApplication(int argc, const char* const* argv) {
     const BECore::String overlayArgument = editLayer.Empty() ? BECore::String() : BECore::MakeContentOverlayArgument(editLayer);
     if (!editLayer.Empty()) {
         arguments.push_back(overlayArgument.c_str());
+    }
+    BECore::Application::GetInstance().SetArguments(static_cast<int>(arguments.size()), arguments.data());
+#elif defined(PLATFORM_ANDROID) && BE_WITH_EDITOR
+    // The launcher passes no arguments, and the mobile overlay's mode="Play" (the player APK's) wins over the app's config. A start
+    // that names a mode itself (BagiActivity, a debuggable APK) keeps it
+    BECore::Vector<const char*> arguments(argv, argv + argc);
+    bool modeNamed = false;
+    for (const BECore::StringView argument : arguments) {
+        modeNamed = modeNamed || argument == BECore::RunModeArguments::kEditor || argument == BECore::RunModeArguments::kPlay;
+    }
+    if (!modeNamed) {
+        arguments.push_back(BECore::RunModeArguments::kEditor.data());
     }
     BECore::Application::GetInstance().SetArguments(static_cast<int>(arguments.size()), arguments.data());
 #else

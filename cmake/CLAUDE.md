@@ -9,7 +9,7 @@
 | macOS | `macos-debug`, `macos-release` (Clang + Ninja), `macos-release-editor`; `macos-profile` (profiler and allocation tracking, no editor), `macos-profile-tracy`, `macos-profile-editor`, `macos-release-stats` (`src/Modules/BECore/Profiler/HowToProfile.md`); `macos-rmlui-debug` / `-release`; `macos-asan`, `macos-tsan`, `macos-coverage`, `macos-time-trace` and `macos-fuzz`, `macos-fuzz-shipped` (the sections below) |
 | Windows | `windows-clang-{debug,release}` (default), `windows-clang-profile-editor`, `windows-clang-release-stats`, `windows-clang-asan`; `windows-msvc-{debug,release,release-editor}` are fallbacks (their PDBs break parallel builds now and then: `LNK1103`, `C1090`) |
 | Linux | `linux-server-release`, only for the room server, built in the Docker image of `tools/rooms/Dockerfile` with Postgres (`tools/rooms/README.md`); no app or test is built or checked on Linux. It keeps `CMAKE_POSITION_INDEPENDENT_CODE=OFF`: SDL_image would turn it ON, and the executables then fail against the PCH of the libraries ("is pie differs") |
-| Android | `android-debug`, `android-release`, `android-release-stats` (no tests, no editor); the APK takes the shaders of a desktop cook: `mobile/CLAUDE.md` |
+| Android | `android-debug`, `android-release`, `android-release-stats` (no editor), `android-editor` (`android-release` with the editor); no tests; the APK takes the shaders of a desktop cook: `mobile/CLAUDE.md` |
 | Web | `web-release`, `web-debug` (threaded: the page needs cross-origin isolation, which `tools/web/serve.py` and the Docker image send), their `-single-thread` and `-stats` variants, `web-editor` (the only one with the editor). Build only, no tests. The toolchain file finds the Emscripten SDK that `CI/scripts/setup_emsdk.py` installs once per machine; without it configure stops and names that command. The browser side: `tools/web/CLAUDE.md` |
 
 Per-machine settings go in `CMakeUserPresets.json` (git-ignored). Without presets: `cmake -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++`.
@@ -28,7 +28,7 @@ The Windows presets take `toolchains/windows.cmake`: it names the MSVC libraries
 
 - `AUTO` (default): ON except in a single-config Release, `RelWithDebInfo` or `MinSizeRel`. A multi-config generator picks sources at configure time, so `AUTO` is ON there.
 - `ON`: also in Release. `OFF`: none; **a Debug build ignores `OFF`** with a configure warning.
-- **A web build is the exception:** it has the editor only with `ON`, also in Debug, so a page never carries it by accident.
+- **A web or mobile build is the exception:** it has the editor only with `ON` (presets `web-editor`, `android-editor`), also in Debug, so a page or an APK never carries it by accident. On Android `src/main.cpp` adds `--editor`, over the `mode="Play"` of the mobile overlay.
 - The definition `BE_WITH_EDITOR=1|0` is on every target (`kEditorBuilt` in `BECore/Application/RunMode.h`); code that needs an editor header is guarded with `#if BE_WITH_EDITOR`.
 - What the run modes do with and without it: `src/Modules/BECore/CLAUDE.md`, "Run mode".
 
