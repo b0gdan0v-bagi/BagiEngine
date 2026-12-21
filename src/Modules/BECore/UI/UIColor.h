@@ -33,10 +33,6 @@ namespace BECore {
             return !token.Empty();
         }
 
-        [[deprecated("use HasToken")]] [[nodiscard]] constexpr bool IsToken() const {
-            return HasToken();
-        }
-
         /// Whether the colour paints anything: a token does (its theme decides the channels), a literal does with a non-zero alpha
         [[nodiscard]] constexpr bool IsVisible() const {
             return HasToken() || a != 0;

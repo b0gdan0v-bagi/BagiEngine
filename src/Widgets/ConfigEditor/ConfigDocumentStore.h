@@ -82,9 +82,6 @@ namespace BECore {
         /// Calls @p visit for every session, in no order; @p visit leaves the store as it is
         void ForEachSession(FunctionRef<void(ConfigDocumentSession&)> visit) const;
 
-        /// `ForEachSession` over the held sessions only
-        [[deprecated("use ForEachSession and FindHeld")]] void ForEachHeld(FunctionRef<void(ConfigDocumentSession&)> visit) const;
-
         /**
          * @brief The config @p name changed under its session: the edits are dropped and it is opened again, if it is still wanted
          *

@@ -2,7 +2,6 @@
 
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UIRectSpec.h>
-#include <BECore/Utils/AsciiText.h>
 #include <BECore/Utils/FunctionRef.h>
 
 namespace BECore {
@@ -89,10 +88,6 @@ namespace BECore {
         /// The number a variable's @p text stands for, clamped to @p minValue..@p maxValue; @p minValue for an empty or malformed text, a number that is not finite and a range that is empty or
         /// reversed
         [[nodiscard]] float ValueInRange(StringView text, float minValue, float maxValue);
-
-        [[deprecated("use AsciiText::TrimBlanks")]] [[nodiscard]] inline StringView Trim(StringView text) {
-            return AsciiText::TrimBlanks(text);
-        }
 
     }  // namespace UIText
 

@@ -2,7 +2,6 @@
 
 #include <BECore/UI/UIBoxMesh.h>
 #include <BECore/UI/UIColor.h>
-#include <BECore/Utils/AsciiText.h>
 
 namespace BECore::UIWebText {
 
@@ -10,10 +9,6 @@ namespace BECore::UIWebText {
 
     /// @p text without its leading and trailing white space (spaces, tabs and line breaks)
     [[nodiscard]] StringView TrimSpace(StringView text);
-
-    [[deprecated("use AsciiText::ToLowerString")]] [[nodiscard]] inline String ToLower(StringView text) {
-        return AsciiText::ToLowerString(text);
-    }
 
     /// The parts of @p text between @p separator characters that are outside parentheses and quotes, trimmed. Empty parts are kept
     [[nodiscard]] Vector<StringView> SplitTopLevel(StringView text, char separator);
@@ -23,12 +18,6 @@ namespace BECore::UIWebText {
 
     /// A CSS number with an optional `px` (`12`, `12px`, `.5`, `-3`). Other units give nullopt, and so do `inf` and `nan` (which the C++ parser reads)
     [[nodiscard]] Optional<float> ParsePixels(StringView text);
-
-    using WebColor [[deprecated("use UIColor")]] = UIColor;
-
-    [[deprecated("use UIText::FormatColorRef")]] [[nodiscard]] inline String FormatWebColor(const UIColor& color) {
-        return UIText::FormatColorRef(color);
-    }
 
     /// A CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` / `rgba()` (commas or spaces, alpha as a number 0 to 1 or a percent), `transparent` and a few names; or `var(--name)`
     /// with a legal token name (`UIThemes::IsValidToken`) and **no fallback value**, which is a token (`@name` in the generated XML). Nothing for anything else (`var(--name, red)` included)
@@ -67,7 +56,6 @@ namespace BECore::UIWebText {
 
     /// The layers a `box-shadow` can hold in the engine: the glow and the shadow of a box
     inline constexpr size_t kMaxShadowLayers = 2;
-    [[deprecated("use kMaxShadowLayers")]] inline constexpr size_t MaxShadowLayers = kMaxShadowLayers;
 
     /// The layers of a `box-shadow`, in the order of the text (the first is painted on top in CSS)
     struct BoxShadows {

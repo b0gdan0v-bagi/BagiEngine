@@ -19,8 +19,6 @@ namespace BECore {
 
     /// What Collect() needs to put the live canvas back, kept by the caller so a probe that repeats allocates nothing
     struct UIElementShapesScratch {
-        using SavedTransition [[deprecated("use UICanvasLayout::Probe::SavedTransition")]] = UICanvasLayout::Probe::SavedTransition;
-
         Vector<UICanvasLayout::Probe::SavedTransition> transitions;  ///< valid for the one call that fills it
         Vector<ElementMark> marks;
     };

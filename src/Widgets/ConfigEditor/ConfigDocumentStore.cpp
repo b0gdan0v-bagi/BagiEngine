@@ -124,14 +124,6 @@ namespace BECore {
         }
     }
 
-    void ConfigDocumentStore::ForEachHeld(FunctionRef<void(ConfigDocumentSession&)> visit) const {
-        for (const auto& [name, entry] : _sessions) {
-            if (entry.held) {
-                visit(*entry.session);
-            }
-        }
-    }
-
     bool ConfigDocumentStore::DropForChange(PoolString name) {
         const auto it = _sessions.find(name);
         if (it == _sessions.end()) {
