@@ -564,6 +564,25 @@ def test_the_mcp_scene_tools_send_a_node_id_as_a_number_and_digits_in_a_text_as_
         assert [(type(params["node"]), params["node"]) for params in requests_of(server, method)] == [(int, 7), (str, "7")], method
 
 
+def test_the_mcp_scene_tools_refuse_a_node_that_is_no_id_and_keep_a_path_that_reads_as_json(server):
+    mcp = pytest.importorskip("mcp")
+
+    async def run() -> None:
+        parameters = mcp.StdioServerParameters(command=sys.executable, args=[str(TOOL_DIR / "bagi_mcp.py")])
+        async with mcp.Client(parameters) as client:
+            assert not (await client.call_tool("connect", {"port": server.port})).is_error
+            for node in (True, 7.0):
+                assert (await client.call_tool("scene_get", {"node": node, "component": "C"})).is_error, node
+                assert (await client.call_tool("scene_tree", {"node": node})).is_error, node
+            for node in ("null", "[1]"):
+                assert not (await client.call_tool("scene_get", {"node": node, "component": "C"})).is_error, node
+                assert not (await client.call_tool("scene_tree", {"node": node})).is_error, node
+
+    asyncio.run(run())
+    for method in ("scene_get", "scene_tree"):
+        assert [params["node"] for params in requests_of(server, method)] == ["null", "[1]"], method
+
+
 def test_the_mcp_run_until_refuses_none_or_two_conditions_without_a_call(server):
     mcp = pytest.importorskip("mcp")
 

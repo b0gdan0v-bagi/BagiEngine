@@ -31,7 +31,7 @@ Reads a component of a node of the active scene: `{node, id, component, path, va
 - The answer has both the path and the id, and `node` is the node's path now when you gave the id.
 - `component` is a type name of the node's components ("TransformComponent"); `index` picks one of several of that type, from 0; `path` is one field ("x", "color.r").
 - A UI element shows its style in `fields` as flat values (`width`), but a path goes through `style`: `elements[0].style.width.value` and `elements[0].style.width.unit`. A `not_found` message names where a member lies.
-- Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`, `too_long`.
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, and for `path` `invalid_path`, `not_found`, `not_a_value`.
 
 ## scene_set
 <!-- keywords: scene_set, set field, write value, change a field, component field -->
@@ -42,7 +42,7 @@ Writes one field of a component of a node, as an edit in the editor's inspector 
 - No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).
 - One leaf at a time: a colour is `path="color.r"`, `value=200` (integers 0 to 255, then `g`, `b`, `a`); the whole `color`, as an object or a string, is refused (`invalid_params`, `not_a_value`). scene_put writes it whole.
 - A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Play mode only a text the app already knows, or "". A refused text is the error `interning`.
-- Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `too_long`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
+- Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
 
 ## scene_set_node
 <!-- keywords: scene_set_node, node layer, draw layer, order -->
