@@ -49,7 +49,8 @@ target_link_libraries(VulkanModule PUBLIC
     Vulkan::Headers
 )
 
-# Link against the Vulkan loader: prefer VULKAN_SDK (cmake/BagiEngine.cmake) when set and present, else vendored external/Vulkan-Loader/.
+# Vulkan loader: Windows prefers VULKAN_SDK (cmake/BagiEngine.cmake) over the vendored external/Vulkan-Loader/. macOS links the vendored file
+# that be_deploy_vulkan_loader ships, by full path: its folder has no unversioned libvulkan.dylib for -lvulkan to find.
 if(WIN32)
     set(_VULKAN_LIB_DIR "")
     if(VULKAN_SDK AND EXISTS "${VULKAN_SDK}/Lib/vulkan-1.lib")
@@ -71,8 +72,7 @@ elseif(APPLE)
             "Vendored Vulkan loader not found: ${_VULKAN_DYLIB}\n"
             "See external/Vulkan-Loader/README.md for setup instructions.")
     endif()
-    target_link_directories(VulkanModule PUBLIC "${VULKAN_LOADER_ROOT}/macOS/lib")
-    target_link_libraries(VulkanModule PUBLIC vulkan)
+    target_link_libraries(VulkanModule PUBLIC "${_VULKAN_DYLIB}")
 else()
     # Linux and other platforms: fall back to the system Vulkan loader.
     target_link_libraries(VulkanModule PUBLIC vulkan)
