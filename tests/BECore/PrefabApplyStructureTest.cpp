@@ -20,6 +20,7 @@
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
+#include <BECore/SceneReferenceCheckTest.h>
 #include <BECore/UI/UICanvasComponent.h>
 #include <BECore/UI/UIImageComponent.h>
 #include <BECore/Widgets/ContentDocuments.h>
@@ -205,6 +206,27 @@ namespace BECore::Tests {
                 made.SetGenerated(false);
                 EXPECT_TRUE(CoreManager::GetSceneEditHistory().RecordAddedNode(*_scene, made));
                 return made;
+            }
+
+            /// A child of @p parent added by a person, with a probe component when @p probed
+            SceneNode& AddChild(SceneNode& parent, PoolString name, bool probed) {
+                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                SceneNode& made = Require(history.AddNode(*_scene, name, &parent));
+                if (probed) {
+                    EXPECT_TRUE(history.AddComponent(*_scene, made, New<SrProbeComponent>()));
+                }
+                return made;
+            }
+
+            /// Points `target` of the probe of @p from at @p target as a person's pick in an editor does
+            void Pick(SceneNode& from, SceneNode& target) {
+                SceneEditHistory& history = CoreManager::GetSceneEditHistory();
+                SceneEditCapture capture;
+                SrProbeComponent& probe = Require(from.GetComponent<SrProbeComponent>());
+                IComponent* const components[] = {&probe};
+                history.BeginEdit(*_scene, capture, components);
+                probe.target.SetText(Require(history.MakeReference(*_scene, capture, from, target)));
+                EXPECT_TRUE(history.CommitEdit(*_scene, capture, "Pick"));
             }
 
             void EditX(SceneNode& node, float x) {
@@ -470,6 +492,27 @@ namespace BECore::Tests {
             EXPECT_EQ(result.applied, 2u) << DescribeResult(result).c_str();
             EXPECT_EQ(ChildNames(Node("Two")), (Vector<String>{"Pin", "Dot"}));
             EXPECT_TRUE(Labels(one).empty());
+        }
+
+        TEST_F(PrefabApplyStructureTest, AnAddedChildThatNamesALaterOneIsWrittenOnceThatOneIsAndOneThatNamesOutsideIsNot) {
+            SceneNode& one = Node("One");
+            SceneNode& arm = AddChild(one, "Arm"_intern, true);
+            SceneNode& elbow = AddChild(one, "Elbow"_intern, true);
+            SceneNode& hand = AddChild(one, "Hand"_intern, false);
+            SceneNode& stray = AddChild(one, "Stray"_intern, true);
+            Pick(arm, elbow);
+            Pick(elbow, hand);
+            Pick(stray, Node("Hud"));
+
+            const PrefabApplyResult result = Apply(PrefabApplyRequest::OfNode(one));
+
+            EXPECT_EQ(result.applied, 3u) << DescribeResult(result).c_str();
+            EXPECT_EQ(result.skipped.size(), 1u) << DescribeResult(result).c_str();
+            EXPECT_TRUE(Mentions(result.skipped, "names nothing inside the node file")) << DescribeResult(result).c_str();
+            SceneNode& two = Node("Two");
+            EXPECT_EQ(ChildNames(two), (Vector<String>{"Dot", "Pin", "Arm", "Elbow", "Hand"}));
+            SceneNode& copy = Below(two, "Arm");
+            EXPECT_EQ(Require(copy.GetComponent<SrProbeComponent>()).target.Get(copy), &Below(two, "Elbow"));
         }
 
         TEST_F(PrefabApplyStructureTest, TheSecondOfTwoChildrenOfOneNameIsAddedAndRemovedByItsNumber) {

@@ -11,6 +11,7 @@
 #include <BECore/Types/Types.h>
 #include <Widgets/ConfigEditor/ConfigEditCommands.h>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <pugixml.hpp>
 
@@ -51,12 +52,14 @@ namespace BECore {
             bool enabled = true;                    ///< `enabled` of the node as it will be saved; not used with @ref hasEnabledField
             bool writtenEnabled = true;             ///< `enabled` of the node as it is
             bool hasEnabledField = false;           ///< The type reflects `enabled`: that field is the one control, and it writes the attribute
+            /// Which element this is, kept through a removal and its undo: a position names another one after an insertion
+            uint32_t id = 0;
         };
 
         /// The node of an element that was taken out of the document and is still in the DOM until the next `Apply`
         struct Detached {
             pugi::xml_node node;
-            size_t at = 0;  ///< Where the element stood when it was taken out
+            uint32_t id = 0;  ///< Of the element that was taken out
         };
 
         /// A factory list of the root
@@ -184,8 +187,8 @@ namespace BECore {
 
         /// An element of @p type that is what an empty node of it loads as, with no node of its own
         [[nodiscard]] std::expected<Element, String> MakeElement(const List& list, const TypeInfo& type, IDeserializer* data);
-        /// Puts @p state back as the element at @p at: from the node still in the DOM when this list was taken out at that position, else as a new one
-        [[nodiscard]] bool RestoreElement(size_t list, size_t at, const ConfigElementState& state);
+        /// Puts @p state back as the element @p id at @p at: from its own node when that is still in the DOM, else as a new one
+        [[nodiscard]] bool RestoreElement(size_t list, size_t at, uint32_t id, const ConfigElementState& state);
         /// Takes the element out of the vector and leaves its node to the next `Apply`
         void EraseElement(size_t list, size_t at);
         /// The node of the element at @p at of @p list, made in the DOM next to its neighbours'
@@ -199,6 +202,7 @@ namespace BECore {
         Vector<List> _lists;
         ReflectedFieldLayouts _layouts;  // of the captured states
         CommandHistory* _history = nullptr;
+        uint32_t _nextId = 0;  // of the elements
         bool _dirty = false;
     };
 

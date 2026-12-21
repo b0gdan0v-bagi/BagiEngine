@@ -280,6 +280,12 @@ namespace BECore {
             Vector<size_t> targets;
         };
 
+        /// A structural item taken back because a reference it writes names nothing yet
+        struct Unresolved {
+            size_t target = 0;
+            PoolString text;  // of the reference
+        };
+
         /// Fills `_targets` with what the scope asks for and that can be written; the rest is `skipped`
         bool Take(const PrefabApplyRequest& request, SceneNode& asked) {
             const InstanceOverride& anchor = request._target;
@@ -497,27 +503,41 @@ namespace BECore {
                 }
             }
             bool changed = false;
-            for (const size_t at : order) {
-                Target& target = _targets[at];
-                const InstanceOverride& item = target.item;
-                SceneNode* const node = FindNodeByRuntimeId(_scene.GetRootNode(), item.node);
-                if (node == nullptr) {
-                    Skip(item, kNodeIsGone);
-                    continue;
+            // An item may name what a later one brings in: those taken back for that are tried again, for as long as one more goes in
+            Vector<Unresolved> waiting;
+            for (bool progressed = true; progressed && !order.empty();) {
+                progressed = false;
+                waiting.clear();
+                for (const size_t at : order) {
+                    Target& target = _targets[at];
+                    const InstanceOverride& item = target.item;
+                    SceneNode* const node = FindNodeByRuntimeId(_scene.GetRootNode(), item.node);
+                    if (node == nullptr) {
+                        Skip(item, kNodeIsGone);
+                        continue;
+                    }
+                    const auto splice = [this, &item, node](NodeFormEdit& edit) { return Splice(item, *node, edit); };
+                    const auto change = [&] { return document.ChangeForm(AddressOf(target.path, {}, 0), splice, Format("Apply {}", item.label)); };
+                    const auto written = WriteResolved(document, IsRemoval(item.kind), change);
+                    if (!written) {
+                        Skip(item, written.error());
+                        continue;
+                    }
+                    if (!written->empty()) {
+                        waiting.push_back({at, written->front().text});
+                        continue;
+                    }
+                    target.done = true;
+                    progressed = true;
+                    changed = true;
                 }
-                const auto splice = [this, &item, node](NodeFormEdit& edit) { return Splice(item, *node, edit); };
-                const auto change = [&] { return document.ChangeForm(AddressOf(target.path, {}, 0), splice, Format("Apply {}", item.label)); };
-                const auto written = WriteResolved(document, IsRemoval(item.kind), change);
-                if (!written) {
-                    Skip(item, written.error());
-                    continue;
+                order.clear();
+                for (const Unresolved& left : waiting) {
+                    order.push_back(left.target);
                 }
-                if (!written->empty()) {
-                    Skip(item, NamesNothing(written->front().text));
-                    continue;
-                }
-                target.done = true;
-                changed = true;
+            }
+            for (const Unresolved& left : waiting) {
+                Skip(_targets[left.target].item, NamesNothing(left.text));
             }
             return changed;
         }

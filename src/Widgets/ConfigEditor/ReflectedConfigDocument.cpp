@@ -294,6 +294,7 @@ namespace BECore {
                 if (!element) {
                     return std::unexpected(Format("{}[{}] ({}): {}", list.name, list.elements.size(), typeName, element.error()));
                 }
+                element->id = document._nextId++;
                 list.elements.push_back(std::move(*element));
             }
         }
@@ -397,6 +398,7 @@ namespace BECore {
         if (!next) {
             return std::unexpected(next.error());
         }
+        next->id = old.id;
         next->writtenType = old.writtenType;
         if (!old.hasEnabledField) {
             next->enabled = old.enabled;
@@ -495,6 +497,7 @@ namespace BECore {
                 return false;
             }
         }
+        next->id = element->id;
         next->writtenType = element->writtenType;
         next->enabled = wanted.enabled;
         Capture(*next);
@@ -577,21 +580,21 @@ namespace BECore {
     void ReflectedConfigDocument::EraseElement(size_t list, size_t at) {
         List& owner = _lists[list];
         if (owner.elements[at].node) {
-            owner.detached.push_back({owner.elements[at].node, at});
+            owner.detached.push_back({owner.elements[at].node, owner.elements[at].id});
         }
         owner.elements.erase(owner.elements.begin() + at);
     }
 
-    bool ReflectedConfigDocument::RestoreElement(size_t list, size_t at, const ConfigElementState& state) {
+    bool ReflectedConfigDocument::RestoreElement(size_t list, size_t at, uint32_t id, const ConfigElementState& state) {
         List& owner = _lists[list];
         if (at > owner.elements.size() || eastl::find(owner.types.begin(), owner.types.end(), state.type) == owner.types.end()) {
             return false;
         }
         std::expected<Element, String> element = std::unexpected(String());
         // The node of the element is still in the DOM when no save went between: read from it, as a change of type does, so the comments and attributes stay
-        const auto taken = eastl::find_if(owner.detached.rbegin(), owner.detached.rend(), [at](const Detached& held) { return held.at == at; });
+        const auto taken = eastl::find_if(owner.detached.begin(), owner.detached.end(), [id](const Detached& held) { return held.id == id; });
         const ValueLinkScope scope(_stem);
-        if (taken != owner.detached.rend()) {
+        if (taken != owner.detached.end()) {
             element = LoadElement(taken->node, *state.type);
             if (element) {
                 const StringView written = taken->node.attribute(kTypeAttribute).value();
@@ -612,11 +615,12 @@ namespace BECore {
                 return false;
             }
         }
+        element->id = id;
         element->enabled = state.enabled;
         Capture(*element);
         owner.elements.insert(owner.elements.begin() + at, std::move(*element));
         if (reusesNode) {
-            owner.detached.erase(eastl::next(taken).base());
+            owner.detached.erase(taken);
         }
         return true;
     }
@@ -635,13 +639,15 @@ namespace BECore {
         }
         // What was edited ahead of this is a step of its own
         RecordFields();
+        element->id = _nextId++;
+        const uint32_t id = element->id;
         Capture(*element);
         ConfigElementState state{element->type, element->enabled, element->captured.Texts()};
         owner.elements.insert(owner.elements.begin() + at, std::move(*element));
         if (_history != nullptr) {
             const ConfigObjectAddress address{list, at};
             EditStep step{Format("Add {} to {}", type.Name(), owner.name), {}, {}};
-            step.commands.push_back(MakeUnique<ConfigListCommand>(address, std::move(state), true));
+            step.commands.push_back(MakeUnique<ConfigListCommand>(address, id, std::move(state), true));
             _history->Push(eastl::move(step));
         }
         UpdateDirty();
@@ -658,7 +664,7 @@ namespace BECore {
             const Element& element = owner.elements[at];
             const ConfigObjectAddress address{list, at};
             EditStep step{Format("Remove {}", NameOf(address)), {}, {}};
-            step.commands.push_back(MakeUnique<ConfigListCommand>(address, ConfigElementState{element.type, element.enabled, element.captured.Texts()}, false));
+            step.commands.push_back(MakeUnique<ConfigListCommand>(address, element.id, ConfigElementState{element.type, element.enabled, element.captured.Texts()}, false));
             _history->Push(eastl::move(step));
         }
         EraseElement(list, at);
@@ -671,7 +677,7 @@ namespace BECore {
             return false;
         }
         if (command.Holds(side)) {
-            return RestoreElement(*address.list, address.element, command.GetElement());
+            return RestoreElement(*address.list, address.element, command.GetElementId(), command.GetElement());
         }
         if (FindElement(address, *command.GetElement().type) == nullptr) {
             return false;

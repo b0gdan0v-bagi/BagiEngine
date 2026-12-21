@@ -24,6 +24,9 @@ namespace BECore {
 
         /// The session says Edit and the scenes still hold what the Play did to them: the game stops, and they are restored after
         virtual void StopPlay() = 0;
+
+        /// The scenes are restored, the one active at Play included: a host whose choice changed during the Play shows its own
+        virtual void ScenesRestored() {}
     };
 
     /**

@@ -687,6 +687,29 @@ namespace BECore::Tests {
         EXPECT_NE(marked, before);
     }
 
+    TEST(ReflectedConfigDocumentTest, AnUndoGivesANodeBackToItsOwnElementAndNotToAnotherTakenOutAtThatPlace) {
+        ConfigDom dom(Shipped("LoggerConfig"));
+        dom.Root().child("sinks").find_child_by_attribute("type", "OutputSink").append_attribute("note") = "kept";
+        const String marked = dom.Text();
+        auto opened = ReflectedConfigDocument::Open("LoggerConfig", dom.Root());
+        ASSERT_TRUE(opened.has_value()) << opened.error().c_str();
+        ReflectedConfigDocument& document = *opened;
+        CommandHistory history;
+        document.SetHistory(&history);
+
+        document.RemoveElement(0, 0);
+        ASSERT_TRUE(document.InsertElement(0, 0, TypeOf("ConsoleSink")).has_value());
+        document.RemoveElement(0, 0);
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_FALSE(At(At(document.GetLists(), 0).elements, 0).node) << "the added element has no node, so a save makes it one";
+
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_EQ(Undo(history, document), EditResult::Applied);
+        EXPECT_FALSE(document.IsDirty());
+        document.Apply();
+        EXPECT_EQ(dom.Text(), marked);
+    }
+
     TEST(ReflectedConfigDocumentTest, AnElementOfAClassTheListDoesNotOfferIsRefusedAndLeavesNoStep) {
         ConfigDom logger(Shipped("LoggerConfig"));
         auto opened = ReflectedConfigDocument::Open("LoggerConfig", logger.Root());

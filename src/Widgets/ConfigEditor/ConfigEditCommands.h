@@ -130,12 +130,16 @@ namespace BECore {
      */
     class ConfigListCommand : public ConfigEditCommand {
     public:
-        /// @p address names the position the element is at after an insertion and before a removal
-        ConfigListCommand(const ConfigObjectAddress& address, ConfigElementState element, bool inserted)
-            : ConfigEditCommand(ConfigEditKind::List), _address(address), _element(eastl::move(element)), _inserted(inserted) {}
+        /// @p address names the position the element is at after an insertion and before a removal, @p elementId the element itself (`Element::id`)
+        ConfigListCommand(const ConfigObjectAddress& address, uint32_t elementId, ConfigElementState element, bool inserted)
+            : ConfigEditCommand(ConfigEditKind::List), _address(address), _elementId(elementId), _element(eastl::move(element)), _inserted(inserted) {}
 
         [[nodiscard]] const ConfigObjectAddress& GetAddress() const {
             return _address;
+        }
+
+        [[nodiscard]] uint32_t GetElementId() const {
+            return _elementId;
         }
 
         [[nodiscard]] const ConfigElementState& GetElement() const {
@@ -149,6 +153,7 @@ namespace BECore {
 
     private:
         ConfigObjectAddress _address;
+        uint32_t _elementId;
         ConfigElementState _element;
         bool _inserted;
     };

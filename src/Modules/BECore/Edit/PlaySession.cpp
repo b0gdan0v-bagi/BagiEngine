@@ -70,6 +70,9 @@ namespace BECore {
             history.MarkChangedOutside();
         }
         _snapshot.reset();
+        if (_host != nullptr) {
+            _host->ScenesRestored();
+        }
         _stopping = false;
         ScenesRestoredEvent::Emit();
     }
