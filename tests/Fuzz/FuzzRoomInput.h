@@ -1,8 +1,8 @@
 #pragma once
 
+#include <Apps/SeatedGameRegistry.h>
 #include <BECore/Rooms/RoomTestTickets.h>
 #include <BECore/Utils/EnumUtils.h>
-#include <Games/SeatedGameRegistry.h>
 #include <RoomServer/DemoCardGame.h>
 #include <Rooms/RoomHub.h>
 #include <Rooms/RoomTicket.h>

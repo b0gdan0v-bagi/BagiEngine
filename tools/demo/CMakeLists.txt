@@ -5,7 +5,7 @@
 be_add_module(Demo LINK
     BECoreModule
     EventsModule
-    GamesModule
+    AppsModule
     PhysicsModule
     StressModule
 )

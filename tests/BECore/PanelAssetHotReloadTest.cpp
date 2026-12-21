@@ -1,3 +1,5 @@
+#include <Apps/AppEditorTools.h>
+#include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/Config/ConfigManager.h>
 #include <BECore/Control/JsonWriter.h>
@@ -13,8 +15,6 @@
 #include <Common/TestFiles.h>
 #include <Events/ConfigEvents.h>
 #include <Events/SubscriptionHolder.h>
-#include <Games/AppEditorTools.h>
-#include <Games/AppManager.h>
 #include <Generated/PanelHotReloadProbe.gen.hpp>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>

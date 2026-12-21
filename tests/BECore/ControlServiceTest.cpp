@@ -1,3 +1,4 @@
+#include <Apps/AppControl.h>
 #include <BECore/Clipboard/ClipboardControl.h>
 #include <BECore/Control/ControlActivity.h>
 #include <BECore/Control/ControlBuiltins.h>
@@ -14,7 +15,6 @@
 #include <Common/Wait.h>
 #include <CoreSDL/SDLScreenshot.h>
 #include <Events/ApplicationEvents.h>
-#include <Games/AppControl.h>
 #include <gtest/gtest.h>
 #include <thread>
 

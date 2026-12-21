@@ -1,7 +1,7 @@
+#include <Apps/AppText.h>
+#include <Apps/IControllableApp.h>
 #include <Common/Printers.h>
 #include <Events/InputEvents.h>
-#include <Games/AppText.h>
-#include <Games/IControllableApp.h>
 #include <tests/DemoSceneFixture.h>
 
 namespace BECore::Demo::Tests {

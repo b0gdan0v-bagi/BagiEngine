@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/Modules/Games/src/Games/AppEditorTools*"
+  - "src/Modules/Apps/src/Apps/AppEditorTools*"
   - "src/Widgets/AppPanel/**/*"
   - "tests/BECore/AppEditorTools*"
   - "tests/BECore/AppCommandForm*"
@@ -11,7 +11,7 @@ paths:
 
 # An app's editor commands, debug panels and component categories
 
-An app adds cheat commands, debug panels and component categories to the editor without the engine knowing it: it overrides `IApp::RegisterEditorTools` and fills the `AppEditorTools` it is given (`Games/AppEditorTools.h`). `AppManager` owns that registry (`GetEditorTools()`), and the editor reads it. All of it, the hook included, exists only with `BE_WITH_EDITOR`.
+An app adds cheat commands, debug panels and component categories to the editor without the engine knowing it: it overrides `IApp::RegisterEditorTools` and fills the `AppEditorTools` it is given (`Apps/AppEditorTools.h`). `AppManager` owns that registry (`GetEditorTools()`), and the editor reads it. All of it, the hook included, exists only with `BE_WITH_EDITOR`.
 
 ## What an app registers
 
@@ -42,7 +42,7 @@ The engine checks the declared parameters before the callback, for a control req
 
 ## Recording
 
-A command is not written into a session recording: the engine cannot know whether it changes the state. A command that does goes through `ControlledReset`, `ControlledAction` or `ControlledSetState` (`Games/AppControl.h`), or a recording does not replay (`games-replay.md`).
+A command is not written into a session recording: the engine cannot know whether it changes the state. A command that does goes through `ControlledReset`, `ControlledAction` or `ControlledSetState` (`Apps/AppControl.h`), or a recording does not replay (`apps-replay.md`).
 
 ## How an app follows
 
@@ -54,7 +54,7 @@ The override is guarded as the declaration is, or a build without the editor doe
     void RegisterEditorTools(AppEditorTools& tools) override;
 #endif
 
-// MyGame.cpp, with <Games/AppEditorTools.h> and <Games/AppControl.h>
+// MyGame.cpp, with <Apps/AppEditorTools.h> and <Apps/AppControl.h>
 #if BE_WITH_EDITOR
     void MyGame::RegisterEditorTools(AppEditorTools& tools) {
         AppToolCommand deal;

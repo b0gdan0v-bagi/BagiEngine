@@ -1,8 +1,8 @@
 #pragma once
 
+#include <Apps/IApp.h>
+#include <Apps/IControllableApp.h>
 #include <BECore/Random/Rng.h>
-#include <Games/IApp.h>
-#include <Games/IControllableApp.h>
 
 namespace BECore::Tests {
 

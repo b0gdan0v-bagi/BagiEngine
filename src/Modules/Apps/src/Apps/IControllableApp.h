@@ -9,7 +9,7 @@
 
 namespace BECore {
 
-    /// Error codes of the app methods of the control API (see Games/CLAUDE.md). An app adds its own where it needs them.
+    /// Error codes of the app methods of the control API (see Apps/CLAUDE.md). An app adds its own where it needs them.
     namespace AppControlErrors {
         inline constexpr StringView kNoActiveApp = ControlErrors::kNoActiveApp;
         inline constexpr StringView kNotControllable = "not_controllable";
@@ -70,7 +70,7 @@ namespace BECore {
         [[nodiscard]] virtual uint64_t GetStateVersion() const = 0;
 
         /**
-         * @brief Whether a recorded session of this app plays back to the same state (Games/CLAUDE.md, "Record and replay").
+         * @brief Whether a recorded session of this app plays back to the same state (Apps/CLAUDE.md, "Record and replay").
          *
          * True only when all randomness comes from the seed of Reset() and delayed tasks follow game time. The default is false.
          */

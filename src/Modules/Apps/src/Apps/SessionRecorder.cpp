@@ -1,10 +1,10 @@
 #include "SessionRecorder.h"
 
+#include <Apps/IApp.h>
+#include <Apps/IControllableApp.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/Time.h>
 #include <BECore/Utils/EngineVersion.h>
-#include <Games/IApp.h>
-#include <Games/IControllableApp.h>
 
 namespace BECore {
 

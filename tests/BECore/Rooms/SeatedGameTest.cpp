@@ -1,3 +1,4 @@
+#include <Apps/SeatedGameRegistry.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Rooms/FakeSeatedGame.h>
@@ -6,7 +7,6 @@
 #include <Common/Require.h>
 #include <EASTL/algorithm.h>
 #include <EASTL/sort.h>
-#include <Games/SeatedGameRegistry.h>
 #include <gtest/gtest-spi.h>
 #include <gtest/gtest.h>
 

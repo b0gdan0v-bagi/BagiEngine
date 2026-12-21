@@ -2,7 +2,7 @@
 
 ## Overview
 
-Online play in rooms by code, with an authoritative server. The server owns the game (`ISeatedGame`, `Games/CLAUDE.md`, "Seats"); every client is a seat and sees only what the game says that seat may see. This module is **pure code**: JSON text in, JSON text out, no sockets, no clock, no randomness of its own. A transport feeds it: `RoomServer` (`RoomServer/CLAUDE.md`) on WebSocket; the client is `RoomClient/CLAUDE.md`. Namespace `BECore`; an ordinary static library (`RoomsModule`): the wire structs of `RoomWire.cpp` register their `TypeInfo` at start-up, and `RoomProtocol.cpp` uses them, so that object file is always linked.
+Online play in rooms by code, with an authoritative server. The server owns the game (`ISeatedGame`, `Apps/CLAUDE.md`, "Seats"); every client is a seat and sees only what the game says that seat may see. This module is **pure code**: JSON text in, JSON text out, no sockets, no clock, no randomness of its own. A transport feeds it: `RoomServer` (`RoomServer/CLAUDE.md`) on WebSocket; the client is `RoomClient/CLAUDE.md`. Namespace `BECore`; an ordinary static library (`RoomsModule`): the wire structs of `RoomWire.cpp` register their `TypeInfo` at start-up, and `RoomProtocol.cpp` uses them, so that object file is always linked.
 
 Where to look first: `RoomHub.h` (the dispatcher), `Room.h` (seats, phases, the game, turn clocks), `RoomProtocol.h` (messages and parsers), `RoomLimits.h`, `RoomErrors.h` (error codes and close reasons). Records: `.claude/rules/rooms-records.md`; accounts: `.claude/rules/rooms-accounts.md`.
 

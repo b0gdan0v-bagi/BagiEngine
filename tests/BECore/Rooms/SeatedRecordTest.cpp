@@ -1,7 +1,7 @@
+#include <Apps/SeatedGameRegistry.h>
 #include <BECore/Rooms/FakeSeatedGame.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <Games/SeatedGameRegistry.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

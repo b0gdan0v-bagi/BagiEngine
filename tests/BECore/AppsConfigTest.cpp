@@ -1,5 +1,5 @@
+#include <Apps/AppsConfig.h>
 #include <BECore/Reflection/XmlDeserializer.h>
-#include <Games/AppsConfig.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

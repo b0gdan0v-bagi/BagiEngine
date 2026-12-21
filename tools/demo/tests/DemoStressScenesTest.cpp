@@ -1,3 +1,5 @@
+#include <Apps/AppText.h>
+#include <Apps/IControllableApp.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/Diff/ReflectedCompare.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
@@ -9,8 +11,6 @@
 #include <Common/Printers.h>
 #include <Demo/DemoGame.h>
 #include <Events/InputEvents.h>
-#include <Games/AppText.h>
-#include <Games/IControllableApp.h>
 #include <Physics/PhysicsSimulation.h>
 #include <Stress/Components/StressCrowdComponent.h>
 #include <Stress/Components/StressEntitiesComponent.h>

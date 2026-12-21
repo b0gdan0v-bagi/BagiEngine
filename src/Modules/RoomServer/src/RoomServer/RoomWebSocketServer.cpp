@@ -1,6 +1,6 @@
 #include "RoomWebSocketServer.h"
 
-#include <Games/SeatedGameRegistry.h>
+#include <Apps/SeatedGameRegistry.h>
 #include <Rooms/RoomErrors.h>
 
 namespace BECore {

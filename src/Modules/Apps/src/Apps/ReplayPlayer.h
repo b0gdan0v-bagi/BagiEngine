@@ -1,10 +1,10 @@
 #pragma once
 
+#include <Apps/ReplayFile.h>
 #include <BECore/Control/ControlTypes.h>
 #include <BECore/Control/JsonTape.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
-#include <Games/ReplayFile.h>
 #include <expected>
 
 namespace BECore {

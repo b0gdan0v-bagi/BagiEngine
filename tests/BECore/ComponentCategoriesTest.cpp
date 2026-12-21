@@ -1,3 +1,5 @@
+#include <Apps/AppEditorTools.h>
+#include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/File/File.h>
 #include <BECore/File/TextReader.h>
@@ -16,8 +18,6 @@
 #include <Common/LogRecorder.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <Games/AppEditorTools.h>
-#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/ComponentCategories.h>
 #include <gtest/gtest.h>
 

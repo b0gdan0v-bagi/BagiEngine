@@ -1,5 +1,9 @@
 #pragma once
 
+#include <Apps/AppText.h>
+#include <Apps/IApp.h>
+#include <Apps/IControllableApp.h>
+#include <Apps/ReplayPlayer.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/File/File.h>
 #include <BECore/File/Path.h>
@@ -10,10 +14,6 @@
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/FunctionRef.h>
 #include <Common/Printers.h>
-#include <Games/AppText.h>
-#include <Games/IApp.h>
-#include <Games/IControllableApp.h>
-#include <Games/ReplayPlayer.h>
 #include <expected>
 #include <gtest/gtest.h>
 

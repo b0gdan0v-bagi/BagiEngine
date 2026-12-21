@@ -1,11 +1,11 @@
+#include <Apps/AppControl.h>
+#include <Apps/AppText.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Control/JsonViewOps.h>
 #include <BECore/Control/JsonWriter.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
-#include <Games/AppControl.h>
-#include <Games/AppText.h>
 #include <Stress/StressGameControl.h>
 #include <gtest/gtest.h>
 #include <tests/StressSceneFixture.h>

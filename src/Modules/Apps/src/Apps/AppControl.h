@@ -14,7 +14,7 @@ namespace BECore {
      * @brief Registers the app methods of the control API in @p service.
      *
      * The methods are list_apps, switch_app, reset, get_state, list_actions, perform_action, set_state and run_until (frames until
-     * a condition of the state, its version or a pushed event holds); their params and results are in Games/CLAUDE.md ("Control API").
+     * a condition of the state, its version or a pushed event holds); their params and results are in Apps/CLAUDE.md ("Control API").
      * The recording methods record_start and record_stop (ReplayControl.h) are registered with them.
      *
      * get_state, list_actions and the push write the state and the actions through IControllableApp::WriteState / WriteActions, with no tree.

@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/Modules/Games/**/*"
+  - "src/Modules/Apps/**/*"
   - "src/Modules/Rooms/**/*"
   - "src/Modules/RoomStore/**/*"
   - "src/Modules/RoomServer/**/*"
@@ -13,10 +13,10 @@ paths:
 
 A room server may keep one record per game and account (`.claude/rules/rooms-accounts.md`: what an account is). The engine knows no rating and no statistics: a record is the game's, and the engine reads nothing of it but its form.
 
-## The game's side (`Games`)
+## The game's side (`Apps`)
 
 - `ISeatedGame::WriteMatchResult` writes one object: what the game's rule needs of the match as it stands, finished or not. It goes to the rule only, never to a client.
-- `Games/SeatedRecords.h`: `SeatedRecord` is `data` (empty, or the text of a JSON object that only its owner sees) and an optional integer `number`, public in a room. `SeatedMatch` is a match id, `finished`, the result and one `SeatedMatchSeat` per seat: person or computer, account or guest, `Present`, `Away` or `Left`. The facts are for every seat because what counts is the game's to say.
+- `Apps/SeatedRecords.h`: `SeatedRecord` is `data` (empty, or the text of a JSON object that only its owner sees) and an optional integer `number`, public in a room. `SeatedMatch` is a match id, `finished`, the result and one `SeatedMatchSeat` per seat: person or computer, account or guest, `Present`, `Away` or `Left`. The facts are for every seat because what counts is the game's to say.
 - `SeatedRecordRule` is registered with the game (`SeatedGameRegistry`). `records[i]` comes with the old record of `seats[i]` and leaves with the new one; only entries with an account are stored; false stores nothing. It is pure: it runs on the storage thread, inside the transaction, touches no game object and no shared state. A game without a rule keeps nothing.
 
 ## When a match is settled (`Rooms`)

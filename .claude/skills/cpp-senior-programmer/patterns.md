@@ -71,7 +71,7 @@ The checks of the slot, the envelope, the app and the version return `std::unexp
 
 ## `PassKey` and `Singleton`
 
-`src/Modules/BECore/Time/Time.h` (`Tick(PassKey<Application>)`), `src/Modules/BECore/Scene/Scene.h` (`SetActive(bool, PassKey<SceneManager>)`): a public method only one class may call. `src/Modules/Games/src/Games/AppManager.h` (`class AppManager : public Singleton<AppManager>` with `friend class Singleton<AppManager>`): a global service.
+`src/Modules/BECore/Time/Time.h` (`Tick(PassKey<Application>)`), `src/Modules/BECore/Scene/Scene.h` (`SetActive(bool, PassKey<SceneManager>)`): a public method only one class may call. `src/Modules/Apps/src/Apps/AppManager.h` (`class AppManager : public Singleton<AppManager>` with `friend class Singleton<AppManager>`): a global service.
 
 ## A lock with a site
 

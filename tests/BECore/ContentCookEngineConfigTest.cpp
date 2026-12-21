@@ -284,7 +284,7 @@ namespace BECore::Tests {
         ASSERT_NE(FindRow(verified, 1, "TextureLibrary.xml"), nullptr);
         EXPECT_EQ(FindRow(verified, 1, "TextureLibrary.xml")->outcome, CookOutcome::Cooked);
         ASSERT_NE(FindRow(verified, 1, "AppsConfig.xml"), nullptr);
-        EXPECT_EQ(FindRow(verified, 1, "AppsConfig.xml")->outcome, CookOutcome::Cooked) << "the executable of this test links the Games module";
+        EXPECT_EQ(FindRow(verified, 1, "AppsConfig.xml")->outcome, CookOutcome::Cooked) << "the executable of this test links the Apps module";
     }
 
 }  // namespace BECore::Tests

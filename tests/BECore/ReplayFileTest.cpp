@@ -1,9 +1,9 @@
+#include <Apps/ReplayFile.h>
 #include <BECore/Control/ControlService.h>
 #include <Common/AllocCheck.h>
 #include <Common/ControlTestSupport.h>
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
-#include <Games/ReplayFile.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

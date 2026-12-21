@@ -1,5 +1,11 @@
 #include "ReplayControl.h"
 
+#include <Apps/AppControl.h>
+#include <Apps/AppManager.h>
+#include <Apps/IControllableApp.h>
+#include <Apps/ReplayAnswers.h>
+#include <Apps/ReplayPlayer.h>
+#include <Apps/SessionRecorder.h>
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
@@ -8,12 +14,6 @@
 #include <BECore/Control/ControlService.h>
 #include <BECore/File/File.h>
 #include <BECore/GameManager/CoreManager.h>
-#include <Games/AppControl.h>
-#include <Games/AppManager.h>
-#include <Games/IControllableApp.h>
-#include <Games/ReplayAnswers.h>
-#include <Games/ReplayPlayer.h>
-#include <Games/SessionRecorder.h>
 
 namespace BECore {
 

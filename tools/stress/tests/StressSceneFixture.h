@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Apps/AppManager.h>
 #include <BECore/Application/CommandLine.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -9,7 +10,6 @@
 #include <BECore/Time/Time.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/RecordingRenderer.h>
-#include <Games/AppManager.h>
 #include <Stress/Components/StressStateComponent.h>
 #include <Stress/StressGame.h>
 #include <gtest/gtest.h>

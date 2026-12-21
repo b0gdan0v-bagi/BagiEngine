@@ -1,9 +1,9 @@
 #pragma once
 
+#include <Apps/SeatedRecords.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/EnumUtils.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Games/SeatedRecords.h>
 #include <Rooms/RoomTypes.h>
 #include <cstdint>
 

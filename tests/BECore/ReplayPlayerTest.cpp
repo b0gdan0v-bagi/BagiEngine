@@ -1,3 +1,9 @@
+#include <Apps/AppControl.h>
+#include <Apps/AppManager.h>
+#include <Apps/AppText.h>
+#include <Apps/ReplayFile.h>
+#include <Apps/ReplayPlayer.h>
+#include <Apps/SessionRecorder.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Reflection/ClassMeta.h>
@@ -11,12 +17,6 @@
 #include <Common/Require.h>
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
-#include <Games/AppControl.h>
-#include <Games/AppManager.h>
-#include <Games/AppText.h>
-#include <Games/ReplayFile.h>
-#include <Games/ReplayPlayer.h>
-#include <Games/SessionRecorder.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

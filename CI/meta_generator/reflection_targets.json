@@ -85,13 +85,13 @@
       "src/Modules/Vulkan/src/CoreVulkan",
       "src/Modules/SdlGpu/src/CoreSdlGpu",
       "src/Modules/WebGl/src/CoreWebGl",
-      "src/Modules/Games/src/Games",
+      "src/Modules/Apps/src/Apps",
       "src/Modules/Physics/src/Physics",
       "src/Modules/Physics/src/Physics/Components",
       "src/Modules/Rooms/src/Rooms",
       "src/Modules/RoomServer/src/RoomServer",
       "tests/BECore"
     ],
-    "include_dirs": ["src/Modules", "src", "src/Modules/Games/src", "src/Modules/Physics/src", "src/Modules/LuauHost/src", "src/Modules/Rooms/src", "src/Modules/RoomServer/src", "tests"]
+    "include_dirs": ["src/Modules", "src", "src/Modules/Apps/src", "src/Modules/Physics/src", "src/Modules/LuauHost/src", "src/Modules/Rooms/src", "src/Modules/RoomServer/src", "tests"]
   }
 }

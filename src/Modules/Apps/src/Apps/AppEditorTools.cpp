@@ -2,12 +2,12 @@
 
 #if BE_WITH_EDITOR
 
+#include <Apps/IApp.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Memory/MemTag.h>
 #include <EASTL/algorithm.h>
-#include <Games/IApp.h>
 
 namespace BECore {
 

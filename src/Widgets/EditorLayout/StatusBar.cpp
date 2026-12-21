@@ -1,11 +1,11 @@
 #include "StatusBar.h"
 
+#include <Apps/AppManager.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Profiler/FrameStats/FrameStatsCollector.h>
 #include <BECore/Scene/Scene.h>
 #include <BECore/Scene/SceneManager.h>
-#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/Hardware/HardwarePlatform.h>
 #include <Widgets/Icons/IconsLucide.h>

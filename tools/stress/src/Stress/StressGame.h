@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Games/IApp.h>
+#include <Apps/IApp.h>
 #include <Stress/StressContext.h>
 #include <Stress/StressGameControl.h>
 #include <Stress/StressSettings.h>
@@ -30,7 +30,7 @@ namespace BECore::Stress {
 
         IControllableApp* AsControllable() override;
 
-        /// The active game when it is a StressGame, else null: a component does nothing in that case (Games/CLAUDE.md, "Gotchas")
+        /// The active game when it is a StressGame, else null: a component does nothing in that case (Apps/CLAUDE.md, "Gotchas")
         static StressGame* GetActive();
 
         /// Sets the count of objects as StressState::SetCount does: a count above kMaxCount becomes kMaxCount (the `set_count` action refuses it instead)

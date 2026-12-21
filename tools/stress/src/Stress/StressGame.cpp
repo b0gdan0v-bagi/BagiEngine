@@ -1,9 +1,9 @@
 #include "StressGame.h"
 
+#include <Apps/AppManager.h>
 #include <BECore/Application/CommandLine.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Scene/SceneManager.h>
-#include <Games/AppManager.h>
 #include <Generated/StressGame.gen.hpp>
 #include <Stress/RampController.h>
 #include <Stress/StressNames.h>

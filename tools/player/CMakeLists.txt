@@ -5,7 +5,7 @@
 be_add_module(Player LINK
     BECoreModule
     EventsModule
-    GamesModule
+    AppsModule
 )
 be_add_app_reflection(PlayerModule)
 

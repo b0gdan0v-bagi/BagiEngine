@@ -4,6 +4,7 @@
 //
 // Run by hand: `BagiEngineTests --gtest_also_run_disabled_tests --gtest_filter=RoomControlBenchTest.DISABLED_*`
 
+#include <Apps/SeatedGameRegistry.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlService.h>
 #include <BECore/Format/Format.h>
@@ -11,7 +12,6 @@
 #include <BECore/Rooms/RoomTestTimings.h>
 #include <BECore/Rooms/TestRandom.h>
 #include <Common/AllocCheck.h>
-#include <Games/SeatedGameRegistry.h>
 #include <Rooms/RoomHub.h>
 #include <Rooms/RoomLimits.h>
 #include <Rooms/RoomProtocol.h>

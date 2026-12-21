@@ -1,9 +1,9 @@
 #include "ReplayAnswers.h"
 
+#include <Apps/ReplayFile.h>
+#include <Apps/ReplayPlayer.h>
 #include <BECore/Control/JsonWriteReflect.h>
 #include <BECore/Control/JsonWriter.h>
-#include <Games/ReplayFile.h>
-#include <Games/ReplayPlayer.h>
 #include <Generated/ReplayAnswers.gen.hpp>
 
 namespace BECore {

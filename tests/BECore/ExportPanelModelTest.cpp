@@ -1,3 +1,4 @@
+#include <Apps/AppManager.h>
 #include <BECore/AppControlTest.h>
 #include <BECore/Control/ControlJobs.h>
 #include <BECore/Control/ControlService.h>
@@ -5,7 +6,6 @@
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
-#include <Games/AppManager.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <gtest/gtest.h>
 

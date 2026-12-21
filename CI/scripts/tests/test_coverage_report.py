@@ -134,7 +134,7 @@ def test_vendored_generated_and_test_sources_are_left_out(tmp_path, path):
 @pytest.mark.parametrize("path", [
     "src/Modules/BECore/Scene/Scene.cpp",
     "engine/src/Modules/Vulkan/src/Vulkan/Device.cpp",
-    "src/Modules/Games/src/Games/IApp.h",
+    "src/Modules/Apps/src/Apps/IApp.h",
     "tools/stress/src/main.cpp",
     "src/Widgets/Viewport/TestsPanel.cpp",
 ])

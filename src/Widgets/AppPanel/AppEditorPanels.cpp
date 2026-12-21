@@ -1,7 +1,7 @@
 #include "AppEditorPanels.h"
 
+#include <Apps/AppEditorTools.h>
 #include <BECore/Memory/MemTag.h>
-#include <Games/AppEditorTools.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <imgui.h>
 

@@ -1,5 +1,8 @@
 #include "AppControlTest.h"
 
+#include <Apps/AppControl.h>
+#include <Apps/AppManager.h>
+#include <Apps/AppText.h>
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Control/ControlRoots.h>
 #include <BECore/Control/ControlService.h>
@@ -9,9 +12,6 @@
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <Games/AppControl.h>
-#include <Games/AppManager.h>
-#include <Games/AppText.h>
 #include <Generated/AppControlTest.gen.hpp>
 #include <gtest/gtest.h>
 

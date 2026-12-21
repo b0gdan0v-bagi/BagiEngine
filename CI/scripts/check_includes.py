@@ -2,7 +2,7 @@
 """Holds the include style: `#include "..."` only for a source file including its own header; `<windows.h>` only in a source file.
 
 A quoted include is looked up first in the folder of the including file, so one header gets two spellings and the include roots are
-bypassed. Every include is `<...>` from an include root (`<BECore/...>`, `<Games/...>`, a test helper as `<BECore/Rooms/TestClient.h>`),
+bypassed. Every include is `<...>` from an include root (`<BECore/...>`, `<Apps/...>`, a test helper as `<BECore/Rooms/TestClient.h>`),
 except one case: a `.cpp .cc .cxx .c .mm .m` file including the header of the same stem without a folder (`Foo.cpp` -> `"Foo.h"`).
 `#import "..."` follows the same rule. `FooTest.cpp` with `"Foo.h"` is not the own-header case.
 

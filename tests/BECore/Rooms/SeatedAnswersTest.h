@@ -1,8 +1,8 @@
 #pragma once
 
+#include <Apps/SeatedAnswers.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
-#include <Games/SeatedAnswers.h>
 #include <cstdint>
 
 namespace BECore::Tests {

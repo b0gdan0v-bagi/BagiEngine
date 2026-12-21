@@ -1,8 +1,8 @@
 #pragma once
 
+#include <Apps/ISeatedGame.h>
+#include <Apps/SeatedRecords.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Games/ISeatedGame.h>
-#include <Games/SeatedRecords.h>
 
 namespace BECore {
 

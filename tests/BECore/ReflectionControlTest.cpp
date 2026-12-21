@@ -2,6 +2,7 @@
 
 #include "ReflectionControlTest.h"
 
+#include <Apps/AppControl.h>
 #include <BECore/Control/ControlBuiltins.h>
 #include <BECore/Control/ControlCall.h>
 #include <BECore/Control/ControlRoots.h>
@@ -19,7 +20,6 @@
 #include <Common/JsonDoc.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
-#include <Games/AppControl.h>
 #include <Generated/ReflectionControlTest.gen.hpp>
 #include <gtest/gtest.h>
 

@@ -1,12 +1,12 @@
 #include "TerminalChats.h"
 
+#include <Apps/AppManager.h>
+#include <Apps/IApp.h>
 #include <BECore/File/File.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Time/FrameWake.h>
 #include <BECore/Utils/ChildProcess.h>
-#include <Games/AppManager.h>
-#include <Games/IApp.h>
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_stdinc.h>
 #include <Widgets/EditorLayout/EditorCommands.h>

@@ -1,12 +1,12 @@
 #pragma once
 
+#include <Apps/SeatedGameRegistry.h>
 #include <BECore/Threading/ConditionVariable.h>
 #include <BECore/Threading/Mutex.h>
 #include <BECore/Threading/Thread.h>
 #include <BECore/Types/Fifo.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/MoveOnlyFunction.h>
-#include <Games/SeatedGameRegistry.h>
 #include <RoomStore/IRoomStore.h>
 #include <Rooms/RoomRecords.h>
 #include <chrono>
