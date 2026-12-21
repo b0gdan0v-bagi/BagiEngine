@@ -58,6 +58,118 @@
             <component type="ModelRendererComponent" model="assets/models/showcase_table.glb" />
           </components>
         </node>
+        <node name="Bookshelf">
+          <components>
+            <component type="TransformComponent" x="-0.95" y="0.7696" z="-2.72" scaleX="1.55" scaleY="1.55" scaleZ="1.55" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_bookshelf.glb" />
+          </components>
+        </node>
+        <node name="Cabinet">
+          <components>
+            <component type="TransformComponent" x="0.85" y="0.4749" z="-2.7" scaleX="0.95" scaleY="0.95" scaleZ="0.95" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_cabinet.glb" />
+          </components>
+        </node>
+        <node name="Radio">
+          <components>
+            <component type="TransformComponent" x="0.68" y="1.1322" z="-2.7" scaleX="0.36" scaleY="0.36" scaleZ="0.36">
+              <rotation x="0" y="0.104528" z="0" w="0.994522" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_radio.glb" />
+          </components>
+        </node>
+        <node name="Vase">
+          <components>
+            <component type="TransformComponent" x="1.12" y="1.1122" z="-2.7" scaleX="0.32" scaleY="0.32" scaleZ="0.32" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_vase.glb" />
+          </components>
+        </node>
+        <node name="WallClock">
+          <components>
+            <component type="TransformComponent" x="2.85" y="1.6916" scaleX="0.75" scaleY="0.75" scaleZ="0.75">
+              <rotation x="0" y="-0.707107" z="0" w="0.707107" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_clock.glb" />
+          </components>
+        </node>
+        <node name="FoldingScreen">
+          <components>
+            <component type="TransformComponent" x="-2.35" y="0.7717" z="1.9" scaleX="1.8" scaleY="1.8" scaleZ="1.8">
+              <rotation x="0" y="0.887011" z="0" w="0.461749" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_screen.glb" />
+          </components>
+        </node>
+        <node name="Plant">
+          <components>
+            <component type="TransformComponent" x="2.35" y="0.5268" z="-2.3" scaleX="1.05" scaleY="1.05" scaleZ="1.05">
+              <rotation x="0" y="-0.382683" z="0" w="0.92388" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_plant.glb" />
+          </components>
+        </node>
+        <node name="SideTable">
+          <components>
+            <component type="TransformComponent" x="-1.05" y="0.2998" z="-1.05" scaleX="0.6" scaleY="0.6" scaleZ="0.6">
+              <rotation x="0" y="0.382683" z="0" w="0.92388" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_sidetable.glb" />
+          </components>
+        </node>
+        <node name="Teapot">
+          <components>
+            <component type="TransformComponent" x="-1.184" y="0.6667" z="-1" scaleX="0.24" scaleY="0.24" scaleZ="0.24">
+              <rotation x="0" y="0.173648" z="0" w="0.984808" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_teapot.glb" />
+          </components>
+        </node>
+        <node name="Thermos">
+          <components>
+            <component type="TransformComponent" x="-1.015" y="0.7485" z="-1.255" scaleX="0.29" scaleY="0.29" scaleZ="0.29">
+              <rotation x="0" y="0.382683" z="0" w="0.92388" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_thermos.glb" />
+          </components>
+        </node>
+        <node name="Lantern">
+          <components>
+            <component type="TransformComponent" x="-2.35" y="0.248" z="-2.4" scaleX="0.5" scaleY="0.5" scaleZ="0.5">
+              <rotation x="0" y="0.382683" z="0" w="0.92388" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_lantern.glb" />
+          </components>
+        </node>
+        <node name="StickBox">
+          <components>
+            <component type="TransformComponent" y="0.6469" scaleX="0.16" scaleY="0.16" scaleZ="0.16" x="-0.916" z="-1">
+              <rotation x="0" y="0.382683" z="0" w="0.92388" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_stickbox.glb" />
+          </components>
+        </node>
+        <node name="Teacup">
+          <components>
+            <component type="TransformComponent" x="-0.415" y="0.812" z="0.415" scaleX="0.085" scaleY="0.085" scaleZ="0.085">
+              <rotation x="0" y="0.258819" z="0" w="0.965926" />
+            </component>
+            <component type="ModelRendererComponent" model="assets/models/showcase_teacup.glb" />
+          </components>
+        </node>
+        <node name="Ashtray">
+          <components>
+            <component type="TransformComponent" x="0.415" y="0.799" z="-0.415" scaleX="0.1" scaleY="0.1" scaleZ="0.1" />
+            <component type="ModelRendererComponent" model="assets/models/showcase_ashtray.glb" />
+          </components>
+        </node>
+        <node name="LanternGlow">
+          <components>
+            <component type="TransformComponent" x="-2.2" y="0.45" z="-2.2" />
+            <component type="PointLightComponent" intensity="1.2" range="4">
+              <color r="255" g="130" b="80" a="255" />
+            </component>
+          </components>
+        </node>
         <node name="ChairSouth">
           <components>
             <component type="TransformComponent" x="-0.0000" z="-0.6700">
