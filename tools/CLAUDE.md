@@ -38,6 +38,10 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | `natvis` | debugger views of EASTL |
 | `vscode` | the `bagi-dev` panel (the Todo Workers panel comes from BagiApp: `todo/CLAUDE.md`) |
 
+## GitHub workflows
+
+`CI/scripts/setup_vulkan_sdk.py` gives a runner the Vulkan SDK (`glslc`, `slangc`, `spirv-cross`; macOS only): the version and the SHA-256 are pinned in it, and its install stays inside one folder, without `sudo`. Tests: `.venv/bin/python -m pytest CI/scripts/tests/test_setup_vulkan_sdk.py`.
+
 ## pipelines.toml
 
 The root's `pipelines.toml` is what the owner's CI builds of this repository (`demo`, `macos`, `editor`, `desktop`, `windows-tests`): jobs, what they need, the gate where the owner says yes, the files they hand on. The CI reads it from the commit it builds, so a branch can change its own pipeline. It is a service of the owner's outside this repository, so the file names no address of it and no secret: the scripts read the `.env` of the main checkout. A step is one command without a shell, the same on macOS and Windows.
