@@ -35,6 +35,9 @@ namespace BECore {
         /// A step of the update runs, the one `updateStep` names, and can be cancelled
         BE_REFLECT_FIELD bool updateRunning = false;
         BE_REFLECT_FIELD String updateStep;
+        /// An app of this build has a document (Widgets/AppDocuments); the document items are shown only then
+        BE_REFLECT_FIELD bool hasDocumentKinds = false;
+        BE_REFLECT_FIELD bool documentOpen = false;
     };
 
     /**

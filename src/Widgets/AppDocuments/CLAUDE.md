@@ -23,4 +23,6 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 
 `config/panels/AppDocumentsPanel.xml` (a `Dialogs` host) over `AppDocumentsModel` runs every `document.*` row (`EditorCommands.h`) and `edit.undo` / `edit.redo` while the open document is the undo target. A request from anywhere else goes through `AppDocuments` too, and the model shows its question. A refusal is the sentence of the dialog that is up, else a toast.
 
+The File menu and the Phone bar show the document items once a kind is registered, which the dialog's model does (`Discover`): an app with its own `config/WidgetsConfig.xml` lists `<widget type="AssetPanelWidget" asset="AppDocumentsPanel"/>` or has no documents.
+
 With a program attached (`RemoteSessionRegistry::GetRemote()`) a document takes no step and no Save.

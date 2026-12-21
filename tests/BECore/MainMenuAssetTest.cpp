@@ -10,6 +10,7 @@
 #include <BECore/ReleaseServicesProbe.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/ScopedEditorHost.h>
+#include <BECore/TestAppDocument.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Common/AllocCheck.h>
 #include <Common/AppFakeUpdate.h>
@@ -21,6 +22,7 @@
 #include <Common/TestFiles.h>
 #include <Common/Wait.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/ImGuiFonts.h>
@@ -120,6 +122,7 @@ namespace BECore::Tests {
 
         void TearDown() override {
             _widget.Reset();
+            AppDocuments::DestroyInstance();
             AppUpdater::DestroyInstance();
             ReleaseCheck::DestroyInstance();
             _index.Disarm();
@@ -308,6 +311,31 @@ namespace BECore::Tests {
 
         EXPECT_NE(Find("quit"), nullptr);
         EXPECT_EQ(Find("getEditor"), nullptr);
+    }
+
+    TEST_F(MainMenuAssetTest, TheFileMenuOffersDocumentsOnlyWithAKindAndSaveAndCloseOnlyWithOneOpen) {
+        ASSERT_NO_FATAL_FAILURE(StartWidget());
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+        EXPECT_EQ(Find("openDocument"), nullptr);
+        EXPECT_EQ(Find("saveDocument"), nullptr);
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+
+        IntrusivePtr<TestAppDocument> added = New<TestAppDocument>("number"_intern);
+        TestAppDocument& document = *added;
+        document.files[String("first")] = 1;
+        ASSERT_TRUE(AppDocuments::GetInstance().Add(std::move(added)));
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+        ASSERT_NO_FATAL_FAILURE(Click("saveDocument"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kDocumentSave), 0u) << "nothing is open";
+        ASSERT_NO_FATAL_FAILURE(Click("openDocument"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kDocumentBrowse), 1u);
+
+        ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(document, "first").has_value());
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Click("file"));
+        ASSERT_NO_FATAL_FAILURE(Click("closeDocument"));
+        EXPECT_EQ(_commands.Count(EditorCommandIds::kDocumentClose), 1u);
     }
 
     TEST_F(MainMenuAssetTest, TheUpdateMenuIsThereOnlyWithANewerReleaseAndOpensItsPage) {

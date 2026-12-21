@@ -12,6 +12,9 @@
         <element type="PanelMenuItem" id="newApp" text="New app..." command="project.new"/>
         <element type="PanelMenuItem" id="openProject" text="Open project..." command="project.open"/>
         <element type="PanelMenuItem" id="getEditor" text="Get the editor to make an app..." command="help.getEditor"/>
+        <element type="PanelMenuItem" id="openDocument" text="Open Document..." command="document.browse" visible="menu.hasDocumentKinds"/>
+        <element type="PanelMenuItem" id="saveDocument" text="Save Document" command="document.save" visible="menu.hasDocumentKinds" enableWhen="menu.documentOpen"/>
+        <element type="PanelMenuItem" id="closeDocument" text="Close Document" command="document.close" visible="menu.hasDocumentKinds" enableWhen="menu.documentOpen"/>
         <element type="PanelMenuItem" id="quit" text="Quit" command="file.quit"/>
       </elements>
     </element>

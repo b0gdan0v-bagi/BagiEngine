@@ -10,6 +10,7 @@ The editor's commands, hotkeys, settings and bars: `.claude/rules/widgets-module
 - **Who keeps.** A window without a document history, a menu and the command palette leave the target, so a command picked there acts on the panel the user worked in.
 - **The fallback** is the scene's target: another one gives it back when its panel closes (`Release`) and when it dies (`~IUndoTarget`).
 - **A new document with a history** implements `IUndoTarget`, claims on focus, releases when its panel closes and runs the two commands only while `IsTarget`; the `Edit` menu and the History panel then show it.
+- **An app's document** (`src/Widgets/AppDocuments/CLAUDE.md`) is one: it claims when it opens. While it is the target, the chord of `scene.save` runs `document.save` (`DispatchEditorHotkeys`): a person presses it on what they edit. The menu's Save Scene stays the scene's.
 
 ## The editor in a browser
 
