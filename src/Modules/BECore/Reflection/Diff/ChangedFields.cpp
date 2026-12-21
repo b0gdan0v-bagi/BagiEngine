@@ -23,6 +23,9 @@ namespace BECore {
             CanonicalBytesSerializer before;
             for (const FieldRef& ref : registry.AllFields(*object.type)) {
                 const FieldDesc& field = *ref.field;
+                if (field.save == nullptr) {
+                    continue;
+                }
                 void* owner = FieldOwner(object, ref);
                 if (!IsAlwaysWritten(field)) {
                     void* baseOwner = FieldOwner(base, ref);

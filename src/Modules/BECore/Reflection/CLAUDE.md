@@ -17,6 +17,7 @@ How the serializers and the generator work: `.claude/rules/reflection-module.md`
 - **A lookup never interns** (`Find(StringView)`): client text must not grow the `PoolString` table, which never frees.
 - **Error texts are `String`**, never pool entries, and a `PoolString` value over `ReaderLimits::kMaxPoolStringBytes` is an error, not interned (every reader calls `AcceptPoolStringLength` before `Intern`): a bad value is data.
 - **The parent is the first base only**, when it has `BE_CLASS`; a reflected base behind an unreflected one is not in the chain. **Non-virtual bases only**: a virtual base has no fixed offset, and its registration crashes at start-up.
+- **An enum map key** is its name in a file, as an enum value is. An entry under a name the enum lacks is left out with a finding, so with diagnostics off (a save) a removed enumerator takes its entries along in silence. A diff takes such a map whole.
 - **Offsets** come from a member pointer on a dummy address, formally undefined behaviour; `FieldDesc::address` is the defined twin. Only code that needs speed reads the offset.
 - **`create`** exists for a non-abstract type of an `AbstractFactory`. `OwnedObject` holds the **derived** address; `CreateAs<Base>` moves to the `Base` subobject and refuses a type not derived from it.
 - **`TypedRef`** is the address of the **most derived** object (so registry offsets apply as they are) and owns nothing; do not keep it. `TypedRef::Of` is empty for an unregistered type.

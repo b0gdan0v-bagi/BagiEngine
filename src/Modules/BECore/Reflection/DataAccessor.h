@@ -987,6 +987,36 @@ namespace BECore {
                 }
             }
 
+            /// The `key` of a map entry; an enum key is written by its name, as an enum value is
+            template <typename K>
+            void SaveMapKey(ISerializer& s, const K& key) {
+                if constexpr (IsReflectedEnum<K>) {
+                    DataAccessor<K>::Save(s, key, "key");
+                } else {
+                    s.WriteAttribute("key", key);
+                }
+            }
+
+            /// False only for a name no enum key has: the entry is then left out. A `key` that is not there leaves the default key
+            template <typename K>
+            bool LoadMapKey(IDeserializer& d, K& key) {
+                if constexpr (IsReflectedEnum<K>) {
+                    String name;
+                    if (!d.ReadAttribute("key", name)) {
+                        return true;
+                    }
+                    const auto named = EnumUtils<K>::Cast(StringView(name));
+                    if (!named) {
+                        d.ReportFinding("key", Format("Unknown enum key, the entry is left out: '{}'", name));
+                        return false;
+                    }
+                    key = *named;
+                } else {
+                    d.ReadAttribute("key", key);
+                }
+                return true;
+            }
+
             template <typename HashMapType>
             void SaveHashMapLike(ISerializer& s, const HashMapType& map, StringView key) {
                 using K = typename HashMapType::key_type;
@@ -1001,7 +1031,7 @@ namespace BECore {
                     eastl::sort(sorted.begin(), sorted.end(), [](const SortedEntry<K, V>& a, const SortedEntry<K, V>& b) { return IsKeyBefore(*a.key, *b.key); });
                     for (const SortedEntry<K, V>& entry : sorted) {
                         if (s.BeginArrayElement()) {
-                            s.WriteAttribute("key", *entry.key);
+                            SaveMapKey(s, *entry.key);
                             Detail::SaveElement(s, *entry.value);
                             s.EndArrayElement();
                         }
@@ -1033,15 +1063,18 @@ namespace BECore {
                         if (d.BeginArrayElement()) {
                             ++offered;
                             K k{};
-                            d.ReadAttribute("key", k);
+                            const bool named = LoadMapKey(d, k);
+                            // Read even for an entry that is left out, so that its members are no unknown keys
                             V element = MakeElement<V>(d);
-                            // Looked up first: a full fixed map has no node even for the emplace that would be refused
-                            if (map.find(k) != map.end()) {
-                                ReportDuplicateKey(d);
-                            } else if (IsFull(map)) {
-                                ++dropped;
-                            } else {
-                                map.emplace(eastl::move(k), eastl::move(element));
+                            if (named) {
+                                // Looked up first: a full fixed map has no node even for the emplace that would be refused
+                                if (map.find(k) != map.end()) {
+                                    ReportDuplicateKey(d);
+                                } else if (IsFull(map)) {
+                                    ++dropped;
+                                } else {
+                                    map.emplace(eastl::move(k), eastl::move(element));
+                                }
                             }
                             d.EndArrayElement();
                         }
@@ -1099,7 +1132,7 @@ namespace BECore {
                 if (s.BeginArray(key, "entry", count)) {
                     for (const auto& [k, v] : map) {
                         if (s.BeginArrayElement()) {
-                            s.WriteAttribute("key", k);
+                            Detail::SaveMapKey(s, k);
                             Detail::SaveElement(s, v);
                             s.EndArrayElement();
                         }
@@ -1115,8 +1148,9 @@ namespace BECore {
                     for (size_t i = 0; i < count; ++i) {
                         if (d.BeginArrayElement()) {
                             K k{};
-                            d.ReadAttribute("key", k);
-                            if (!map.emplace(eastl::move(k), Detail::MakeElement<V>(d)).second) {
+                            const bool named = Detail::LoadMapKey(d, k);
+                            V element = Detail::MakeElement<V>(d);
+                            if (named && !map.emplace(eastl::move(k), eastl::move(element)).second) {
                                 Detail::ReportDuplicateKey(d);
                             }
                             d.EndArrayElement();
@@ -1165,6 +1199,12 @@ namespace BECore {
             template <typename T>
             struct IsOptionalType<std::optional<T>> : std::true_type {};
 
+            template <typename T>
+            struct IsPairType : std::false_type {};
+
+            template <typename A, typename B>
+            struct IsPairType<eastl::pair<A, B>> : std::true_type {};  //-NoStd: the specialization names the type it matches
+
             /// A map: its mapped values are checked, the keys are not
             template <typename T>
             concept IsRangeMap = requires(const T& map) {
@@ -1180,7 +1220,7 @@ namespace BECore {
                 requires(!std::is_same_v<typename T::value_type, char>);
             };
 
-            /// Where a checked number sits in its field: the key, then `[i]` per element and `.value` per variant; text only for a finding
+            /// Where a checked number sits in its field: the key, then `[i]` per element, `.value` per variant and `.first` / `.second` per pair; text only for a finding
             struct RangeSite {
                 const RangeSite* parent = nullptr;
                 StringView name;
@@ -1202,7 +1242,8 @@ namespace BECore {
                 }
             }
 
-            /// Reports every number of @p value outside the range of @p attributes, walking containers, an engaged optional and the active alternative of a variant
+            /// Reports every number of @p value outside the range of @p attributes, walking containers, both halves of a pair, an engaged optional
+            /// and the active alternative of a variant
             template <typename T>
             void CheckRange(IDeserializer& d, const T& value, const RangeSite& site, const FieldAttributes& attributes) {
                 if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
@@ -1220,6 +1261,9 @@ namespace BECore {
                 } else if constexpr (IsVariant<T>) {
                     const RangeSite alternative{&site, kVariantValueKey};
                     std::visit([&](const auto& active) { CheckRange(d, active, alternative, attributes); }, value);
+                } else if constexpr (IsPairType<T>::value) {
+                    CheckRange(d, value.first, RangeSite{&site, "first"}, attributes);
+                    CheckRange(d, value.second, RangeSite{&site, "second"}, attributes);
                 } else if constexpr (IsOptionalType<T>::value) {
                     if (value.has_value()) {
                         CheckRange(d, *value, site, attributes);
@@ -1246,8 +1290,8 @@ namespace BECore {
          * what was read, and the result is that of the plain Load. `required` reports a key the scope does not have (IDeserializer::HasKey);
          * `range` reports a number that was read and lies outside [rangeMin, rangeMax], a NaN included. bool is not a number here.
          * `range` reaches the numeric elements of a container (at `key[i]`, `i` the position in the container's own iteration, which for a
-         * hash map is no sorted order), the mapped values of a map, an engaged optional and a variant's active alternative (`key.value`);
-         * objects, pairs and strings are not walked.
+         * hash map is no sorted order), the mapped values of a map, both halves of a pair (`key.first`), an engaged optional and a variant's
+         * active alternative (`key.value`); objects and strings are not walked.
          */
         template <typename T>
         bool Load(IDeserializer& d, T& value, eastl::string_view key, const FieldAttributes& attributes) {

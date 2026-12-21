@@ -192,8 +192,17 @@ namespace BECore::Tests {
         EXPECT_EQ(rogue.perks.at(1).power, 5);
     }
 
-    // The engine's `range` reaches the values of a map but not the elements of a pair, so `check` of the tool is the only
-    // guard of `cost.second`; the map value is what a hand edit of the roster can break the way the engine sees it
+    TEST(ConfigTableFixtureTest, EachHalfOfARosterPairOutsideTheRangeIsAnErrorOfTheEngineToo) {
+        String xml = ReadFile(RosterGoldenFile());
+        ASSERT_TRUE(ReplaceFirst(xml, "first=\"10\" second=\"0\"", "first=\"10000\" second=\"-1\""));
+
+        const StrictLoad<TableRosterConfig> loaded(xml);
+
+        ASSERT_EQ(loaded.reader.GetErrors().size(), 2u) << loaded.Report().c_str();
+        EXPECT_NE(loaded.Report().find("cost.first: Value 10000 is outside the range [0, 9999]"), String::npos) << loaded.Report().c_str();
+        EXPECT_NE(loaded.Report().find("cost.second: Value -1 is outside the range [0, 9999]"), String::npos) << loaded.Report().c_str();
+    }
+
     TEST(ConfigTableFixtureTest, ARosterMapValueOutsideTheRangeIsAnErrorOfTheEngineToo) {
         String xml = ReadFile(RosterGoldenFile());
         ASSERT_TRUE(ReplaceFirst(xml, "key=\"mp\" value=\"100\"", "key=\"mp\" value=\"101\""));
