@@ -4,6 +4,7 @@
 #include <BECore/RefCounted/RefCounted.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/MoveOnlyFunction.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <expected>
 
@@ -11,6 +12,18 @@ namespace BECore {
 
     /// Success, or the sentence the person is shown
     using AppDocumentResult = std::expected<void, String>;
+
+    /// A command a kind of document declares; the editor runs it as `<kind>.<name>`
+    struct AppDocumentCommand {
+        /// `[a-z][a-zA-Z0-9_]*`; `new` and `open` are the editor's
+        String name;
+        /// What a person reads after the kind's title
+        String title;
+        /// What the argument means, as `editor_commands` says it; empty: the command takes none
+        String argument;
+        /// Called only while a document of the kind is open. @p argument is empty when the palette, or a button with none, ran it
+        MoveOnlyFunction<AppDocumentResult(StringView argument)> run;
+    };
 
     /**
      * @brief A document of an app that the editor opens, saves and undoes: what an app derives from
@@ -32,6 +45,14 @@ namespace BECore {
 
         /// The names there are to open
         [[nodiscard]] virtual Vector<String> ListNames() const = 0;
+
+        /// Adds the commands of the kind; asked once, when the document is added
+        virtual void DeclareCommands(Vector<AppDocumentCommand>& /*commands*/) {}
+
+        /// The config names of the panel assets that open with a document of this kind and close with it
+        [[nodiscard]] virtual Span<const StringView> GetPanelAssets() const {
+            return {};
+        }
 
         /// Makes a new document called @p name in place of the open one, with an empty history. A failure changes nothing
         [[nodiscard]] virtual AppDocumentResult New(StringView name) = 0;

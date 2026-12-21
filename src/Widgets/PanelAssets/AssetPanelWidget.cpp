@@ -7,6 +7,7 @@
 #include <BECore/Reflection/IDeserializer.h>
 #include <BECore/Widgets/PanelAssets/PanelAssetLoader.h>
 #include <Generated/AssetPanelWidget.gen.hpp>
+#include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/EditorHost.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
@@ -55,12 +56,20 @@ namespace BECore {
     }
 
     bool AssetPanelWidget::Initialize(IDeserializer& /*deserializer*/) {
+        Connect();
+        return true;
+    }
+
+    void AssetPanelWidget::Connect() {
         Subscribe<EditorCommandEvent, &AssetPanelWidget::OnCommand>(this);
         Subscribe<ConfigEvents::ConfigChangedEvent, &AssetPanelWidget::OnConfigChanged>(this);
         Subscribe<ConfigEvents::ConfigReloadFailedEvent, &AssetPanelWidget::OnReloadFailed>(this);
         _sources.SetParent(&PanelDataSources::GetInstance());
         LoadAsset();
-        return true;
+    }
+
+    void AssetPanelWidget::SetHosted(MoveOnlyFunction<void()> onFocus) {
+        _onHostedFocus = std::move(onFocus);
     }
 
     void AssetPanelWidget::SetConfigManager(const ConfigManager& configs) {
@@ -86,6 +95,12 @@ namespace BECore {
 
     bool AssetPanelWidget::IsKnownCommand(StringView name) {
         if (FindEditorCommand(name) != nullptr) {
+            return true;
+        }
+        // The kinds may not be known yet, when this widget is listed before the Documents dialog
+        AppDocuments& documents = AppDocuments::GetInstance();
+        documents.Discover();
+        if (documents.FindCommand(name) != nullptr) {
             return true;
         }
         _namesAppCommand = true;
@@ -236,6 +251,9 @@ namespace BECore {
         if (_focusArrival.Update()) {
             for (const ModelEntry& entry : _models) {
                 entry.model->OnFocusGained();
+            }
+            if (_onHostedFocus) {
+                _onHostedFocus();
             }
         }
     }
@@ -413,6 +431,8 @@ namespace BECore {
             const StringView name(_result.command);
             if (const EditorCommand* command = FindEditorCommand(name)) {
                 EditorCommandEvent::Emit(command->id, _result.argument);
+            } else if (const AppDocumentCommandEntry* const documentCommand = AppDocuments::FindExistingCommand(name)) {
+                EditorCommandEvent::Emit(documentCommand->id, _result.argument);
             } else if (const AppEditorTools* tools = AppTools()) {
                 // `AppCommandRunner` answers a game's method id; the name came from the registry, not from the file's text
                 if (const IntrusivePtr<AppToolCommandEntry> entry = tools->FindCommand(name)) {

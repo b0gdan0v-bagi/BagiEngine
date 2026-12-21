@@ -18,6 +18,12 @@ namespace BECore {
             return !kind.empty() && isLetter(kind.front()) && eastl::all_of(kind.begin(), kind.end(), [&isLetter](char c) { return isLetter(c) || (c >= '0' && c <= '9') || c == '_'; });
         }
 
+        bool IsCommandName(StringView name) {
+            const auto isLetter = [](char c) { return c >= 'a' && c <= 'z'; };
+            return !name.empty() && isLetter(name.front()) &&
+                   eastl::all_of(name.begin(), name.end(), [&isLetter](char c) { return isLetter(c) || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'; });
+        }
+
         /// A document of such a kind would take the ids of the engine's commands for its own
         bool IsEngineCommandPrefix(StringView kind) {
             const Span<const EditorCommand> commands = GetEditorCommands();
@@ -43,7 +49,57 @@ namespace BECore {
             _rows = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendRow(out); });
         }
         _documents.push_back(std::move(document));
+        AddCommands(*_documents.back());
         return true;
+    }
+
+    void AppDocuments::AddCommands(IAppDocument& document) {
+        const StringView kind = document.GetKind().ToStringView();
+        const auto add = [this, &document, kind](StringView name, StringView title, StringView meaning, MoveOnlyFunction<AppDocumentResult(StringView)> run) {
+            const String id = Format("{}.{}", kind, name);
+            auto entry = MakeUnique<AppDocumentCommandEntry>();
+            entry->id = PoolString::Intern(StringView(id));
+            entry->document = &document;
+            entry->title = Format("{}: {}", document.GetTitle(), title);
+            entry->meaning = String(meaning);
+            entry->argument.meaning = StringView(entry->meaning);
+            entry->run = std::move(run);
+            _commands.push_back(std::move(entry));
+        };
+        add("new", "New...", {}, {});
+        add("open", "Open...", {}, {});
+
+        Vector<AppDocumentCommand> commands;
+        document.DeclareCommands(commands);
+        for (AppDocumentCommand& command : commands) {
+            const String id = Format("{}.{}", kind, command.name);
+            if (!IsCommandName(StringView(command.name)) || !command.run || FindCommand(StringView(id)) != nullptr) {
+                LOG_ERROR("AppDocuments: the command '{}' is not [a-z][a-zA-Z0-9_]*, has nothing to run or is taken (`new` and `open` are the editor's)", id);
+                continue;
+            }
+            add(StringView(command.name), StringView(command.title), StringView(command.argument), std::move(command.run));
+        }
+        ++_commandsVersion;
+    }
+
+    AppDocumentCommandEntry* AppDocuments::FindCommand(StringView id) const {
+        for (const UniquePtr<AppDocumentCommandEntry>& entry : _commands) {
+            if (entry->id.ToStringView() == id) {
+                return entry.get();
+            }
+        }
+        return nullptr;
+    }
+
+    AppDocumentCommandEntry* AppDocuments::FindExistingCommand(StringView id) {
+        return IsInstanceCreated() ? GetInstance().FindCommand(id) : nullptr;
+    }
+
+    AppDocumentResult AppDocuments::Run(AppDocumentCommandEntry& command, StringView argument) {
+        if (_active != command.document) {
+            return std::unexpected(Format("Open a {} first.", command.document->GetTitle()));
+        }
+        return command.run(argument);
     }
 
     void AppDocuments::Discover() {
@@ -193,6 +249,10 @@ namespace BECore {
         _pending = {};
         CloseActive();
         _rows.Reset();
+        if (!_commands.empty()) {
+            _commands.clear();
+            ++_commandsVersion;
+        }
         _documents.clear();
         _discovered = false;
     }

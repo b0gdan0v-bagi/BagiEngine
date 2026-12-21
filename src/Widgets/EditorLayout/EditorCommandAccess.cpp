@@ -1,5 +1,7 @@
 #include "EditorCommandAccess.h"
 
+#include <Widgets/AppDocuments/AppDocuments.h>
+
 namespace BECore {
 
     namespace {
@@ -134,7 +136,8 @@ namespace BECore {
                 return &row.argument;
             }
         }
-        return nullptr;
+        const AppDocumentCommandEntry* const command = AppDocuments::FindExistingCommand(id);
+        return command != nullptr && !command->meaning.empty() ? &command->argument : nullptr;
     }
 
     const EditorLongRow* FindLongCommand(StringView id, StringView argument) {

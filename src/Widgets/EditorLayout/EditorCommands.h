@@ -113,6 +113,8 @@ namespace BECore {
         BE_EDITOR_COMMAND(kDocumentUnsavedSave, "document.unsavedSave", CATEGORY = File);
         BE_EDITOR_COMMAND(kDocumentUnsavedDiscard, "document.unsavedDiscard", CATEGORY = File);
         BE_EDITOR_COMMAND(kDocumentUnsavedCancel, "document.unsavedCancel", CATEGORY = File);
+        /// Opens again the panels of the open document that were closed; AppDocumentPanelsWidget runs it
+        BE_EDITOR_COMMAND(kDocumentShowPanels, "document.showPanels", CATEGORY = File);
         BE_EDITOR_COMMAND(kViewPreferences, "view.preferences", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewResetLayout, "view.resetLayout", CATEGORY = View);
         BE_EDITOR_COMMAND(kViewSaveLayout, "view.saveLayout", CATEGORY = View);

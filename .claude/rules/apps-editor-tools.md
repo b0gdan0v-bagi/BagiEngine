@@ -25,6 +25,8 @@ The command palette lists `<App>: <title>` for a command (one with parameters op
 
 An app may also describe a panel as an asset instead of C++ (`src/Widgets/PanelAssets/CLAUDE.md`): its button names the app's command by the method id, and its model is a `BE_CLASS` of the app (an `IPanelModel`, found by name like the engine's). The asset is listed in the app's own `config/WidgetsConfig.xml` as an `AssetPanelWidget`.
 
+**A document is not a tool.** What a person opens, saves and undoes (a map, a level) is edited while the scenes are, when this registry is empty: it is an `IAppDocument` of its own, with its commands (`<kind>.<name>`) and panel assets (`src/Widgets/AppDocuments/CLAUDE.md`).
+
 ## Names
 
 A command is the control method `<prefix>.<name>`, listed by `list_methods` with its parameters, in every run mode of an editor build. The prefix is the app's name in ASCII lower case with every other byte outside `[a-z0-9_]` as `_`; no engine method has a dot, so a command cannot shadow one. Command names, panel ids and parameter names are `[A-Za-z0-9_]+`. A bad or repeated one, a missing callback, an app whose name is empty and a registration while no app is activated are refused with one error line, never an assert. A category needs no prefix, so it is accepted from an app with an empty name too.

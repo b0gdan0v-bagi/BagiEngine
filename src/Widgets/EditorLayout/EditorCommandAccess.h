@@ -33,8 +33,8 @@ namespace BECore {
      */
     [[nodiscard]] Optional<StringView> FindAgentRefusal(StringView id);
 
-    /// The argument of the row @p id, or nullptr for a row that takes none (or no such row). A panel field a row reads (`stringTable.addKey` takes its name
-    /// from the panel's field) is not an argument
+    /// The argument of the row @p id, of the table or a command of a document kind, or nullptr for a row that takes none (or no such row). A panel field a row reads (`stringTable.addKey` takes its
+    /// name from the panel's field) is not an argument
     [[nodiscard]] const EditorCommandArgument* FindCommandArgument(StringView id);
 
     /// One line of the denylist: an id, or with a trailing dot every id that starts so

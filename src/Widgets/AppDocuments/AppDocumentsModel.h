@@ -53,7 +53,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The `document.*` commands over `AppDocuments`, and `edit.undo` / `edit.redo` while its open document is the undo target
+     * @brief The `document.*` commands and those of the kinds over `AppDocuments`, and `edit.undo` / `edit.redo` while its open document is the undo target
      *
      * A refusal is the sentence of the dialog that is up, else a toast; either way a warning in the log. The dialog lists what there is when it
      * opens.
@@ -74,7 +74,8 @@ namespace BECore {
         }
 
     private:
-        void Browse();
+        /// Lists the kinds and the names there are; only those of @p only when it is given
+        void Browse(const IAppDocument* only = nullptr);
         /// @p argument is the kind
         void RequestNew(StringView argument);
         /// @p argument is `kind/name`

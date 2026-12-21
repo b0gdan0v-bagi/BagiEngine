@@ -28,7 +28,7 @@ namespace BECore {
 
         void ApplyOpenFlags(const WorkspacePanelStates& states) {
             for (const EditorPanelRegistry::Entry& entry : EditorPanelRegistry::GetInstance().GetEntries()) {
-                if (const auto found = states.find(entry.id); found != states.end()) {
+                if (const auto found = states.find(entry.id); found != states.end() && entry.panel->IsKeptByWorkspaces()) {
                     entry.panel->SetOpen(found->second);
                 }
             }
@@ -231,7 +231,7 @@ namespace BECore {
         bool changed = false;
         for (const EditorPanelRegistry::Entry& entry : registry.GetEntries()) {
             // Of two panels of one id only the first counts, or the flag would change in every frame
-            if (registry.Find(entry.id) == entry.panel) {
+            if (registry.Find(entry.id) == entry.panel && entry.panel->IsKeptByWorkspaces()) {
                 changed = _model.NoteOpen(entry.id, entry.panel->IsOpen()) || changed;
             }
         }

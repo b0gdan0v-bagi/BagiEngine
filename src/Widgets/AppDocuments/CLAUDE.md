@@ -11,6 +11,16 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 - **`New` and `Open`** replace what is open and start an empty history; a failure changes nothing, unsaved changes included. `Save` marks the saved point (`CommandHistory::MarkSaved`), which is what `IsDirty()` reads by default.
 - **`GetDocumentName`** is empty with nothing open. `GetDocumentPath` is the virtual path a save writes: `editor_state` names it and the real file (`FileSystem::WriteTarget`).
 
+## Commands and panels
+
+`DeclareCommands` is asked once: each `AppDocumentCommand` becomes `<kind>.<name>` (`[a-z][a-zA-Z0-9_]*`), a palette row, an `editor_command` of an agent and a name a panel asset's button may use. The kind gets `<kind>.new` and `<kind>.open` besides, which open the dialog at that kind. A declared command runs only while a document of the kind is open, and its sentence of refusal is shown like the dialog's; one with a meaning for its argument takes a text, which is empty from the palette. An app's `AppEditorTools` command of the same name is neither listed nor run.
+
+`GetPanelAssets` names panel assets (the app's `config/panels/`, `src/Widgets/PanelAssets/CLAUDE.md`), hosted by `AppDocumentPanelsWidget`:
+
+- They open with the document and are gone when it closes; no `WidgetsConfig.xml` line names them. `document.showPanels` opens again what the person closed, so the asset's own `command` stays empty or an editor row. No workspace keeps their open flag (`IEditorPanel::IsKeptByWorkspaces`); in the Phone layout each is a page.
+- The focus arriving at one makes the document the undo target: a panel model needs no `OnFocusGained` for it.
+- The widgets are made and destroyed only at the start of the host's `Update`, so a model may see a frame with its document just closed: it reads `AppDocuments` each time and copes with no document.
+
 ## The registry
 
 `AppDocuments` is a singleton that outlives the widgets, so a mode switch keeps the open document, its history and its row; it closes and releases them at `ApplicationCleanUpEvent`.
@@ -19,10 +29,10 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 - **Unsaved changes are never dropped silently.** `RequestNew`, `RequestOpen` and `RequestClose` over a dirty document only wait (`HasQuestion`) for `AnswerSave`, `AnswerDiscard` or `AnswerCancel`; a failed Save keeps the question.
 - **Undo.** A successful New or Open makes the document the undo target (`EditorUndoRegistry`), Close gives it back, and `Step` acts only while it is the target (`src/Widgets/EditorLayout/CLAUDE.md`, "Undo targets").
 
-## Commands and the dialog
+## The dialog
 
-`config/panels/AppDocumentsPanel.xml` (a `Dialogs` host) over `AppDocumentsModel` runs every `document.*` row (`EditorCommands.h`) and `edit.undo` / `edit.redo` while the open document is the undo target. A request from anywhere else goes through `AppDocuments` too, and the model shows its question. A refusal is the sentence of the dialog that is up, else a toast.
+`config/panels/AppDocumentsPanel.xml` (a `Dialogs` host) over `AppDocumentsModel` runs the `document.*` rows (`EditorCommands.h`, `showPanels` apart), the commands of the kinds and `edit.undo` / `edit.redo` while the open document is the undo target. A request from anywhere else goes through `AppDocuments` too, and the model shows its question. A refusal is the sentence of the dialog that is up, else a toast.
 
-The File menu and the Phone bar show the document items once a kind is registered, which the dialog's model does (`Discover`): an app with its own `config/WidgetsConfig.xml` lists `<widget type="AssetPanelWidget" asset="AppDocumentsPanel"/>` or has no documents.
+The File menu and the Phone bar show the document items once a kind is registered, which the dialog's model does (`Discover`): an app with its own `config/WidgetsConfig.xml` lists `<widget type="AssetPanelWidget" asset="AppDocumentsPanel"/>` and, after `EditorLayoutWidget`, `<widget type="AppDocumentPanelsWidget"/>`, or has no documents or no panels of them.
 
 With a program attached (`RemoteSessionRegistry::GetRemote()`) a document takes no step and no Save.

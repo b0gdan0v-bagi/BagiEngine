@@ -103,6 +103,7 @@ namespace BECore {
                 {kDocumentUnsavedSave, "Unsaved Document: Save", std::nullopt, false},
                 {kDocumentUnsavedDiscard, "Unsaved Document: Discard", std::nullopt, false},
                 {kDocumentUnsavedCancel, "Unsaved Document: Cancel", std::nullopt, false},
+                {kDocumentShowPanels, "Document: Show Panels", std::nullopt, false},
                 {kSceneEditorAddComponent, "Add Component", std::nullopt, false},
                 {kSceneEditorNewNodeFile, "New Node File", std::nullopt, false},
                 {kSceneEditorAddNodeFile, "Add Node File", std::nullopt, false},

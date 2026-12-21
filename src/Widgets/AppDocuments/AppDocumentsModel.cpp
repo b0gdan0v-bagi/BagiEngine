@@ -50,6 +50,12 @@ namespace BECore {
             Report(documents.AnswerDiscard());
         } else if (is(kDocumentUnsavedCancel)) {
             documents.AnswerCancel();
+        } else if (AppDocumentCommandEntry* const command = documents.FindCommand(id)) {
+            if (command->run) {
+                Report(documents.Run(*command, argument));
+            } else {
+                Browse(command->document);
+            }
         } else {
             return false;
         }
@@ -57,10 +63,13 @@ namespace BECore {
         return true;
     }
 
-    void AppDocumentsModel::Browse() {
+    void AppDocumentsModel::Browse(const IAppDocument* only) {
         _view.kinds.clear();
         _view.rows.clear();
         for (const IntrusivePtr<IAppDocument>& document : AppDocuments::GetInstance().GetDocuments()) {
+            if (only != nullptr && document.Get() != only) {
+                continue;
+            }
             const StringView kind = document->GetKind().ToStringView();
             AppDocumentKindRow& kindRow = _view.kinds.push_back();
             kindRow.kind = String(kind);

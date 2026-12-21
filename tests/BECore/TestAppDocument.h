@@ -3,11 +3,13 @@
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Format/Format.h>
 #include <BECore/Types/Types.h>
+#include <BECore/Utils/StringUtils.h>
 #include <Widgets/AppDocuments/IAppDocument.h>
 
 namespace BECore::Tests {
 
-    /// A document of one number, "saved" into a map by name. Without `BE_CLASS`, so `AppDocuments::Discover` never makes it
+    /// A document of one number, "saved" into a map by name, with a command `add` whose argument is a number and whatever panels a case gives it. Without `BE_CLASS`, so `AppDocuments::Discover` never
+    /// makes it
     class TestAppDocument : public IAppDocument {
     public:
         explicit TestAppDocument(PoolString kind) : _kind(kind) {}
@@ -26,6 +28,25 @@ namespace BECore::Tests {
                 names.push_back(name);
             }
             return names;
+        }
+
+        void DeclareCommands(Vector<AppDocumentCommand>& commands) override {
+            AppDocumentCommand& add = commands.emplace_back();
+            add.name = "add";
+            add.title = "Add";
+            add.argument = "what to add to the number";
+            add.run = [this](StringView argument) -> AppDocumentResult {
+                const Optional<int> amount = StringUtils::ParseNumber<int>(argument);
+                if (!amount) {
+                    return std::unexpected(String("Add what?"));
+                }
+                Set(_value + *amount);
+                return {};
+            };
+        }
+
+        [[nodiscard]] Span<const StringView> GetPanelAssets() const override {
+            return {panels.data(), panels.size()};
         }
 
         AppDocumentResult New(StringView name) override {
@@ -98,6 +119,7 @@ namespace BECore::Tests {
         }
 
         HashMap<String, int> files;
+        Vector<StringView> panels;
         bool failSave = false;
         int closes = 0;
 

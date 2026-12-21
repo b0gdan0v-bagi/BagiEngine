@@ -7,13 +7,18 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Reflection/ClassMeta.h>
+#include <BECore/TestAppDocument.h>
+#include <Common/ControlTestSupport.h>
 #include <Common/EngineEnvironment.h>
 #include <Common/Printers.h>
 #include <Common/Require.h>
 #include <Events/SubscriptionHolder.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/AppDocuments/AppDocumentsModel.h>
 #include <Widgets/AppPanel/AppCommandRunner.h>
 #include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/EditorLayout/CommandFilter.h>
+#include <Widgets/EditorLayout/EditorCommandControl.h>
 #include <Widgets/EditorLayout/EditorLayoutKind.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
 #include <Widgets/Feedback/ToastEvents.h>
@@ -89,6 +94,16 @@ namespace BECore::Tests {
 
             void TearDown() override {
                 AppManager::GetInstance().Shutdown();
+                AppDocuments::DestroyInstance();
+            }
+
+            /// A document of the kind @p kind, which declares the command `add`
+            static TestAppDocument* AddDocument(PoolString kind) {
+                IntrusivePtr<TestAppDocument> document = New<TestAppDocument>(kind);
+                TestAppDocument* const added = document.Get();
+                added->files[String("first")] = 1;
+                EXPECT_TRUE(AppDocuments::GetInstance().Add(std::move(document)));
+                return added;
             }
 
             static void SwitchTo(PoolString game) {
@@ -122,6 +137,21 @@ namespace BECore::Tests {
             AppEditorCommands _commands;
             AppCommandRunner _runner;
             ToastRecorder _toasts;
+        };
+
+        /// What the hidden `Dialogs` host of the Documents dialog does with a command
+        class DocumentCommandForwarder : public SubscriptionHolder {
+        public:
+            explicit DocumentCommandForwarder(AppDocumentsModel& model) : _model(model) {
+                Subscribe<EditorCommandEvent, &DocumentCommandForwarder::OnCommand>(this);
+            }
+
+        private:
+            void OnCommand(const EditorCommandEvent& event) {
+                _model.RunCommand(event.commandId.ToStringView(), StringView(event.argument));
+            }
+
+            AppDocumentsModel& _model;
         };
 
         /// The runner's form in an ImGui context with no backend
@@ -383,6 +413,87 @@ namespace BECore::Tests {
         EXPECT_FALSE(IsFormOpen());
         EXPECT_TRUE(_arguments.empty());
         EXPECT_TRUE(_toasts.toasts.empty());
+    }
+
+    TEST_F(AppEditorCommandsTest, ADocumentsCommandsAreRowsWhileNoAppRuns) {
+        _commands.Sync(&Tools());
+        const uint64_t before = _commands.GetVersion();
+
+        AddDocument("number"_intern);
+        _commands.Sync(&Tools());
+
+        EXPECT_GT(_commands.GetVersion(), before);
+        const EditorCommand* const add = FindRow("number.add");
+        ASSERT_NE(add, nullptr);
+        EXPECT_EQ(add->title, "Test Number: Add");
+        EXPECT_EQ(add->category, EditorCommandCategory::App);
+        EXPECT_FALSE(add->defaultChord.has_value());
+        EXPECT_NE(FindRow("number.new"), nullptr);
+        EXPECT_NE(FindRow("number.open"), nullptr);
+    }
+
+    TEST_F(AppEditorCommandsTest, AnAppsCommandThatReadsLikeADocumentsIsNeitherListedNorRun) {
+        TestAppDocument* const document = AddDocument("fakecontrollable"_intern);
+        int runs = 0;
+        ActivateFake([&runs](AppEditorTools& tools) { tools.AddCommand(CommandSaying("add", "added", runs)); });
+
+        _commands.Sync(&Tools());
+        EditorCommandEvent::Emit("fakecontrollable.add"_intern);
+
+        EXPECT_EQ(runs, 0);
+        const EditorCommand* const row = FindRow("fakecontrollable.add");
+        ASSERT_NE(row, nullptr);
+        EXPECT_EQ(row->title, "Test Number: Add");
+        EXPECT_EQ(_commands.GetCommands().back().id.ToStringView(), "fakecontrollable.add") << "the app's own row is not there after the document's";
+        EXPECT_EQ(document->GetValue(), 0);
+    }
+
+    TEST_F(AppEditorCommandsTest, ADocumentCommandRunsOnlyWhileADocumentOfItsKindIsOpen) {
+        TestAppDocument* const document = AddDocument("number"_intern);
+        IntrusivePtr<AppDocumentsModel> model = New<AppDocumentsModel>();
+        model->Initialize();
+
+        EXPECT_TRUE(model->RunCommand("number.add", "4"));
+        ASSERT_EQ(_toasts.toasts.size(), 1u);
+        EXPECT_EQ(document->GetValue(), 0);
+
+        ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*document, "first"));
+        EXPECT_TRUE(model->RunCommand("number.add", "4"));
+        EXPECT_EQ(document->GetValue(), 5);
+
+        EXPECT_TRUE(model->RunCommand("number.open", ""));
+        EXPECT_TRUE(model->GetView().browseOpen);
+        ASSERT_EQ(model->GetView().kinds.size(), 1u);
+    }
+
+    TEST_F(AppEditorCommandsTest, AnAgentRunsADocumentCommandWithTheArgumentItDeclares) {
+        TestAppDocument* const document = AddDocument("number"_intern);
+        IntrusivePtr<AppDocumentsModel> model = New<AppDocumentsModel>();
+        model->Initialize();
+        const DocumentCommandForwarder forwarder(*model);
+        ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*document, "first"));
+        ControlService service;
+        RegisterEditorCommandControl(service, [this] {
+            _commands.Sync(&Tools());
+            return _commands.GetCommands();
+        });
+        const auto run = [&service](StringView params) {
+            ControlReply reply;
+            service.Post(MakeRequestText(1, "editor_command", params), [&reply](const String& text) { reply = ControlReply(StringView(text.c_str(), text.size())); });
+            service.Drain();
+            service.EndFrame();
+            return reply;
+        };
+
+        const ControlReply missing = run(R"({"id":"number.add"})");
+        const ControlReply added = run(R"({"id":"number.add","argument":"4"})");
+        const ControlReply info = CallControlText(service, 2, "editor_commands", R"({"id":"number.add"})");
+        UnregisterEditorCommandControl(service);
+
+        EXPECT_FALSE(missing.IsOk());
+        EXPECT_TRUE(added.IsOk()) << added.Text().data();
+        EXPECT_EQ(document->GetValue(), 5);
+        EXPECT_EQ(StringOf(MemberOf(info.Result(), "argument"), "meaning"), "what to add to the number");
     }
 
 }  // namespace BECore::Tests

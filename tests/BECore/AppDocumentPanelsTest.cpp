@@ -1,0 +1,252 @@
+#include <BECore/Config/ConfigManager.h>
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/FileSystem/MountPoints.h>
+#include <BECore/Input/ImGuiItemIndex.h>
+#include <BECore/RefCounted/New.h>
+#include <BECore/TestAppDocument.h>
+#include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/Require.h>
+#include <Common/TempPath.h>
+#include <Common/TestFiles.h>
+#include <Events/SubscriptionHolder.h>
+#include <Widgets/AppDocuments/AppDocumentPanelsWidget.h>
+#include <Widgets/AppDocuments/AppDocuments.h>
+#include <Widgets/AppDocuments/AppDocumentsModel.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorPanelRegistry.h>
+#include <Widgets/EditorLayout/EditorUndo.h>
+#include <Widgets/EditorLayout/WorkspaceSwitcher.h>
+#include <Widgets/ImGuiFonts.h>
+#include <Widgets/ImGuiTheme.h>
+#include <gtest/gtest.h>
+#include <imgui.h>
+#include <imgui_internal.h>
+
+namespace BECore::Tests {
+
+    namespace {
+
+        constexpr ImVec2 kDisplaySize{1280.0f, 720.0f};
+        constexpr float kFrameSeconds = 1.0f / 60.0f;
+        constexpr int kSettleFrames = 4;
+        constexpr const char* kPanelName = "Number###NumberPanel";
+        constexpr const char* kOtherName = "Other";
+
+        constexpr const char* kPanelAsset = R"(<PanelAsset id="NumberPanel" title="Number" width="300" height="200">
+  <elements>
+    <element type="PanelButton" id="add" text="Add two" command="number.add" argument="2"/>
+    <element type="PanelButton" id="close" text="Put it away" command="document.close"/>
+  </elements>
+</PanelAsset>)";
+
+        /// What the hidden `Dialogs` host of the Documents dialog does with a command
+        class DocumentCommands : public SubscriptionHolder {
+        public:
+            DocumentCommands() {
+                _model->Initialize();
+                Subscribe<EditorCommandEvent, &DocumentCommands::OnCommand>(this);
+            }
+
+        private:
+            void OnCommand(const EditorCommandEvent& event) {
+                _model->RunCommand(event.commandId.ToStringView(), StringView(event.argument));
+            }
+
+            IntrusivePtr<AppDocumentsModel> _model = New<AppDocumentsModel>();
+        };
+
+        class AppDocumentPanelsTest : public ::testing::Test {
+        protected:
+            static void SetUpTestSuite() {
+                EngineEnvironment::EnsureCoreServices();
+            }
+
+            void SetUp() override {
+                _dir = TestTempDirectory("document_panels");
+                MakeEmptyDirectory(_dir);
+                WriteFile(_dir / "NumberPanel.xml", kPanelAsset);
+                ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
+                _configs.Initialize();
+
+                ImGui::CreateContext();
+                ImGuiIO& io = ImGui::GetIO();
+                io.DisplaySize = kDisplaySize;
+                io.IniFilename = nullptr;
+                io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+                io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+                _fonts = LoadImGuiFonts(io, _buffers);
+                SetActiveImGuiFonts(_fonts);
+                ApplyImGuiTheme(ImGui::GetStyle(), 1.0f);
+                _index.Arm(*ImGui::GetCurrentContext());
+
+                IntrusivePtr<TestAppDocument> document = New<TestAppDocument>("number"_intern);
+                _document = document.Get();
+                _document->files[String("first")] = 1;
+                _document->panels.push_back("NumberPanel");
+                ASSERT_TRUE(AppDocuments::GetInstance().Add(std::move(document)));
+                _commands = MakeUnique<DocumentCommands>();
+
+                _widget = New<AppDocumentPanelsWidget>();
+                _widget->SetConfigManager(_configs);
+                const UniquePtr<IDeserializer> deserializer = _configs.CreateDeserializer("NumberPanel"_intern);
+                ASSERT_TRUE(deserializer);
+                ASSERT_TRUE(_widget->Initialize(*deserializer));
+            }
+
+            void TearDown() override {
+                _switcher.reset();
+                _widget.Reset();
+                _commands.reset();
+                AppDocuments::DestroyInstance();
+                _index.Disarm();
+                ImGui::DestroyContext();
+                SetActiveImGuiFonts({});
+                RemoveDirectory(_dir);
+            }
+
+            void Open() {
+                ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*_document, "first"));
+                Settle();
+                ASSERT_EQ(_widget->GetPanels().size(), 1u);
+            }
+
+            /// The order of the editor's frame: the workspaces and the dock space of the layout widget, then this one
+            void Frame() {
+                ImGui::GetIO().DeltaTime = kFrameSeconds;
+                if (_switcher) {
+                    _switcher->ApplyPending();
+                }
+                ImGui::NewFrame();
+                if (_switcher) {
+                    ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+                    ImGui::SetNextWindowSize(kDisplaySize);
+                    ImGui::Begin("##Host", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus);
+                    const ImGuiID dockspace = ImGui::GetID("MainDockSpace");
+                    _switcher->Update(dockspace, kDisplaySize);
+                    ImGui::DockSpace(dockspace);
+                    ImGui::End();
+                }
+                ImGui::SetNextWindowPos(ImVec2(900.0f, 500.0f), ImGuiCond_FirstUseEver);
+                ImGui::Begin(kOtherName);
+                ImGui::End();
+                _widget->Update();
+                ImGui::Render();
+            }
+
+            void Settle() {
+                for (int i = 0; i < kSettleFrames; ++i) {
+                    Frame();
+                }
+            }
+
+            void Click(StringView text) {
+                const ImGuiItemRecord* found = nullptr;
+                for (const ImGuiItemRecord& item : _index.Items()) {
+                    if (item.visible && StringView(item.label.data(), item.label.size()).find(text) != StringView::npos) {
+                        found = &item;
+                    }
+                }
+                ASSERT_NE(found, nullptr) << String(text).c_str();
+                ImGuiIO& io = ImGui::GetIO();
+                io.AddMousePosEvent(found->CenterX(), found->CenterY());
+                Frame();
+                io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+                Frame();
+                io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+                Frame();
+                Settle();
+            }
+
+            static bool IsShown() {
+                const ImGuiWindow* const window = ImGui::FindWindowByName(kPanelName);
+                return window != nullptr && window->WasActive;
+            }
+
+            AssetPanelWidget& Panel() {
+                return *_widget->GetPanels()[0];
+            }
+
+            Path _dir;
+            FileSystem _fileSystem;
+            ConfigManager _configs{_fileSystem};
+            ImGuiFontBuffers _buffers;
+            ImGuiFonts _fonts;
+            ImGuiItemIndex _index;
+            TestAppDocument* _document = nullptr;
+            UniquePtr<DocumentCommands> _commands;
+            IntrusivePtr<AppDocumentPanelsWidget> _widget;
+            Optional<WorkspaceSwitcher> _switcher;
+        };
+
+    }  // namespace
+
+    TEST_F(AppDocumentPanelsTest, AnOpenDocumentShowsItsPanelWithNoBannerWhileNoAppRunsAndItsButtonRunsTheCommand) {
+        Settle();
+        EXPECT_TRUE(_widget->GetPanels().empty());
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        EXPECT_TRUE(IsShown());
+        EXPECT_TRUE(Panel().GetHolder().Issues().empty()) << "number.add is a command while the scenes are edited";
+        ASSERT_NO_FATAL_FAILURE(Click("Add two"));
+
+        EXPECT_EQ(_document->GetValue(), 3);
+    }
+
+    TEST_F(AppDocumentPanelsTest, ACloseClickedInThePanelTakesThePanelAway) {
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        ASSERT_NO_FATAL_FAILURE(Click("Put it away"));
+
+        EXPECT_EQ(AppDocuments::GetInstance().GetActive(), nullptr);
+        EXPECT_TRUE(_widget->GetPanels().empty());
+        EXPECT_FALSE(IsShown());
+        EXPECT_EQ(EditorPanelRegistry::GetInstance().Find("NumberPanel"_intern), nullptr);
+    }
+
+    TEST_F(AppDocumentPanelsTest, ShowPanelsOpensAgainWhatThePersonClosed) {
+        ASSERT_NO_FATAL_FAILURE(Open());
+        Panel().SetOpen(false);
+        Settle();
+        ASSERT_FALSE(IsShown());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kDocumentShowPanels);
+        Settle();
+
+        EXPECT_TRUE(IsShown());
+    }
+
+    TEST_F(AppDocumentPanelsTest, TheFocusArrivingAtThePanelMakesTheDocumentTheUndoTarget) {
+        ASSERT_NO_FATAL_FAILURE(Open());
+        ImGui::SetWindowFocus(kOtherName);
+        Settle();
+        EditorUndoRegistry::GetInstance().FocusScene();
+        Settle();
+        ASSERT_FALSE(EditorUndoRegistry::GetInstance().IsTarget(*_document));
+
+        ImGui::SetWindowFocus(kPanelName);
+        Settle();
+
+        EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsTarget(*_document));
+    }
+
+    TEST_F(AppDocumentPanelsTest, ASwitchOfTheWorkspaceLeavesThePanelAsItIs) {
+        _switcher.emplace(_dir);
+        Settle();
+        ASSERT_NO_FATAL_FAILURE(Open());
+        // Closed in one workspace and open again in another: a stored flag would close it on the way back
+        Panel().SetOpen(false);
+        Settle();
+        _switcher->SwitchTo(EditorWorkspace::UI);
+        Settle();
+        Panel().SetOpen(true);
+        Settle();
+
+        _switcher->SwitchTo(EditorWorkspace::Scene);
+        Settle();
+
+        EXPECT_TRUE(Panel().IsOpen());
+        ASSERT_NE(EditorPanelRegistry::GetInstance().Find("NumberPanel"_intern), nullptr) << "the Phone layout lists the pages from the registry";
+    }
+
+}  // namespace BECore::Tests
