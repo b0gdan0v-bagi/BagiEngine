@@ -20,13 +20,13 @@ A test is for pinning a contract or reproducing a bug. It does not retell the im
 ```cmake
     file(GLOB DEMO_TEST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
     # WHOLE_ARCHIVE: the tests that load the shipped SceneConfig.xml name components no test references
-    be_add_game_tests(DemoTests
+    be_add_app_tests(DemoTests
         SOURCES ${DEMO_TEST_SOURCES}
         WHOLE_ARCHIVE DemoModule StressModule
     )
-    be_add_game_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
+    be_add_app_control_tests(BagiDemo SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_smoke.py)
 ...
-    be_add_game_scenario_tests(BagiDemo DIR tests/scenarios)
+    be_add_app_scenario_tests(BagiDemo DIR tests/scenarios)
 ```
 
 A game of your own has the same lines with its own names: `<Name>Tests`, `Bagi<Name>`, its module. `WHOLE_ARCHIVE` links the game's module so that every component class is registered: a scene file names components that no test mentions, and a linker would drop them. The sources are globbed, so a new test file needs `cmake --preset macos-debug` once more before it is built.
@@ -137,7 +137,7 @@ A test of one component needs no scene file and no fixture: `tests/BECore/Clicka
 
 A gtest runs your classes, not your program. The **control smoke** starts the built executable with no window, drives it over the control API ([the previous page](control-api.md)) and checks what every game answers: that it starts, answers a malformed call and an unknown method with an error and not with silence, steps its clock, takes a screenshot, lists its UI and scene, and exits.
 
-Its line in a game's CMake file is `be_add_game_control_tests(<ExeTarget>)`, and the default script is `tools/control/tests/smoke.py`, which knows no game. The demo names a script of its own, which runs those checks and one of its own. Run it:
+Its line in a game's CMake file is `be_add_app_control_tests(<ExeTarget>)`, and the default script is `tools/control/tests/smoke.py`, which knows no game. The demo names a script of its own, which runs those checks and one of its own. Run it:
 
 <!-- command -->
 ```bash
@@ -154,7 +154,7 @@ A game with rules of its own writes its own script. It imports the helpers of `s
 <!-- source: tools/stress/CMakeLists.txt -->
 ```cmake
     # the control smoke of the app: its own script (a fresh game per scene, the check of the game's log)
-    be_add_game_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py)
+    be_add_app_control_tests(BagiStress SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/stress_smoke.py)
 ```
 
 ## A scenario in the repository
@@ -169,7 +169,7 @@ A scenario is a recorded session replayed as a test ([how to record one](control
 {"method": "screenshot", "params": {"maxSize": 400}, "expect": {"reference": {"png": "references/title.png", "threshold": 24, "maxShare": 0.002}}}
 ```
 
-It sets the title text, steps two frames and compares the picture with `references/title.png`, next to the file. `threshold` is how far one colour channel may differ before a pixel counts as changed, and `maxShare` is the share of changed pixels allowed, so the values are chosen to let another machine's anti-aliasing of the letters pass and to fail a changed word (taken and checked on macOS only). The line `be_add_game_scenario_tests(BagiDemo DIR tests/scenarios)` of the CMake excerpt above makes every `*.jsonl` of the folder an entry, `BagiDemoScenario.title` here; a new file needs no CMake edit.
+It sets the title text, steps two frames and compares the picture with `references/title.png`, next to the file. `threshold` is how far one colour channel may differ before a pixel counts as changed, and `maxShare` is the share of changed pixels allowed, so the values are chosen to let another machine's anti-aliasing of the letters pass and to fail a changed word (taken and checked on macOS only). The line `be_add_app_scenario_tests(BagiDemo DIR tests/scenarios)` of the CMake excerpt above makes every `*.jsonl` of the folder an entry, `BagiDemoScenario.title` here; a new file needs no CMake edit.
 
 Play it by hand with the player, outside ctest:
 

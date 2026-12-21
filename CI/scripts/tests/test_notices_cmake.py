@@ -77,7 +77,7 @@ def test_a_program_that_shares_its_folder_gets_a_file_of_its_own(tmp_path):
         "| `server.md` | Server part | 1 | CC0 | `server.md` | ships |\n")
     body = ("add_executable(Plain main.c)\nbe_add_third_party_notices(Plain)\n"
             "add_executable(Server main.c)\n"
-            f'be_add_third_party_notices(Server PER_TARGET GAME_NOTICES "{(tmp_path / "server.md").as_posix()}")\n')
+            f'be_add_third_party_notices(Server PER_TARGET APP_NOTICES "{(tmp_path / "server.md").as_posix()}")\n')
     bin_dir = make_project(tmp_path, body, [])
     own = (bin_dir / "Server.notices.txt").read_text()
     assert COMPONENT in own and "* Server part" in own
@@ -90,10 +90,10 @@ def test_the_game_table_of_a_product(tmp_path):
     game.mkdir()
     (game / "THIRD_PARTY_NOTICES.md").write_text("the game's\n")
     engine = (ENGINE_ROOT / "THIRD_PARTY_NOTICES.md").as_posix()
-    body = (f'be_game_notices_table(FOUND "{game.as_posix()}" "")\n'
-            'be_game_notices_table(NAMED "' + game.as_posix() + '" "own.md")\n'
-            'be_game_notices_table(NONE "${CMAKE_CURRENT_SOURCE_DIR}" "")\n'
-            f'be_game_notices_table(ENGINES "{game.as_posix()}" "{engine}")\n'
+    body = (f'be_app_notices_table(FOUND "{game.as_posix()}" "")\n'
+            'be_app_notices_table(NAMED "' + game.as_posix() + '" "own.md")\n'
+            'be_app_notices_table(NONE "${CMAKE_CURRENT_SOURCE_DIR}" "")\n'
+            f'be_app_notices_table(ENGINES "{game.as_posix()}" "{engine}")\n'
             'file(WRITE "${CMAKE_BINARY_DIR}/bin/tables.txt" "${FOUND}\\n${NAMED}\\n${NONE}\\n${ENGINES}\\n")\n')
     found, named, none, engines = (make_project(tmp_path, body, []) / "tables.txt").read_text().split("\n")[:4]
     assert Path(found).samefile(game / "THIRD_PARTY_NOTICES.md")
@@ -107,7 +107,7 @@ def test_a_game_table_is_added_to_the_file(tmp_path):
         "| Path | Component | Version | Licence | Licence file | In a game |\n|---|---|---|---|---|---|\n"
         "| `music.ogg` | Game music | 1 | CC0 | `MUSIC-LICENSE.txt` | ships |\n")
     (tmp_path / "game" / "MUSIC-LICENSE.txt").write_text("CC0 text of the game music\n")
-    body = f'add_executable(Plain main.c)\nbe_add_third_party_notices(Plain GAME_NOTICES "{(tmp_path / "game" / "THIRD_PARTY_NOTICES.md").as_posix()}")\n'
+    body = f'add_executable(Plain main.c)\nbe_add_third_party_notices(Plain APP_NOTICES "{(tmp_path / "game" / "THIRD_PARTY_NOTICES.md").as_posix()}")\n'
     text = (make_project(tmp_path, body, []) / FILE_NAME).read_text()
     assert COMPONENT in text and "* Game music" in text and "CC0 text of the game music" in text
 

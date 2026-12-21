@@ -82,7 +82,7 @@ target_compile_options(BagiBox2dDeterminismScene PRIVATE ${BE_DETERMINISTIC_FLOA
 
 # RuntimeModule whole: the panel models register in static initializers, and the shipped panels name models no test names (cl emits an
 # inline vtable in every unit that uses it, so nothing else pulls such a model's object out of the archive)
-be_add_game_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene
+be_add_app_tests(BagiEngineTests SOURCES ${TESTS_SOURCES} LINK RemoteControlModule RoomsModule RoomClientModule RoomStoreModule RoomServerModule BagiFuzzTargets BagiNativeProgramSet box2d Jolt BagiBox2dDeterminismScene
     WHOLE_ARCHIVE RuntimeModule)
 
 # The cook of the textures exists on a desktop only
@@ -206,14 +206,14 @@ if(Python3_FOUND)
     set_tests_properties(BagiHeadersStandalone PROPERTIES
         SKIP_RETURN_CODE 77
         TIMEOUT 1800)  # it compiles every header beside the other tests: only a hang may end it
-    # tools/tables: the generated configs of the tool's own fixtures are the files their generator wrote; it also runs be_add_game_tables_check
+    # tools/tables: the generated configs of the tool's own fixtures are the files their generator wrote; it also runs be_add_app_tables_check
     # (cmake/BagiEngine.cmake), the entry point a game's CI calls
-    be_add_game_tables_check(NAME BagiTablesCheckHeroes
+    be_add_app_tables_check(NAME BagiTablesCheckHeroes
         MANIFEST ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/manifest.json
         OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/expected
         CSV_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/csv
         SCHEMA ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/schema.json)
-    be_add_game_tables_check(NAME BagiTablesCheckRoster
+    be_add_app_tables_check(NAME BagiTablesCheckRoster
         MANIFEST ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/manifest.json
         OUT_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/expected
         CSV_DIR ${BAGI_ENGINE_DIR}/tools/tables/tests/fixtures/roster/csv

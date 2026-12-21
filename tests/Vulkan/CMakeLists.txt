@@ -9,7 +9,7 @@ file(GLOB VULKAN_TESTS_SOURCES
 # One entry: the cases share the machine's GPU, and ctest reads "skipped" and a validation error off the output of the whole process.
 # SKIP_REGULAR_EXPRESSION outranks the exit code, so its text is the one a case prints only without a driver (VulkanTestSupport.h).
 # The Khronos validation layer reports on stdout; the loader ignores the variable where the layer is not installed.
-be_add_game_tests(BagiVulkanTests
+be_add_app_tests(BagiVulkanTests
     SOURCES ${VULKAN_TESTS_SOURCES}
     LINK VulkanModule
     SHARDS 1

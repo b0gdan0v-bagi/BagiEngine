@@ -127,7 +127,7 @@ def test_an_executable_of_another_checkout_is_refused_and_the_content_file_is_le
 
 
 def test_no_scenario_of_the_stress_folder_starts_the_editor():
-    # be_add_game_scenario_tests plays these through bagi_play.py, which has no guard for the content file an editor's Save writes
+    # be_add_app_scenario_tests plays these through bagi_play.py, which has no guard for the content file an editor's Save writes
     folder = ENGINE / "tools" / "stress" / "tests" / "scenarios"
     files = sorted(folder.glob("*.jsonl"))
     assert files

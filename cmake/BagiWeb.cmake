@@ -8,23 +8,23 @@
 # The settings below were checked against settings.js of emsdk 4.0.23 and linked with it (the first game links, packages, the module
 # instantiates under node, and the page ran in headless Chromium and Edge: tools/web/web_smoke.py, tools/web/CLAUDE.md).
 #
-#   be_web_preload_args(OUT <var> ENGINE_ROOT <dir> GAME_ROOT <dir> WEB_ROOT <dir> [GAME_WEB_ROOT <dir>] [COOKED_DIR <dir>] [SHADER_DIR <dir>] [MISSING <var>])
+#   be_web_preload_args(OUT <var> ENGINE_ROOT <dir> APP_ROOT <dir> WEB_ROOT <dir> [APP_WEB_ROOT <dir>] [COOKED_DIR <dir>] [SHADER_DIR <dir>] [MISSING <var>])
 #       The content as a preloaded package: one "--preload-file <dir>@<virtual dir>" entry per config/ and assets/ folder that exists,
-#       in the order of the layers (engine, game, web, game web: lowest priority first, as AddContentRoot in src/main.cpp). The virtual
-#       roots are BE_WEB_ENGINE_ROOT, BE_WEB_GAME_ROOT, BE_WEB_WEB_ROOT and BE_WEB_GAME_WEB_ROOT, the values of BAGI_ENGINE_ROOT /
+#       in the order of the layers (engine, app, web, app web: lowest priority first, as AddContentRoot in src/main.cpp). The virtual
+#       roots are BE_WEB_ENGINE_ROOT, BE_WEB_APP_ROOT, BE_WEB_WEB_ROOT and BE_WEB_APP_WEB_ROOT, the values of BAGI_ENGINE_ROOT /
 #       BAGI_GAME_ROOT / BAGI_WEB_ROOT / BAGI_GAME_WEB_ROOT.
-#       GAME_WEB_ROOT (the game's web/ folder) gives its config/ only: the folder also holds what the page must not carry (app.json,
+#       APP_WEB_ROOT (the game's web/ folder) gives its config/ only: the folder also holds what the page must not carry (app.json,
 #       icons, node packages), as the phone overlay of a game takes mobile/config/ alone.
 #       An "@" in a source path is written "@@", which is how emcc's file packager takes a literal "@" (the single "@" splits the
 #       source from the virtual path).
-#       COOKED_DIR (a folder a desktop cook wrote: `<Name>Cook`, src/Modules/BECore/Cook/CLAUDE.md) takes the config/ of the ENGINE and GAME
+#       COOKED_DIR (a folder a desktop cook wrote: `<Name>Cook`, src/Modules/BECore/Cook/CLAUDE.md) takes the config/ of the ENGINE and APP
 #       layers from <dir>/layer<k>/config in place of <root>/config (k counts those of the two that have a config/ folder, lowest first:
 #       the numbering of the cook). assets/ and the two web layers, whose config/ overlays stay XML and win, are as they are. A cooked
 #       layer that is not there is no entry and goes to MISSING (a list of the paths), which be_web_configure_target turns into an error.
-#       SHADER_DIR (a folder a desktop cook wrote, the same layout) adds, right after the config/ entry of each ENGINE and GAME layer,
+#       SHADER_DIR (a folder a desktop cook wrote, the same layout) adds, right after the config/ entry of each ENGINE and APP layer,
 #       <dir>/layer<k>/config/shaders at <virtual root>/config/shaders: the .shaderbin files, which the page has no tool to make (the
 #       XML config/ holds only the descriptors). The ENGINE layer's folder must be there (it always has shaders: a hole goes to MISSING),
-#       the GAME layer's is optional. A cooked config/ (COOKED_DIR) already holds them, so SHADER_DIR is for the XML one; both together
+#       the APP layer's is optional. A cooked config/ (COOKED_DIR) already holds them, so SHADER_DIR is for the XML one; both together
 #       are harmless (the packager keeps one file per path), which is how the export names its staged XML copies as COOKED_DIR.
 #   be_web_exclude_args(OUT <var>)
 #       The "--exclude-file <pattern>" entries of the content package: the Slang sources (*.slang, *.slangh) of config/shaders, which a
@@ -51,9 +51,9 @@
 #   be_web_editor_marker_command(OUT <var> MARKER <file> EDITOR <bool>)
 #       The command that makes the marker say what the page just linked is: it writes <file> for a build with the editor and removes a
 #       stale one for a build without it. tools/web/package.py reads the marker.
-#   be_web_configure_target(<target> GAME_ROOT <dir>)
+#   be_web_configure_target(<target> APP_ROOT <dir>)
 #       Makes the executable an HTML page with its content package and the virtual content roots as definitions, and after each link
-#       writes or removes <target>.editor beside the page (BE_EDITOR_ENABLED). <GAME_ROOT>/web/config, when it is there, is the top
+#       writes or removes <target>.editor beside the page (BE_EDITOR_ENABLED). <APP_ROOT>/web/config, when it is there, is the top
 #       layer; when it is not, it is watched all the same, so that its first file relinks. With the cache variable
 #       ENGINE_WEB_COOKED_DIR (empty: the XML sources) the config/ folders are the cooked layers of that folder (be_web_preload_args); a
 #       folder or layer that is not there stops the configure and names the target <target>Cook that writes it. The page has no shader
@@ -61,7 +61,7 @@
 #       its .shaderbin files from it) and stops with the cook command when it has neither.
 #   be_web_preload_project(<target> <folder>)
 #       Packs the project folder <folder> (tools/player/CLAUDE.md) into the page of <target> at BE_WEB_PROJECT_ROOT and relinks when
-#       its files change, as the content roots do. One folder a page; call it after be_add_game_executable().
+#       its files change, as the content roots do. One folder a page; call it after be_add_app_executable().
 include_guard(GLOBAL)
 
 # The page the link produces is <target>.html next to <target>.js, <target>.wasm and <target>.data
@@ -70,9 +70,9 @@ set(BE_WEB_OUTPUT_SUFFIX ".html")
 # Where the content layers appear in the virtual file system of the page (the engine's config/ and assets/, the game's on top, then
 # the engine's web overlay and the game's own over it)
 set(BE_WEB_ENGINE_ROOT "/bagi/engine")
-set(BE_WEB_GAME_ROOT "/bagi/game")
+set(BE_WEB_APP_ROOT "/bagi/game")
 set(BE_WEB_WEB_ROOT "/bagi/web")
-set(BE_WEB_GAME_WEB_ROOT "/bagi/game-web")
+set(BE_WEB_APP_WEB_ROOT "/bagi/game-web")
 # A page has no command line to name a project folder, so src/main.cpp opens the one packed here, when there is one
 set(BE_WEB_PROJECT_ROOT "/bagi/project")
 
@@ -109,23 +109,23 @@ set(BE_WEB_EDITS_PACKAGE_JS "${BE_WEB_DIR}/edits_package.js")
 set(BE_WEB_EDITS_JS "${BE_WEB_DIR}/edits.js")
 
 function(be_web_preload_args)
-    cmake_parse_arguments(ARG "" "OUT;ENGINE_ROOT;GAME_ROOT;WEB_ROOT;GAME_WEB_ROOT;COOKED_DIR;SHADER_DIR;MISSING" "" ${ARGN})
+    cmake_parse_arguments(ARG "" "OUT;ENGINE_ROOT;APP_ROOT;WEB_ROOT;APP_WEB_ROOT;COOKED_DIR;SHADER_DIR;MISSING" "" ${ARGN})
     if(NOT ARG_OUT)
         message(FATAL_ERROR "be_web_preload_args: OUT is required")
     endif()
 
     set(_args "")
     set(_missing "")
-    # The number of the cook: the ENGINE and GAME layers that have a config/ folder, lowest first
+    # The number of the cook: the ENGINE and APP layers that have a config/ folder, lowest first
     set(_config_layer 0)
     # Lowest priority first, the order of AddContentRoot in src/main.cpp
-    foreach(_layer ENGINE GAME WEB GAME_WEB)
+    foreach(_layer ENGINE APP WEB APP_WEB)
         set(_root "${ARG_${_layer}_ROOT}")
         if(NOT _root)
             continue()
         endif()
         set(_folders config assets)
-        if(_layer STREQUAL "GAME_WEB")
+        if(_layer STREQUAL "APP_WEB")
             set(_folders config)
         endif()
         foreach(_folder IN LISTS _folders)
@@ -134,7 +134,7 @@ function(be_web_preload_args)
             endif()
             set(_folder_path "${_root}/${_folder}")
             set(_cooked_layer_dir "")
-            if(_folder STREQUAL "config" AND _layer MATCHES "^(ENGINE|GAME)$")
+            if(_folder STREQUAL "config" AND _layer MATCHES "^(ENGINE|APP)$")
                 set(_cooked_layer_dir "layer${_config_layer}")
                 math(EXPR _config_layer "${_config_layer} + 1")
             endif()
@@ -317,9 +317,9 @@ function(_be_web_follow_content TARGET_NAME FOLDER VIRTUAL)
 endfunction()
 
 function(be_web_configure_target TARGET_NAME)
-    cmake_parse_arguments(ARG "" "GAME_ROOT" "" ${ARGN})
-    if(NOT ARG_GAME_ROOT)
-        set(ARG_GAME_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
+    cmake_parse_arguments(ARG "" "APP_ROOT" "" ${ARGN})
+    if(NOT ARG_APP_ROOT)
+        set(ARG_APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR})
     endif()
 
     set_target_properties(${TARGET_NAME} PROPERTIES SUFFIX "${BE_WEB_OUTPUT_SUFFIX}")
@@ -367,9 +367,9 @@ function(be_web_configure_target TARGET_NAME)
     endif()
     be_web_preload_args(OUT _preload
         ENGINE_ROOT "${BAGI_ENGINE_DIR}"
-        GAME_ROOT "${ARG_GAME_ROOT}"
+        APP_ROOT "${ARG_APP_ROOT}"
         WEB_ROOT "${BE_WEB_DIR}"
-        GAME_WEB_ROOT "${ARG_GAME_ROOT}/web"
+        APP_WEB_ROOT "${ARG_APP_ROOT}/web"
         ${_cooked} ${_shaders} MISSING _missing_layers)
     if(_missing_layers)
         string(REPLACE ";" "\n  " _missing_text "${_missing_layers}")
@@ -401,16 +401,16 @@ function(be_web_configure_target TARGET_NAME)
     endforeach()
 
     # A folder that is not there has no entry above, and a plain build would not see its first file without a glob on it
-    if(NOT IS_DIRECTORY "${ARG_GAME_ROOT}/web/config")
-        _be_web_follow_content(${TARGET_NAME} "${ARG_GAME_ROOT}/web/config" "${BE_WEB_GAME_WEB_ROOT}/config")
+    if(NOT IS_DIRECTORY "${ARG_APP_ROOT}/web/config")
+        _be_web_follow_content(${TARGET_NAME} "${ARG_APP_ROOT}/web/config" "${BE_WEB_APP_WEB_ROOT}/config")
     endif()
 
     # The content is in the virtual file system of the page, not at the paths of this checkout
     target_compile_definitions(${TARGET_NAME} PRIVATE
         "BAGI_ENGINE_ROOT=\"${BE_WEB_ENGINE_ROOT}\""
-        "BAGI_GAME_ROOT=\"${BE_WEB_GAME_ROOT}\""
+        "BAGI_GAME_ROOT=\"${BE_WEB_APP_ROOT}\""
         "BAGI_WEB_ROOT=\"${BE_WEB_WEB_ROOT}\""
-        "BAGI_GAME_WEB_ROOT=\"${BE_WEB_GAME_WEB_ROOT}\""
+        "BAGI_GAME_WEB_ROOT=\"${BE_WEB_APP_WEB_ROOT}\""
         "BAGI_WEB_PROJECT_ROOT=\"${BE_WEB_PROJECT_ROOT}\""
     )
 endfunction()

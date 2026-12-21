@@ -59,7 +59,7 @@ Copy them from BagiEngine-Chess and replace the names:
 
 | File | What it holds |
 |------|---------------|
-| `CMakeLists.txt` | the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)` → `project(Bagi<Name>)` + `include(engine/cmake/BagiEngine.cmake)`), then `be_add_module`, `be_add_game_reflection`, `be_add_game_executable`, `be_add_game_tests` ([src/Modules/Games/CLAUDE.md](src/Modules/Games/CLAUDE.md), [.claude/rules/cmake-rules.md](.claude/rules/cmake-rules.md)) |
+| `CMakeLists.txt` | the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)` → `project(Bagi<Name>)` + `include(engine/cmake/BagiEngine.cmake)`), then `be_add_module`, `be_add_app_reflection`, `be_add_app_executable`, `be_add_app_tests` ([src/Modules/Games/CLAUDE.md](src/Modules/Games/CLAUDE.md), [.claude/rules/cmake-rules.md](.claude/rules/cmake-rules.md)) |
 | `CMakePresets.json` | `{"version": 6, "cmakeMinimumRequired": {"major": 3, "minor": 31, "patch": 0}, "include": ["engine/CMakePresets.json"]}`; it defines no preset of its own and names no `targets` |
 | `.clang-format`, `.gitattributes` | copies of the engine's |
 | `.clang-format-ignore` | `engine/`, `build/`, `.venv/` (the format scripts run with `--root .`) |
@@ -136,8 +136,8 @@ ctest --preset macos-debug
 ```
 
 - The `build` skill finds `.claude/rules/build-project.md` and builds `Bagi<Name>` and `<Name>Tests`.
-- Release path: the sources stay XML; build the release preset, run `<Name>Cook` (`engine/src/Modules/BECore/Cook/CLAUDE.md`) and ship `cooked/<Name>/layer*/config` in place of `config/`. `be_add_game_cook_test(Bagi<Name>)` puts the check into `ctest`.
-- A game with a control API adds `be_add_game_control_tests(Bagi<Name> ...)`. ctest skips it (77) when the executable is not built.
+- Release path: the sources stay XML; build the release preset, run `<Name>Cook` (`engine/src/Modules/BECore/Cook/CLAUDE.md`) and ship `cooked/<Name>/layer*/config` in place of `config/`. `be_add_app_cook_test(Bagi<Name>)` puts the check into `ctest`.
+- A game with a control API adds `be_add_app_control_tests(Bagi<Name> ...)`. ctest skips it (77) when the executable is not built.
 - Every desktop game has the ctest `Bagi<Name>ModelCheck`, with no line in its CMake: the built executable judges each `.glb` under `assets/` of the engine and of the game (`--check-model`). A file it refuses, or gives no verdict on, fails the test with its path and the reason. Warnings of the importer are listed and never fail; `ctest --preset <p> -V -R ModelCheck` shows them for a test that passes. It is skipped (77) when the executable is not built.
 - `ctest --preset <p>` runs 8 tests at once (`execution.jobs` of `test-base` in the included presets; `-j1` switches it off), so the game's own tests must be safe side by side: temp names from `<Common/TempPath.h>` (`engine/tests/Common/TempPath.h`), port 0, polling instead of fixed sleeps, or `RUN_SERIAL` / `RESOURCE_LOCK` on the one that cannot (`.claude/rules/tests-module.md`).
 - `python3 engine/CI/scripts/check_session_hook.py --root .` exits 0: `.claude/settings.json` holds the engine's SessionStart hook (section 4; ctest `BagiSessionHookCheck` of `<p>-all` is the same check).

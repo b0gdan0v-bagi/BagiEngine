@@ -74,7 +74,7 @@ A game is a repository of its own with the engine as the git submodule `engine/`
 
 ```
 <repo>/
-├── CMakeLists.txt   # be_add_module + be_add_game_reflection + be_add_game_executable + be_add_game_tests
+├── CMakeLists.txt   # be_add_module + be_add_app_reflection + be_add_app_executable + be_add_app_tests
 ├── CLAUDE.md
 ├── src/<Name>/      # Game/ (plain C++ rules), Components/ (scene glue), <Name>Game.{h,cpp}
 ├── config/          # ApplicationConfig.xml (mode="Game"), SceneConfig.xml with the game's scene(s), TextureLibrary.xml, ...
@@ -82,8 +82,8 @@ A game is a repository of its own with the engine as the git submodule `engine/`
 └── tests/           # gtest sources, built as <Name>Tests
 ```
 
-1. `CMakeLists.txt`: the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR) ... include(engine/cmake/BagiEngine.cmake)`), then `be_add_module(<Name> LINK BECoreModule EventsModule GamesModule SDLModule)`, `be_add_game_reflection(<Name>Module)`, `be_add_game_executable(Bagi<Name> GAME_ROOT ${CMAKE_CURRENT_SOURCE_DIR} MODULES <Name>Module)` and, under `ENGINE_BUILD_TESTS`, `be_add_game_tests(<Name>Tests SOURCES ... LINK <Name>Module)` (documented in `cmake/BagiEngine.cmake`).
-2. Derive `IApp` with `BE_CLASS(<Name>Game)`, include `<Generated/<Name>Game.gen.hpp>` in the `.cpp`. No entry in `reflection_targets.json` (engine directories only): `be_add_game_reflection` scans the game's own `src/`.
+1. `CMakeLists.txt`: the standalone block (`if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR) ... include(engine/cmake/BagiEngine.cmake)`), then `be_add_module(<Name> LINK BECoreModule EventsModule GamesModule SDLModule)`, `be_add_app_reflection(<Name>Module)`, `be_add_app_executable(Bagi<Name> APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR} MODULES <Name>Module)` and, under `ENGINE_BUILD_TESTS`, `be_add_app_tests(<Name>Tests SOURCES ... LINK <Name>Module)` (documented in `cmake/BagiEngine.cmake`).
+2. Derive `IApp` with `BE_CLASS(<Name>Game)`, include `<Generated/<Name>Game.gen.hpp>` in the `.cpp`. No entry in `reflection_targets.json` (engine directories only): `be_add_app_reflection` scans the game's own `src/`.
 3. Put a `Scene` with the name `GetSceneName()` returns into `config/SceneConfig.xml`. It replaces the engine's file, so it holds every scene the game uses.
 4. Copy the engine's `config/ApplicationConfig.xml` into the game's `config/` and set `mode="Game"`, else the game starts in the editor ("Run mode" in `BECore/CLAUDE.md`). The game's file replaces the engine's, so it keeps `type`, `renderer` and `path`.
 5. Re-run `cmake --preset ...`.

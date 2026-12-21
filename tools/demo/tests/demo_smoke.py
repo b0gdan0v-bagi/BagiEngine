@@ -1,4 +1,4 @@
-"""Control smoke test of BagiDemo (the ctest entry BagiDemoControlSmoke, `be_add_game_control_tests`).
+"""Control smoke test of BagiDemo (the ctest entry BagiDemoControlSmoke, `be_add_app_control_tests`).
 
 The scenarios of tools/control/tests/smoke.py and one of the demo's own on the manual clock: the dropdown switches to the board scene, `perform_action`
 switches back, the physics debug draw goes on and off, the physics is paused and resumed, and none of it leaves a Warning or Error in the log. A second

@@ -34,7 +34,7 @@
 // Defined by the generated source of the target (be_link_content_roots): the only source that names this checkout's paths
 namespace BagiContentRoots {
     extern const char* const kEngine;
-    extern const char* const kGame;
+    extern const char* const kApp;
 }  // namespace BagiContentRoots
 #endif
 
@@ -119,7 +119,7 @@ int RunApplication(int argc, const char* const* argv) {
         }
     } else {
         BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kEngine);
-        BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kGame);
+        BECore::CoreManager::GetFileSystem().AddContentRoot(BagiContentRoots::kApp);
     }
 #endif
 

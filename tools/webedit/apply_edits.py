@@ -23,14 +23,14 @@ from pathlib import Path
 from edits_package import Package, PackageError, read_package
 
 # A game's CMake file is found by this call; the other files of a checkout are not looked at
-GAME_CALL = "be_add_game_executable"
+APP_CALL = "be_add_app_executable"
 CMAKE_FILE_NAMES = ("CMakeLists.txt",)
 CMAKE_FILE_SUFFIX = ".cmake"
 SKIPPED_FOLDERS = ("external", "node_modules", ".venv", "dist", ".git")
 SKIPPED_FOLDER_PREFIXES = ("build",)
 # A folder with this name that has a `.git` is the engine carried by a game (a submodule): its content is not the game's
 ENGINE_SUBMODULE = "engine"
-DEFAULT_GAME_ROOT_VALUE = "${CMAKE_CURRENT_SOURCE_DIR}"
+DEFAULT_APP_ROOT_VALUE = "${CMAKE_CURRENT_SOURCE_DIR}"
 GIT_TIMEOUT_SECONDS = 60
 # What a hook or a script that runs this tool may have set; `git -C` would otherwise look at another repository
 GIT_ENVIRONMENT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_PREFIX")
@@ -128,22 +128,22 @@ def _call_arguments(text: str, start: int) -> list[str]:
 
 def _content_root_of(file: Path, arguments: list[str]) -> Path | None:
     """The folder the call makes the content root, None when it cannot be told from the text (the caller needs --content-root)."""
-    value = DEFAULT_GAME_ROOT_VALUE
-    if "GAME_ROOT" in arguments:
-        index = arguments.index("GAME_ROOT")
+    value = DEFAULT_APP_ROOT_VALUE
+    if "APP_ROOT" in arguments:
+        index = arguments.index("APP_ROOT")
         value = arguments[index + 1].strip('"') if index + 1 < len(arguments) else ""
     # In an included .cmake file the current source dir is the includer's, which this text does not name
-    if value == DEFAULT_GAME_ROOT_VALUE and file.name in CMAKE_FILE_NAMES:
+    if value == DEFAULT_APP_ROOT_VALUE and file.name in CMAKE_FILE_NAMES:
         return file.parent
     return None
 
 
 def find_game(root: str | os.PathLike, game: str, content_root: str | os.PathLike | None = None) -> GameRoot:
     """Where `game` has its content under the checkout `root`: the folder of the CMakeLists.txt that calls
-    `be_add_game_executable(<game>` (GAME_ROOT left out or `${CMAKE_CURRENT_SOURCE_DIR}`). `content_root` overrides it and is
-    required when the call names another GAME_ROOT. ApplyError when the game is not in the checkout."""
+    `be_add_app_executable(<game>` (APP_ROOT left out or `${CMAKE_CURRENT_SOURCE_DIR}`). `content_root` overrides it and is
+    required when the call names another APP_ROOT. ApplyError when the game is not in the checkout."""
     root = Path(root).resolve()
-    pattern = re.compile(rf"\b(?i:{GAME_CALL})\s*\(\s*{re.escape(game)}(?![A-Za-z0-9_])")
+    pattern = re.compile(rf"\b(?i:{APP_CALL})\s*\(\s*{re.escape(game)}(?![A-Za-z0-9_])")
     found: list[tuple[Path, list[str]]] = []
     for folder, names, files in os.walk(root):
         parent = Path(folder)
@@ -159,7 +159,7 @@ def find_game(root: str | os.PathLike, game: str, content_root: str | os.PathLik
             if match:
                 found.append((parent / file_name, _call_arguments(text, match.end())))
     if not found:
-        raise ApplyError(f"the game {game!r} is not in {root}: no CMake file calls {GAME_CALL}({game} ...). "
+        raise ApplyError(f"the game {game!r} is not in {root}: no CMake file calls {APP_CALL}({game} ...). "
                          f"--as-game <Name> applies a package to a game of another name")
     if content_root is None and len(found) > 1:
         listed = ", ".join(str(file.relative_to(root)) for file, _ in found)
@@ -171,7 +171,7 @@ def find_game(root: str | os.PathLike, game: str, content_root: str | os.PathLik
         folder = _content_root_of(file, arguments)
         if folder is None:
             raise ApplyError(f"{file.relative_to(root)}: the content root of {game!r} is not the folder of its CMakeLists.txt "
-                             f"(GAME_ROOT is set otherwise): pass --content-root")
+                             f"(APP_ROOT is set otherwise): pass --content-root")
     if not folder.is_dir():
         raise ApplyError(f"the content root {folder} is not a folder")
     return GameRoot(game, folder, file)
@@ -491,7 +491,7 @@ def main(argv: Sequence[str] | None = None, engine_root: Path = ENGINE_ROOT, git
     parser.add_argument("package", help="the zip the editor exported")
     parser.add_argument("--root", default=".", help="the checkout (default: the current folder)")
     parser.add_argument("--content-root", help="the game's content folder, where `config/` and `assets/` are (default: the folder of the "
-                                               "CMakeLists.txt that calls be_add_game_executable for the game)")
+                                               "CMakeLists.txt that calls be_add_app_executable for the game)")
     parser.add_argument("--as-game", metavar="NAME", help="apply to this game of the checkout in place of the package's, for a prototype that became "
                                                           "a game of its own name")
     parser.add_argument("--dry-run", action="store_true", help="print what would happen and write nothing")

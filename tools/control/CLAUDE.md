@@ -4,7 +4,7 @@
 
 Python 3.10+ tools that drive a game through the control API (`src/Modules/RemoteControl/CLAUDE.md`; protocol: `src/Modules/BECore/Control/CLAUDE.md`) as separate processes: the engine has no MCP or Python dependency. Nothing here names a game but `BagiStress`; a game's tools live in its repository and import the client, `bagi_control_client.py`, from here.
 
-- `tests/smoke.py` is the game-neutral smoke behind `be_add_game_control_tests`; a game with rules writes its own `SCRIPT` that calls `run_smoke()`.
+- `tests/smoke.py` is the game-neutral smoke behind `be_add_app_control_tests`; a game with rules writes its own `SCRIPT` that calls `run_smoke()`.
 - `bagi_mcp_tools.py` imports nothing.
 - `AGENT_FILES` of `bagi_project.py` equals `ProjectAgentConfig.h`, which a test holds.
 - The agent eval of the editor's MCP server: `eval/CLAUDE.md`.
@@ -47,7 +47,7 @@ A session as JSON lines (UTF-8, blank lines skipped) replayed as a test; a broke
 - **`--update`** writes the file only after a complete run; `event` is not waited for. It also writes missing or changed reference PNGs, and a reference it cannot write fails the run.
 - **Reference pictures:** `references/` next to the scenario, committed, small (a fixed `maxSize`, manual clock, after a `step`). A change on purpose is `--update`, reviewed like code.
 
-`be_add_game_scenario_tests` (`.claude/rules/cmake-rules.md`) makes every `*.jsonl` of a folder a ctest entry.
+`be_add_app_scenario_tests` (`.claude/rules/cmake-rules.md`) makes every `*.jsonl` of a folder a ctest entry.
 
 ### Shrinking
 

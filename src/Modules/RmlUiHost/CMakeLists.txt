@@ -8,4 +8,4 @@ be_add_module(RmlUiHost LINK
     EventsModule
     RmlUi::Core
 )
-be_add_game_reflection(RmlUiHostModule)
+be_add_app_reflection(RmlUiHostModule)

@@ -72,7 +72,7 @@ A game whose content is many documents of a few types (`assets/content/elements/
 
 **Content roots** get the same guard with `OpenContentXml` and `OpenContentBinary` in place of the two `ConfigManager`s: per root and layer, each source document is read from XML and its `layer<k>/<mount>/<folder>/<name>.asset.bin` as the release's loader reads it (`OpenContentRootDocument`), and the `describe` texts are compared. The refusal of the `.bin` (stale layout hash, stamp of another type, damage) and the findings of either read are the row's messages; a document with no cooked file, a cooked file with no source, a `*.md` in the cooked folder, a copy that differs, a missing cooked folder and a cooked layer past the mount's last source layer are `Failed`, as for configs. A cook function of a root that drops or changes a field is therefore found here and nowhere else.
 
-A game runs it in `ctest` with `be_add_game_cook_test(<ExeTarget>)` in its CMakeLists (entry `<ExeTarget>CookVerify`, label `smoke`, no window or port); no test code of its own.
+A game runs it in `ctest` with `be_add_app_cook_test(<ExeTarget>)` in its CMakeLists (entry `<ExeTarget>CookVerify`, label `smoke`, no window or port); no test code of its own.
 
 ## Web package
 

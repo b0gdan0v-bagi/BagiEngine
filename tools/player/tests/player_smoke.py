@@ -1,4 +1,4 @@
-"""Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_game_control_tests`).
+"""Control smoke test of BagiPlayer (the ctest entry BagiPlayerControlSmoke, `be_add_app_control_tests`).
 
 The real executable on copies of the sample project in a temp folder: the cook of a project, the refusal of a folder that is none, the play of the
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never

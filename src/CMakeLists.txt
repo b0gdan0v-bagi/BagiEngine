@@ -1,6 +1,6 @@
 # Runtime Module CMake Configuration
 # Application loop and the widgets (editor UI, only when BE_WITH_EDITOR is on). Every game executable links it with WHOLE_ARCHIVE
-# (be_add_game_executable), because widgets register themselves in AbstractFactory<IWidget>
+# (be_add_app_executable), because widgets register themselves in AbstractFactory<IWidget>
 # from static initializers. src/main.cpp is not part of the library: each game executable compiles it.
 
 file(GLOB_RECURSE RUNTIME_MODULE_SOURCES

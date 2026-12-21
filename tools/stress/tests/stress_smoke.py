@@ -1,4 +1,4 @@
-"""Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_game_control_tests`).
+"""Control smoke test of BagiStress (the ctest entry BagiStressControlSmoke, `be_add_app_control_tests`).
 
 Starts the app in a fresh process per scene (sprites 500, entities 500, ui 200, cube, physics 100, physics3d 100, cubes 9, crowd 9), `--headless --control --manual-clock`, and drives
 it over the control API: the state, `set_count` shown in the next frame (`frame_stats` draw calls and the `Stress objects` counter),

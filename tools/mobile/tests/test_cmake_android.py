@@ -92,7 +92,7 @@ def configure_description(tmp_path: Path, *arguments: str) -> dict:
         f'include("{ENGINE / "cmake" / "BagiAndroid.cmake"}")\n'
         'set(ANDROID_ABI arm64-v8a)\nset(ANDROID_PLATFORM_LEVEL 26)\nset(BAGI_ENGINE_DIR /engine)\n'
         'add_library(Game SHARED probe.c)\n'
-        'be_android_configure_target(Game GAME_ROOT /game NOTICES_FILE /notices.txt)\n', encoding="utf-8")
+        'be_android_configure_target(Game APP_ROOT /game NOTICES_FILE /notices.txt)\n', encoding="utf-8")
     result = subprocess.run(["cmake", "-S", str(source), "-B", str(tmp_path / "build"), *arguments], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     return json.loads((tmp_path / "build" / "android" / "Game.json").read_text(encoding="utf-8"))

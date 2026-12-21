@@ -59,7 +59,7 @@ def write_valid_zip(path: Path, contents: dict[str, bytes], more_entries=(), man
 
 # ---- git ----------------------------------------------------------------------------------------------------------------------
 
-GAME_CMAKE = "be_add_game_executable({game}\n    GAME_ROOT ${{CMAKE_CURRENT_SOURCE_DIR}}\n    MODULES FakeModule\n)\n"
+GAME_CMAKE = "be_add_app_executable({game}\n    APP_ROOT ${{CMAKE_CURRENT_SOURCE_DIR}}\n    MODULES FakeModule\n)\n"
 
 
 def git(folder: Path, *args: str) -> str:

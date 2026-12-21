@@ -2102,7 +2102,7 @@ def run_apply(package_path: Path, checkout: Path) -> tuple[int, str]:
 
 def apply_package(package_path: Path) -> EditsApply:
     """Check 11 (a): applies the zip the page downloaded, twice, to a temporary git checkout whose CMakeLists.txt calls
-    be_add_game_executable for the package's game (the content root is then the checkout itself, as in a game's repository). The
+    be_add_app_executable for the package's game (the content root is then the checkout itself, as in a game's repository). The
     tool's warning that the page's commit is not in this checkout is expected: the file is `new`, which needs no base."""
     result = EditsApply()
     if shutil.which("git") is None:

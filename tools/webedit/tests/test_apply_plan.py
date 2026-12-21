@@ -242,7 +242,7 @@ class FindGameTest(unittest.TestCase):
         write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME.lower()).encode()})
         with self.assertRaises(ApplyError):
             find_game(self.root, GAME)
-        write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME).replace("be_add_game_executable", "BE_Add_Game_Executable").encode()})
+        write_files(self.root, {"CMakeLists.txt": GAME_CMAKE.format(game=GAME).replace("be_add_app_executable", "BE_Add_App_Executable").encode()})
         self.assertEqual(find_game(self.root, GAME).content_root, self.root.resolve())
 
     def test_a_name_that_only_starts_like_the_game_is_not_the_game(self):
@@ -251,12 +251,12 @@ class FindGameTest(unittest.TestCase):
             find_game(self.root, GAME)
 
     def test_a_commented_call_is_not_a_game(self):
-        write_files(self.root, {"CMakeLists.txt": f"# be_add_game_executable({GAME}\n".encode()})
+        write_files(self.root, {"CMakeLists.txt": f"# be_add_app_executable({GAME}\n".encode()})
         with self.assertRaises(ApplyError):
             find_game(self.root, GAME)
 
     def test_another_game_root_needs_content_root(self):
-        write_files(self.root, {"CMakeLists.txt": f"be_add_game_executable({GAME} GAME_ROOT ${{GAME_DIR}})\n".encode(), "content/config/x": b""})
+        write_files(self.root, {"CMakeLists.txt": f"be_add_app_executable({GAME} APP_ROOT ${{GAME_DIR}})\n".encode(), "content/config/x": b""})
         with self.assertRaises(ApplyError) as raised:
             find_game(self.root, GAME)
         self.assertIn("--content-root", str(raised.exception))

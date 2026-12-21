@@ -10,7 +10,7 @@ add_executable(BagiWebGlTests ${WEB_GL_TESTS_SOURCES})
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "Tests" FILES ${WEB_GL_TESTS_SOURCES})
 set_target_properties(BagiWebGlTests PROPERTIES FOLDER "Tests" SUFFIX "${BE_WEB_OUTPUT_SUFFIX}")
 
-# As be_add_game_tests, whose ctest entries a page cannot have
+# As be_add_app_tests, whose ctest entries a page cannot have
 target_precompile_headers(BagiWebGlTests REUSE_FROM BagiTestPch)
 be_force_include_pch(BagiWebGlTests)
 target_compile_definitions(BagiWebGlTests PRIVATE IMGUI_VULKAN_AVAILABLE=1 REFLECTION_GENERATED=1)

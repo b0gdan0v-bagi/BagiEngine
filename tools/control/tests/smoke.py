@@ -9,7 +9,7 @@ scenario is game-neutral: it uses no game rules (the methods `ping`, `list_apps`
 `memory_stats`, the answer to garbage and to an unknown method, a screenshot, the UI tree, the scene by path, the log marks, `batch`,
 `run_until` and `set_window`), so it fits any game that implements the control API.
 A game with rules brings its own script that imports the helpers of this file and calls run_smoke() with its scenarios
-(BagiEngine-Chess has one: tests/control_smoke.py; `be_add_game_control_tests(<exe> SCRIPT <file>)` runs it). The game runs
+(BagiEngine-Chess has one: tests/control_smoke.py; `be_add_app_control_tests(<exe> SCRIPT <file>)` runs it). The game runs
 --headless (no window, drawn in memory); --window runs it in a real window instead (it needs a display; a screenshot may then be smaller than
 asked, `set_window` is only `not_headless`, and the scenario that starts the game with `--window=` / `--density=` is skipped, as the game refuses
 them without `--headless`).

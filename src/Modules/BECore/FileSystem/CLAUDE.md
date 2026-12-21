@@ -34,7 +34,7 @@ A **content root** is a directory with `config/` and/or `assets/` inside; roots 
 
 **The rule** (`IsConfinedVirtualPath`), because content and save paths come from data: relative, with no `..` or empty name and no NUL; on Windows also no `:` and no name of dots and spaces. `ResolvePath` (unless the path is absolute), `PathInTopLayer` and `FileWatcher` refuse the rest and normalise nothing for the caller. The rule is lexical: a link inside a layer is followed.
 
-With no content root added, `Initialize()` takes the first directory with a `config/` folder, walking up from the working directory, so a target not built through `be_add_game_executable` must be started inside the repository tree.
+With no content root added, `Initialize()` takes the first directory with a `config/` folder, walking up from the working directory, so a target not built through `be_add_app_executable` must be started inside the repository tree.
 
 ## Rules
 
