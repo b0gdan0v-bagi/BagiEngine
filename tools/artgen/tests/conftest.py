@@ -27,6 +27,8 @@ def no_cloud(tmp_path_factory, monkeypatch):
     machine = tmp_path_factory.mktemp("machine")
     monkeypatch.setattr(comfyui_check, "LOCAL_SETTINGS", machine / "local.json")
     monkeypatch.setattr(artgen_spend, "LEDGER_FILE", machine / "spend.json")
+    # The CI's model store is under the runner's home, and nothing there is ever removed
+    monkeypatch.setenv("BAGI_CI_HOME", str(machine / "bagi-ci"))
     look_up = socket.getaddrinfo
 
     def refuse_the_cloud(host, *args, **kwargs):

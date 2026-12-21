@@ -22,6 +22,11 @@ SCRIPT = "tools/artgen/ci_generate.py"
 SUBJECT_ENV = "ARTGEN_SUBJECT"
 # The folder of a run, `/`-separated as a pipeline's `artifacts` path writes it; ci_generate.py writes into it
 CI_OUT = "artgen/out/ci"
+# A run of 3D models hands on two folders more, each named after the folder of its pictures (artgen_ci_models.py)
+SCENE_SUFFIX = "-scene"
+MODELS_SUFFIX = "-models"
+CI_SCENE_OUT = CI_OUT + SCENE_SUFFIX
+CI_MODELS_OUT = CI_OUT + MODELS_SUFFIX
 MACHINE_LABEL = "comfyui"
 TIMEOUT_MINUTES = 240
 PICTURES_DAYS = 30

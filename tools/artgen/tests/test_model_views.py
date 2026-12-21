@@ -175,6 +175,25 @@ def test_a_blender_that_starts_no_model_is_run_once_and_fails_them_all(tmp_path)
     assert files_of(tmp_path / "out") == {}
 
 
+def test_an_error_of_the_system_in_mid_run_fails_only_the_models_left(tmp_path, blender, monkeypatch):
+    real = model_views._Run._pass
+    passes = []
+
+    def full_disk(run, job):
+        passes.append(job)
+        if len(passes) > 1:
+            raise OSError("no space left")
+        return real(run, job)
+
+    monkeypatch.setattr(model_views._Run, "_pass", full_disk)
+    source = write_models(tmp_path / "in", "a.glb", "dies.glb", "z.glb")
+    answer, _ = make(source, tmp_path / "out", blender.program)
+    assert answer["error"] is None and not answer["ok"]
+    assert answer["made"] == [str(tmp_path / "out" / "a.png")]
+    assert [failure["model"] for failure in answer["failed"]] == ["dies", "z"]
+    assert "no space left" in answer["failed"][1]["error"]
+
+
 # --- refusals
 
 
