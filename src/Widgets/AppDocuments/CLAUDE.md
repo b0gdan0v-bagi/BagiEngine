@@ -19,6 +19,7 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 
 - They open with the document and are gone when it closes; no `WidgetsConfig.xml` line names them. `document.showPanels` opens again what the person closed, so the asset's own `command` stays empty or an editor row. No workspace keeps their open flag (`IEditorPanel::IsKeptByWorkspaces`); in the Phone layout each is a page.
 - The focus arriving at one makes the document the undo target: a panel model needs no `OnFocusGained` for it.
+- A document with a viewport tool opens on the Phone layout's Viewport page: its docked panels are pages reached from the bar, and its floating ones, which would cover the Viewport, start closed until `document.showPanels`. Prefer `window="Docked"` for such a document.
 - The widgets are made and destroyed only at the start of the host's `Update`, so a model may see a frame with its document just closed: it reads `AppDocuments` each time and copes with no document.
 
 ## The viewport tool

@@ -17,7 +17,8 @@ namespace BECore {
      *
      * The panels are made and destroyed only at the start of `Update`, so a button of a document's panel may close its document: the widget that is
      * running lives to the end of its frame. A panel opens with its document, `document.showPanels` opens the closed ones again, and the focus arriving
-     * at one makes the document the undo target. Listed after `EditorLayoutWidget`, whose dock space the windows dock into.
+     * at one makes the document the undo target. Listed after `EditorLayoutWidget`, whose dock space the windows dock into. A document with a viewport tool opens
+     * on the Viewport page of the Phone layout, its floating panels closed there.
      */
     class AppDocumentPanelsWidget : public IWidget {
         BE_CLASS(AppDocumentPanelsWidget)

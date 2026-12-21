@@ -1,4 +1,5 @@
 #include <BECore/Config/ConfigManager.h>
+#include <BECore/EditorLayoutHostProbe.h>
 #include <BECore/FileSystem/FileSystem.h>
 #include <BECore/FileSystem/MountPoints.h>
 #include <BECore/Input/ImGuiItemIndex.h>
@@ -14,6 +15,8 @@
 #include <Widgets/AppDocuments/AppDocuments.h>
 #include <Widgets/AppDocuments/AppDocumentsModel.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
+#include <Widgets/EditorLayout/EditorLayoutKind.h>
+#include <Widgets/EditorLayout/EditorPanelIds.h>
 #include <Widgets/EditorLayout/EditorPanelRegistry.h>
 #include <Widgets/EditorLayout/EditorUndo.h>
 #include <Widgets/EditorLayout/WorkspaceSwitcher.h>
@@ -37,6 +40,12 @@ namespace BECore::Tests {
   <elements>
     <element type="PanelButton" id="add" text="Add two" command="number.add" argument="2"/>
     <element type="PanelButton" id="close" text="Put it away" command="document.close"/>
+  </elements>
+</PanelAsset>)";
+
+        constexpr const char* kPaletteAsset = R"(<PanelAsset id="NumberPalette" title="Palette" window="Floating" width="300" height="200">
+  <elements>
+    <element type="PanelButton" id="add" text="Add one" command="number.add" argument="1"/>
   </elements>
 </PanelAsset>)";
 
@@ -66,6 +75,7 @@ namespace BECore::Tests {
                 _dir = TestTempDirectory("document_panels");
                 MakeEmptyDirectory(_dir);
                 WriteFile(_dir / "NumberPanel.xml", kPanelAsset);
+                WriteFile(_dir / "NumberPalette.xml", kPaletteAsset);
                 ASSERT_TRUE(_fileSystem.Mount(MountPoints::config, _dir));
                 _configs.Initialize();
 
@@ -95,6 +105,9 @@ namespace BECore::Tests {
             }
 
             void TearDown() override {
+                SetActiveEditorLayout(_layoutBefore);
+                _hostHandle.Reset();
+                _host.reset();
                 _switcher.reset();
                 _widget.Reset();
                 _commands.reset();
@@ -108,7 +121,18 @@ namespace BECore::Tests {
             void Open() {
                 ASSERT_TRUE(AppDocuments::GetInstance().RequestOpen(*_document, "first"));
                 Settle();
-                ASSERT_EQ(_widget->GetPanels().size(), 1u);
+                ASSERT_EQ(_widget->GetPanels().size(), _document->panels.size());
+            }
+
+            /// The Phone layout on its Scene Editor page, as the layout widget would have left it
+            PhoneLayoutModel& EnterPhoneLayout() {
+                SetActiveEditorLayout(EditorLayoutKind::Phone);
+                _host.emplace(_dir);
+                _hostHandle = EditorLayoutHostRegistry::GetInstance().Register(*_host);
+                const PoolString open[] = {EditorPanelIds::kViewport, EditorPanelIds::kSceneEditor};
+                _host->phonePages.SetOpenPanels(open);
+                _host->phonePages.Open(EditorPanelIds::kSceneEditor);
+                return _host->phonePages;
             }
 
             /// The order of the editor's frame: the workspaces and the dock space of the layout widget, then this one
@@ -177,6 +201,9 @@ namespace BECore::Tests {
             UniquePtr<DocumentCommands> _commands;
             IntrusivePtr<AppDocumentPanelsWidget> _widget;
             Optional<WorkspaceSwitcher> _switcher;
+            Optional<ProbeEditorLayoutHost> _host;
+            EditorLayoutHostHandle _hostHandle;
+            EditorLayoutKind _layoutBefore = GetActiveEditorLayout();
         };
 
     }  // namespace
@@ -228,6 +255,44 @@ namespace BECore::Tests {
         Settle();
 
         EXPECT_TRUE(EditorUndoRegistry::GetInstance().IsTarget(*_document));
+    }
+
+    TEST_F(AppDocumentPanelsTest, InThePhoneLayoutADocumentWithAToolOpensOnTheViewportAndItsPanelStaysAPage) {
+        PhoneLayoutModel& pages = EnterPhoneLayout();
+        _document->hasTool = true;
+
+        ASSERT_NO_FATAL_FAILURE(Open());
+        // What the layout widget lists in its next frame
+        const PoolString open[] = {EditorPanelIds::kViewport, EditorPanelIds::kSceneEditor, "NumberPanel"_intern};
+        pages.SetOpenPanels(open);
+
+        EXPECT_EQ(pages.GetCurrent(), EditorPanelIds::kViewport);
+        EXPECT_TRUE(Panel().IsOpen());
+        EXPECT_TRUE(pages.Open("NumberPanel"_intern));
+    }
+
+    TEST_F(AppDocumentPanelsTest, InThePhoneLayoutAFloatingPanelOfADocumentWithAToolStartsClosedUntilShowPanels) {
+        EnterPhoneLayout();
+        _document->hasTool = true;
+        _document->panels[0] = "NumberPalette";
+
+        ASSERT_NO_FATAL_FAILURE(Open());
+        EXPECT_FALSE(Panel().IsOpen());
+
+        EditorCommandEvent::Emit(EditorCommandIds::kDocumentShowPanels);
+        Settle();
+
+        EXPECT_TRUE(Panel().IsOpen());
+    }
+
+    TEST_F(AppDocumentPanelsTest, InThePhoneLayoutADocumentWithoutAToolOpensItsFloatingPanelsAndLeavesThePage) {
+        const PhoneLayoutModel& pages = EnterPhoneLayout();
+        _document->panels[0] = "NumberPalette";
+
+        ASSERT_NO_FATAL_FAILURE(Open());
+
+        EXPECT_TRUE(Panel().IsOpen());
+        EXPECT_EQ(pages.GetCurrent(), EditorPanelIds::kSceneEditor);
     }
 
     TEST_F(AppDocumentPanelsTest, ASwitchOfTheWorkspaceLeavesThePanelAsItIs) {
