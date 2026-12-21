@@ -5,6 +5,7 @@ Each tool has its own `CLAUDE.md`; Python tools have pytest suites outside ctest
 | Folder | What |
 |--------|------|
 | `todo` | CLI loader of the todo store (the BagiTodo service); nothing of the store is in git |
+| `newapp` | `new_app.py`: a new app in a repository of its own from a template (`newapp/CLAUDE.md`, `NEW_APP.md`) |
 | `control` | control API client, smoke test, scenario player, MCP server, the tool profiles of the editor's own server and the gateway, agent eval of the editor's MCP (`control/eval/`) |
 | `rooms` | BagiRoomServer smoke test, BagiRoomClientProbe, `load.py` (traced load run), `docker_check.py`, `Dockerfile` |
 | `perf` | benchmarks, trace summary (skills `perf`, `perf-investigate`) |
