@@ -92,11 +92,13 @@ namespace BECore {
             if (element.IsThemeStale(themeVersion)) {
                 element.ResolveTheme(themes);
             }
+            bool readsAccent = element.selected;
             if (entry.inheritSlot >= 0) {
                 const OwnerState& owner = _owners[static_cast<size_t>(entry.inheritSlot)];
                 element.SetInheritedState(&owner.state, owner.duration);
+                readsAccent = readsAccent || owner.state.selected;  // the border and the glow follow the state it is drawn in
             }
-            if (element.selected) {
+            if (readsAccent) {
                 element.ResolveAccentTheme(themes);
             }
             if (entry.ownSlot >= 0) {

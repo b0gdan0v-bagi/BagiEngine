@@ -3,9 +3,13 @@
 #include <BECore/UI/UIDropdown.h>
 #include <BECore/UI/UIElement.h>
 #include <BECore/UI/UIInputClicker.h>
+#include <BECore/UI/UITextComponent.h>
+#include <BECore/UI/UIThemes.h>
 #include <BECore/UI/UITransitionComponent.h>
 #include <Common/AllocCheck.h>
 #include <Common/EngineEnvironment.h>
+#include <Common/Printers.h>
+#include <Common/RecordingRenderer.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -42,6 +46,18 @@ namespace BECore::Tests {
         void MakeClicker(UIElement& element) {
             element.AddComponent<UIInputClicker>();
         }
+
+        /// Gives its owner the state look without owning a state, and notes the accent the owner was drawn with
+        class AccentProbe : public UIComponent {
+        public:
+            [[nodiscard]] bool GivesStateLook() const override {
+                return true;
+            }
+            void DrawSelf(IRenderer&, UIElement& owner) override {
+                accent = owner.GetStateAccent();
+            }
+            Color accent;
+        };
 
         /// The names of the entries in list order
         Vector<String> Names(const UIDrawList& list) {
@@ -150,6 +166,26 @@ namespace BECore::Tests {
         EXPECT_EQ(EntryOf(_list, "innerCaption").inheritSlot, innerEntry.ownSlot);
         EXPECT_EQ(EntryOf(_list, "free").inheritSlot, -1);
         EXPECT_EQ(caption->GetComponent<UIInputClicker>(), nullptr);
+    }
+
+    TEST_F(UIDrawListTest, ABoxUnderASelectedOwnerHasTheAccentOfItsCaptionOnTheFirstDraw) {
+        EngineEnvironment::EnsureCoreServices();
+        constexpr Color kAccent{10, 20, 30, 255};
+        UIThemes themes;
+        themes.SetDefaultTheme("light"_intern);
+        themes.Set("light"_intern, "line", kAccent);
+        auto owner = Add(*_root, "owner");
+        MakeClicker(*owner);
+        owner->selected = true;
+        auto box = Add(*owner, "box");
+        AccentProbe& probe = box->AddComponent<AccentProbe>();
+        Add(*box, "caption")->AddComponent<UITextComponent>().textColor = UIColor::FromToken("line"_intern);
+        _list.Rebuild(*_root);
+        RecordingRenderer renderer;
+
+        _list.Draw(renderer, 0.0, themes);
+
+        EXPECT_PRED2(ColorsEqual, probe.accent, kAccent) << "the caption is drawn after the box that reads its colour";
     }
 
     TEST_F(UIDrawListTest, TheChildrenOfAPopupAreASectionAfterTheTreeAndStartTheStateAgain) {

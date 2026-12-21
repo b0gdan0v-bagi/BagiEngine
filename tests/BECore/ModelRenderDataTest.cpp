@@ -2,6 +2,7 @@
 #include <BECore/Model/ModelPose.h>
 #include <BECore/Model/ModelRenderData.h>
 #include <BECore/Renderer/Material/MaterialPacking.h>
+#include <BECore/Renderer/Material/MaterialResource.h>
 #include <BECore/Renderer/Render3D/Renderer3DConstants.h>
 #include <Common/Printers.h>
 #include <Common/RecordingGpuDevice.h>
@@ -238,6 +239,33 @@ namespace BECore::Tests {
         EXPECT_EQ(surface.emissive, Vec3(4.0f, 2.0f, 0.0f)) << "a factor over 1 passes through";
         EXPECT_FALSE(surface.normalMap);
         EXPECT_EQ(Recorded(surface.emissiveMap)->GetPixels()[3], 255) << "the emission reads no alpha, so an image only it shows is opaque";
+    }
+
+    TEST_F(ModelRenderDataTest, AMaterialOverTheModelThatNamesNoMapKeepsEveryMapOfTheModel) {
+        ModelData model;
+        ModelMaterial material;
+        material.normalImage = AddImage(model, kPlainImage);
+        material.metallicRoughnessImage = AddImage(model, kPlainImage);
+        material.occlusionImage = AddImage(model, kPlainImage);
+        material.occlusionStrength = 0.5f;
+        material.emissiveImage = AddImage(model, kPlainImage);
+        AddTriangle(model, material);
+        const IntrusivePtr<ModelRenderData> data = Make(model);
+        ASSERT_TRUE(data);
+        const Material own = At(At(data->Meshes(), 0), 0).material;
+        Vector<MeshInstance> instances(1);
+        instances[0].material = own;
+        const IntrusivePtr<MaterialResource> plain = MaterialResource::Create("plain"_intern, MaterialAsset{});
+
+        OverrideModelMaterials(*plain, {instances.data(), instances.size()});
+
+        const Material& shown = instances[0].material;
+        EXPECT_EQ(shown.asset, plain.Get());
+        EXPECT_EQ(shown.normalMap.Get(), own.normalMap.Get());
+        EXPECT_EQ(shown.metallicRoughnessMap.Get(), own.metallicRoughnessMap.Get());
+        EXPECT_EQ(shown.occlusionMap.Get(), own.occlusionMap.Get());
+        EXPECT_EQ(shown.occlusionStrength, 0.5f);
+        EXPECT_EQ(shown.emissiveMap.Get(), own.emissiveMap.Get());
     }
 
     TEST_F(ModelRenderDataTest, AnImageThatTheEmissionAndANormalMapShareBecomesOneTextureOfEachKind) {

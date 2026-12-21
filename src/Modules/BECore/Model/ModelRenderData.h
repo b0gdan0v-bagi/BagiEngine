@@ -26,8 +26,9 @@ namespace BECore {
     /**
      * @brief Makes @p instances, what a model appended, show @p material in place of its own surfaces; one that did not load changes nothing
      *
-     * The tint, the alpha cutoff and the sides are the material's. A primitive keeps its own base colour or normal map where the material names
-     * none. Prepares the material, so main thread; allocates nothing once it is prepared.
+     * The tint, the alpha cutoff, the sides and the factors are the material's. A primitive keeps its own base colour and its own normal,
+     * metallic-roughness, occlusion (with its strength) and emissive maps where the material names none; the maps go when the material's
+     * base colour takes another part of a texture. Prepares the material, so main thread; allocates nothing once it is prepared.
      */
     void OverrideModelMaterials(MaterialResource& material, Span<MeshInstance> instances);
 
