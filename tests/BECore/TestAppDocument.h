@@ -2,6 +2,7 @@
 
 #include <BECore/Edit/CommandHistory.h>
 #include <BECore/Format/Format.h>
+#include <BECore/Renderer/IRenderer.h>
 #include <BECore/Types/Types.h>
 #include <BECore/Utils/StringUtils.h>
 #include <Widgets/AppDocuments/IAppDocument.h>
@@ -9,14 +10,22 @@
 
 namespace BECore::Tests {
 
-    /// A viewport tool that keeps what it was told
+    /// A viewport tool that keeps what it was told and draws one rect of its own colour
     class RecordingDocumentTool final : public IAppDocumentTool {
     public:
+        static constexpr uint8_t kMarkRed = 250;
         void OnPointer(const AppDocumentPointerEvent& event) override {
             events.push_back(event);
         }
 
-        void Draw(IRenderer& /*renderer*/, const Scene* /*scene*/) override {}
+        void Draw(IRenderer& renderer, const Scene* /*scene*/) override {
+            ++draws;
+            renderer.DrawFilledRect(10.0f, 10.0f, 20.0f, 20.0f, Color{kMarkRed, 0, 0, 255});
+        }
+
+        [[nodiscard]] bool NeedsFrames() const override {
+            return needsFrames;
+        }
 
         [[nodiscard]] Vector<AppDocumentPointerPhase> Phases() const {
             Vector<AppDocumentPointerPhase> phases;
@@ -27,6 +36,8 @@ namespace BECore::Tests {
         }
 
         Vector<AppDocumentPointerEvent> events;
+        int draws = 0;
+        bool needsFrames = false;
     };
 
     /// A document of one number, "saved" into a map by name, with a command `add` whose argument is a number and whatever panels a case gives it. Without `BE_CLASS`, so `AppDocuments::Discover` never
@@ -68,6 +79,10 @@ namespace BECore::Tests {
 
         [[nodiscard]] Span<const StringView> GetPanelAssets() const override {
             return {panels.data(), panels.size()};
+        }
+
+        [[nodiscard]] IAppDocumentTool* GetViewportTool() override {
+            return hasTool ? &tool : nullptr;
         }
 
         AppDocumentResult New(StringView name) override {
@@ -139,6 +154,8 @@ namespace BECore::Tests {
             return _value;
         }
 
+        RecordingDocumentTool tool;
+        bool hasTool = false;
         HashMap<String, int> files;
         Vector<StringView> panels;
         bool failSave = false;

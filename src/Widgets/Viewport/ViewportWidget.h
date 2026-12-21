@@ -18,6 +18,7 @@
 #include <Widgets/SceneEditor/SceneSelectionEvents.h>
 #include <Widgets/Viewport/ViewportCapture.h>
 #include <Widgets/Viewport/ViewportColliderGizmos.h>
+#include <Widgets/Viewport/ViewportDocumentMode.h>
 #include <Widgets/Viewport/ViewportFingers.h>
 #include <Widgets/Viewport/ViewportGizmos.h>
 #include <Widgets/Viewport/ViewportInput.h>
@@ -68,9 +69,12 @@ namespace BECore {
     // editing or with the widget), and a selected board or zone node has its zones and slots outlined (ViewportZoneGizmos), a selected emitter its area, cone and reach (DrawEmitterOutlines).
     // Under a finger (Edit input mode, the Edit target owns the pointer) one finger pans the camera, two pinch it, and a tap is the edit click, sent at the release so a pan that starts on a
     // node selects nothing (ViewportTouchCamera; the second finger's place is from SDL's events, ViewportFingers). A mouse is unchanged: its edit click is at the press.
+    // While an app document with a tool is open and the input mode is Edit, the Viewport is the document's (ViewportDocumentMode): the tool gets the pointer and draws in the pass, after the
+    // scenes; no gizmo, rubber band, edit click, selection outline or content drop; F resets the camera; one finger is the tool's and two are the camera's; the window's focus and the tool's
+    // presses make the document the undo target; a badge in the bottom-left corner closes it.
     // In remote mode (RemoteSessionRegistry::GetRemote) the window is RemoteViewportView's: the attached program's picture, on which a click selects; no scene pass, no input to a game, no drag.
-    // viewport.capture saves the target of the next scene pass (SaveViewportCapture), which holds what the game draws and nothing of the editor's drawing over the image. An Update without a
-    // scene pass refuses the request with a toast: a request kept would save a picture later, when nobody expects it.
+    // viewport.capture saves the target of the next scene pass (SaveViewportCapture), which holds what the game and a document's tool draw and nothing of the editor's drawing over the image. An
+    // Update without a scene pass refuses the request with a toast: a request kept would save a picture later, when nobody expects it.
     class ViewportWidget : public IWidget, public IEditorPanel {
         BE_CLASS(ViewportWidget)
     public:
@@ -111,8 +115,8 @@ namespace BECore {
         /// The "Viewport" window in remote mode
         void DrawRemoteWindow(RemoteSession& session);
 
-        /// `Begin` of the "Viewport" window in either mode; the focus arriving at it makes the scene the undo target. False when the Phone layout shows another page: there is
-        /// no window then and no `End`. Otherwise @p drawn is what `Begin` answered
+        /// `Begin` of the "Viewport" window in either mode; the focus arriving at it makes the scene the undo target, or the document whose the Viewport is. False when the Phone layout shows another
+        /// page: there is no window then and no `End`. Otherwise @p drawn is what `Begin` answered
         [[nodiscard]] bool BeginViewportWindow(bool& drawn);
 
         /// Inside the focused "Viewport" window: gives the keys to the field of the game that holds the text focus
@@ -164,15 +168,15 @@ namespace BECore {
         // F and viewport.frameSelected: frame the selection, or reset the camera when nothing is selected
         void FrameSelection(Scene* scene, const ImVec2& panelSize, float baseZoom);
 
-        /// Feeds one frame of the first finger and ViewportFingers to _touchCamera and applies its pan and zoom to _camera. @p panel is the un-zoomed image's rect, @p pressOnImage the
-        /// image's hit area is active (read on the frame a press begins)
+        /// Feeds one frame of the first finger and ViewportFingers to _touchCamera and applies its pan (none of one finger while a document's tool has it) and zoom to _camera. @p panel is the
+        /// un-zoomed image's rect, @p pressOnImage the image's hit area is active (read on the frame a press begins)
         ViewportTouchResult StepTouchCamera(const Rect& panel, float baseZoom, bool pressOnImage);
         /// Ends the drags of the gizmos and the rubber band; the nodes get their start values back
         void AbortEditDrags(Scene* scene);
 
         // Mouse input of the image as the scene's input, or an edit click (with the selection keys held): @p frame says where the image is, @p hovered is the hover of the
-        // hit area, @p pressTaken that a pan or a gizmo took this frame's press, which then is no edit click. @p touchOwnsClick: the pointer is a finger the camera follows, so its press is held
-        // back until the release and @p touchTap says this frame's release is a tap (HoldBackTouchClick)
+        // hit area, @p pressTaken that a pan, a gizmo or a document's tool took this frame's press, which then is no edit click. @p touchOwnsClick: the pointer is a finger the camera follows, so its
+        // press is held back until the release and @p touchTap says this frame's release is a tap (HoldBackTouchClick)
         void ForwardMouse(const ViewportFrame& frame, ViewportInputMode inputMode, bool oneOffModifier, bool hovered, bool pressTaken, bool touchOwnsClick, bool touchTap);
 
         // The badge of the effective input mode in the top-right corner of the image, and in Edit an outline around the image
@@ -219,6 +223,7 @@ namespace BECore {
         EditorPanelHandle _panelHandle;
         FocusArrival _focusArrival;
         ViewportZoneGizmos _zoneGizmos;
+        ViewportDocumentMode _documentMode;
         bool _boardPreviews = false;  // the scenes were edited at the last scene pass, so boards may stand in a preview
     };
 

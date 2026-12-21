@@ -165,6 +165,10 @@ namespace BECore::Tests {
         Release();
 
         EXPECT_EQ(Take(), (Phases{Phase::Press, Phase::Release, Phase::Leave}));
+
+        // The right click a long press is turned into
+        EXPECT_FALSE(Press(kRight));
+        EXPECT_TRUE(Take().empty());
     }
 
     TEST_F(ViewportToolSessionTest, AClickAndReleaseInOneFrameIsAWholePress) {

@@ -47,7 +47,8 @@ namespace BECore {
         bool pressed = false;
         if (!_held && valid && input.allowPress && (input.hovered || input.active)) {
             for (size_t i = 0; i < kViewportToolButtonCount && !pressed; ++i) {
-                if (!input.clicked[i]) {
+                // A finger has one button: the right click of a long press is for a context menu, not for a tool
+                if (!input.clicked[i] || (input.touch && i != static_cast<size_t>(AppDocumentPointerButton::Left))) {
                     continue;
                 }
                 pressed = true;

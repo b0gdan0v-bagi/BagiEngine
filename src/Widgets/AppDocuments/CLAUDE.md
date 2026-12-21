@@ -25,7 +25,9 @@ A class that derives `IAppDocument` (`IAppDocument.h`) with `BE_CLASS`; `AppDocu
 
 `IAppDocument::GetViewportTool()` hands out an `IAppDocumentTool` (`IAppDocumentTool.h`), null by default, which lives as long as its document. It gets the pointer of the editor's Viewport in target pixels and in scene units, a mouse and one finger alike, and draws over the scene inside the viewport's pass.
 
-- A press holds its button to `Release` or `Cancel`, wherever the pointer goes; `Hover` and `Leave` are a mouse's. A second finger cancels, and two pinch the camera.
+**When it is in force:** its document is open and the Viewport's input mode in effect is `Edit`; not in the `Play` mode, where the app gets the pointer and the tool draws nothing, nor with a program attached. The Viewport is then the document's: no gizmo, rubber band, edit click, selection outline or content drop; `F` resets the camera; middle drag, Space+drag, the wheel and two fingers stay the camera's; the window's focus and each press make the document the undo target; a badge closes it. `Esc` cancels a press.
+
+- A press holds its button to `Release` or `Cancel`, wherever the pointer goes; `Hover` and `Leave` are a mouse's. A second finger cancels, and two pinch the camera. A finger only presses `Left`.
 - **A `Cancel` or a `Release` may arrive after `New`, `Open` or `Close` replaced the document.** The document drops its own stroke there; the tool must cope with having none.
 - `NeedsFrames()` matters only while the editor sleeps between inputs; today it runs every frame.
 

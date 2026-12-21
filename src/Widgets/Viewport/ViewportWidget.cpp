@@ -256,6 +256,7 @@ namespace BECore {
         _cameraInput.Cancel();
         _touchCamera.Reset();
         _pointer.Reset();
+        _documentMode.Cancel();
         _frameRequested = false;
     }
 
@@ -300,13 +301,17 @@ namespace BECore {
         }
         SetNextDesktopWindowSize({800.0f, 600.0f});
         drawn = ImGui::Begin("Viewport", &_open, flags);
-        if (_focusArrival.Update()) {
+        if (_focusArrival.Update() && !_documentMode.FocusUndoTarget()) {
             EditorUndoRegistry::GetInstance().FocusScene();
         }
         return true;
     }
 
     void ViewportWidget::DrawViewportWindow() {
+        // Before the window's Begin, which gives the focus that arrives to the scene or to the document
+        const bool editingScenes = CoreManager::GetPlaySession().IsEditing();
+        _documentMode.Refresh(EffectiveInputMode(ViewportToolbarRegistry::GetInstance().GetOrDefault().GetInputMode(), editingScenes));
+
         // Without an image there is nothing to point at: a press or a drag left running would resume when it comes back
         bool drawn = false;
         if (!BeginViewportWindow(drawn)) {
@@ -323,8 +328,10 @@ namespace BECore {
         PanelBarsRegistry::Draw(kToolbarAsset);
         IViewportToolbar& toolbar = ViewportToolbarRegistry::GetInstance().GetOrDefault();
         const PreviewSettings preview = toolbar.GetPreview();
-        const bool editingScenes = CoreManager::GetPlaySession().IsEditing();
         const ViewportInputMode inputMode = EffectiveInputMode(toolbar.GetInputMode(), editingScenes);
+        _documentMode.Refresh(inputMode);
+        const bool documentMode = _documentMode.IsInForce();
+        bool closeDocument = false;
 
         // The target is the shape's size (the largest rect of a preset's ratio that fits what is left of the panel, or the exact size
         // of a device or custom size) and is shown at `zoom`, centered in the panel
@@ -394,6 +401,7 @@ namespace BECore {
             }
             uiEnvironment.SetSafeAreaOverride(std::nullopt);
             uiEnvironment.SetPixelDensityOverride(std::nullopt);
+            _documentMode.Draw(*renderer, activeScene);
             renderer->UnsetRenderTarget();
             if (CaptureCallback onImage = _capture.Take()) {
                 renderer->RequestTargetCapture(_renderTarget, std::move(onImage));
@@ -404,16 +412,18 @@ namespace BECore {
             const ImVec2 cursor = ImGui::GetCursorPos();
             ImGui::SetCursorPos({cursor.x + (available.x - shown.x) * 0.5f, cursor.y + (available.y - shown.y) * 0.5f});
             const ImVec2 imageMin = ImGui::GetCursorScreenPos();
+            closeDocument = _documentMode.BeginBadge(imageMin, {imageMin.x + shown.x, imageMin.y + shown.y});
             ImGui::InvisibleButton(kImageHitArea, shown, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
             // A finger's drag on the image is the camera's or the game's, never a scroll of this window
             ImGuiTouchInput::KeepPress();
             const bool imageHovered = ImGui::IsItemHovered();
             const bool imageActive = ImGui::IsItemActive();
-            // Taken while the hit area is the last item; sent once the frame of this pass is known
-            const Optional<AssetDragPayload> droppedAsset = AcceptAssetDrop(MakesSceneNode);
+            // Taken while the hit area is the last item; sent once the frame of this pass is known. A node no outline would show is not added to the scene behind a document
+            const Optional<AssetDragPayload> droppedAsset = documentMode ? Optional<AssetDragPayload>{} : AcceptAssetDrop(MakesSceneNode);
 
-            // One walk of the tree confirms the whole selection; the outlines, the framing and the node gizmo take this list and never look a node up themselves
-            if (activeScene && activeScene == _selectedScene) {
+            // One walk of the tree confirms the whole selection; the outlines, the framing and the node gizmo take this list and never look a node up themselves.
+            // It stays empty under a document, so nothing of the selection is outlined or framed
+            if (!documentMode && activeScene && activeScene == _selectedScene) {
                 HierarchyModel::ResolveLive(activeScene->GetRootNode(), {_selectedNodes.data(), _selectedNodes.size()}, _liveSelection, _liveScratch);
             } else {
                 _liveSelection.clear();
@@ -439,7 +449,7 @@ namespace BECore {
                 }
                 // A letter typed into a field of the game is no key of the viewport
                 const bool typing = TextInput().HasFocus();
-                if (!typing && !_colliderGizmos.IsDragging()) {  // the tool does not change under a drag
+                if (!documentMode && !typing && !_colliderGizmos.IsDragging()) {  // the tool does not change under a drag
                     _gizmos.ReadKeys(toolbar);
                 }
                 if ((!typing && ViewportKeyPressed(ImGuiKey_F)) || _frameRequested) {
@@ -478,24 +488,36 @@ namespace BECore {
                 ViewportAssetDropEvent::Emit(droppedAsset->kind, PoolString::Intern(StringView(droppedAsset->path)), at.x, at.y);
             }
 
-            // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
-            // drag of theirs and of a pointer over one of them
             bool gizmoTookPress = false;
             const bool pointerFree = editing && editorTarget && !_cameraInput.IsPanning() && !touch.panning;
-            const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
-            const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
-            const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
-            const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
-            const bool nodeTookPress = _gizmos.Update(gizmoContext);
-            const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
-            gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
-            // A finger's drag is the pan, so it draws no rubber band
-            _boxSelect.Update(frame, activeScene, pointerFree && !touchPointer, imageHovered, gizmoTookPress);
+            if (documentMode) {
+                AbortEditDrags(activeScene);
+                _documentMode.Step({.frame = &frame,
+                                    .targetSize = {size.x, size.y},
+                                    .scene = activeScene,
+                                    .hovered = imageHovered,
+                                    .active = imageActive,
+                                    .allowPress = pointerFree,
+                                    .fingerCount = _fingers.Count()});
+            } else {
+                // The gizmos go before the mouse is forwarded, so a press on a handle is consumed first. The UI element's handles come before the node and collider gizmos, which stay out of a
+                // drag of theirs and of a pointer over one of them
+                const SceneNode* const primary = activeScene && activeScene == _selectedScene && !_selectedNodes.empty() ? _selectedNodes.back() : nullptr;
+                const bool uiTookPress = _uiGizmos.Update({activeScene, primary, &frame, editing, pointerFree && !_gizmos.IsDragging() && !_colliderGizmos.IsDragging(), imageHovered});
+                const bool nodeGizmoFree = pointerFree && !_uiGizmos.IsDragging() && !_uiGizmos.IsOverHandle();
+                const ViewportGizmoContext gizmoContext{activeScene, {_liveSelection.data(), _liveSelection.size()}, &frame, editing, nodeGizmoFree, imageHovered, toolbar.GetGizmoSettings()};
+                const bool nodeTookPress = _gizmos.Update(gizmoContext);
+                const bool colliderTookPress = _colliderGizmos.Update(gizmoContext);
+                gizmoTookPress = uiTookPress || nodeTookPress || colliderTookPress;
+                // A finger's drag is the pan, so it draws no rubber band
+                _boxSelect.Update(frame, activeScene, pointerFree && !touchPointer, imageHovered, gizmoTookPress);
+            }
 
             // Hand the mouse to the scene with target-pixel coordinates, so it can map them to scene units (Scene::ScreenToSceneX/Y) with the fit of its last draw
-            ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress, touchPointer, touch.tap);
+            ForwardMouse(frame, inputMode, oneOffModifier, imageHovered, panTookPress || gizmoTookPress || documentMode, touchPointer, touch.tap);
             DrawGameMarks(frame.imageMin, frame.imageMax);
             DrawInputModeMark(frame.imageMin, frame.imageMax, ResolveTarget(inputMode, oneOffModifier));
+            _documentMode.EndBadge();
         } else {
             DropLocalInput();
             char text[kNoTargetTextSize];
@@ -505,6 +527,10 @@ namespace BECore {
 
         YieldKeyboardToTextField();
         ImGui::End();
+        // After the window's end: the question about unsaved changes is a dialog of its own
+        if (closeDocument) {
+            EditorCommandEvent::Emit(EditorCommandIds::kDocumentClose);
+        }
     }
 
     void ViewportWidget::Draw() {}
@@ -780,6 +806,7 @@ namespace BECore {
         input.second = _fingers.Position(1);
         input.enabled = true;
         input.pressOnImage = pressOnImage;
+        input.oneFingerPans = !_documentMode.IsInForce();
         // Measured before this frame's gizmos run, so a press a handle takes is busy from the next frame on
         input.busy = _gizmos.IsDragging() || _colliderGizmos.IsDragging() || _uiGizmos.IsDragging();
 
