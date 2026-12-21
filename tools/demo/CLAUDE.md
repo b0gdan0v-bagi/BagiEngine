@@ -43,7 +43,7 @@ The example of `src/Modules/BECore/Board/`, a board assembled in data that stand
 
 ## The showcase scene
 
-`DemoShowcase`, the first scene of `config/SceneConfig.xml` and the game's choice with no flag (`DemoGame::GetSceneName`), is made to look good, not to be browsed: four people play mahjong in a dim room under one lamp, and `DemoOrbitComponent` on the camera circles the table. There is no 2D but the switcher. Units are metres, the table's middle is the origin and the floor is y = 0; a chair and its player share the transform of their seat.
+`DemoShowcase`, the first scene of `config/SceneConfig.xml` and the app's choice with no flag (`DemoGame::GetSceneName`), is made to look good, not to be browsed: four people play mahjong in a dim room under one lamp, and `DemoOrbitComponent` on the camera circles the table. There is no 2D but the switcher. Units are metres, the table's middle is the origin and the floor is y = 0; a chair and its player share the transform of their seat.
 
 - **The models are made in Blender**, `showcase_*.glb`: the room, the table, one chair the scene places four times, one model per player with its one clip (the skin, the phone and the smoke are part of it) and the hookah. The `.blend` and its generator scripts are the owner's, outside git; the faces of the tiles are the Mahjong game's `tiles.png` and the phone's screen a shot of BagiMatch3, both the owner's own work. A changed model is exported again and checked with `BagiDemo --check-model=<file>`; `DemoShowcaseTest` holds the sizes the scene counts on.
 - **Only a directional light casts a shadow** (`Scene/Spatial/CLAUDE.md`), so the lamp is two lights: `LampShadow` straight down for the shadow and `LampSpot` for the fall-off into the dark. `CoalGlow` (with `HookahSmoke` above it) and `PhoneGlow` stand where the models put the coal and the phone: moving a player means moving them.
@@ -56,7 +56,7 @@ The example of `src/Modules/BECore/Board/`, a board assembled in data that stand
 
 ## The scene switcher
 
-Every scene of `config/SceneConfig.xml` ends with `<node ref="nodes/SceneSwitcher" />`, or there is no way out of it. The dropdown is in the screen document `assets/ui/demo_scene_switcher.ui.xml` and not in `elements` of the node file: its options are made while it runs, and inline elements are saved, so a Save would write them and turn the reference into an inline node. A choice is an action `DemoGame` answers, so it works only while the game is active.
+Every scene of `config/SceneConfig.xml` ends with `<node ref="nodes/SceneSwitcher" />`, or there is no way out of it. The dropdown is in the screen document `assets/ui/demo_scene_switcher.ui.xml` and not in `elements` of the node file: its options are made while it runs, and inline elements are saved, so a Save would write them and turn the reference into an inline node. A choice is an action `DemoGame` answers, so it works only while the app is active.
 
 ## The stress scenes
 
@@ -66,7 +66,7 @@ The `Stress*` scenes are copies of those of the same names in `tools/stress/conf
 - **The state is the scene's own:** `StressStateComponent` makes the context that `FindStressContext` finds, so `StressGame::GetActive()` is null and nothing reads the stress flags or a page's `?stress-*` query. Its `count` is small so a Debug frame stays fast (`DemoStressNames` in `DemoNames.h` holds it and the caps).
 - **A scene that is left lets go of what runs outside it:** `DemoGame::SwitchScene` calls `Stress::ReleaseStressScene`, which cancels the tweens of `StressEntities` and removes the RmlUi documents of `StressRmlUi` (contexts of a global runtime); the next update builds them again.
 - **Limits of a Save of a run:** `StressPhysics` and `StressPhysics3D` write the world's scale (3D: its room for bodies) and the shaken box's pose and speed, `StressCube` its turn into the `Field` transform. What the scenes make (balls, sprites, cubes, the crowd, RmlUi nodes) is not written.
-- **The count has one setter, `DemoGame::SetStressCount`,** shared by the panel's slider and the control API: it works only while the game is active, caps the value and moves the state version when the count differs; an inspector write of the field moves none.
+- **The count has one setter, `DemoGame::SetStressCount`,** shared by the panel's slider and the control API: it works only while the app is active, caps the value and moves the state version when the count differs; an inspector write of the field moves none.
 - `StressCube` has no count (no panel plate, no `count` in the state, no `set_count`). `StressRmlUi` is offered (dropdown, `get_state.scenes`, `switch_scene`) only where `STRESS_WITH_RMLUI` is defined.
 - **A renderer with no 3D** (headless) logs the engine's one error per 3D scene by design; a test gives it a `RecordingGpuDevice` (`GiveDevice()`).
 
@@ -81,8 +81,8 @@ The contract of each is on its class; the names the XML shares with the code are
 - **The script of `Sprites/Gem`** (`assets/scripts/demo_gem.luau`, `src/Modules/LuauHost/CLAUDE.md`) hops it on `DemoBurst`. Nothing moves before the first Burst: the scene's pictures rely on it. `DemoGemHopComponent` is its C++ twin, in no shipped scene; `BagiDemoEquivalence.gem` (`tests/equivalence/`) holds the two equal.
 - **`DemoTweenComponent`** writes the transform as a change of what it added before (the delta rule), so an editor drag or a typed value is kept and the node moves around it; with `Animate` off the node stands without the addition. **Limit:** the transform is the node's one position, so a Duplicate, or a save of a run in the Play mode, while a tween runs takes the pose of that moment.
 - **`DemoOrbitComponent`** and **`DemoSpinComponent`** ignore `Animate` and follow no delta rule. They are C++ because a clip writes floats and a rotation is a quaternion.
-- **`DemoControlsComponent`**, the game side of the emission slider, stays C++: the action's text is a number. The rest of the panel needs no code.
-- **`DemoTutorialComponent`** is the host of the tour `demoTour` (`config/DemoTutorial.xml`), the example of a game side of `src/Modules/BECore/Tutorial/`.
+- **`DemoControlsComponent`**, the app side of the emission slider, stays C++: the action's text is a number. The rest of the panel needs no code.
+- **`DemoTutorialComponent`** is the host of the tour `demoTour` (`config/DemoTutorial.xml`), the example of an app side of `src/Modules/BECore/Tutorial/`.
 
 ## Content
 

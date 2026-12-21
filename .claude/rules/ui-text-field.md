@@ -29,10 +29,10 @@ In HTML it is an `<input>` (`ui-web.md`, "Elements"). A client reads and types i
 
 ## Value
 
-- With `bind` the value **is** the variable. Every edit writes it, so the field is the one control that writes its variable: a caret cannot wait for the game to echo each key. A change by the game reaches the edit at the next use and pulls the caret back onto the new text. A move of the caret or a composition writes nothing.
+- With `bind` the value **is** the variable. Every edit writes it, so the field is the one control that writes its variable: a caret cannot wait for the app to echo each key. A change by the app reaches the edit at the next use and pulls the caret back onto the new text. A move of the caret or a composition writes nothing.
 - Without `bind` the component keeps the value while it lives. No reflected field holds it: running never changes content.
-- Typed text never becomes a `PoolString` (each prefix would stay in the pool for good), so `action` is emitted with an empty value and the game reads the variable.
-- A value the game sets is taken as it is, also past `maxLength` or against the filter; editing never adds such text. What editing refuses and how the limit counts: `UITextEdit.h`.
+- Typed text never becomes a `PoolString` (each prefix would stay in the pool for good), so `action` is emitted with an empty value and the app reads the variable.
+- A value the app sets is taken as it is, also past `maxLength` or against the filter; editing never adds such text. What editing refuses and how the limit counts: `UITextEdit.h`.
 
 ## Focus and keys
 
@@ -49,7 +49,7 @@ In HTML it is an `<input>` (`ui-web.md`, "Elements"). A client reads and types i
 - One line, left aligned, centred in the height, clipped to the rect minus `kPadding` at the sides. An edited field scrolls to keep its caret inside; a resting one shows its start.
 - The value is literal (`UITextParams::literal`): `{x}` shows as typed. The `placeholder` is expanded like a label and shown while the value is empty, edited or not.
 - The element draws its box; the component adds the frame of the edited field, the selection, the underlined composition (in place of the selection) and the caret. `focusColor` and `caretColor` fall back to the caret and the text colour.
-- The caret blinks on game time and names its next change to `FrameDemand`, so it stands in a paused game and costs no frames between two changes.
+- The caret blinks on game time and names its next change to `FrameDemand`, so it stands in a paused app and costs no frames between two changes.
 - Caret places are the pen positions `TextLayout` gives the glyphs (advances and kerning at the whole pixel size). A change in how a line is placed there must reach the field.
 - A click maps through the scale and the scroll of the last draw: what the person sees.
 

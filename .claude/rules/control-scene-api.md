@@ -18,7 +18,7 @@ paths:
 
 # The scene by name over the control API (`scene_tree`, `scene_find`, `scene_get`, `scene_set`, `scene_set_node`, the node, component and list methods, `scene_snapshot`, `scene_put`, `undo`, `redo`, `history`, `edit_begin`, `edit_commit`, `edit_rollback`, `scene_pick`, `scene_click`, `scene_save`)
 
-Additive to protocol version 2. `RegisterSceneControl` (`BECore/Scene/SceneControl.h`, registered by `CoreManager`) works on the **active scene**, asked on every request, in both run modes. `scene_find`, `scene_set_node`, the node methods, the component methods, the list methods, `scene_snapshot`, `scene_put`, `scene_pick`, `scene_click` and `scene_save` have registrations of their own over the same scene (`RegisterSceneFindControl` of `SceneControlFind.h`, `RegisterSceneNodeControl`, `RegisterSceneStructureControl` of `SceneControlStructure.h`, `RegisterSceneComponentsControl` of `SceneControlComponents.h`, `RegisterSceneListsControl` of `SceneControlLists.h`, `RegisterSceneSnapshotControl` of `SceneControlSnapshot.h`, `RegisterScenePutControl` of `SceneControlPut.h`, `RegisterSceneUndoControl` of `SceneControlUndo.h`, `RegisterSceneGroupControl` of `SceneControlGroup.h`, `RegisterScenePickControl`, `RegisterSceneClickControl` of `Spatial/SceneClickControl.h`, `RegisterSceneSaveControl`, each in the header of its name). The touch record these methods and games feed: `control-activity.md`.
+Additive to protocol version 2. `RegisterSceneControl` (`BECore/Scene/SceneControl.h`, registered by `CoreManager`) works on the **active scene**, asked on every request, in both run modes. `scene_find`, `scene_set_node`, the node methods, the component methods, the list methods, `scene_snapshot`, `scene_put`, `scene_pick`, `scene_click` and `scene_save` have registrations of their own over the same scene (`RegisterSceneFindControl` of `SceneControlFind.h`, `RegisterSceneNodeControl`, `RegisterSceneStructureControl` of `SceneControlStructure.h`, `RegisterSceneComponentsControl` of `SceneControlComponents.h`, `RegisterSceneListsControl` of `SceneControlLists.h`, `RegisterSceneSnapshotControl` of `SceneControlSnapshot.h`, `RegisterScenePutControl` of `SceneControlPut.h`, `RegisterSceneUndoControl` of `SceneControlUndo.h`, `RegisterSceneGroupControl` of `SceneControlGroup.h`, `RegisterScenePickControl`, `RegisterSceneClickControl` of `Spatial/SceneClickControl.h`, `RegisterSceneSaveControl`, each in the header of its name). The touch record these methods and apps feed: `control-activity.md`.
 
 ## Node paths (`Scene/SceneNodePath.h`)
 
@@ -48,7 +48,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 - It is the **editor run mode** (a headless `--editor` included), asked on every request, so a switch of the mode takes effect at once. A registration with no `SceneAuthoringProvider` never has it.
 - A new name is at most `ReaderLimits::kMaxPoolStringBytes` bytes (the readers refuse a longer one, so it would not load back) and holds no control character (below 0x20, or 0x7F: an XML file does not give all of them back); the size of a request bounds how many one call brings. A refused call interns nothing.
 - Outside it, and in the Play mode always, a scene method takes only a text the pool holds, else `interning`.
-- It does not reach the game roots of `set_property` / `call_method`: their state is a game's, not content, and each root keeps its own `allowInterning`.
+- It does not reach the app roots of `set_property` / `call_method`: their state is an app's, not content, and each root keeps its own `allowInterning`.
 
 ## Methods
 
@@ -96,7 +96,7 @@ While the program is authored, a client's new names may go into the `PoolString`
 - The editor's Locked and Hidden flags do not stop a write: they are the human editor's own state, and the method also works in the Play mode.
 - A successful write calls `IComponent::OnPropertyWritten(<top-level field>)` and reports a touch of the node with the component and that field (`control-activity.md`). It is **one step** of the scene edit history (`CoreManager::GetSceneEditHistory()`, `Edit/CLAUDE.md`) that joins no other, labelled `Set <field> of <Type>`: an undo takes it back, with the unsaved mark. The value held already is no step; a change the history cannot capture marks the scene unsaved until a save. Like `doc_set` of the scene it sends no `SceneEvents::SceneNodeEditedEvent` for an authored node: the Scene Editor would mark a change no undo clears.
 - A node that is generated, or below a generated one (Save leaves it out), is written with no step and no mark, and sends `SceneNodeEditedEvent`, which the Scene Editor ignores for it.
-- A component rebuilds what it keeps from a field there: the sprite renderer its texture (`spriteId`, `texturePath`; a `texturePath` written while `spriteId` is set is replaced by the sprite's, which the answer shows), the audio source its clip (`clip`), a canvas its layout (`elements`). A component of a game overrides it for what it caches.
+- A component rebuilds what it keeps from a field there: the sprite renderer its texture (`spriteId`, `texturePath`; a `texturePath` written while `spriteId` is set is replaced by the sprite's, which the answer shows), the audio source its clip (`clip`), a canvas its layout (`elements`). A component of an app overrides it for what it caches.
 - **Only at the next load** (after a save): a canvas's `source` and `variants` (a list edit of `variants` too), and anything a component reads in `Initialize()` or `OnAttached()` alone.
 
 ## Writing what a node holds (`scene_set_node`)
@@ -209,7 +209,7 @@ A client's writes between `edit_begin` and `edit_commit` are **one step** of the
 | `scene_click` that pressed | the named one | none; also when something else took the press |
 | `artgen_accept` with `useOnSelected` that succeeded | the selected one | the sprite renderer's `spriteId`, or the audio source's `clip` |
 
-The Generate panel's own buttons record nothing, `artgen_accept_set` touches no node, and `click_at`, `wheel_at`, `imgui_input` and a game's `set_property` / `call_method` report none.
+The Generate panel's own buttons record nothing, `artgen_accept_set` touches no node, and `click_at`, `wheel_at`, `imgui_input` and an app's `set_property` / `call_method` report none.
 
 ## Picking a node on the screen (`scene_pick`)
 
@@ -225,7 +225,7 @@ Clicks a node by name through `UIInput`, as `click_at` clicks a point: a point o
 - `button` and `which` are those of `click_at`.
 - **The renderers of the node** are the mesh and model renderers on it and below it, but for those a 3D pointer target below it has as its own. Only the shown ones that draw something count.
 - **The point** is the first of the projected middles and face middles of their boxes (a model has one per joint, `Scene/Spatial/CLAUDE.md`, "Picking"), then of points drawn in from the corners, that is on the output and whose nearest renderer is one of them. A renderer with a solid collider on its node is hit at the collider, so a point the collider misses is none. A node that shows only elsewhere is refused: nothing else is tried.
-- `takenBy`: `node` (the 3D pointer target of what is there took the press), `other` (a handler above it: a canvas, a 2D target) or `none` (nobody, so the game got the raw mouse events).
+- `takenBy`: `node` (the 3D pointer target of what is there took the press), `other` (a handler above it: a canvas, a 2D target) or `none` (nobody, so the app got the raw mouse events).
 - It reads the camera and the output of the scene's last `Draw()` (`step` a frame first) and needs no GPU device, so it works headless.
 - `not_clickable` (the message says why: no mesh or model, hidden, no camera, never drawn, off screen, facing away or outside the near and far planes, covered by which node): nothing is pressed.
 

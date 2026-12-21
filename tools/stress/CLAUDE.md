@@ -2,7 +2,7 @@
 
 ## Overview
 
-`BagiStress` is an executable of the engine with an `IApp` of its own (`StressGame`, name `Stress`, namespace `BECore::Stress`) and no game rules: scenes that load the engine in different ways, chosen by argument. It is the target of the engine's benchmarks (`tools/perf`), of a control smoke and of recorded control scenarios, so a change to the renderer, the scene or the UI is measured and tried without a game. How a game plugs in: `src/Modules/Games/CLAUDE.md`. Each scene and its flags: `src/Stress/CLAUDE.md` (`rmlui`: `src/Stress/RmlUi/CLAUDE.md`).
+`BagiStress` is an executable of the engine with an `IApp` of its own (`StressGame`, name `Stress`, namespace `BECore::Stress`) and no game rules: scenes that load the engine in different ways, chosen by argument. It is the target of the engine's benchmarks (`tools/perf`), of a control smoke and of recorded control scenarios, so a change to the renderer, the scene or the UI is measured and tried without an app. How an app plugs in: `src/Modules/Games/CLAUDE.md`. Each scene and its flags: `src/Stress/CLAUDE.md` (`rmlui`: `src/Stress/RmlUi/CLAUDE.md`).
 
 | Scene (`SceneConfig.xml`) | Flag value | Loads |
 |---------------------------|------------|-------|
@@ -20,9 +20,9 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 
 ## The arguments and the state
 
-- **The flags** reach the game through `CoreManager::GetCommandLine()`, never through `Application`, so a test sets them. `StressGame` parses them in its constructor, because `AppManager` asks `GetSceneName()` before `Start()`. `ParseStressSettings` documents every flag; a wrong one is an error naming the flag, logged once as a warning, and the game starts with the defaults. Nothing is defaulted silently inside the parser.
+- **The flags** reach the app through `CoreManager::GetCommandLine()`, never through `Application`, so a test sets them. `StressGame` parses them in its constructor, because `AppManager` asks `GetSceneName()` before `Start()`. `ParseStressSettings` documents every flag; a wrong one is an error naming the flag, logged once as a warning, and the app starts with the defaults. Nothing is defaulted silently inside the parser.
 - **`StressState`** is the live scene, count and language. Every reader rebuilds only when `Version()` moved; an equal value does not move it, and it never goes back (it starts at 1, so a component's own 0 means "nothing built yet"). A count is `0..kMaxCount` (the command line and the control API ask for at least 1).
-- A component reaches settings and state through `FindStressContext(GetScene())` and does nothing when it is null: the active `StressGame`'s context, else the one of the scene's `StressStateComponent` (a stress scene inside another game: the kind comes from the scene's name), else none. **BagiDemo carries copies of the stress scenes** (`tools/demo/CLAUDE.md`, "The stress scenes"): this repository's files are the source, and `DemoStressDriftTest` fails until the copies match.
+- A component reaches settings and state through `FindStressContext(GetScene())` and does nothing when it is null: the active `StressGame`'s context, else the one of the scene's `StressStateComponent` (a stress scene inside another app: the kind comes from the scene's name), else none. **BagiDemo carries copies of the stress scenes** (`tools/demo/CLAUDE.md`, "The stress scenes"): this repository's files are the source, and `DemoStressDriftTest` fails until the copies match.
 
 ## Control API
 
@@ -32,7 +32,7 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 - A malformed or out-of-range value is `invalid_params`; a well-formed action that changes nothing is accepted (the version does not move); `illegal_action` is only for an unknown `type`.
 - `reset` takes an optional `{"scene", "count"}` and puts the rest to the defaults; the options are checked before anything changes. The `get_state` version is `StressState::Version()`. Replies are written without a DOM, so nothing allocates once the reply text has grown.
 
-**The reflected surface** (the root `app`, `src/Modules/BECore/Control/CLAUDE.md`) proves `get_property`, `set_property` and `call_method` on a real game: `runNumber`, the readonly `stateVersion` (synced by `StressRunComponent` each update, so it lags a control action by up to one frame), `SetObjectCount(count)` (clamps to `kMaxCount`, where the `set_count` action refuses) and the const `Describe()`.
+**The reflected surface** (the root `app`, `src/Modules/BECore/Control/CLAUDE.md`) proves `get_property`, `set_property` and `call_method` on a real app: `runNumber`, the readonly `stateVersion` (synced by `StressRunComponent` each update, so it lags a control action by up to one frame), `SetObjectCount(count)` (clamps to `kMaxCount`, where the `set_count` action refuses) and the const `Describe()`.
 
 ## Fixed mode
 
@@ -50,7 +50,7 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 
 - **`frame`** is the interval from the frame before: what a vsynced display shows and the one measure that sees a browser's GPU. Its default budget is above a 60 Hz interval and below a missed refresh, so set a faster screen to 60 Hz.
 - **A step is settle frames, then measured ones:** the frame that builds a new count is the slow one and a change reaches the scene a frame late; the settle frames cover both, so the component needs no warm-up logic.
-- **p95, nearest rank:** one slow frame (the OS, a glyph page) must not end the ramp, so not the max; a 60 fps game loses its frame to the tail, so not the mean.
+- **p95, nearest rank:** one slow frame (the OS, a glyph page) must not end the ramp, so not the max; a 60 fps app loses its frame to the tail, so not the mean.
 - **Grow, then bisect:** the cliff can be anywhere, so nothing smarter than a search over a monotone cost is assumed.
 - **The result is re-measured:** one pass can be noise. A failing result steps down and is measured again a bounded number of times, then published with `verified: false`, so a noisy machine never publishes a count the frame does not hold without saying so. Read such a count with `steps` and the repetitions; the ramp benchmarks have no gate.
 - **`capped`** (`kMaxCount` fit), **`aborted`** (`kMaxRampFrames` ran out: the best passing count, `verified: false`) and `objectsAt60fps` 0 (even `kRampStart` fails) are in the line. The stages are the means of the last full step at the published count. `work` does not see the GPU (compare `gpuMs` with the budget); `cpu` includes `Wait`, so a driver that stalls for a refresh fails a small budget at any count.
@@ -59,7 +59,7 @@ Each scene has a node `Field` for the scene's component and a node `Run` (after 
 ## Running it
 
 - **The perf runner** drives it through `tools/perf/stress_frames.py` and `.claude/rules/perf-project.md` (`stress-*`, `stress-*-ramp`); the `-vulkan` benchmarks run a hidden window and are skipped where the backend is missing. `tools/perf/stress_matrix.py` prints the ramps of the drawing scenes on every backend as one table.
-- **The control smoke** `BagiStressControlSmoke` (`tests/stress_smoke.py`): fresh games on the manual clock per scene, the reflected surface, a headless editor and a hidden window per GPU backend (each skipped where unavailable); no log may hold a Warning or Error. **The frames smoke** `BagiStressFramesSmoke` runs the `ui` scene on the real clock (`src/Modules/BECore/Time/CLAUDE.md`, "The loop").
+- **The control smoke** `BagiStressControlSmoke` (`tests/stress_smoke.py`): fresh apps on the manual clock per scene, the reflected surface, a headless editor and a hidden window per GPU backend (each skipped where unavailable); no log may hold a Warning or Error. **The frames smoke** `BagiStressFramesSmoke` runs the `ui` scene on the real clock (`src/Modules/BECore/Time/CLAUDE.md`, "The loop").
 - **Recorded scenarios** in `tests/scenarios/` (`BagiStressScenario.<file>`, `BagiStressQaReplay.<file>`; `tools/control/CLAUDE.md`); `ui_reference.jsonl` holds the `ui` scene to `references/stress_ui.png` at threshold 0 (the software renderer repeats to the pixel).
 - **QA** (`.claude/rules/qa-project.md`): `qa/invariants.py` states the rules of "Control API" above, so a change to those rules changes it and `tools/qa/tests/test_stress_invariants.py`; `monkey_moves` keeps the monkey off counts a Debug build cannot lay out and off the 3D scenes (they log an error headless by design). `qa/editor_shots.py` is the engine's screenshot command; `qa/editor_charter.py` edits, saves and reloads `StressEntities` in a headless editor.
 - **In the editor:** the App panel (`src/Widgets/AppPanel/CLAUDE.md`) switches scene, count and language. A process switched away from `entities` keeps its tweens running, so it is for looking, not measuring (the editor's frame: benchmark `editor-frame`).

@@ -15,7 +15,7 @@ python3 <engine>/tools/changelog/changelog.py install-driver                   #
 python3 <engine>/tools/changelog/changelog.py settle                           # inside a merge in progress (below)
 ```
 
-Every command takes `--root E` (the engine folder; default the one the tool is in); `breaking` calls it `--repo E` (`engine` in a game) too.
+Every command takes `--root E` (the engine folder; default the one the tool is in); `breaking` calls it `--repo E` (`engine` in an app) too.
 
 ## Fragments
 
@@ -33,8 +33,8 @@ One fragment per merge of an engine entry, `changelog/<key>.md`, a file of its o
 
 ## Added            (each section optional: `- ` bullets, indented lines continue a bullet)
 ## Changed
-## Breaking         (every bullet carries `Adapt: <how a game follows>.`)
-## Migration        (what a game runs: the migrate command and the step)
+## Breaking         (every bullet carries `Adapt: <how an app follows>.`)
+## Migration        (what an app runs: the migrate command and the step)
 ```
 
 The **key** is the entry id for its first merge and `<id>@<n>` for its n-th (an entry merged in slices, each slice a change of its own): the file name, and the key `todo.py version next --entry` gives its number under, so the repeat of one merge keeps its number and a later merge gets a new one. `key --entry <id>` prints the next one; a draft of a later merge carries its `Merge` line, so a repeated `add` of a merge already written is refused, never written as the next merge.
@@ -62,15 +62,15 @@ Ctest `BagiChangelogCheck` (`tests/CMakeLists.txt`) and `tests/test_real_tree.py
 - **The git merge driver** `bagi-changelog` (`.gitattributes` names exactly those two paths; `install-driver` registers `python3 tools/changelog/changelog.py merge-driver %O %A %B %P` in the clone's local config (the interpreter by name: an absolute path breaks on a Python upgrade; on Windows the first of `python3`, `py -3`, `python` that runs), which its worktrees share, so once per clone; `pc_sync.py status` reports `changelog_driver`). For the header it sets all three sides to the highest version and line-merges the rest with `git merge-file`, so a conflict is left only where the sides edit the same other line. For the log it takes the union of the version blocks of both sides minus a block one side removed (the fragments of the other side are not in the working tree yet, so it cannot render). The driver runs `tools/changelog/changelog.py` of the checkout that merges: a checkout without it, or a clone without the config (git then merges those two files as text), leaves the files conflicted, which `settle` also takes.
 - **`settle`**, run in the checkout during a merge that has not been committed (`merge --no-commit`): exit 1, touching nothing, outside a merge (no `MERGE_HEAD`) or when any conflicted path is not one of the two. Otherwise it rebuilds a conflicted header from the stages with the same rule as the driver, sets the header to the highest fragment version, renders `CHANGELOG.md`, runs `check` and stages both; exit 1 on a problem of `check` (a version two fragments share, a malformed fragment), after which the caller aborts the merge. It makes the result exact whatever the driver left, so it runs after every such merge, conflicted or not.
 
-## `breaking`: what an engine update breaks for a game
+## `breaking`: what an engine update breaks for an app
 
 Read-only (`rev-parse`, `log`, `show-superproject-working-tree`; it never fetches, so the repository must already hold the commits). Lists the fragments added after a point, newest version first, with the Breaking bullets (their `Adapt:` text) and the Migration lines; by default only the entries that have one of the two, `--all` lists every entry. The point:
 
 - a **commit** (or any name git resolves): the fragment files `git log --diff-filter=A` shows added in `<commit>..HEAD`, so the commits of a `--no-ff` merged branch count;
 - a **version** `0.3.0`: the fragments with a higher version, no git;
-- `pointer`: the commit the superproject of `E` records for it (`HEAD:<path>` there); not a submodule is an error. A game runs it before taking an engine merge.
+- `pointer`: the commit the superproject of `E` records for it (`HEAD:<path>` there); not a submodule is an error. An app runs it before taking an engine merge.
 
-A point older than the first fragment adds one line: the log starts at that version and `git log <point>..HEAD` has the rest. `--json` has `since`, `kind`, `commit`, `log_starts`, `before_the_log`, `breaking` (any listed entry has a Breaking section) and `entries` (the fields of a fragment, bullets as lists). `--check` exits 1 when `breaking` is true (a game's CI); without it the exit is 0 whatever is listed.
+A point older than the first fragment adds one line: the log starts at that version and `git log <point>..HEAD` has the rest. `--json` has `since`, `kind`, `commit`, `log_starts`, `before_the_log`, `breaking` (any listed entry has a Breaking section) and `entries` (the fields of a fragment, bullets as lists). `--check` exits 1 when `breaking` is true (an app's CI); without it the exit is 0 whatever is listed.
 
 ## `renumber`: the one-off move to the shared counter
 

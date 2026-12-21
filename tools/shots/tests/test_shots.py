@@ -224,7 +224,7 @@ def test_the_command_line_runs_as_a_script(app_root):
 
 def test_the_example_set_of_the_doc_is_a_valid_set(tmp_path):
     doc = (shots.SHOTS_DIR / "CLAUDE.md").read_text(encoding="utf-8")
-    example = doc.split("## The screenshot set of a game", 1)[1].split("```json\n", 1)[1].split("\n```", 1)[0]
+    example = doc.split("## The screenshot set of an app", 1)[1].split("```json\n", 1)[1].split("\n```", 1)[0]
     rules = tmp_path / ".claude" / "rules"
     rules.mkdir(parents=True)
     (rules / "qa-project.md").write_text("## Screenshots\n\n```json\n" + example + "\n```\n", encoding="utf-8")

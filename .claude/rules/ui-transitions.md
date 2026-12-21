@@ -17,7 +17,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Everything here is **o
 
 ## The spec and the run
 
-`UITransitionSpec` is the data (fade, `scaleFrom` about the centre, slide, durations, `EaseType`, input flag) and `Bounded()` is the one gate for numbers from a file (NaN, negative, huge). `UITransition::Evaluate` / `Compose` are pure: a progress gives opacity, scale and offset, which compose with the view transform. `UITransitionRun` keeps **timestamps of game time** (`CoreManager::GetTime().GetTotalTime()`), not ticks: the answer for a time is the same however often a frame is drawn, and a held frame of a paused game stands still. A reversal starts from the progress shown and takes the new direction's duration in proportion to the distance left. The first `Sync` snaps (nothing animates on load); a duration of 0 snaps.
+`UITransitionSpec` is the data (fade, `scaleFrom` about the centre, slide, durations, `EaseType`, input flag) and `Bounded()` is the one gate for numbers from a file (NaN, negative, huge). `UITransition::Evaluate` / `Compose` are pure: a progress gives opacity, scale and offset, which compose with the view transform. `UITransitionRun` keeps **timestamps of game time** (`CoreManager::GetTime().GetTotalTime()`), not ticks: the answer for a time is the same however often a frame is drawn, and a held frame of a paused app stands still. A reversal starts from the progress shown and takes the new direction's duration in proportion to the distance left. The first `Sync` snaps (nothing animates on load); a duration of 0 snaps.
 
 ## Show / hide
 
@@ -33,7 +33,7 @@ The module's contract: `src/Modules/BECore/UI/CLAUDE.md`. Everything here is **o
 
 ## Allocations
 
-A steady frame allocates nothing: a run with no change costs a compare, a blend with duration 0 returns the target untouched. During a transition a text is laid out again at the changing scale (it allocates then, as any text whose key moves does); the game's allocation tests cover steady frames.
+A steady frame allocates nothing: a run with no change costs a compare, a blend with duration 0 returns the target untouched. During a transition a text is laid out again at the changing scale (it allocates then, as any text whose key moves does); the app's allocation tests cover steady frames.
 
 ## Testing
 

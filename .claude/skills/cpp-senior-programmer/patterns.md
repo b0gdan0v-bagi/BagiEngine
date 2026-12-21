@@ -13,7 +13,7 @@ if (_meter.Version() != _shownMeterVersion) {
     _shownMeterVersion = _meter.Version();
     FormatFps(_meter.GetFps(), _fpsText);   // char _fpsText[kTextSize]: a member, no heap
 }
-CopyIfChanged(game ? game->GetName() : PoolString(), _seenGame, _game);
+CopyIfChanged(app ? app->GetName() : PoolString(), _seenApp, _app);
 ```
 
 A name is copied into its `String` member only when the `PoolString` differs from the one last seen. The key can be anything that moves with the input: a version, the window size, the source strings (`src/Modules/BECore/UI/UITextPainter.cpp`).
@@ -63,7 +63,7 @@ The reflection reads the values, so the enum is written and read by name in cont
 
 `src/Modules/BECore/Save/SaveGame.cpp` (`SaveGameService::Load`).
 
-The checks of the slot, the envelope, the game and the version return `std::unexpected` before `readState` is called; a state that fails to read is refused after it (`Corrupt`). So `readState` fills a temporary, and the game applies it only after a success: a refused save leaves the game as it was (`Save/CLAUDE.md` "What a consumer does with a refused save"). The error carries a kind (`CORE_ENUM`) and a message made with `Format`.
+The checks of the slot, the envelope, the app and the version return `std::unexpected` before `readState` is called; a state that fails to read is refused after it (`Corrupt`). So `readState` fills a temporary, and the app applies it only after a success: a refused save leaves the app as it was (`Save/CLAUDE.md` "What a consumer does with a refused save"). The error carries a kind (`CORE_ENUM`) and a message made with `Format`.
 
 ## Callables
 

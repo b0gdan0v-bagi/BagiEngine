@@ -11,8 +11,8 @@ Additive to protocol version 2. A client drives and reads the editor's ImGui the
 
 ## Scope and errors
 
-- **ImGui only.** `click_at`, `wheel_at` and `ui_click` go through `UIInput` to the game and its canvases and never reach `ImGuiIO`; `imgui_input` goes to `ImGuiIO` and never to `UIInput` directly. A click ImGui did not want (`wantCaptureMouse: false`) is not forwarded by this method: the `Viewport` panel is a widget of ImGui and forwards the pointer inside its image to the game itself, as for a person.
-- `no_imgui`: no ImGui context (the Play run mode, or a game with no `ImGuiWidget`). `invalid_params`: the text names `events[i]` and the reason, or the filter that is wrong. `imgui_timeout`: ImGui did not finish the frames within `kMaxImGuiWaitFrames`.
+- **ImGui only.** `click_at`, `wheel_at` and `ui_click` go through `UIInput` to the app and its canvases and never reach `ImGuiIO`; `imgui_input` goes to `ImGuiIO` and never to `UIInput` directly. A click ImGui did not want (`wantCaptureMouse: false`) is not forwarded by this method: the `Viewport` panel is a widget of ImGui and forwards the pointer inside its image to the app itself, as for a person.
+- `no_imgui`: no ImGui context (the Play run mode, or an app with no `ImGuiWidget`). `invalid_params`: the text names `events[i]` and the reason, or the filter that is wrong. `imgui_timeout`: ImGui did not finish the frames within `kMaxImGuiWaitFrames`.
 - Both methods run their own frames of zero seconds and answer after them, so the manual clock needs no `step`; inside a `batch` each is a barrier like `step`.
 
 ## Coordinates
@@ -48,7 +48,7 @@ Arms `ImGuiItemIndex`, waits one frame, answers from that frame's list and disar
 
 ## ImGui's clock
 
-On the manual clock `io.DeltaTime` is the frame's `dt` (`ImGuiFrameSeconds`, at least `kMinImGuiFrameSeconds` because ImGui asserts on 0, which `screenshot` and these methods use), not the wall time the SDL backend measures. A double click, a tooltip delay, the caret blink and window fades are then the same on every run, and `step` means the same time to ImGui and to the game. The editor's own motion runs on this clock too (`src/Widgets/Feedback/CLAUDE.md`, "Motion"): after closing an asset panel `step` past its fade before expecting the window gone. A double click is `count: 2` in one event: ImGui reads it from the clock between the presses. With the real clock nothing changes.
+On the manual clock `io.DeltaTime` is the frame's `dt` (`ImGuiFrameSeconds`, at least `kMinImGuiFrameSeconds` because ImGui asserts on 0, which `screenshot` and these methods use), not the wall time the SDL backend measures. A double click, a tooltip delay, the caret blink and window fades are then the same on every run, and `step` means the same time to ImGui and to the app. The editor's own motion runs on this clock too (`src/Widgets/Feedback/CLAUDE.md`, "Motion"): after closing an asset panel `step` past its fade before expecting the window gone. A double click is `count: 2` in one event: ImGui reads it from the clock between the presses. With the real clock nothing changes.
 
 ## What it cannot reach
 

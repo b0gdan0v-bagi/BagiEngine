@@ -1,6 +1,6 @@
 ---
 name: cpp-senior-programmer
-description: A map for writing C++ in BagiEngine and in a game on it - which nested CLAUDE.md or rule to read for a task, a real file to copy the idiom from, the traps, a self-check of a diff and the steps that end a plan. It restates nothing of CLAUDE.md. Use when writing or reviewing C++ code here, designing an API, planning a C++ change, or asking how the engine does something in C++.
+description: A map for writing C++ in BagiEngine and in an app on it - which nested CLAUDE.md or rule to read for a task, a real file to copy the idiom from, the traps, a self-check of a diff and the steps that end a plan. It restates nothing of CLAUDE.md. Use when writing or reviewing C++ code here, designing an API, planning a C++ change, or asking how the engine does something in C++.
 ---
 
 # C++ in BagiEngine
@@ -15,7 +15,7 @@ The rules are `CLAUDE.md` ("Code style": DO, DON'T, the comment rule, zero alloc
 
 ## Task -> what to read -> a file to copy
 
-Paths are from the engine root (`engine/` in a game).
+Paths are from the engine root (`engine/` in an app).
 
 | Task | Read | Copy from |
 |------|------|-----------|

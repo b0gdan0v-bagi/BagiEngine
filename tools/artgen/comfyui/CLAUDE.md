@@ -25,7 +25,7 @@ python tools/artgen/comfyui_check.py --generate          # exit 0: ready
 
 ## Models
 
-Only models whose licence lets the generated assets ship in a commercial game, each with its licence and source in the manifest. A fine-tune or a LoRA is added only after its licence was read for that; Flux and other models above 8 GB are out for now. A Hugging Face URL names a commit, not `main`, so the hash stays true (a test holds it).
+Only models whose licence lets the generated assets ship in a commercial app, each with its licence and source in the manifest. A fine-tune or a LoRA is added only after its licence was read for that; Flux and other models above 8 GB are out for now. A Hugging Face URL names a commit, not `main`, so the hash stays true (a test holds it).
 
 **Sounds.** A model has a `kind` (`image` by default, `audio`, `style`, `structure`). The audio ones, Stable Audio Open 1.0 (Stability AI Community License: commercial use free under USD 1M of yearly revenue, `THIRD_PARTY_NOTICES.md`) and its T5-base text encoder, are installed only by `install --audio` (about 5.7 GB). The checkpoint is **gated**: accept its licence on Hugging Face, then give the install a token in `HF_TOKEN` or `hfToken` of `local.json` (never in git); the token goes to huggingface.co only. Hugging Face hides a gated file's hash from an account without access, so a new gated model may enter the manifest with `sha256: null` (SAO's is pinned since): the install then reads the hash at the pinned commit with the token (`gated_sha256`) and prints it to be pinned; a file placed by hand without a token is checked by its size. ComfyUI's own Stable Audio nodes run it (`CLIPLoader` type `stable_audio`, `SaveAudio`: a FLAC), no custom node.
 

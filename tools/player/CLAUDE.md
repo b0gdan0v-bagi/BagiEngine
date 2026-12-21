@@ -1,6 +1,6 @@
 # tools/player
 
-`BagiPlayer` is the generic game: it runs a **project folder** of data and scripts, so making a game needs no C++. `projects/sample/` is the worked example.
+`BagiPlayer` is the generic app: it runs a **project folder** of data and scripts, so making an app needs no C++. `projects/sample/` is the worked example.
 
 ```bash
 cmake --build --preset macos-debug --target BagiPlayer
@@ -38,13 +38,13 @@ The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "
 | `rain-barrel` | Rain Barrel: scene nodes (the barrel, a pool of drops) moved by a script in `fixedUpdate`; the rain is a fixed table |
 | `echo-bells` | Echo Bells: a sequence of lit buttons to repeat, played by a script's own clock; the tune is a fixed table |
 
-A game template is data and scripts only, with its own names and art, a script on the node `Screen`, a fixed pool of nodes and elements (a script makes none) and an end reachable with buttons alone. A new one adds its row here, its line in `project_new`'s docstring and in the MCP guide topic `project`, and how it is played to `tests/player_smoke.py` (`TEMPLATE_GAMES`); `PlayerTests` checks every folder for its content version, clean load and layout on the size matrix.
+An app template is data and scripts only, with its own names and art, a script on the node `Screen`, a fixed pool of nodes and elements (a script makes none) and an end reachable with buttons alone. A new one adds its row here, its line in `project_new`'s docstring and in the MCP guide topic `project`, and how it is played to `tests/player_smoke.py` (`TEMPLATE_GAMES`); `PlayerTests` checks every folder for its content version, clean load and layout on the size matrix.
 
-## The game
+## The app
 
-`ProjectGame` is the only `IApp`. Its name, which `list_apps` answers, is the manifest's (`Player` without a project), and `startScene` is the scene a run of the game starts with. The editor's Play runs the open scene instead (`PlaysOpenScene()`).
+`ProjectGame` is the only `IApp`. Its name, which `list_apps` answers, is the manifest's (`Player` without a project), and `startScene` is the scene a run of the app starts with. The editor's Play runs the open scene instead (`PlaysOpenScene()`).
 
-**Scenes are switched from data.** A bindings document names the game as a level and calls it, and each scene that needs it holds a `BindingsComponent` with that document:
+**Scenes are switched from data.** A bindings document names the app as a level and calls it, and each scene that needs it holds a `BindingsComponent` with that document:
 
 ```xml
 <context app="ProjectGame"/>
@@ -68,13 +68,13 @@ python3 tools/web/build_and_deploy.py --app BagiPlayer --preset web-editor   # b
 python3 tools/web/serve.py --root build/web-editor-dist --host 127.0.0.1
 ```
 
-The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE.md`, "A packed project"); it cannot open another folder. A save does not write the packed project: it goes to the page's edit layer in the browser (IndexedDB), so it outlives a reload and a new build of the page, and stays on top of the new content until it is discarded. The packed script runs on the page, and a `script_write` goes to the same layer; nothing watches files there, so a file changed by other means is read by `script_reload` or by a Stop and a new Play. The export of those edits (`tools/webedit`) makes a package for a game's checkout, not for a project folder.
+The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE.md`, "A packed project"); it cannot open another folder. A save does not write the packed project: it goes to the page's edit layer in the browser (IndexedDB), so it outlives a reload and a new build of the page, and stays on top of the new content until it is discarded. The packed script runs on the page, and a `script_write` goes to the same layer; nothing watches files there, so a file changed by other means is read by `script_reload` or by a Stop and a new Play. The export of those edits (`tools/webedit`) makes a package for an app's checkout, not for a project folder.
 
 ## Tests
 
 `PlayerTests` (`tests/`) loads the sample and the templates from the source tree through the player's types, clicks their buttons and runs their scripts.
 
-ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each game template, played, and one made through the "New app" dialog. `BagiPlayerCookVerify` cooks the player's own content, with no project.
+ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each app template, played, and one made through the "New app" dialog. `BagiPlayerCookVerify` cooks the player's own content, with no project.
 
 ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes the app of `tools/export` from the build and runs it as a friend's Mac would, so what only a bundle has is checked: the search paths, the Metal overlay (it runs with no Vulkan driver visible), the writes outside the sealed bundle. It needs a window session and `slangc`.
 

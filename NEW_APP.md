@@ -1,6 +1,6 @@
 # A new app in a repository of its own
 
-Adding an app is making a repository like **BagiEngine-Chess**: it lives in its own git repository and carries this engine as the git submodule `engine/`. The files to copy from Chess are named below. This guide is written for an agent that does the setup with the owner. What an app is (the `IApp`, the CMake functions, the scene, the config) is in [src/Modules/Games/CLAUDE.md](src/Modules/Games/CLAUDE.md), "Adding a game". This file covers the repository around it: git, the identity of the commits, the submodule, the shared skills and the todo store.
+Adding an app is making a repository like **BagiEngine-Chess**: it lives in its own git repository and carries this engine as the git submodule `engine/`. The files to copy from Chess are named below. This guide is written for an agent that does the setup with the owner. What an app is (the `IApp`, the CMake functions, the scene, the config) is in [src/Modules/Games/CLAUDE.md](src/Modules/Games/CLAUDE.md), "Adding an app". This file covers the repository around it: git, the identity of the commits, the submodule, the shared skills and the todo store.
 
 Names used below: `<Name>` is the app in CamelCase (`Chess`). The executable is `Bagi<Name>`, the module `<Name>Module` and the tests `<Name>Tests`. `<area>` is the id of the app in the todo store, in lower case (`chess`). `<repo>` is the repository name (`BagiEngine-<Name>`).
 
@@ -69,7 +69,7 @@ Copy them from BagiEngine-Chess and replace the names:
 | `CI/Bagi<Name>.code-workspace` | the VS Code workspace (CMake Tools on the presets, launch configurations, build tasks) |
 | `config/ApplicationConfig.xml` | the engine's file with `mode="Play"` |
 | `config/SceneConfig.xml`, `config/TextureLibrary.xml` | every scene the app uses (it replaces the engine's file) |
-| `src/<Name>/`, `tests/`, `assets/` | the app: `Game/` (plain C++ rules), `Components/` (scene glue), `<Name>Game.{h,cpp}` |
+| `src/<Name>/`, `tests/`, `assets/` | the app: `App/` (plain C++ rules), `Components/` (scene glue), `<Name>App.{h,cpp}` |
 | `CLAUDE.md` | the app's guide for agents (the model is Chess's) |
 | `README.md` | get it (clone with submodules, `CI/setup_venv.*`, **the identity commands of step 2**), build and test, the layout, how the engine is updated |
 | `TODO.md` | a short note: the entries are in the todo store, not in git (step 5) |
@@ -187,4 +187,4 @@ Before the first publish (the owner's steps):
 
 ## What stays in the engine
 
-Nothing in the engine names an app: no code, CMake or config, and there is no `games/` folder ([CLAUDE.md](CLAUDE.md), "Engine and games"). An app's only trace in the engine is its game branches `<area>/<user>/<pc>` on origin (section 1). When the app needs something from the engine, that is an entry of the area `engine`, worked from the app's checkout in a branch `todo/<user>/<pc>/<id>` of `engine/`, cut from the game branch.
+Nothing in the engine names an app: no code, CMake or config, and there is no `games/` folder ([CLAUDE.md](CLAUDE.md), "Engine and apps"). An app's only trace in the engine is its game branches `<area>/<user>/<pc>` on origin (section 1). When the app needs something from the engine, that is an entry of the area `engine`, worked from the app's checkout in a branch `todo/<user>/<pc>/<id>` of `engine/`, cut from the game branch.

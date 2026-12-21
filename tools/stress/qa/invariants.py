@@ -1,4 +1,4 @@
-"""The invariants of BagiStress for tools/qa (the contract is in tools/qa/CLAUDE.md, "A game's invariants module").
+"""The invariants of BagiStress for tools/qa (the contract is in tools/qa/CLAUDE.md, "An app's invariants module").
 
 The rules are those of tools/stress/CLAUDE.md, "Control API" and "The arguments and the state". The state is
 {"scene", "count", "language", "maxCount", "scenes"}; an action changes one of the first three.
