@@ -19,6 +19,42 @@ pytestmark = pytest.mark.skipif(sys.version_info < (3, 11), reason="reading pipe
 IMAGE = {"preset": 1, "workflow": "sdxl_basic", "prompt": "{subject}", "size": [64, 64]}
 SOUND = {"preset": 1, "workflow": "sao_sfx", "prompt": "{subject}", "params": {"duration": 1.0}}
 PAID = {"preset": 1, "provider": "gemini", "prompt": "{subject}"}
+MODEL = {"preset": 1, "workflow": "trellis2_model", "prompt": "{subject}", "cleanup": {}}
+
+# The whole block of a game without a model preset: games keep this text in their pipelines.toml, so a change of it is a change for
+# every one of them
+BLOCK_WITHOUT_MODELS = """[pipelines.artgen]
+title = "chess: generate art or sounds on the GPU, pick the good ones"
+priority = "low"
+pictures-days = 30
+
+[pipelines.artgen.params.preset]
+title = "Preset (the game's ComfyUI presets)"
+default = "a"
+options = ["a", "b", "sound"]
+
+[pipelines.artgen.params.subject]
+title = "Subject (free text: what to draw or to sound)"
+default = ""
+
+[pipelines.artgen.params.count]
+title = "How many of each (1 to 64)"
+default = "4"
+options = ["1", "2", "4", "8", "16", "32", "64"]
+
+[pipelines.artgen.jobs.generate]
+title = "Generate on ComfyUI"
+runs-on = ["comfyui"]
+timeout-minutes = 240
+env = { ARTGEN_SUBJECT = "${params.subject}" }
+steps = ["${python} engine/tools/artgen/ci_generate.py --game-root . --preset ${params.preset} --count ${params.count}"]
+artifacts = { art = { path = "artgen/out/ci", kind = "images" } }
+
+[pipelines.artgen.jobs.pick]
+title = "Pick the good ones"
+needs = ["generate"]
+gate = "Mark the good ones. Approve ends the picking."
+"""
 
 
 def write_preset(root, name, data):
@@ -260,6 +296,109 @@ def test_the_generate_step_of_the_todo_block_runs_the_script_with_the_file(game,
     assert ci_generate.main([*words[2:], "--generator", "fake", "--seed", "1"]) == ci_generate.EXIT_OK
     provenance = json.loads(next((game / "artgen" / "out" / "ci").glob("*.artgen.json")).read_text(encoding="utf-8"))
     assert provenance["subject"] == "Белый конь с гривой"
+
+
+# --- a game with a model preset
+
+
+@pytest.fixture
+def toys(game):
+    write_preset(game, "toy", MODEL)
+    return game
+
+
+@pytest.fixture
+def toys_block(toys):
+    return artgen_ci.block(toys)
+
+
+def test_the_block_of_a_game_without_a_model_preset_is_unchanged(block):
+    assert block == BLOCK_WITHOUT_MODELS
+
+
+def test_a_model_preset_adds_the_scene_the_models_and_the_pipeline_of_a_folder(toys, toys_block, tmp_path):
+    pipelines = tomllib().loads(toys_block)["pipelines"]
+    assert list(pipelines) == ["artgen", "artgen-folder"]
+    images = {"path": "artgen/out/ci", "kind": "images"}
+    handed_on = {"art": images, "scene": "artgen/out/ci-scene", "models": "artgen/out/ci-models"}
+    assert pipelines["artgen"]["jobs"]["generate"]["artifacts"] == handed_on
+    assert "3D models" in pipelines["artgen"]["title"]
+
+    folder = pipelines["artgen-folder"]
+    assert folder["params"] == {"folder": {"title": folder["params"]["folder"]["title"], "default": ""}}
+    generate = folder["jobs"]["generate"]
+    assert generate["env"] == {"ARTGEN_FOLDER": "${params.folder}"}
+    assert generate["steps"] == ["${python} engine/tools/artgen/ci_folder.py --game-root ."]
+    assert generate["artifacts"] == handed_on
+    first = pipelines["artgen"]
+    assert folder["jobs"]["pick"] == first["jobs"]["pick"]
+    for key in ("priority", "pictures-days"):
+        assert folder[key] == first[key]
+    for key in ("runs-on", "timeout-minutes"):
+        assert generate[key] == first["jobs"]["generate"][key]
+    assert problems_of(toys, tmp_path, toys_block) == []
+
+
+def test_the_pipeline_of_a_folder_is_named_after_the_first_and_finds_the_engine(toys, tmp_path):
+    text = artgen_ci.block(toys, engine_dir="vendor/bagi", pipeline="art", todo_tag="chess")
+    pipelines = tomllib().loads(text)["pipelines"]
+    assert list(pipelines) == ["art", "art-folder"]
+    assert "vendor/bagi/tools/artgen/ci_folder.py" in pipelines["art-folder"]["jobs"]["generate"]["steps"][0]
+    assert problems_of(toys, tmp_path, text, engine_dir="vendor/bagi", pipeline="art", todo_tag="chess") == []
+
+
+def test_the_pipeline_of_a_folder_is_not_demanded(toys, toys_block, tmp_path):
+    assert problems_of(toys, tmp_path, toys_block.split("[pipelines.artgen-folder]")[0]) == []
+
+
+def test_a_model_preset_added_after_the_block_was_written_names_what_is_missing(game, block, tmp_path):
+    path = write_block(tmp_path, block)
+    write_preset(game, "toy", MODEL)
+    problems = [problem for problem in artgen_ci.check(path, game) if ".artifacts." in problem]
+    assert problems == [
+        'pipelines.artgen.jobs.generate.artifacts.scene: missing, must be "artgen/out/ci-scene"',
+        'pipelines.artgen.jobs.generate.artifacts.models: missing, must be "artgen/out/ci-models"',
+    ]
+
+
+def test_the_pipeline_of_a_folder_is_held_after_the_last_model_preset_went(toys, toys_block, tmp_path):
+    path = write_block(tmp_path, toys_block)
+    (toys / "artgen" / "presets" / "toy.json").unlink()
+    problems = artgen_ci.check(path, toys)
+    assert any("'toy' does not exist" in problem for problem in problems)
+    assert any(problem.startswith("pipelines.artgen.jobs.generate.artifacts.scene: must be") for problem in problems)
+    assert not any(problem.startswith("pipelines.artgen-folder.") for problem in problems)  # its script still makes all three
+
+
+FIRST_ART = 'art = { path = "artgen/out/ci", kind = "images" }, scene = "artgen/out/ci-scene", models = "artgen/out/ci-models"'
+# The edit of one of the two pipelines that breaks one rule, and the sentence it gets
+MODEL_BREAKS = [
+    ("artgen", FIRST_ART, FIRST_ART.replace('art = { path = "artgen/out/ci", kind = "images" }, ', ""), "jobs.generate.artifacts.art: missing"),
+    ("artgen", 'scene = "artgen/out/ci-scene"', 'scene = "artgen/out"', "jobs.generate.artifacts.scene: must be"),
+    ("artgen", 'models = "artgen/out/ci-models"', 'models = "artgen/out/ci-models", glb = "artgen/out"', "jobs.generate.artifacts.glb: is not one of art, scene, models"),
+    ("artgen-folder", "[pipelines.artgen-folder.params.folder]", "[pipelines.artgen-folder.params.dir]", "params.folder: missing"),
+    ("artgen-folder", 'ARTGEN_FOLDER = "${params.folder}"', 'ARTGEN_FOLDER = "batch"', "jobs.generate.env.ARTGEN_FOLDER: must be exactly"),
+    ("artgen-folder", 'env = { ARTGEN_FOLDER = "${params.folder}" }\n', "", "jobs.generate.env.ARTGEN_FOLDER: must be exactly"),
+    ("artgen-folder", '--game-root ."]', '--game-root . --folder ${params.folder}"]', "jobs.generate.steps: ${params.folder} is spliced"),
+    ("artgen-folder", "tools/artgen/ci_folder.py", "tools/artgen/ci_generate.py", "jobs.generate.steps: no step runs engine/tools/artgen/ci_folder.py"),
+    ("artgen-folder", ', models = "artgen/out/ci-models"', "", "jobs.generate.artifacts.models: missing"),
+    ("artgen-folder", 'runs-on = ["comfyui"]', 'runs-on = ["windows"]', "jobs.generate.runs-on"),
+    ("artgen-folder", "timeout-minutes = 240\n", "", "jobs.generate.timeout-minutes"),
+    ("artgen-folder", 'needs = ["generate"]', "needs = []", "jobs.pick.needs"),
+    ("artgen-folder", 'gate = "Mark', 'steps = ["x ${params.folder}"]\ngate = "Mark', "jobs.pick.steps: ${params.folder} is spliced"),
+    ("artgen-folder", 'gate = "Mark', 'title2 = "Mark', "jobs.pick.gate"),
+    ("artgen-folder", "[pipelines.artgen-folder.jobs.generate]", "[pipelines.artgen-folder.jobs.render]", "jobs.generate: missing"),
+]
+
+
+@pytest.mark.parametrize("pipeline,old,new,sentence", MODEL_BREAKS, ids=[f"{row[0]} {row[3][:60]}" for row in MODEL_BREAKS])
+def test_each_rule_of_a_model_game_fails_alone_and_names_its_key(toys, toys_block, tmp_path, pipeline, old, new, sentence):
+    first, second = toys_block.split("[pipelines.artgen-folder]")
+    second = "[pipelines.artgen-folder]" + second
+    broken = edited(first, old, new) + second if pipeline == "artgen" else first + edited(second, old, new)
+    problems = problems_of(toys, tmp_path, broken)
+    assert any(problem.startswith(f"pipelines.{pipeline}.{sentence}") for problem in problems), problems
+    assert len(problems) == 1
 
 
 # --- the command line

@@ -291,28 +291,35 @@ def make_views(source, out, blender=None, tell=print):
             model.picture.parent.mkdir(parents=True, exist_ok=True)
             model.picture.unlink(missing_ok=True)
             model.sidecar.unlink(missing_ok=True)
-        run = _Run(program, models, tell)
+    except Refused as error:
+        return _refusal(str(error))
+    except OSError as error:
+        return _refusal(f"the pictures cannot be made: {error}")
+    run = _Run(program, models, tell)
+    try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             try:
                 run.render(Path(folder) / "job.json")
             finally:
                 for model in models:
                     _discard(model.part)
-    except Refused as error:
-        return _refusal(str(error))
-    except OSError as error:
-        return _refusal(f"the pictures cannot be made: {error}")
+    except OSError as error:  # pictures may be written by now, so this is no refusal: the models left have failed
+        for model in list(run.pending):
+            run.fail(model, f"the pictures cannot be made: {error}")
     failed = f"; {len(run.failed)} failed" if run.failed else ""
     tell(f"{len(run.made)} of {run.total} models have a picture in {out}{failed}")
     return {"ok": not run.failed, "made": run.made, "failed": run.failed, "error": None}
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(prog="model_views.py", description="Pictures of .glb models, made in a headless Blender.")
+def add_arguments(parser):
+    """The command line of this module, also `artgen.py views`."""
     parser.add_argument("source", type=Path, help="a .glb, or a folder searched at any depth")
     parser.add_argument("--out", type=Path, required=True, help="the folder of the pictures and their .artgen.json")
     parser.add_argument("--blender", help="the Blender program")
-    arguments = parser.parse_args(argv)
+
+
+def run_command(arguments):
+    """The exit code of parsed arguments."""
     # A name the console cannot show must not end the run
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
@@ -321,6 +328,12 @@ def main(argv=None):
         print(answer["error"], file=sys.stderr)
         return 2
     return 0 if answer["ok"] else 1
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="model_views.py", description="Pictures of .glb models, made in a headless Blender.")
+    add_arguments(parser)
+    return run_command(parser.parse_args(argv))
 
 
 if __name__ == "__main__":

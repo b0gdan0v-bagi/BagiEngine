@@ -19,12 +19,18 @@ as `<name>_<seed>.png`, with seeds unique in the run, and a picture `artgen/sket
 that object (a `structure` reference). One object, or a count above the service's most, is made in several service runs; extra
 images of a preset's `regenerate` are made only for a plain run that fits one.
 
+A run of model presets (tools/artgen/ci/CLAUDE.md, "Model runs") generates into a new folder of the machine's model store
+(artgen_store.py) and then, with ComfyUI taken down, hands on the pictures, the scene and the models (artgen_ci_models.py): the
+images' folder and the two named after it, all three empty or new. It needs a Blender and no object of another kind. Their progress
+lines start `pictures:` or `scene:`.
+
 A picture that fails is made again (ATTEMPTS in all) and then left out with a `warning:` line; MAX_LOST_IN_A_ROW left out in a row,
 or an error of a later service run, ends the run early. A run that made any picture exits 0, so the CI hands them on.
 
 Exit codes: 0 done (a failed check or a lost picture is data, not an error), 1 the run could not be made (ComfyUI not installed, not
-reachable or not started, an error before the first picture, no image), 2 a refusal before anything ran (bad subject, a subject file that is missing,
-too big, no UTF-8, with a control character or empty, bad count, preset or folder, a paid preset; nothing is written), 130 cancelled.
+reachable or not started, an error before the first picture, no image, no model with a picture), 2 a refusal before anything ran
+(bad subject, a subject file that is missing, too big, no UTF-8, with a control character or empty, bad count, preset or folder, a
+paid preset, models mixed with another kind, models without a Blender; nothing is written), 130 cancelled.
 
 ComfyUI is brought up here and taken down after (`bring_up`): a local one that is installed but not running is started and stopped when
 the run ends (a `finally`: success, failure, Ctrl+C; a CI cancel or timeout kills the step, so none runs, and the next run stops
@@ -39,6 +45,7 @@ own, and it is what the pipeline's `artifacts` hands on. The progress is ninja-l
 """
 
 import argparse
+import json
 import os
 import random
 import re
@@ -54,10 +61,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import artgen  # noqa: E402
 import artgen_blender  # noqa: E402
 import artgen_ci  # noqa: E402
+import artgen_ci_models  # noqa: E402
 import artgen_preset  # noqa: E402
 import artgen_providers  # noqa: E402
 import artgen_service  # noqa: E402
 import artgen_setup  # noqa: E402
+import artgen_store  # noqa: E402
 from artgen_comfyui import LOCAL_HOSTS  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
 
@@ -70,8 +79,7 @@ MAX_FILE_SUBJECT = 500
 MIN_COUNT = 1
 # A run of the CI is picked from later, so it may hold more of one subject than a run of the editor: it is split into service runs
 MAX_CI_COUNT = int(artgen_ci.COUNT_OPTIONS[-1])
-# The most pictures the CI takes in one folder
-MAX_PICTURES = 500
+MAX_PICTURES = artgen_ci.MAX_PICTURES
 # A picture that fails is made again, then left out: the CI hands on nothing of a failed step, so one picture must not cost the rest
 ATTEMPTS = 2
 # This many left out in a row means the generator is broken, and the run ends with what it has
@@ -295,6 +303,14 @@ def requests_of(args, items, count, presets, folder):
     return requests
 
 
+def models_run(items, presets):
+    """True when the objects are 3D models; a Refusal when only some of them are, since the two kinds hand on different files."""
+    models = [presets[item.preset].kind == artgen_preset.KIND_MODEL for item in items]
+    if any(models) and not all(models):
+        raise Refusal("a run makes either 3D models or pictures and sounds, not both: order them in two runs")
+    return all(models)
+
+
 def run(args, requests):
     cancel = threading.Event()
     planned = sum(request.count for request in requests)
@@ -347,6 +363,74 @@ def run(args, requests):
     return EXIT_OK
 
 
+def generate_into(args, items, count, presets, destination):
+    """ComfyUI brought up, the service runs into the folder `destination()` answers, ComfyUI taken down; the exit code.
+    `destination` is asked only once the generator is there, so a run that cannot start leaves no folder."""
+    owned = []
+    try:
+        if args.generator == "comfyui" and not bring_up(args, owned):
+            return EXIT_FAILED
+        return run(args, requests_of(args, items, count, presets, destination()))
+    except KeyboardInterrupt:
+        print("cancelled", file=sys.stderr)
+        return EXIT_CANCELLED
+    finally:
+        take_down(args, owned)
+
+
+def drop_raw_files(folder):
+    """Removes the generator's file of every model of `folder` whose cleanup passed: it is the heavy one and the store is never
+    pruned. A failed cleanup keeps it, as does a model the run ended on before its record was written."""
+    for raw in folder.rglob(f"*{artgen_service.RAW_SUFFIX}"):
+        record = raw.with_name(raw.name[:-len(artgen_service.RAW_SUFFIX)] + artgen_service.PROVENANCE_SUFFIX)
+        if not record.is_file():
+            continue
+        try:
+            if json.loads(record.read_text(encoding="utf-8")).get("cleanup", {}).get("ok") is True:
+                raw.unlink()
+        except (OSError, ValueError) as error:
+            print(f"warning: {raw} stays: {error}", file=sys.stderr)
+
+
+def told(stage):
+    """The `tell` of a stage that is not what the job's percent counts: the CI reads it from lines that start `[k/n]`."""
+    return lambda line: print(f"{stage}: {line}", flush=True)
+
+
+def hand_on_models(store, pictures, tell_picture):
+    """The three folders of a model run from its store folder; the exit code. `tell_picture` prints the progress lines of the
+    pictures as they are to reach the CI."""
+    try:
+        answer = artgen_ci_models.hand_on(store, pictures, artgen_blender.find_blender(), tell_picture, told("scene"))
+    except KeyboardInterrupt:
+        print("cancelled", file=sys.stderr)
+        return EXIT_CANCELLED
+    if answer["error"]:
+        print(f"error: {answer['error']}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"handing on {len(answer['made'])} pictures, the scene and the models; an Accept takes them from {store}", flush=True)
+    for failure in answer["failed"]:
+        print(f"warning: no picture of {failure['model']}: {failure['error']}", file=sys.stderr, flush=True)
+    return EXIT_OK
+
+
+def run_models(args, items, count, presets, pictures):
+    stores = []
+
+    def destination():
+        stores.append(artgen_store.new_run_folder(args.game_root))
+        print(f"the models are kept in {stores[0]}", flush=True)
+        return stores[0]
+
+    try:
+        code = generate_into(args, items, count, presets, destination)
+    finally:
+        for store in stores:
+            drop_raw_files(store)
+    # Only now is ComfyUI's video memory free for Blender
+    return hand_on_models(stores[0], pictures, told("pictures")) if code == EXIT_OK else code
+
+
 def main(argv=None, environ=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--game-root", required=True, help="the game repository (its artgen/presets/)")
@@ -354,7 +438,7 @@ def main(argv=None, environ=None):
     parser.add_argument("--count", required=True, help=f"{MIN_COUNT} to {MAX_CI_COUNT}, of each object")
     parser.add_argument("--subject-file", help=f"a UTF-8 file with the subject instead of {SUBJECT_ENV} (cut to {MAX_FILE_SUBJECT} characters, which the run says)")
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--out", help=f"the folder of the images (default <game root>/{CI_OUT})")
+    parser.add_argument("--out", help=f"the folder of the images (default <game root>/{CI_OUT}); a model run uses the two named after it too")
     parser.add_argument("--generator", default="comfyui", choices=["comfyui", "fake"])
     parser.add_argument("--url", help="the ComfyUI address (default: COMFYUI_URL, local.json, the local one)")
     parser.add_argument("--keep-comfyui", action="store_true", help="leave the ComfyUI this run started (or found left) running, also when `start --auto-stop` armed it")
@@ -377,20 +461,26 @@ def main(argv=None, environ=None):
         presets = {"": preset_of(args.game_root, args.preset)}
         presets.update({item.preset: preset_of(args.game_root, item.preset) for item in items if item.preset})
         folder = Path(args.out) if args.out else Path(args.game_root).joinpath(*CI_OUT.split("/"))
-        check_folder(folder)
+        models = models_run(items, presets)
+        if models and artgen_blender.find_blender() is None:
+            raise Refusal(f"a run of 3D models needs Blender and none is found: install it or set "
+                          f"\"{artgen_blender.BLENDER_SETTING}\" in tools/artgen/local.json")
+        # The pipeline of a game with a model preset declares the scene and the models for every run of it
+        beside = []
+        if models or artgen_ci.model_presets(args.game_root):
+            beside = [artgen_ci_models.scene_folder(folder), artgen_ci_models.models_folder(folder)]
+        for each in (folder, *beside):
+            check_folder(each)
     except Refusal as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_REFUSED
-    owned = []
-    try:
-        if args.generator == "comfyui" and not bring_up(args, owned):
-            return EXIT_FAILED
-        return run(args, requests_of(args, items, count, presets, folder))
-    except KeyboardInterrupt:
-        print("cancelled", file=sys.stderr)
-        return EXIT_CANCELLED
-    finally:
-        take_down(args, owned)
+    if models:
+        return run_models(args, items, count, presets, folder)
+    code = generate_into(args, items, count, presets, lambda: folder)
+    if code == EXIT_OK:
+        for each in beside:
+            artgen_ci_models.write_none(each, "this run made no 3D model")
+    return code
 
 
 if __name__ == "__main__":

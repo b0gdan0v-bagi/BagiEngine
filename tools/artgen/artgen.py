@@ -11,12 +11,15 @@ The art generation service on the command line (tools/artgen/CLAUDE.md). Standar
                                             [--engine <a game executable>] [--blender <Blender>]
     python3 tools/artgen/artgen.py clean    <in.glb> --out <out.glb> [--triangles N] [--blender <Blender>] [--engine <a game executable>]
                                             [--json]
+    python3 tools/artgen/artgen.py views    <file.glb|folder> --out <folder> [--blender <Blender>]
+    python3 tools/artgen/artgen.py scene    <folder> --out <file.blend> [--texture-size N] [--blender <Blender>]
     python3 tools/artgen/artgen.py check    <png|glb>... [--preset <name or file> [--game-root <game repository>]] [--json]
                                             [--engine <a game executable>]
     python3 tools/artgen/artgen.py pipeline --game-root <game repository> [--engine-dir engine] [--name artgen] [--title T]
                                             [--todo-tag TAG] [--check <pipelines.toml>]
     python3 tools/artgen/artgen.py accept   --ci-run <N> --game-root <game repository> [--exe <the game's Debug editor>]
-                                            [--into <folder>] [--name a,b,c] [--replace] [--dry-run] [--bagi-ci <program>]
+                                            [--into <folder>] [--models <folder>] [--name a,b,c] [--replace] [--dry-run]
+                                            [--bagi-ci <program>]
     python3 tools/artgen/artgen.py stock    <file.glb> --game-root <game repository> --name <name> --title <title> --author <author>
                                             --source <url> --licence CC0-1.0|CC-BY-3.0|CC-BY-4.0 [--exe <the game's Debug editor>]
                                             [--replace] [--dry-run] [--clean [--triangles N] [--blender <Blender>]]
@@ -30,9 +33,14 @@ says the triangles and joints before and after and the engine's verdict on the r
 `engineProgram`). Exit 0, 1 (the cleanup failed, or the engine refuses the result or gives no verdict), 2 (a refusal: no such file, not a `.glb`, no
 Blender, `--out` the input, a bad `--triangles`). A preset's `cleanup` makes `generate` do the same to each model, with `--blender`.
 
+`views` makes a picture of four views of every model and `scene` one Blender scene of them all (tools/artgen/model3d/CLAUDE.md,
+"Pictures of a model" and "A scene of a batch"): they are model3d/model_views.py and model3d/model_scene.py with their options and
+exit codes.
+
 `pipeline` prints the pipeline block `artgen` of a game's pipelines.toml from the game's own ComfyUI presets (tools/artgen/ci/CLAUDE.md;
-`--title` names the game, the folder's name by default); with `--check FILE` it says instead what of the file no longer fits the
-presets or ci_generate.py, one line each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML needs `tomllib`).
+`--title` names the game, the folder's name by default; a game with a model preset gets `artgen-folder` too, the run over a folder
+of the inbox); with `--check FILE` it says instead what of the file no longer fits the presets or the pipelines' scripts, one line
+each (exit 1), or `ok` (exit 0), and exits 77 below Python 3.11 (reading TOML needs `tomllib`).
 `--todo-tag TAG` prints the todo form instead: the subject is free text or an open todo entry of the area `artgen` with that tag, read
 from its file (`--subject-file`); a bad tag is an error (exit 1). With `--check` it demands the todo form with that tag; the check
 holds either form without it.
@@ -40,8 +48,10 @@ holds either form without it.
 `accept` takes the picks marked in run N of the owner's CI (tools/artgen/ci/CLAUDE.md) into the game: `bagi-ci picks N --into <folder>`
 (default `<game root>/artgen/out/ci-N`) downloads them, each gets a name (`<subject>_<n>`, or `--name a,b,c` in the order of the list)
 and the game's own headless Debug editor (`--exe`) Accepts them: the files and the library entries are the editor's, to be reviewed
-with git and committed by the person. `--dry-run` downloads and lists, no editor starts. Exit 0, 1 (a download, the editor or an
-Accept failed), 2 (a refusal: a bad name, no pick, no `--exe`, no `bagi-ci`).
+with git and committed by the person. A marked picture of a 3D model takes the model, from this machine's model store, or with
+`--models <folder>` by its file name from a folder of them, and only unchanged. `--dry-run` downloads and lists, no editor starts.
+Exit 0, 1 (a download, the editor or an Accept failed), 2 (a refusal: a bad name, no pick, a model that is not there or changed,
+no `--exe`, no `bagi-ci`).
 
 `stock` takes a model somebody else made into the game through the same Accept, with who made it in its provenance and, for a
 CC-BY licence, a row in the game's THIRD_PARTY_NOTICES.md (tools/artgen/model3d/CLAUDE.md). `--dry-run` checks the fields, the
@@ -72,6 +82,7 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "model3d"))
 
 import artgen_blender  # noqa: E402
 import artgen_checks  # noqa: E402
@@ -84,6 +95,8 @@ import artgen_providers  # noqa: E402
 import artgen_service
 import artgen_spend  # noqa: E402
 import artgen_stock  # noqa: E402
+import model_scene  # noqa: E402
+import model_views  # noqa: E402
 from artgen_generators import Cancelled, GenerationError, GeneratorState  # noqa: E402
 
 EXIT_OK = 0
@@ -267,7 +280,7 @@ def cmd_pipeline(args):
 
 
 def describe_accept(pick, name, folder):
-    return f"{name} <- {pick.path.relative_to(folder).as_posix()} ({pick.subject}, {pick.preset})"
+    return f"{name} <- {(pick.picture or pick.path).relative_to(folder).as_posix()} ({pick.subject}, {pick.preset})"
 
 
 def accepted_line(pick, name, answer):
@@ -293,7 +306,7 @@ def cmd_accept(args):
         if not args.dry_run and not args.exe:
             raise artgen_picks.PicksRefused("--exe (the game's Debug editor) is needed, or --dry-run to only list the picks")
         artgen_picks.fetch(args.ci_run, folder, command)
-        picks = artgen_picks.find(folder)
+        picks = artgen_picks.find(folder, args.models)
         taken = artgen_picks.taken_names(game_root)
         if args.name:
             names = artgen_picks.check_names([part.strip() for part in args.name.split(",")], picks, taken, args.replace)
@@ -451,6 +464,10 @@ def main(argv=None):
     clean.add_argument("--blender", help="the Blender program (default: blenderProgram of local.json, PATH, the standard places)")
     clean.add_argument("--engine", help="the game executable that judges the result (default: engineProgram of local.json)")
     clean.add_argument("--json", action="store_true")
+    views = sub.add_parser("views", help="a picture of four views of every .glb of a file or a folder, made in headless Blender")
+    model_views.add_arguments(views)
+    scene = sub.add_parser("scene", help="one .blend with every .glb of a folder on a grid, made in headless Blender")
+    model_scene.add_arguments(scene)
     check = sub.add_parser("check", help="run the checks of a cut-out on PNG files, or the engine's on .glb files")
     check.add_argument("files", nargs="+", metavar="file")
     check.add_argument("--engine", help="the game executable that judges a .glb (default: engineProgram of local.json)")
@@ -469,6 +486,7 @@ def main(argv=None):
     accept.add_argument("--game-root", required=True, help="the game repository")
     accept.add_argument("--exe", help="the game's Debug editor (a build with the editor); not needed with --dry-run")
     accept.add_argument("--into", help="where the picks are downloaded (default <game root>/artgen/out/ci-N)")
+    accept.add_argument("--models", metavar="FOLDER", help="where the models of marked pictures are, by file name (default: this machine's model store)")
     accept.add_argument("--name", help="one name per pick, in the order of the list, comma-separated (default: derived from the subjects)")
     accept.add_argument("--replace", action="store_true", help="let a --name replace a sprite or a file the game already has")
     accept.add_argument("--dry-run", action="store_true", help="download and list the picks with their names, change nothing in the game")
@@ -490,7 +508,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         commands = {"status": cmd_status, "presets": cmd_presets, "generate": cmd_generate, "check": cmd_check, "clean": cmd_clean, "pipeline": cmd_pipeline,
-                    "accept": cmd_accept, "stock": cmd_stock}
+                    "accept": cmd_accept, "stock": cmd_stock, "views": model_views.run_command, "scene": model_scene.run_command}
         return commands[args.command](args)
     except (artgen_preset.PresetError, artgen_service.RequestError, GenerationError, artgen_ci.PipelineError) as error:
         print(f"error: {error}", file=sys.stderr)

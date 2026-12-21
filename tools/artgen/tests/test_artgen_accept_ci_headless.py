@@ -1,8 +1,10 @@
-"""`artgen.py accept --ci-run` in a real headless editor (the Debug BagiStress): picks made by `ci_generate.py` on the fake generator,
-laid out by a fake `bagi-ci`, go through the editor's own Accept into the stress game's `assets/artgen` and library.
+"""`artgen.py accept --ci-run` in a real headless editor (the Debug BagiStress): picks made by `ci_generate.py` on the fake generator
+(a model's with a stand-in Blender), laid out by a fake `bagi-ci`, go through the editor's own Accept into the stress game's
+`assets/artgen` and library.
 
 Skipped when that build is missing or has no editor. The game's folders are given back after each case (`accepting_into`)."""
 
+import json
 import re
 import subprocess
 import sys
@@ -31,13 +33,20 @@ def tree_status():
 
 
 @pytest.fixture
-def accept(monkeypatch, tmp_path, capsys):
-    """`run(*flags)` is `artgen.py accept --ci-run 7` on two sprite picks in the stress game: `(exit code, standard output)`. The
-    game's folders are given back when the case ends, and that is checked."""
+def source(request, tmp_path, monkeypatch):
+    """What the person marked: two sprites, or with the parameter "model" the picture of one model."""
+    if getattr(request, "param", None) == "model":
+        return fake_bagi_ci.make_model_source(tmp_path / "source", monkeypatch, [("chair", "a wooden chair")])
+    return fake_bagi_ci.make_source(tmp_path / "source", [("sprite", SUBJECT, 2, 10)])
+
+
+@pytest.fixture
+def accept(monkeypatch, tmp_path, capsys, source):
+    """`run(*flags)` is `artgen.py accept --ci-run 7` on the picks of `source` in the stress game: `(exit code, standard output)`.
+    The game's folders are given back when the case ends, and that is checked."""
     exe = debug_stress_executable()
     if exe is None:
         pytest.skip("no Debug BagiStress build")
-    source = fake_bagi_ci.make_source(tmp_path / "source", [("sprite", SUBJECT, 2, 10)])
     monkeypatch.setenv(fake_bagi_ci.SOURCE_VARIABLE, str(source))
     monkeypatch.setattr(artgen_picks, "BAGI_CI_COMMAND", fake_bagi_ci.command(tmp_path))
     before = tree_status()
@@ -77,3 +86,13 @@ def test_the_picks_are_accepted_under_derived_names(accept):
     assert code == artgen.EXIT_OK, output
     stem = artgen_service.slug(SUBJECT)
     check_sprites([f"{stem}_1", f"{stem}_2"])
+
+
+@pytest.mark.parametrize("source", ["model"], indirect=True)
+def test_a_marked_picture_of_a_model_puts_the_model_into_the_game(accept):
+    code, output = accept("--name", "zz_ci_chair")
+    assert code == artgen.EXIT_OK, output
+    assert "accepted zz_ci_chair: " in output and "triangles" in output
+    model = STRESS / headless_check.SPRITES_FOLDER / "zz_ci_chair.glb"
+    record = json.loads(model.with_suffix(".artgen.json").read_text(encoding="utf-8"))
+    assert model.read_bytes()[:4] == b"glTF" and record["subject"] == "a wooden chair" and record["kind"] == "model"

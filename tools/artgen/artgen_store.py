@@ -1,0 +1,103 @@
+"""
+Where a machine keeps the models of its CI runs (tools/artgen/ci/CLAUDE.md, "Model runs"): `<BAGI_CI_HOME or ~/.bagi-ci>/artgen`,
+with a folder `<game>/<run>` per run. The CI runner prunes nothing of it and no script empties a folder of it: an Accept may come
+for a run long after its job. Standard library only, and it imports none of the pipeline: whoever reads or writes the store imports
+this.
+"""
+
+import os
+import re
+import subprocess
+import time
+from pathlib import Path, PurePosixPath
+
+# The runner's own two variables: where its home is, and the number of the run a job belongs to
+HOME_ENV = "BAGI_CI_HOME"
+RUN_ENV = "CI_RUN_ID"
+# A folder of the root that is no game's: what a person puts there is read by a run, never written
+INBOX = "inbox"
+UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
+# The name of a folder of the inbox comes from a web page, so it is one plain folder name: no separator, drive or `..` fits, and no
+# dot or space at the end, which Windows drops from a path
+INBOX_NAME = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9 ._()+-]{0,98}[A-Za-z0-9_()+-])?")
+
+
+class InboxError(Exception):
+    """Why a folder of the inbox is not taken, a sentence for the person."""
+
+
+def root(environ=None):
+    """The store of this machine."""
+    environ = os.environ if environ is None else environ
+    return Path(environ.get(HOME_ENV) or Path.home() / ".bagi-ci") / "artgen"
+
+
+def _safe(text):
+    """`text` as one folder name, "" when nothing of it can be one."""
+    name = UNSAFE.sub("_", text)
+    return name if name.strip(".") else ""
+
+
+def _common_dir(folder):
+    command = ["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir"]
+    try:
+        done = subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace", check=False)
+    except OSError:
+        return None
+    return Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else None
+
+
+def game_name(game_root):
+    """The name of the game's folder in the store. A job runs in a worktree whose own name is a number, so a git checkout is named
+    after its main checkout."""
+    folder = Path(game_root).resolve()
+    common = _common_dir(folder)
+    if common is not None and common.name == ".git":
+        folder = common.parent
+    name = _safe(folder.name) or "game"
+    return f"{name}_" if name.lower() == INBOX else name
+
+
+def new_run_folder(game_root, environ=None):
+    """Makes and returns the folder of this run, which holds nothing. Two runs can carry one number (the server and a local run
+    count apart), so a folder that holds anything is left as it is and the next free `<run>-2`, `-3` is taken."""
+    environ = os.environ if environ is None else environ
+    run = _safe(environ.get(RUN_ENV) or "") or f"local-{time.strftime('%Y%m%d-%H%M%S')}"
+    parent = root(environ) / game_name(game_root)
+    parent.mkdir(parents=True, exist_ok=True)
+    number = 1
+    while True:
+        folder = parent / (run if number == 1 else f"{run}-{number}")
+        try:
+            folder.mkdir()
+            return folder
+        except FileExistsError:
+            if folder.is_dir() and not any(folder.iterdir()):
+                return folder
+            number += 1
+
+
+def inside(path, folder):
+    """Whether `path` leads, past every link and junction, to something under `folder`, itself a real path."""
+    return Path(os.path.realpath(path)).is_relative_to(folder)
+
+
+def inbox_folder(name, environ=None):
+    """The real path of the folder `name` of the inbox; an InboxError unless `name` is a plain folder name (INBOX_NAME) of a folder
+    that is really in the inbox, not a link that leads elsewhere."""
+    if not INBOX_NAME.fullmatch(name):
+        raise InboxError(f"{name!r} is no folder name of the inbox: 1 to 100 of A-Z a-z 0-9 space . _ ( ) + -, the first a letter, "
+                         "a digit or _, the last no dot or space")
+    inbox = root(environ) / INBOX
+    folder = inbox / name
+    if not folder.is_dir():
+        raise InboxError(f"there is no folder '{name}' in {inbox}")
+    real = Path(os.path.realpath(folder))
+    if real.parent != Path(os.path.realpath(inbox)):
+        raise InboxError(f"{folder} leads out of the inbox")
+    return real
+
+
+def path_in_store(file, run_folder):
+    """The `/`-separated path under the root of a file of a run folder: what stays true when the home of the machine moves."""
+    return PurePosixPath(run_folder.parent.name, run_folder.name, *file.relative_to(run_folder).parts).as_posix()
