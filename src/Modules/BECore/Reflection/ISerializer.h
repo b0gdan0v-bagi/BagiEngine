@@ -81,11 +81,6 @@ namespace BECore {
     public:
         virtual ~ISerializer() = default;
 
-        [[deprecated("every field is written; remove the call")]] bool IsSkipDefaults() const {
-            return false;
-        }
-        [[deprecated("every field is written; remove the call")]] void SetSkipDefaults(bool /*skip*/) {}
-
         // =================================================================
         // Primitive types serialization (as child elements)
         // =================================================================

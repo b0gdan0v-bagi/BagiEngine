@@ -13,8 +13,6 @@ namespace BECore {
 
         static constexpr uint64_t kHashOffset = 14695981039346656037ULL;
         static constexpr uint64_t kHashPrime = 1099511628211ULL;
-        [[deprecated("use kHashOffset")]] static constexpr uint64_t hashOffset = kHashOffset;
-        [[deprecated("use kHashPrime")]] static constexpr uint64_t hashPrime = kHashPrime;
 
         /// Views into `str`, which must outlive them; an empty string gives no part, every delimiter ends a part (so "a," gives "a" and "").
         static SmallStrVector Split(StringView str, char delimiter);

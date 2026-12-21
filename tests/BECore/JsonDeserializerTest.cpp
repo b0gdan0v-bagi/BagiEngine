@@ -829,7 +829,7 @@ namespace BECore::Tests {
 
         reader.SetPoolNameMode(PoolNameMode::KnownOnly);
         ASSERT_TRUE(reader.Load(document));
-        MakeIntrusive<UICanvasComponent>()->Deserialize(reader);
+        New<UICanvasComponent>()->Deserialize(reader);
         // One error each: a refused token is not also an invalid value
         EXPECT_EQ(reader.GetErrors().size(), 7u) << ErrorsText(reader).c_str();
         EXPECT_TRUE(HasNameError(reader, "elements[0].name", element)) << ErrorsText(reader).c_str();
@@ -843,13 +843,13 @@ namespace BECore::Tests {
 
         reader.SetPoolNameMode(PoolNameMode::SkipUnknown);
         ASSERT_TRUE(reader.Load(document));
-        MakeIntrusive<UICanvasComponent>()->Deserialize(reader);
+        New<UICanvasComponent>()->Deserialize(reader);
         EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
         expectNonePooled();
 
         reader.SetPoolNameMode(PoolNameMode::Intern);
         ASSERT_TRUE(reader.Load(document));
-        MakeIntrusive<UICanvasComponent>()->Deserialize(reader);
+        New<UICanvasComponent>()->Deserialize(reader);
         EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
         for (const String* name : {&element, &family, &fill, &shadow, &textColor, &outline, &drop}) {
             EXPECT_TRUE(IsPooled(*name)) << name->c_str();
@@ -858,7 +858,7 @@ namespace BECore::Tests {
         // Once the pool holds them, a load that takes only known names reads the same document
         reader.SetPoolNameMode(PoolNameMode::KnownOnly);
         ASSERT_TRUE(reader.Load(document));
-        MakeIntrusive<UICanvasComponent>()->Deserialize(reader);
+        New<UICanvasComponent>()->Deserialize(reader);
         EXPECT_FALSE(reader.HasErrors()) << ErrorsText(reader).c_str();
     }
 

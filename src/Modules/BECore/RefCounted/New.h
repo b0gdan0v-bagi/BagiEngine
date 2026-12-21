@@ -12,9 +12,4 @@ namespace BECore {
         return IntrusivePtr<T>(new T(std::forward<Args>(args)...));
     }
 
-    template <typename T, typename... Args>
-    [[deprecated("use New")]] IntrusivePtr<T> MakeIntrusive(Args&&... args) {
-        return New<T>(std::forward<Args>(args)...);
-    }
-
 }  // namespace BECore

@@ -12,14 +12,6 @@ namespace BECore {
     }
 
     bool XmlConfig::LoadFromVirtualPath(StringView virtualPath) {
-        return LoadDocumentFromVirtualPath(virtualPath);
-    }
-
-    bool XmlConfig::LoadFromVirtualPath(StringView virtualPath) const {
-        return LoadDocumentFromVirtualPath(virtualPath);
-    }
-
-    bool XmlConfig::LoadDocumentFromVirtualPath(StringView virtualPath) const {
         const Path resolvedPath = CoreManager::GetFileSystem().ResolvePath(virtualPath);
         if (resolvedPath.Empty()) {
             return false;
@@ -31,15 +23,7 @@ namespace BECore {
         return _doc->LoadFromFile(filepath);
     }
 
-    bool XmlConfig::LoadFromFile(const Path& filepath) const {
-        return _doc->LoadFromFile(filepath);
-    }
-
     bool XmlConfig::LoadFromString(StringView xmlContent) {
-        return _doc->LoadFromString(xmlContent);
-    }
-
-    bool XmlConfig::LoadFromString(StringView xmlContent) const {
         return _doc->LoadFromString(xmlContent);
     }
 

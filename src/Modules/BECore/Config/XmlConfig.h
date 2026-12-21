@@ -20,11 +20,6 @@ namespace BECore {
         [[nodiscard]] bool LoadFromFile(const Path& filepath);
         [[nodiscard]] bool LoadFromString(StringView xmlContent);
 
-        // For code that still loads into a `const XmlConfig`
-        [[nodiscard]] [[deprecated("load into a non-const XmlConfig")]] bool LoadFromVirtualPath(StringView virtualPath) const;
-        [[nodiscard]] [[deprecated("load into a non-const XmlConfig")]] bool LoadFromFile(const Path& filepath) const;
-        [[nodiscard]] [[deprecated("load into a non-const XmlConfig")]] bool LoadFromString(StringView xmlContent) const;
-
         [[nodiscard]] bool SaveToFile(const Path& filepath) const;
         [[nodiscard]] bool IsLoaded() const;
 
@@ -36,8 +31,6 @@ namespace BECore {
         explicit XmlConfig(IntrusivePtr<XmlDocument> doc) : _doc(std::move(doc)) {
             ASSERT(_doc);
         }
-
-        bool LoadDocumentFromVirtualPath(StringView virtualPath) const;
 
         IntrusivePtr<XmlDocument> _doc;
     };
