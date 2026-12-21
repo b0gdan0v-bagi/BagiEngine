@@ -1,0 +1,18 @@
+#pragma once
+
+#include <Apps/IApp.h>
+
+namespace BECore::@Name@ {
+
+    /// Says which scene shows. What happens in it is done by the components of the scene, so what a person edits in the editor is what runs
+    class @Name@App : public IApp {
+        BE_CLASS(@Name@App)
+    public:
+        @Name@App() = default;
+        ~@Name@App() override = default;
+
+        PoolString GetName() const override;
+        PoolString GetSceneName() const override;
+    };
+
+}  // namespace BECore::@Name@

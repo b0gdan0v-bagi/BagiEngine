@@ -1,0 +1,13 @@
+#pragma once
+
+#include <BECore/PoolString/StaticPoolString.h>
+
+namespace BECore::@Name@ {
+
+    /// The names the code shares with the files of config/
+    struct @Name@Names {
+        static constexpr auto app = "@Name@"_intern;
+        static constexpr auto scene = "MainScene"_intern;
+    };
+
+}  // namespace BECore::@Name@

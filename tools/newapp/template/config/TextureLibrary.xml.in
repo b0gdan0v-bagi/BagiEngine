@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<root>
+  <sprites>
+    <sprite name="Circle" texturePath="assets/textures/shapes.png">
+      <srcRect x="0" y="0" w="128" h="128" />
+    </sprite>
+    <sprite name="Diamond" texturePath="assets/textures/shapes.png">
+      <srcRect x="128" y="0" w="128" h="128" />
+    </sprite>
+  </sprites>
+</root>

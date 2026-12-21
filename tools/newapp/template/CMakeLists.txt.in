@@ -1,0 +1,21 @@
+# @Name@
+# The module of src/, the Bagi@Name@ executable over it and the engine of the folder engine/.
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    cmake_minimum_required(VERSION 3.31)
+    project(Bagi@Name@)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/engine/cmake/BagiEngine.cmake)
+endif()
+
+be_add_module(@Name@ LINK
+    BECoreModule
+    EventsModule
+    AppsModule
+    SDLModule
+)
+be_add_app_reflection(@Name@Module)
+
+be_add_app_executable(Bagi@Name@
+    APP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}
+    MODULES @Name@Module
+)
