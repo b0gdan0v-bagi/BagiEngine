@@ -4,9 +4,9 @@ The engine's changelog and version. Standard library only, Python 3.10+. `change
 
 ```bash
 python3 <engine>/tools/changelog/changelog.py current                         # the version of the header
-python3 <engine>/tools/changelog/changelog.py propose --draft FILE            # minor when the draft has a non-empty Breaking, else patch
+python3 <engine>/tools/changelog/changelog.py propose --draft FILE            # the bump of the draft on the version of the header ("Fragments")
 python3 <engine>/tools/changelog/changelog.py key --entry ID                  # the key of the entry's next merge: ID, or ID@<n> ("Fragments")
-python3 <engine>/tools/changelog/changelog.py add --draft FILE --bump minor|patch|auto [--version X] [--date D] [--content-version N] [--dry-run]
+python3 <engine>/tools/changelog/changelog.py add --draft FILE --bump major|minor|patch|auto [--version X] [--date D] [--content-version N] [--dry-run]
 python3 <engine>/tools/changelog/changelog.py render [--check]                # regenerate CHANGELOG.md (--check: only compare)
 python3 <engine>/tools/changelog/changelog.py check                           # ctest BagiChangelogCheck
 python3 <engine>/tools/changelog/changelog.py breaking --since <commit|version|pointer> [--repo E] [--json] [--all] [--check]
@@ -28,32 +28,53 @@ One fragment per merge of an engine entry, `changelog/<key>.md`, a file of its o
 - Entry: <id>
 - Merge: 2                      (only for a later merge of the entry)
 - Date: 2026-11-15
-- Bump: minor | patch
+- Bump: major | minor | patch
 - Content version: 6            (only when the entry bumped kContentVersion)
 
 ## Added            (each section optional: `- ` bullets, indented lines continue a bullet)
 ## Changed
-## Breaking         (every bullet carries `Adapt: <how an app follows>.`)
+## Breaking         (only what docs/guide/compatibility.md calls stable, an experimental break is a Changed bullet starting `Experimental:`; every bullet carries `Adapt: <how an app follows>.`)
 ## Migration        (what an app runs: the migrate command and the step)
 ```
 
 The **key** is the entry id for its first merge and `<id>@<n>` for its n-th (an entry merged in slices, each slice a change of its own): the file name, and the key `todo.py version next --entry` gives its number under, so the repeat of one merge keeps its number and a later merge gets a new one. `key --entry <id>` prints the next one; a draft of a later merge carries its `Merge` line, so a repeated `add` of a merge already written is refused, never written as the next merge.
 
-A **draft** is the same without the `Version` and `Date` lines (`add` fills them and refuses a draft that has them). The numbers are `0.MINOR.PATCH` while the engine is young: a non-empty `Breaking` forces `minor`, anything else is `patch`, and a minor bump resets the patch to 0. The tool never bumps MAJOR.
+A **draft** is the same without the `Version` and `Date` lines (`add` fills them and refuses a draft that has them). The numbers are `MAJOR.MINOR.PATCH`, a bump resets the parts below its own, and what a draft needs depends on the version:
+
+| Version | Non-empty `Breaking` | Else, non-empty `Added` | Else |
+|---|---|---|---|
+| below 1.0.0 | `minor` | `patch` | `patch` |
+| from 1.0.0 | `major` | `minor` | `patch` |
+
+`propose` and `--bump auto` give the cell, by the header's version. Only `Breaking` is forced (a smaller bump is refused); the `minor` of `Added` is a proposal and `patch` stays accepted. Below 1.0.0 `major` is only the release of 1.0.0, never proposed.
 
 ## What a version means
 
 The number comes from the store's counter (`tools/todo/CLAUDE.md`, "Commands"), shared by every PC branch: `todo-merge` takes it with `todo.py version next` and passes it as `add --version X`. A version therefore says **this tree holds the change numbered N**, not that it holds everything up to N: the numbers in between may belong to another branch, so gaps are normal. `breaking --since <version>` still lists the fragments of this tree by number. Without `--version`, `add` computes the header plus the bump; that is for the tool's tests and a repository without a store.
 
+## Releasing a major version
+
+After 1.0.0 a new MAJOR comes with a breaking entry through `todo-merge`. `propose` reads the header of its own tree while `add` judges by the number it is given, so a PC branch not synchronised since 1.0.0 still proposes by the 0.x rule and the dry run with the counter's forecast refuses it: synchronise first.
+
+1.0.0 itself is a release fragment, not the merge of an entry, made with the PC branches synchronised:
+
+1. a draft titled `Release 1.0.0` with `- Entry: engine-1-0-0` and a `Changed` bullet;
+2. the owner moves the counter: `todo.py version set 1.0.0 --expected <value of version get>`;
+3. `changelog.py add --draft FILE --bump major --version 1.0.0`;
+4. one commit `Release 1.0.0` of `changelog/`, `CHANGELOG.md` and the header;
+5. `/sync` moves `main` and tags `v1.0.0`.
+
 ## What `add` refuses (exit 1, nothing written)
 
-A `--version` that is not above every fragment of the tree (the bump is not compared with it); `Bump: patch` with a Breaking section; a Breaking bullet without `Adapt:`; a key that already has a fragment, or a `Merge` that is not the entry's next (`key`); a draft without `Content version` while `kContentVersion` (`Config/ContentVersion.h`) is higher than every `Content version` of the fragments (the entry bumped it and forgot its Migration section); a `Content version` above `kContentVersion` or not above the log's; a broken log, or a header whose version is not the highest fragment's.
+A `--version` that is not above every fragment of the tree (the bump is not compared with it, save for the next two); a bump smaller than a Breaking section forces (`patch` for a number below 1.0.0, `minor` or `patch` from it); `Bump: major` with a number that is not `X.0.0` (X >= 1), or such a number with another bump (a mistyped release); a Breaking bullet without `Adapt:`; a key that already has a fragment, or a `Merge` that is not the entry's next (`key`); a draft without `Content version` while `kContentVersion` (`Config/ContentVersion.h`) is higher than every `Content version` of the fragments (the entry bumped it and forgot its Migration section); a `Content version` above `kContentVersion` or not above the log's; a broken log, or a header whose version is not the highest fragment's.
+
+The two refusals of a bump go by the number the fragment gets, not by the header, so `check` holds every fragment to its own `Version` and the 0.x history stays valid after 1.0.0.
 
 The first fragment of an empty log (`baseline.md`) takes the header's version as it is: it records where the log starts and moves nothing. Then `add` writes the fragment, rewrites the three `#define BE_ENGINE_VERSION_*` lines (nothing else of the header, line endings kept) and regenerates `CHANGELOG.md`. `--dry-run` runs every refusal and prints what it would write. `--content-version N` stands for `kContentVersion` in the comparison: `todo-merge` dry-runs on the base, before the merge, where the header still holds the old number while the draft describes the branch, so it passes the branch's value; the real `add` after the merge never passes it. `--date` must be a calendar date.
 
 ## What `check` reports (exit 1, one line per problem naming the file)
 
-Ctest `BagiChangelogCheck` (`tests/CMakeLists.txt`) and `tests/test_real_tree.py` run it on the real tree. It reports: a malformed fragment; a fragment not named after its key; a repeated version; the highest fragment version differing from the header; `CHANGELOG.md` missing or differing from the rendering. Gaps between versions are allowed. It does **not** compare `kContentVersion` with the fragments: a branch that bumped it has no fragment until `todo-merge` adds one after the merge, and the ctest would fail the branch.
+Ctest `BagiChangelogCheck` (`tests/CMakeLists.txt`) and `tests/test_real_tree.py` run it on the real tree. It reports: a malformed fragment; a bump its `Version` refuses; a Breaking bullet without `Adapt:`; a fragment not named after its key; a repeated version; the highest fragment version differing from the header; `CHANGELOG.md` missing or differing from the rendering. Gaps between versions are allowed. It does **not** compare `kContentVersion` with the fragments: a branch that bumped it has no fragment until `todo-merge` adds one after the merge, and the ctest would fail the branch.
 
 ## Merging: the two generated files never conflict
 

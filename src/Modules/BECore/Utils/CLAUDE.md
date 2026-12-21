@@ -54,7 +54,7 @@
 
 ## The engine version
 
-`EngineVersion.h` holds `MAJOR.MINOR.PATCH` of the engine (`0.MINOR.PATCH` while it is young: a breaking change raises MINOR, anything else PATCH).
+`EngineVersion.h` holds `MAJOR.MINOR.PATCH` of the engine (a breaking change raises MINOR below 1.0.0 and MAJOR from it: `tools/changelog/CLAUDE.md`, "Fragments").
 
 - An app may rely on the macros `BE_ENGINE_VERSION_MAJOR/MINOR/PATCH` and `BE_ENGINE_VERSION_AT_LEAST(a, b, c)` in `#if` (the constants cannot be used there), on `BE_ENGINE_VERSION_STRING`, and on the constants `kEngineVersionMajor/Minor/Patch` and `kEngineVersion`. The string is built from the macros, so it cannot drift from the numbers.
 - A version that arrives as text (a project manifest, the answer of the release check) is read by `VersionText.h`, not by `EngineVersion.h`, which the changelog tool writes.

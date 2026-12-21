@@ -26,6 +26,10 @@ A C++23 game engine on a scene graph of `SceneNode` + components. It runs on SDL
 - **Headless and deterministic.** The app and the editor run with no window (`--headless`, a software renderer that still takes screenshots), on a manual clock that moves only on `step`, in any window size, density and safe area (`set_window`). Smoke tests, scenarios with reference pictures and coding agents drive it the same way (`tools/control/CLAUDE.md`, `.claude/rules/control-window-api.md`).
 - **Data errors are visible.** An unknown key, a missing required field or a value out of range in a config is a warning in the log (an error with `--strict-config`), never silence; the release cook fails on any such finding, so a release is built from clean files (`src/Modules/BECore/Config/CLAUDE.md`, `src/Modules/BECore/Cook/CLAUDE.md`).
 
+## Compatibility
+
+From 1.0.0, what [the compatibility page](docs/guide/compatibility.md) calls stable changes only in a major release, and what it calls experimental may change in any release. Content of an older release keeps opening, and saves load within one major release. 1.0 targets macOS (Apple Silicon), Windows x64 and the web; the page lists the other platforms.
+
 ## Build it
 
 You need CMake 3.31 or newer, Ninja, Clang, Git, Python 3 with Jinja2 (the reflection code is generated at configure) and `glslc`, `slangc` and `spirv-cross` from the Vulkan SDK 1.4.363.0 or newer (an older `slangc` writes a shader reflection the cook cannot read), in `VULKAN_SDK` (its installer sets it) or on the `PATH`. On Windows also the MSVC libraries and the Windows SDK: the Visual Studio Build Tools with the C++ workload, no IDE (`winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`).
