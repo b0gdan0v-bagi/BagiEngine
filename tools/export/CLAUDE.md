@@ -105,7 +105,7 @@ The same command on Windows. The build takes `windows-clang-release` (`windows-c
 
 1. Copy the program. 2. Refuse, before the long copies, a binary that would not load on a friend's machine: `pe_imports.py` reads what the exe and every library import. Refused are a compiler runtime by name and, when the package does not hold it, a DLL that lies beside the build's executable or the Vulkan loader, which Windows has only with a GPU driver: the build deploys it from `VULKAN_SDK\Bin` or `external/Vulkan-Loader/Windows/Bin` (its README), and an export without one is refused. No allow list of Windows' own libraries: an incomplete one would refuse a good package. 3. Copy the content. 4. Cook the shaders with the packaged executable. 5. Write `content/platform/config/`: `windows/config/` (Vulkan, the SDL renderer when it cannot start) and with `--release-url` `ReleaseConfig.xml` (the build in it is the engine's commit count, as on macOS). 6. Zip.
 
-The editor's package has not run on Windows (`BagiEditorFlatAppSmoke`, `tools/player/CLAUDE.md`, "Tests", runs its layout from a build of the host); the app's below has.
+The editor's zip has not run on Windows (`BagiEditorFlatAppSmoke`, `tools/player/CLAUDE.md`, "Tests", runs its layout from a build of the host); the game's zip below has (`BagiDemoWindowsPlaySmoke`).
 
 ## An app's Windows package
 
@@ -114,6 +114,7 @@ The editor's package has not run on Windows (`BagiEditorFlatAppSmoke`, `tools/pl
 - The build takes the plain preset (`windows-clang-release`: no editor) with the static definitions of the editor's, in `build/export/<preset>-play-app`; `--chat`, `--zip-name`, `--release-url` and `--require-identity` are refused.
 - `<T>/<T>.exe` (the manifest's name) with its libraries and `THIRD_PARTY_NOTICES.txt`; the first line of the top marker is `<T>/<T>.exe`, the folder's own marker has the second line `app`. `content/` has `config/` and `assets/` only. A release ships the cooked config (the packaged executable cooks it), a debug one the XML and the cooked shaders.
 - `content/platform/config/ApplicationConfig.xml` is the file the app reads (the app root's, else the engine's) with `renderer` and `fallbackRenderer` of `windows/config/` and `mode="Play"`; the imports are checked as for the editor's.
+- A release package has the marker's second line `app`, so the game's saves and `engine.log` go to the user folder named after the program without `.exe` (`%APPDATA%\BagiEngine\<T>`), never into the package folder; a debug package has none and keeps writing beside the executable.
 - The executable's icon and version come from the build (`cmake/BagiWindowsResource.cmake`): `<app root>/windows/AppIcon.ico` else `windows/AppIcon.ico` here, and the app's `VERSION`.
 
 ## Scenes left out
@@ -141,3 +142,5 @@ The checks compare the folders themselves, so a link or another letter case is r
 ## Tests
 
 `.venv/bin/python -m pytest tools/export/tests`: a fake built app in a temp folder and a fake runner for the commands (fakes for `otool`, `security` and the import reader); no build is made. The cancel cases start real processes, the serve cases a real server on a free port.
+
+The game's Windows zip is run for real by ctest `BagiDemoWindowsPlaySmoke` (`tools/demo/tests/`, Windows, label `extended`, `TIMEOUT` of a full release build): the real export of `BagiDemo`, then the zip as a friend's PC runs it (`tools/demo/CLAUDE.md`, "Tests"). The editor's Windows zip is checked only through its layout (`BagiEditorFlatAppSmoke`).

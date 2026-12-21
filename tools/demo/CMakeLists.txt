@@ -43,6 +43,18 @@ if(ENGINE_BUILD_TESTS)
             ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
         )
     endif()
+    # BagiDemoWindowsPlaySmoke: the game's Windows zip from the real release export (`export.py --config release --app --play`, a build of its own
+    # in build/export/), run in a window as on a friend's PC (tools/export/CLAUDE.md, "An app's Windows package"). The first run is a full
+    # release build, hence the TIMEOUT. It starts the game with no control API and listens on nothing, so it takes no lock
+    if(WIN32 AND Python3_FOUND AND NOT ENGINE_SANITIZE AND NOT ENGINE_FUZZ AND NOT CMAKE_CONFIGURATION_TYPES)
+        add_test(NAME BagiDemoWindowsPlaySmoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/demo_windows_play_smoke.py)
+        set_tests_properties(BagiDemoWindowsPlaySmoke PROPERTIES
+            SKIP_RETURN_CODE 77
+            TIMEOUT 3000
+            LABELS "smoke;extended"
+            ENVIRONMENT "BAGI_ENGINE_DIR=${BAGI_ENGINE_DIR}"
+        )
+    endif()
     # BagiDemoScenario.title: sets the title text over the control API and compares the picture with references/title.png
     # (tolerance in the scenario file), the model of a scenario with a reference picture that guide/test-an-app.md excerpts.
     be_add_app_scenario_tests(BagiDemo DIR tests/scenarios)
