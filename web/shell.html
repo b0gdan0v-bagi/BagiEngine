@@ -520,8 +520,9 @@
             var kToken = /(token=)[^&#\s"']+/gi;
             var kSurrogates = /[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g;
             // A path of this origin: one leading "/", not "//", no backslash. No space or control character either: a browser
-            // drops a tab or a newline inside an address, which can turn it into "//host"
-            var kOwnPath = /^\/(?!\/)[^\\\x00-\x20\x7f]*$/;
+            // drops a tab or a newline inside an address, which can turn it into "//host".
+            // NUL is written with four hex digits: emcc's HTML minifier turns its shorter escapes into a raw NUL byte
+            var kOwnPath = /^\/(?!\/)[^\\\u0000-\x20\x7f]*$/;
             var kCommit = /^[0-9a-f]{7,64}$/;
 
             var lines = [];  // oldest first

@@ -375,7 +375,7 @@ class ReportScriptTest(unittest.TestCase):
             const w = load();
             await offer(w);
             const bad = ["https://evil.example/x", "//evil.example/x", "/\\evil.example", "\\\\evil.example", "javascript:alert(1)",
-                         "auth/login", "/\t/evil.example", "/a b", "", 7, null];
+                         "auth/login", "/\t/evil.example", "/a b", "/a\u0000b", "/a\u007f", "", 7, null];
             for (const address of bad) {
                 for (const [status, field, kind] of [[401, "signIn", "signIn"], [403, "account", "access"]]) {
                     const {result, call} = await post(w, "x");
