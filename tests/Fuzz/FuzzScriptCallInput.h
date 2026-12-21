@@ -122,6 +122,9 @@ namespace BECore::Fuzz::ScriptCallInput {
         "[0]",
         "leaf.",
         "tree.children[0]",
+        "precise",
+        "precise.z",
+        "SumPrecise",
     };
     inline constexpr size_t kNameCount = std::size(kNames);
     static_assert(kNameCount <= kLiteralFrom);
@@ -192,6 +195,14 @@ namespace BECore::Fuzz::ScriptCallInput {
                     return ScriptValue(Raw<Color>());
                 case 13:
                     return ScriptValue(Handle(known));
+                case 14:
+                    return ScriptValue(Raw<Vec2d>());
+                case 15:
+                    return ScriptValue(Raw<Vec3d>());
+                case 16:
+                    return ScriptValue(Raw<Vec4d>());
+                case 17:
+                    return ScriptValue(Raw<Quatd>());
                 default:
                     return ScriptValue();
             }

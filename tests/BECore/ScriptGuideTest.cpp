@@ -204,6 +204,25 @@ namespace BECore::Tests {
                          "---@field enabled boolean # hidden: cannot be written\n");
     }
 
+    TEST_F(ScriptGuideTest, ADoubleMathValueIsNamedAndAMat4dIsNone) {
+        SchemaAnswer schema;
+        AddFactory(schema, "IComponent", {"StarComponent"});
+        TypeSchemaEntry& star = Add(schema, "StarComponent");
+        star.fields.push_back(Field("position", Named("opaque", "Vec3d")));
+        star.fields.push_back(Field("transform", Named("opaque", "Mat4d")));
+        star.methods.push_back(Method("Move", {{"by", Named("opaque", "Vec3d")}}, Named("opaque", "Vec3d")));
+        star.methods.push_back(Method("Place", {{"at", Named("opaque", "Mat4d")}}, Kind("void")));
+
+        const auto text = MakeScriptGuide(schema, "StarComponent");
+
+        ASSERT_TRUE(text.has_value());
+        EXPECT_NE(text->find("---@field position Vec3d\n"), String::npos) << text->c_str();
+        EXPECT_NE(text->find("---@field transform any\n"), String::npos) << text->c_str();
+        EXPECT_NE(text->find("---@param by Vec3d\n"), String::npos) << text->c_str();
+        EXPECT_NE(text->find("function StarComponent:Move(by) end"), String::npos) << text->c_str();
+        EXPECT_EQ(text->find("Place"), String::npos) << text->c_str();
+    }
+
     TEST_F(ScriptGuideTest, AnUnknownTypeIsRefusedWithTheWayToTheList) {
         const auto text = MakeScriptGuide(MakeSchema(), "Nothing");
 

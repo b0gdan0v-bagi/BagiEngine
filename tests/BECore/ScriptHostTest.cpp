@@ -214,6 +214,47 @@ namespace BECore::Tests {
                   }()));
     }
 
+    TEST_F(ScriptHostTest, ReadsAndWritesTheDoubleMathTypesInFullPrecision) {
+        const ScriptHandle box = Box();
+        constexpr double fine = 0.1 + 1e-12;  // no float holds it
+        constexpr double huge = 1e300;
+        const auto roundTrip = [&]<typename T>(StringView path, const T& value) {
+            const auto written = _host.Set(box, path, ScriptValue(value));
+            EXPECT_TRUE(written.has_value()) << String(path).c_str() << ": " << (written.has_value() ? "" : written.error().message.c_str());
+            EXPECT_EQ(Held<T>(_host.Get(box, path)), value) << String(path).c_str();
+        };
+        roundTrip("planarDouble", Vec2d{fine, huge});
+        roundTrip("spatialDouble", Vec3d{fine, huge, -fine});
+        roundTrip("weightsDouble", Vec4d{fine, huge, -huge, -fine});
+        roundTrip("turnDouble", Quatd{fine, -fine, huge, -huge});
+        EXPECT_EQ(_box.spatialDouble, (Vec3d{fine, huge, -fine}));
+
+        EXPECT_EQ(Held<double>(_host.Get(box, "spatialDouble.y")), huge);
+        EXPECT_TRUE(_host.Set(box, "spatialDouble.y", Number(fine)).has_value());
+        EXPECT_EQ(_box.spatialDouble.y, fine);
+        const auto type = _host.TypeOf(box);
+        ASSERT_TRUE(type.has_value());
+        EXPECT_EQ(CodeOf(_host.ResolveProperty(**type, "spatialDouble.y")), "not_found");
+    }
+
+    TEST_F(ScriptHostTest, ARefusedDoubleMathWriteChangesNothing) {
+        const ScriptHandle box = Box();
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        const double infinity = std::numeric_limits<double>::infinity();
+        EXPECT_EQ(CodeOf(_host.Set(box, "planarDouble", ScriptValue(Vec2d{1.0, nan}))), "out_of_range");
+        EXPECT_EQ(CodeOf(_host.Set(box, "spatialDouble", ScriptValue(Vec3d{infinity, 0.0, 0.0}))), "out_of_range");
+        EXPECT_EQ(CodeOf(_host.Set(box, "weightsDouble", ScriptValue(Vec4d{0.0, 0.0, 0.0, nan}))), "out_of_range");
+        EXPECT_EQ(CodeOf(_host.Set(box, "turnDouble", ScriptValue(Quatd{0.0, -infinity, 0.0, 1.0}))), "out_of_range");
+        EXPECT_EQ(CodeOf(_host.Set(box, "boundedDouble", ScriptValue(Vec3d{5.0, 5.0, 10.0 + 1e-12}))), "out_of_range");
+        EXPECT_EQ(CodeOf(_host.Set(box, "spatialDouble", ScriptValue(Vec3{1.0f, 2.0f, 3.0f}))), "type_mismatch");
+        EXPECT_EQ(CodeOf(_host.Set(box, "spatial", ScriptValue(Vec3d{1.0, 2.0, 3.0}))), "type_mismatch");
+        EXPECT_EQ(Bytes(_box), Bytes([] {
+                      ScriptBox fresh;
+                      Fill(fresh);
+                      return fresh;
+                  }()));
+    }
+
     TEST_F(ScriptHostTest, AWriteGivesTheCodeAndTheStateOfSetProperty) {
         struct Case {
             StringView path;

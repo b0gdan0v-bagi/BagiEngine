@@ -307,8 +307,9 @@ namespace BECore::Tests {
 
     TEST_F(SchemaExportTest, AMathTypeIsNamedInItsOpaqueDesc) {
         const Pair<const TypeDesc*, StringView> cases[] = {
-            {&DescribeType<Vec2>(), "Vec2"}, {&DescribeType<Vec3>(), "Vec3"}, {&DescribeType<Vec4>(), "Vec4"},   {&DescribeType<IVec2>(), "IVec2"},
-            {&DescribeType<Quat>(), "Quat"}, {&DescribeType<Rect>(), "Rect"}, {&DescribeType<Color>(), "Color"},
+            {&DescribeType<Vec2>(), "Vec2"},   {&DescribeType<Vec3>(), "Vec3"},   {&DescribeType<Vec4>(), "Vec4"},   {&DescribeType<IVec2>(), "IVec2"},
+            {&DescribeType<Quat>(), "Quat"},   {&DescribeType<Rect>(), "Rect"},   {&DescribeType<Color>(), "Color"}, {&DescribeType<Vec2d>(), "Vec2d"},
+            {&DescribeType<Vec3d>(), "Vec3d"}, {&DescribeType<Vec4d>(), "Vec4d"}, {&DescribeType<Quatd>(), "Quatd"}, {&DescribeType<Mat4d>(), "Mat4d"},
         };
         for (const auto& [desc, name] : cases) {
             const JsonDoc type = DocOf(*MakeTypeSchemaDesc(*desc));
@@ -318,6 +319,9 @@ namespace BECore::Tests {
 
         const JsonDoc list = DocOf(*MakeTypeSchemaDesc(DescribeType<Vector<Color>>()));
         EXPECT_EQ(StringOf(Member(list, "element"), "object"), "Color");
+
+        const JsonDoc doubles = DocOf(*MakeTypeSchemaDesc(DescribeType<Vector<Vec3d>>()));
+        EXPECT_EQ(StringOf(Member(doubles, "element"), "object"), "Vec3d");
     }
 
     TEST_F(SchemaExportPayloadTest, AReferenceIsAStringThatSaysWhatItNames) {

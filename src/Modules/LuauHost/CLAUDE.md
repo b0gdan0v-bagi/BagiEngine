@@ -143,11 +143,11 @@ python3 tools/schema/schema_to_luals.py build/schema.json --out build/luals/bagi
 | integer, float | `number`. Given to the engine, a whole number within +-2^53 is an integer (an integer field takes it), any other a double. An integer beyond that is not read: `out_of_range` |
 | text, enum by name | `string`; a number is not taken for a text |
 | `Vec2`, `Vec3`, `IVec2` | `vector`; `Vec2` and `IVec2` need `z` 0 |
-| `Vec4`, `Quat`, `Rect`, `Color` | a table with every field of the type by name |
+| `Vec4`, `Quat`, `Rect`, `Color`, `Vec2d`, `Vec3d`, `Vec4d`, `Quatd` | a table with every field of the type by name |
 | object | userdata |
 | empty `Optional`, `void` | `nil`; a `nil` argument leaves an `Optional` out, and writing `nil` is `unsupported_type` |
 
-A `vector` and a table do not say which math value they are: the field, the path (`IScriptHost::MathTypeAt`) or the parameter does.
+A `vector` and a table do not say which math value they are: the field, the path (`IScriptHost::MathTypeAt`) or the parameter does. The double types keep double precision, so a `vector`, which holds floats, is refused for them.
 
 ## Lua errors are longjmp
 

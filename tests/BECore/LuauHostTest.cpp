@@ -255,6 +255,58 @@ namespace BECore::Tests {
         EXPECT_EQ(_box.health, 50);
     }
 
+    TEST_F(LuauHostTest, TheDoubleMathTypesAreTablesInFullPrecision) {
+        constexpr double fine = 0.1 + 1e-12;  // no float holds it
+        _box.spatialDouble = {fine, 1e300, -fine};
+        Run(R"(
+            local fine = 0.1 + 1e-12
+            local box = bagi.root("box")
+            local spot = box.spatialDouble
+            assert(type(spot) == "table")
+            assert(spot.x == fine and spot.y == 1e300 and spot.z == -fine)
+            box.planarDouble = {x = fine, y = 1e300}
+            box.weightsDouble = {x = fine, y = 1e300, z = -1e300, w = -fine}
+            bagi.set(box, "turnDouble", {x = fine, y = -fine, z = 1e300, w = -1e300})
+            bagi.set(box, "spatialDouble.y", fine)
+
+            local tool = bagi.root("shop").tool
+            local planar = tool:PlanarDouble({x = fine, y = 1e300})
+            assert(planar.x == 1e300 and planar.y == fine)
+            local sum = tool:SumDouble({x = fine, y = 1e300, z = 1}, {x = 1e-12, y = 0, z = fine})
+            assert(sum.x == fine + 1e-12 and sum.y == 1e300 and sum.z == 1 + fine)
+            assert(tool:WeightsDouble(box.weightsDouble).x == fine)
+            assert(tool:TurnDouble(box.turnDouble).y == -fine)
+            assert(tool:MaybeSpotDouble(spot).z == -fine)
+        )");
+        EXPECT_EQ(_box.planarDouble, (Vec2d{fine, 1e300}));
+        EXPECT_EQ(_box.weightsDouble, (Vec4d{fine, 1e300, -1e300, -fine}));
+        EXPECT_EQ(_box.turnDouble, (Quatd{fine, -fine, 1e300, -1e300}));
+        EXPECT_EQ(_box.spatialDouble, (Vec3d{fine, fine, -fine}));
+    }
+
+    TEST_F(LuauHostTest, ADoubleMathValueTakesNeitherAVectorNorAPartOfItsTable) {
+        Run(R"(
+            local box = bagi.root("box")
+            local tool = bagi.root("shop").tool
+            refused("type_mismatch", function() box.planarDouble = vector.create(1, 2, 0) end)
+            refused("type_mismatch", function() box.spatialDouble = vector.one end)
+            refused("type_mismatch", function() bagi.set(box, "spatialDouble", vector.one) end)
+            refused("type_mismatch", function() box.weightsDouble = vector.one end)
+            refused("type_mismatch", function() box.turnDouble = vector.one end)
+            refused("type_mismatch", function() box.spatialDouble = {x = 1, y = 2} end)
+            refused("type_mismatch", function() box.spatial = box.spatialDouble end)
+            refused("bad_arguments", function() tool:SumDouble(vector.one, vector.one) end)
+            refused("bad_arguments", function() tool:MaybeSpotDouble(vector.one) end)
+            refused("bad_arguments", function() tool:PlanarDouble({x = 1}) end)
+        )");
+        EXPECT_EQ(_shop.tool.calls, 0);
+        EXPECT_EQ(_box.planarDouble, Vec2d{});
+        EXPECT_EQ(_box.spatialDouble, Vec3d{});
+        EXPECT_EQ(_box.weightsDouble, Vec4d{});
+        EXPECT_EQ(_box.turnDouble, Quatd{});
+        EXPECT_EQ(_box.spatial, Vec3{});
+    }
+
     TEST_F(LuauHostTest, AnIntegerAScriptCannotHoldIsRefused) {
         _box.i64 = (int64_t{1} << 53) + 1;
         _box.cell = {(1 << 24) + 1, 0};

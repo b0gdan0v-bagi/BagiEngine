@@ -374,8 +374,8 @@ namespace BECore {
                 break;
             }
             case TypeKind::Opaque:
-                if (const Optional<MathType> math = MathTypeOf(desc)) {
-                    result->object = ToText(EnumUtils<MathType>::ToString(*math));
+                if (const Optional<StringView> math = SchemaMathNameOf(desc)) {
+                    result->object = ToText(*math);
                 }
                 break;
             case TypeKind::List:

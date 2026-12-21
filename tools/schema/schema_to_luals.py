@@ -32,6 +32,11 @@ TABLE_MATH_TYPES = {
     "Quat": ("number", ("x", "y", "z", "w")),
     "Rect": ("number", ("x", "y", "w", "h")),
     "Color": ("integer", ("r", "g", "b", "a")),
+    # A vector holds floats, so the double types are tables
+    "Vec2d": ("number", ("x", "y")),
+    "Vec3d": ("number", ("x", "y", "z")),
+    "Vec4d": ("number", ("x", "y", "z", "w")),
+    "Quatd": ("number", ("x", "y", "z", "w")),
 }
 MATH_TYPES = frozenset((*VECTOR_MATH_TYPES, *TABLE_MATH_TYPES))
 

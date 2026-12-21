@@ -96,6 +96,14 @@ namespace BECore {
                     return ReadTable<Rect>(state, index);
                 case MathType::Color:
                     return ReadTable<Color>(state, index);
+                case MathType::Vec2d:
+                    return ReadTable<Vec2d>(state, index);
+                case MathType::Vec3d:
+                    return ReadTable<Vec3d>(state, index);
+                case MathType::Vec4d:
+                    return ReadTable<Vec4d>(state, index);
+                case MathType::Quatd:
+                    return ReadTable<Quatd>(state, index);
                 case MathType::Vec2:
                 case MathType::Vec3:
                 case MathType::IVec2:
@@ -121,6 +129,9 @@ namespace BECore {
                 cell.x = *x;
                 cell.y = *y;
                 return ScriptValue(cell);
+            }
+            if (target == MathType::Vec2d || target == MathType::Vec3d || target == MathType::Vec4d || target == MathType::Quatd) {
+                return Refuse(PropertyErrorCode::type_mismatch, Format("a {} takes a table: a vector holds floats", EnumUtils<MathType>::ToString(target)));
             }
             // Also for a target that is no vector: the host refuses a math value of another type
             return ScriptValue(Vec3{vector[0], vector[1], vector[2]});

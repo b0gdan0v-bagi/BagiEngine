@@ -329,6 +329,7 @@ function S:start()
     self:on(self:find("Log", "ScriptProbeComponent"), "poked", function(self, e)
         self:note(table.concat({e.count, e.text, e.mood, type(e.place), e.place.y, e.tint.g, e.part.depth, type(e.part.at), e.part.at.x}, " "))
         self:note(table.concat({#e.values, e.values[2], type(e.path[1]), e.path[1].y}, " "))
+        self:note(table.concat({type(e.precise), tostring(e.precise.y == 0.1 + 1e-12)}, " "))
     end)
 end)");
         Load(ScriptNode("Actor", "poke.luau"));
@@ -341,8 +342,9 @@ end)");
                                      .tint = {10, 20, 30, 40},
                                      .part = {.depth = 7, .at = {4.0f, 5.0f}},
                                      .values = {8, 9},
-                                     .path = {{6.0f, 11.0f}}});
-        EXPECT_EQ(TakeNotes(), "3 hi Loud vector 2 20 7 vector 4 2 9 vector 11") << Script("Actor")._error.c_str();
+                                     .path = {{6.0f, 11.0f}},
+                                     .precise = {1.0, 0.1 + 1e-12, 3.0}});
+        EXPECT_EQ(TakeNotes(), "3 hi Loud vector 2 20 7 vector 4 2 9 vector 11 table true") << Script("Actor")._error.c_str();
     }
 
     TEST_F(ScriptComponentTest, OnlyAnEnabledComponentOfTheActiveSceneHearsAnEventAndNoneAfterItLeft) {

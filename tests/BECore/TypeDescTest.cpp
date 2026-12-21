@@ -1,8 +1,13 @@
 #include <BECore/Math/IVec2.h>
+#include <BECore/Math/Mat4d.h>
 #include <BECore/Math/Quat.h>
+#include <BECore/Math/Quatd.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec2d.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/Math/Vec4.h>
+#include <BECore/Math/Vec4d.h>
 #include <BECore/Memory/ArenaAllocator.h>
 #include <BECore/Reflection/DataAccessor.h>
 #include <BECore/Reflection/MathTypes.h>
@@ -238,7 +243,7 @@ namespace BECore::Tests {
             return ((DescribeType<Ts>().kind == TypeKind::Opaque && DescribeType<Ts>().opaqueSize == sizeof(Ts) && DescribeType<Ts>().opaqueHash != 0) && ...);
         }
 
-        static_assert(AllOpaque<Vec2, IVec2, Vec3, Vec4, Quat, Rect, Color, AccessorOnly>());
+        static_assert(AllOpaque<Vec2, IVec2, Vec3, Vec4, Quat, Rect, Color, AccessorOnly, Vec2d, Vec3d, Vec4d, Quatd, Mat4d>());
         static_assert(DescribeType<int32_t>().opaqueHash == 0 && DescribeType<RegInner>().opaqueHash == 0);
 
         template <typename A, typename Other>
@@ -253,20 +258,19 @@ namespace BECore::Tests {
             EXPECT_TRUE((SameAs<Vector<A>, Vector<A>>()));
             EXPECT_TRUE(SameType(*DescribeType<Vector<A>>().element, DescribeType<A>())) << "reached through a list element";
             EXPECT_TRUE(SameType(*DescribeType<Optional<A>>().element, DescribeType<A>()));
-            (ExpectDifferent<A, Others>(), ...);
+            ((std::is_same_v<A, Others> ? void() : ExpectDifferent<A, Others>()), ...);
+        }
+
+        /// Every type of the list against all the others, the float math types and their double twins among them
+        template <typename... Ts>
+        void ExpectEachDifferentFromTheRest() {
+            (ExpectDifferentFromAll<Ts, Ts...>(), ...);
         }
 
     }  // namespace
 
     TEST(TypeDescTest, EveryOpaqueEngineTypeIsATypeOfItsOwn) {
-        ExpectDifferentFromAll<Vec2, IVec2, Vec3, Vec4, Quat, Rect, Color, AccessorOnly>();
-        ExpectDifferentFromAll<IVec2, Vec2, Vec3, Vec4, Quat, Rect, Color, AccessorOnly>();
-        ExpectDifferentFromAll<Vec3, Vec2, IVec2, Vec4, Quat, Rect, Color, AccessorOnly>();
-        ExpectDifferentFromAll<Vec4, Vec2, IVec2, Vec3, Quat, Rect, Color, AccessorOnly>();
-        ExpectDifferentFromAll<Quat, Vec2, IVec2, Vec3, Vec4, Rect, Color, AccessorOnly>();
-        ExpectDifferentFromAll<Rect, Vec2, IVec2, Vec3, Vec4, Quat, Color, AccessorOnly>();
-        ExpectDifferentFromAll<Color, Vec2, IVec2, Vec3, Vec4, Quat, Rect, AccessorOnly>();
-        ExpectDifferentFromAll<AccessorOnly, Vec2, IVec2, Vec3, Vec4, Quat, Rect, Color>();
+        ExpectEachDifferentFromTheRest<Vec2, IVec2, Vec3, Vec4, Quat, Rect, Color, AccessorOnly, Vec2d, Vec3d, Vec4d, Quatd, Mat4d>();
     }
 
     TEST(TypeDescTest, ADerivedTypeIsAMathValueOnlyWhenItSaysSo) {
@@ -274,6 +278,47 @@ namespace BECore::Tests {
         EXPECT_FALSE((SameAs<PhysicsVec3, Vec3>()));
         // A whole write of a Color would leave the theme token to overwrite it
         EXPECT_EQ(MathTypeOf(DescribeType<UIColor>()), std::nullopt);
+    }
+
+    namespace {
+
+        /// Says it is a `Vec3d` to code that works by name
+        struct NamedVec3d : Vec3d {
+            using MathBase = Vec3d;
+        };
+
+        /// Derives from `Vec3d` and says nothing
+        struct SilentVec3d : Vec3d {};
+
+        template <typename T>
+        void ExpectSchemaName(StringView name) {
+            const Optional<StringView> found = SchemaMathNameOf(DescribeType<T>());
+            ASSERT_TRUE(found.has_value()) << String(name).c_str();
+            EXPECT_EQ(*found, name);
+        }
+
+    }  // namespace
+
+    TEST(TypeDescTest, TheDoubleMathTypesAreMathValuesAndMat4dIsOnlyASchemaName) {
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec2d>()), MathType::Vec2d);
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec3d>()), MathType::Vec3d);
+        EXPECT_EQ(MathTypeOf(DescribeType<Vec4d>()), MathType::Vec4d);
+        EXPECT_EQ(MathTypeOf(DescribeType<Quatd>()), MathType::Quatd);
+        EXPECT_EQ(MathTypeOf(DescribeType<Mat4d>()), std::nullopt);
+
+        ExpectSchemaName<Vec2>("Vec2");
+        ExpectSchemaName<Color>("Color");
+        ExpectSchemaName<Vec3d>("Vec3d");
+        ExpectSchemaName<Mat4d>("Mat4d");
+        EXPECT_FALSE(SchemaMathNameOf(DescribeType<float>()).has_value());
+        EXPECT_FALSE(SchemaMathNameOf(DescribeType<UIColor>()).has_value());
+    }
+
+    TEST(TypeDescTest, ADerivedDoubleTypeIsAMathValueOnlyWhenItSaysSo) {
+        EXPECT_EQ(MathTypeOf(DescribeType<NamedVec3d>()), MathType::Vec3d);
+        EXPECT_FALSE((SameAs<NamedVec3d, Vec3d>()));
+        EXPECT_EQ(MathTypeOf(DescribeType<SilentVec3d>()), std::nullopt);
+        EXPECT_FALSE(SchemaMathNameOf(DescribeType<SilentVec3d>()).has_value());
     }
 
     TEST(TypeDescTest, AnOpaqueTypeKeepsItsNameForMessages) {

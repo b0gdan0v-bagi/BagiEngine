@@ -4,9 +4,14 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Input/ImGuiItemIndex.h>
 #include <BECore/Math/Color.h>
+#include <BECore/Math/Mat4d.h>
+#include <BECore/Math/Quatd.h>
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
+#include <BECore/Math/Vec2d.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
+#include <BECore/Math/Vec4d.h>
 #include <BECore/Reflection/PropertyVisitorDispatch.h>
 #include <BECore/Reflection/XmlDeserializer.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
@@ -175,6 +180,33 @@ namespace BECore::Tests {
                 return nullptr;
             }
 
+            /// A vector of 2 and one of 3 numbers on one row each, dragged by their names, the second within its field's range
+            template <typename TVec2, typename TVec3>
+            void ExpectNumbersOfVectorsOnOneRowAndDraggedByName() {
+                TVec2 position{1, 2};
+                TVec3 scale{0.5, 0.5, 0.5};
+                _draw = [this, &position, &scale] {
+                    ImGuiPropertyVisitor visitor;
+                    Field(visitor, {}, position, "position");
+                    Field(visitor, {.hasRange = true, .rangeMin = 0.0, .rangeMax = 1.0}, scale, "scale");
+                };
+                Settle();
+                const float row = Require(Find("##0_x")).minY;
+                EXPECT_FLOAT_EQ(Require(Find("##0_y")).minY, row);
+                const float scaleRow = Require(Find("##1_x")).minY;
+                EXPECT_FLOAT_EQ(Require(Find("##1_z")).minY, scaleRow);
+
+                DragItem("y##label_0_y");
+
+                EXPECT_TRUE(_changed);
+                EXPECT_GT(position.y, 2.0);
+                EXPECT_EQ(position.x, 1.0);
+
+                DragItem("z##label_1_z", kLongDragPixels);
+                EXPECT_EQ(scale.z, 1.0);
+                EXPECT_EQ(scale.y, 0.5);
+            }
+
             ImGuiFontBuffers _buffers;
             ImGuiFonts _fonts;
             ImGuiItemIndex _index;
@@ -214,33 +246,28 @@ namespace BECore::Tests {
     }
 
     TEST_F(FieldDrawersMathTest, TheNumbersOfAVectorStandOnOneRowAndDragByTheirNamesWithinTheFieldsRange) {
-        Vec2 position{1.0f, 2.0f};
-        Vec3 scale{0.5f, 0.5f, 0.5f};
+        ExpectNumbersOfVectorsOnOneRowAndDraggedByName<Vec2, Vec3>();
+    }
+
+    TEST_F(FieldDrawersMathTest, TheNumbersOfADoubleVectorStandOnOneRowAndDragByTheirNamesWithinTheFieldsRange) {
+        ExpectNumbersOfVectorsOnOneRowAndDraggedByName<Vec2d, Vec3d>();
+    }
+
+    TEST_F(FieldDrawersMathTest, TheFourNumbersOfARectStandOnOneRowAndDragByTheirNamesWithAStep) {
         Rect area{0.0f, 0.0f, 10.0f, 10.0f};
-        _draw = [this, &position, &scale, &area] {
+        _draw = [this, &area] {
             ImGuiPropertyVisitor visitor;
-            Field(visitor, {}, position, "position");
-            Field(visitor, {.hasRange = true, .rangeMin = 0.0, .rangeMax = 1.0}, scale, "scale");
             Field(visitor, {.step = 5.0}, area, "area");
         };
         Settle();
-        const float row = Require(Find("##2_x")).minY;
-        for (const StringView item : {"##2_y", "##2_w", "##2_h"}) {
+        const float row = Require(Find("##0_x")).minY;
+        for (const StringView item : {"##0_y", "##0_w", "##0_h"}) {
             EXPECT_FLOAT_EQ(Require(Find(item)).minY, row) << String(item).c_str();
         }
 
-        DragItem("y##label_0_y");
-
-        EXPECT_TRUE(_changed);
-        EXPECT_GT(position.y, 2.0f);
-        EXPECT_FLOAT_EQ(position.x, 1.0f);
-
-        DragItem("z##label_1_z", kLongDragPixels);
-        EXPECT_FLOAT_EQ(scale.z, 1.0f);
-        EXPECT_FLOAT_EQ(scale.y, 0.5f);
-
         // With a step and no range a pixel moves the number by one step
-        DragItem("w##label_2_w", 8.0f);
+        DragItem("w##label_0_w", 8.0f);
+
         EXPECT_GT(area.w, 10.0f);
         EXPECT_FLOAT_EQ(std::fmod(area.w, 5.0f), 0.0f);
     }
@@ -264,23 +291,115 @@ namespace BECore::Tests {
         EXPECT_EQ(At(colors, 1).r, 10);
     }
 
+    TEST_F(FieldDrawersMathTest, AnOptionalAndTheElementsOfAListOfDoubleVectorsGetTheDrawerToo) {
+        Optional<Vec2d> offset = Vec2d{};
+        Vector<Vec3d> points{Vec3d{1, 2, 3}, Vec3d{1, 2, 3}};
+        _draw = [this, &offset, &points] {
+            ImGuiPropertyVisitor visitor;
+            Field(visitor, {}, offset, "offset");
+            ImGui::SetNextItemOpen(true);
+            Field(visitor, {}, points, "points");
+        };
+        Settle();
+
+        EXPECT_NE(Find("x##label_"), nullptr);
+        EXPECT_NE(Find("z##label_"), nullptr) << "the elements of the list stand on one row each";
+        DragItem("z##label_");
+
+        EXPECT_GT(At(points, 0).z, 3.0);
+        EXPECT_EQ(At(points, 0).x, 1.0);
+        EXPECT_EQ(At(points, 1).z, 3.0);
+    }
+
+    TEST_F(FieldDrawersMathTest, TheOtherDoubleTypesAreDrawnByTheGenericEditorAndADragChangesOneComponent) {
+        Vec4d vector{1, 2, 3, 4};
+        Quatd rotation{0.0, 0.0, 0.0, 1.0};
+        Mat4d matrix;
+        _draw = [this, &vector, &rotation, &matrix] {
+            ImGuiPropertyVisitor visitor;
+            ImGui::SetNextItemOpen(true);
+            Field(visitor, {}, vector, "vector");
+            ImGui::SetNextItemOpen(true);
+            Field(visitor, {}, rotation, "rotation");
+            ImGui::SetNextItemOpen(true);
+            Field(visitor, {}, matrix, "matrix");
+        };
+        Settle();
+        for (const StringView part : {"w##label_", "m00##label_", "m33##label_"}) {
+            EXPECT_NE(Find(part), nullptr) << String(part).c_str();
+        }
+        const Vec4d vectorBefore = vector;
+        const Quatd rotationBefore = rotation;
+        const Mat4d matrixBefore = matrix;
+
+        DragItem("m12##label_");
+
+        EXPECT_TRUE(_changed);
+        EXPECT_GT(matrix(1, 2), matrixBefore(1, 2));
+        for (size_t row = 0; row < Mat4d::kDimension; ++row) {
+            for (size_t column = 0; column < Mat4d::kDimension; ++column) {
+                if (row != 1 || column != 2) {
+                    EXPECT_EQ(matrix(row, column), matrixBefore(row, column)) << row << "," << column;
+                }
+            }
+        }
+        EXPECT_EQ(vector.x, vectorBefore.x);
+        EXPECT_EQ(rotation.w, rotationBefore.w);
+
+        // The first item of that name in the window is the vector's, the quaternion's comes after it
+        DragItem("y##label_");
+        EXPECT_GT(vector.y, vectorBefore.y);
+        EXPECT_EQ(vector.x, vectorBefore.x);
+        EXPECT_EQ(vector.z, vectorBefore.z);
+        EXPECT_EQ(vector.w, vectorBefore.w);
+        EXPECT_EQ(rotation.y, rotationBefore.y);
+    }
+
+    TEST_F(FieldDrawersMathTest, ADoubleKeepsItsPrecisionThroughFramesThatEditNothing) {
+        const double awkward = 0.1 + 1e-12;
+        Vec2d offset{awkward, -1e-17};
+        Vec3d position{awkward, 1e300, -1e-17};
+        Quatd rotation{awkward, 0.0, 0.0, 1.0};
+        _draw = [this, &offset, &position, &rotation] {
+            ImGuiPropertyVisitor visitor;
+            Field(visitor, {}, offset, "offset");
+            Field(visitor, {}, position, "position");
+            ImGui::SetNextItemOpen(true);
+            Field(visitor, {}, rotation, "rotation");
+        };
+
+        for (int i = 0; i < kManyFrames; ++i) {
+            Frame();
+        }
+
+        EXPECT_FALSE(_changed);
+        EXPECT_EQ(offset, (Vec2d{awkward, -1e-17}));
+        EXPECT_EQ(position, (Vec3d{awkward, 1e300, -1e-17}));
+        EXPECT_EQ(rotation.x, awkward);
+    }
+
     TEST_F(FieldDrawersMathTest, AReadOnlyColourAndVectorTakeNoDrag) {
         UIColor color = UIColor::FromToken("primary"_intern);
         Vec2 position{1.0f, 2.0f};
-        _draw = [this, &color, &position] {
+        Vec3d point{1.0, 2.0, 3.0};
+        _draw = [this, &color, &position, &point] {
             ImGuiPropertyVisitor visitor;
             Field(visitor, {.readOnly = true}, color, "tint");
             Field(visitor, {.readOnly = true}, position, "position");
+            Field(visitor, {.readOnly = true}, point, "point");
         };
 
         DragItem("##X");
         DragItem("##1_x");
         DragItem("x##label_1_x");
+        DragItem("##2_x");
+        DragItem("z##label_2_z");
 
         EXPECT_FALSE(_changed);
         EXPECT_EQ(color.r, 0);
         EXPECT_TRUE(color.HasToken());
         EXPECT_FLOAT_EQ(position.x, 1.0f);
+        EXPECT_EQ(point, (Vec3d{1.0, 2.0, 3.0}));
     }
 
     TEST_F(FieldDrawersMathTest, TheTooltipOfAVectorShowsOnceOverItsRow) {
@@ -291,6 +410,16 @@ namespace BECore::Tests {
         };
 
         EXPECT_EQ(CountOf(TextOver("##0_x"), "where it is"), 1u) << _text.c_str();
+    }
+
+    TEST_F(FieldDrawersMathTest, TheTooltipOfADoubleVectorShowsOnceOverItsRow) {
+        Vec3d position;
+        _draw = [this, &position] {
+            ImGuiPropertyVisitor visitor;
+            Field(visitor, {.tooltip = "where it is"}, position, "position");
+        };
+
+        EXPECT_EQ(CountOf(TextOver("##0_y"), "where it is"), 1u) << _text.c_str();
     }
 
     TEST_F(FieldDrawersMathTest, TheAnchorOverridesOfAUIElementStyleGetTheVectorDrawer) {
@@ -357,11 +486,24 @@ namespace BECore::Tests {
         UIColor color = UIColor::FromToken("primary"_intern);
         Vec3 position;
         Rect area;
-        _draw = [this, &color, &position, &area] {
+        Vec2d offset;
+        Vec3d point;
+        Vec4d vector;
+        Quatd rotation;
+        Mat4d matrix;
+        _draw = [&] {
             ImGuiPropertyVisitor visitor;
             Field(visitor, {}, color, "tint");
             Field(visitor, {.tooltip = "where it is"}, position, "position");
             Field(visitor, {}, area, "area");
+            Field(visitor, {}, offset, "offset");
+            Field(visitor, {}, point, "point");
+            ImGui::SetNextItemOpen(true);
+            Field(visitor, {}, vector, "vector");
+            ImGui::SetNextItemOpen(true);
+            Field(visitor, {}, rotation, "rotation");
+            ImGui::SetNextItemOpen(true);
+            Field(visitor, {}, matrix, "matrix");
         };
         _index.Disarm();  // the index copies the labels
         Settle();

@@ -43,7 +43,7 @@ namespace BECore {
 
     /// `Color` and `UIColor`
     void AddColorFieldDrawers(FieldDrawerList& drawers);
-    /// `Vec2`, `Vec3` and `Rect`
+    /// `Vec2`, `Vec3`, `Rect` and the double `Vec2d`, `Vec3d`; `Vec4`, `Quat`, `Vec4d`, `Quatd` and `Mat4d` take the generic editor
     void AddVectorFieldDrawers(FieldDrawerList& drawers);
     /// `UIAnchor`
     void AddAnchorFieldDrawers(FieldDrawerList& drawers);
