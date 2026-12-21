@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- A crate of the 3D physics scene: a box of 0.7 m on every side, drawn and collided as the same box; the planks of assets/textures/demo_crate.png come out in their own colours under a white tint -->
-<node contentVersion="8" name="DemoCrate3D">
+<node contentVersion="9" name="DemoCrate3D">
   <components>
     <component type="TransformComponent" />
     <component type="MeshRendererComponent" shape="Box">

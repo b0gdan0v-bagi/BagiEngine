@@ -35,7 +35,7 @@ The file is `docs/guide/examples/prefab/config/nodes/Badge.xml`, and in a game i
 <!-- source: docs/guide/examples/prefab/config/nodes/Badge.xml -->
 ```xml
 <?xml version="1.0"?>
-<node contentVersion="8" name="Badge">
+<node contentVersion="9" name="Badge">
   <components>
     <component type="TransformComponent" x="0" y="0" />
     <component type="RectComponent" width="220" height="44" />
@@ -356,7 +356,7 @@ Write a second node file, `$HOME/bagi-nested/config/nodes/Pair.xml`. It holds tw
 <!-- illustration: a new file in the copy; the example folder holds only Badge.xml -->
 ```xml
 <?xml version="1.0"?>
-<node contentVersion="8" name="Pair">
+<node contentVersion="9" name="Pair">
   <components>
     <component type="TransformComponent" x="0" y="0" />
   </components>

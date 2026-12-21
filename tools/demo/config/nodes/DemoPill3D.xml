@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- A capsule of the 3D physics scene, standing along Y: 0.5 m across and 1 m from end to end. The picture is the model assets/models/demo_pill.glb (the engine has no capsule shape); the collider is
      the exact capsule and does not read the renderer -->
-<node contentVersion="8" name="DemoPill3D">
+<node contentVersion="9" name="DemoPill3D">
   <components>
     <component type="TransformComponent" />
     <component type="ModelRendererComponent" model="assets/models/demo_pill.glb" />

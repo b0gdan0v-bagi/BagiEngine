@@ -31,8 +31,16 @@ namespace BECore::Tests {
             }
         }
 
+        void RenameOld(XmlTextDocument& document, StringView /*fileName*/, MigrationContext& context) {
+            RefuseBad(document, context);
+            for (auto* element : document.Root().FindAll([](const Migrate::XmlTextElement& child) { return child.Name() == "old"; })) {
+                element->Rename("new");
+                context.Report(element, "renamed");
+            }
+        }
+
         MigrationRegistry Registry() {
-            const Array<MigrationStep, 1> steps{MigrationStep{1, "refuse-bad", &RefuseBad}};
+            const Array<MigrationStep, 1> steps{MigrationStep{1, "refuse-bad", &RefuseBad, Migrate::kEngineTrack, "", &RenameOld}};
             auto registry = MigrationRegistry::Create(steps);
             EXPECT_TRUE(registry.has_value());
             return std::move(*registry);
@@ -118,12 +126,39 @@ namespace BECore::Tests {
         EXPECT_EQ(report.exitCode, Migrate::kMigrationExitError);
         EXPECT_EQ(report.errors, String("config/SceneConfig.xml:1: refuse-bad: cannot\n"
                                         "config/SceneConfig.xml: not changed: a step failed\n"
-                                        "project.xml: not stamped: a content file of its project failed\n"));
+                                        "project.xml: not stamped: a file of its project failed\n"));
         EXPECT_EQ(Read("config/SceneConfig.xml"), String(kRefusedScene));
         EXPECT_EQ(Read("project.xml"), String(kManifest));
         // A manifest holds back what is below its own folder, which for the root is everything
         EXPECT_EQ(Read("other/config/SceneConfig.xml"), String(kMigratedScene));
         EXPECT_EQ(Read("other/project.xml"), String(kMigratedManifest));
+    }
+
+    TEST_F(MigrationRunTest, ADocumentIsRewrittenWithoutAStamp) {
+        Write("config/Panel.xml", "<PanelAsset><old/></PanelAsset>\n");
+        Write("config/Rules.xml", "<Bindings/>\n");
+
+        const MigrationRunReport checked = Run({.check = true});
+        const MigrationRunReport report = Run();
+
+        EXPECT_NE(checked.output.find("config/Panel.xml: needs migration (refuse-bad)\n"), String::npos) << checked.output.c_str();
+        EXPECT_EQ(report.exitCode, Migrate::kMigrationExitOk);
+        EXPECT_NE(report.output.find("config/Panel.xml: refuse-bad: 1 element\n"), String::npos) << report.output.c_str();
+        EXPECT_NE(report.output.find("1 content file, 2 documents, 1 project manifest: 3 changed, 1 current, 0 failed"), String::npos) << report.output.c_str();
+        EXPECT_EQ(Read("config/Panel.xml"), String("<PanelAsset><new/></PanelAsset>\n"));
+        EXPECT_EQ(Read("config/Rules.xml"), String("<Bindings/>\n"));
+        EXPECT_NE(Run().output.find("0 changed, 4 current"), String::npos);
+    }
+
+    TEST_F(MigrationRunTest, AFailedDocumentHoldsTheStampOfItsProject) {
+        Write("config/Panel.xml", "<PanelAsset><bad/></PanelAsset>\n");
+
+        const MigrationRunReport report = Run();
+
+        EXPECT_EQ(report.exitCode, Migrate::kMigrationExitError);
+        EXPECT_NE(report.errors.find("config/Panel.xml:1: refuse-bad: cannot\n"), String::npos) << report.errors.c_str();
+        EXPECT_EQ(Read("config/Panel.xml"), String("<PanelAsset><bad/></PanelAsset>\n"));
+        EXPECT_EQ(Read("project.xml"), String(kManifest));
     }
 
     TEST_F(MigrationRunTest, ACheckWritesNothingAndSaysWhatNeedsAStep) {

@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- What BagiPlayer shows without a project; a project's own SceneConfig.xml replaces this file as a whole (tools/player/CLAUDE.md) -->
-<SceneManager contentVersion="8">
+<SceneManager contentVersion="9">
   <scenes>
     <scene type="Scene" name="NoProject" viewWidth="1280" viewHeight="720">
       <nodes>

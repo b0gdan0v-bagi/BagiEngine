@@ -45,6 +45,14 @@ namespace BECore::Migrate {
     [[nodiscard]] MigrationFileResult ProcessContentFile(StringView rel, StringView bytes, const MigrationRegistry& registry);
 
     /**
+     * @brief Runs `documents` of every step of every track over a file that carries no version, and stamps nothing
+     *
+     * `applied` holds the steps that changed or reported something; `after` is there only when the text changes. The first step
+     * that fails ends the run over the file, which then has no new text.
+     */
+    [[nodiscard]] MigrationFileResult ProcessDocumentFile(StringView rel, StringView bytes, const MigrationRegistry& registry);
+
+    /**
      * @brief The stamp of a project manifest, which no step edits
      *
      * None for a document that is no manifest, and for one that does not parse and so cannot say which it is (the engine reports

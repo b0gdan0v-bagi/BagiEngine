@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Lantern Row: the night, five lanterns and their buttons; the rules are assets/scripts/lanterns.luau -->
-<SceneManager contentVersion="8">
+<SceneManager contentVersion="9">
   <scenes>
     <scene type="Scene" name="Main" viewWidth="1280" viewHeight="720">
       <nodes>

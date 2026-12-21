@@ -28,11 +28,11 @@ python3 engine/tools/migrate/migrate.py [FOLDER | --root DIR] [--check] [--diff]
 
 ## The format version
 
-A **content file** is an `*.xml` with a `config` folder in its path whose root element is `SceneManager` (a `SceneConfig.xml`) or `node` (a node file of `config/nodes/`). Its root carries `contentVersion="N"`; absent is 1 (the format before versions), `0` is older than anything and malformed is an error of the file. The engine has one number, `kContentVersion` (`BECore/Config/ContentVersion.h`, the contract of the loader in `src/Modules/BECore/Config/CLAUDE.md`), and its steps end there. Other files (`UIConfig.xml`, `TextureLibrary.xml`, ...) are not content files and no step touches them; the first step that needs one adds its root element to `IsContentRoot`, with a rule in this file.
+A **content file** is an `*.xml` with a `config` folder in its path whose root element is `SceneManager` (a `SceneConfig.xml`) or `node` (a node file of `config/nodes/`). Its root carries `contentVersion="N"`; absent is 1 (the format before versions), `0` is older than anything and malformed is an error of the file. The engine has one number, `kContentVersion` (`BECore/Config/ContentVersion.h`, the contract of the loader in `src/Modules/BECore/Config/CLAUDE.md`), and its steps end there. Other files (`UIConfig.xml`, `TextureLibrary.xml`, ...) are not content files. A step rewrites some of them as **documents** (bindings documents, panel assets: `src/Modules/BECore/Migrate/CLAUDE.md`, "Steps"): they carry no version and get no stamp, `--check` exits 1 when one would change, and the summary line counts them apart.
 
 Inline XML in the C++ strings of a test is not a content file; the tool does not see it.
 
-**Project manifest.** A `project.xml` with a `<project startScene="...">` root (`tools/player/CLAUDE.md`) records `contentVersion` too. No step edits it: an absent or older one is stamped after every content file below its folder came through (`--check` counts it, a newer one is an error). So a bump's `--root .` also moves the projects and templates of the engine.
+**Project manifest.** A `project.xml` with a `<project startScene="...">` root (`tools/player/CLAUDE.md`) records `contentVersion` too. No step edits it: an absent or older one is stamped after every content file below its folder came through (`--check` counts it, a newer one is an error; a failed document below its folder holds it back too). So a bump's `--root .` also moves the projects and templates of the engine.
 
 ## A game's own steps
 

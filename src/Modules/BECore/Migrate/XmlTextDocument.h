@@ -107,8 +107,16 @@ namespace BECore::Migrate {
          * goes last: after a space, or on a line of its own with the indentation of the others when the start tag spans lines.
          */
         void Set(StringView name, StringView value);
+        /**
+         * @brief Writes the source text of the value of an existing attribute, for an edit that keeps the references around it
+         *
+         * False when there is no such attribute or @p raw holds its quote or a `<`.
+         */
+        bool SetRaw(StringView name, StringView raw);
         /// Removes an attribute with the whitespace before it; false when there was none
         bool Remove(StringView name);
+        /// Gives an attribute another name in its place; false when there is none of @p name or one of @p to already
+        bool RenameAttribute(StringView name, StringView to);
         void Rename(StringView name);
 
         /**

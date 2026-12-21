@@ -1,0 +1,7 @@
+<!-- No level game: `game.` here is a path through a field or a text of the game's own -->
+<Bindings>
+  <context ui="BindingUi" view="TableFacts"/>
+  <bindings>
+    <binding on="game.scored" when="game.score > 0" call="game.Show" args="view.game.id"/>
+  </bindings>
+</Bindings>

@@ -14,6 +14,7 @@ namespace BECore::Migrate {
             {5, "scene-component-enabled", &MigrateComponentEnabled, kEngineTrack, "S0005ComponentEnabled.cpp"},
             {6, "transform-3d", &MigrateTransform3D, kEngineTrack, "S0006Transform3D.cpp"},
             {7, "node-override-patches", &MigrateNodeOverridePatches, kEngineTrack, "S0007NodeOverridePatches.cpp"},
+            {8, "app-and-play-names", &MigrateAppNames, kEngineTrack, "S0008AppNames.cpp", &MigrateAppNameDocuments},
         };
 
     }  // namespace

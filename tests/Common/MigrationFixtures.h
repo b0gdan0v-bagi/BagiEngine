@@ -78,6 +78,52 @@ namespace BECore::Tests::MigrationTwin {
         return run;
     }
 
+    /// What the documents rule of the engine's step from @p fromVersion makes of a document named @p fileName
+    inline StepRun RunDocumentStep(uint32_t fromVersion, StringView fileName, StringView source) {
+        StepRun run;
+        auto parsed = Migrate::XmlTextDocument::Parse(source);
+        if (!parsed) {
+            ADD_FAILURE() << parsed.error().ToString().c_str();
+            return run;
+        }
+        for (const Migrate::MigrationStep& step : Migrate::EngineMigrationSteps()) {
+            if (step.fromVersion != fromVersion || step.documents == nullptr) {
+                continue;
+            }
+            Migrate::MigrationContext context;
+            step.documents(**parsed, fileName, context);
+            run.text = (*parsed)->ToText();
+            run.notes = std::move(context.Notes());
+            run.failures = std::move(context.Failures());
+            return run;
+        }
+        ADD_FAILURE() << "no step over documents from version " << fromVersion;
+        return run;
+    }
+
+    /// ExpectStepFixtures for the documents rule; @p fileNameOf gives the name a case's file has in a project
+    inline void ExpectDocumentFixtures(uint32_t fromVersion, const Path& folder, String (*fileNameOf)(StringView caseName)) {
+        for (const String& name : CaseNames(folder)) {
+            SCOPED_TRACE(name.c_str());
+            const String after = ReadFile(folder / Format("{}.after.xml", name));
+            const StepRun migrated = RunDocumentStep(fromVersion, fileNameOf(name), ReadFile(folder / Format("{}.before.xml", name)));
+            EXPECT_TRUE(migrated.failures.empty());
+            EXPECT_STREQ(migrated.text.c_str(), after.c_str());
+            const StepRun again = RunDocumentStep(fromVersion, fileNameOf(name), after);
+            EXPECT_STREQ(again.text.c_str(), after.c_str());
+            EXPECT_TRUE(again.notes.empty());
+            EXPECT_TRUE(again.failures.empty());
+        }
+        for (const String& name : RefusalNames(folder)) {
+            SCOPED_TRACE(name.c_str());
+            auto registry = Migrate::MigrationRegistry::Create(Migrate::EngineMigrationSteps());
+            ASSERT_TRUE(registry.has_value()) << registry.error().c_str();
+            const Migrate::MigrationFileResult refused = Migrate::ProcessDocumentFile(fileNameOf(name), ReadFile(folder / Format("{}.before.xml", name)), *registry);
+            EXPECT_FALSE(refused.failures.empty());
+            EXPECT_FALSE(refused.after.has_value());
+        }
+    }
+
     /// The values of @p attribute (empty where it is absent) of the elements of @p source whose @p key is @p value
     inline Vector<String> ValuesWhere(StringView source, StringView key, StringView value, StringView attribute) {
         Vector<String> values;

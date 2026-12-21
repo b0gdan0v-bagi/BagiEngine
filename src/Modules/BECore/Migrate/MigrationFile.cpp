@@ -79,6 +79,43 @@ namespace BECore::Migrate {
         return result;
     }
 
+    MigrationFileResult ProcessDocumentFile(StringView rel, StringView bytes, const MigrationRegistry& registry) {
+        MigrationFileResult result;
+        result.rel = String(rel);
+        auto parsed = XmlTextDocument::Parse(bytes);
+        if (!parsed) {
+            result.error = Format("{}:{}", rel, parsed.error().ToString());
+            return result;
+        }
+        XmlTextDocument& document = **parsed;
+        const StringView fileName = rel.substr(rel.find_last_of('/') + 1);
+        String text(bytes);
+        for (const MigrationTrack& track : registry.Tracks()) {
+            for (const MigrationStep& step : track.steps) {
+                if (step.documents == nullptr) {
+                    continue;
+                }
+                MigrationContext context;
+                step.documents(document, fileName, context);
+                if (!context.Failures().empty()) {
+                    for (MigrationNote& note : context.Failures()) {
+                        result.failures.push_back(MigrationFailure{step, std::move(note)});
+                    }
+                    return result;
+                }
+                String changed = document.ToText();
+                if (changed != text || !context.Notes().empty()) {
+                    result.applied.push_back(MigrationApplied{step, std::move(context.Notes())});
+                    text = std::move(changed);
+                }
+            }
+        }
+        if (StringView(text) != bytes) {
+            result.after = std::move(text);
+        }
+        return result;
+    }
+
     Optional<MigrationFileResult> ProcessManifest(StringView rel, StringView bytes, const MigrationRegistry& registry) {
         auto parsed = XmlTextDocument::Parse(bytes);
         if (!parsed) {

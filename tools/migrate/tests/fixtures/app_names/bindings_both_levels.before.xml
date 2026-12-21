@@ -1,0 +1,6 @@
+<Bindings>
+  <context app="MyGame" game="MyFacts"/>
+  <bindings>
+    <binding on="ActionEvent" call="game.Show"/>
+  </bindings>
+</Bindings>
