@@ -12,20 +12,20 @@ namespace BECore::Tests {
         void WriteBundle(const Path& bundle, StringView stamp) {
             WriteFile(bundle / "bagi-package.txt", "Game\n");
             WriteFile(bundle / "content/engine/config/A.xml", "<engine/>");
-            WriteFile(bundle / "content/game/assets/b.png", "png");
-            WriteFile(bundle / "bagi-files.txt", Format("{}\nbagi-package.txt\ncontent/engine/config/A.xml\ncontent/game/assets/b.png\n", stamp));
+            WriteFile(bundle / "content/app/assets/b.png", "png");
+            WriteFile(bundle / "bagi-files.txt", Format("{}\nbagi-package.txt\ncontent/engine/config/A.xml\ncontent/app/assets/b.png\n", stamp));
         }
 
     }  // namespace
 
     TEST(BundledContentTest, IndexGivesTheStampAndTheFilesInOrder) {
-        const auto index = ParseBundleIndex("abc\r\nbagi-package.txt\ncontent/game/config/A.xml\n\n");
+        const auto index = ParseBundleIndex("abc\r\nbagi-package.txt\ncontent/app/config/A.xml\n\n");
 
         ASSERT_TRUE(index.has_value());
         EXPECT_EQ(index->stamp, "abc");
         ASSERT_EQ(index->files.size(), 2u);
         EXPECT_EQ(index->files[0], "bagi-package.txt");
-        EXPECT_EQ(index->files[1], "content/game/config/A.xml");
+        EXPECT_EQ(index->files[1], "content/app/config/A.xml");
     }
 
     TEST(BundledContentTest, IndexRefusesAPathThatLeavesTheBundle) {
@@ -45,7 +45,7 @@ namespace BECore::Tests {
         ASSERT_TRUE(UnpackBundle(source, destination).has_value());
 
         EXPECT_EQ(ReadFile(destination / "content/engine/config/A.xml"), "<engine/>");
-        EXPECT_EQ(ReadFile(destination / "content/game/assets/b.png"), "png");
+        EXPECT_EQ(ReadFile(destination / "content/app/assets/b.png"), "png");
         EXPECT_EQ(ReadFile(destination / "bagi-files.txt"), ReadFile(source / "bagi-files.txt"));
     }
 
@@ -68,12 +68,12 @@ namespace BECore::Tests {
         const Path destination(folder.PathOf("storage"));
         WriteBundle(source, "one");
         ASSERT_TRUE(UnpackBundle(source, destination).has_value());
-        WriteFile(destination / "content/game/config/Old.xml", "<old/>");
+        WriteFile(destination / "content/app/config/Old.xml", "<old/>");
         WriteBundle(source, "two");
 
         ASSERT_TRUE(UnpackBundle(source, destination).has_value());
 
-        EXPECT_FALSE(GetFileInfo((destination / "content/game/config/Old.xml").View()).has_value());
+        EXPECT_FALSE(GetFileInfo((destination / "content/app/config/Old.xml").View()).has_value());
         EXPECT_EQ(ReadFile(destination / "content/engine/config/A.xml"), "<engine/>");
     }
 
@@ -82,7 +82,7 @@ namespace BECore::Tests {
         const Path source(folder.PathOf("apk"));
         const Path destination(folder.PathOf("storage"));
         WriteBundle(source, "one");
-        static_cast<void>(RemoveFile((source / "content/game/assets/b.png").View()));
+        static_cast<void>(RemoveFile((source / "content/app/assets/b.png").View()));
 
         EXPECT_FALSE(UnpackBundle(source, destination).has_value());
 
@@ -102,7 +102,7 @@ namespace BECore::Tests {
         const Path source(folder.PathOf("apk"));
         const Path storage(folder.PathOf("storage"));
         WriteBundle(storage / BundleLayout::kFolder, "old");
-        WriteFile(storage / BundleLayout::kFolder / "content/game/config/Old.xml", "<old/>");
+        WriteFile(storage / BundleLayout::kFolder / "content/app/config/Old.xml", "<old/>");
         WriteBundle(source, "new");
 
         const auto unpacked = UnpackBundleIntoStorage(source, storage);
@@ -164,7 +164,7 @@ namespace BECore::Tests {
         EXPECT_FALSE(UnpackBundle(bundle, bundle).has_value());
 
         EXPECT_EQ(ReadFile(bundle / "content/engine/config/A.xml"), "<engine/>");
-        EXPECT_EQ(ReadFile(bundle / "bagi-files.txt"), "one\nbagi-package.txt\ncontent/engine/config/A.xml\ncontent/game/assets/b.png\n");
+        EXPECT_EQ(ReadFile(bundle / "bagi-files.txt"), "one\nbagi-package.txt\ncontent/engine/config/A.xml\ncontent/app/assets/b.png\n");
     }
 
     TEST(BundledContentTest, DesktopHasNoMobileStorage) {

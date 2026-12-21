@@ -113,7 +113,7 @@ namespace BECore {
         }
         static const bool sealed = [] {
             const Optional<PackagedContentRoots> packaged = FindPackagedContentRoots(ExecutableDirectory());
-            return packaged && (packaged->editor || packaged->app);
+            return packaged && (packaged->editor || packaged->bundle);
         }();
         return sealed;
     }

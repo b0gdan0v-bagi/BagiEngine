@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "changelog"))
 import changelog  # noqa: E402
 import package_desktop  # noqa: E402
 import scenes  # noqa: E402
-from package_desktop import CONTENT_FOLDER, ENGINE_FOLDER, GAME_FOLDER, MARKER_NAME, NOTICES_NAME, Manifest, PackageError, Runner  # noqa: E402
+from package_desktop import APP_FOLDER, CONTENT_FOLDER, ENGINE_FOLDER, MARKER_NAME, NOTICES_NAME, Manifest, PackageError, Runner  # noqa: E402
 
 APP_NAME = "BagiEngine"
 BUNDLE_NAME = f"{APP_NAME}.app"  # the editor's
@@ -38,7 +38,7 @@ DOCUMENTS_USAGE = "BagiEngine opens and saves the project folders you choose."
 PLATFORM_FOLDER = "platform"
 # The marker's second line: the program keeps its writes out of a package of the editor, and out of a game's app
 EDITOR_LINE = "editor"
-APP_LINE = "app"
+BUNDLE_LINE = "app"
 # The identity the macOS apps are signed with, the environment variable that names another one, and what codesign takes for none
 SIGNING_IDENTITY = "BagiEngine Mac"
 SIGNING_IDENTITY_VARIABLE = "BAGIENGINE_MAC_IDENTITY"
@@ -220,11 +220,11 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, game: boo
     shutil.copy2(manifest.executable, binaries_folder / manifest.executable.name)
     binaries.append(binaries_folder / manifest.executable.name)
     # The executable reads Resources/content because of the marker beside it
-    (resources / MARKER_NAME).write_text(f"{manifest.executable.name}\n{APP_LINE if game else EDITOR_LINE}\n", encoding="utf-8")
+    (resources / MARKER_NAME).write_text(f"{manifest.executable.name}\n{BUNDLE_LINE if game else EDITOR_LINE}\n", encoding="utf-8")
     shutil.copyfile(manifest.notices, resources / NOTICES_NAME)
     shutil.copyfile(app_icon(manifest.app_root), resources / ICON_FILE)
     if game:
-        for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.app_root)):
+        for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
             package_desktop.copy_content(root, resources / CONTENT_FOLDER / name, checkpoint)
     else:
         copy_editor_content(manifest, resources / CONTENT_FOLDER, checkpoint)
@@ -234,7 +234,7 @@ def _assemble(manifest: Manifest, app: Path, version: str, build: int, game: boo
 def copy_editor_content(manifest: Manifest, content: Path, checkpoint: Callable[[], None]) -> None:
     """Copies the content of the two roots into `content`, the game's templates of new projects among it."""
     package_desktop.copy_content(manifest.engine_root, content / ENGINE_FOLDER, checkpoint)
-    package_desktop.copy_content(manifest.app_root, content / GAME_FOLDER, checkpoint, (*package_desktop.MOUNT_FOLDERS, TEMPLATES_FOLDER))
+    package_desktop.copy_content(manifest.app_root, content / APP_FOLDER, checkpoint, (*package_desktop.MOUNT_FOLDERS, TEMPLATES_FOLDER))
 
 
 def _dependencies(listing: str) -> list[str]:

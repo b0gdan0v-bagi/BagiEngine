@@ -131,7 +131,7 @@ def test_the_package_lacks_the_excluded_scenes_and_the_sources_keep_them(tmp_pat
     assert export_without(game, "Level", "Last") == 0
 
     content = game.project / "dist" / f"{TARGET}-debug" / "content"
-    assert list(scenes_of(content / "game" / "config" / "SceneConfig.xml")) == ["Menu", "Credits & thanks"]
+    assert list(scenes_of(content / "app" / "config" / "SceneConfig.xml")) == ["Menu", "Credits & thanks"]
     assert [tree(root) for root in (game.engine_root, game.app_root)] == sources
 
 
@@ -141,7 +141,7 @@ def test_the_cook_reads_content_without_the_excluded_scenes(tmp_path):
 
     def cook(command, cwd):
         out = Path(command[0]).parent
-        cooked.append(list(scenes_of(out / "content" / "game" / "config" / "SceneConfig.xml")))
+        cooked.append(list(scenes_of(out / "content" / "app" / "config" / "SceneConfig.xml")))
         return 1
 
     with pytest.raises(package_desktop.PackageError):

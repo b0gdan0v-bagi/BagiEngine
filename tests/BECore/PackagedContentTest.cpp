@@ -15,7 +15,7 @@ namespace BECore::Tests {
         // The names are literals on purpose: tools/export/ writes them, so a rename on one side only has to fail here
         void WriteContent(const Path& package) {
             WriteFile(package / "content/engine/config/A.xml", "<engine/>");
-            WriteFile(package / "content/game/config/A.xml", "<game/>");
+            WriteFile(package / "content/app/config/A.xml", "<app/>");
         }
 
         /// BAGI_PACKAGE_USER_DIR set to @p value; what the run was started with comes back with the object
@@ -45,7 +45,7 @@ namespace BECore::Tests {
 
     }  // namespace
 
-    TEST(PackagedContentTest, MarkedFolderGivesItsContentWithTheGameAboveTheEngine) {
+    TEST(PackagedContentTest, MarkedFolderGivesItsContentWithTheAppAboveTheEngine) {
         const TestTempFolder folder("PackagedContentMarked");
         const Path package(folder.PathOf("package"));
         WriteContent(package);
@@ -56,12 +56,12 @@ namespace BECore::Tests {
         ASSERT_TRUE(roots.has_value());
         FileSystem files;
         files.AddContentRoot(roots->engine);
-        files.AddContentRoot(roots->game);
+        files.AddContentRoot(roots->app);
         files.Initialize();
         const Vector<Path> layers = files.GetMountLayers(MountPoints::config);
         ASSERT_EQ(layers.size(), 2u);
         EXPECT_EQ(layers[0], AbsoluteNormalPath(package / "content/engine/config"));
-        EXPECT_EQ(layers[1], AbsoluteNormalPath(package / "content/game/config"));
+        EXPECT_EQ(layers[1], AbsoluteNormalPath(package / "content/app/config"));
     }
 
     TEST(PackagedContentTest, EmptyFolderWithoutMarkerGivesNothing) {
@@ -113,17 +113,17 @@ namespace BECore::Tests {
 
         EXPECT_TRUE(read("Game\neditor\n").editor);
         EXPECT_TRUE(read("Game.exe\r\neditor\r\n").editor);
-        EXPECT_FALSE(read("Game\neditor\n").app);
+        EXPECT_FALSE(read("Game\neditor\n").bundle);
 
-        const PackagedContentRoots app = read("Game\r\napp\r\n");
-        EXPECT_TRUE(app.app);
-        EXPECT_FALSE(app.editor);
-        EXPECT_EQ(app.program, "Game");
+        const PackagedContentRoots bundle = read("Game\r\napp\r\n");
+        EXPECT_TRUE(bundle.bundle);
+        EXPECT_FALSE(bundle.editor);
+        EXPECT_EQ(bundle.program, "Game");
 
         for (const StringView flat : {"Game\n", "editor\n", "app\n"}) {
             const PackagedContentRoots roots = read(flat);
             EXPECT_FALSE(roots.editor) << String(flat).c_str();
-            EXPECT_FALSE(roots.app) << String(flat).c_str();
+            EXPECT_FALSE(roots.bundle) << String(flat).c_str();
         }
     }
 
@@ -153,7 +153,7 @@ namespace BECore::Tests {
         WriteContent(package);
         FileSystem files;
         files.AddContentRoot(package / "content/engine");
-        files.AddContentRoot(package / "content/game");
+        files.AddContentRoot(package / "content/app");
         ASSERT_TRUE(files.SetContentOverlay(PackageNoProjectOverlay(user)).has_value());
         files.Initialize();
 

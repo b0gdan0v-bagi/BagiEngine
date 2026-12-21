@@ -72,8 +72,8 @@ FILES = {
     "BagiEngine.exe", "vulkan-1.dll", "bagi-package.txt", "THIRD_PARTY_NOTICES.txt",
     "content/engine/config/App.xml", "content/engine/config/shaders/Draw.shader",
     "content/engine/config/shaders/Layer0.shaderbin", "content/engine/assets/art/engine.png",
-    "content/game/config/App.xml", "content/game/config/shaders/Layer1.shaderbin",
-    "content/game/assets/art/game.png", "content/game/templates/empty/project.xml",
+    "content/app/config/App.xml", "content/app/config/shaders/Layer1.shaderbin",
+    "content/app/assets/art/game.png", "content/app/templates/empty/project.xml",
     "content/platform/config/ApplicationConfig.xml",
 }
 

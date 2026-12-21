@@ -20,7 +20,7 @@ import scenes
 MARKER_NAME = "bagi-package.txt"
 CONTENT_FOLDER = "content"
 ENGINE_FOLDER = "engine"
-GAME_FOLDER = "game"
+APP_FOLDER = "app"
 
 MOUNT_FOLDERS = ("config", "assets")
 NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
@@ -145,7 +145,7 @@ def _assemble(manifest: Manifest, folder: Path, checkpoint: Callable[[], None]) 
     for library in manifest.libraries:
         shutil.copy(library.source, folder / library.name)
     shutil.copyfile(manifest.notices, folder / NOTICES_NAME)
-    for name, root in ((ENGINE_FOLDER, manifest.engine_root), (GAME_FOLDER, manifest.app_root)):
+    for name, root in ((ENGINE_FOLDER, manifest.engine_root), (APP_FOLDER, manifest.app_root)):
         copy_content(root, folder / CONTENT_FOLDER / name, checkpoint)
 
 
@@ -154,7 +154,7 @@ def cooked_layers(executable: Path, content: Path, runner: Runner) -> Iterator[l
     """Has the packaged `executable` cook the packaged `content` and gives, per layer, its config/ and the cooked folder of it.
     The cooked folders are gone when the block ends."""
     # The cook numbers the layers it sees, lowest first: a root without config/ is none
-    configs = [content / name / "config" for name in (ENGINE_FOLDER, GAME_FOLDER)]
+    configs = [content / name / "config" for name in (ENGINE_FOLDER, APP_FOLDER)]
     configs = [config for config in configs if config.is_dir()]
     with tempfile.TemporaryDirectory(prefix=COOK_TEMP_PREFIX) as cooked_root:
         # In the temp folder: the cook of a game leaves a log file in its working directory, which is no part of a package
@@ -227,7 +227,7 @@ def package(manifest_file: Path, out_dir: Path, *, release: bool, project_dir: P
     with partial_package(out) as partial:
         _assemble(manifest, partial, checkpoint)
         if excluded_scenes:
-            layers = [partial / CONTENT_FOLDER / name / "config" for name in (ENGINE_FOLDER, GAME_FOLDER)]
+            layers = [partial / CONTENT_FOLDER / name / "config" for name in (ENGINE_FOLDER, APP_FOLDER)]
             scenes.exclude_scenes(layers, excluded_scenes)
         if release:
             cook_content(partial / manifest.executable.name, partial / CONTENT_FOLDER, runner)

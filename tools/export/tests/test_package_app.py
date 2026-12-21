@@ -121,8 +121,8 @@ def test_the_package_is_a_bundle_and_its_zip(tmp_path):
         "Resources/bagi-package.txt", "Resources/THIRD_PARTY_NOTICES.txt", "Resources/AppIcon.icns",
         "Resources/content/engine/config/App.xml", "Resources/content/engine/config/shaders/Draw.shader",
         "Resources/content/engine/config/shaders/Layer0.shaderbin", "Resources/content/engine/assets/art/engine.png",
-        "Resources/content/game/config/App.xml", "Resources/content/game/config/shaders/Layer1.shaderbin",
-        "Resources/content/game/assets/art/game.png", "Resources/content/game/templates/empty/project.xml",
+        "Resources/content/app/config/App.xml", "Resources/content/app/config/shaders/Layer1.shaderbin",
+        "Resources/content/app/assets/art/game.png", "Resources/content/app/templates/empty/project.xml",
         "Resources/content/platform/config/ApplicationConfig.xml",
     }
 
@@ -504,8 +504,8 @@ def test_a_game_app_is_named_after_its_target(tmp_path):
         "Resources/content/engine/config/App.xml", "Resources/content/engine/config/ApplicationConfig.xml",
         "Resources/content/engine/config/shaders/Draw.shader", "Resources/content/engine/config/shaders/Layer0.shaderbin",
         "Resources/content/engine/assets/art/engine.png",
-        "Resources/content/game/config/App.xml", "Resources/content/game/config/ApplicationConfig.xml",
-        "Resources/content/game/config/shaders/Layer1.shaderbin", "Resources/content/game/assets/art/game.png",
+        "Resources/content/app/config/App.xml", "Resources/content/app/config/ApplicationConfig.xml",
+        "Resources/content/app/config/shaders/Layer1.shaderbin", "Resources/content/app/assets/art/game.png",
         "Resources/content/platform/config/ApplicationConfig.xml",
     }
     plist = plistlib.loads((out / APP / "Contents" / "Info.plist").read_bytes())

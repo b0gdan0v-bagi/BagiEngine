@@ -37,9 +37,9 @@ def test_bundle_has_both_roots_and_the_game_mobile_config_over_the_engine_one(tm
     sources = android_apk.bundle_sources(make_build(tmp_path))
 
     assert sorted(sources) == [
+        "content/app/config/A.xml",
         "content/engine/assets/sprite.png",
         "content/engine/config/A.xml",
-        "content/game/config/A.xml",
         "content/platform/config/ApplicationConfig.xml",
         "content/platform/config/LoggerConfig.xml",
     ]
@@ -68,14 +68,14 @@ def test_a_bundle_takes_the_cooked_shaders_and_no_shader_source(tmp_path):
 
     # The descriptors stay (the library names a shader it has no form of); the sources are the cook's job
     assert sorted(name for name in sources if "/shaders/" in name) == [
+        "content/app/config/shaders/Water.shader",
+        "content/app/config/shaders/Water.shaderbin",
         "content/engine/config/shaders/Draw.shader",
         "content/engine/config/shaders/Draw.shaderbin",
         "content/engine/config/shaders/Lit.shader",
         "content/engine/config/shaders/Lit.shaderbin",
-        "content/game/config/shaders/Water.shader",
-        "content/game/config/shaders/Water.shaderbin",
     ]
-    assert sources["content/game/config/shaders/Water.shaderbin"].read_text() == "bin Water"
+    assert sources["content/app/config/shaders/Water.shaderbin"].read_text() == "bin Water"
 
 
 def test_a_game_without_shaders_needs_no_folder_in_the_cook(tmp_path):
@@ -83,7 +83,7 @@ def test_a_game_without_shaders_needs_no_folder_in_the_cook(tmp_path):
 
     sources = android_apk.bundle_sources(build)
 
-    assert not [name for name in sources if name.startswith("content/game/config/shaders")]
+    assert not [name for name in sources if name.startswith("content/app/config/shaders")]
     assert "content/engine/config/shaders/Lit.shaderbin" in sources
 
 
@@ -104,7 +104,7 @@ def test_a_hole_in_the_cook_is_an_error(tmp_path):
     write(tmp_path / "cook" / "layer0" / "config" / "shaders" / "Draw.shaderbin", "bin")
     for file in (tmp_path / "cook" / "layer1" / "config" / "shaders").iterdir():
         file.unlink()
-    with pytest.raises(android_apk.ApkError, match="game shaders Water"):
+    with pytest.raises(android_apk.ApkError, match="app shaders Water"):
         android_apk.bundle_sources(build)
 
 

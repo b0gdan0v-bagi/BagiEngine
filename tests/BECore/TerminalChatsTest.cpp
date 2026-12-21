@@ -516,7 +516,7 @@ namespace BECore::Tests {
     }
 
     TEST(TerminalChatFolderTest, ASealedPackageOrNoRootsGivesHome) {
-        EXPECT_EQ(ChooseTerminalChatFolder(Path(), {Path("/App/content/engine"), Path("/App/content/game")}, true, "/home"), "/home");
+        EXPECT_EQ(ChooseTerminalChatFolder(Path(), {Path("/App/content/engine"), Path("/App/content/app")}, true, "/home"), "/home");
         EXPECT_EQ(ChooseTerminalChatFolder(Path(), {}, false, "/home"), "/home");
     }
 

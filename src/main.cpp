@@ -45,7 +45,7 @@ namespace {
     /// whole package. A failure is logged and the program goes on
     void KeepWritesOutOfThePackage(const BECore::PackagedContentRoots& package, BECore::FileSystem& fileSystem, const BECore::CommandLine& commandLine) {
         // A game's folder is its own, so that two games share no files
-        const BECore::Path userFolder = package.app ? BECore::PackageUserDirectory(package.program.c_str()) : BECore::PackageUserDirectory();
+        const BECore::Path userFolder = package.bundle ? BECore::PackageUserDirectory(package.program.c_str()) : BECore::PackageUserDirectory();
         if (userFolder.Empty()) {
             LOG_ERROR("Package: the system gives no per-user folder");
             return;
@@ -104,7 +104,7 @@ int RunApplication(int argc, const char* const* argv) {
         return -1;
     }
     BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);
-    BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->game);
+    BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->app);
     if (!packaged->platform.Empty()) {
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->platform);
     }
@@ -113,7 +113,7 @@ int RunApplication(int argc, const char* const* argv) {
     const auto packaged = BECore::FindPackagedContentRoots(BECore::ExecutableDirectory());
     if (packaged) {
         BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->engine);
-        BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->game);
+        BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->app);
         if (!packaged->platform.Empty()) {
             BECore::CoreManager::GetFileSystem().AddContentRoot(packaged->platform);
         }
@@ -174,7 +174,7 @@ int RunApplication(int argc, const char* const* argv) {
     }
 
     // After the cook, which must not read an extra layer, and before the loggers open their files
-    if (packaged && (packaged->editor || packaged->app)) {
+    if (packaged && (packaged->editor || packaged->bundle)) {
         KeepWritesOutOfThePackage(*packaged, BECore::CoreManager::GetFileSystem(), BECore::CoreManager::GetCommandLine());
     }
 #endif

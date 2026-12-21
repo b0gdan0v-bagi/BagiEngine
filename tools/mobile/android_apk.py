@@ -40,7 +40,7 @@ INDEX_FILE = "bagi-files.txt"
 MARKER_FILE = "bagi-package.txt"
 CONTENT_FOLDER = "content"
 ENGINE_FOLDER = "engine"
-GAME_FOLDER = "game"
+APP_FOLDER = "app"
 PLATFORM_FOLDER = "platform"
 MOUNT_FOLDERS = ("config", "assets")
 # A phone has no shader tool: a desktop cook's `layer<k>/config/shaders/<Name>.shaderbin` stands for a descriptor's sources
@@ -166,7 +166,7 @@ def _cooked_shaders(build: GameBuild, roots: list[tuple[str, Path]]) -> dict[str
 def bundle_sources(build: GameBuild) -> dict[str, Path]:
     """Every file of the bundle by its path below the bundle folder; a later layer of the platform overlay wins over an earlier one."""
     sources: dict[str, Path] = {}
-    all_roots = ((ENGINE_FOLDER, build.engine_root), (GAME_FOLDER, build.app_root))
+    all_roots = ((ENGINE_FOLDER, build.engine_root), (APP_FOLDER, build.app_root))
     for name, root in all_roots:
         for mount in MOUNT_FOLDERS:
             folder = root / mount
