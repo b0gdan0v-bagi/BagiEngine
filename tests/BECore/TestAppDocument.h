@@ -1,0 +1,127 @@
+#pragma once
+
+#include <BECore/Edit/CommandHistory.h>
+#include <BECore/Format/Format.h>
+#include <BECore/Types/Types.h>
+#include <Widgets/AppDocuments/IAppDocument.h>
+
+namespace BECore::Tests {
+
+    /// A document of one number, "saved" into a map by name. Without `BE_CLASS`, so `AppDocuments::Discover` never makes it
+    class TestAppDocument : public IAppDocument {
+    public:
+        explicit TestAppDocument(PoolString kind) : _kind(kind) {}
+
+        [[nodiscard]] PoolString GetKind() const override {
+            return _kind;
+        }
+
+        [[nodiscard]] StringView GetTitle() const override {
+            return "Test Number";
+        }
+
+        [[nodiscard]] Vector<String> ListNames() const override {
+            Vector<String> names;
+            for (const auto& [name, value] : files) {
+                names.push_back(name);
+            }
+            return names;
+        }
+
+        AppDocumentResult New(StringView name) override {
+            if (files.find(String(name)) != files.end()) {
+                return std::unexpected(String("The name is taken"));
+            }
+            Take(name, 0);
+            return {};
+        }
+
+        AppDocumentResult Open(StringView name) override {
+            const auto found = files.find(String(name));
+            if (found == files.end()) {
+                return std::unexpected(String("There is no such document"));
+            }
+            Take(name, found->second);
+            return {};
+        }
+
+        AppDocumentResult Save() override {
+            if (failSave) {
+                return std::unexpected(String("The disk is full"));
+            }
+            files[_name] = _value;
+            _history.MarkSaved();
+            return {};
+        }
+
+        void Close() override {
+            ++closes;
+            _name.clear();
+            _path.clear();
+            _history.Clear();
+        }
+
+        [[nodiscard]] StringView GetDocumentPath() const override {
+            return _path;
+        }
+
+        [[nodiscard]] const CommandHistory& GetHistory() const override {
+            return _history;
+        }
+
+        [[nodiscard]] StringView GetDocumentName() const override {
+            return _name;
+        }
+
+        EditResult JumpTo(size_t position) override {
+            if (!TakesSteps()) {
+                return EditResult::NothingToDo;
+            }
+            return _history.JumpTo(position, [this](IEditCommand& command, EditSide side) {
+                const SetCommand& set = static_cast<SetCommand&>(command);
+                _value = side == EditSide::Before ? set.before : set.after;
+                return true;
+            });
+        }
+
+        /// An edit of the person: one step
+        void Set(int value) {
+            EditStep step;
+            step.label = "Set";
+            step.commands.push_back(MakeUnique<SetCommand>(_value, value));
+            _value = value;
+            _history.Push(std::move(step));
+        }
+
+        [[nodiscard]] int GetValue() const {
+            return _value;
+        }
+
+        HashMap<String, int> files;
+        bool failSave = false;
+        int closes = 0;
+
+    private:
+        class SetCommand : public IEditCommand {
+        public:
+            SetCommand(int before, int after) : before(before), after(after) {}
+
+            int before;
+            int after;
+        };
+
+        void Take(StringView name, int value) {
+            _name = String(name);
+            _path = Format("assets/test_documents/{}.txt", name);
+            _value = value;
+            _history.Clear();
+        }
+
+        PoolString _kind;
+        String _name;
+        String _path;
+        int _value = 0;
+        CommandHistory _history;
+    };
+
+}  // namespace BECore::Tests

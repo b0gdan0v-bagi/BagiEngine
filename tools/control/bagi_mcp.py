@@ -241,7 +241,7 @@ def set_window(
 def editor_state() -> dict[str, Any]:
     """The unsaved changes of the editor panels (an app launched with editor=True): {anyDirty, documents} sorted by `id`.
 
-    A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or
+    A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library, uiDocument, material or appDocument; `dirty` is what the panel's Save button (or
     the doc_save method, for a document no panel holds) would write; `path` is the virtual path (config/SceneConfig.xml) and `file` the real file a save
     writes (the copy in the content_overlay of launch_app, when one was given). An app in the Play run mode is an error that says to launch with
     editor=True.
@@ -746,7 +746,7 @@ def content_validate(document: str | None = None, cook: bool | None = None, proj
 def doc_list(kind: str | None = None, scope: str | None = None) -> dict[str, Any]:
     """Lists the content documents the editor can edit: {documents: [{dirty, file, id, kind, name, open, path, scope}]} sorted by id.
 
-    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material). scope keeps `app` (the app's content, the default here), `editor` (the
+    kind keeps one kind (scene, nodeFile, config, library, uiDocument, material, appDocument). scope keeps `app` (the app's content, the default here), `editor` (the
     editor's own panel configs) or `all`. Editor run mode only. Errors: not_editor, invalid_params.
     """
     return session.call("doc_list", {"scope": "app" if scope is None else scope, **given(kind=kind)})

@@ -1,0 +1,196 @@
+#include "AppDocuments.h"
+
+#include <BECore/FileSystem/FileSystem.h>
+#include <BECore/GameManager/CoreManager.h>
+#include <BECore/Reflection/AbstractFactory.h>
+#include <BECore/Widgets/EditorDocumentRows.h>
+#include <EASTL/algorithm.h>
+#include <Events/ApplicationEvents.h>
+#include <Widgets/EditorLayout/EditorCommands.h>
+
+namespace BECore {
+
+    namespace {
+
+        bool IsDocumentKind(StringView kind) {
+            const auto isLetter = [](char c) { return c >= 'a' && c <= 'z'; };
+            return !kind.empty() && isLetter(kind.front()) && eastl::all_of(kind.begin(), kind.end(), [&isLetter](char c) { return isLetter(c) || (c >= '0' && c <= '9') || c == '_'; });
+        }
+
+        /// A document of such a kind would take the ids of the engine's commands for its own
+        bool IsEngineCommandPrefix(StringView kind) {
+            const Span<const EditorCommand> commands = GetEditorCommands();
+            return eastl::any_of(commands.begin(), commands.end(), [kind](const EditorCommand& command) {
+                const StringView id = command.id.ToStringView();
+                return id.size() > kind.size() && id.starts_with(kind) && id[kind.size()] == '.';
+            });
+        }
+
+    }  // namespace
+
+    AppDocuments::AppDocuments() {
+        Subscribe<ApplicationEvents::ApplicationCleanUpEvent, &AppDocuments::OnApplicationCleanUp>(this);
+    }
+
+    bool AppDocuments::Add(IntrusivePtr<IAppDocument> document) {
+        const StringView kind = document->GetKind().ToStringView();
+        if (!IsDocumentKind(kind) || Find(kind) != nullptr || IsEngineCommandPrefix(kind)) {
+            LOG_ERROR("AppDocuments: the kind '{}' is not [a-z][a-z0-9_]*, is taken or is the prefix of an engine command", kind);
+            return false;
+        }
+        if (_documents.empty()) {
+            _rows = CoreManager::GetEditorDocuments().Add([this](Vector<EditorDocumentState>& out) { AppendRow(out); });
+        }
+        _documents.push_back(std::move(document));
+        return true;
+    }
+
+    void AppDocuments::Discover() {
+        if (_discovered) {
+            return;
+        }
+        _discovered = true;
+        const AbstractFactory<IAppDocument>& factory = AbstractFactory<IAppDocument>::GetInstance();
+        for (const ClassMeta& meta : factory.GetRegisteredTypes()) {
+            Add(factory.Create(meta));
+        }
+    }
+
+    IAppDocument* AppDocuments::Find(StringView kind) const {
+        for (const IntrusivePtr<IAppDocument>& document : _documents) {
+            if (document->GetKind().ToStringView() == kind) {
+                return document.Get();
+            }
+        }
+        return nullptr;
+    }
+
+    AppDocumentResult AppDocuments::RequestNew(IAppDocument& document, StringView name) {
+        return Request(AppDocumentRequest::New, &document, name);
+    }
+
+    AppDocumentResult AppDocuments::RequestOpen(IAppDocument& document, StringView name) {
+        return Request(AppDocumentRequest::Open, &document, name);
+    }
+
+    AppDocumentResult AppDocuments::RequestClose() {
+        return Request(AppDocumentRequest::Close, nullptr, {});
+    }
+
+    AppDocumentResult AppDocuments::AnswerSave() {
+        if (!HasQuestion()) {
+            return {};
+        }
+        AppDocumentResult saved = Save();
+        if (!saved) {
+            return saved;
+        }
+        return PerformPending();
+    }
+
+    AppDocumentResult AppDocuments::AnswerDiscard() {
+        if (!HasQuestion()) {
+            return {};
+        }
+        return PerformPending();
+    }
+
+    void AppDocuments::AnswerCancel() {
+        _pending = {};
+    }
+
+    AppDocumentResult AppDocuments::Save() {
+        if (_active == nullptr) {
+            return {};
+        }
+        return _active->Save();
+    }
+
+    EditResult AppDocuments::Step(bool redo) {
+        if (_active == nullptr || !EditorUndoRegistry::GetInstance().IsTarget(*_active) || !_active->TakesSteps()) {
+            return EditResult::NothingToDo;
+        }
+        const CommandHistory& history = _active->GetHistory();
+        if (redo ? !history.CanRedo() : !history.CanUndo()) {
+            return EditResult::NothingToDo;
+        }
+        return _active->JumpTo(redo ? history.GetPosition() + 1 : history.GetPosition() - 1);
+    }
+
+    AppDocumentResult AppDocuments::Request(AppDocumentRequest request, IAppDocument* document, StringView name) {
+        _pending = {};
+        if (request == AppDocumentRequest::Close && _active == nullptr) {
+            return {};
+        }
+        Pending pending{request, document, String(name)};
+        if (_active != nullptr && _active->IsDirty()) {
+            _pending = std::move(pending);
+            return {};
+        }
+        return Perform(pending);
+    }
+
+    AppDocumentResult AppDocuments::PerformPending() {
+        const Pending pending = std::move(_pending);
+        _pending = {};
+        return Perform(pending);
+    }
+
+    AppDocumentResult AppDocuments::Perform(const Pending& pending) {
+        if (pending.request == AppDocumentRequest::Close) {
+            CloseActive();
+            return {};
+        }
+        IAppDocument& document = *pending.document;
+        AppDocumentResult result = pending.request == AppDocumentRequest::New ? document.New(pending.name) : document.Open(pending.name);
+        if (!result) {
+            return result;
+        }
+        // Only now, so that a failure leaves the other document open
+        if (_active != &document) {
+            CloseActive();
+            _active = &document;
+        }
+        EditorUndoRegistry::GetInstance().Focus(document);
+        return result;
+    }
+
+    void AppDocuments::CloseActive() {
+        if (_active == nullptr) {
+            return;
+        }
+        _active->Close();
+        EditorUndoRegistry::GetInstance().Release(*_active);
+        _active = nullptr;
+    }
+
+    void AppDocuments::AppendRow(Vector<EditorDocumentState>& out) const {
+        if (_active == nullptr) {
+            return;
+        }
+        EditorDocumentState state = MakeDocumentRow(EditorDocumentKind::AppDocument, Format("{}/{}", _active->GetKind().ToStringView(), _active->GetDocumentName()), _active->IsDirty());
+        const StringView path = _active->GetDocumentPath();
+        if (!path.empty()) {
+            state.path = String(path);
+            const FileSystem& fileSystem = CoreManager::GetFileSystem();
+            Path file = fileSystem.ResolvePath(path);
+            if (file.Empty()) {
+                // Not written yet
+                file = fileSystem.PathInTopLayer(path);
+            }
+            if (!file.Empty()) {
+                state.file = String(fileSystem.WriteTarget(file).View());
+            }
+        }
+        out.push_back(std::move(state));
+    }
+
+    void AppDocuments::OnApplicationCleanUp() {
+        _pending = {};
+        CloseActive();
+        _rows.Reset();
+        _documents.clear();
+        _discovered = false;
+    }
+
+}  // namespace BECore

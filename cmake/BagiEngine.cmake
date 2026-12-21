@@ -400,7 +400,7 @@ endif()
 
 # The folders of src/Widgets that hold the editor, as a regex alternation: src/CMakeLists.txt leaves them out of a build without the editor,
 # and tests/CMakeLists.txt the tests that include their headers
-set(BE_EDITOR_WIDGET_FOLDERS "AppPanel|ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|McpConnect|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Todo|Viewport")
+set(BE_EDITOR_WIDGET_FOLDERS "AppDocuments|AppPanel|ArtGen|AssetBrowser|AssetInspector|ConfigEditor|Console|EditorLayout|Export|Feedback|FieldDrawers|FileChanges|McpConnect|PanelAssets|ParticleEditor|PhysicsPanel|PoolStrings|Profiler|Projects|RemoteEditor|SceneEditor|Shaders|StringTable|Terminal|TextureEditor|ThemeEditor|Todo|Viewport")
 
 # =============================================================================
 # Python Virtual Environment Detection
