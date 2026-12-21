@@ -6,6 +6,7 @@
 #include <BECore/Math/Rect.h>
 #include <BECore/Math/Vec2.h>
 #include <BECore/Math/Vec3.h>
+#include <BECore/Math/Vec3d.h>
 #include <BECore/Math/Vec4.h>
 #include <BECore/PoolString/PoolString.h>
 #include <BECore/Reflection/ReflectionMarkers.h>
@@ -148,6 +149,7 @@ namespace BECore {
             BE_REFLECT_FIELD Rect area;
             BE_REFLECT_FIELD Color tint;
             BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 10)) Vec3 bounded;
+            BE_REFLECT_FIELD Vec3d precise;
             BE_REFLECT_FIELD float y = 0.0f;
             BE_REFLECT_FIELD BE_FIELD_ATTRS(range(0, 10)) float ratio = 0.5f;
             BE_REFLECT_FIELD BE_FIELD_ATTRS(readonly) int32_t serial = 9;
@@ -170,6 +172,11 @@ namespace BECore {
             BE_FUNCTION Vec4 Weights(const Vec4& value) {
                 ++calls;
                 return value;
+            }
+
+            BE_FUNCTION Vec3d SumPrecise(const Vec3d& first, Vec3d second) {
+                ++calls;
+                return first + second;
             }
 
             BE_FUNCTION IVec2 Cell(const IVec2& value) {
