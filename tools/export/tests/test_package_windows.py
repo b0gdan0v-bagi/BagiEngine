@@ -247,6 +247,12 @@ def test_a_debug_app_package_ships_the_xml_and_the_cooked_shaders(tmp_path):
         "content/app/config/shaders/Layer1.shaderbin", "content/app/assets/art/game.png"}
 
 
+def test_a_debug_app_package_keeps_its_writes_in_its_folder(tmp_path):
+    _, out = make_play(tmp_path)
+
+    assert (out / TARGET / "bagi-package.txt").read_text(encoding="utf-8").splitlines() == [f"{TARGET}.exe"]
+
+
 def test_an_app_package_draws_over_vulkan_and_starts_the_app_with_the_rest_of_its_own_config(tmp_path):
     _, out = make_play(tmp_path, release=True)
 

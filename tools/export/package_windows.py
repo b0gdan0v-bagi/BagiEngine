@@ -50,8 +50,8 @@ def is_app_executable(name: str) -> bool:
     return bool(separator and folder) and folder not in (".", "..") and "\\" not in name and executable in (folder, f"{folder}.exe")
 
 
-def _assemble(manifest: Manifest, folder: Path, executable_name: str, line: str) -> list[Path]:
-    """Makes `folder` with the program, the marker with the second `line`, and returns its binaries, the executable first."""
+def _assemble(manifest: Manifest, folder: Path, executable_name: str, line: str | None) -> list[Path]:
+    """Makes `folder` with the program, the marker with the second `line` (none: the executable's line only), and returns its binaries, the executable first."""
     folder.mkdir()
     executable = folder / executable_name
     shutil.copy2(manifest.executable, executable)
@@ -60,7 +60,7 @@ def _assemble(manifest: Manifest, folder: Path, executable_name: str, line: str)
         shutil.copy(library.source, folder / library.name)
         binaries.append(folder / library.name)
     # The executable reads content/ because of the marker beside it
-    (folder / MARKER_NAME).write_text(f"{executable.name}\n{line}\n", encoding="utf-8")
+    (folder / MARKER_NAME).write_text(executable.name + "\n" + (line + "\n" if line else ""), encoding="utf-8")
     shutil.copyfile(manifest.notices, folder / NOTICES_NAME)
     return binaries
 
@@ -117,7 +117,9 @@ def package(manifest_file: Path, out_dir: Path, *, project_dir: Path, runner: Ru
         (partial / MARKER_NAME).write_text(f"{app_folder}/{app_folder}{suffix}\n", encoding="utf-8")
         folder = partial / app_folder
         # The suffix of the build's own file: none where the layout is made from a build of another system
-        binaries = _assemble(manifest, folder, f"{app_folder}{suffix}", package_desktop.BUNDLE_LINE if play else package_desktop.EDITOR_LINE)
+        # A debug app package keeps its writes in its folder, as package_desktop's does
+        line = package_desktop.EDITOR_LINE if not play else package_desktop.BUNDLE_LINE if release else None
+        binaries = _assemble(manifest, folder, f"{app_folder}{suffix}", line)
         _check_imports(binaries, manifest.executable.parent, imports)
         content = folder / CONTENT_FOLDER
         if play:
