@@ -67,7 +67,7 @@ Copy them from BagiEngine-Chess and replace the names:
 | `.env.example` | the keys of the todo CLI (step 5), with an empty token |
 | `CI/setup_venv.{sh,bat,ps1}` | fetch `engine/` if it is missing, run the engine's `CI/setup_venv.*` (the venv is `engine/.venv`), install the app's `requirements.txt` when there is one; the engine's script also installs `tools/control/requirements.txt` and offers the todo sign-in (an app that calls it from a non-interactive place passes `--no-login` / `-NoLogin`; without a terminal nothing is asked anyway) |
 | `CI/Bagi<Name>.code-workspace` | the VS Code workspace (CMake Tools on the presets, launch configurations, build tasks) |
-| `config/ApplicationConfig.xml` | the engine's file with `mode="Game"` |
+| `config/ApplicationConfig.xml` | the engine's file with `mode="Play"` |
 | `config/SceneConfig.xml`, `config/TextureLibrary.xml` | every scene the app uses (it replaces the engine's file) |
 | `src/<Name>/`, `tests/`, `assets/` | the app: `Game/` (plain C++ rules), `Components/` (scene glue), `<Name>Game.{h,cpp}` |
 | `CLAUDE.md` | the app's guide for agents (the model is Chess's) |

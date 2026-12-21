@@ -84,7 +84,7 @@ namespace BECore {
             }
         }
         if (!inEditor) {
-            Play(false);  // the Game mode has nothing to edit with: it runs the scenes as they are
+            Play(false);  // the Play mode has nothing to edit with: it runs the scenes as they are
         } else if (_state == PlayState::Play) {
             _shownByEditor = true;
         }

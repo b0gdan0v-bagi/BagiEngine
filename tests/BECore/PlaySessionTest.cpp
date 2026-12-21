@@ -211,21 +211,21 @@ namespace BECore::Tests {
         EXPECT_EQ(_session.GetState(), PlayState::Edit) << "a request is done once";
     }
 
-    TEST_F(PlaySessionTest, TheGameModePlaysWhatIsEditedAndTheEditorBlocksTheSaveOfAPlayItShows) {
+    TEST_F(PlaySessionTest, ThePlayModePlaysWhatIsEditedAndTheEditorBlocksTheSaveOfAPlayItShows) {
         _session.BeginEditing();
-        _session.ApplyRequests(RunMode::Game);
+        _session.ApplyRequests(RunMode::Play);
         EXPECT_EQ(_session.GetState(), PlayState::Play);
         EXPECT_FALSE(_session.IsSaveBlocked()) << "a game that never met the editor saves";
 
         _session.ApplyRequests(RunMode::Editor);
         EXPECT_EQ(_session.GetState(), PlayState::Play);
         EXPECT_TRUE(_session.IsSaveBlocked());
-        _session.ApplyRequests(RunMode::Game);
+        _session.ApplyRequests(RunMode::Play);
         EXPECT_TRUE(_session.IsSaveBlocked()) << "until Stop";
 
         _session.Stop();
         EXPECT_FALSE(_session.IsSaveBlocked());
-        _session.ApplyRequests(RunMode::Game);
+        _session.ApplyRequests(RunMode::Play);
         EXPECT_EQ(_session.GetState(), PlayState::Play);
         EXPECT_FALSE(_session.IsSaveBlocked()) << "the block ended with the Play it was of";
     }

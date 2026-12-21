@@ -42,7 +42,7 @@ A field edit is a state diff, so one mechanism serves whatever writes an object:
 
 A component may set up what it shows while it is drawn (a canvas element's sprite). No edit made such a value, so a save of an edited scene leaves it out. `DrawWriteLedger` watches values, not an API: `Scene::Draw` compares the authored components across its draw systems.
 
-- **Only while edited**, and only in authored nodes. A Play and the Game mode save what the objects hold.
+- **Only while edited**, and only in authored nodes. A Play and the Play mode save what the objects hold.
 - **Every other write is an edit**, also one a component makes when attached, updated or sent an event: nothing tells it from a tool's, and losing a real edit is worse than keeping an extra value. Canvas elements a draw adds, removes or moves stay too: no field write takes that back.
 - **A record** keeps the authored and the drawn value of one field. A draw over the drawn value keeps the authored one; over another value, that one is the authored; a draw that writes the authored value back ends it. Another value seen outside a draw supersedes the record; only an undo, redo or jump that brings the drawn one back revives it.
 - **It follows its target** (also to a new object at the same path and name). A component or element gone from its node takes its records; a node out of the scene keeps them, and a Play does too; whoever makes nodes anew from authored data calls `Forget`.
@@ -54,7 +54,7 @@ A component may set up what it shows while it is drawn (a canvas element's sprit
 
 ## A changed node file
 
-`NodeFileSync` takes a changed node file (seen by the `FileWatcher`, a changed config, a saved document, a restore) into the instances of the loaded scenes while those are edited. A request waits for the edit state (a Play takes it after its Stop, the Game mode never), since a running game holds their objects. A generated instance is left to its maker.
+`NodeFileSync` takes a changed node file (seen by the `FileWatcher`, a changed config, a saved document, a restore) into the instances of the loaded scenes while those are edited. A request waits for the edit state (a Play takes it after its Stop, the Play mode never), since a running game holds their objects. A generated instance is left to its maker.
 
 - **Made from, not on disk.** `NodeFileImages` (`BECore/Scene/`) keeps the `<node>` the instances were made from; whatever makes or compares an authored instance reads through it, so a save ahead of the apply writes no old value as an override. A file that no longer loads keeps its image.
 - **The unit** is the first instance on a path from the root with a changed file in its live subtree or in what its node file loads as. Its difference is what a save would write against the images, read with the new files, so an override written with the file's own value follows the file.

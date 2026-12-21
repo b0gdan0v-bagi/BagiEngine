@@ -13,7 +13,7 @@ namespace BECore {
     /// The stats build (ENGINE_PROFILER_STATS): the profiler is on in a Release build so that a shipped page or executable can show the overlay
     inline constexpr bool kProfilerStatsBuild = BE_PROFILER_STATS != 0;
 
-    /// The chord that shows and hides the profiler's views: Ctrl+Shift+P (left or right Ctrl and Shift; the Game overlay in Game mode,
+    /// The chord that shows and hides the profiler's views: Ctrl+Shift+P (left or right Ctrl and Shift; the overlay in Play mode,
     /// the Profiler panel in the editor). Read from the raw SDL event like Ctrl+Shift+E (RunMode.h), so it also works over a text field.
     inline constexpr SDL_Keycode kProfilerToggleKey = SDLK_P;
 
@@ -21,7 +21,7 @@ namespace BECore {
     /// held makes it another shortcut
     bool IsProfilerToggle(SDL_Keycode key, SDL_Keymod mod, bool repeat);
 
-    /// The chord that saves the ring's last seconds as a trace while the Game overlay is shown: Ctrl+Shift+T, the modifier rules of the toggle
+    /// The chord that saves the ring's last seconds as a trace while the Play mode overlay is shown: Ctrl+Shift+T, the modifier rules of the toggle
     inline constexpr SDL_Keycode kProfilerExportKey = SDLK_T;
 
     bool IsProfilerExportChord(SDL_Keycode key, SDL_Keymod mod, bool repeat);

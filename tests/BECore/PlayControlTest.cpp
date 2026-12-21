@@ -125,8 +125,8 @@ namespace BECore::Tests {
         EXPECT_EQ(StateAfter("stop"), "Play");
     }
 
-    TEST_F(PlayControlTest, TheGameModeHasNothingToPlayOrStop) {
-        _runMode = RunMode::Game;
+    TEST_F(PlayControlTest, ThePlayModeHasNothingToPlayOrStop) {
+        _runMode = RunMode::Play;
 
         EXPECT_EQ(StateAfter("play"), "not_editor");
         EXPECT_EQ(Session().GetState(), PlayState::Edit);

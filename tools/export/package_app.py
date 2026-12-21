@@ -55,7 +55,7 @@ PLATFORM_CONFIG = Path(__file__).resolve().parent / MACOS_FOLDER / "config"
 APPLICATION_CONFIG_NAME = "ApplicationConfig.xml"
 # What a game's app takes of PLATFORM_CONFIG's application config: the rest is the game's own
 RENDERER_ATTRIBUTES = ("renderer", "fallbackRenderer")
-GAME_MODE = "Game"
+PLAY_MODE = "Play"
 # The editor reads it and asks its address for a newer release (src/Widgets/EditorLayout/CLAUDE.md)
 RELEASE_CONFIG_NAME = "ReleaseConfig.xml"
 RELEASE_SCHEMES = ("https://", "file://")
@@ -152,7 +152,7 @@ def game_application_config(manifest: Manifest) -> bytes:
         raise PackageError(f"there is no {sources[0]} and no {sources[1]}")
     overlay = scenes.root_attributes((PLATFORM_CONFIG / APPLICATION_CONFIG_NAME).read_bytes())
     values = {name: overlay[name] for name in RENDERER_ATTRIBUTES}
-    text = scenes.set_root_attributes(source.read_bytes(), {**values, "mode": GAME_MODE})
+    text = scenes.set_root_attributes(source.read_bytes(), {**values, "mode": PLAY_MODE})
     if text is None:
         raise PackageError(f"{source} has no <root> element")
     return text

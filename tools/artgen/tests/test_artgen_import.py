@@ -327,7 +327,7 @@ def test_an_error_in_the_block_closes_the_editor_without_asking_it_to_quit(sessi
 
 
 def test_a_build_without_the_editor_is_refused(session, game):
-    FakeSession.run_mode = "Game"
+    FakeSession.run_mode = "Play"
     with pytest.raises(artgen_picks.PicksRefused, match="has no editor"):
         with artgen_import.launch_editor(session, game):
             pytest.fail("the block must not run")

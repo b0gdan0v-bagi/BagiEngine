@@ -23,7 +23,7 @@ namespace BECore {
      *
      * A Play the program started in has nothing to go back to: `stop` leaves it and answers `Play`.
      *
-     * `play` and `stop` act at once, so the next request sees the new state; the code `not_editor` in the Game run mode, which has nothing to edit.
+     * `play` and `stop` act at once, so the next request sees the new state; the code `not_editor` in the Play run mode, which has nothing to edit.
      * They are handlers of Drain(), a point of the frame where scenes may be replaced (PlaySession).
      *
      * @p session and @p time must outlive the registration. Registering twice replaces the handlers.

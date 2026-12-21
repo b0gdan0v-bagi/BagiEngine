@@ -3,6 +3,7 @@
 #include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Application/CommandLineDeserializer.h>
+#include <BECore/Application/RunMode.h>
 #include <BECore/Control/ControlFlags.h>
 
 namespace BECore {
@@ -76,6 +77,9 @@ namespace BECore {
         ControlFlags flags;
         CommandLineDeserializer reader(commandLine, kFlagKeys);
         reader.SetDiagnostics(DiagnosticsMode::Warn);
+        // Read by RequestedRunMode; `--play` is near enough to `--replay` to pass for its typo
+        reader.NoteAsked(RunModeArguments::kEditor);
+        reader.NoteAsked(RunModeArguments::kPlay);
         config.Deserialize(reader);
         flags.Deserialize(reader);
         reader.FinishLoad();

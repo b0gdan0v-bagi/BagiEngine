@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app_process import PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
-SCENE_FLAGS = ["--game", "--stress-scene=ui", "--stress-count=6"]
+SCENE_FLAGS = ["--play", "--stress-scene=ui", "--stress-count=6"]
 CLEANUP_LINE = "[TaskManager] Shutting down"  # only the shutdown of the services writes it
 OVERLAY_LINE = "Content overlay:"
 EXIT_TIMEOUT = 60.0  # generous: ctest runs several tests at a time

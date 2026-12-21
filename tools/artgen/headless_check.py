@@ -107,7 +107,7 @@ def temporary_editor_directory() -> Iterator[None]:
 
 
 def start_editor(session: AppSession, exe: Path) -> dict[str, Any]:
-    """The skill's own editor; answers `{port, status, ...}`. `None` when the build has no editor (`--editor` left it in the Game mode)."""
+    """The skill's own editor; answers `{port, status, ...}`. `None` when the build has no editor (`--editor` left it in the Play mode)."""
     description = session.launch(str(exe), editor=True)
     status = description["status"]
     if status["runMode"] != RUN_MODE_EDITOR:

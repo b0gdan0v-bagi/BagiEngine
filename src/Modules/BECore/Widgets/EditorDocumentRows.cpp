@@ -47,7 +47,7 @@ namespace BECore {
         constexpr StringView kEditorPanelsFolder = "config/panels/";
 
         /// The editor's own configs at the top of the config mount
-        constexpr Array<StringView, 4> kEditorConfigFiles = {"config/EditorConfig.xml", "config/WidgetsConfig.xml", "config/FieldHelpConfig.xml", "config/GameWidgetsConfig.xml"};
+        constexpr Array<StringView, 4> kEditorConfigFiles = {"config/EditorConfig.xml", "config/WidgetsConfig.xml", "config/FieldHelpConfig.xml", "config/PlayWidgetsConfig.xml"};
 
     }  // namespace
 

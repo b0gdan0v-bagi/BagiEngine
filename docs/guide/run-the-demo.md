@@ -24,7 +24,7 @@ build/macos-debug/bin/BagiDemo --catalog
 
 It shows a title, a few sprites, two particle emitters, three shapes that move and a small panel at the top right:
 
-![BagiDemo --catalog in Game mode: a dark scene with a title, sprites, particles and a Controls panel](img/demo-game.png)
+![BagiDemo --catalog in Play mode: a dark scene with a title, sprites, particles and a Controls panel](img/demo-game.png)
 
 Try the panel. The field at the top takes a name: click it and type. `Burst` fires the second emitter once. `Animate` stops and starts the moving shapes. The `Emission` slider changes how many sparks the first emitter makes each second. The panel is part of the scene, not part of the window, so it is drawn by the engine in the same way as everything else.
 

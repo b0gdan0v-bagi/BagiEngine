@@ -251,8 +251,8 @@ namespace BECore {
         const auto editorRuns = [] { return GetWidgetManager().GetMode() == RunMode::Editor; };
         RegisterSceneUndoControl(*_controlService, activeScene, *_sceneEditHistory, {_contentDocuments.get(), _editorDocuments.get(), editorRuns});
         RegisterSceneGroupControl(*_controlService, activeScene, *_sceneEditHistory);
-        // The editor draws the scene into the viewport's target, so only the Game mode shows it on the screen
-        RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Game; });
+        // The editor draws the scene into the viewport's target, so only the Play mode shows it on the screen
+        RegisterScenePickControl(*_controlService, activeScene, [] { return GetWidgetManager().GetMode() == RunMode::Play; });
         RegisterSceneClickControl(*_controlService, activeScene);
         RegisterSceneSaveControl(
             *_controlService, activeScene, [] { return &GetConfigManager(); },
@@ -358,7 +358,7 @@ namespace BECore {
         }
         {
             BE_PROFILE_SCOPE("Draw screen");
-            _widgetManager->DrawScreenAll();  // Game: SceneRenderWidget draws the scene into the back buffer
+            _widgetManager->DrawScreenAll();  // Play: SceneRenderWidget draws the scene into the back buffer
         }
         {
             BE_PROFILE_SCOPE("Draw widgets");

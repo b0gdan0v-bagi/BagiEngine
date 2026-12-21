@@ -50,7 +50,7 @@ RECONNECT_S = 2.0
 FIRST_CONNECT_S = 60.0
 # What the editor's activity journal calls the bridge
 CLIENT_NAME = "artgen"
-# The editor answers with this while the Generate panel has never been created (Game mode, an editor without the panel)
+# The editor answers with this while the Generate panel has never been created (Play mode, an editor without the panel)
 UNKNOWN_METHOD = "unknown_method"
 # The name rule of the editor's sets (ArtGenAccept IsValidSpriteName): one segment of a set's folder, a file stem
 NAME_SEGMENT = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -408,7 +408,7 @@ def serve(host, port, generators, log=print, setup=None, exit_with_editor=False,
                     if error.code != UNKNOWN_METHOD:
                         raise
                     if not waiting_for_panel:
-                        log("the editor has no Generate panel yet (Game mode?): waiting")
+                        log("the editor has no Generate panel yet (Play mode?): waiting")
                         waiting_for_panel = True
                     time.sleep(RECONNECT_S)
         except ShutdownRequested:

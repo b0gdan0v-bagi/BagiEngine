@@ -106,28 +106,28 @@ def test_no_warmup_means_no_warmup_step(moves):
     assert [entry[1] for entry in moves if entry[0] == "step"] == [3, 3, 10]
 
 
-class GameModeSession(StubSession):
-    """A launch that answers Game: the build has no editor."""
+class PlayModeSession(StubSession):
+    """A launch that answers Play: the build has no editor."""
 
     closed = False
 
     def launch(self, **_):
-        return {"status": {"runMode": "Game"}}
+        return {"status": {"runMode": "Play"}}
 
     def quit(self):
         return {}
 
     def close(self):
-        GameModeSession.closed = True
+        PlayModeSession.closed = True
 
 
 def test_a_build_without_the_editor_is_a_skip_and_the_game_is_closed(monkeypatch, tmp_path, capsys):
     exe = tmp_path / "Game"
     exe.write_text("", encoding="utf-8")
-    monkeypatch.setattr(editor_frames, "AppSession", lambda: GameModeSession([]))
+    monkeypatch.setattr(editor_frames, "AppSession", lambda: PlayModeSession([]))
     assert editor_frames.run(args_of(exe=str(exe))) == editor_frames.EXIT_SKIPPED
     output = capsys.readouterr().out
-    assert output.startswith("skip: ") and "Game" in output and GameModeSession.closed
+    assert output.startswith("skip: ") and "Play" in output and PlayModeSession.closed
 
 
 def test_a_missing_executable_is_a_skip_in_the_script(tmp_path):
@@ -135,7 +135,7 @@ def test_a_missing_executable_is_a_skip_in_the_script(tmp_path):
     assert done.returncode == 77 and done.stdout.startswith("skip: ")
 
 
-class EditorSession(GameModeSession):
+class EditorSession(PlayModeSession):
     def launch(self, **_):
         return {"status": {"runMode": "Editor"}}
 

@@ -157,6 +157,9 @@ namespace BECore {
         const Vector<DeserializeError>& GetErrors() const override;
         void ClearErrors() override;
 
+        /// A flag of the line that other code reads: never reported as a typo of an asked one, and the hint of its own typos
+        void NoteAsked(StringView flag);
+
     protected:
         /// A root-level path is a key and is stored as its flag; a path with `.` or `[`, or one that is already a flag, stays as it is
         void AddError(StringView path, StringView message, int32_t line) override;
@@ -168,7 +171,6 @@ namespace BECore {
         /// when the diagnostics are on
         Optional<CommandLineArgument> Lookup(StringView key);
 
-        void NoteAsked(StringView flag);
         bool IsAsked(StringView flag) const;
         bool FindingsFull() const;
 

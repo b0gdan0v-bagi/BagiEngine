@@ -274,7 +274,7 @@ namespace BECore {
 
         void HandleInput(ControlCall& call) {
             if (ImGui::GetCurrentContext() == nullptr) {
-                call.Fail(ImGuiControlErrors::kNoImGui, "there is no ImGui context: the game runs in Game mode");
+                call.Fail(ImGuiControlErrors::kNoImGui, "there is no ImGui context: the game runs in Play mode");
                 return;
             }
             const JsonView params = call.Params();
@@ -514,7 +514,7 @@ namespace BECore {
         void HandleFind(ControlCall& call, const IntrusivePtr<FindState>& state) {
             ImGuiContext* context = ImGui::GetCurrentContext();
             if (context == nullptr) {
-                call.Fail(ImGuiControlErrors::kNoImGui, "there is no ImGui context: the game runs in Game mode");
+                call.Fail(ImGuiControlErrors::kNoImGui, "there is no ImGui context: the game runs in Play mode");
                 return;
             }
             auto filter = ParseFilter(call.Params());

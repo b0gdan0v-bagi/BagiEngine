@@ -28,7 +28,7 @@ The script is found among the content roots and run by the Python of `BECore/Uti
 ## Model
 
 - One export at a time: `export.start` does nothing while one runs. The exit code decides the state; a cancelled script that was killed has none of its own and counts as cancelled.
-- **Lifetime.** The model owns the process. Closing the window keeps the export running: the progress source of the status bar (`PollProgress`; `src/Widgets/Feedback/CLAUDE.md`), else the next `Update`, takes its end and the rest of the log; destroying the model, which a switch to Game mode does, cancels it.
+- **Lifetime.** The model owns the process. Closing the window keeps the export running: the progress source of the status bar (`PollProgress`; `src/Widgets/Feedback/CLAUDE.md`), else the next `Update`, takes its end and the rest of the log; destroying the model, which a switch to Play mode does, cancels it.
 - **The log** is `export.log` in the editor's user folder, removed and made again by each start, so a cancelled export that is still ending writes on into its own file. Two editors share the name.
 - `export.run` of a desktop result starts the package through the script and does not follow it: only a script that cannot be started is reported. What counts is the platform the export was started with, not the choice now.
 - An unsaved editor document shows a line and does not block the export, which reads the saved files. Documents are asked and the scenes listed when the window opens, when the pointer comes back to it and at a start, not each frame (both allocate).

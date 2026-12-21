@@ -528,7 +528,7 @@ def test_a_game_app_draws_over_metal_with_the_rest_of_the_games_own_config(tmp_p
 
     root = scenes.root_attributes(overlay.encode())
     assert root == {"type": "SDL3ApplicationFabric", "renderer": "SdlGpuRendererBackend", "fallbackRenderer": "SDLRendererBackend",
-                    "path": "config/GameWindow.xml", "mode": "Game"}
+                    "path": "config/GameWindow.xml", "mode": "Play"}
     assert '<clearColor r="1" g="2" b="3" a="255" />' in overlay
     assert '<!-- renderer="NotThisOne" -->' in overlay
 
@@ -541,8 +541,8 @@ def test_a_game_without_an_application_config_takes_the_engines(tmp_path):
 
     root = scenes.root_attributes(overlay.encode())
     # A tag that closes itself keeps its slash behind what is added
-    assert (root["path"], root["renderer"], root["mode"]) == ("config/Engine.xml", "SdlGpuRendererBackend", "Game")
-    assert overlay.endswith('mode="Game"/>')
+    assert (root["path"], root["renderer"], root["mode"]) == ("config/Engine.xml", "SdlGpuRendererBackend", "Play")
+    assert overlay.endswith('mode="Play"/>')
 
 
 @pytest.mark.parametrize("config", ["", "<notRoot/>", "<!-- <root/> -->"])
@@ -571,7 +571,7 @@ def test_a_release_game_app_ships_cooked_config_and_a_debug_one_xml(tmp_path, re
     cooked = {"App.bin", "shaders/Layer0.shaderbin"}
     assert packaged == (cooked if release else xml | {"shaders/Layer0.shaderbin"})
     # XML in either: the layer above wins over a cooked file below
-    assert 'mode="Game"' in overlay_of(out)
+    assert 'mode="Play"' in overlay_of(out)
 
 
 def test_a_games_own_icon_replaces_the_engines(tmp_path):

@@ -207,7 +207,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(owned("config/EditorConfig.xml"));
         EXPECT_TRUE(owned("config/WidgetsConfig.xml"));
         EXPECT_TRUE(owned("config/FieldHelpConfig.xml"));
-        EXPECT_TRUE(owned("config/GameWidgetsConfig.xml"));
+        EXPECT_TRUE(owned("config/PlayWidgetsConfig.xml"));
         EXPECT_FALSE(owned("config/AudioConfig.xml"));
         EXPECT_FALSE(owned("config/UIConfig.xml"));
         EXPECT_FALSE(owned("config/nodes/panels/Hud.xml"));

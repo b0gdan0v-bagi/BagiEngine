@@ -10,7 +10,7 @@ namespace BECore {
 
         constexpr AgentDenial kDenials[] = {
             {"file.quit", "An agent does not end the editor it works in."},
-            {"mode.toggle", "An agent does not leave the editor for the Game mode: the MCP server does not run there."},
+            {"mode.toggle", "An agent does not leave the editor for the Play mode: the MCP server does not run there."},
             {"editLayer.", "Exporting or discarding the edits of a browser page is the person's decision."},
             {"project.", "A native dialog is refused in a headless editor and Open Project replaces the running program; the launcher's project_new makes a project."},
             {"mcpConnect.", "The MCP panel's rows start and stop the MCP server and issue tokens of clients; an agent never stops its own server nor issues a token."},

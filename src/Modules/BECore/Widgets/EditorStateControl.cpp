@@ -46,7 +46,7 @@ namespace BECore {
     void RegisterEditorStateControl(ControlService& service, EditorDocuments& documents) {
         service.RegisterHandler("editor_state", [&documents, &service](ControlCall& call) { HandleEditorState(call, documents, service.Roots()); });
         service.DescribeMethod("editor_state", {"The documents of the editor panels (scene, node files, selected config, sprite library) with their unsaved flags, and appType (the type of the "
-                                                "object of the control root); fails with not_editor in the Game mode",
+                                                "object of the control root); fails with not_editor in the Play mode",
                                                 {},
                                                 /*quiet=*/true});
     }

@@ -441,8 +441,8 @@ namespace BECore::Tests {
         SDLEventsProvider _provider;
     };
 
-    TEST_F(SDLEventsProviderTest, GameModeClickReachesTheSceneWithWindowCoordinates) {
-        // The Game run mode has no ImGui context at all
+    TEST_F(SDLEventsProviderTest, PlayModeClickReachesTheSceneWithWindowCoordinates) {
+        // The Play run mode has no ImGui context at all
         ASSERT_EQ(ImGui::GetCurrentContext(), nullptr);
 
         MouseRecorder recorder;
@@ -542,7 +542,7 @@ namespace BECore::Tests {
         EXPECT_EQ(downs.clicks.size(), 1u) << "a press outside every target reaches the game";
     }
 
-    TEST_F(SDLEventsProviderTest, GameModeForwardsReleaseMotionAndWheel) {
+    TEST_F(SDLEventsProviderTest, PlayModeForwardsReleaseMotionAndWheel) {
         InputRecorder recorder;
         ASSERT_NO_FATAL_FAILURE(PushMouseButton(SDL_EVENT_MOUSE_BUTTON_UP, 5.0f, 6.0f));
         ASSERT_NO_FATAL_FAILURE(PushMouseMotion(7.0f, 8.0f));
@@ -678,7 +678,7 @@ namespace BECore::Tests {
         EXPECT_TRUE(recorder.wheels.empty());
     }
 
-    TEST_F(SDLEventsProviderTest, GameModeForwardsKeysWithTheirModifiersAndRepeat) {
+    TEST_F(SDLEventsProviderTest, PlayModeForwardsKeysWithTheirModifiersAndRepeat) {
         ASSERT_EQ(ImGui::GetCurrentContext(), nullptr);
 
         InputRecorder recorder;
@@ -696,7 +696,7 @@ namespace BECore::Tests {
         EXPECT_EQ(recorder.keyUps[0].key, SDLK_A);
     }
 
-    TEST_F(SDLEventsProviderTest, GameModeForwardsTypedTextAsUtf8) {
+    TEST_F(SDLEventsProviderTest, PlayModeForwardsTypedTextAsUtf8) {
         InputRecorder recorder;
         ASSERT_NO_FATAL_FAILURE(PushText("a\xD0\x96"));  // 'a' and the Cyrillic Zhe
         _provider.ProcessEvents();

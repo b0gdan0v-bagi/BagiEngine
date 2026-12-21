@@ -25,14 +25,14 @@ namespace BECore::Tests {
     }  // namespace
 
     TEST(ApplicationConfigTest, ReadsEveryField) {
-        const auto load = Load(R"(<root type="SDL3ApplicationFabric" renderer="SDLRendererBackend" path="config/Window.xml" mode="Game"
+        const auto load = Load(R"(<root type="SDL3ApplicationFabric" renderer="SDLRendererBackend" path="config/Window.xml" mode="Play"
                                          control="true" controlPort="9100" manualClock="1" headless="true" taskFrameBudgetMs="2.5" fileWatch="Off"/>)");
         EXPECT_TRUE(load.found);
         EXPECT_TRUE(load.errors.empty());
         EXPECT_EQ(load.config._type, "SDL3ApplicationFabric");
         EXPECT_EQ(load.config._renderer, "SDLRendererBackend");
         EXPECT_EQ(load.config._path, "config/Window.xml");
-        EXPECT_EQ(load.config._mode, RunMode::Game);
+        EXPECT_EQ(load.config._mode, RunMode::Play);
         EXPECT_TRUE(load.config._control);
         EXPECT_EQ(load.config._controlPort, 9100);
         EXPECT_TRUE(load.config._manualClock);
@@ -99,7 +99,7 @@ namespace BECore::Tests {
 
     TEST(ApplicationConfigTest, ReadsEveryMode) {
         EXPECT_EQ(Load(R"(<root mode="Editor"/>)").config._mode, RunMode::Editor);
-        EXPECT_EQ(Load(R"(<root mode="Game"/>)").config._mode, RunMode::Game);
+        EXPECT_EQ(Load(R"(<root mode="Play"/>)").config._mode, RunMode::Play);
     }
 
     TEST(ApplicationConfigTest, UnknownModeKeepsEditorAndIsReported) {

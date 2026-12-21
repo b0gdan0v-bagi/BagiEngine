@@ -11,7 +11,7 @@
   renderer="WebGlRendererBackend"
   fallbackRenderer="SDLRendererBackend"
   path="config/SDLWindowConfig.xml"
-  mode="Game"
+  mode="Play"
   fileWatch="Off">
   <clearColor r="30" g="30" b="30" a="255" />
   <assets budgetMB="256" />

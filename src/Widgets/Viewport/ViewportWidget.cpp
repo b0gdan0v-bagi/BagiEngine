@@ -140,7 +140,7 @@ namespace BECore {
         }
         _capture.Refuse("the Viewport is gone");
         // Update() clears the overrides right after the scene pass; this is the guarantee that no canvas keeps a simulated safe
-        // area or the density of the target in Game mode whatever state the widget dies in
+        // area or the density of the target in Play mode whatever state the widget dies in
         CoreManager::GetUIEnvironment().SetSafeAreaOverride(std::nullopt);
         CoreManager::GetUIEnvironment().SetPixelDensityOverride(std::nullopt);
         TextInput().SetOutputPlacement(std::nullopt);
@@ -373,7 +373,7 @@ namespace BECore {
             // The target has one pixel per ImGui unit at zoom 1, so its pixel density is 1 even when the window runs in the
             // high-density mode, where canvases would otherwise lay out twice as big
             uiEnvironment.SetPixelDensityOverride(1.0f);
-            // The forced view lives for this pass only: Update(), Game mode and the other scenes pick by their own output
+            // The forced view lives for this pass only: Update(), Play mode and the other scenes pick by their own output
             Scene* activeScene = CoreManager::GetSceneManager().GetActiveScene();
             // Once more when the editing ended, which takes the previews away
             if (activeScene && (editingScenes || _boardPreviews)) {

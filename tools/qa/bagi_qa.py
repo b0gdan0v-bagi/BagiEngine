@@ -81,7 +81,7 @@ class Finished:
 
 
 class NoEditorError(SessionError):
-    """The game was started with `--editor` and answered `status.runMode` Game: a build without the editor, so an editor charter is skipped, not failed."""
+    """The game was started with `--editor` and answered `status.runMode` Play: a build without the editor, so an editor charter is skipped, not failed."""
 
 
 @dataclass

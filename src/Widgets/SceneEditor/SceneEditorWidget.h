@@ -70,7 +70,7 @@ namespace BECore {
         BE_CLASS(SceneEditorWidget)
     public:
         SceneEditorWidget();
-        /// Clears the editor flags (hidden, locked) of every scene, so Game mode is never left with a hidden node. A switch of the active scene clears nothing by itself
+        /// Clears the editor flags (hidden, locked) of every scene, so Play mode is never left with a hidden node. A switch of the active scene clears nothing by itself
         ~SceneEditorWidget() override;
 
         bool Initialize(IDeserializer& deserializer) override;

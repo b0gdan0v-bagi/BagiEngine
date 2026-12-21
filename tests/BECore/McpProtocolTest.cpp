@@ -895,7 +895,7 @@ namespace BECore::Tests {
 
     TEST_F(McpProtocolTest, HowtoWithNoEditorCommandsAnswersTheTypesAlone) {
         ASSERT_NO_FATAL_FAILURE(UseHowtoTable());
-        // A Game run has no `editor_commands`: the batch answers `unknown_method` for those calls and goes on
+        // A Play run has no `editor_commands`: the batch answers `unknown_method` for those calls and goes on
         const ControlReply answer = HowtoAnswer("rcbox undo");
         EXPECT_FALSE(MemberOf(answer.View(), "commands").IsValid());
         EXPECT_EQ(MembersOf(answer, "hits", "recipe"), (Vector<String>{"undo"}));

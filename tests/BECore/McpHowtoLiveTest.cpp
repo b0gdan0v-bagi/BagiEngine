@@ -118,7 +118,7 @@ namespace BECore::Tests {
 
     TEST(McpHowtoLiveTest, ACallThatFailedOrASpoiledReplyGivesFewerRowsAndNoFailure) {
         const Vector<String> words{"node", "move"};
-        // The failed `editor_commands` of a Game run leaves the types of the same word
+        // The failed `editor_commands` of a Play run leaves the types of the same word
         EXPECT_EQ(TypeNames(ReadHowtoLive(Reply(Format("{},{}", kFailed, Types(TypeRow("Node")))), words)), (Vector<String>{"Node"}));
         EXPECT_TRUE(CommandIds(ReadHowtoLive(Reply(Format("{},{}", kFailed, Types(TypeRow("Node")))), words)).empty());
 

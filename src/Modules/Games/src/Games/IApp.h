@@ -40,7 +40,7 @@ namespace BECore {
         }
 
         /// True for a game whose every scene can be played on its own: the editor's Play then runs the scene that is open instead of showing GetSceneName(). A game whose
-        /// Start() relies on its own scene keeps false. A switch to the game and a start in the Game run mode show GetSceneName() either way
+        /// Start() relies on its own scene keeps false. A switch to the game and a start in the Play run mode show GetSceneName() either way
         [[nodiscard]] virtual bool PlaysOpenScene() const {
             return false;
         }

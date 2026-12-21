@@ -9,7 +9,7 @@
 namespace BECore {
 
     /**
-     * @brief The widgets of a WidgetsConfig / GameWidgetsConfig file, in file order
+     * @brief The widgets of a WidgetsConfig / PlayWidgetsConfig file, in file order
      *
      * Filled by MakeFromConfig<WidgetList>(configName): the loader creates each `<widget type="...">` through
      * AbstractFactory<IWidget>, reads its fields and calls IWidget::Initialize(IDeserializer&) inside the element

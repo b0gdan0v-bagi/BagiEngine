@@ -5,7 +5,7 @@
 ```bash
 cmake --build --preset macos-debug --target BagiPlayer
 build/macos-debug/bin/BagiPlayer --project=tools/player/projects/sample          # the editor on the start scene
-build/macos-debug/bin/BagiPlayer --project=tools/player/projects/sample --game   # plays it
+build/macos-debug/bin/BagiPlayer --project=tools/player/projects/sample --play   # plays it
 ```
 
 Without `--project` the one scene of `config/SceneConfig.xml` here says how to open one. A relative `--project` is relative to the current directory.

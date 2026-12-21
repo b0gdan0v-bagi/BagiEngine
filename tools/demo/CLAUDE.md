@@ -6,7 +6,7 @@
 
 ```bash
 cmake --build --preset macos-debug --target BagiDemo DemoTests
-build/macos-debug/bin/BagiDemo            # Game mode, on the showcase (a GPU window)
+build/macos-debug/bin/BagiDemo            # Play mode, on the showcase (a GPU window)
 build/macos-debug/bin/BagiDemo --catalog  # the components; --editor edits it (Ctrl+Shift+E switches)
 build/macos-debug/bin/BagiDemo --tutorial # the tour of the catalog starts at once
 build/macos-debug/bin/BagiDemo --board    # also --physics, --physics3d (a GPU window)
@@ -79,14 +79,14 @@ The state and actions are on the class `DemoGameControl`. A switch goes through 
 The contract of each is on its class; the names the XML shares with the code are in `DemoNames.h`.
 
 - **The script of `Sprites/Gem`** (`assets/scripts/demo_gem.luau`, `src/Modules/LuauHost/CLAUDE.md`) hops it on `DemoBurst`. Nothing moves before the first Burst: the scene's pictures rely on it. `DemoGemHopComponent` is its C++ twin, in no shipped scene; `BagiDemoEquivalence.gem` (`tests/equivalence/`) holds the two equal.
-- **`DemoTweenComponent`** writes the transform as a change of what it added before (the delta rule), so an editor drag or a typed value is kept and the node moves around it; with `Animate` off the node stands without the addition. **Limit:** the transform is the node's one position, so a Duplicate, or a save of a run in the Game mode, while a tween runs takes the pose of that moment.
+- **`DemoTweenComponent`** writes the transform as a change of what it added before (the delta rule), so an editor drag or a typed value is kept and the node moves around it; with `Animate` off the node stands without the addition. **Limit:** the transform is the node's one position, so a Duplicate, or a save of a run in the Play mode, while a tween runs takes the pose of that moment.
 - **`DemoOrbitComponent`** and **`DemoSpinComponent`** ignore `Animate` and follow no delta rule. They are C++ because a clip writes floats and a rotation is a quaternion.
 - **`DemoControlsComponent`**, the game side of the emission slider, stays C++: the action's text is a number. The rest of the panel needs no code.
 - **`DemoTutorialComponent`** is the host of the tour `demoTour` (`config/DemoTutorial.xml`), the example of a game side of `src/Modules/BECore/Tutorial/`.
 
 ## Content
 
-- `config/ApplicationConfig.xml` is the engine's file with `mode="Game"`. `DemoBindings.xml` and `DemoBoardBindings.xml` are registered for the cook in `DemoGame.cpp`. `UIStrings.xml` holds the words of the tour and of the panels, English and Russian.
+- `config/ApplicationConfig.xml` is the engine's file with `mode="Play"`. `DemoBindings.xml` and `DemoBoardBindings.xml` are registered for the cook in `DemoGame.cpp`. `UIStrings.xml` holds the words of the tour and of the panels, English and Russian.
 - `assets/ui/stress_rmlui.rml` / `.rcss` and `assets/models/crowd_figure.glb` are copies of BagiStress's.
 - Textures clamp, so `demo_crate.png` and `demo_wall.png` cover a face once. In `demo_atlas.png` the transparent pixels are white, so a sprite of it cannot show `Multiply` (a quad does).
 

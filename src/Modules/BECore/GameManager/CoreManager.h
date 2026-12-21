@@ -212,7 +212,7 @@ namespace BECore {
             return *GetInstance()._fileWatcher;
         }
 
-        /// The documents the editor panels report to `editor_state` (`.claude/rules/control-editor-api.md`); empty in the Game run mode. Main thread only
+        /// The documents the editor panels report to `editor_state` (`.claude/rules/control-editor-api.md`); empty in the Play run mode. Main thread only
         static EditorDocuments& GetEditorDocuments() {
             return *GetInstance()._editorDocuments;
         }

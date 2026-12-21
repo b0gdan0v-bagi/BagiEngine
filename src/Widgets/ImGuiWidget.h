@@ -37,7 +37,7 @@ namespace BECore {
         BE_CLASS(ImGuiWidget)
     public:
         ImGuiWidget() = default;
-        /// Shuts ImGui down when the widget dies: at a switch from Editor to Game mode and at program end (Application::Cleanup
+        /// Shuts ImGui down when the widget dies: at a switch from Editor to Play mode and at program end (Application::Cleanup
         /// destroys the widgets before ApplicationCleanUpEvent, while the renderer's device is alive). The subscription to
         /// ApplicationCleanUpEvent goes with the widget, so Destroy() runs once.
         ~ImGuiWidget() override;

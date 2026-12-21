@@ -25,9 +25,9 @@ namespace BECore::Tests {
         constexpr Array<ListedConfig, 41> kCopied = {{
             {"TextConfig", "read by hand: the font and text settings of the text system (entry config-xmlnode-by-hand)"},
             {"UIConfig", "read by hand: the UI environment (entry config-xmlnode-by-hand)"},
-            {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Game mode never reads "
+            {"WidgetsConfig", "the editor widgets start their runtime in Initialize (ImGui, the user's preferences folder, a hardware monitor thread), which a cook would run; Play mode never reads "
                               "it and a build without the editor cannot read its types"},
-            {"EditorConfig", "read by the editor's layout widget: Game mode never reads it and a build without the editor cannot read its type"},
+            {"EditorConfig", "read by the editor's layout widget: Play mode never reads it and a build without the editor cannot read its type"},
             {"FileChangesPanel", "an editor-only panel asset read from XML so that its hot reload works (`WidgetsConfig` is the precedent); a pure `PanelAsset` has no cooker"},
             {"AppPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"ShadersPanel", "an editor-only panel asset, like FileChangesPanel"},
@@ -70,7 +70,7 @@ namespace BECore::Tests {
         /// Files whose widget types only the application executable registers, so the executable of this test cannot read them: `<exe> --cook-verify`
         /// checks them (the ctest entry of each executable that has the widgets)
         constexpr Array<ListedConfig, 1> kApplicationOnly = {{
-            {"GameWidgetsConfig", "a WidgetList of widgets that only the application executable registers"},
+            {"PlayWidgetsConfig", "a WidgetList of widgets that only the application executable registers"},
         }};
 
         /// Cookers that no file of the engine's `config/` feeds: a game's file or a library the engine ships none of

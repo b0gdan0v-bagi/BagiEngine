@@ -90,7 +90,7 @@ def launch_app(
     record: the path of a scenario file to record the session to, as record_start does (error codes and version steps).
     window: "WxH" in window units (64 to 4096 each), the start size of the headless window instead of the one in the game's config, e.g. "390x844".
     density: the start pixel density (0.5 to 4, default 1): the pictures are round(size * density) pixels. Both need headless; set_window changes them later.
-    editor: start in the editor run mode (--editor), headless too: a screenshot is the whole editor window; status.runMode says which mode runs (Game in a build without the editor).
+    editor: start in the editor run mode (--editor), headless too: a screenshot is the whole editor window; status.runMode says which mode runs (Play in a build without the editor).
     An editor starts with its scenes edited (status.playState "Edit"): no game is active, and get_state, perform_action, reset and a game's editor commands are
     refused with no_active_app until play.
     content_overlay: a folder (made when missing, outside every git repository) that every write through the config save, the node-file save and the mounted paths goes into instead of the content
@@ -199,7 +199,7 @@ def step(frames: int = 1, dt: float | None = None) -> dict[str, Any]:
 def play() -> dict[str, Any]:
     """Starts the game of an editor (launch_app with editor=True) from the scenes being edited and answers {playState: "Play"}.
 
-    Until stop the scene cannot be saved. It acts at once: the next call sees the running game; step to let it move. A game in the Game run mode answers
+    Until stop the scene cannot be saved. It acts at once: the next call sees the running game; step to let it move. A game in the Play run mode answers
     not_editor: it always plays.
     """
     return session.call("play")
@@ -209,7 +209,7 @@ def play() -> dict[str, Any]:
 @reports_errors
 def stop() -> dict[str, Any]:
     """Stops the game of an editor and brings the scenes back as they were at play, dropping what the game and the edits made meanwhile did to them. Answers
-    {playState}: "Edit", or "Play" for an editor that never was in Edit. A game in the Game run mode answers not_editor.
+    {playState}: "Edit", or "Play" for an editor that never was in Edit. A game in the Play run mode answers not_editor.
     """
     return session.call("stop")
 
@@ -243,7 +243,7 @@ def editor_state() -> dict[str, Any]:
 
     A document is {id, kind, name, dirty, path, file}: kind is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or
     the doc_save method, for a document no panel holds) would write; `path` is the virtual path (config/SceneConfig.xml) and `file` the real file a save
-    writes (the copy in the content_overlay of launch_app, when one was given). A game in the Game run mode is an error that says to launch with
+    writes (the copy in the content_overlay of launch_app, when one was given). A game in the Play run mode is an error that says to launch with
     editor=True.
     """
     return session.editor_state()
@@ -495,7 +495,7 @@ def scene_set(node: str | int, component: str, path: str, value: bool | int | fl
     node, component, index and path as in scene_get. The editor shows the user the node you changed, and the scene is unsaved until it is saved there. No node,
     component or list element is added or removed, and a node's name and layer cannot be written.
     A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
-    Game mode only a text the game already knows, or "". A refused text is the error interning.
+    Play mode only a text the game already knows, or "". A refused text is the error interning.
     Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, too_long, type_mismatch,
     out_of_range, read_only, hidden, interning. A refused write changes nothing.
     """
@@ -711,7 +711,7 @@ def edit_rollback(force: bool = False) -> dict[str, Any]:
 def scene_pick(x: float, y: float) -> dict[str, Any]:
     """The node of the topmost thing at a point of the screen: x and y are fractions 0..1 from the left and top. Answers {hit, id, node}.
 
-    Game run mode only (not_screen_view in the editor); step first so the scene has drawn. Errors: no_scene, not_screen_view, invalid_params.
+    Play run mode only (not_screen_view in the editor); step first so the scene has drawn. Errors: no_scene, not_screen_view, invalid_params.
     """
     return session.call("scene_pick", {"x": x, "y": y})
 

@@ -390,7 +390,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def play() -> dict[str, Any]:
         """Starts the game from the scenes being edited and answers {playState: "Play"}. Until stop the scene cannot be saved.
 
-        A project of data and scripts runs the open scene, a C++ game shows its own. It acts at once and the game then runs on between calls: editor_command("game.pause") (a toggle, released by stop) holds it, and step runs exactly its frames. Refused with not_editor in the Game run mode.
+        A project of data and scripts runs the open scene, a C++ game shows its own. It acts at once and the game then runs on between calls: editor_command("game.pause") (a toggle, released by stop) holds it, and step runs exactly its frames. Refused with not_editor in the Play run mode.
         """
         return call("play", {})
 
@@ -398,7 +398,7 @@ def make_run_tools(current_link: Callable[[], EditorLink]) -> dict[str, Callable
     def stop() -> dict[str, Any]:
         """Stops the game and brings the scenes back as they were at play, dropping what the game did to them. Answers {playState}.
 
-        Refused with not_editor in the Game run mode.
+        Refused with not_editor in the Play run mode.
         """
         return call("stop", {})
 

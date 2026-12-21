@@ -22,7 +22,7 @@ namespace BECore {
     void ReleaseKeysHeldUnderCommand(ImGuiIO& io);
 
     /**
-     * @brief The browser's input for the editor, installed for the life of the object: made by the layout widget in the browser host, so Game mode keeps the
+     * @brief The browser's input for the editor, installed for the life of the object: made by the layout widget in the browser host, so Play mode keeps the
      * game's input as it was.
      *
      * - A capture-phase `keydown` listener of the page calls `preventDefault` for Ctrl or Cmd with a key of EditorBrowserKeys (not with Alt: AltGr types

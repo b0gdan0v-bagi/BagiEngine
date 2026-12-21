@@ -31,7 +31,7 @@ MENUS = {
     "Tools": ["Console", "Profiler", "Field Help"],
 }
 TOOLBAR = "##EditorRoot/##MainToolbar_1A2B3C4D"
-PALETTE_COMMANDS = ["App Panel", "Switch Game and Editor", "Console", "Save Scene"]
+PALETTE_COMMANDS = ["App Panel", "Switch Play and Editor", "Console", "Save Scene"]
 TRANSFORM_FIELDS = 7
 CARD_ICON = "\ue194"  # any glyph of the Lucide range
 CARD_MENU = "\ue0b7##card_menu"
@@ -490,8 +490,8 @@ def test_rows_matching_gives_the_rows_the_search_leaves_and_clears_it(ed):
 def test_the_palette_opens_by_its_chord_filters_and_takes_two_escapes_to_close(ed):
     ed.open_panels.add("Config Editor")  # its list child is not the palette's
     editor.open_palette(ed)
-    ed.imgui_type("game")
-    assert editor.palette_rows(ed) == ["Switch Game and Editor"]
+    ed.imgui_type("play")
+    assert editor.palette_rows(ed) == ["Switch Play and Editor"]
     ed.imgui_type("zzzz")
     assert editor.palette_rows(ed) == []
     editor.close_palette(ed)

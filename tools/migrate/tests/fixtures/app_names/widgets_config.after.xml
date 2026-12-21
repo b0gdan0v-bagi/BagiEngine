@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<root>
+  <widgets>
+    <widget
+      type="SceneRenderWidget" />
+    <widget
+      type="ProfilerOverlayWidget" />
+  </widgets>
+</root>

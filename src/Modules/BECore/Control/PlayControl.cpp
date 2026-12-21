@@ -60,8 +60,8 @@ namespace BECore {
         service.RegisterHandler("stop", [source](ControlCall& call) { HandlePlayState(call, *source, PlayState::Edit); });
         service.RegisterHandler("set_time_scale", [&service, &time](ControlCall& call) { HandleSetTimeScale(call, service, time); });
 
-        service.DescribeMethod("play", {"Starts the game from the edited scenes; the scene cannot be saved until stop. Fails with not_editor in the Game mode", {}});
-        service.DescribeMethod("stop", {"Stops the game and brings the scenes back as they were at play. Fails with not_editor in the Game mode", {}});
+        service.DescribeMethod("play", {"Starts the game from the edited scenes; the scene cannot be saved until stop. Fails with not_editor in the Play mode", {}});
+        service.DescribeMethod("stop", {"Stops the game and brings the scenes back as they were at play. Fails with not_editor in the Play mode", {}});
         service.DescribeMethod("set_time_scale", {"How fast game time goes by on the real clock; stop sets it back to 1. Fails with manual_clock on the manual clock",
                                                   {{"scale", "number", true, Format("{} to {}", Time::kMinTimeScale, Time::kMaxTimeScale)}}});
     }

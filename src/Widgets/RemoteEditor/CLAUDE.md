@@ -83,7 +83,7 @@ Whoever shows the program's screen calls `RequestPicture` in each frame it does,
 
 ## The widget and the panel
 
-`RemoteSessionWidget` is listed in `config/WidgetsConfig.xml` right after `ImGuiWidget`: it polls the session with the steady clock (not the engine's, which a manual clock holds) before the panels read it. The session lasts as long as the widget, so a switch to Game mode detaches. `--attach=<address>` attaches at the start of the program only, not again at a switch back; a refused address is a logged error and the editor starts detached.
+`RemoteSessionWidget` is listed in `config/WidgetsConfig.xml` right after `ImGuiWidget`: it polls the session with the steady clock (not the engine's, which a manual clock holds) before the panels read it. The session lasts as long as the widget, so a switch to Play mode detaches. `--attach=<address>` attaches at the start of the program only, not again at a switch back; a refused address is a logged error and the editor starts detached.
 
 A panel asks `RemoteSessionRegistry` for the session in each call and keeps no pointer. `AttachPanelModel` only starts and ends the link and words its state; with no widget in the list it says so. The panel is `view.attach` (Game menu, "Attach to a Running Game..."), its buttons `remote.attach` and `remote.detach`. A browser editor offers none of them (`EditorLayout/CLAUDE.md`, "The editor in a browser").
 
@@ -118,7 +118,7 @@ build/macos-debug/bin/BagiStress --editor --attach=ws://127.0.0.1:8765
 ```
 
 - **The picture needs a renderer that can read its output back:** a window of either desktop backend, `--headless` (no window to watch) or a browser page. A Vulkan window whose surface does not allow the copy answers `capture_failed`, so there is nothing to click; the editor itself shows the picture on either backend.
-- **A click selects** in a program in the Game run mode only. A `web-editor` page and a desktop editor answer `not_screen_view`.
+- **A click selects** in a program in the Play run mode only. A `web-editor` page and a desktop editor answer `not_screen_view`.
 
 A game in a browser (a `web-debug` page), with the bridge between them (`.claude/rules/control-web-link.md`):
 

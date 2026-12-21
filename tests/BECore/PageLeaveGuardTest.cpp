@@ -17,7 +17,7 @@ namespace BECore::Tests {
     TEST(PageLeaveGuardTest, UnsavedIsADirtyDocumentOrADirtyScene) {
         EditorDocuments documents;
         EXPECT_FALSE(HasUnsavedEdits(documents, false));
-        // In the Game mode the panels and their sources are gone, the scene's history stays
+        // In the Play mode the panels and their sources are gone, the scene's history stays
         EXPECT_TRUE(HasUnsavedEdits(documents, true));
 
         const EditorDocumentsHandle clean = documents.Add(SourceOfOne(false));

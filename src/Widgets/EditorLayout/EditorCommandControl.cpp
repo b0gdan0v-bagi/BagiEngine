@@ -403,7 +403,7 @@ namespace BECore {
                 return panel != nullptr ? panel->GetPanelId() : String();
             }();
             const EditorLongRow* const longRow = FindLongCommand(rowId, text.value_or(String()));
-            // A job is made for an operation this command started, so the kind's serial is read before the panel hears it. A kind that is not registered (the Game mode, a
+            // A job is made for an operation this command started, so the kind's serial is read before the panel hears it. A kind that is not registered (the Play mode, a
             // host without the model) is no job
             Optional<uint64_t> operationBefore;
             if (longRow != nullptr && !longRow->jobKind.empty()) {

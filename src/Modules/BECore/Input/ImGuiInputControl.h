@@ -9,7 +9,7 @@ namespace BECore {
 
     /// Error codes of `imgui_input` and `imgui_find` (the protocol part that is not shared with other methods; the common ones are in ControlErrors)
     namespace ImGuiControlErrors {
-        /// There is no ImGui context: the Game mode, or a game with no `ImGuiWidget`
+        /// There is no ImGui context: the Play mode, or a game with no `ImGuiWidget`
         inline constexpr StringView kNoImGui = "no_imgui";
         inline constexpr StringView kTimeout = "imgui_timeout";
     }  // namespace ImGuiControlErrors

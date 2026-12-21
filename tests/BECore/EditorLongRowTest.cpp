@@ -193,7 +193,7 @@ namespace BECore::Tests {
         const ControlReply noKind = Call("editor_command", R"({"id":"export.start"})");
         ASSERT_TRUE(noKind.IsOk()) << noKind.Text().data();
         EXPECT_EQ(BoolOf(noKind.Result(), "started"), true);
-        EXPECT_FALSE(MemberOf(noKind.Result(), "job").IsValid()) << "no model registered the kind (the Game mode): no job";
+        EXPECT_FALSE(MemberOf(noKind.Result(), "job").IsValid()) << "no model registered the kind (the Play mode): no job";
 
         FakeJobKind kind;
         const ControlJobKindHandle handle = service.Jobs().RegisterKind("export", kind);

@@ -24,7 +24,7 @@ The editor runs with `--content-overlay=<out>/<session>/content-overlay` (`QaSes
 `editor.content_file_written`. The script ends by comparing the checkout's file with its bytes at the start; a difference is exit 1.
 
 Exit code: 0 no bug (known deviations do not count), 1 a bug (the session folders hold `bugs/`, `report.md`, `shots/`), 2 a bad option or an `--out` inside a
-git work tree, 77 no executable or a build without the editor (`status.runMode` Game).
+git work tree, 77 no executable or a build without the editor (`status.runMode` Play).
 """
 
 import argparse

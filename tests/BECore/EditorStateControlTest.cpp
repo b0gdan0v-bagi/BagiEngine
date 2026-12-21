@@ -51,7 +51,7 @@ namespace BECore::Tests {
         }
 
         void TearDown() override {
-            SetMode(RunMode::Game);
+            SetMode(RunMode::Play);
             CoreManager::GetWidgetManager().SetWidgetLoader({});
         }
 
@@ -166,8 +166,8 @@ namespace BECore::Tests {
         EXPECT_EQ(reply.Result().Raw(), R"({"anyDirty":false,"documents":[]})");
     }
 
-    TEST_F(EditorStateControlTest, TheGameModeAnswersNotEditor) {
-        SetMode(RunMode::Game);
+    TEST_F(EditorStateControlTest, ThePlayModeAnswersNotEditor) {
+        SetMode(RunMode::Play);
 
         const ControlReply reply = Call();
 
@@ -175,10 +175,10 @@ namespace BECore::Tests {
         EXPECT_EQ(reply.ErrorCode(), "not_editor");
     }
 
-    TEST_F(EditorStateControlTest, TheGameModeWithAnAppRootStillAnswersNotEditor) {
+    TEST_F(EditorStateControlTest, ThePlayModeWithAnAppRootStillAnswersNotEditor) {
         EditorStateDocument game;
         _service.Roots().Register("app", ControlRoot{[&game] { return TypedRef::Of(game); }});
-        SetMode(RunMode::Game);
+        SetMode(RunMode::Play);
 
         const ControlReply reply = Call();
 

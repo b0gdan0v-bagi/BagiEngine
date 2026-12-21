@@ -29,14 +29,14 @@ namespace BECore::Tests {
 
         using Log = Vector<String>;
 
-        /// Game mode has widget 1, Editor mode has widgets 2 and 3
-        constexpr const char* kGameXml = R"(<root><widgets><widget type="LifecycleWidget" id="1"/></widgets></root>)";
+        /// Play mode has widget 1, Editor mode has widgets 2 and 3
+        constexpr const char* kPlayXml = R"(<root><widgets><widget type="LifecycleWidget" id="1"/></widgets></root>)";
         constexpr const char* kEditorXml = R"(<root><widgets><widget type="LifecycleWidget" id="2"/><widget type="LifecycleWidget" id="3"/></widgets></root>)";
 
         /// Builds the widgets of a mode from the XML above, through WidgetList like the config path does
         Vector<IntrusivePtr<IWidget>> LoadTestWidgets(RunMode mode) {
             XmlDeserializer deserializer;
-            EXPECT_TRUE(deserializer.LoadFromString(mode == RunMode::Game ? kGameXml : kEditorXml));
+            EXPECT_TRUE(deserializer.LoadFromString(mode == RunMode::Play ? kPlayXml : kEditorXml));
             auto list = New<WidgetList>();
             list->Deserialize(deserializer);
             Vector<IntrusivePtr<IWidget>> widgets;
@@ -75,16 +75,16 @@ namespace BECore::Tests {
     };
 
     TEST_F(WidgetManagerTest, CreateWidgetsRemembersTheModeAndCreatesThatSet) {
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
 
-        EXPECT_EQ(_manager.GetMode(), RunMode::Game);
+        EXPECT_EQ(_manager.GetMode(), RunMode::Play);
         EXPECT_EQ(LifecycleWidget::log, (Log{"create:1"}));
     }
 
     TEST_F(WidgetManagerTest, CreateRequestedWidgetsGameCreatesTheGameSet) {
-        _manager.CreateRequestedWidgets(RunMode::Game);
+        _manager.CreateRequestedWidgets(RunMode::Play);
 
-        EXPECT_EQ(_manager.GetMode(), RunMode::Game);
+        EXPECT_EQ(_manager.GetMode(), RunMode::Play);
         EXPECT_EQ(LifecycleWidget::log, (Log{"create:1"}));
     }
 
@@ -99,21 +99,21 @@ namespace BECore::Tests {
             EXPECT_EQ(LifecycleWidget::log, (Log{"create:2", "create:3"}));
             EXPECT_EQ(recorder.Count(LogLevel::Warning, {"BE_WITH_EDITOR"}), 0u);
         } else {
-            EXPECT_EQ(_manager.GetMode(), RunMode::Game);
+            EXPECT_EQ(_manager.GetMode(), RunMode::Play);
             EXPECT_EQ(LifecycleWidget::log, (Log{"create:1"}));
             EXPECT_EQ(recorder.Count(LogLevel::Warning, {"BE_WITH_EDITOR"}), 1u);
         }
-        EXPECT_EQ(recorder.Count(LogLevel::Info, {"Run mode: ", kEditorBuilt ? "Editor" : "Game"}), 1u);
+        EXPECT_EQ(recorder.Count(LogLevel::Info, {"Run mode: ", kEditorBuilt ? "Editor" : "Play"}), 1u);
     }
 
     // The caller settled the mode (Application::Initialize applies the flags): the manager neither re-reads the flags nor the file
     TEST_F(WidgetManagerTest, CreateRequestedWidgetsIgnoresTheCommandLine) {
-        CoreManager::GetCommandLine().Set(Vector<String>{String("--game")});
+        CoreManager::GetCommandLine().Set(Vector<String>{String("--play")});
 
         _manager.CreateRequestedWidgets(RunMode::Editor);
         CoreManager::GetCommandLine().Set(Vector<String>{});
 
-        EXPECT_EQ(_manager.GetMode(), kEditorBuilt ? RunMode::Editor : RunMode::Game);
+        EXPECT_EQ(_manager.GetMode(), kEditorBuilt ? RunMode::Editor : RunMode::Play);
     }
 
     TEST_F(WidgetManagerTest, WidgetsAreDestroyedWithTheirManager) {
@@ -138,7 +138,7 @@ namespace BECore::Tests {
 
 #if BE_WITH_EDITOR
     TEST_F(WidgetManagerTest, ARequestChangesNothingUntilItIsApplied) {
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
         LifecycleWidget::log.clear();
 
         _manager.RequestMode(RunMode::Editor);
@@ -146,13 +146,13 @@ namespace BECore::Tests {
         _manager.RequestMode(RunMode::Editor);
 
         EXPECT_TRUE(_manager.HasPendingMode());
-        EXPECT_EQ(_manager.GetMode(), RunMode::Game);
+        EXPECT_EQ(_manager.GetMode(), RunMode::Play);
         EXPECT_TRUE(LifecycleWidget::log.empty());
     }
 
     TEST_F(WidgetManagerTest, ApplyWaitsForTheGpuThenDestroysTheOldWidgetsThenCreatesTheNewOnes) {
         CoreManager::GetRendererManager().SetRenderer(New<IdleLoggingRenderer>());
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
         LifecycleWidget::log.clear();
 
         _manager.RequestToggle();
@@ -164,7 +164,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(WidgetManagerTest, ApplyWorksWithoutARenderer) {
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
         LifecycleWidget::log.clear();
 
         _manager.RequestToggle();
@@ -174,7 +174,7 @@ namespace BECore::Tests {
     }
 
     TEST_F(WidgetManagerTest, TwoTogglesInARowEndInTheOriginalMode) {
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
         LifecycleWidget::log.clear();
 
         _manager.RequestToggle();
@@ -182,12 +182,12 @@ namespace BECore::Tests {
 
         EXPECT_FALSE(_manager.HasPendingMode());
         EXPECT_FALSE(_manager.ApplyPendingMode());
-        EXPECT_EQ(_manager.GetMode(), RunMode::Game);
+        EXPECT_EQ(_manager.GetMode(), RunMode::Play);
         EXPECT_TRUE(LifecycleWidget::log.empty());
     }
 
     TEST_F(WidgetManagerTest, TwoAppliedTogglesEndInTheOriginalSet) {
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
         LifecycleWidget::log.clear();
 
         _manager.RequestToggle();
@@ -195,15 +195,15 @@ namespace BECore::Tests {
         _manager.RequestToggle();
         EXPECT_TRUE(_manager.ApplyPendingMode());
 
-        EXPECT_EQ(_manager.GetMode(), RunMode::Game);
+        EXPECT_EQ(_manager.GetMode(), RunMode::Play);
         EXPECT_EQ(LifecycleWidget::log, (Log{"destroy:1", "create:2", "create:3", "destroy:3", "destroy:2", "create:1"}));
     }
 
     TEST_F(WidgetManagerTest, ARequestForTheCurrentModeAppliesNothing) {
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
         LifecycleWidget::log.clear();
 
-        _manager.RequestMode(RunMode::Game);
+        _manager.RequestMode(RunMode::Play);
 
         EXPECT_FALSE(_manager.HasPendingMode());
         EXPECT_FALSE(_manager.ApplyPendingMode());
@@ -211,17 +211,17 @@ namespace BECore::Tests {
     }
 
     TEST_F(WidgetManagerTest, ARequestForTheCurrentModeClearsAPendingOne) {
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
 
         _manager.RequestMode(RunMode::Editor);
-        _manager.RequestMode(RunMode::Game);
+        _manager.RequestMode(RunMode::Play);
 
         EXPECT_FALSE(_manager.HasPendingMode());
         EXPECT_FALSE(_manager.ApplyPendingMode());
     }
 
     TEST_F(WidgetManagerTest, TheLastRequestBeforeTheApplyWins) {
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.CreateWidgets(RunMode::Play);
 
         _manager.RequestMode(RunMode::Editor);
         _manager.RequestToggle();
@@ -233,8 +233,8 @@ namespace BECore::Tests {
     }
 
     TEST_F(WidgetManagerTest, ANewModeWithNoWidgetsStillDestroysTheOldOnes) {
-        _manager.SetWidgetLoader([](RunMode mode) { return mode == RunMode::Game ? LoadTestWidgets(mode) : Vector<IntrusivePtr<IWidget>>{}; });
-        _manager.CreateWidgets(RunMode::Game);
+        _manager.SetWidgetLoader([](RunMode mode) { return mode == RunMode::Play ? LoadTestWidgets(mode) : Vector<IntrusivePtr<IWidget>>{}; });
+        _manager.CreateWidgets(RunMode::Play);
         LifecycleWidget::log.clear();
 
         _manager.RequestToggle();

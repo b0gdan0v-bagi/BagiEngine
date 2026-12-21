@@ -429,7 +429,7 @@ TEMPLATE_GAMES = {"lanterns": play_lanterns, "rain-barrel": play_rain_barrel, "e
 
 
 def check_template(client: BagiControlClient, template: str) -> None:
-    """A project made from a game template is valid content and plays, in the Game run mode: no editor to draw, and no `play` to ask for."""
+    """A project made from a game template is valid content and plays, in the Play run mode: no editor to draw, and no `play` to ask for."""
     checked = client.call("content_validate")
     check(not checked["errors"] and not checked["warnings"], f"content_validate of the template {template}: {checked}")
     client.call("step", {"frames": 2})
@@ -529,7 +529,7 @@ def main() -> int:
         for template in games:
             made = work / f"template-{template}"
             create_project(made, f"My {template}", template=template)
-            template_sessions.append((f"template {template}", ["--manual-clock", "--game", f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
+            template_sessions.append((f"template {template}", ["--manual-clock", "--play", f"--project={made}"], lambda client, headless, template=template: check_template(client, template)))
 
         return run_smoke(__doc__, [
             ("play", [*editor, f"--project={played}"], check_play),

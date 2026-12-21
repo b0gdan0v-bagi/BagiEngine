@@ -21,7 +21,7 @@ from bagi_control_client import BagiControlClient, ConnectionClosed, ControlErro
 from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchError, AppProcess, build_app_command, free_port  # noqa: E402
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check, check_screenshot_basics  # noqa: E402
 
-SCENE_FLAGS = ["--game", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
+SCENE_FLAGS = ["--play", "--stress-scene=ui", "--stress-count=6"]  # a canvas that changes only when somebody acts on it
 ON_DEMAND = "--frames=on-demand"
 ALWAYS = "--frames=always"
 BAD_FLAG = "--frames=sometimes"

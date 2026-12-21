@@ -103,7 +103,7 @@ def test_a_watch_the_editor_refuses_is_told_beside_it_and_the_run_still_answers(
     assert "stop" in editor.methods()
 
 
-@pytest.mark.parametrize(("run_mode", "play_state", "reason"), [("Game", "Play", "not an editor"), ("Editor", "Play", "already running")])
+@pytest.mark.parametrize(("run_mode", "play_state", "reason"), [("Play", "Play", "not an editor"), ("Editor", "Play", "already running")])
 def test_a_running_game_is_never_touched(run_mode, play_state, reason):
     editor = RunningEditor(run_mode=run_mode, play_state=play_state)
 

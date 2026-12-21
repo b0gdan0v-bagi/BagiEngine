@@ -232,8 +232,8 @@ def play(exe: Path, game_exe: Path, folders: Overlays) -> None:
         editor_process.start()
         first = editor_process.connect(editor_port)
         run_mode = first.call("status")["runMode"]
-        if run_mode == "Game":
-            raise Skipped("status.runMode is Game (the build has no editor)")
+        if run_mode == "Play":
+            raise Skipped("status.runMode is Play (the build has no editor)")
         check(run_mode == "Editor", f"status.runMode is '{run_mode}' with --editor")
         first.close()
         session.connect(port=editor_port)

@@ -9,6 +9,10 @@
  * A panel asset (`<PanelAsset>`): the command ids of the App panel, and `bind` of the source `game` unless the asset declares a source of that name itself.
  *
  * `GamesConfig.xml`: `defaultGame` is `defaultApp` and the file is `AppsConfig.xml`. A file that has both elements is refused.
+ *
+ * `ApplicationConfig.xml`: the run mode `Game`, the attribute `mode`, is `Play`.
+ *
+ * `GameWidgetsConfig.xml`, the widgets of that mode, is `PlayWidgetsConfig.xml`.
  */
 
 #include <BECore/Migrate/MigrationStep.h>
@@ -29,6 +33,13 @@ namespace BECore::Migrate {
         constexpr StringView kAppsConfigFile = "AppsConfig.xml";
         constexpr StringView kDefaultGameElement = "defaultGame";
         constexpr StringView kDefaultAppElement = "defaultApp";
+
+        constexpr StringView kApplicationConfigFile = "ApplicationConfig.xml";
+        constexpr StringView kGameWidgetsConfigFile = "GameWidgetsConfig.xml";
+        constexpr StringView kPlayWidgetsConfigFile = "PlayWidgetsConfig.xml";
+        constexpr StringView kModeName = "mode";
+        constexpr StringView kOldMode = "Game";
+        constexpr StringView kNewMode = "Play";
 
         constexpr StringView kOldLevel = "game";
         constexpr StringView kNewLevel = "app";
@@ -224,6 +235,13 @@ namespace BECore::Migrate {
             context.Rename(kAppsConfigFile);
         }
 
+        void MigrateApplicationConfig(XmlTextElement& root, MigrationContext& context) {
+            if (root.Get(kModeName).value_or(String{}) == kOldMode) {
+                root.Set(kModeName, kNewMode);
+                context.Report(&root, "mode: the run mode Game is Play");
+            }
+        }
+
     }  // namespace
 
     void MigrateAppNames(XmlTextDocument& /*document*/, MigrationContext& /*context*/) {}
@@ -234,8 +252,14 @@ namespace BECore::Migrate {
             MigrateBindings(root, context);
         } else if (StringView(root.Name()) == kPanelAssetRoot) {
             MigratePanelAsset(root, context);
-        } else if (StringView(root.Name()) == kConfigRoot && fileName == kGamesConfigFile) {
-            MigrateAppsConfig(root, context);
+        } else if (StringView(root.Name()) == kConfigRoot) {
+            if (fileName == kGamesConfigFile) {
+                MigrateAppsConfig(root, context);
+            } else if (fileName == kApplicationConfigFile) {
+                MigrateApplicationConfig(root, context);
+            } else if (fileName == kGameWidgetsConfigFile) {
+                context.Rename(kPlayWidgetsConfigFile);
+            }
         }
     }
 

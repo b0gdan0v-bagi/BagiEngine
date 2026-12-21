@@ -32,7 +32,7 @@ namespace BECore {
         /// With the default loader the list stays empty (and a log line is written) when the config of the mode is missing.
         void CreateWidgets(RunMode mode);
 
-        /// The mode of the widgets created last (Game before any CreateWidgets).
+        /// The mode of the widgets created last (Play before any CreateWidgets).
         RunMode GetMode() const {
             return _mode;
         }
@@ -72,7 +72,7 @@ namespace BECore {
 
     private:
         Vector<IntrusivePtr<IWidget>> _widgets;
-        RunMode _mode = RunMode::Game;
+        RunMode _mode = RunMode::Play;
         WidgetLoader _loader;
         // Not under BE_WITH_EDITOR: the layout of a class must not depend on the define, or objects built in a mixed build crash
         Optional<RunMode> _pendingMode;

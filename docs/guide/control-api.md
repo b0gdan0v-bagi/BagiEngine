@@ -29,7 +29,7 @@ from bagi_session import AppSession  # noqa: E402
         print("frame", session.step(30, FRAME_SECONDS)["frame"])
 ```
 
-`launch` starts the game with the control port on a free number, with **no window** and a **clock that stands still**: the game moves only when you call `step`. That is on purpose. A script and a test then get the same frames every time, whatever the speed of the machine. `step(30, 1 / 60)` runs 30 frames of one sixtieth of a second each and answers with the clock. `status` says whether the clock is manual, the frame it is at, the run mode (`Game` or `Editor`) and the size of the window.
+`launch` starts the game with the control port on a free number, with **no window** and a **clock that stands still**: the game moves only when you call `step`. That is on purpose. A script and a test then get the same frames every time, whatever the speed of the machine. `step(30, 1 / 60)` runs 30 frames of one sixtieth of a second each and answers with the clock. `status` says whether the clock is manual, the frame it is at, the run mode (`Play` or `Editor`) and the size of the window.
 
 ## Read and write the scene
 
@@ -60,7 +60,7 @@ You can change the shape of the scene too. `scene_add_node`, `scene_remove_node`
 
 A change can be taken back. `undo` and `redo` move along the edit history by `steps`, and `history` lists the steps with the name of the client that made each. To try a change and take it back whole, `edit_begin` opens a group: your writes until `edit_commit` are one step, and `edit_rollback` puts the scene back as it was. `undo`, `redo` and `history` also take a `document` (an id from `doc_list`), so a `doc_set` of a config, a screen, a node file or the sprite library is undone the same way. A group covers the scene only.
 
-A new name is accepted only in the editor run mode (`--editor`). In the Game mode a name has to be one the game already knows, else the call is refused with `interning`. So you build new content in the editor, and keep it with `scene_save`.
+A new name is accepted only in the editor run mode (`--editor`). In the Play mode a name has to be one the game already knows, else the call is refused with `interning`. So you build new content in the editor, and keep it with `scene_save`.
 
 After your edits, `content_validate` checks the scene as a whole and writes nothing: a sprite or a file that is not there, what a save would lose, a layout that does not fit. In the editor it can also check a file you edit with the `doc_*` methods: pass its id as `document`, or pass `project` to check every scene and file in one call.
 

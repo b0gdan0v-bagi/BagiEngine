@@ -43,7 +43,7 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(WebConfigTest, ApplicationConfigAsksForTheWebGlRendererInGameMode) {
+    TEST(WebConfigTest, ApplicationConfigAsksForTheWebGlRendererInPlayMode) {
         const Path path = WebConfigPath("ApplicationConfig.xml");
         XmlDeserializer deserializer;
         ASSERT_TRUE(deserializer.LoadFromFile(path));
@@ -53,7 +53,7 @@ namespace BECore::Tests {
         EXPECT_EQ(load.config._type, "SDL3ApplicationFabric");
         EXPECT_EQ(load.config._renderer, "WebGlRendererBackend");
         EXPECT_EQ(load.config._path, "config/SDLWindowConfig.xml");
-        EXPECT_EQ(load.config._mode, RunMode::Game);
+        EXPECT_EQ(load.config._mode, RunMode::Play);
         // The control API has no socket in the browser
         EXPECT_FALSE(load.config._control);
     }

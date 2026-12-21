@@ -25,7 +25,7 @@ What the engine adds for a phone build: the settings overlay `config/` and the A
 
 ## config/ — the platform overlay
 
-`ApplicationConfig.xml` (the GLES 3.0 renderer with the SDL one as fallback, Game mode, `fileWatch="Off"`), `SDLWindowConfig.xml` (full screen, a GL window, high pixel density) and `LoggerConfig.xml` (logcat, a file log in the app storage). The packer puts them in `content/platform/config`, on top of the game, with the game's own `mobile/config/` files of the same name over the engine's: a game that wants its clear colour ships `mobile/config/ApplicationConfig.xml`. The layer replaces whole files, as every layer does (`FileSystem/CLAUDE.md`).
+`ApplicationConfig.xml` (the GLES 3.0 renderer with the SDL one as fallback, Play mode, `fileWatch="Off"`), `SDLWindowConfig.xml` (full screen, a GL window, high pixel density) and `LoggerConfig.xml` (logcat, a file log in the app storage). The packer puts them in `content/platform/config`, on top of the game, with the game's own `mobile/config/` files of the same name over the engine's: a game that wants its clear colour ships `mobile/config/ApplicationConfig.xml`. The layer replaces whole files, as every layer does (`FileSystem/CLAUDE.md`).
 
 ## What the owner provides
 

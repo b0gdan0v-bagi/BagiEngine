@@ -45,7 +45,7 @@ The host watches both asset mounts (consumer `AssetInspector`). A notice only ma
 - **A model file** is not evicted either: `ModelHotReload` replaces the cached one, only by a file that imports (`BECore/Model/CLAUDE.md`, "Reload of a changed file").
 - **A delete or rename of the Asset Browser** (`AssetMovedEvent`) is followed at once. A renamed asset gets a new window that takes the old one's dock node, or position and size; a deleted one is looked at as above, so one a lower layer still shows keeps its window. A window with unsaved edits does not move, because its inspector holds them for the old path.
 - **Elsewhere** a rename looks like a delete: a watcher cannot tell them apart.
-- **`assetBrowser.rescan`** makes every window look, also with the browser's panel closed: the only way where nothing watches (the web, a Release build switched from Game) and the way to find a change the watch lost.
+- **`assetBrowser.rescan`** makes every window look, also with the browser's panel closed: the only way where nothing watches (the web, a Release build switched from Play) and the way to find a change the watch lost.
 
 ## Windows
 

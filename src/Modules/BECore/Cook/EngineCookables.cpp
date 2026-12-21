@@ -51,12 +51,12 @@ namespace BECore {
         const CookableConfig<LoggerManager> kLoggerConfig{"LoggerConfig"};
         const CookableConfig<AssertHandlerManager> kAssertHandlersConfig{"AssertHandlersConfig"};
         const CookableConfig<Tests::TestList> kTestsConfig{"TestsConfig"};
-        const CookableConfig<WidgetList> kGameWidgetsConfig{"GameWidgetsConfig"};
+        const CookableConfig<WidgetList> kPlayWidgetsConfig{"PlayWidgetsConfig"};
         const CookableConfig<AudioSettings> kAudioConfig{"AudioConfig"};
         const CookableConfigWith kTextureLibrary{ContentCooker{kTextureLibraryStem, kTextureLibraryRootType, &CookTextureLibrary, &DescribeTextureLibrary, false}};
 
         // `WidgetsConfig` has no registrar: the editor widgets start their runtime in `Initialize` (ImGui's style, the user's preferences folder,
-        // a hardware monitor thread), and the cook would run it. Game mode never reads the file and a build without the editor cannot read its types.
+        // a hardware monitor thread), and the cook would run it. Play mode never reads the file and a build without the editor cannot read its types.
 
     }  // namespace
 

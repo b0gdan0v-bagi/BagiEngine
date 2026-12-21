@@ -72,7 +72,7 @@ namespace BECore {
         }
 
         /**
-         * @brief Does what was requested, then follows the run mode: Game plays what is edited, and a Play that the editor shows cannot be saved
+         * @brief Does what was requested, then follows the run mode: the Play mode plays what is edited, and a Play that the editor shows cannot be saved
          *
          * Once a frame, at a point where scenes may be replaced.
          */

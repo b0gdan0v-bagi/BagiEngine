@@ -40,7 +40,7 @@ paths:
 | `doc_snapshot` | `{document, path?, node?, component?, index?}` | `{document, value}`: the whole document, or what the address names |
 | `doc_save` | `{document}` | `{document, file, notes, persistent, warning?}` |
 
-A **row** is `{dirty, file, id, kind, name, open, path, scope}`: a row of `editor_state` (`control-editor-api.md`) plus `open`, which says the methods that take a `document` reach it now, and `scope`: `editor` for the editor's own files (below `config/panels/` and the configs `EditorConfig`, `WidgetsConfig`, `FieldHelpConfig`, `GameWidgetsConfig`; `IsEditorOwnedDocument`, a function of `path` alone), `game` for every other.
+A **row** is `{dirty, file, id, kind, name, open, path, scope}`: a row of `editor_state` (`control-editor-api.md`) plus `open`, which says the methods that take a `document` reach it now, and `scope`: `editor` for the editor's own files (below `config/panels/` and the configs `EditorConfig`, `WidgetsConfig`, `FieldHelpConfig`, `PlayWidgetsConfig`; `IsEditorOwnedDocument`, a function of `path` alone), `game` for every other.
 
 - **`doc_list`** merges the rows of `editor_state` with the files of every source by `id`; where both have one, the panel's row stays. `kind` (a kind name of `editor_state`) keeps one kind; `scope` (`game`, `editor` or `all`, the default; any other word is `invalid_params`) keeps one scope, so an agent that edits the product lists `game` and does not wade through the editor's panels.
 - **`doc_put`, `doc_list_insert`, `doc_list_remove`** change more than a leaf, for a kind that opts in (the kinds below and the table "Which way each file is" say which; any other is `not_editable`, whose message names the way that kind has). `doc_put` replaces what `path` names (a leaf, an object, a whole list, an element) by the JSON, read as `scene_put` reads a snapshot (through reflection, strict, all or nothing: a refused call leaves no step and no mark); one step, `changed: false` and none when the value held is equal. It answers no value: `doc_get` / `doc_snapshot` read it. The list methods take `path` that **ends at the list**, as `scene_list_insert` does: `at` is a position (an insert takes one up to the size and the end without it, a remove requires it), `type` a class of the list's factory (looked up, never interned), `value` the new element as a file holds it (an object; a default element without it). `size` is what the list holds after. Each is one step with the client's name, like `doc_set`, and interns a new name as `doc_set` does.
@@ -57,7 +57,7 @@ A **row** is `{dirty, file, id, kind, name, open, path, scope}`: a row of `edito
 
 | Code | When |
 |------|------|
-| `not_editor` | The Game run mode |
+| `not_editor` | The Play run mode |
 | `invalid_params` | A param missing or of a wrong type; a `kind` that is none; a `value` that is no boolean, number or string; an address member the kind does not take |
 | `unknown_document` | No source has the file, or no open document has the id |
 | `unsupported_kind` | The path or id is of an `editor_state` row of a kind that has no source now (`config` and `library` without their panel's model) |
@@ -177,7 +177,7 @@ The audit of the entry `editor-mcp-doc-writes`: each row was made a call on a he
 
 | File | Document id | Way | `doc_put`, `doc_list_insert`, `doc_list_remove` |
 |------|-------------|-----|---------------------------------------------------|
-| `ApplicationConfig`, `AssertHandlersConfig`, `AudioConfig`, `LoggerConfig`, `TestsConfig`, `AppsConfig`, `GameWidgetsConfig` (scope `editor`) | `config:<stem>` | reflected, `CookableConfig<T>` | a whole top-level field; the root's lists where it has them (`sinks`, `handlers`, `tests`, `widgets`: `type` names the class) |
+| `ApplicationConfig`, `AssertHandlersConfig`, `AudioConfig`, `LoggerConfig`, `TestsConfig`, `AppsConfig`, `PlayWidgetsConfig` (scope `editor`) | `config:<stem>` | reflected, `CookableConfig<T>` | a whole top-level field; the root's lists where it has them (`sinks`, `handlers`, `tests`, `widgets`: `type` names the class) |
 | `SDLWindowConfig` | `config:SDLWindowConfig` | reflected, `EditableConfig<SDLWindowFile>` | `window` (an object) or a leaf; no list (`not_a_list`) |
 | `ParticlePresets`, `GameParticlePresets` (a game's own) | `config:<stem>` | reflected, `EditableConfig<ParticlePresetsFile>` | `presets` insert, remove, put |
 | A bindings document (`DemoBindings`, `GameBindings`) | `config:<stem>` | reflected, `EditableConfig<BindingsDocument>` by root element | `bindings` and `machines`; the link check runs at `doc_save` (`save_failed` for a rule that calls with the wrong arguments) |
@@ -194,7 +194,7 @@ The audit of the entry `editor-mcp-doc-writes`: each row was made a call on a he
 | `*.bin` (cooked), `.ui.html`, `config/shaders/`, `imgui.ini` | none (`unknown_document`) | built or not content | none |
 
 - A game's own `UIStrings.xml` and `GameParticlePresets.xml` are documents only when the file exists: `doc_open` makes no file.
-- **`doc_list`:** `scope` is `all` by default; on `BagiDemo` 69 rows, 33 `game` and 36 `editor` (the panels' configs and `EditorConfig`, `FieldHelpConfig`, `GameWidgetsConfig`, `WidgetsConfig`); `kind` and `scope` combine (`config` and `editor` is 36, `material` and `editor` none); any other `scope` word is `invalid_params`.
+- **`doc_list`:** `scope` is `all` by default; on `BagiDemo` 69 rows, 33 `game` and 36 `editor` (the panels' configs and `EditorConfig`, `FieldHelpConfig`, `PlayWidgetsConfig`, `WidgetsConfig`); `kind` and `scope` combine (`config` and `editor` is 36, `material` and `editor` none); any other `scope` word is `invalid_params`.
 - A save of `SDLWindowConfig` or another reflected file writes the edited element again, without the comments and layout of the file (`Configs`); the shapes, screens, node files and materials keep them.
 - `doc_list_insert` of a scene with a `value` that is no object is `invalid_params`, before the kind says `not_editable`; the answer without one names `scene_list_insert`.
 

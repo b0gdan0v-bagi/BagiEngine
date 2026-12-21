@@ -155,7 +155,7 @@ namespace BECore {
         BE_EDITOR_COMMAND(kViewportCameraReset, "viewport.cameraReset", CATEGORY = Scene);
         /// Saves the viewport's image as a PNG file (ViewportCapture.h). ViewportWidget runs it, with the picture of its next scene pass
         BE_EDITOR_COMMAND(kViewportCapture, "viewport.capture", CATEGORY = Scene);
-        /// Switches Game and Editor. Application reads Ctrl+Shift+E from the raw SDL event (RunMode.h), before ImGui, so
+        /// Switches Play and Editor. Application reads Ctrl+Shift+E from the raw SDL event (RunMode.h), before ImGui, so
         /// this command is fixed: the map lists it, the palette runs it through WidgetManager::RequestToggle().
         BE_EDITOR_COMMAND(kModeToggle, "mode.toggle", CATEGORY = View);
         /// Shows and hides the Profiler panel. Fixed like mode.toggle: ProfilerPanelModel reads Ctrl+Shift+P from the raw SDL event

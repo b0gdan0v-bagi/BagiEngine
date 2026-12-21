@@ -20,7 +20,7 @@ Knobs (the number is the 1-based count of `perform_action` calls):
   QA_FAKE_CRASH_AT=N         the Nth action makes the game exit at once without an answer
   QA_FAKE_NO_UI=1            `ui_tree` has a canvas with no elements
   QA_FAKE_WINDOW=1           the game serves `set_window {width, height}` (a size of 0 is `invalid_params`) and `status` shows `window`
-  QA_FAKE_EDITOR=1           an editor build: `status.runMode` is `Editor` (else `Game`); `imgui_find` lists the windows `Scene Editor` and `Game Panel` and
+  QA_FAKE_EDITOR=1           an editor build: `status.runMode` is `Editor` (else `Play`); `imgui_find` lists the windows `Scene Editor` and `Game Panel` and
                              the items `Save` (Scene Editor) and `Close` (in both windows, so a click on it is ambiguous); `imgui_input` answers like the real one,
                              and a click on `Save` clears the dirty flag and writes the text QA_FAKE_SAVE_TEXT: into `config/SceneConfig.xml` of the
                              `--content-overlay=<dir>` it was given, else (no overlay, or QA_FAKE_WRITE_CHECKOUT) into the file QA_FAKE_CONTENT_FILE;
@@ -170,7 +170,7 @@ def main() -> int:
         if method == "ping":
             return {"pong": True, "protocol": 2}
         if method == "status":
-            answer = {"frame": state["frame"], "manualClock": "--manual-clock" in args, "runMode": "Editor" if editor else "Game"}
+            answer = {"frame": state["frame"], "manualClock": "--manual-clock" in args, "runMode": "Editor" if editor else "Play"}
             if window_served:
                 answer["window"] = state["window"]
             answer["playState"] = "Edit" if editing[0] else "Play"

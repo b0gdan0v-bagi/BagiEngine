@@ -15,7 +15,7 @@ namespace BECore::Tests {
         }
 
         std::expected<FramePacingMode, String> Requested(FramePacingMode fileMode, const String& argument) {
-            const Vector<String> args{"--game", argument};
+            const Vector<String> args{"--play", argument};
             return RequestedFramePacing(fileMode, args);
         }
 

@@ -116,11 +116,11 @@ What to expect:
 
 A test of the engine runs these steps as the guide writes them, so the steps work. How well an agent follows them depends on the agent and its model.
 
-To play the result yourself, run the player from the engine's folder with the full path of the game. Without `--game` it opens the editor.
+To play the result yourself, run the player from the engine's folder with the full path of the game. Without `--play` it opens the editor.
 
 <!-- illustration: the folder is the one your agent made -->
 ```bash
-build/macos-debug/bin/BagiPlayer --project=/path/to/hello-game --game
+build/macos-debug/bin/BagiPlayer --project=/path/to/hello-game --play
 ```
 
 ## What the agent can make

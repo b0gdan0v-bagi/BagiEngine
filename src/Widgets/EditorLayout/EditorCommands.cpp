@@ -116,7 +116,7 @@ namespace BECore {
                 {kViewportFrameSelected, "Viewport: Frame Selection", std::nullopt, true},
                 {kViewportCameraReset, "Viewport: Reset Camera", std::nullopt, true},
                 {kViewportCapture, "Viewport: Save Image As PNG", kF9, true},
-                {kModeToggle, "Switch Game and Editor", kCtrlShiftE, false},
+                {kModeToggle, "Switch Play and Editor", kCtrlShiftE, false},
                 InMenu({kViewProfiler, "Profiler", kCtrlShiftP, false}),
                 {kProfilerTrace, "Profiler: Chrome Trace (record, restart, stop, write)", std::nullopt, true},
                 {kProfilerSpikeLive, "Profiler: Back To The Live Frame", std::nullopt, true},

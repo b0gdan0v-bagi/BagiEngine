@@ -486,7 +486,7 @@ namespace BECore {
                                                 /*quiet=*/true});
         service.DescribeMethod("ping", {"Answers pong and the protocol version", {}, /*quiet=*/true});
         service.DescribeMethod("status", {"The frame clock, whether the clock is manual, whether the game is paused, the totals of warnings and errors logged since the start, the window (size, "
-                                          "density, safe area, output, user scale), the run mode that runs (Editor or Game), the play state and engineVersion",
+                                          "density, safe area, output, user scale), the run mode that runs (Editor or Play), the play state and engineVersion",
                                           {},
                                           /*quiet=*/true});
         service.DescribeMethod("step", {"Runs frames and answers with the clock after the last one",

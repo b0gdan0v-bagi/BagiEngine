@@ -97,7 +97,7 @@ namespace BECore::Tests {
                 EngineEnvironment::UseSceneManager(_scenes);
                 CoreManager::GetSceneEditHistory().Clear();
 
-                // In the Game mode, the test environment's, an editing session plays at once
+                // In the Play mode, the test environment's, an editing session plays at once
                 CoreManager::GetWidgetManager().SetWidgetLoader([](RunMode) { return Vector<IntrusivePtr<IWidget>>{}; });
                 CoreManager::GetWidgetManager().CreateWidgets(RunMode::Editor);
                 Session().BeginEditing();
@@ -106,7 +106,7 @@ namespace BECore::Tests {
             void TearDown() override {
                 AppManager::GetInstance().Shutdown();
                 Session().Reset();
-                CoreManager::GetWidgetManager().CreateWidgets(RunMode::Game);
+                CoreManager::GetWidgetManager().CreateWidgets(RunMode::Play);
                 CoreManager::GetWidgetManager().SetWidgetLoader({});
                 CoreManager::GetSceneEditHistory().Clear();
                 CoreManager::GetTweens().Clear();

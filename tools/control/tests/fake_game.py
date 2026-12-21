@@ -363,7 +363,7 @@ def main() -> int:
         if method == "ping":
             return {"pong": True, "protocol": 2}
         if method == "status":
-            return {"frame": frame["count"], "manualClock": manual_clock, "log": counts(), "runMode": "Editor" if "--editor" in args else "Game",
+            return {"frame": frame["count"], "manualClock": manual_clock, "log": counts(), "runMode": "Editor" if "--editor" in args else "Play",
                     "playState": "Edit" if editing["now"] else "Play", "window": window_object(window, headless)}
         if method in ("play", "stop"):
             if "--editor" not in args:

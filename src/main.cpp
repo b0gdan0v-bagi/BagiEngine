@@ -124,7 +124,7 @@ int RunApplication(int argc, const char* const* argv) {
 #endif
 
 #if defined(__EMSCRIPTEN__) && BE_WITH_EDITOR
-    // A page passes no arguments, and the web overlay's mode="Game" (the release page's) wins over the game's config
+    // A page passes no arguments, and the web overlay's mode="Play" (the release page's) wins over the game's config
     BECore::Vector<const char*> arguments(argv, argv + argc);
     arguments.push_back(BECore::RunModeArguments::kEditor.data());
     // The page's edit layer is the content overlay, so every editor write lands in the folder the page keeps. The text must outlive SetArguments, which copies it

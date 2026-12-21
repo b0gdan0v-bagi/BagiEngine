@@ -41,7 +41,7 @@ Writes one field of a component of a node, as an edit in the editor's inspector 
 - `node`, `component`, `index` and `path` as in `scene_get`. The editor shows the user the node you changed, and the scene is unsaved until it is saved there.
 - No node, component or list element is added or removed, and a node's name and layer cannot be written (`scene_rename_node`, `scene_set_node`).
 - One leaf at a time: a colour is `path="color.r"`, `value=200` (integers 0 to 255, then `g`, `b`, `a`); the whole `color`, as an object or a string, is refused (`invalid_params`, `not_a_value`). scene_put writes it whole.
-- A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Game mode only a text the game already knows, or "". A refused text is the error `interning`.
+- A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (`status.runMode` "Editor"); in the Play mode only a text the game already knows, or "". A refused text is the error `interning`.
 - Errors: `no_scene`, `node_not_found`, `component_not_found`, `invalid_params`, `invalid_path`, `not_found`, `not_a_value`, `too_long`, `type_mismatch`, `out_of_range`, `read_only`, `hidden`, `interning`. A refused write changes nothing.
 
 ## scene_set_node
@@ -295,7 +295,7 @@ The unsaved changes of the editor panels, and the kind of game: `{anyDirty, docu
 
 - A document is `{id, kind, name, dirty, path, file}`: `kind` is scene, nodeFile, config, library, uiDocument or material; `dirty` is what the panel's Save button (or `doc_save`, for a document no panel holds) would write; `path` is the virtual path (`config/SceneConfig.xml`) and `file` the real file a save writes (the copy in the `content_overlay`, when one was given).
 - `appType` is the type of the active game: `ProjectGame` is a data-only game, any other a C++ game (topic `start`, recipe "Which game is open"). Left out when no game is active, which is the editing mode: it is there while the game plays.
-- A game in the Game run mode is an error.
+- A game in the Play run mode is an error.
 
 ## script_list
 <!-- keywords: script_list, scripts, list scripts, luau files -->
@@ -466,14 +466,14 @@ Starts the game from the scenes being edited and answers `{playState: "Play"}`. 
 
 - A project of data and scripts runs the open scene, and `stop` returns to it. To play from the beginning, first open the start scene with the command `scene.open`. A C++ game shows its own scene.
 - It acts at once, and the game then runs on by itself, between your calls too: `editor_command("game.pause")` (a toggle, released by `stop`) holds it. When `status` already says `Play` the person is playing: leave it.
-- Refused with `not_editor` in the Game run mode.
+- Refused with `not_editor` in the Play run mode.
 
 ## stop
 <!-- keywords: stop, stop, stop game, back to edit -->
 
 Stops the game and brings the scenes back as they were at `play`, dropping what the game did to them. Answers `{playState}`.
 
-- Refused with `not_editor` in the Game run mode.
+- Refused with `not_editor` in the Play run mode.
 
 ## step
 <!-- keywords: step, step, frames, advance, run frames -->
@@ -487,7 +487,7 @@ Runs `frames` (1 to 36000) of `dt` seconds (0 to 0.25) and answers the clock aft
 
 The editor's clock (`frame`, `time`, the manual clock), `playState`, `runMode`, `window`, `engineVersion` and `log`: the warnings and errors logged since its start.
 
-- `runMode` "Editor" or "Game"; `playState` "Play" while a game runs.
+- `runMode` "Editor" or "Play"; `playState` "Play" while a game runs.
 
 ## screenshot
 <!-- keywords: screenshot, screenshot, picture, window, look at the game -->

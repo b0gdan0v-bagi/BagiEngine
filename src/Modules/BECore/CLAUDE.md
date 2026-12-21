@@ -19,20 +19,20 @@ Service locator (`GameManager/CoreManager.h`): a static getter per subsystem. A 
 
 ## Run mode
 
-The `mode` attribute of `config/ApplicationConfig.xml` (`RunMode`, `Application/RunMode.h`) picks the widget set; `--editor` or `--game` overrides it for one run without touching the file (both together stop the start-up); an unknown value keeps `Editor` and is logged. That is the **requested** mode; `ResolveRunMode` gives the one that **runs** in this build.
+The `mode` attribute of `config/ApplicationConfig.xml` (`RunMode`, `Application/RunMode.h`) picks the widget set; `--editor` or `--play` overrides it for one run without touching the file (both together stop the start-up); an unknown value keeps `Editor` and is logged. That is the **requested** mode; `ResolveRunMode` gives the one that **runs** in this build.
 
 | Mode | Widgets from | What runs |
 |------|--------------|-----------|
 | `Editor` (engine default) | `config/WidgetsConfig.xml` | ImGui, the editor panels, the scene in `ViewportWidget` (offscreen target) |
-| `Game` | `config/GameWidgetsConfig.xml` | `SceneRenderWidget`: no ImGui, the scene goes straight into the back buffer |
+| `Play` | `config/PlayWidgetsConfig.xml` | `SceneRenderWidget`: no ImGui, the scene goes straight into the back buffer |
 
-**The build decides.** The editor panels exist only with `BE_WITH_EDITOR` (`cmake/CLAUDE.md`, "The editor option"). Without it `Editor` resolves to `Game` with a warning and no error, so the engine's own default config starts a Release build.
+**The build decides.** The editor panels exist only with `BE_WITH_EDITOR` (`cmake/CLAUDE.md`, "The editor option"). Without it `Editor` resolves to `Play` with a warning and no error, so the engine's own default config starts a Release build.
 
 Both modes run `--headless` (`Control/CLAUDE.md`). Mouse positions are render output pixels, not scene units, in either mode: a handler maps them with `Scene::ScreenToSceneX/Y` (`Scene/CLAUDE.md`, "View size"). Code that touches ImGui outside a widget checks `ImGui::GetCurrentContext()` first.
 
-A game starts in Game mode by shipping its own `config/ApplicationConfig.xml` with `mode="Game"`. That file replaces the engine's whole file, so it repeats `type`, `renderer`, `path` and the `<clearColor>` child. Its optional attributes `fileWatch` (`FileSystem/CLAUDE.md`, "FileWatcher") and `taskFrameBudgetMs` (`TaskSystem/CLAUDE.md`) sit beside them. A game may also ship its own `GameWidgetsConfig.xml`.
+A game starts in Play mode by shipping its own `config/ApplicationConfig.xml` with `mode="Play"`. That file replaces the engine's whole file, so it repeats `type`, `renderer`, `path` and the `<clearColor>` child. Its optional attributes `fileWatch` (`FileSystem/CLAUDE.md`, "FileWatcher") and `taskFrameBudgetMs` (`TaskSystem/CLAUDE.md`) sit beside them. A game may also ship its own `PlayWidgetsConfig.xml`.
 
-**Edit at start** (a build with the editor): the game is not started until a Play (`Edit/CLAUDE.md`, "Play session"). The Game mode, `--replay` and `--record` play at once.
+**Edit at start** (a build with the editor): the game is not started until a Play (`Edit/CLAUDE.md`, "Play session"). The Play mode, `--replay` and `--record` play at once.
 
 **Switching at run time** (only with the editor; `GetMode()` always exists):
 
@@ -40,7 +40,7 @@ A game starts in Game mode by shipping its own `config/ApplicationConfig.xml` wi
 - The switch is applied at the end of the frame, after the present and before `LogEvent::Flush()`: inside the widget calls ImGui's frame is open and a widget cannot be destroyed in its own call. The idle branch of the manual clock has no frame and applies nothing.
 - `ApplyPendingMode`: wait for the GPU, destroy every widget last-created-first, create the widgets of the new mode. A widget that set global state gives it back in its destructor (`.claude/rules/widgets-module.md`, "Widget Lifecycle").
 - **Lost at a switch:** staged config changes of the panels, a mouse button held in the viewport, the viewport's forced view variant (its editor settings come back), the scene editor's selection.
-- A switch to Game plays the edited scenes; back in the editor the Play goes on, and its Stop restores them. Leaving the editor releases its pause and sets the time scale to normal.
+- A switch to Play plays the edited scenes; back in the editor the Play goes on, and its Stop restores them. Leaving the editor releases its pause and sets the time scale to normal.
 - With `--headless` the chord is ignored with a warning.
 - No test covers the real ImGui and Vulkan teardown: check it by hand (switch repeatedly, quit in Editor mode).
 

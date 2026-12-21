@@ -141,8 +141,8 @@ def play_basics(client: BagiControlClient) -> None:
     check(any(game["name"] == games["active"] for game in games["apps"]), f"the active game is not in the list: {games}")
 
     expect_error("unknown_method", lambda: client.call("no_such_method"), "an unknown method")
-    if client.call("status")["runMode"] == "Game":
-        expect_error("not_editor", lambda: client.call("doc_list"), "doc_list in the Game mode")
+    if client.call("status")["runMode"] == "Play":
+        expect_error("not_editor", lambda: client.call("doc_list"), "doc_list in the Play mode")
 
     # What is not a request is answered, and the connection stays usable
     client.send_text("this is not json")
@@ -254,7 +254,7 @@ def check_scene_methods(client: BagiControlClient) -> None:
 
 
 def check_scene_shape(client: BagiControlClient, tree: dict) -> None:
-    """A node (under a name the program knows, when the tree lists one) with a component, both taken away again, which leaves `tree` as it was; in the Game mode
+    """A node (under a name the program knows, when the tree lists one) with a component, both taken away again, which leaves `tree` as it was; in the Play mode
     a name no program holds is refused."""
     name = next((node["name"] for node in tree["nodes"] if node["name"].strip()), None)
     if name is not None:
@@ -265,7 +265,7 @@ def check_scene_shape(client: BagiControlClient, tree: dict) -> None:
         client.call("scene_remove_node", node)
         after = client.call("scene_tree")
         check(after == tree, f"a node added and removed left the tree changed: {tree} became {after}")
-    if client.call("status")["runMode"] == "Game":
+    if client.call("status")["runMode"] == "Play":
         expect_error("interning", lambda: client.call("scene_add_node", {"name": f"smoke-{uuid.uuid4().hex}"}), "a node of a name no program holds")
 
 

@@ -1,6 +1,7 @@
 // Step 8 to 9 of the content migration (BECore/Migrate/Steps/S0008AppNames.cpp): the names of the app in the documents that carry no version. The fixture pairs are
 // tools/migrate/tests/fixtures/app_names/; a `before` with no `after` is a file the step refuses.
 
+#include <BECore/Application/ApplicationConfig.h>
 #include <BECore/Bindings/BindingsLibrary.h>
 #include <BECore/BindingsTestTypes.h>
 #include <BECore/Reflection/XmlDeserializer.h>
@@ -18,6 +19,12 @@ namespace BECore::Tests {
         String FileNameOfCase(StringView caseName) {
             if (caseName.starts_with("games_config")) {
                 return String("GamesConfig.xml");
+            }
+            if (caseName.starts_with("application_config")) {
+                return String("ApplicationConfig.xml");
+            }
+            if (caseName.starts_with("widgets_config")) {
+                return String("GameWidgetsConfig.xml");
             }
             return Format("{}.xml", caseName);
         }
@@ -39,6 +46,27 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(linked.has_value()) << (linked ? "" : linked.error().front().c_str());
         EXPECT_NE(migrated.text.find(R"(app="BndFacts")"), String::npos) << migrated.text.c_str();
+    }
+
+    TEST(MigrationStepAppNamesTest, AMigratedApplicationConfigAsksForThePlayMode) {
+        const StepRun migrated = RunDocumentStep(kFromVersion, "ApplicationConfig.xml", ReadFile(FixtureFolder("app_names") / "application_config.before.xml"));
+
+        XmlDeserializer reader;
+        ASSERT_TRUE(reader.LoadFromString(migrated.text));
+        const ApplicationConfigLoad load = LoadApplicationConfig(reader);
+
+        EXPECT_TRUE(load.errors.empty());
+        EXPECT_EQ(load.config._mode, RunMode::Play);
+    }
+
+    TEST(MigrationStepAppNamesTest, TheWidgetsOfThePlayModeTakeTheNameTheProgramReads) {
+        auto registry = Migrate::MigrationRegistry::Create(Migrate::EngineMigrationSteps());
+        ASSERT_TRUE(registry.has_value()) << registry.error().c_str();
+
+        const Migrate::MigrationFileResult result = Migrate::ProcessDocumentFile("GameWidgetsConfig.xml", ReadFile(FixtureFolder("app_names") / "widgets_config.before.xml"), *registry);
+
+        ASSERT_TRUE(result.renamedTo.has_value());
+        EXPECT_EQ(*result.renamedTo, Format("{}.xml", GetWidgetsConfigName(RunMode::Play).ToStringView()));
     }
 
 }  // namespace BECore::Tests

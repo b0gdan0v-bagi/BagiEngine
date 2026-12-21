@@ -392,7 +392,7 @@ def launch(package_dir: Path) -> Path:
     options = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
                else {"start_new_session": True})
     try:
-        subprocess.Popen([str(folder / name), *([] if is_app else ["--game"])], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        subprocess.Popen([str(folder / name), *([] if is_app else ["--play"])], cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, **options)
     except OSError as error:
         raise ExportError(f"cannot start {folder / name}: {error}") from error

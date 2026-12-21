@@ -157,7 +157,7 @@ The engine has a few config files that only a page reads, in its `web/config/`. 
   type="SDL3ApplicationFabric"
   renderer="WebGlRendererBackend"
   path="config/SDLWindowConfig.xml"
-  mode="Game">
+  mode="Play">
   <clearColor r="30" g="30" b="30" a="255" />
   <assets budgetMB="256" />
 </root>

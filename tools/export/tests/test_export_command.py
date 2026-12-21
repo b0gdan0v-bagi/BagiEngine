@@ -319,7 +319,7 @@ time.sleep(60)
         assert result.returncode == 0, result.stdout
         assert result.stdout.splitlines() == [f"== export ok: {package.resolve()}"]
         assert Path(cwd) == package.resolve()
-        assert arguments == ["--game"]
+        assert arguments == ["--play"]
         assert alive(int(pid))
     finally:
         os.kill(int(pid), signal.SIGTERM if os.name == "nt" else signal.SIGKILL)  # any signal kills at once on Windows

@@ -110,7 +110,7 @@ namespace BECore {
      * @brief The model of the Export window: starts the export, follows its output and offers the result, with no ImGui
      *
      * One export at a time. The process runs on while the panel is closed; its end and the rest of its output are taken by the next `Update` or
-     * `PollProgress`. Destroying the model (a switch to Game mode) cancels it. The exit code of the script decides the state. A steady `Update` with no
+     * `PollProgress`. Destroying the model (a switch to Play mode) cancels it. The exit code of the script decides the state. A steady `Update` with no
      * new output allocates nothing.
      * The documents are asked for unsaved changes and the scenes are listed when the panel opens, when the pointer comes back to it and when an export
      * starts. The assets are checked on command and at each start; a finding never stops an export.

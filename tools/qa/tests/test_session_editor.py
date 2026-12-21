@@ -89,7 +89,7 @@ def test_a_game_without_the_editor_is_stopped_and_the_guard_released(qa_game_exe
     monkeypatch.delenv("QA_FAKE_EDITOR")
     released = release_calls(monkeypatch)
     session = QaSession(out_dir, "a charter")
-    with pytest.raises(NoEditorError, match="status.runMode is Game"):
+    with pytest.raises(NoEditorError, match="status.runMode is Play"):
         session.launch(exe=str(qa_game_exe), editor=True, content_files=[content_file])
     assert isinstance(NoEditorError("x"), SessionError)
     assert len(released) == 1 and released[0][1] == []

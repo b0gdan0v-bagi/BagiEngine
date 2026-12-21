@@ -256,14 +256,14 @@ namespace BECore {
         }
 
         // Resolved without the warning: the widgets resolve and warn once. After the config is final and before the widgets, so what they create can watch
-        const RunMode resolvedMode = kEditorBuilt ? config._mode : RunMode::Game;
+        const RunMode resolvedMode = kEditorBuilt ? config._mode : RunMode::Play;
         const bool watchFiles = ShouldWatchFiles(config._fileWatch, resolvedMode, kAssertsOn, kIsWeb);
         CoreManager::GetInstance().StartFileWatching({}, watchFiles);
         LOG_INFO("File watching: {}", watchFiles ? "on" : "off");
 
         CoreManager::GetInstance().OnApplicationInit({}, config._mode);
 
-        // A program with the editor starts with its scenes edited. The Game mode plays them without being asked, a replay or a recording needs the game too
+        // A program with the editor starts with its scenes edited. The Play mode plays them without being asked, a replay or a recording needs the game too
         if constexpr (kEditorBuilt) {
             PlaySession& play = CoreManager::GetPlaySession();
             play.BeginEditing();
@@ -288,7 +288,7 @@ namespace BECore {
         }
         if (controlSettings->mcp) {
             if (resolvedMode != RunMode::Editor) {
-                LOG_WARNING("MCP: not started, the Game run mode has no editor to serve");
+                LOG_WARNING("MCP: not started, the Play run mode has no editor to serve");
             }
 #if BE_WITH_EDITOR
             else if (!StartMcpServer(controlSettings->mcpPort)) {
@@ -547,7 +547,7 @@ namespace BECore {
             return;
         }
         if (CoreManager::GetWidgetManager().GetMode() != RunMode::Editor) {
-            LOG_WARNING("MCP: not started, the Game run mode has no editor to serve");
+            LOG_WARNING("MCP: not started, the Play run mode has no editor to serve");
             return;
         }
         StartMcpServer(std::nullopt);
