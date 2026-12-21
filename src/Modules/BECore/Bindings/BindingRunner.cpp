@@ -192,7 +192,8 @@ namespace BECore {
             return BindingOutcome::NotHeld;
         }
         if ((constant & LevelBit(call.target.level)) != 0 && !call.method->isConst) {
-            if (FirstWarning(&rule)) {
+            // Not `&rule`, which is the once of a level with no object
+            if (FirstWarning(&call)) {
                 LOG_WARNING("Bindings '{}': {}: skipped, the method '{}' changes its object, and the object of the level '{}' is const", _bindings->documentName, rule, call.method->name,
                             _bindings->levels.Levels()[call.target.level].name);
             }

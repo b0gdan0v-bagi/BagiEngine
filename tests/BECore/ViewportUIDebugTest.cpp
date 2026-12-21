@@ -143,6 +143,16 @@ namespace BECore::Tests {
         EXPECT_GT(DrawnVertices(), 0);
     }
 
+    TEST_F(ViewportUIDebugTest, ACanvasOfANodeThatIsNotVisibleGetsNoOverlay) {
+        ASSERT_GT(DrawnVertices(), 0);
+
+        Require(Canvas()).GetNode().SetVisible(false);
+        EXPECT_EQ(DrawnVertices(), 0);
+
+        Require(Canvas()).GetNode().SetVisible(true);
+        EXPECT_GT(DrawnVertices(), 0);
+    }
+
     // A switch of the language runs no layout, so the marks cannot wait for one
     TEST_F(ViewportUIDebugTest, TheTextFitHighlightFollowsALanguageSwitch) {
         UIStrings& strings = CoreManager::GetUIStrings();

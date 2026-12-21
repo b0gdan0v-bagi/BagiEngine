@@ -1,10 +1,12 @@
 #include "ItemStateRun.h"
 
 #include <BECore/Animation/Lerp.h>
+#include <BECore/Board/ItemFaceComponent.h>
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Reflection/ClassMeta.h>
 #include <BECore/Reflection/StrictText.h>
 #include <BECore/Reflection/TypedRef.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <EASTL/algorithm.h>
 #include <cmath>
@@ -14,6 +16,8 @@ namespace BECore {
     namespace {
 
         constexpr char kNodePathSeparator = '/';
+        /// The fields of a SpriteRendererComponent that ItemFaceComponent writes
+        constexpr Array<StringView, 3> kFaceSpriteFields{"spriteId", "texturePath", "srcRect"};
         /// Authored data of a prefab: its names may be interned
         constexpr SetOptions kWriteOptions{.allowInterning = true};
 
@@ -34,6 +38,12 @@ namespace BECore {
                 node = found;
             }
             return node;
+        }
+
+        /// Whether the property at @p path of the component @p type of @p node is one the face of the item writes
+        bool IsOfTheFace(const SceneNode& node, PoolString type, StringView path) {
+            return type.ToStringView() == SpriteRendererComponent::GetStaticTypeName() && node.GetComponent<ItemFaceComponent>() &&
+                   eastl::find(kFaceSpriteFields.begin(), kFaceSpriteFields.end(), path.substr(0, path.find('.'))) != kFaceSpriteFields.end();
         }
 
         IntrusivePtr<IComponent> FindComponent(const SceneNode& node, PoolString type) {
@@ -167,6 +177,10 @@ namespace BECore {
             const IntrusivePtr<IComponent> component = FindComponent(*node, data.component);
             if (!component) {
                 problem = "the node has no such component";
+                return;
+            }
+            if (IsOfTheFace(*node, data.component, data.property.ToStringView())) {
+                problem = "the sprite of a face is the board's";
                 return;
             }
             const TypedRef object = TypedRef::Of(*component);

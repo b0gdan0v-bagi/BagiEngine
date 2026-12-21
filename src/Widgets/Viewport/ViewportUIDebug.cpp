@@ -134,7 +134,7 @@ namespace BECore {
 
     void ViewportUIDebug::CollectCanvases(const SceneNode& node, Vector<IntrusivePtr<UICanvasComponent>>& out) {
         WalkUICanvases(
-            node, [](const SceneNode& candidate) { return candidate.HasEditorFlag(EditorFlags::Hidden); },
+            node, [](const SceneNode& candidate) { return candidate.HasEditorFlag(EditorFlags::Hidden) || !candidate.IsVisible(); },
             [&out](const SceneNode&, IntrusivePtr<UICanvasComponent> canvas) { out.push_back(std::move(canvas)); });
     }
 

@@ -13,10 +13,10 @@ namespace BECore {
 
         constexpr char kElementSeparator = '/';
 
-        /// The node at @p path when it can be seen: it is there and neither it nor an ancestor is hidden
+        /// The node at @p path when it can be seen: it is there, visible, and neither it nor an ancestor is hidden
         const SceneNode* FindShownNode(Scene& scene, StringView path, String& scratch) {
             const auto found = FindSceneNodeByPath(scene.GetRootNode(), path, scratch);
-            if (!found.has_value()) {
+            if (!found.has_value() || !(*found)->IsVisibleInTree()) {
                 return nullptr;
             }
             for (const SceneNode* node = *found; node != nullptr; node = node->GetParent()) {
