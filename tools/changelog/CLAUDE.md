@@ -56,6 +56,8 @@ The number comes from the store's counter (`tools/todo/CLAUDE.md`, "Commands"), 
 
 After 1.0.0 a new MAJOR comes with a breaking entry through `todo-merge`. `propose` reads the header of its own tree while `add` judges by the number it is given, so a PC branch not synchronised since 1.0.0 still proposes by the 0.x rule and the dry run with the counter's forecast refuses it: synchronise first.
 
+Before the counter moves to any new MAJOR, 1.0.0 included: `python3 CI/scripts/check_deprecated.py --root . --fail` lists the deprecated names the last release already had, which this release removes. A forwarding header or a Python alias that only a comment marks is not seen: look for those by hand.
+
 1.0.0 itself is a release fragment, not the merge of an entry, made with the PC branches synchronised:
 
 1. a draft titled `Release 1.0.0` with `- Entry: engine-1-0-0` and a `Changed` bullet;
