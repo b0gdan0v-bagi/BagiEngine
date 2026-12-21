@@ -10,6 +10,7 @@ the text goes to stdout. Exit 0, 2 a file that cannot be read or written or a sc
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -105,7 +106,8 @@ def quoted(text: str) -> str:
 
 
 def one_line(text: str) -> str:
-    return " ".join(text.split())
+    # The ASCII blanks only, as ScriptGuide.cpp folds them: `str.split()` would take U+00A0 or U+0085 too
+    return " ".join(part for part in re.split(r"[ \t\r\n\v\f]+", text) if part)
 
 
 def wrapped(lua: str) -> str:

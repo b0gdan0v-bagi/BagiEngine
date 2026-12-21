@@ -102,6 +102,30 @@ namespace BECore::Tests {
         )");
     }
 
+    TEST_F(LuauSandboxTest, AScriptDoesNotReplaceTheGlobalsOfTheVm) {
+        for (const StringView source : {StringView("setfenv(0, {})"), StringView("setfenv('0', {})")}) {
+            const auto result = _vm.Run("script", source);
+            ASSERT_FALSE(result.has_value()) << source.data();
+            EXPECT_NE(result.error().find("level 0"), String::npos) << result.error().c_str();
+        }
+
+        const auto loaded = _vm.LoadClass("script", "assert(bagi ~= nil, 'bagi is gone') return {}");
+        EXPECT_TRUE(loaded.has_value()) << loaded.error().c_str();
+    }
+
+    TEST_F(LuauSandboxTest, AScriptChangesTheEnvironmentOfItsOwnFunctions) {
+        Run(R"(
+            local function read() return value end
+            setfenv(read, { value = 7 })
+            assert(read() == 7)
+            local function own()
+                setfenv(1, { other = 2 })
+                return other
+            end
+            assert(own() == 2)
+        )");
+    }
+
     TEST_F(LuauSandboxTest, TheChunksOfAVmShareTheGlobalsTheyWrite) {
         Run("shared = 1 function read() return shared end");
         Run("assert(read() == 1) shared = 2");
