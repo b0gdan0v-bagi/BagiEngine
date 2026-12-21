@@ -353,14 +353,14 @@ namespace BECore::Tests {
             }
         }
 
-        const Mat4 mf = m.ToFloat();
-        const Optional<Mat4> floatInverse = mf.Inverse();
+        const Optional<Mat4> floatInverse = m.ToFloat().Inverse();
         ASSERT_TRUE(floatInverse.has_value());
         double floatError = 0.0;
-        const Mat4 floatProduct = *floatInverse * mf;
+        // Multiplied in double with the unrounded matrix: in a float product the errors cancel exactly unless the compiler contracts to FMA
+        const Mat4d floatProduct = Mat4d(*floatInverse) * m;
         for (size_t row = 0; row < Mat4::kDimension; ++row) {
             for (size_t column = 0; column < Mat4::kDimension; ++column) {
-                floatError = std::max(floatError, std::abs(static_cast<double>(floatProduct(row, column)) - (row == column ? 1.0 : 0.0)));
+                floatError = std::max(floatError, std::abs(floatProduct(row, column) - (row == column ? 1.0 : 0.0)));
             }
         }
         EXPECT_GT(floatError, 1e-4);
