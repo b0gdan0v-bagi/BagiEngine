@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Smoke test of the control API of a game in a real browser, through tools/web/web_game.py and the bridge.
+"""Smoke test of the control API of a game in a real browser, through tools/web/web_app.py and the bridge.
 
     BAGI_WEB_DIST=<dist of a web-debug build> $(python CI/scripts/setup_web_venv.py --python) tools/web/tests/web_control_smoke.py \\
-        --exe tools/web/web_game.py --window --startup-timeout 120
+        --exe tools/web/web_app.py --window --startup-timeout 120
     # BAGI_WEB_BROWSER=webkit for the other browser
 
 The command line and the exit codes are those of tools/control/tests/smoke.py, whose checks both scenarios are built from. A page

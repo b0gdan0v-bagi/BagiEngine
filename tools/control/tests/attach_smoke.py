@@ -2,12 +2,12 @@
 """Smoke test of the editor's Attach over two processes: a headless app with --control, and a headless editor of BagiStress started with --attach.
 
     python tools/control/tests/attach_smoke.py --exe build/macos-debug/bin/BagiStress
-    BAGI_WEB_DIST=<dist> python tools/control/tests/attach_smoke.py --exe build/macos-debug/bin/BagiStress --app-exe tools/web/web_game.py
+    BAGI_WEB_DIST=<dist> python tools/control/tests/attach_smoke.py --exe build/macos-debug/bin/BagiStress --app-exe tools/web/web_app.py
 
 In the editor's UI (imgui_find / imgui_input) the app's picture in the Viewport is clicked where the app's scene_pick finds a node, the layer of the node
 that this selects is stepped up, and Save is pressed. The app's layer is raised before the editor starts, so the step shows that the editor read the app's
 value and wrote to the app: the app's scene_tree has the next layer and the editor's own scene is as it was, with no unsaved change. The save lands in the
-app's content overlay and nothing in the editor's; an app in a browser page (--app-exe with tools/web/web_game.py, which takes no scene and no overlay
+app's content overlay and nothing in the editor's; an app in a browser page (--app-exe with tools/web/web_app.py, which takes no scene and no overlay
 flag) says that it saved into its memory, which the editor's status line passes on. Then the app quits: the hierarchy takes no input any more but still
 shows what was read, and the editor stays alive. Neither log may hold a warning or an error.
 
@@ -37,7 +37,7 @@ from app_process import DEFAULT_STARTUP_TIMEOUT, PORT_TAKEN_MARKER, AppLaunchErr
 from smoke import EXIT_FAILED, EXIT_PASSED, EXIT_SKIPPED, SmokeFailure, check  # noqa: E402
 
 SCENE_FLAGS = ["--stress-scene=ui", "--stress-count=6"]  # a canvas of labels to click on, the same in the editor and a desktop app
-WEB_APP = "web_game.py"
+WEB_APP = "web_app.py"
 EDITOR_WINDOW = "--window=1280x720"  # the size the splitter of `widen_left_dock` is measured on
 LAYER_RAISE = 7  # added to the picked node's layer in the app: unlike the editor's own, and still on top at the picked point
 PICK_STEPS = 20  # the points tried for a hit: a grid of this many parts a side

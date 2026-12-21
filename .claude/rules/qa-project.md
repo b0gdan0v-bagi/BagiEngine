@@ -44,7 +44,7 @@ Fields the `qa` and `qa-loop` skills read. An app fills every row.
 | Editor content files | the tracked files an editor run must never change: the guard's second line (`QaSession` backs them up and puts them back, a restore is a finding; `tools/qa/CLAUDE.md`, "The session") and the "before" of the compare with the overlay's saved copy; `none` for an app with no editor charter | the member `EDITOR_CONTENT_FILES` of `<invariants>`: `tools/stress/config/SceneConfig.xml` |
 | Editor charter | the command `/qa-loop` runs once per run, after the monkey sweeps; its exit codes are the sweep's (0 clean, 1 a bug, 2 a bad option, 77 skipped); `none` for an app with no editor charter | `python3 tools/stress/qa/editor_charter.py --exe <exe> --out <out> --charter all` |
 
-**A browser app** is a product too: `tools/web/web_game.py` as the executable (`--exe`, `launch(exe=...)`), `BAGI_WEB_DIST` naming a packaged `web-debug` page. No `set_window`, recording of the app, profiler dump, editor flags or desktop reference pictures there (`.claude/rules/control-web-link.md`, "A browser app as an executable").
+**A browser app** is a product too: `tools/web/web_app.py` as the executable (`--exe`, `launch(exe=...)`), `BAGI_WEB_DIST` naming a packaged `web-debug` page. No `set_window`, recording of the app, profiler dump, editor flags or desktop reference pictures there (`.claude/rules/control-web-link.md`, "A browser app as an executable").
 
 ## Invariants
 

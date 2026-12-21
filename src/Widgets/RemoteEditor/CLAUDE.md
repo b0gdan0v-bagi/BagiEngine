@@ -132,4 +132,4 @@ python3 tools/web/serve.py --root build/web-control-dist/demo --host 127.0.0.1 &
 build/macos-debug/bin/BagiDemo --editor --attach=ws://127.0.0.1:8765
 ```
 
-ctest `BagiStressAttachSmoke` (`tools/control/tests/attach_smoke.py`) runs the desktop pair headless: a click on the picture, a layer step and Save in the editor's UI reach the app, whose content overlay gets the file, and a quit of the app leaves the editor read-only. By hand, `--app-exe tools/web/web_game.py` with `BAGI_WEB_DIST` runs it against a page.
+ctest `BagiStressAttachSmoke` (`tools/control/tests/attach_smoke.py`) runs the desktop pair headless: a click on the picture, a layer step and Save in the editor's UI reach the app, whose content overlay gets the file, and a quit of the app leaves the editor read-only. By hand, `--app-exe tools/web/web_app.py` with `BAGI_WEB_DIST` runs it against a page.
