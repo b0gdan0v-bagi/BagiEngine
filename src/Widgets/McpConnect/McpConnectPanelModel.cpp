@@ -98,7 +98,7 @@ namespace BECore {
     }
 
     void McpConnectPanelModel::Initialize() {
-        _view.supported = BE_WITH_REMOTE_CONTROL != 0 && GetEditorHost() != EditorHostKind::Browser;
+        _view.supported = BE_WITH_REMOTE_CONTROL != 0 && GetEditorHost() == EditorHostKind::Desktop;
         _view.projectNote.assign(kMcpConnectProjectNote.data(), kMcpConnectProjectNote.size());
         for (const McpConnectAgent agent : EnumUtils<McpConnectAgent>::Values()) {
             const StringView label = GetMcpConnectAgentLabel(agent);

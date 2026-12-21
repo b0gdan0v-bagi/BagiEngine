@@ -171,7 +171,7 @@
         </element>
       </elements>
     </element>
-    <element type="PanelPopup" id="addSprite" title="Add sprite" open="sprites.dropOpen">
+    <element type="PanelPopup" id="addSprite" title="Add sprite" open="sprites.dropOpen" closeCommand="spriteLibrary.dropCancel">
       <elements>
         <element type="PanelText" id="dropNameLabel" text="Name of the new sprite"/>
         <element type="PanelInput" id="dropName" bind="sprites.dropName" focus="true"/>

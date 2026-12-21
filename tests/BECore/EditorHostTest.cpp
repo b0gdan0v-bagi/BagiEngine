@@ -67,7 +67,39 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, ADesktopOffersEveryCommandOfTheTableButTheOnesOfTheBrowserAlone) {
+    TEST(EditorHostTest, APhoneOffersNothingABrowserDoesNotAndNoWayIntoPlayModeOrOutOfItsStorage) {
+        const ScopedProjectTemplates templates(true);
+        const ScopedEngineTools tools(true);
+        for (const EditorCommand& command : GetEditorCommands()) {
+            const StringView id = command.id.ToStringView();
+            bool inBrowser = false;
+            {
+                const ScopedEditorHost browser(EditorHostKind::Browser);
+                inBrowser = IsEditorCommandAvailable(id);
+            }
+            const ScopedEditorHost phone(EditorHostKind::Phone);
+            const bool phoneOnly = command.id == EditorCommandIds::kModeToggle || command.id == EditorCommandIds::kEditLayerExport || command.id == EditorCommandIds::kHelpGetEditor;
+            EXPECT_EQ(IsEditorCommandAvailable(id), inBrowser && !phoneOnly) << id.data();
+        }
+        const ScopedEditorHost phone(EditorHostKind::Phone);
+        EXPECT_TRUE(IsEditorCommandAvailable("editLayer.discard"));
+    }
+
+    TEST(EditorHostTest, APhoneOffersEveryCommandOfItsBar) {
+        const ScopedEditorHost host(EditorHostKind::Phone);
+        const String bar = ReadFile(Path(__FILE__).Parent().Parent().Parent() / "config" / "panels" / "PhoneBarPanel.xml");
+        constexpr StringView kAttribute = "command=\"";
+        size_t commands = 0;
+        for (size_t at = bar.find(kAttribute.data()); at != String::npos; at = bar.find(kAttribute.data(), at + kAttribute.size())) {
+            const size_t from = at + kAttribute.size();
+            const String id = bar.substr(from, bar.find('"', from) - from);
+            EXPECT_TRUE(IsEditorCommandAvailable(StringView(id.data(), id.size()))) << id.c_str();
+            ++commands;
+        }
+        EXPECT_GT(commands, 0u);
+    }
+
+    TEST(EditorHostTest, ADesktopOffersEveryCommandOfTheTableButThoseOfAnEditLayerAndTheDownload) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         const ScopedEngineTools tools(true);

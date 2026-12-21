@@ -7,16 +7,16 @@
 
 namespace BECore {
 
-    /// What the editor runs in. A browser page cannot start a process, watch the files of a project or hand the user a file it wrote
-    CORE_ENUM(EditorHostKind, uint8_t, Desktop, Browser)
+    /// What the editor runs in. Neither a browser page nor a phone's app can start a process, watch the files of a project or hand the user a file it wrote
+    CORE_ENUM(EditorHostKind, uint8_t, Desktop, Browser, Phone)
 
     /// Where the plain editor, the one that makes games, is downloaded. The one address: what leads a person there reads it here
     inline constexpr StringView kPlainEditorPageUrl = "https://engine.bagiz.dev/editor-macos/";
 
-    /// The host of this build (`Browser` under Emscripten) unless SetEditorHost chose another
+    /// The host of this build (`Browser` under Emscripten, `Phone` on Android and iOS) unless SetEditorHost chose another
     [[nodiscard]] EditorHostKind GetEditorHost();
 
-    /// For the tests of the browser editor on a desktop. Set it before the panels are made: they ask once, when their asset is prepared
+    /// For the tests of the browser and phone editors on a desktop. Set it before the panels are made: they ask once, when their asset is prepared
     void SetEditorHost(EditorHostKind host);
 
     /// Says whether the program ships project templates, for a test; nothing (the default) has the content roots asked
@@ -35,7 +35,7 @@ namespace BECore {
      * @brief Whether the host can do what @p commandId asks for; an unavailable command is not offered and its panel is not hosted.
      *
      * The command table stays whole in every host, because the shipped panel assets name these ids and their validator has to know them.
-     * An empty or unknown id counts as available. A command of the browser alone (the page's edit layer) is unavailable on a desktop,
+     * An empty or unknown id counts as available. A command of an edit layer is unavailable on a desktop,
      * `project.*` in a program with no `templates/` below a content root, and Export and Generate Art where their script is below none (a package).
      * `help.getEditor`, the download of the plain editor, is the other side of `project.new`: offered only without it, and then only in a browser
      * or a sealed package (a developer's checkout is not sent to download an editor).

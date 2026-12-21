@@ -5,6 +5,7 @@
 #include <BECore/Widgets/EditorDocumentRows.h>
 #include <Widgets/AssetInspector/AssetInspectorText.h>
 #include <Widgets/ConfigEditor/ConfigDocumentStore.h>
+#include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
 #include <Widgets/EditorLayout/EditorControls.h>
 #include <Widgets/EditorLayout/PhoneWindowPlacement.h>
@@ -192,7 +193,7 @@ namespace BECore {
         ImGui::Separator();
         discard = IconTextButton(ICON_LC_UNDO_2, "Discard & Reload");
         ImGui::SameLine();
-        const bool cancel = IconTextButton(ICON_LC_X, "Cancel") || (ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_Escape, false));
+        const bool cancel = IconTextButton(ICON_LC_X, "Cancel") || TakeBackDismiss() || (ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_Escape, false));
         // The edits may go while the question is open, to a change on disk or another editor of the session
         if (discard || cancel || !session.HasUnsavedEdits()) {
             ImGui::CloseCurrentPopup();

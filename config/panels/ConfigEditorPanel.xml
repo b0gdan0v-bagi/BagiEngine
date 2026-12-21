@@ -48,7 +48,7 @@
         </element>
       </elements>
     </element>
-    <element type="PanelPopup" id="reloadConfirm" title="Unsaved Changes" open="editor.reloadConfirmOpen">
+    <element type="PanelPopup" id="reloadConfirm" title="Unsaved Changes" open="editor.reloadConfirmOpen" closeCommand="configEditor.reloadCancel">
       <elements>
         <element type="PanelText" id="reloadMessage" bind="editor.reloadMessage"/>
         <element type="PanelText" id="reloadQuestion" text="Reload from disk and discard all changes?"/>
@@ -61,7 +61,7 @@
         </element>
       </elements>
     </element>
-    <element type="PanelPopup" id="switchConfirm" title="Unsaved Changes" open="editor.switchConfirmOpen">
+    <element type="PanelPopup" id="switchConfirm" title="Unsaved Changes" open="editor.switchConfirmOpen" closeCommand="configEditor.switchCancel">
       <elements>
         <element type="PanelText" id="switchMessage" bind="editor.switchMessage"/>
         <element type="PanelText" id="switchQuestion" text="Switch config and discard changes?"/>

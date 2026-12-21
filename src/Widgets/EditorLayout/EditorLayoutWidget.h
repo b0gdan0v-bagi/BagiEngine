@@ -8,6 +8,7 @@
 #include <Widgets/AppPanel/AppEditorCommands.h>
 #include <Widgets/AppPanel/AppEditorPanels.h>
 #include <Widgets/EditorLayout/CommandPalette.h>
+#include <Widgets/EditorLayout/EditorBack.h>
 #include <Widgets/EditorLayout/EditorBrowserInput.h>
 #include <Widgets/EditorLayout/EditorChordText.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
@@ -40,6 +41,8 @@ namespace BECore {
     //
     // In a browser it also shows, once per page load, what of the changes made here is kept (EditorHost.h), asks before `editLayer.discard` drops them and runs `editLayer.export` (a toast with the
     // page's answer). `help.getEditor` is its too: one widget answers, where the menu has a model per bar and the page would open once per model.
+    //
+    // It answers Android's Back (AppLifecycle, DecideEditorBack): the popup on top is closed, unsaved edits are asked about before the app quits.
     //
     // It also owns the per-user editor state (EditorSettings, LayoutStore, the workspaces of WorkspaceSwitcher) and runs the commands it is in charge of
     // (EditorCommandEvent): quit, switch mode, switch the workspace, choose the layout of the windows (`view.layout*`, EditorLayoutKind.h), reset its dock layout and open the palette
@@ -83,6 +86,12 @@ namespace BECore {
         void OnViewportInputModeChanged(const ViewportInputModeChangedEvent& event);
         /// Appends the command to the saved Console history and saves the preferences
         void OnConsoleCommandSubmitted(const ConsoleCommandSubmittedEvent& event);
+        /// The Back handler: decides only, because Back arrives with the system events, outside an ImGui frame. True when it took the press
+        bool OnBack();
+        /// Carries out what OnBack decided, before this widget's popups and the panels are drawn
+        void ApplyBack();
+        /// "Quit with unsaved changes?", opened by Back
+        void DrawQuitModal();
         /// Runs before ImGui::NewFrame (RenderEvents::ImGuiNewFrameEvent): the only safe moment to load an ini
         void OnImGuiNewFrame();
 
@@ -147,6 +156,9 @@ namespace BECore {
         StringView _reloadNoticeText;          // a literal of ReloadNoticeText or BaseNoticeText
         bool _reloadNoticeOffersBase = false;  // the window of two builds: the page's own line and the three buttons under the text
         String _reloadNoticeBaseText;          // the page's line naming both builds, made once
+        uint32_t _backHandler = 0;
+        Optional<EditorBackAction> _backAction;  // decided by OnBack, carried out by the next Update
+        bool _quitOpenPending = false;
         bool _discardOpenPending = false;
         bool _discardRunning = false;
         String _discardError;

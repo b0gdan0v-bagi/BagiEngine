@@ -9,17 +9,23 @@
 #include <Widgets/ArtGen/ArtGenLaunch.h>
 #include <Widgets/Export/ExportLaunch.h>
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 namespace BECore {
 
     namespace {
 
-#ifdef __EMSCRIPTEN__
+#if defined(__EMSCRIPTEN__)
         constexpr EditorHostKind kBuildHost = EditorHostKind::Browser;
+#elif defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+        constexpr EditorHostKind kBuildHost = EditorHostKind::Phone;
 #else
         constexpr EditorHostKind kBuildHost = EditorHostKind::Desktop;
 #endif
 
-        /// What a browser cannot do: a command id, or with a trailing dot every command whose id starts so.
+        /// What neither a browser nor a phone can do: a command id, or with a trailing dot every command whose id starts so.
         /// Generate needs the art service and ComfyUI as processes, Export the build tools as processes, a new game a second program on a new folder,
         /// File changes a watch of the project's files, the Chrome trace a file to open, Shaders a compiler and another program, a page opens no control
         /// link to attach with, a saved picture of the viewport would be gone at the next reload, chat windows need a PTY and a shell of the machine, MCP a socket to serve,
@@ -35,8 +41,12 @@ namespace BECore {
         constexpr StringView kNeedsExportScript[] = {"view.export", "export."};
         constexpr StringView kNeedsArtGenBridge[] = {"view.generate", "artgen."};
 
-        /// What only a browser has, matched like kNotInBrowser: the commands of the page's edit layer, a folder of the page's own file system that the page keeps in IndexedDB
-        constexpr StringView kOnlyInBrowser[] = {"editLayer."};
+        /// What a phone cannot do on top of kNotInBrowser, matched like it: Play mode has no ImGui, so only a keyboard's chord would lead back from it, nothing hands a file out of
+        /// the app's storage, and the editor that makes games does not run on a phone
+        constexpr StringView kNotOnPhone[] = {"mode.toggle", "editLayer.export", "help.getEditor"};
+
+        /// What needs an edit layer, a folder of the editor's own that keeps the saves, matched like kNotInBrowser
+        constexpr StringView kNeedsEditLayer[] = {"editLayer."};
 
         /// What sends a person to the editor that makes games, matched like kNotInBrowser: of no use where this one can
         constexpr StringView kOnlyWithoutProjects[] = {"help.getEditor"};
@@ -126,14 +136,14 @@ namespace BECore {
         if (IsListed(kNeedsTemplates, commandId) && !ShipsTemplates()) {
             return false;
         }
-        const bool browser = GetEditorHost() == EditorHostKind::Browser;
-        if (IsListed(kOnlyWithoutProjects, commandId) && ((!browser && !IsEditorSealedPackage()) || IsEditorCommandAvailable("project.new"))) {
+        const EditorHostKind host = GetEditorHost();
+        if (IsListed(kOnlyWithoutProjects, commandId) && ((host == EditorHostKind::Desktop && !IsEditorSealedPackage()) || IsEditorCommandAvailable("project.new"))) {
             return false;
         }
-        if (!browser) {
-            return !IsListed(kOnlyInBrowser, commandId) && HasEngineTool(commandId);
+        if (host == EditorHostKind::Desktop) {
+            return !IsListed(kNeedsEditLayer, commandId) && HasEngineTool(commandId);
         }
-        return !IsListed(kNotInBrowser, commandId);
+        return !IsListed(kNotInBrowser, commandId) && (host != EditorHostKind::Phone || !IsListed(kNotOnPhone, commandId));
     }
 
     ReloadNoticeContent ReloadNoticeText(EditLayerState state) {
