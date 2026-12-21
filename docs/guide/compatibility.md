@@ -260,6 +260,8 @@ From 1.0.0 a deprecated name of a stable surface stays until the next major rele
 
 A change that cannot keep the old name waits for a major release.
 
+Before a major release, `python3 CI/scripts/check_deprecated.py --root .` lists the C++ and CMake names that the last release already marked as old. Those are the ones that can go.
+
 ## Platforms of 1.0
 
 | Platform | Support |

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <BECore/Types/Types.h>
-#include <BECore/Utils/AsciiText.h>
 #include <cstddef>
 #include <expected>
 
@@ -19,16 +18,6 @@ namespace BECore {
         String message;
     };
 
-    /// The header helpers are `BECore/Utils/AsciiText.h` now; these three stay one merge for the games that called them
-    [[deprecated("use AsciiText::ToLowerString")]] [[nodiscard]] inline String LowerAscii(StringView text) {
-        return AsciiText::ToLowerString(text);
-    }
-    [[deprecated("use AsciiText::EqualsIgnoreCase")]] [[nodiscard]] inline bool EqualsIgnoreCase(StringView left, StringView right) {
-        return AsciiText::EqualsIgnoreCase(left, right);
-    }
-    [[deprecated("use AsciiText::TrimBlanks")]] [[nodiscard]] inline StringView TrimHeaderValue(StringView text) {
-        return AsciiText::TrimBlanks(text);
-    }
     /// True when the comma-separated list @p value has the token @p token (any case)
     [[nodiscard]] bool HeaderHasToken(StringView value, StringView token);
 

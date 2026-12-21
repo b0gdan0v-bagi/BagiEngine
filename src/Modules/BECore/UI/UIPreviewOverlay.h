@@ -140,10 +140,6 @@ namespace BECore {
         /// The issues of @p canvas for @p query; empty for a canvas that has no layout yet. The reference is valid until the next call.
         [[nodiscard]] const Vector<UILayoutIssue>& Get(const UICanvasLayout& canvas, const UIFindingsQuery& query);
 
-        [[deprecated("use Get(canvas, UIFindingsQuery)")]] [[nodiscard]] const Vector<UILayoutIssue>& Get(const UICanvasLayout& canvas, float minTouchSize) {
-            return Get(canvas, UIFindingsQuery{.minTouchSize = minTouchSize});
-        }
-
         /// Forgets the issues, so the next Get() validates
         void Reset();
 

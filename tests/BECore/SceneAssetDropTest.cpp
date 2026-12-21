@@ -5,6 +5,7 @@
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Scene/NodeBox.h>
 #include <BECore/Scene/Scene.h>
+#include <BECore/Scene/SceneConfigWriter.h>
 #include <BECore/Scene/SceneLoader.h>
 #include <BECore/Scene/SceneManager.h>
 #include <BECore/Scene/SceneNode.h>
@@ -14,7 +15,6 @@
 #include <Common/TempPath.h>
 #include <Common/TestFiles.h>
 #include <Widgets/SceneEditor/SceneAssetDrop.h>
-#include <Widgets/SceneEditor/SceneConfigWriter.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {

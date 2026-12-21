@@ -74,11 +74,6 @@ namespace BECore {
         node->Serialize(writer);
     }
 
-    void CookNodeDocument(StringView stem, const XmlNode& root, BinarySerializer& writer, Vector<String>& findings) {
-        const NodeFileLoader noFiles = MakeFailingNodeLoader("this cook was given no node files to read");
-        CookNodeDocument(stem, root, {}, noFiles, writer, findings);
-    }
-
     Vector<SceneCookFinding> CookSceneElement(pugi::xml_node configRoot, pugi::xml_node sceneEl, NodeFileLoaderRef loader, StringView stem) {
         Vector<SceneCookFinding> findings;
         const String what = Format("Config '{}'", stem);

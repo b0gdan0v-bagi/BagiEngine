@@ -128,11 +128,6 @@ namespace BECore {
         return read;
     }
 
-    DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics, StringView what) {
-        const NodeFileLoader noFiles = MakeFailingNodeLoader("this read was given no node files");
-        return ReadNodeFileDetached(root, {}, noFiles, diagnostics, what);
-    }
-
     Vector<DetachedNode> ReadSceneNodesDetached(pugi::xml_node sceneEl, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what) {
         Vector<DetachedNode> nodes;
         Vector<PoolString> names;  // of the nodes read so far

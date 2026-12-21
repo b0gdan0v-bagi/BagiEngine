@@ -24,10 +24,6 @@ namespace BECore {
      */
     void CookNodeDocument(StringView stem, const XmlNode& root, StringView ref, NodeFileLoaderRef loader, BinarySerializer& writer, Vector<String>& findings);
 
-    /// The same with no node files to read: a reference in the document is a finding
-    [[deprecated("use the overload that takes the reference of the file and a node loader")]]
-    void CookNodeDocument(StringView stem, const XmlNode& root, BinarySerializer& writer, Vector<String>& findings);
-
     /// A finding of the cook of a scene
     struct SceneCookFinding {
         /// DetachedNode::path of the node it is in, empty for the scene's own fields and for a reference that cannot be used

@@ -51,10 +51,6 @@ namespace BECore {
      */
     [[nodiscard]] DetachedNode ReadNodeFileDetached(pugi::xml_node root, StringView ref, NodeFileLoaderRef loader, DiagnosticsMode diagnostics, StringView what);
 
-    /// The same with no node files to read: a reference below the node is one of DetachedNode::nestedErrors
-    [[deprecated("use the overload that takes the reference of the file and a node loader")]] [[nodiscard]] DetachedNode ReadNodeFileDetached(pugi::xml_node root, DiagnosticsMode diagnostics,
-                                                                                                                                              StringView what);
-
     /**
      * @brief The nodes of @p sceneEl, one entry per element of its `<nodes>` in their order (a load makes a node of any of them), references expanded at
      * every depth, below inline nodes too, with the source marked

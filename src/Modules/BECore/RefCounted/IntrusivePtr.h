@@ -209,14 +209,6 @@ namespace BECore {
     }
     // clang-format on
 
-    /// Kept for one merge so that a game follows; use IntrusivePtr.
-    template <typename T>
-    using IntrusivePtrAtomic [[deprecated("use IntrusivePtr")]] = IntrusivePtr<T>;
-
-    /// Kept for one merge so that a game follows; use IntrusivePtr.
-    template <typename T>
-    using IntrusivePtrNonAtomic [[deprecated("use IntrusivePtr")]] = IntrusivePtr<T>;
-
 }  // namespace BECore
 
 namespace std {  //-NoStd: the specialization of std::hash is the only way to make the pointer a key of a standard container

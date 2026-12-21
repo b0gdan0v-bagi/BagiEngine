@@ -14,8 +14,6 @@ namespace BECore {
         ActionsLibrary(const ActionsLibrary&) = delete;
         ActionsLibrary& operator=(const ActionsLibrary&) = delete;
 
-        [[deprecated("use CoreManager::GetActionsLibrary()")]] static ActionsLibrary& GetInstance();
-
         const Vector<PoolString>& GetAll() const {
             return _entries;
         }
