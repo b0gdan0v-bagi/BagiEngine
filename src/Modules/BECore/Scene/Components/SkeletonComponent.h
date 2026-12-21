@@ -84,7 +84,8 @@ namespace BECore {
         /// What `content_validate` says without loading the skeleton: names of the resource (clip, bone, skin) are the runtime's one error per name
         void ReportProblems(const SceneNode& node, ComponentProblems& problems) const override;
 
-        /// Cross-fades the layer to @p clip. False, with nothing changed, for a layer there is none of and for a clip the skeleton lacks
+        /// Cross-fades the layer to @p clip. False, with nothing changed, for a layer there is none of and for a clip the loaded skeleton lacks; while
+        /// none is loaded any name is taken
         bool Play(PoolString clip, const SkeletonPlay& options = {}, PoolString layer = {});
 
         /// Leaves the layer without a clip, fading to what is below over @p fade seconds (none: the component's `fade`)

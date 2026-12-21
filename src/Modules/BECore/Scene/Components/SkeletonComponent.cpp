@@ -295,6 +295,7 @@ namespace BECore {
         }
         _system = nullptr;
         _resource.Reset();
+        _state.clear();
     }
 
     void SkeletonComponent::ApplyClip(uint32_t track, float fade, bool restart) {
