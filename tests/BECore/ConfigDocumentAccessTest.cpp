@@ -471,6 +471,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Insert(probe, "items[0].marks", 3), "out_of_range");
         EXPECT_EQ(Insert(probe, "items[0].marks", {}, "Thing"), "type_mismatch") << "a list of values has no classes";
         EXPECT_EQ(Insert(probe, "items[0].marks", {}, {}, R"({"stray":1})"), "invalid_params") << "an element that does not read";
+        EXPECT_EQ(Insert(probe, "items[0].marks", {}, "Thing", R"({"value":1})"), "invalid_params") << "no class beside an element of data";
         EXPECT_EQ(Insert(probe, "limit"), "not_a_list");
         EXPECT_EQ(Insert(probe, "items[0]"), "not_a_list");
         EXPECT_EQ(Insert(probe, "items[0].nothing"), "not_found");

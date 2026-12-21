@@ -25,7 +25,8 @@ namespace BECore {
     /// @p value as the writer writes it: the bare scalar
     void WritePropertyValue(JsonWriter& writer, const PropertyValue& value);
 
-    /// Whether @p text holds a byte below 0x20 or 0x7F, which a name a client brings must not: an XML file does not give all of them back
+    /// Whether the UTF-8 @p text holds a control character (below 0x20, 0x7F, or U+0080 to U+009F), which a name or a label a client brings must not:
+    /// an XML file does not give all of them back, and a terminal acts on them
     [[nodiscard]] bool HasControlCharacter(StringView text);
 
     /**

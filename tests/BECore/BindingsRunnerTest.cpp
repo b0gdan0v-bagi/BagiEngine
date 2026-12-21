@@ -141,6 +141,19 @@ namespace BECore::Tests {
             EXPECT_EQ(Warnings(log, "the event 'pressed' of the level 'ui' is not listened to"), 1U);
         }
 
+        TEST(BindingsRunnerTest, AMissingLevelAndAConstObjectOfOneRuleAreWarnedOfApart) {
+            RunRig rig(R"(<bindings><binding on="BndScored" call="probe.Note" args="'changed'"/></bindings>)");
+            LogRecorder log;
+
+            rig.host.objects[kProbeLevel] = {};
+            BndScored::Emit(1, "one"_intern);
+            rig.host.objects[kProbeLevel] = TypedRef::Of(std::as_const(rig.probe));
+            BndScored::Emit(1, "one"_intern);
+
+            EXPECT_EQ(Warnings(log, "there is no object at the level 'probe'"), 1U);
+            EXPECT_EQ(Warnings(log, "the method 'Note' changes its object"), 1U);
+        }
+
         TEST(BindingsRunnerTest, ASubscriptionToAnObjectFollowsTheObjectOfTheLevel) {
             RunRig rig(R"(<bindings><binding on="ui.panel.ok.pressed" call="probe.Note" args="'pressed'"/></bindings>)");
             Optional<BndUi> first;

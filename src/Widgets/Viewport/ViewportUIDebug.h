@@ -31,7 +31,7 @@ namespace BECore {
      */
     class ViewportUIDebug {
     public:
-        /// The canvases of the subtree of @p node in the order of the scene, without the subtree of a node hidden in the editor (it draws nothing, so it gets no overlay)
+        /// The canvases of the subtree of @p node in the order of the scene, without the subtree of a node that is hidden in the editor or not visible (it draws nothing, so it gets no overlay)
         static void CollectCanvases(const SceneNode& node, Vector<IntrusivePtr<UICanvasComponent>>& out);
 
         /// True when one of the four overlays is on; with none and no text-fit highlight, nothing is collected or validated

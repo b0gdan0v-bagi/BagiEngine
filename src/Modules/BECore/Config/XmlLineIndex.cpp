@@ -12,39 +12,40 @@ namespace BECore {
     }  // namespace
 
     void XmlLineIndex::Assign(StringView text) {
-        _text.assign(text.data(), text.size());
+        const auto lineEnds = static_cast<size_t>(eastl::count(text.begin(), text.end(), '\n'));
         _lineEnds.clear();
-        _lineEnds.reserve(static_cast<size_t>(eastl::count(text.begin(), text.end(), '\n')));
+        _lineEnds.reserve(lineEnds);
+        _inkEnds.clear();
+        _inkEnds.reserve(lineEnds + 1);
+        uint32_t inkEnd = 0;
         for (size_t i = 0; i < text.size(); ++i) {
             if (text[i] == '\n') {
                 _lineEnds.push_back(static_cast<uint32_t>(i));
+                _inkEnds.push_back(inkEnd);
+            } else if (kXmlBlanks.find(text[i]) == StringView::npos) {
+                inkEnd = static_cast<uint32_t>(i + 1);
             }
         }
-        _isAssigned = true;
+        _inkEnds.push_back(inkEnd);
     }
 
     void XmlLineIndex::Clear() {
-        _text.clear();
         _lineEnds.clear();
-        _isAssigned = false;
+        _inkEnds.clear();
     }
 
     int32_t XmlLineIndex::LineOf(pugi::xml_node node) const {
-        ptrdiff_t offset = node.offset_debug();
-        if (offset < 0) {
-            return 0;
-        }
-        if (node.type() == pugi::node_pcdata || node.type() == pugi::node_cdata) {
-            // pugixml starts a text at the blanks before it. They are looked for in the source: the value has the references resolved
-            while (static_cast<size_t>(offset) < _text.size() && kXmlBlanks.find(_text[static_cast<size_t>(offset)]) != StringView::npos) {
-                ++offset;
-            }
+        const ptrdiff_t offset = node.offset_debug();
+        if (offset >= 0 && !_inkEnds.empty() && (node.type() == pugi::node_pcdata || node.type() == pugi::node_cdata)) {
+            // pugixml starts a text at the blanks before it: its line is the first that has something to show past that place
+            const auto line = eastl::upper_bound(_inkEnds.begin(), _inkEnds.end(), static_cast<uint32_t>(offset));
+            return static_cast<int32_t>(eastl::min(line, _inkEnds.end() - 1) - _inkEnds.begin()) + 1;
         }
         return LineAt(offset);
     }
 
     int32_t XmlLineIndex::LineAt(ptrdiff_t offset) const {
-        if (!_isAssigned || offset < 0) {
+        if (_inkEnds.empty() || offset < 0) {
             return 0;
         }
         const auto end = eastl::lower_bound(_lineEnds.begin(), _lineEnds.end(), static_cast<size_t>(offset));

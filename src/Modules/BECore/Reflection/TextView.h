@@ -21,9 +21,10 @@ namespace BECore {
         TextView() = default;
         explicit TextView(StringView text) : _text(text) {}
 
-        /// A temporary `String` would dangle at the end of the statement
+        /// A temporary that owns its text (a string of any kind, a `Path`) would dangle at the end of the statement
         template <typename TText>
-        requires std::is_same_v<TText, String> explicit TextView(TText&&) = delete;
+        requires(!std::is_lvalue_reference_v<TText> && std::is_class_v<std::remove_cvref_t<TText>> && !std::is_same_v<std::remove_cvref_t<TText>, StringView> &&
+                 std::is_convertible_v<TText, StringView>) explicit TextView(TText&&) = delete;
 
         [[nodiscard]] StringView View() const {
             return _text;

@@ -2,14 +2,11 @@
 
 #include <BECore/Control/ControlParams.h>
 #include <BECore/Reflection/ReaderLimits.h>
-#include <EASTL/algorithm.h>
 #include <cmath>
 
 namespace BECore {
 
     namespace {
-
-        constexpr char kDelete = 0x7F;
 
         std::unexpected<ControlError> InvalidValue(String message) {
             return std::unexpected(MakeControlError(ControlErrors::kInvalidParams, std::move(message)));
@@ -38,8 +35,20 @@ namespace BECore {
     }  // namespace
 
     bool HasControlCharacter(StringView text) {
-        // The bytes of a UTF-8 sequence are negative where `char` is signed, so they are compared unsigned
-        return eastl::any_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) < ' ' || c == kDelete; });
+        constexpr uint8_t kFirstPrintable = 0x20;
+        constexpr uint8_t kDelete = 0x7F;
+        constexpr uint8_t kC1Lead = 0xC2;
+        constexpr uint8_t kC1Last = 0x9F;
+        uint8_t previous = 0;
+        for (const char symbol : text) {
+            // The bytes of a UTF-8 sequence are negative where `char` is signed, so they are compared unsigned
+            const auto byte = static_cast<uint8_t>(symbol);
+            if (byte < kFirstPrintable || byte == kDelete || (previous == kC1Lead && byte <= kC1Last)) {
+                return true;
+            }
+            previous = byte;
+        }
+        return false;
     }
 
     Optional<PropertyValue> ScalarPropertyValue(JsonView value) {

@@ -139,6 +139,11 @@ class MigrationTest(CommandTest):
         self.assertIn("gone      config/other.txt", out)
         self.assertEqual(first, {name: self.read(name) for name in first})
 
+    def test_a_migration_that_times_out_names_the_build_of_the_program(self):
+        with mock.patch.object(apply_edits.subprocess, "run", side_effect=subprocess.TimeoutExpired("migrate.py", 1)):
+            with self.assertRaisesRegex(apply_edits.ApplyError, "--target BagiMigrate"):
+                apply_edits.migrate_files({NODE: OLD_NODE}, ENGINE)
+
     @needs_program
     def test_a_file_that_cannot_be_migrated_stops_the_run_with_nothing_written(self):
         self.package({NODE: UNMIGRATABLE_NODE, "config/notes.txt": NOTES_V2})

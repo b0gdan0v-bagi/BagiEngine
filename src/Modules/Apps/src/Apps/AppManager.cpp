@@ -76,6 +76,7 @@ namespace BECore {
         StopActive();
         _active.Reset();
         _selected.Reset();
+        _playedApp.Reset();
         _apps.clear();
     }
 
@@ -107,6 +108,7 @@ namespace BECore {
         if (!_selected) {
             return;
         }
+        _playedApp = _selected;
         if (!_selected->PlaysOpenScene()) {
             ShowSelectedScene();
         }
@@ -121,6 +123,13 @@ namespace BECore {
         }
         StopActive();
         _active.Reset();
+    }
+
+    void AppManager::ScenesRestored() {
+        if (_playedApp && _selected != _playedApp) {
+            ShowSelectedScene();
+        }
+        _playedApp.Reset();
     }
 
     void AppManager::ShowSelectedScene() const {

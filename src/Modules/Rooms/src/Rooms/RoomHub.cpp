@@ -755,12 +755,17 @@ namespace BECore {
         if (!view || !actions || !seat) {
             return;
         }
-        _sendScratch.clear();
-        AppendViewMessage(_sendScratch, room.GetCode(), *seat, room.GetGameVersion(), room.GetPhase() == RoomPhase::Finished, **view, **actions, room.GetTurnTimeLeft(connection.player, now));
-        SendText(id, _sendScratch);
+        // Marked before the answers are looked at: a game that breaks its contract is logged once per game version, not on every tick
         connection.sentView = true;
         connection.sentGameVersion = room.GetGameVersion();
         connection.sentSeat = *seat;
+        if (!*view || !*actions) {
+            LOG_ERROR("RoomHub: the game answered no view or no actions for seat {}", *seat);
+            return;
+        }
+        _sendScratch.clear();
+        AppendViewMessage(_sendScratch, room.GetCode(), *seat, room.GetGameVersion(), room.GetPhase() == RoomPhase::Finished, **view, **actions, room.GetTurnTimeLeft(connection.player, now));
+        SendText(id, _sendScratch);
     }
 
     void RoomHub::Flush(RoomEntry& entry, RoomTime now) {

@@ -187,6 +187,13 @@ namespace BECore::Tests {
         EXPECT_FALSE(Find(OnCanvas("Panel", "Plate")).has_value());
     }
 
+    TEST_F(TutorialTargetTest, ANodeThatIsNotVisibleHidesItsTargetsAndThoseBelow) {
+        Node("Sprites").SetVisible(false);
+        EXPECT_FALSE(Find(OnNode("Sprites/Gem")).has_value()) << "an ancestor is not visible";
+        Node("Panel").SetVisible(false);
+        EXPECT_FALSE(Find(OnCanvas("Panel", "Plate")).has_value());
+    }
+
     TEST_F(TutorialTargetTest, AnElementOfACanvasThatIsNotShownHasNoRect) {
         const IntrusivePtr<UICanvasComponent> panel = Canvas("Panel"_intern);
         ASSERT_TRUE(panel);

@@ -158,7 +158,7 @@ namespace BECore {
             copy.LoadFromNode(configRoot);
             const NodeFileLoader loader = MakeFileSystemNodeLoader(files);
             Vector<SceneWriteNote> notes;
-            WriteSceneToConfig(copy.GetRoot().GetPugiNode(), scene, &loader, nullptr, &notes);
+            WriteSceneToConfig(copy.GetRoot().GetPugiNode(), scene, &loader, nullptr, &notes, "Content check");
             for (SceneWriteNote& note : notes) {
                 const ContentSeverity severity = note.kind == SceneWriteNoteKind::NotSaved ? ContentSeverity::Error : ContentSeverity::Warning;
                 ContentFinding finding;

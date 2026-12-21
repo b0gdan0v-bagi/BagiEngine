@@ -10,7 +10,7 @@ namespace BECore {
     /**
      * @brief The lines of the text a pugi document was parsed from, for the nodes pugixml knows the offset of
      *
-     * Holds a copy of the text, so the source may go. The offsets are those of a parse of exactly this text as UTF-8: a text of another
+     * Keeps no text, only where its lines end, so the source may go. The offsets are those of a parse of exactly this text as UTF-8: a text of another
      * encoding is converted before it is parsed and gets no index. Lines count from 1 and end at '\n'; 0 means no line.
      */
     class XmlLineIndex {
@@ -34,9 +34,9 @@ namespace BECore {
         [[nodiscard]] int32_t LineAt(ptrdiff_t offset) const;
 
     private:
-        String _text;
         Vector<uint32_t> _lineEnds;  // the offset of every '\n', ascending
-        bool _isAssigned = false;
+        // Per line, the offset just past the last character that is no blank up to the end of it. Empty without an index
+        Vector<uint32_t> _inkEnds;
     };
 
     /// Whether @p node is a text or a CDATA section that holds more than blanks

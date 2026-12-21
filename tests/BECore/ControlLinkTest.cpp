@@ -44,7 +44,7 @@ namespace BECore::Tests {
     }
 
     TEST(ControlLinkQueryTest, TakesAnAddressOfTheLoopback) {
-        for (const StringView address : {"ws://localhost", "ws://localhost:1/", "ws://127.0.0.1:8766", "ws://127.0.0.1/path", "ws://[::1]:65535", "ws://[::1]"}) {
+        for (const StringView address : {"ws://localhost", "ws://localhost:1/", "ws://127.0.0.1:8766", "ws://127.0.0.1/path", "ws://localhost:65535"}) {
             const Optional<ControlLinkSettings> settings = Parsed(Format("controlToken=abc&control={}", address));
             ASSERT_TRUE(settings.has_value()) << String(address).c_str();
             EXPECT_EQ(settings->address, address);
@@ -67,6 +67,8 @@ namespace BECore::Tests {
                                          "ws://localhost:65536",
                                          "ws://0.0.0.0",
                                          "ws://127.0.0.2",
+                                         "ws://[::1]:8766",
+                                         "ws://[::1]",
                                          "ws://[::2]",
                                          "ws://::1",
                                          "wss://localhost",

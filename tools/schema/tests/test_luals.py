@@ -66,6 +66,12 @@ def test_a_method_stub_names_its_parameters_and_result(stubs):
     assert "    ---@param to Vec3d\n    ---@return Quatd\n    function Player:Warp(to) end\n" in stubs
 
 
+def test_only_the_ascii_blanks_of_a_tooltip_are_folded(script_schema):
+    # ScriptGuide.cpp writes the same annotations and knows no other blank
+    script_schema["types"] = [{"name": "Sign", "fields": [{"name": "text", "type": {"kind": "string"}, "attributes": {"tooltip": " 5\u00a0m \n\u0085wide "}}], "methods": []}]
+    assert "---@field text string # 5\u00a0m \u0085wide" in luals.build_stubs(script_schema).split("\n")
+
+
 def test_only_what_a_script_can_call_has_a_stub(stubs):
     # Reset is a field of the parent, Equip takes an object, Rebase a Mat4d, Inventory gives a list, Hidden is not callable
     for name in ("Reset", "Equip", "Rebase", "Inventory", "Hidden"):

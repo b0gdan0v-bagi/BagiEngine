@@ -253,6 +253,28 @@ namespace BECore::Tests {
         }
     }
 
+    TEST_F(SceneControlUndoTest, AStepOverTwoComponentsListsTheEditsOfTheOneItNamesAndCountsTheOthers) {
+        ExpectOk("scene_add_component", R"({"node":"Group/Cell","type":"TransformComponent"})");
+        ExpectOk("edit_begin", R"({"label":"Two"})");
+        ExpectOk("scene_set", R"({"node":"Thing","component":"TransformComponent","path":"x","value":7})");
+        ExpectOk("scene_set", R"({"node":"Group/Cell","component":"TransformComponent","path":"y","value":8})");
+        ExpectOk("scene_set", R"({"node":"Thing","component":"RectComponent","path":"width","value":9})");
+        ExpectOk("edit_commit", "{}");
+
+        const ControlReply reply = Call("history", R"({"limit":1})");
+
+        ASSERT_TRUE(reply.IsOk()) << reply.ErrorMessage().c_str();
+        const JsonView step = *MemberOf(reply.Result(), "steps").Items().begin();
+        EXPECT_EQ(RawOf(step, "node"), R"("Thing")");
+        EXPECT_EQ(RawOf(step, "component"), R"("TransformComponent")");
+        Vector<String> paths;
+        for (const JsonView edit : MemberOf(step, "edits").Items()) {
+            paths.push_back(RawOf(edit, "path"));
+        }
+        EXPECT_EQ(paths, Vector<String>{R"("x")"});
+        EXPECT_EQ(RawOf(step, "editsOmitted"), "2");
+    }
+
     TEST_F(SceneControlUndoTest, AStepOfARemovedNodeListsNoNode) {
         ExpectOk("scene_set", R"({"node":"Thing","component":"TransformComponent","path":"x","value":7})");
         ASSERT_TRUE(_history.RemoveNode(*_scene, Node("Thing")));

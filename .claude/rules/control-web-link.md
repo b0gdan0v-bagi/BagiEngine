@@ -111,7 +111,7 @@ Run in headless Chromium and Playwright's WebKit with `BagiStress` and the `Bagi
 The link gives whoever holds the other end the whole control API of the page's app.
 
 - Both listeners of the bridge bind 127.0.0.1 only.
-- The query names a loopback `ws://` address only (`localhost`, `127.0.0.1`, `[::1]`), and the one other address a page dials is its own host's: anyone can craft a link to a hosted page, and it must not hand the app to their machine.
+- The query names a loopback `ws://` address only (`localhost`, `127.0.0.1`; not `[::1]`, where the bridge does not listen), and the one other address a page dials is its own host's: anyone can craft a link to a hosted page, and it must not hand the app to their machine.
 - A hosted link stands on the host's session, on an `Origin` the gateway requires and matches exactly (a foreign page's upgrade carries the cookie too) and on the fixed path. A crafted link can at most link a signed-in user's page to that user's own tokens.
 - A page is linked only when all of these hold: `Host` names the loopback (DNS rebinding); `Origin` is there and is an `http(s)` page of the loopback or one named with `--origin` (scheme, host and port exact), else 403; the hello has the token, compared with `hmac.compare_digest`. `Origin` keeps foreign sites out, not programs, and any local development server is a loopback origin: the token is what makes it the page the person opened.
 - The token is random unless `--token` gives it. The bridge prints it once, in the page query, and logs it nowhere.

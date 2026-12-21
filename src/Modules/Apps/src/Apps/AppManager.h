@@ -52,6 +52,9 @@ namespace BECore {
         /// Stops the active app, which stays selected, and ends a recording of it
         void StopPlay() override;
 
+        /// Shows the selected app's scene when a SwitchTo() of the Play chose another app than the one it started
+        void ScenesRestored() override;
+
         const Vector<IntrusivePtr<IApp>>& GetAll() const {
             return _apps;
         }
@@ -76,6 +79,8 @@ namespace BECore {
         Vector<IntrusivePtr<IApp>> _apps;
         IntrusivePtr<IApp> _selected;
         IntrusivePtr<IApp> _active;
+        /// The app selected when the Play began; null without a Play
+        IntrusivePtr<IApp> _playedApp;
         /// The binding source `app`
         PanelSourceHandle _appSource;
 #if BE_WITH_EDITOR

@@ -431,7 +431,10 @@ def migrate_files(files: dict[str, bytes], engine_root: Path) -> tuple[dict[str,
         try:
             done = subprocess.run([sys.executable, str(tool), "--root", str(stage)], capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", timeout=MIGRATE_TIMEOUT_SECONDS)
-        except (OSError, subprocess.TimeoutExpired) as error:
+        except subprocess.TimeoutExpired:
+            raise ApplyError(f"migrate.py did not end in {MIGRATE_TIMEOUT_SECONDS} s, and its first run compiles BagiMigrate: build that first "
+                             "(cmake --build <build folder> --target BagiMigrate), then run this again") from None
+        except OSError as error:
             raise ApplyError(f"migrate.py cannot be run: {error}") from None
         if done.returncode != 0:
             raise ApplyError(f"migrate.py failed on the files of the package (exit {done.returncode}), nothing is written:\n"

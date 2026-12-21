@@ -1,3 +1,4 @@
+#include <BECore/File/Path.h>
 #include <BECore/Math/IVec2.h>
 #include <BECore/Math/Mat4d.h>
 #include <BECore/Math/Quat.h>
@@ -160,6 +161,21 @@ namespace BECore::Tests {
         static_assert(AgreeWithAccessor<FlatMap<String, int32_t>, FlatSet<int32_t>, Span<int32_t>, UniquePtr<int32_t>, HashSet<int32_t>, Set<int32_t>, Tuple<int32_t, float>, int32_t*, void*>());
         static_assert(!Describable<FlatMap<String, int32_t>>);
         static_assert(!Describable<int32_t*>);
+
+        // A TextView keeps no text: a temporary that owns its text is refused, what outlives the statement is not
+        template <typename... TTexts>
+        constexpr bool NoViewOf() {
+            return (!std::is_constructible_v<TextView, TTexts> && ...);
+        }
+
+        template <typename... TTexts>
+        constexpr bool ViewOf() {
+            return (std::is_constructible_v<TextView, TTexts> && ...);
+        }
+
+        static_assert(NoViewOf<String, const String, ArenaString, const ArenaString, FixedString<8>, const FixedString<8, false>, Path>());
+        static_assert(
+            ViewOf<String&, const String&, ArenaString&, const FixedString<8>&, const Path&, StringView, const StringView, StringView&, const char*, const char (&)[4], TextView, const TextView>());
 
         template <typename A, typename B>
         bool SameAs() {

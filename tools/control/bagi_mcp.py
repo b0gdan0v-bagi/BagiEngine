@@ -11,10 +11,11 @@ bagi_session.py. The engine has no MCP dependency: this is a separate process th
 import atexit
 import functools
 import json
-from typing import Any, Callable
+from typing import Annotated, Any, Callable
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import PlainValidator, WithJsonSchema
 
 import bagi_guide
 import bagi_hints
@@ -37,6 +38,23 @@ of data alone. Scenes are never written as XML by hand.
 
 session = AppSession(client_name="mcp")
 server = MCPServer("bagi", instructions=INSTRUCTIONS)
+
+
+def _node_reference(value: object) -> str | int:
+    # A bool or a whole float is refused: taken as an id it would write to a node nobody named
+    if isinstance(value, str) or type(value) is int:
+        return value
+    raise ValueError("a node is a path (a string) or an id (an integer)")
+
+
+def _optional_node_reference(value: object) -> str | int | None:
+    return None if value is None else _node_reference(value)
+
+
+# The annotated type stays `str`: for any other the package reads a text as JSON first, and the path "null" or "[1]" would not arrive as a path
+_PATH_OR_ID = [{"type": "string"}, {"type": "integer"}]
+NodeRef = Annotated[str, PlainValidator(_node_reference), WithJsonSchema({"anyOf": _PATH_OR_ID})]
+OptionalNodeRef = Annotated[str, PlainValidator(_optional_node_reference), WithJsonSchema({"anyOf": [*_PATH_OR_ID, {"type": "null"}]})]
 
 
 def reports_errors(tool: Callable[..., Any]) -> Callable[..., Any]:
@@ -431,7 +449,7 @@ def ui_type(name: str | None = None, text: str | None = None, keys: list[str] | 
 
 @server.tool()
 @reports_errors
-def scene_tree(node: str | int | None = None, limit: int | None = None) -> dict[str, Any]:
+def scene_tree(node: OptionalNodeRef = None, limit: int | None = None) -> dict[str, Any]:
     """The nodes of the active scene, depth first: {scene, nodes: [{path, id, layer, name, components: [type names]}], truncated}.
 
     A path is the names from below the scene root joined by '/' ("Board/Cell[2]"): a segment that ends in [n] is the n-th (from 0) child of that name, without
@@ -470,13 +488,13 @@ def scene_find(
 
 @server.tool()
 @reports_errors
-def scene_get(node: str | int, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
+def scene_get(node: NodeRef, component: str, index: int | None = None, path: str | None = None) -> dict[str, Any]:
     """Reads a component of a node of the active scene: {node, id, component, path, value} with `path`, else {node, id, component, fields} with every saved field.
 
     node: a node path (a string: '/' between names, [n] for a later namesake) or a node id (a number), as scene_tree lists them; the answer has both, and
     `node` is the node's path now when you gave the id. component: a type name of the node's components
     ("TransformComponent"); index: which of several of that type, from 0. path: one field ("x", "color.r").
-    Errors: no_scene, node_not_found, component_not_found, invalid_params, and for path invalid_path, not_found, not_a_value, too_long.
+    Errors: no_scene, node_not_found, component_not_found, invalid_params, and for path invalid_path, not_found, not_a_value.
     """
     params: dict[str, Any] = {"node": node, "component": component}
     if index is not None:
@@ -488,7 +506,7 @@ def scene_get(node: str | int, component: str, index: int | None = None, path: s
 
 @server.tool()
 @reports_errors
-def scene_set(node: str | int, component: str, path: str, value: bool | int | float | str, index: int | None = None) -> dict[str, Any]:
+def scene_set(node: NodeRef, component: str, path: str, value: bool | int | float | str, index: int | None = None) -> dict[str, Any]:
     """Writes one field of a component of a node, as an edit in the editor's inspector does, and answers {node, id, component, path, value}: what the field
     holds now.
 
@@ -496,7 +514,7 @@ def scene_set(node: str | int, component: str, path: str, value: bool | int | fl
     component or list element is added or removed, and a node's name and layer cannot be written.
     A name field (a sprite id, an action, a texture path) takes a new text only while the program runs the editor (status.runMode "Editor"); in the
     Play mode only a text the app already knows, or "". A refused text is the error interning.
-    Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, too_long, type_mismatch,
+    Errors: no_scene, node_not_found, component_not_found, invalid_params, invalid_path, not_found, not_a_value, type_mismatch,
     out_of_range, read_only, hidden, interning. A refused write changes nothing.
     """
     params: dict[str, Any] = {"node": node, "component": component, "path": path, "value": value}
@@ -515,7 +533,7 @@ def given(**members: Any) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_set_node(node: str | int, layer: int) -> dict[str, Any]:
+def scene_set_node(node: NodeRef, layer: int) -> dict[str, Any]:
     """Sets the draw layer of a node (an int32) through SceneNode::SetLayer, as one step of the scene edit history. Answers {id, layer, node}.
 
     node as in scene_get. A node's name is scene_rename_node's. Errors: no_scene, node_not_found, invalid_params.
@@ -525,7 +543,7 @@ def scene_set_node(node: str | int, layer: int) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_add_node(name: str, parent: str | int | None = None, index: int | None = None) -> dict[str, Any]:
+def scene_add_node(name: str, parent: OptionalNodeRef = None, index: int | None = None) -> dict[str, Any]:
     """Adds an empty node named `name` below `parent` (a path or id; none: the scene root) at `index` (among all its children; none: the last). Answers {id, node}.
 
     One step of the scene edit history; undo takes it back with the same ids. A name the pool lacks goes in only while the program runs the editor.
@@ -536,7 +554,7 @@ def scene_add_node(name: str, parent: str | int | None = None, index: int | None
 
 @server.tool()
 @reports_errors
-def scene_remove_node(node: str | int) -> dict[str, Any]:
+def scene_remove_node(node: NodeRef) -> dict[str, Any]:
     """Removes a node and what is below it. Answers {id, node}: the node as the request named it.
 
     One step of the scene edit history. Errors: no_scene, node_not_found, generated_node, invalid_params.
@@ -546,7 +564,7 @@ def scene_remove_node(node: str | int) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_move_node(node: str | int, parent: str | int | None, index: int | None = None) -> dict[str, Any]:
+def scene_move_node(node: NodeRef, parent: OptionalNodeRef, index: int | None = None) -> dict[str, Any]:
     """Moves a node below `parent` at `index` (counted after the node left its old place; none: the last). Answers {id, node}: the node's path now.
 
     `parent` is required: pass null for the scene root; the member is never left out, so a forgotten parent is not a move to the top level. Into the node itself or
@@ -559,7 +577,7 @@ def scene_move_node(node: str | int, parent: str | int | None, index: int | None
 
 @server.tool()
 @reports_errors
-def scene_rename_node(node: str | int, name: str) -> dict[str, Any]:
+def scene_rename_node(node: NodeRef, name: str) -> dict[str, Any]:
     """Renames a node; `name` is not empty, not all spaces, with no control character, and namesakes are allowed. Answers {id, node}: the path after the change.
 
     Paths that went through the old name may name another node now: list the tree again. Errors: no_scene, node_not_found, generated_node, interning, invalid_params.
@@ -569,7 +587,7 @@ def scene_rename_node(node: str | int, name: str) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_duplicate_node(node: str | int, name: str | None = None) -> dict[str, Any]:
+def scene_duplicate_node(node: NodeRef, name: str | None = None) -> dict[str, Any]:
     """Copies a node with its components and everything below it, right after it, and answers {id, node} of the COPY.
 
     The copy is called "<name> (copy)", "<name> (copy 2)" and so on; `name` gives it that name instead (the rules of scene_rename_node), inside the same step.
@@ -581,7 +599,7 @@ def scene_duplicate_node(node: str | int, name: str | None = None) -> dict[str, 
 
 @server.tool()
 @reports_errors
-def scene_add_component(node: str | int, component: str) -> dict[str, Any]:
+def scene_add_component(node: NodeRef, component: str) -> dict[str, Any]:
     """Adds a component of a factory type (list_types with creatable) with its default fields; scene_set then writes them. Answers {component, id, node}.
 
     A node that holds the type already is component_exists. Errors: no_scene, node_not_found, generated_node, unknown_type, component_exists, invalid_params.
@@ -591,7 +609,7 @@ def scene_add_component(node: str | int, component: str) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def scene_remove_component(node: str | int, component: str, index: int | None = None) -> dict[str, Any]:
+def scene_remove_component(node: NodeRef, component: str, index: int | None = None) -> dict[str, Any]:
     """Removes the first component of a type from a node. Answers {component, id, node}.
 
     An `index` that names a later one of the type is invalid_params. Errors: no_scene, node_not_found, component_not_found, generated_node, invalid_params.
@@ -602,7 +620,7 @@ def scene_remove_component(node: str | int, component: str, index: int | None = 
 @server.tool()
 @reports_errors
 def scene_list_insert(
-    node: str | int, component: str, path: str, index: int | None = None, at: int | None = None, type: str | None = None
+    node: NodeRef, component: str, path: str, index: int | None = None, at: int | None = None, type: str | None = None
 ) -> dict[str, Any]:
     """Inserts a default element into a list of a component: `path` ends at the list (`elements`, `elements[0].children`, `variants`). Answers {at, component, id, node, path, size}.
 
@@ -615,7 +633,7 @@ def scene_list_insert(
 
 @server.tool()
 @reports_errors
-def scene_list_remove(node: str | int, component: str, path: str, at: int, index: int | None = None) -> dict[str, Any]:
+def scene_list_remove(node: NodeRef, component: str, path: str, at: int, index: int | None = None) -> dict[str, Any]:
     """Removes the element at position `at` (required) of a list of a component. Answers {at, component, id, node, path, size}.
 
     node, component, index and path as in scene_list_insert. An undo brings the element back. Errors: no_scene, node_not_found, component_not_found,
@@ -626,7 +644,7 @@ def scene_list_remove(node: str | int, component: str, path: str, at: int, index
 
 @server.tool()
 @reports_errors
-def scene_snapshot(node: str | int | None = None, depth: int | None = None) -> dict[str, Any]:
+def scene_snapshot(node: OptionalNodeRef = None, depth: int | None = None) -> dict[str, Any]:
     """A node and what is below it as exact JSON, what a save would keep, with runtime ids: {id, node, scene, snapshot, truncated}.
 
     node: none is the scene root. depth: node levels below the node (0: that node alone; none: all). What it answers scene_put takes back. Errors: no_scene,
@@ -637,7 +655,7 @@ def scene_snapshot(node: str | int | None = None, depth: int | None = None) -> d
 
 @server.tool()
 @reports_errors
-def scene_put(node: str | int | None, snapshot: dict[str, Any]) -> dict[str, Any]:
+def scene_put(node: OptionalNodeRef, snapshot: dict[str, Any]) -> dict[str, Any]:
     """Makes a node and what is below it match a snapshot entry (read with scene_snapshot, edit, put back), all or nothing, as one history step.
 
     A member that a node entry leaves out stays as it is; a component or UI element entry is a whole object, so a field left out of it gets its default.
@@ -683,8 +701,8 @@ def history(limit: int | None = None, document: str | None = None) -> dict[str, 
 def edit_begin(label: str) -> dict[str, Any]:
     """Opens an edit group: the scene writes that follow are one history step named `label` (1 to 128 bytes) until edit_commit; edit_rollback takes them back.
 
-    One group at a time. While it is open scene_save, doc_save of a scene or node file, undo and redo are refused with edit_open. Errors: edit_open,
-    no_scene, invalid_params.
+    One group at a time. While it is open scene_save, doc_save of a scene or node file, and the scene's undo and redo are refused with edit_open.
+    Errors: edit_open, no_scene, invalid_params.
     """
     return session.call("edit_begin", {"label": label})
 
@@ -765,7 +783,7 @@ def doc_open(path: str) -> dict[str, Any]:
 
 @server.tool()
 @reports_errors
-def doc_get(document: str, path: str, node: str | int | None = None, component: str | None = None, index: int | None = None) -> dict[str, Any]:
+def doc_get(document: str, path: str, node: OptionalNodeRef = None, component: str | None = None, index: int | None = None) -> dict[str, Any]:
     """Reads one value of a document: {document, path, value}.
 
     The address is `path` (field names joined by dots, [i] for a list element). The scene and a node file also take `node`, `component` and `index` as scene_get
@@ -778,7 +796,7 @@ def doc_get(document: str, path: str, node: str | int | None = None, component: 
 @server.tool()
 @reports_errors
 def doc_set(
-    document: str, path: str, value: bool | int | float | str, node: str | int | None = None, component: str | None = None, index: int | None = None
+    document: str, path: str, value: bool | int | float | str, node: OptionalNodeRef = None, component: str | None = None, index: int | None = None
 ) -> dict[str, Any]:
     """Writes one value of a document as one step of its history (undo with the document id takes it back) and answers {dirty, document, path, value}: what it holds now.
 
@@ -791,7 +809,7 @@ def doc_set(
 @server.tool()
 @reports_errors
 def doc_put(
-    document: str, path: str, value: Any, node: str | int | None = None, component: str | None = None, index: int | None = None
+    document: str, path: str, value: Any, node: OptionalNodeRef = None, component: str | None = None, index: int | None = None
 ) -> dict[str, Any]:
     """Replaces what `path` names (a leaf, an object, a list, an element) by JSON, as one history step, all or nothing; answers {changed, dirty, document, path}.
 
@@ -811,7 +829,7 @@ def doc_list_insert(
     at: int | None = None,
     type: str | None = None,
     value: dict[str, Any] | None = None,
-    node: str | int | None = None,
+    node: OptionalNodeRef = None,
     component: str | None = None,
     index: int | None = None,
 ) -> dict[str, Any]:
@@ -827,7 +845,7 @@ def doc_list_insert(
 @server.tool()
 @reports_errors
 def doc_list_remove(
-    document: str, path: str, at: int, node: str | int | None = None, component: str | None = None, index: int | None = None
+    document: str, path: str, at: int, node: OptionalNodeRef = None, component: str | None = None, index: int | None = None
 ) -> dict[str, Any]:
     """Removes the element at position `at` (required) of a list of a document, as one history step; undo with the document id brings it back. Answers {at, dirty, document, path, size}.
 
@@ -839,7 +857,7 @@ def doc_list_remove(
 @server.tool()
 @reports_errors
 def doc_snapshot(
-    document: str, path: str | None = None, node: str | int | None = None, component: str | None = None, index: int | None = None
+    document: str, path: str | None = None, node: OptionalNodeRef = None, component: str | None = None, index: int | None = None
 ) -> dict[str, Any]:
     """A document as JSON: {document, value}: the whole document, or what the address names (path, node, component, index as in doc_get).
 
@@ -1034,7 +1052,7 @@ def click_at(
 
 @server.tool()
 @reports_errors
-def scene_click(node: str | int, button: str = "left", which: int | None = None) -> dict[str, Any]:
+def scene_click(node: NodeRef, button: str = "left", which: int | None = None) -> dict[str, Any]:
     """Clicks a 3D node of the active scene by name, like a user, at a point of the screen where it shows. Answers {consumed, id, node, outputX, outputY, takenBy}.
     A 2D object or a point of the screen is `click_at`; a canvas element is `ui_click`.
 

@@ -68,9 +68,11 @@ namespace BECore {
      * @param notes Receives a line `node 'X': written inline, <reason>` for every instance whose link is lost and `node 'X': not saved, its parent was made at run time` for every authored node under
      * a generated one, and the line of a whole rewrite; may be null
      * @param details Receives the same notes with their kind and node; may be null
+     * @param logName Who a message about reading the element of the file is logged as: a dry run is no save
      * @return false when @p configRoot is not a valid node (nothing is written); true when the element was written
      */
-    bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader = nullptr, Vector<String>* notes = nullptr, Vector<SceneWriteNote>* details = nullptr);
+    bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader = nullptr, Vector<String>* notes = nullptr, Vector<SceneWriteNote>* details = nullptr,
+                            StringView logName = "Scene save");
 
     /**
      * @brief The save of a scene that the editor's Save and `scene_save` share: WriteSceneToConfig into the `SceneConfig` document of @p configs, then ConfigManager::SaveConfig, so a content

@@ -209,6 +209,7 @@ namespace BECore::Tests {
             {Params("relative/hero.png"), "invalid_params"},
             {Params(Format("{}/missing.png", (_dir / "src").View())), "source_not_found"},
             {Params(String((_dir / "src" / "folder.png").View())), "source_not_found"},
+            {Params(String((_dir / "src").View())), "source_not_found"},
             {Params(script), "unsupported_asset"},
             {Params(picture), "asset_exists"},
             {Params(picture, R"("name":"other","sprite":"hero")"), "sprite_exists"},

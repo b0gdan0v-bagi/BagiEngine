@@ -136,8 +136,11 @@ namespace BECore {
             pugi::xml_node out = AppendSceneFields(parent, *ReadSceneFields(sceneEl));
             pugi::xml_node nodesEl = out.append_child(kNodesElementName.data());
             const pugi::xml_node fileNodes = sceneEl.child(kNodesElementName.data());
-            for (pugi::xml_node node = fileNodes.child(kNodeElementName.data()); node; node = node.next_sibling(kNodeElementName.data())) {
-                AppendFileNode(nodesEl, node, loader, what);
+            // A load makes a node of every element here, whatever its name
+            for (const pugi::xml_node node : fileNodes.children()) {
+                if (node.type() == pugi::node_element) {
+                    AppendFileNode(nodesEl, node, loader, what);
+                }
             }
             return out;
         }
@@ -174,7 +177,7 @@ namespace BECore {
         return FindInScenes(configRoot.child(kScenesElement), sceneName);
     }
 
-    bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader, Vector<String>* notes, Vector<SceneWriteNote>* details) {
+    bool WriteSceneToConfig(pugi::xml_node configRoot, Scene& scene, const NodeFileLoader* loader, Vector<String>* notes, Vector<SceneWriteNote>* details, StringView logName) {
         if (!configRoot) {
             return false;
         }
@@ -210,7 +213,7 @@ namespace BECore {
             // A copy is edited and takes the place of the element only when it holds, so the document is never left half patched
             pugi::xml_document edited;
             const pugi::xml_node patched = edited.append_copy(oldEl);
-            const bool holds = PatchToLoadAs(patched, current, files, Format("Scene save: scene '{}'", scene.GetName().CStr()));
+            const bool holds = PatchToLoadAs(patched, current, files, Format("{}: scene '{}'", logName, scene.GetName().CStr()));
             if (!holds && wanted) {
                 wanted->push_back({SceneWriteNoteKind::RewrittenWhole, nullptr, String(kRewrittenNote)});
             }

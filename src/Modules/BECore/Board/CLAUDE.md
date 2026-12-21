@@ -47,7 +47,7 @@ A move is data: the board's `moves` are rules (`ItemMoves.h`) of two zones, and 
 
 A state is a name the view gives an item (`BoardViewItem::states`) or code marks it with (`SetItemState()`, for what the view does not know, such as the pointer); what it looks like is data on the item prefab (`ItemStatesComponent`, whose class comment holds the rules of blending and order).
 
-- **The built-in change of the placement is the board's** (`offset*`, `scale`), composed after the zone and the move, so a lifted item stays lifted on its way. Everything else is an override of a property by its reflection path, or of a node's visibility.
+- **The built-in change of the placement is the board's** (`offset*`, `scale`), composed after the zone and the move, so a lifted item stays lifted on its way. Everything else is an override of a property by its reflection path, or of a node's visibility. The sprite of a face (`spriteId`, `texturePath`, `srcRect` beside an `ItemFaceComponent`) is the board's, so an override of it is left out.
 - **Hidden at rest is declared** (`hidden`): node visibility is run-time state that no file holds, so a mark that only a state shows needs the list.
 - **The face and the states have a say in a node's visibility together**: either one hides it.
 - **Resolved once per prefab, remembered per instance** (`ItemStateRun.h`): an instance's authored values are read when it is new and written back before the pool gets it, so a state never leaks into another item. A write somebody else makes into a property that states own is overwritten by the next transition.

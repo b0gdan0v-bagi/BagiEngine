@@ -128,6 +128,14 @@ namespace BECore {
             return CallOriginal(state);
         }
 
+        /// `setfenv`: level 0 replaces the globals of the thread, which every chunk loaded later takes as its own
+        int SetEnvironment(lua_State* state) {
+            // Told as the library tells it: a numeric string is a level too
+            const bool replacesGlobals = lua_isnumber(state, 1) != 0 && lua_tonumber(state, 1) == 0;
+            luaL_argcheck(state, !replacesGlobals, 1, "level 0 would replace the globals of every script");
+            return CallOriginal(state);
+        }
+
         /// Puts @p bounded over the function @p name of the library table @p library, with the function as its upvalue
         void Bound(lua_State* state, const char* library, const char* name, lua_CFunction bounded) {
             lua_getglobal(state, library);
@@ -142,6 +150,9 @@ namespace BECore {
     void InstallBoundedLuauLibrary(lua_State* state) {
         lua_pushcfunction(state, &Print, "print");
         lua_setglobal(state, "print");
+        lua_getglobal(state, "setfenv");
+        lua_pushcclosure(state, &SetEnvironment, "setfenv", 1);
+        lua_setglobal(state, "setfenv");
         Bound(state, "string", "find", &Search);
         Bound(state, "string", "match", &Search);
         Bound(state, "string", "gmatch", &Search);

@@ -237,6 +237,21 @@ namespace BECore::Tests {
         EXPECT_EQ(_plain->startCalls, 1);
     }
 
+    TEST_F(AppPlayTest, AStopAfterASwitchInAPlayShowsTheSceneOfTheNewGame) {
+        ASSERT_NO_FATAL_FAILURE(StartManager());
+        _scenes->SetActiveScene("Menu"_intern);
+        Session().Play(true);
+        AppManager::GetInstance().SwitchTo("FakePlain"_intern);
+
+        Session().Stop();
+
+        EXPECT_EQ(AppManager::GetInstance().GetSelected(), _plain);
+        EXPECT_EQ(_scenes->GetActiveScene()->GetName(), "Lobby"_intern);
+        Session().Play(true);
+        EXPECT_EQ(AppManager::GetInstance().GetActive(), _plain);
+        EXPECT_EQ(_scenes->GetActiveScene()->GetName(), "Lobby"_intern);
+    }
+
     TEST_F(AppPlayTest, APlayAskedForBeforeTheManagerStartsBeginsInInitialize) {
         Session().RequestPlay();
 

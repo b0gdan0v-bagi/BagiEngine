@@ -4,6 +4,7 @@
 #include <BECore/Logger/LogEvent.h>
 #include <BECore/Scene/Components/QuadRendererComponent.h>
 #include <BECore/Scene/Components/RectComponent.h>
+#include <BECore/Scene/Components/SpriteRendererComponent.h>
 #include <BECore/Scene/Components/TransformComponent.h>
 #include <BECore/Time/Time.h>
 #include <Common/AllocCheck.h>
@@ -56,6 +57,18 @@ namespace BECore::Tests {
   </set></state></states><hidden><node value="Gone"/></hidden></component>
 </components></node>)";
 
+        /// A tile whose face is on its root, with a state that writes the sprite of the face and one other property of the sprite
+        constexpr StringView kFacedItem = R"(<node name="Faced"><components>
+  <component type="TransformComponent"/><component type="RectComponent" width="10" height="20"/>
+  <component type="ItemFaceComponent" spritePrefix="BoardFace_"/><component type="SpriteRendererComponent"/>
+  <component type="ItemStatesComponent"><states><state name="selected"><set>
+    <override component="SpriteRendererComponent" property="spriteId" value="x"/>
+    <override component="SpriteRendererComponent" property="texturePath" value="x.png"/>
+    <override component="SpriteRendererComponent" property="srcRect.w" value="4"/>
+    <override component="SpriteRendererComponent" property="flipX" value="true"/>
+  </set></state></states></component>
+</components></node>)";
+
         constexpr StringView kStateBoardNodes = R"(<node name="Board"><components><component type="ItemBoardComponent" prefab="Marked"><moves>
   <move from="Hand" to="Discard" duration="0.5" ease="Linear"/>
 </moves></component></components><children>
@@ -84,6 +97,7 @@ namespace BECore::Tests {
             ASSERT_NO_FATAL_FAILURE(ItemBoardTestBase::SetUp());
             _folder.Write("Marked.xml", String(kMarkedItem));
             _folder.Write("Broken.xml", String(kBrokenItem));
+            _folder.Write("Faced.xml", String(kFacedItem));
         }
 
         void TearDown() override {
@@ -283,6 +297,20 @@ namespace BECore::Tests {
         EXPECT_EQ(log.Count(LogLevel::Error, {"has no state 'asleep'"}), 1u);
         ExpectColor(ItemNode(2), 0, 255, 0);
         ExpectCentre(2, 115.0f, 50.0f);
+    }
+
+    TEST_F(ItemBoardStateTest, AStateDoesNotOverrideTheSpriteOfAFace) {
+        LogRecorder log;
+        _board->Show(MakeBoardView({InStates(MakeBoardItem(1, "Hand"_intern, 0, {}, "Faced"_intern), {"selected"_intern})}));
+        Step(0.125);
+        LogEvent::Flush();
+
+        for (const StringView override : {"override 0", "override 1", "override 2"}) {
+            EXPECT_EQ(log.Count(LogLevel::Error, {"Item prefab 'Faced'", override, "the sprite of a face is the board's"}), 1u) << override.data();
+        }
+        const SpriteRendererComponent& sprite = Require(ItemNode(1).GetComponent<SpriteRendererComponent>());
+        EXPECT_TRUE(sprite._spriteId.Empty());
+        EXPECT_TRUE(sprite._flipX);
     }
 
     TEST_F(ItemBoardStateTest, ASteadyItemInAStateIsNotWrittenAgain) {

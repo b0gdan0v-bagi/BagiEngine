@@ -290,8 +290,26 @@ namespace BECore::Tests {
 
         ExpectRefused(Request("hero.png"), AssetImportCode::InvalidParams, "absolute");
         ExpectRefused(Request(""), AssetImportCode::InvalidParams, "absolute");
-        ExpectRefused(Request(String((_dir / "src" / "missing.png").View())), AssetImportCode::SourceNotFound, "missing.png");
-        ExpectRefused(Request(String((_dir / "src" / "folder.png").View())), AssetImportCode::SourceNotFound, "folder.png");
+        // A temp path may be longer than a message quotes, so only the sentence is looked for
+        ExpectRefused(Request(String((_dir / "src" / "missing.png").View())), AssetImportCode::SourceNotFound, "not an existing file");
+        ExpectRefused(Request(String((_dir / "src" / "folder.png").View())), AssetImportCode::SourceNotFound, "not an existing file");
+        ExpectRefused(Request(String((_dir / "src" / "missing.txt").View())), AssetImportCode::SourceNotFound, "not an existing file");
+        ExpectRefused(Request(String((_dir / "src").View())), AssetImportCode::SourceNotFound, "not an existing file");
+    }
+
+    TEST_F(AssetImportTest, ARefusalQuotesOnlyTheStartOfALongText) {
+        const String picture = PictureSource("hero.png");
+        const String tail(200, 'x');
+
+        const auto missing = Import(Request(String((_dir / "src").View()) + "/" + tail));
+        AssetImportRequest named = Request(picture);
+        named.name = tail + " ";
+        const auto refused = Import(named);
+
+        ASSERT_FALSE(missing.has_value());
+        EXPECT_EQ(missing.error().message.find(tail), String::npos) << missing.error().message.c_str();
+        ASSERT_FALSE(refused.has_value());
+        EXPECT_EQ(refused.error().message.find(tail), String::npos) << refused.error().message.c_str();
     }
 
     TEST_F(AssetImportTest, AFileTooBigIsRefusedBeforeItIsRead) {
