@@ -50,7 +50,7 @@ VERSION_HEADER = "src/Modules/BECore/Utils/EngineVersion.h"
 TAG_RE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 ORIGIN_TAGS = "refs/pc-sync/origin-tags/"  # the tags of origin as the last fetch saw them: what `pushes` needs not name
 NOT_GAME_BRANCHES = ("todo", "feature", "games")  # first segments of three-part branch names that are no game branch
-AREA_ROW_RE = re.compile(r"^\|\s*game\s*\|\s*`([a-z0-9][a-z0-9-]*)`", re.MULTILINE)
+AREA_ROW_RE = re.compile(r"^\|\s*(?:app|game)\s*\|\s*`([a-z0-9][a-z0-9-]*)`", re.MULTILINE)
 AREA_FILE = ".claude/rules/todo-project.md"
 PUSH_GUARD = "no-push"  # the old rule "never push from engine/" set `remote.origin.pushurl` to a value starting with this
 PC_VARS = ("BAGI_USER", "BAGI_PC")
@@ -142,11 +142,11 @@ def pc_branch(checkout: Path) -> str:
 
 
 def game_area(game: Path) -> str:
-    """The game's todo area: the `game` row of its `.claude/rules/todo-project.md`, which also names its engine branch."""
+    """The game's todo area: the `app` or `game` row of its `.claude/rules/todo-project.md`, which also names its engine branch."""
     path = game / AREA_FILE
     match = AREA_ROW_RE.search(path.read_text(encoding="utf-8")) if path.is_file() else None
     if not match:
-        raise SyncError(f"{path} has no row `| game | `<area>` |`: the game's area names its engine branch <area>/<user>/<pc>")
+        raise SyncError(f"{path} has no row `| app | `<area>` |`: the area names the engine branch <area>/<user>/<pc>")
     return match.group(1)
 
 

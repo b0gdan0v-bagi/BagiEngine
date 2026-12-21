@@ -1,0 +1,8 @@
+# The engine submodule and the todo store
+
+Bagi@Name@ carries BagiEngine as the git submodule `engine/`. The skills `todo-loop`, `todo-merge`, `todo-add`, `todo-db` and `sync` and the agents `todo-*` are links into `engine/.claude/` (change them in the engine's repository); what differs between the repositories is in `todo-project.md` and `build-project.md` of this folder.
+
+- **Tools come from the engine:** `python3 engine/tools/todo/todo.py` from the root of this repository; its settings are in the git-ignored `.env` (`.env.example`).
+- **The engine is worked from here:** an entry of the area `engine` is done in `engine/`, in a `todo/` branch of the engine's repository, and tried by building this app on it.
+- **The pointer of `engine/`** is moved by `todo-merge` after the merge of an engine branch, or by `/sync engine`, as a commit of its own. While an engine branch is checked out, `git status` shows `engine` as modified.
+- **Plans and reviews** live in the store and are never committed.

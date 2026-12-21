@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Makes a checkout of Bagi@Name@ ready: fetches engine/ when it is missing, runs the engine's CI/setup_venv.sh (the venv is
+# engine/.venv, the engine's tools and the configure step use it), then installs requirements.txt of the app when there is
+# one. The arguments are those of the engine's script.
+
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENGINE_DIR="$ROOT/engine"
+ENGINE_SETUP="$ENGINE_DIR/CI/setup_venv.sh"
+REQUIREMENTS="$ROOT/requirements.txt"
+
+if [ ! -f "$ENGINE_SETUP" ]; then
+    echo "[INFO] Fetching the engine submodule..."
+    git -C "$ROOT" submodule update --init --recursive engine || { echo "[ERROR] Failed to fetch engine/"; exit 1; }
+fi
+
+@IfTodo@
+bash "$ENGINE_SETUP" "$@" || exit 1
+@EndTodo@
+@IfNoTodo@
+# Nothing of the app needs a sign-in, so the engine's script offers none
+bash "$ENGINE_SETUP" @LoginOption@ "$@" || exit 1
+@EndNoTodo@
+
+if [ -f "$REQUIREMENTS" ]; then
+    echo "[INFO] Installing the app's dependencies..."
+    VENV_PYTHON="$ENGINE_DIR/.venv/bin/python3"
+    if command -v uv > /dev/null 2>&1; then
+        uv pip install --python "$VENV_PYTHON" -r "$REQUIREMENTS" || { echo "[ERROR] Failed to install the app's dependencies"; exit 1; }
+    else
+        "$VENV_PYTHON" -m pip install -r "$REQUIREMENTS" || { echo "[ERROR] Failed to install the app's dependencies"; exit 1; }
+    fi
+fi

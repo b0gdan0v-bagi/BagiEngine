@@ -19,8 +19,10 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "sync"))
 
 import new_app  # noqa: E402
+import pc_sync  # noqa: E402
 
 CHECKOUT = new_app.CHECKOUT
 TEMPLATE = CHECKOUT / new_app.TEMPLATE_DIR
@@ -184,6 +186,77 @@ class WrittenTest(NewAppTest):
         self.assertEqual(code, 0, output)
         self.assertIn("BEER-WARE", (folder / "LICENSE").read_text(encoding="utf-8"))
         self.assertFalse((folder / "TODO.md").exists())
+
+
+class RepositoryFilesTest(NewAppTest):
+    """What is around the app: the files of the repository, with a todo store and without one."""
+
+    # The files an app has besides its code and content
+    COMMON = {
+        ".clang-format", ".clang-format-ignore", ".gitattributes", ".gitignore", ".claude/settings.json",
+        ".claude/rules/build-project.md", "CI/setup_venv.sh", "CI/setup_venv.bat", "CI/setup_venv.ps1", "CLAUDE.md",
+        "LICENSE", "README.md",
+    }
+    WITH_STORE = {".env.example", ".claude/rules/todo-project.md", ".claude/rules/engine-and-todo.md", "TODO.md"}
+
+    def app(self, *extra: str) -> tuple[Path, dict[str, Path]]:
+        folder = self.temp / f"app{len(extra)}"
+        code, output = self.linked(folder, *extra)
+        self.assertEqual(code, 0, output)
+        return folder, self.generated(folder)
+
+    def texts(self, files: dict[str, Path]) -> dict[str, str]:
+        return {relative: path.read_text(encoding="utf-8") for relative, path in files.items() if path.suffix != ".png"}
+
+    def test_the_store_is_needed_only_with_a_todo_area(self) -> None:
+        _, files = self.app()
+        self.assertLessEqual(self.COMMON, files.keys())
+        self.assertFalse(self.WITH_STORE & files.keys())
+        for relative, text in self.texts(files).items():
+            # The settings are the engine's own copy
+            if relative != ".claude/settings.json":
+                self.assertNotRegex(text, r"(?i)todo|bogdanov", relative)
+        setup = files["CI/setup_venv.sh"].read_text(encoding="utf-8")
+        self.assertIn("--no-login", setup)
+
+        _, with_store = self.app("--todo-area", "sample")
+        self.assertEqual(with_store.keys() - files.keys(), self.WITH_STORE)
+        self.assertNotIn("--no-login", with_store["CI/setup_venv.sh"].read_text(encoding="utf-8"))
+        self.assertIn(".claude/plans/", with_store[".gitignore"].read_text(encoding="utf-8"))
+
+    def test_no_token_and_no_address_is_generated(self) -> None:
+        _, files = self.app("--todo-area", "sample")
+        for relative, text in self.texts(files).items():
+            # A licence text names the address of its publisher
+            if relative != "LICENSE":
+                self.assertNotRegex(text, r"(?i)\b(https?|wss?)://|TOKEN=\S", relative)
+
+    def test_the_line_ends_and_the_setup_script_suit_both_systems(self) -> None:
+        folder, files = self.app()
+        for relative, path in self.texts(files).items():
+            data = files[relative].read_bytes()
+            if relative.endswith((".bat", ".ps1")):
+                self.assertEqual(data.count(b"\r\n"), data.count(b"\n"), relative)
+            else:
+                self.assertNotIn(b"\r", data, relative)
+        if os.name != "nt":
+            self.assertTrue(os.access(folder / "CI/setup_venv.sh", os.X_OK))
+
+    def test_the_settings_hold_the_hook_of_the_engine(self) -> None:
+        folder, _ = self.app()
+        check = subprocess.run([sys.executable, str(CHECKOUT / "CI/scripts/check_session_hook.py"), "--root", str(folder)],
+                               capture_output=True, text=True)
+        self.assertEqual(check.returncode, 0, check.stderr)
+
+    def test_the_rules_files_have_the_sections_the_skills_read(self) -> None:
+        folder, _ = self.app("--todo-area", "sample")
+        for name, heading in (("todo-project.md", r"^## .+$"), ("build-project.md", r"^###? .+$")):
+            with self.subTest(file=name):
+                own = (folder / ".claude/rules" / name).read_text(encoding="utf-8")
+                engine = (CHECKOUT / ".claude/rules" / name).read_text(encoding="utf-8")
+                self.assertEqual(re.findall(heading, own, re.MULTILINE), re.findall(heading, engine, re.MULTILINE))
+        # /sync names the engine branch of an app after this row
+        self.assertEqual(pc_sync.game_area(folder), "sample")
 
 
 class SubmoduleTest(NewAppTest):
