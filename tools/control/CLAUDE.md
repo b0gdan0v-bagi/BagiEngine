@@ -5,6 +5,7 @@
 Python 3.10+ tools that drive an app through the control API (`src/Modules/RemoteControl/CLAUDE.md`; protocol: `src/Modules/BECore/Control/CLAUDE.md`) as separate processes: the engine has no MCP or Python dependency. Nothing here names an app but `BagiStress`; an app's tools live in its repository and import the client, `bagi_control_client.py`, from here.
 
 - `tests/smoke.py` is the app-neutral smoke behind `be_add_app_control_tests`; an app with rules writes its own `SCRIPT` that calls `run_smoke()`.
+- **A build that does not serve the API has no control smoke:** a release build of an app without `CONTROL_SERVER` (a game, `BagiDemo`) refuses `--control`, so `be_add_app_control_tests` and `be_add_app_scenario_tests` register nothing there (`be_target_serves_control`, `.claude/rules/cmake-rules.md`) and `tests/control_refused_smoke.py` is registered as `<Name>ControlRefused` instead: `--control` and `--mcp`, each alone in a temp folder, must end non-zero with the refusal line in that folder's `engine.log`. A Debug or editor build serves the API, so nothing is removed there.
 - `bagi_mcp_tools.py` imports nothing.
 - `AGENT_FILES` of `bagi_project.py` equals `ProjectAgentConfig.h`, which a test holds.
 - The agent eval of the editor's MCP server: `eval/CLAUDE.md`.

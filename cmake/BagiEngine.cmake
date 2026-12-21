@@ -913,6 +913,20 @@ const bool kControlServer = ${CONTROL_SERVER_VALUE};
     target_link_libraries(${TARGET_NAME} PRIVATE ${ROOTS_TARGET})
 endfunction()
 
+# be_target_serves_control(<target> <var>)
+# Sets <var> to TRUE when a build of the app executable <target> serves the control API, the rule of BagiAppTraits::kControlServer and of
+# main.cpp: the target declared CONTROL_SERVER, or the build is Debug, has the editor or uses a multi-config generator (whose one generated
+# source cannot tell the configurations apart). A test that starts the executable with --control is registered only when it is TRUE;
+# the call comes after be_add_app_executable.
+function(be_target_serves_control TARGET_NAME OUT_VAR)
+    get_target_property(_DECLARED ${TARGET_NAME} BAGI_CONTROL_SERVER)
+    if(_DECLARED OR CMAKE_BUILD_TYPE STREQUAL "Debug" OR BE_EDITOR_ENABLED OR CMAKE_CONFIGURATION_TYPES)
+        set(${OUT_VAR} TRUE PARENT_SCOPE)
+    else()
+        set(${OUT_VAR} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
 # be_add_app_executable(<Name> [CONTROL_SERVER] [APP_ROOT <dir>] [NOTICES <file>] [SOURCES <files>...] [MODULES <targets>...])
 # Executable for one app: the engine's main.cpp, the engine runtime (WHOLE_ARCHIVE) and the app's modules
 # (WHOLE_ARCHIVE too, otherwise their IApp/IComponent registrations are dropped by the linker).
@@ -997,6 +1011,15 @@ function(be_add_app_executable NAME)
         endif()
         add_test(NAME ${NAME}ThirdPartyNotices COMMAND ${_NOTICES_VERIFY})
         set_tests_properties(${NAME}ThirdPartyNotices PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60 LABELS smoke)
+
+        # A build that refuses --control and --mcp (be_target_serves_control) has no control smoke: this one checks the refusal instead
+        be_target_serves_control(${NAME} _SERVES_CONTROL)
+        if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE AND ENGINE_WITH_REMOTE_CONTROL AND NOT _SERVES_CONTROL)
+            add_test(NAME ${NAME}ControlRefused COMMAND ${Python3_EXECUTABLE} ${BAGI_ENGINE_DIR}/tools/control/tests/control_refused_smoke.py
+                --exe $<TARGET_FILE:${NAME}>)
+            # No lock: the program stops before it listens on anything
+            set_tests_properties(${NAME}ControlRefused PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180 LABELS smoke)
+        endif()
 
         # --check-model is a mode of a desktop build only. The script globs when it runs, so a model added later needs no configure
         if(NOT ENGINE_TARGET_WEB AND NOT ENGINE_TARGET_MOBILE)
@@ -1138,7 +1161,8 @@ if(ENGINE_BUILD_TESTS)
     # ctest entry <ExeTarget>ControlSmoke: starts the game executable with the control API on a free port and plays a
     # short scenario over WebSocket, once on the real clock and once with --manual-clock (the default is the game-neutral
     # smoke tools/control/tests/smoke.py: the common methods, no game rules; a game with rules passes its own SCRIPT with
-    # the same arguments, which imports the helpers of smoke.py). Call it from the game's CMakeLists, not from the engine's tests/, so that no
+    # the same arguments, which imports the helpers of smoke.py). Nothing is registered for a build that refuses the control API
+    # (be_target_serves_control). Call it from the game's CMakeLists, not from the engine's tests/, so that no
     # engine CMake names a game. It needs Python 3 and does not build the executable (a missing one is a skip). The
     # script runs the game --headless (no window; a SCRIPT has to do the same if it does not want one). It exits with 77
     # for "skipped". The test environment has BAGI_ENGINE_DIR (the engine checkout), so that a game's SCRIPT can import
@@ -1156,6 +1180,11 @@ if(ENGINE_BUILD_TESTS)
         endif()
         if(NOT Python3_FOUND)
             message(WARNING "be_add_app_control_tests(${EXE_TARGET}): Python3 not found, the control smoke test is not registered")
+            return()
+        endif()
+        be_target_serves_control(${EXE_TARGET} _SERVES_CONTROL)
+        if(NOT _SERVES_CONTROL)
+            message(STATUS "be_add_app_control_tests(${EXE_TARGET}): this build refuses the control API, no control smoke test (${EXE_TARGET}ControlRefused checks the refusal)")
             return()
         endif()
 
@@ -1250,6 +1279,11 @@ if(ENGINE_BUILD_TESTS)
         endif()
         if(NOT Python3_FOUND)
             message(WARNING "be_add_app_scenario_tests(${EXE_TARGET}): Python3 not found, the scenario tests are not registered")
+            return()
+        endif()
+        be_target_serves_control(${EXE_TARGET} _SERVES_CONTROL)
+        if(NOT _SERVES_CONTROL)
+            message(STATUS "be_add_app_scenario_tests(${EXE_TARGET}): this build refuses the control API, no scenario tests")
             return()
         endif()
 
