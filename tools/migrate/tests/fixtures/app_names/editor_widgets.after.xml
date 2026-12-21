@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<root>
+  <widgets>
+    <widget
+      type="AssetPanelWidget"
+      asset="NewAppPanel" />
+    <widget type="AssetPanelWidget" asset="MyNewGamePanel"/>
+    <widget type="EditorLayoutWidget"/>
+  </widgets>
+</root>

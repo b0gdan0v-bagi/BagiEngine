@@ -32,12 +32,13 @@ namespace BECore::Migrate {
             StringView fileName;
         };
 
-        constexpr Array<DocumentKind, 7> kDocumentKinds{
+        constexpr Array<DocumentKind, 8> kDocumentKinds{
             DocumentKind{"Bindings", ""},
             DocumentKind{"PanelAsset", ""},
             DocumentKind{"root", "GamesConfig.xml"},
             DocumentKind{"root", "ApplicationConfig.xml"},
             DocumentKind{"root", "GameWidgetsConfig.xml"},
+            DocumentKind{"root", "WidgetsConfig.xml"},
             DocumentKind{"root", "GameParticlePresets.xml"},
             DocumentKind{"root", "GameFieldHelpConfig.xml"},
         };

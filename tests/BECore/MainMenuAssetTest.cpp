@@ -132,7 +132,7 @@ namespace BECore::Tests {
             RemoveDirectory(_settingsDir);
         }
 
-        /// Hosts the shipped asset; a test that skips it plays a game whose `WidgetsConfig.xml` lacks the line
+        /// Hosts the shipped asset; a test that skips it plays an app whose `WidgetsConfig.xml` lacks the line
         void StartWidget() {
             _widget = New<AssetPanelWidget>();
             _widget->SetConfigManager(_manager);
@@ -269,11 +269,11 @@ namespace BECore::Tests {
         EXPECT_EQ(_commands.Count(EditorCommandIds::kEditLayerDiscard), 1u);
     }
 
-    TEST_F(MainMenuAssetTest, TheFileMenuOffersOpenProjectBesideNewGameWhereTheProgramHasTemplates) {
+    TEST_F(MainMenuAssetTest, TheFileMenuOffersOpenProjectBesideNewAppWhereTheProgramHasTemplates) {
         const ScopedProjectTemplates templates(true);
         ASSERT_NO_FATAL_FAILURE(StartWidget());
         ASSERT_NO_FATAL_FAILURE(Click("file"));
-        EXPECT_NE(Find("newGame"), nullptr);
+        EXPECT_NE(Find("newApp"), nullptr);
         ASSERT_NO_FATAL_FAILURE(Click("openProject"));
         EXPECT_EQ(_commands.Count(EditorCommandIds::kProjectOpen), 1u);
     }
@@ -288,7 +288,7 @@ namespace BECore::Tests {
         EXPECT_EQ(Find("exportEdits"), nullptr);
     }
 
-    TEST_F(MainMenuAssetTest, TheFileMenuOfAPackageThatCannotMakeAGameOffersTheEditorThatCan) {
+    TEST_F(MainMenuAssetTest, TheFileMenuOfAPackageThatCannotMakeAnAppOffersTheEditorThatCan) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(false);
         const ScopedSealedPackage sealed(true);
@@ -296,10 +296,10 @@ namespace BECore::Tests {
         ASSERT_NO_FATAL_FAILURE(Click("file"));
 
         EXPECT_NE(Find("getEditor"), nullptr);
-        EXPECT_EQ(Find("newGame"), nullptr);
+        EXPECT_EQ(Find("newApp"), nullptr);
     }
 
-    TEST_F(MainMenuAssetTest, AProgramThatMakesGamesOffersNoDownloadOfAnEditor) {
+    TEST_F(MainMenuAssetTest, AProgramThatMakesAppsOffersNoDownloadOfAnEditor) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         const ScopedProjectTemplates templates(true);
         const ScopedSealedPackage sealed(true);

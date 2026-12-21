@@ -4,7 +4,7 @@ The real executable on copies of the sample project in a temp folder: the cook o
 sample in the headless editor, its script and the hot reload of it, the saves of the editor and the script writes, which go into the project and never
 into the checkout, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script included, with
 the script guide of that program), an agent's first 2D game in an empty project (a sprite imported from a file, a body a script pushes, an unused file
-deleted), a new project of every game template played and one made through the editor's "New game" dialog. No session leaves
+deleted), a new project of every game template played and one made through the editor's "New app" dialog. No session leaves
 a Warning or Error in the log. Exit codes as tools/control/tests/smoke.py: 0 passed, 1 failed, 77 skipped (the executable is not built).
 """
 
@@ -331,7 +331,7 @@ def check_new_project(client: BagiControlClient, project: Path) -> None:
     check("error" not in written, f"script_write answered {written}")
     client.call("scene_set", {"node": "Hero", "component": "ScriptComponent", "path": "script", "value": PUSH_SCRIPT})
     checked = client.call("content_validate")
-    check(not checked["errors"], f"content_validate of the new game: {checked}")
+    check(not checked["errors"], f"content_validate of the new app: {checked}")
     client.call("scene_save")
 
     home = node_value(client, "Hero", "TransformComponent", "x")
@@ -447,14 +447,14 @@ def click_item(client: BagiControlClient, **item: str) -> None:
     client.call("imgui_input", {"events": [{"type": "click", "x": found["x"] + found["width"] / 2, "y": found["y"] + found["height"] / 2}]})
 
 
-def new_game(client: BagiControlClient, target: Path, template: str) -> None:
-    """File > New game... makes a project from the template a person sees as `template`; "Open after creating" is off, so no second
+def new_app(client: BagiControlClient, target: Path, template: str) -> None:
+    """File > New app... makes a project from the template a person sees as `template`; "Open after creating" is off, so no second
     program starts."""
     click_item(client, label="File")
-    click_item(client, label="New game...")
+    click_item(client, label="New app...")
     client.call("step", {"frames": 2})
     # ImGui reports no label for a combo: it is the unlabelled item right above the name field
-    items = client.call("imgui_find", {"kind": "item", "window": "New Game", "visibleOnly": True})["matches"]
+    items = client.call("imgui_find", {"kind": "item", "window": "New App", "visibleOnly": True})["matches"]
     name_top = next(item["y"] for item in items if item["label"] == "##name")
     combo = max((item for item in items if not item["label"] and item["y"] < name_top), key=lambda item: item["y"])
     client.call("imgui_input", {"events": [{"type": "click", "x": combo["x"] + combo["width"] / 2, "y": combo["y"] + combo["height"] / 2}]})
@@ -464,16 +464,16 @@ def new_game(client: BagiControlClient, target: Path, template: str) -> None:
     click_item(client, label="Open after creating")
     click_item(client, label="Create")
     client.call("step", {"frames": 2})
-    check((target / "project.xml").is_file(), f"Create of the New game dialog made no project in {target}")
+    check((target / "project.xml").is_file(), f"Create of the New app dialog made no project in {target}")
     check(not client.call("imgui_find", {"label": "Create"})["matches"], "the dialog stayed open after Create")
     check_clean_log(client)
 
 
-def check_new_game(client: BagiControlClient, target: Path, template: str = "Lantern Row") -> None:
-    new_game(client, target, template)
+def check_new_app(client: BagiControlClient, target: Path, template: str = "Lantern Row") -> None:
+    new_app(client, target, template)
     manifest = ElementTree.parse(target / "project.xml").getroot()
-    check((manifest.get("name"), manifest.get("startScene")) == ("My Game", "Main"), f"the manifest of the new game: {manifest.attrib}")
-    check((target / "assets" / "scripts" / "lanterns.luau").is_file(), "the new game has no script of its template")
+    check((manifest.get("name"), manifest.get("startScene")) == ("My App", "Main"), f"the manifest of the new app: {manifest.attrib}")
+    check((target / "assets" / "scripts" / "lanterns.luau").is_file(), "the new app has no script of its template")
 
 
 def executable_argument() -> Path | None:
@@ -539,7 +539,7 @@ def main() -> int:
             ("guide recipe", [*editor, f"--project={recipe}"], lambda client, headless: check_recipe(client, recipe, calls)),
             ("new 2D project", [*editor, f"--project={fresh}"], lambda client, headless: check_new_project(client, fresh)),
             ("older project", [*editor, f"--project={older}"], lambda client, headless: check_migrated(client, older, originals)),
-            ("new game dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_game(client, work / "from-dialog")),
+            ("new app dialog", [*editor, f"--project={copy_sample(work / 'dialog')}"], lambda client, headless: check_new_app(client, work / "from-dialog")),
             *template_sessions,
         ])
 

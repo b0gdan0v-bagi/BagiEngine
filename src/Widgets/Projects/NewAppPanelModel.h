@@ -28,28 +28,28 @@ namespace BECore {
         [[nodiscard]] Optional<FolderAnswer> Take();
 
     private:
-        Mutex _mutex{BE_LOCK_SITE("New game folder dialog")};
+        Mutex _mutex{BE_LOCK_SITE("New app folder dialog")};
         Optional<FolderAnswer> _answer;
     };
 
     /// A template, as the combo of the dialog lists it
-    struct NewGameTemplateRow {
-        BE_CLASS(NewGameTemplateRow)
+    struct NewAppTemplateRow {
+        BE_CLASS(NewAppTemplateRow)
 
         BE_REFLECT_FIELD String name;
     };
 
     /**
-     * @brief What the "New game" dialog binds to
+     * @brief What the "New app" dialog binds to
      *
      * `templateIndex`, `name`, `folder` and `openAfter` are written by the controls; the rest is the model's.
      */
-    struct NewGamePanelView {
-        BE_CLASS(NewGamePanelView)
+    struct NewAppPanelView {
+        BE_CLASS(NewAppPanelView)
 
         /// The `open` of the popup
         BE_REFLECT_FIELD bool open = false;
-        BE_REFLECT_FIELD Vector<NewGameTemplateRow> templates;
+        BE_REFLECT_FIELD Vector<NewAppTemplateRow> templates;
         BE_REFLECT_FIELD int32_t templateIndex = 0;
         /// Of the chosen template
         BE_REFLECT_FIELD String description;
@@ -67,7 +67,7 @@ namespace BECore {
     };
 
     /**
-     * @brief The model of the "New game" dialog and of File > Open project...: makes a project from a template or takes an existing folder and
+     * @brief The model of the "New app" dialog and of File > Open project...: makes a project from a template or takes an existing folder and
      * opens it in a second program, with no ImGui
      *
      * The templates are those of ProjectTemplateFolders(), listed at each opening; of two with one id the higher content root's one is taken.
@@ -78,8 +78,8 @@ namespace BECore {
      * (also the popup's `closeCommand`) act on an open one. `project.open` asks for a folder, and `project.open.close` closes the popup of
      * its refusal.
      */
-    class NewGamePanelModel : public IPanelModel {
-        BE_CLASS(NewGamePanelModel)
+    class NewAppPanelModel : public IPanelModel {
+        BE_CLASS(NewAppPanelModel)
     public:
         /// Takes the answer of a folder dialog; called once, on any thread
         using FolderSink = MoveOnlyFunction<void(FolderAnswer answer)>;
@@ -88,7 +88,7 @@ namespace BECore {
         /// Starts a program that outlives this one; the first argument is its file
         using ProgramLauncher = MoveOnlyFunction<std::expected<void, String>(Span<const String> arguments)>;
 
-        NewGamePanelModel();
+        NewAppPanelModel();
 
         [[nodiscard]] TypedRef GetObject() override;
         void Update() override;
@@ -117,10 +117,10 @@ namespace BECore {
             _fileSystem = &fileSystem;
         }
 
-        [[nodiscard]] const NewGamePanelView& GetView() const {
+        [[nodiscard]] const NewAppPanelView& GetView() const {
             return _view;
         }
-        [[nodiscard]] NewGamePanelView& GetView() {
+        [[nodiscard]] NewAppPanelView& GetView() {
             return _view;
         }
 
@@ -137,7 +137,7 @@ namespace BECore {
         void PickFolder(const Path& start, const IntrusivePtr<FolderMailbox>& mailbox);
         void ShowOpenError(String error);
         [[nodiscard]] Path ProjectsFolder() const;
-        /// An empty folder is the project's; in any other one the project gets a folder of its own, named after the game
+        /// An empty folder is the project's; in any other one the project gets a folder of its own, named after the app
         void TakeFolder(StringView chosen);
         /// Makes what follows from the controls: the folder, the description and `canCreate`
         void Sync();
@@ -145,7 +145,7 @@ namespace BECore {
         void ShowError(String error);
         [[nodiscard]] const FileSystem& Files() const;
 
-        NewGamePanelView _view;
+        NewAppPanelView _view;
         Vector<ProjectTemplate> _templates;
         FolderPicker _folderPicker;
         ProgramLauncher _launcher;

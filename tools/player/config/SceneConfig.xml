@@ -10,7 +10,7 @@
               <elements>
                 <element type="UIElement" name="NoProjectText" anchor="Center" width="1000" height="160" fontSize="32">
                   <components>
-                    <component type="UITextComponent" text="No project is open. Make one with File, New game..., open one with File, Open project..., or start BagiPlayer with --project=FOLDER, a folder that holds project.xml." align="Center" verticalAlign="Center" />
+                    <component type="UITextComponent" text="No project is open. Make one with File, New app..., open one with File, Open project..., or start BagiPlayer with --project=FOLDER, a folder that holds project.xml." align="Center" verticalAlign="Center" />
                   </components>
                 </element>
               </elements>

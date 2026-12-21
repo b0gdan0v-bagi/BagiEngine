@@ -10,7 +10,7 @@ build/macos-debug/bin/BagiPlayer --project=tools/player/projects/sample --play  
 
 Without `--project` the one scene of `config/SceneConfig.xml` here says how to open one. A relative `--project` is relative to the current directory.
 
-A person makes one in the editor with File > New game... and opens one with File > Open project... (`src/Widgets/Projects/CLAUDE.md`). An agent makes a project with the MCP tool `project_new`, empty or from a template ("Templates"), and opens it with `launch_app(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe. What a foreign agent reads about the format of a folder is the guide topic `format`, which every MCP server serves: a change of the manifest, of who writes the versions or of what an open does goes there too.
+A person makes one in the editor with File > New app... and opens one with File > Open project... (`src/Widgets/Projects/CLAUDE.md`). An agent makes a project with the MCP tool `project_new`, empty or from a template ("Templates"), and opens it with `launch_app(project=)` (`tools/control/CLAUDE.md`, "The MCP server"); the MCP guide topic `project` is its recipe. What a foreign agent reads about the format of a folder is the guide topic `format`, which every MCP server serves: a change of the manifest, of who writes the versions or of what an open does goes there too.
 
 ## A project folder
 
@@ -29,7 +29,7 @@ The folder is the top content root (`src/Modules/BECore/FileSystem/CLAUDE.md`, "
 
 ## Templates
 
-`templates/<id>/` are ordinary project folders that `project_new(template=)` and the editor's "New game" dialog (`CreateProjectFromTemplate`, `BECore/FileSystem/ProjectTemplates.h`) copy, each with a new `project.xml` (name, the template's start scene, the current versions); entries whose name starts with a dot are not copied, and a new project gets the agent files (`.mcp.json`, `opencode.json`, `.gemini/settings.json`: environment variables of the shell, no token; `AGENTS.md` and `CLAUDE.md`: the note for an agent) from code, in the dialog and in `project_new` alike (`BECore/FileSystem/CLAUDE.md`, "Project folder"). The manifest's `name` and `description` are what a person chooses by. They lie outside the content roots' `config/` and `assets/`, so no open project sees their files.
+`templates/<id>/` are ordinary project folders that `project_new(template=)` and the editor's "New app" dialog (`CreateProjectFromTemplate`, `BECore/FileSystem/ProjectTemplates.h`) copy, each with a new `project.xml` (name, the template's start scene, the current versions); entries whose name starts with a dot are not copied, and a new project gets the agent files (`.mcp.json`, `opencode.json`, `.gemini/settings.json`: environment variables of the shell, no token; `AGENTS.md` and `CLAUDE.md`: the note for an agent) from code, in the dialog and in `project_new` alike (`BECore/FileSystem/CLAUDE.md`, "Project folder"). The manifest's `name` and `description` are what a person chooses by. They lie outside the content roots' `config/` and `assets/`, so no open project sees their files.
 
 | Id | What |
 |----|------|
@@ -74,7 +74,7 @@ The page has the editor and opens `projects/sample`, packed into it (`web/CLAUDE
 
 `PlayerTests` (`tests/`) loads the sample and the templates from the source tree through the player's types, clicks their buttons and runs their scripts.
 
-ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each game template, played, and one made through the "New game" dialog. `BagiPlayerCookVerify` cooks the player's own content, with no project.
+ctest `BagiPlayerControlSmoke` (`tests/player_smoke.py`) drives the real executable on copies of the sample in a temp folder: the cook, the refused folder, the play, the sample's script and its hot reload (`script_write`, an edit of the file from outside), the editor's saves and script writes, which must leave the checkout alone, the migration of an older copy on open, the recipe of the MCP guide topic `project` on a new project (its script is the project's first) and the script guide (`bagi_scripts`) of that program, a new project of each game template, played, and one made through the "New app" dialog. `BagiPlayerCookVerify` cooks the player's own content, with no project.
 
 ctest `BagiEditorAppSmoke` (`tests/app_smoke.py`, macOS, label `extended`) makes the app of `tools/export` from the build and runs it as a friend's Mac would, so what only a bundle has is checked: the search paths, the Metal overlay (it runs with no Vulkan driver visible), the writes outside the sealed bundle. It needs a window session and `slangc`.
 

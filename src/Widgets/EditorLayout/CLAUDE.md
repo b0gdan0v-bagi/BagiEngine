@@ -58,7 +58,7 @@ A command's category is the `CATEGORY` of the `BE_EDITOR_COMMAND(kName, "id", CA
 
 A new command is a marker and a row; a new panel with a toggle is a row `view.<name>` in `InMenu` and the same `category` on its asset. Buttons inside a panel (`inMenu` false) and the workspaces are in no menu.
 
-**Get the editor** (`help.getEditor`, File > Get the editor to make a game...): offered only where `project.new` is not, and then in a browser or a sealed package (`IsEditorSealedPackage`), not in a developer's checkout. `EditorLayoutWidget` answers it, not `MainMenuModel`: two bars hold a model each, and the page would open twice. The address is `kPlainEditorPageUrl` (`EditorHost.h`).
+**Get the editor** (`help.getEditor`, File > Get the editor to make an app...): offered only where `project.new` is not, and then in a browser or a sealed package (`IsEditorSealedPackage`), not in a developer's checkout. `EditorLayoutWidget` answers it, not `MainMenuModel`: two bars hold a model each, and the page would open twice. The address is `kPlainEditorPageUrl` (`EditorHost.h`).
 
 ## The check for a newer release
 

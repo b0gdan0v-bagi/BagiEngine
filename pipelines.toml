@@ -121,7 +121,7 @@ branches = ["main"]
 env = { TODO_PUBLISH_FILE = "${artifacts.app.package}", TODO_BUILD_BRANCH = "${branch}", TODO_BUILD_SHA = "${sha}" }
 steps = ["${python} tools/export/app_target.py --publish demo-macos"]
 
-# The plain editor app for macOS (tools/export/CLAUDE.md, "The macOS app"): the program that makes a game of one's own, File > New game and Open project work;
+# The plain editor app for macOS (tools/export/CLAUDE.md, "The macOS app"): the program that makes an app of one's own, File > New app and Open project work;
 # the demo's app of pipeline macos has neither. Built, tried by the owner while the tests run, and then the same zip goes to the page editor-macos of the
 # engine's site. A todo/ branch gets the build only: it is never published.
 # The app asks its page for a newer build when it starts (--release-url).
@@ -155,7 +155,7 @@ steps = ["${python} tools/alltests/alltests.py --main-checkout --commit ${sha} -
 title = "Check the editor app"
 needs = ["app"]
 branches = ["main"]
-gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the Desktop layout opens with File > New game... Make a project from a template with Open after creating ticked, press Play and see the game run; File > Open project... opens it again. The demo's content is not in this app. Approve: once the tests are green the zip goes to the page editor-macos of the site.", files = ["app.package"] }
+gate = { ask = "Unzip the app and open it past Gatekeeper (right click, Open): the Desktop layout opens with File > New app... Make a project from a template with Open after creating ticked, press Play and see the app run; File > Open project... opens it again. The demo's content is not in this app. Approve: once the tests are green the zip goes to the page editor-macos of the site.", files = ["app.package"] }
 
 [pipelines.editor.jobs.publish]
 title = "To the page editor-macos"

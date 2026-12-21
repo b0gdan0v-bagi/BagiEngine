@@ -26,6 +26,9 @@ namespace BECore::Tests {
             if (caseName.starts_with("application_config")) {
                 return String("ApplicationConfig.xml");
             }
+            if (caseName.starts_with("editor_widgets")) {
+                return String("WidgetsConfig.xml");
+            }
             if (caseName.starts_with("widgets_config")) {
                 return String("GameWidgetsConfig.xml");
             }
@@ -84,6 +87,20 @@ namespace BECore::Tests {
 
         ASSERT_TRUE(result.renamedTo.has_value());
         EXPECT_EQ(*result.renamedTo, Format("{}.xml", GetWidgetsConfigName(RunMode::Play).ToStringView()));
+    }
+
+    TEST(MigrationStepAppNamesTest, ARunOverAFolderReachesTheWidgetsOfTheEditor) {
+        auto registry = Migrate::MigrationRegistry::Create(Migrate::EngineMigrationSteps());
+        ASSERT_TRUE(registry.has_value()) << registry.error().c_str();
+        const Path root = TestTempDirectory("BagiMigrationAppNamesWidgetsTest");
+        MakeEmptyDirectory(root);
+        WriteFile(root / "config" / "WidgetsConfig.xml", ReadFile(FixtureFolder("app_names") / "editor_widgets.before.xml"));
+
+        const Migrate::MigrationRunReport report = Migrate::RunMigration(root, *registry);
+
+        EXPECT_EQ(report.exitCode, Migrate::kMigrationExitOk) << report.errors.c_str();
+        EXPECT_EQ(ReadFile(root / "config" / "WidgetsConfig.xml"), ReadFile(FixtureFolder("app_names") / "editor_widgets.after.xml"));
+        RemoveDirectory(root);
     }
 
     TEST(MigrationStepAppNamesTest, ARunOverAFolderRenamesTheAppsPresetAndHelpFilesOnce) {

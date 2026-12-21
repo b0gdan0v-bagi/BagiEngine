@@ -30,7 +30,7 @@
       asset="EditorDialogsPanel" />
     <widget
       type="AssetPanelWidget"
-      asset="NewGamePanel" />
+      asset="NewAppPanel" />
     <widget
       type="AssetPanelWidget"
       asset="AttachPanel" />

@@ -15,7 +15,7 @@ namespace BECore {
     inline constexpr StringView kEditorAgentHint = "You run inside the BagiEngine editor. The MCP server bagi-editor is connected: its tools read and change the project that is open in the "
                                                    "editor. Prefer them to guessing from files or to unrelated tools.";
 
-    /// The hint of a chat whose task is the open content (a project, the editor app, a game that says so): the same five points as the `AGENTS.md` of a project
+    /// The hint of a chat whose task is the open content (a project, the editor app, an app that says so): the same five points as the `AGENTS.md` of a project
     /// (`ProjectAgentConfig.h`). As `kEditorAgentHint`, and also no `"` and no `\`: `tools/control/eval/eval_agent.py` reads it from this header
     /// as one or more adjacent string literals, with no C++ parser
     inline constexpr StringView kEditorContentAgentHint =
@@ -24,15 +24,15 @@ namespace BECore {
         "and do not change engine code. If the tools are missing or cannot do the task, say so and ask.";
 
     /// The hint of a chat in an editor that has no projects at all (a sealed package that offers no `project.new`: the demo's editor app): the content hint, and
-    /// what that editor lacks, where a save goes and where a game of one's own is made. It spells the page of `kPlainEditorPageUrl` (EditorHost.h), which a
+    /// what that editor lacks, where a save goes and where an app of one's own is made. It spells the page of `kPlainEditorPageUrl` (EditorHost.h), which a
     /// test holds. Same text rules as `kEditorContentAgentHint`, so no apostrophes
     inline constexpr StringView kEditorNoProjectAgentHint =
         "You run inside the BagiEngine editor, and your task is the content that is open in it: scenes, screens, configs and scripts. The MCP server bagi-editor is connected. "
         "Start with guide() and howto(query); its prompts list the common tasks. Change the content only through the tools of that server: do not edit content files by hand "
-        "and do not change engine code. This editor has no projects: its File menu has no New game, no Open project and no export, so never send the person to them. "
+        "and do not change engine code. This editor has no projects: its File menu has no New app, no Open project and no export, so never send the person to them. "
         "What is saved stays in this editor for this engine version only, and an update starts again from the shipped content: say so when the person wants to keep a result. "
-        "A game of their own is made in the plain BagiEngine editor, a separate program: the person downloads its Mac app from https://engine.bagiz.dev/editor-macos/ "
-        "with an approved account of that site, or chooses File, Get the editor to make a game. If the tools are missing or cannot do the task, say so and ask.";
+        "An app of their own is made in the plain BagiEngine editor, a separate program: the person downloads its Mac app from https://engine.bagiz.dev/editor-macos/ "
+        "with an approved account of that site, or chooses File, Get the editor to make an app. If the tools are missing or cannot do the task, say so and ask.";
 
     /// Which of the three texts a chat starts with
     CORE_ENUM(TerminalAgentHint, uint8_t, Neutral, Content, NoProject)

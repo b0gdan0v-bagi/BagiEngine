@@ -139,7 +139,7 @@ def test_every_server_says_what_the_format_of_a_project_is(profile):
 def test_the_format_names_the_new_game_menu_only_with_the_command_check(profile):
     text = bagi_guide.read("format", profile)
 
-    assert "File, New game" in text and "demo's" in text and "https://engine.bagiz.dev/editor-macos/" in text
+    assert "File, New app" in text and "demo's" in text and "https://engine.bagiz.dev/editor-macos/" in text
     # only the editor's own server has the tool editor_commands to name
     assert ('editor_commands(id="project.new")' in text and "`available`" in text) == (profile == NATIVE)
 

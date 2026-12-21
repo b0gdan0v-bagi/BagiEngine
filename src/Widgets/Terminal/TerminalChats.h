@@ -41,7 +41,7 @@ namespace BECore {
      * `kEditorContentAgentHint`) when a project is open, the content is sealed, or the selected game says so (@p gameEditsContent, `IApp::AgentsEditContent`); else `Neutral`.
      *
      * The folder cannot decide it: the demo and a developer's chat both start in the engine's checkout. @p offersProjects is the `project.new` command, the one
-     * that shows File > New game, so the hint never names a menu the editor lacks.
+     * that shows File > New app, so the hint never names a menu the editor lacks.
      */
     [[nodiscard]] TerminalAgentHint ChooseTerminalAgentHint(const Path& project, bool sealedPackage, bool gameEditsContent, bool offersProjects);
 

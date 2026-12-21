@@ -74,13 +74,13 @@ namespace BECore {
     /// the generator gathers the category from the marker, so a constant declared any other way has none (check_editor_commands.py)
     namespace EditorCommandIds {
         BE_EDITOR_COMMAND(kFileQuit, "file.quit", CATEGORY = File);
-        /// Opens the "New game" dialog. NewGamePanelModel owns it and the dialog's buttons; none takes an argument. Only a program that ships project
+        /// Opens the "New app" dialog. NewAppPanelModel owns it and the dialog's buttons; none takes an argument. Only a program that ships project
         /// templates offers them (EditorHost.h)
         BE_EDITOR_COMMAND(kProjectNew, "project.new", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewCreate, "project.new.create", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewChooseFolder, "project.new.chooseFolder", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectNewCancel, "project.new.cancel", CATEGORY = File);
-        /// Asks for the folder of a project and starts the program on it, and closes the window that says why it did not. NewGamePanelModel
+        /// Asks for the folder of a project and starts the program on it, and closes the window that says why it did not. NewAppPanelModel
         /// owns both, offered like `project.new`
         BE_EDITOR_COMMAND(kProjectOpen, "project.open", CATEGORY = File);
         BE_EDITOR_COMMAND(kProjectOpenClose, "project.open.close", CATEGORY = File);

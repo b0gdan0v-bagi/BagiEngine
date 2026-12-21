@@ -21,7 +21,7 @@ namespace BECore {
         std::expected<void, String> CheckName(StringView name) {
             const bool oneLine = std::none_of(name.begin(), name.end(), [](char symbol) { return static_cast<uint8_t>(symbol) < 0x20 || symbol == 0x7F; });
             if (!oneLine || name.find_first_not_of(' ') == StringView::npos) {
-                return std::unexpected(String("the name of a game is one line of text, not empty"));
+                return std::unexpected(String("the name of an app is one line of text, not empty"));
             }
             return {};
         }

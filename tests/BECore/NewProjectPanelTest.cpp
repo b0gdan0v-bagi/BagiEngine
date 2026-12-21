@@ -10,7 +10,7 @@
 #include <Events/ApplicationEvents.h>
 #include <Events/SubscriptionHolder.h>
 #include <Widgets/EditorLayout/EditorCommands.h>
-#include <Widgets/Projects/NewGamePanelModel.h>
+#include <Widgets/Projects/NewAppPanelModel.h>
 #include <gtest/gtest.h>
 
 namespace BECore::Tests {
@@ -53,7 +53,7 @@ namespace BECore::Tests {
                     _launched.assign(arguments.begin(), arguments.end());
                     return {};
                 });
-                _model.SetFolderPicker([this](StringView start, NewGamePanelModel::FolderSink done) {
+                _model.SetFolderPicker([this](StringView start, NewAppPanelModel::FolderSink done) {
                     _dialogStart = String(start);
                     _dialog = std::move(done);
                 });
@@ -70,7 +70,7 @@ namespace BECore::Tests {
             }
 
             /// What the inputs of the dialog do: they write the field, and the model reads it in its next update
-            void Type(String NewGamePanelView::* field, StringView text) {
+            void Type(String NewAppPanelView::* field, StringView text) {
                 _model.GetView().*field = String(text);
                 _model.Update();
             }
@@ -79,7 +79,7 @@ namespace BECore::Tests {
                 return String((_projects / folderName).View());
             }
 
-            const NewGamePanelView& View() const {
+            const NewAppPanelView& View() const {
                 return _model.GetView();
             }
 
@@ -104,8 +104,8 @@ namespace BECore::Tests {
             Vector<String> _launched;
             String _launchRefusal;
             String _dialogStart;
-            NewGamePanelModel::FolderSink _dialog;
-            NewGamePanelModel _model;
+            NewAppPanelModel::FolderSink _dialog;
+            NewAppPanelModel _model;
         };
 
     }  // namespace
@@ -117,26 +117,26 @@ namespace BECore::Tests {
         ASSERT_EQ(View().templates.size(), 2u);
         EXPECT_EQ(View().templates[0].name, "Alpha");
         EXPECT_EQ(View().description, "The first");
-        EXPECT_EQ(View().folder, Suggested("My Game"));
+        EXPECT_EQ(View().folder, Suggested("My App"));
         EXPECT_TRUE(View().openAfter);
         EXPECT_TRUE(View().canCreate);
 
         _model.GetView().templateIndex = 1;
-        Type(&NewGamePanelView::name, "Cats: a tale?");
+        Type(&NewAppPanelView::name, "Cats: a tale?");
         EXPECT_EQ(View().description, "The second");
         EXPECT_EQ(View().folder, Suggested("Cats- a tale-"));
 
-        Type(&NewGamePanelView::folder, _temp.PathOf("elsewhere"));
-        Type(&NewGamePanelView::name, "Dogs");
+        Type(&NewAppPanelView::folder, _temp.PathOf("elsewhere"));
+        Type(&NewAppPanelView::name, "Dogs");
         EXPECT_EQ(View().folder, _temp.PathOf("elsewhere")) << "a folder the person wrote does not follow the name";
 
-        Type(&NewGamePanelView::name, "  ");
+        Type(&NewAppPanelView::name, "  ");
         EXPECT_FALSE(View().canCreate);
     }
 
     TEST_F(NewProjectPanelTest, CreateMakesTheProjectStartsTheProgramOnItAndQuitsAProgramWithNoProject) {
         Run(EditorCommandIds::kProjectNew);
-        Type(&NewGamePanelView::name, "Cats");
+        Type(&NewAppPanelView::name, "Cats");
         Run(EditorCommandIds::kProjectNewCreate);
 
         EXPECT_FALSE(View().open) << View().error.c_str();
@@ -168,7 +168,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kProjectNewCreate);
 
         EXPECT_FALSE(View().open);
-        EXPECT_TRUE(Exists(Path(Suggested("My Game")) / kProjectManifestFile));
+        EXPECT_TRUE(Exists(Path(Suggested("My App")) / kProjectManifestFile));
         EXPECT_TRUE(_launched.empty());
         EXPECT_EQ(_quits.quits, 0);
     }
@@ -178,19 +178,19 @@ namespace BECore::Tests {
         WriteFile(Path(taken) / "notes.txt", "mine");
         Run(EditorCommandIds::kProjectNew);
 
-        Type(&NewGamePanelView::folder, taken);
+        Type(&NewAppPanelView::folder, taken);
         Run(EditorCommandIds::kProjectNewCreate);
         EXPECT_TRUE(View().open);
         EXPECT_TRUE(View().hasError);
         EXPECT_NE(View().error.find("not an empty folder"), String::npos) << View().error.c_str();
 
-        Type(&NewGamePanelView::folder, "relative/folder");
+        Type(&NewAppPanelView::folder, "relative/folder");
         Run(EditorCommandIds::kProjectNewCreate);
         EXPECT_NE(View().error.find("full path"), String::npos) << View().error.c_str();
         EXPECT_TRUE(_launched.empty());
 
         _launchRefusal = "no more processes";
-        Type(&NewGamePanelView::folder, _temp.PathOf("made"));
+        Type(&NewAppPanelView::folder, _temp.PathOf("made"));
         Run(EditorCommandIds::kProjectNewCreate);
         EXPECT_TRUE(View().open);
         EXPECT_NE(View().error.find("no more processes"), String::npos) << View().error.c_str();
@@ -214,8 +214,8 @@ namespace BECore::Tests {
         EXPECT_EQ(_dialogStart, String(_projects.Parent().View())) << "the folder of the suggestions is not there yet";
         _dialog(Optional<String>(games));
         _model.Update();
-        EXPECT_EQ(View().folder, String((Path(games) / "My Game").View()));
-        Type(&NewGamePanelView::name, "Cats");
+        EXPECT_EQ(View().folder, String((Path(games) / "My App").View()));
+        Type(&NewAppPanelView::name, "Cats");
         EXPECT_EQ(View().folder, String((Path(games) / "Cats").View()));
 
         Run(EditorCommandIds::kProjectNewChooseFolder);
@@ -226,7 +226,7 @@ namespace BECore::Tests {
         Run(EditorCommandIds::kProjectNewChooseFolder);
         _dialog(Optional<String>(empty));
         _model.Update();
-        Type(&NewGamePanelView::name, "Dogs");
+        Type(&NewAppPanelView::name, "Dogs");
         EXPECT_EQ(View().folder, empty);
 
         Run(EditorCommandIds::kProjectNewChooseFolder);
@@ -285,12 +285,12 @@ namespace BECore::Tests {
     }
 
     TEST_F(NewProjectPanelTest, ADialogMayAnswerAfterTheModelIsGone) {
-        NewGamePanelModel::FolderSink late;
+        NewAppPanelModel::FolderSink late;
         {
-            NewGamePanelModel model;
+            NewAppPanelModel model;
             model.SetFileSystem(_files);
             model.SetProjectsFolder(_projects);
-            model.SetFolderPicker([&late](StringView, NewGamePanelModel::FolderSink done) { late = std::move(done); });
+            model.SetFolderPicker([&late](StringView, NewAppPanelModel::FolderSink done) { late = std::move(done); });
             EXPECT_TRUE(model.RunCommand(PoolString(EditorCommandIds::kProjectNew).ToStringView(), {}));
             EXPECT_TRUE(model.RunCommand(PoolString(EditorCommandIds::kProjectNewChooseFolder).ToStringView(), {}));
         }

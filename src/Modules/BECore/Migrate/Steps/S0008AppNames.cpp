@@ -18,6 +18,9 @@
  *
  * `GameWidgetsConfig.xml`, the widgets of that mode, is `PlayWidgetsConfig.xml`.
  *
+ * The dialog that makes a project is the panel asset `NewAppPanel` over `NewAppPanelModel`: a panel asset that declares the model under its old name takes the
+ * new one, and so does the line of `WidgetsConfig.xml` that hosts the asset.
+ *
  * `GameParticlePresets.xml` and `GameFieldHelpConfig.xml`, the app's own particle presets and field descriptions, are `AppParticlePresets.xml` and
  * `AppFieldHelpConfig.xml`; their text stays.
  */
@@ -44,6 +47,10 @@ namespace BECore::Migrate {
         constexpr StringView kApplicationConfigFile = "ApplicationConfig.xml";
         constexpr StringView kGameWidgetsConfigFile = "GameWidgetsConfig.xml";
         constexpr StringView kPlayWidgetsConfigFile = "PlayWidgetsConfig.xml";
+        constexpr StringView kWidgetsConfigFile = "WidgetsConfig.xml";
+        constexpr StringView kAssetAttribute = "asset";
+        constexpr StringView kOldDialogAsset = "NewGamePanel";
+        constexpr StringView kNewDialogAsset = "NewAppPanel";
         constexpr StringView kGameParticlePresetsFile = "GameParticlePresets.xml";
         constexpr StringView kAppParticlePresetsFile = "AppParticlePresets.xml";
         constexpr StringView kGameFieldHelpFile = "GameFieldHelpConfig.xml";
@@ -224,9 +231,10 @@ namespace BECore::Migrate {
             RenamedName{"gameName", "appName"},
         };
 
-        constexpr Array<RenamedName, 2> kModels{
+        constexpr Array<RenamedName, 3> kModels{
             RenamedName{"GamePanelAssetModel", "AppPanelAssetModel"},
             RenamedName{kOldSourceModel, "ActiveAppSourceModel"},
+            RenamedName{"NewGamePanelModel", "NewAppPanelModel"},
         };
 
         Optional<String> RenamedCommandId(StringView id) {
@@ -369,6 +377,15 @@ namespace BECore::Migrate {
             }
         }
 
+        void MigrateWidgetsConfig(XmlTextElement& root, MigrationContext& context) {
+            for (XmlTextElement* widget : root.Descendants()) {
+                if (widget->Get(kAssetAttribute).value_or(String{}) == kOldDialogAsset) {
+                    widget->Set(kAssetAttribute, kNewDialogAsset);
+                    context.Report(widget, "<widget asset>: NewGamePanel is NewAppPanel");
+                }
+            }
+        }
+
         void MigrateAppsConfig(XmlTextElement& root, MigrationContext& context) {
             if (XmlTextElement* defaultGame = root.Child(kDefaultGameElement)) {
                 if (root.Child(kDefaultAppElement) != nullptr) {
@@ -403,6 +420,8 @@ namespace BECore::Migrate {
                 MigrateAppsConfig(root, context);
             } else if (fileName == kApplicationConfigFile) {
                 MigrateApplicationConfig(root, context);
+            } else if (fileName == kWidgetsConfigFile) {
+                MigrateWidgetsConfig(root, context);
             } else if (fileName == kGameWidgetsConfigFile) {
                 context.Rename(kPlayWidgetsConfigFile);
             } else if (fileName == kGameParticlePresetsFile) {

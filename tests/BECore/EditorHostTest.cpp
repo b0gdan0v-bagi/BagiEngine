@@ -90,17 +90,17 @@ namespace BECore::Tests {
         }
     }
 
-    TEST(EditorHostTest, ANewGameIsOfferedOnlyByAProgramWithTemplates) {
+    TEST(EditorHostTest, ANewAppIsOfferedOnlyByAProgramWithTemplates) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         for (const bool shipped : {false, true}) {
             const ScopedProjectTemplates templates(shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.new"), shipped);
             EXPECT_EQ(IsEditorCommandAvailable("project.open"), shipped);
-            EXPECT_EQ(Offers(FilterCommands("new game", GetEditorCommands()), "project.new"), shipped);
+            EXPECT_EQ(Offers(FilterCommands("new app", GetEditorCommands()), "project.new"), shipped);
         }
     }
 
-    TEST(EditorHostTest, ThePlainEditorsDownloadIsOfferedByASealedPackageThatCannotMakeAGame) {
+    TEST(EditorHostTest, ThePlainEditorsDownloadIsOfferedByASealedPackageThatCannotMakeAnApp) {
         const ScopedEditorHost host(EditorHostKind::Desktop);
         for (const bool sealed : {false, true}) {
             const ScopedSealedPackage package(sealed);

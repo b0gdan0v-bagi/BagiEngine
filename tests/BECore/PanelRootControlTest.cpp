@@ -344,17 +344,17 @@ namespace BECore::Tests {
         EXPECT_EQ(NumberOf(Read().Result(), "total"), 1.0);
     }
 
-    TEST_F(PanelRootControlTest, TheTerminalAndAttachAndNewGamePanelsAreRefusedByTheirNames) {
+    TEST_F(PanelRootControlTest, TheTerminalAndAttachAndNewAppPanelsAreRefusedByTheirNames) {
         DeniedPanel terminal("NewChatPanel", "terminal.newChat", kPlainAsset);
         DeniedPanel attach("AttachPanel", "view.attach", kPlainAsset);
-        DeniedPanel newGame("NewGamePanel", "", kPlainAsset);
+        DeniedPanel newApp("NewAppPanel", "", kPlainAsset);
         EXPECT_EQ(Set("p.title", R"("x")", "NewChatPanel").ErrorCode(), "panel_denied");
         EXPECT_EQ(Set("p.title", R"("x")", "AttachPanel").ErrorCode(), "panel_denied");
-        EXPECT_EQ(Set("p.title", R"("x")", "NewGamePanel").ErrorCode(), "panel_denied");
+        EXPECT_EQ(Set("p.title", R"("x")", "NewAppPanel").ErrorCode(), "panel_denied");
         EXPECT_EQ(Read(R"({"id":"AttachPanel"})").ErrorCode(), "panel_denied");
         EXPECT_TRUE(attach.probe.title.empty());
         EXPECT_TRUE(terminal.probe.title.empty());
-        EXPECT_TRUE(newGame.probe.title.empty());
+        EXPECT_TRUE(newApp.probe.title.empty());
     }
 
     TEST_F(PanelRootControlTest, WriteBindValuesLeavesOutWhatTheAccessListRefusesAndTheAssetLacks) {

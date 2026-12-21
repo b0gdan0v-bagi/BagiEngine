@@ -10,7 +10,7 @@
 
 The package runs as on a friend's machine: started where a double click starts it (`/` for the app, the package's own folder for the flat
 one), with an empty PATH, no VULKAN_SDK and no Python, its per-user folders in a temp folder. An older copy of the sample opens, is
-migrated and backed up, the program logs a newer release of a `file://` address, the MCP server answers with its token, "New game"
+migrated and backed up, the program logs a newer release of a `file://` address, the MCP server answers with its token, "New app"
 without a project makes one from a template of the package, that and a save leave the package byte for byte (the app with its signature
 intact), and the app draws over Metal in a hidden window. The app made with `--chat` is not clicked at all: it must open the Chat workspace
 of the Desktop layout with no MCP server listening. A package that exists is never written to: its copy gets the release address.

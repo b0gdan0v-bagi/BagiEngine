@@ -40,7 +40,7 @@ namespace BECore::Tests {
             {"PoolStringsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"PreferencesPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"EditorDialogsPanel", "an editor-only panel asset, like FileChangesPanel"},
-            {"NewGamePanel", "an editor-only panel asset, like FileChangesPanel"},
+            {"NewAppPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"AttachPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"SceneDialogsPanel", "an editor-only panel asset, like FileChangesPanel"},
             {"MainToolbarPanel", "an editor-only panel asset, like FileChangesPanel"},

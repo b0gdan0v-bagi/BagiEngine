@@ -1,4 +1,4 @@
-#include "NewGamePanelModel.h"
+#include "NewAppPanelModel.h"
 
 #include <BECore/Application/CommandLine.h>
 #include <BECore/Application/RunMode.h>
@@ -8,7 +8,7 @@
 #include <BECore/GameManager/CoreManager.h>
 #include <BECore/Utils/ToolProcess.h>
 #include <Events/ApplicationEvents.h>
-#include <Generated/NewGamePanelModel.gen.hpp>
+#include <Generated/NewAppPanelModel.gen.hpp>
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_filesystem.h>
@@ -20,7 +20,7 @@ namespace BECore {
 
     namespace {
 
-        constexpr StringView kDefaultName = "My Game";
+        constexpr StringView kDefaultName = "My App";
         /// Below the person's documents: where new projects are suggested
         constexpr StringView kProjectsFolderName = "Bagi";
         /// What a file system of some platform refuses in the name of a folder
@@ -34,7 +34,7 @@ namespace BECore {
             return text.substr(first, text.find_last_not_of(' ') - first + 1);
         }
 
-        /// The name of a game as the name of a folder; empty when nothing of it can be one
+        /// The name of an app as the name of a folder; empty when nothing of it can be one
         String FolderNameOf(StringView name) {
             String result(Trimmed(name));
             for (char& symbol : result) {
@@ -68,7 +68,7 @@ namespace BECore {
         }
 
         void SDLCALL OnFolderChosen(void* userdata, const char* const* files, int /*filter*/) {
-            const UniquePtr<NewGamePanelModel::FolderSink> done(static_cast<NewGamePanelModel::FolderSink*>(userdata));
+            const UniquePtr<NewAppPanelModel::FolderSink> done(static_cast<NewAppPanelModel::FolderSink*>(userdata));
             if (files == nullptr) {
                 (*done)(std::unexpected(String(SDL_GetError())));
                 return;
@@ -80,10 +80,10 @@ namespace BECore {
             (*done)(std::move(chosen));
         }
 
-        void PickWithSystem(StringView start, NewGamePanelModel::FolderSink done) {
+        void PickWithSystem(StringView start, NewAppPanelModel::FolderSink done) {
             const String location(start);
             // The dialog owns the sink until it answers, which it does exactly once
-            NewGamePanelModel::FolderSink* sink = MakeUnique<NewGamePanelModel::FolderSink>(std::move(done)).release();
+            NewAppPanelModel::FolderSink* sink = MakeUnique<NewAppPanelModel::FolderSink>(std::move(done)).release();
             SDL_ShowOpenFolderDialog(&OnFolderChosen, sink, nullptr, location.empty() ? nullptr : location.c_str(), false);
         }
 
@@ -101,13 +101,13 @@ namespace BECore {
         return answer;
     }
 
-    NewGamePanelModel::NewGamePanelModel() : _folderPicker(&PickWithSystem), _launcher(&StartDetachedProgram), _mailbox(New<FolderMailbox>()), _openMailbox(New<FolderMailbox>()) {}
+    NewAppPanelModel::NewAppPanelModel() : _folderPicker(&PickWithSystem), _launcher(&StartDetachedProgram), _mailbox(New<FolderMailbox>()), _openMailbox(New<FolderMailbox>()) {}
 
-    TypedRef NewGamePanelModel::GetObject() {
+    TypedRef NewAppPanelModel::GetObject() {
         return TypedRef::Of(_view);
     }
 
-    void NewGamePanelModel::Update() {
+    void NewAppPanelModel::Update() {
         if (const Optional<FolderAnswer> chosen = _openMailbox->Take()) {
             TakeProject(*chosen);
         }
@@ -125,7 +125,7 @@ namespace BECore {
         Sync();
     }
 
-    bool NewGamePanelModel::RunCommand(StringView id, StringView /*argument*/) {
+    bool NewAppPanelModel::RunCommand(StringView id, StringView /*argument*/) {
         const auto is = [id](PoolString command) { return id == command.ToStringView(); };
         if (is(EditorCommandIds::kProjectNew)) {
             Open();
@@ -145,7 +145,7 @@ namespace BECore {
         return true;
     }
 
-    void NewGamePanelModel::Open() {
+    void NewAppPanelModel::Open() {
         if (_view.open) {
             return;
         }
@@ -164,7 +164,7 @@ namespace BECore {
 
         _view.templates.clear();
         for (const ProjectTemplate& entry : _templates) {
-            NewGameTemplateRow row;
+            NewAppTemplateRow row;
             row.name = entry.name;
             _view.templates.push_back(std::move(row));
         }
@@ -181,7 +181,7 @@ namespace BECore {
         Sync();
     }
 
-    void NewGamePanelModel::Create() {
+    void NewAppPanelModel::Create() {
         if (!_view.open) {
             return;
         }
@@ -212,7 +212,7 @@ namespace BECore {
         _view.open = false;
     }
 
-    std::expected<void, String> NewGamePanelModel::OpenProject(StringView folder) {
+    std::expected<void, String> NewAppPanelModel::OpenProject(StringView folder) {
         const CommandLine& commandLine = _commandLine != nullptr ? *_commandLine : CoreManager::GetCommandLine();
         const auto program = ResolveExportExecutable(commandLine.GetProgramPath());
         if (!program) {
@@ -231,7 +231,7 @@ namespace BECore {
         return {};
     }
 
-    void NewGamePanelModel::ChooseFolder() {
+    void NewAppPanelModel::ChooseFolder() {
         if (!_view.open) {
             return;
         }
@@ -240,13 +240,13 @@ namespace BECore {
         PickFolder(_baseFolder, _mailbox);
     }
 
-    void NewGamePanelModel::ChooseProject() {
+    void NewAppPanelModel::ChooseProject() {
         _view.openFailed = false;
         const Path& open = Files().GetProjectFolder();
         PickFolder(open.Empty() ? ProjectsFolder() : open.Parent(), _openMailbox);
     }
 
-    void NewGamePanelModel::TakeProject(const FolderAnswer& answer) {
+    void NewAppPanelModel::TakeProject(const FolderAnswer& answer) {
         if (!answer) {
             ShowOpenError(Format("No folder dialog: {}", answer.error()));
             return;
@@ -262,17 +262,17 @@ namespace BECore {
         }
     }
 
-    void NewGamePanelModel::PickFolder(const Path& start, const IntrusivePtr<FolderMailbox>& mailbox) {
+    void NewAppPanelModel::PickFolder(const Path& start, const IntrusivePtr<FolderMailbox>& mailbox) {
         // The folder of the suggestions is not there before the first project is made
         const Path existing = GetFileInfo(start.View()) ? start : start.Parent();
         _folderPicker(existing.View(), [mailbox](FolderAnswer answer) { mailbox->Put(std::move(answer)); });
     }
 
-    Path NewGamePanelModel::ProjectsFolder() const {
+    Path NewAppPanelModel::ProjectsFolder() const {
         return _projectsFolder.Empty() ? DocumentsProjectsFolder() : _projectsFolder;
     }
 
-    void NewGamePanelModel::TakeFolder(StringView chosen) {
+    void NewAppPanelModel::TakeFolder(StringView chosen) {
         if (IsEmptyFolder(chosen)) {
             _view.folder = String(chosen);
             _suggested.clear();
@@ -282,7 +282,7 @@ namespace BECore {
         }
     }
 
-    void NewGamePanelModel::Sync() {
+    void NewAppPanelModel::Sync() {
         if (_view.name != _suggestedFor) {
             if (_view.folder == _suggested) {
                 SuggestFolder();
@@ -297,24 +297,24 @@ namespace BECore {
         _view.canCreate = !_templates.empty() && !Trimmed(_view.name).empty() && !Trimmed(_view.folder).empty();
     }
 
-    void NewGamePanelModel::SuggestFolder() {
+    void NewAppPanelModel::SuggestFolder() {
         const String folderName = FolderNameOf(_view.name);
         _suggested = folderName.empty() || _baseFolder.Empty() ? String() : String((_baseFolder / folderName).View());
         _suggestedFor = _view.name;
         _view.folder = _suggested;
     }
 
-    void NewGamePanelModel::ShowError(String error) {
+    void NewAppPanelModel::ShowError(String error) {
         _view.error = std::move(error);
         _view.hasError = true;
     }
 
-    void NewGamePanelModel::ShowOpenError(String error) {
+    void NewAppPanelModel::ShowOpenError(String error) {
         _view.openError = std::move(error);
         _view.openFailed = true;
     }
 
-    const FileSystem& NewGamePanelModel::Files() const {
+    const FileSystem& NewAppPanelModel::Files() const {
         return _fileSystem != nullptr ? *_fileSystem : CoreManager::GetFileSystem();
     }
 

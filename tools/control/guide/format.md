@@ -49,6 +49,6 @@ A newer `engineVersion` alone is only a warning in the log.
 
 A new project starts empty or from a template, a ready project folder the program ships: an empty one with one scene, and a few small games made of data and scripts. Making one copies the files of the template into a new or empty folder and writes a manifest with your name for the game, the template's start scene and the current versions.
 
-- The plain editor, the program `BagiPlayer` (Mac app: https://engine.bagiz.dev/editor-macos/), makes one: File, New game... An editor app that ships no project templates, such as the demo's, has no New game, no Open project and no export, and no project at all, and the browser editor has none either.
+- The plain editor, the program `BagiPlayer` (Mac app: https://engine.bagiz.dev/editor-macos/), makes one: File, New app... An editor app that ships no project templates, such as the demo's, has no New app, no Open project and no export, and no project at all, and the browser editor has none either.
 
 Content is changed with the content tools, never by writing its XML by hand. guide("content") has how.
